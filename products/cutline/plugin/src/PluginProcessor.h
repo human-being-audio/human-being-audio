@@ -101,7 +101,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     double standalonePpq_ = 0.0;
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {hba::core::kSustainCc}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

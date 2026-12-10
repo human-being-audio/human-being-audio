@@ -66,6 +66,7 @@ void loadLibrary(std::vector<LibraryPattern>& patterns, std::vector<LibraryFill>
 } // namespace
 
 FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    renderHitsInline = true;
     engine_->prepare(kSampleRate, kBlock);
     preset_.name = "Init";
     loadLibrary(patterns_, fills_);

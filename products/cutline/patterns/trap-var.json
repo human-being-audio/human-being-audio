@@ -1,0 +1,56 @@
+{
+    "format": 3,
+    "name": "Trap Var",
+    "category": "Bass Music",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.......x.......|X..x......x.....",
+            "detail": "..............x.|...............x"
+        },
+        "snare": {
+            "core": "........X.......|........X.......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "core": "........x.......|........x.......",
+            "offsetMs": 3
+        },
+        "hat": {
+            "core": "x...x...x...x...|x...x...x...x...",
+            "groove": "..x..ox...xo..x.|..x...xo..x...x.",
+            "detail": "...o...........o|...o...........o"
+        },
+        "percB": {
+            "detail": "..........o.....|...o............"
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "............oxxX"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 6,
+            "ratchet": 3
+        },
+        {
+            "lane": "hat",
+            "step": 14,
+            "ratchet": 4
+        },
+        {
+            "lane": "hat",
+            "step": 22,
+            "ratchet": 2
+        },
+        {
+            "lane": "hat",
+            "step": 28,
+            "ratchet": 4
+        }
+    ]
+}

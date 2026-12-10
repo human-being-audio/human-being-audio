@@ -184,6 +184,22 @@ RenderRequest PluginModel::renderRequest() const {
     return request;
 }
 
+double PluginModel::sampleRate() const {
+    const double rate = processor_.engineSampleRate();
+    return rate > 8000.0 ? rate : 48000.0;
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    RenderRequest request = renderRequest();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        request.params.values[i] = values[i];
+    request.params[ParamId::audition] = 1.0f;
+    if (!(request.sampleRate > 8000.0))
+        request.sampleRate = 48000.0;
+    const double beats = std::min(clipBeats(request.params, request.bank), 8.0);
+    return hba::core::measureLevel(renderAudio(request, beats), request.sampleRate);
+}
+
 // The edited scene: the Scene parameter's, the one the grid shows and the corner counts the bars of.
 int PluginModel::exportScene() const {
     return std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);

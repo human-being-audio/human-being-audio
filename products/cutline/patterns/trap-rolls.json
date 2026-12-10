@@ -1,0 +1,59 @@
+{
+    "format": 3,
+    "name": "Trap Rolls",
+    "category": "Bass Music",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X......x..x.....|X..x.......x..x.",
+            "groove": "..............x.|................"
+        },
+        "snare": {
+            "core": "........X.......|........X.......",
+            "groove": "................|..............x.",
+            "offsetMs": 2
+        },
+        "clap": {
+            "core": "........X.......|........X.......",
+            "offsetMs": 3
+        },
+        "hat": {
+            "core": "x...x...x...x...|x...x...x...x...",
+            "groove": "..x...x...x...x.|..x...x...x...x."
+        },
+        "openHat": {
+            "groove": "...........x....|...............x"
+        },
+        "percB": {
+            "detail": "..........o.....|...o.......o...."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "snare": "........oooxxxxX"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 4,
+            "ratchet": 3
+        },
+        {
+            "lane": "hat",
+            "step": 12,
+            "ratchet": 4
+        },
+        {
+            "lane": "hat",
+            "step": 22,
+            "ratchet": 2
+        },
+        {
+            "lane": "hat",
+            "step": 28,
+            "ratchet": 4
+        }
+    ]
+}

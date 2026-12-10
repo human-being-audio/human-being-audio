@@ -11,6 +11,9 @@
 #include "cl/pad_programs.h"
 
 #include <hba/kit/graph.h>
+#include <hba/kit/hit.h>
+#include <hba/kit/learn.h>
+#include <hba/ui/controls.h>
 
 #include <visage/ui.h>
 
@@ -419,11 +422,16 @@ class LaneTimeline final : public Picture {
 
 // The PLAY pad. Under it, the bar as it was sent: one row per lane, each note-on a mark at its real time and velocity,
 // fading over a bar, over faint outlines of the pattern. Over it, the program's zones and the puck. Press to engage
-// (on the next sixteenth), drag to move, release to let go (Hold keeps it); double-click toggles Hold.
+// (on the next sixteenth), drag to move, release to let go (Hold keeps it); double-click toggles Hold. With the
+// keyboard: 1 to 6 pick the program, the arrows move the puck (Shift finely), Return toggles Hold. Right-click learns
+// a controller for X, Y or the program.
 
 class PlayPad final : public Picture {
   public:
-    using Picture::Picture;
+    explicit PlayPad(Context& ctx) : Picture(ctx) {
+        setAcceptsKeystrokes(true);
+        setName("PLAY pad");
+    }
     ~PlayPad() override { release(); }
 
     void tick() override {
@@ -500,9 +508,22 @@ class PlayPad final : public Picture {
             hba::kit::drawDescription(
                 canvas, ctx_, zoneText(program, hoverX_ / std::max(1.0f, w), 1.0f - hoverY_ / std::max(1.0f, h)),
                 hoverX_, hoverY_, w);
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
         caps(canvas, ctx_, engaged ? (hold ? "Held" : "Playing") : (v.pendingPadProgram >= 0 ? "Next 1/16" : "Press"),
              px(10.0f), px(8.0f), px(12.0f), engaged ? 0.9f : 0.42f, 9.0f, visage::Font::kLeft, 0.0f,
              engaged ? t.accent : hba::kit::kInk);
+        // A controller learned for X, Y or the program says so beside the caption: "X CC 21".
+        float markX = px(90.0f);
+        for (const auto& [id, axis] :
+             {std::pair{ParamId::padX, "X"}, std::pair{ParamId::padY, "Y"}, std::pair{ParamId::padProgram, "P"}}) {
+            if (hba::kit::learnMark(ctx_, static_cast<int>(id)).empty())
+                continue;
+            caps(canvas, ctx_, axis, markX, px(8.0f), px(12.0f), 0.42f, 8.0f);
+            markX += px(10.0f);
+            markX +=
+                hba::kit::drawLearnMark(canvas, ctx_, static_cast<int>(id), markX, px(8.0f), px(12.0f)) + px(10.0f);
+        }
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
@@ -515,8 +536,12 @@ class PlayPad final : public Picture {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        if (pressing_ || e.shouldTriggerPopup())
+        if (pressing_)
             return;
+        if (e.shouldTriggerPopup()) {
+            showPadMenu(e.position);
+            return;
+        }
         if (e.repeatClickCount() >= 2) {
             const bool next = ctx_.model.get(ParamId::padHold) < 0.5f;
             ctx_.model.begin(ParamId::padHold);
@@ -546,17 +571,88 @@ class PlayPad final : public Picture {
         release();
     }
 
+    bool keyPress(const visage::KeyEvent& key) override {
+        if (key.isMainModifier() || key.isAltDown())
+            return false;
+        const auto code = key.keyCode();
+        const int digit = static_cast<int>(code) - static_cast<int>(visage::KeyCode::Number1);
+        if (digit >= 0 && digit < kPerfPadCount) {
+            focusCue_.keyboardUsed();
+            setOnce(ParamId::padProgram, static_cast<float>(digit));
+            return true;
+        }
+        if (code == visage::KeyCode::Return) {
+            focusCue_.keyboardUsed();
+            if (!key.isRepeat())
+                setOnce(ParamId::padHold, ctx_.model.get(ParamId::padHold) < 0.5f ? 1.0f : 0.0f);
+            return true;
+        }
+        const bool arrow = code == visage::KeyCode::Left || code == visage::KeyCode::Right ||
+                           code == visage::KeyCode::Up || code == visage::KeyCode::Down;
+        if (arrow && pressing_)
+            return true; // the pointer holds the puck: its drag is the one gesture
+        const float step = key.isShiftDown() ? 0.01f : 0.05f;
+        const auto nudge = [&](ParamId id, float by) {
+            focusCue_.keyboardUsed();
+            setOnce(id, std::clamp(ctx_.model.get(id) + by, 0.0f, 1.0f));
+            return true;
+        };
+        if (code == visage::KeyCode::Left)
+            return nudge(ParamId::padX, -step);
+        if (code == visage::KeyCode::Right)
+            return nudge(ParamId::padX, step);
+        if (code == visage::KeyCode::Up)
+            return nudge(ParamId::padY, step);
+        if (code == visage::KeyCode::Down)
+            return nudge(ParamId::padY, -step);
+        return false; // every other key is the host's: Live's computer keyboard plays on
+    }
+
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
+
   private:
     struct Sent {
         SentNote note;
         float at = 0.0f;
     };
 
+    void setOnce(ParamId id, float value) {
+        ctx_.model.begin(id);
+        ctx_.model.set(id, value);
+        ctx_.model.end(id);
+    }
+
+    void showPadMenu(visage::Point at) {
+        visage::PopupMenu menu;
+        menu.addOption(-2, "PLAY pad").enable(false);
+        menu.addOption(1, ctx_.model.get(ParamId::padHold) >= 0.5f ? "Let go (Hold off)" : "Hold");
+        menu.addBreak();
+        hba::kit::addLearnSubmenu(ctx_, menu, "X: learn MIDI CC", static_cast<int>(ParamId::padX), 0);
+        hba::kit::addLearnSubmenu(ctx_, menu, "Y: learn MIDI CC", static_cast<int>(ParamId::padY), 1);
+        hba::kit::addLearnSubmenu(ctx_, menu, "Program: learn MIDI CC", static_cast<int>(ParamId::padProgram), 2);
+        menu.onSelection() = [this, place = hba::kit::learnPlace(ctx_, *this, at)](int option) {
+            if (option == 1) {
+                setOnce(ParamId::padHold, ctx_.model.get(ParamId::padHold) < 0.5f ? 1.0f : 0.0f);
+                return;
+            }
+            const std::array<ParamId, 3> params{ParamId::padX, ParamId::padY, ParamId::padProgram};
+            for (int tag = 0; tag < 3; ++tag)
+                if (hba::kit::takeLearnSubmenuOption(ctx_, static_cast<int>(params[static_cast<std::size_t>(tag)]), tag,
+                                                     option, place))
+                    return;
+        };
+        ctx_.showMenu(menu, *this, at);
+    }
+
     float key() const override {
         const auto& v = ctx_.model.visuals();
         return ctx_.model.get(ParamId::padX) * 3.0f + ctx_.model.get(ParamId::padY) * 5.0f +
                ctx_.model.get(ParamId::padProgram) * 7.0f + ctx_.model.get(ParamId::padHold) * 11.0f +
-               (v.padEngaged ? 13.0f : 0.0f) + static_cast<float>(v.pendingPadProgram) * 17.0f + grooveKey(ctx_);
+               (v.padEngaged ? 13.0f : 0.0f) + static_cast<float>(v.pendingPadProgram) * 17.0f + grooveKey(ctx_) +
+               static_cast<float>(hba::kit::learnKey(ctx_) % 1000u) * 19.0f;
     }
     bool animating() const override { return !sent_.empty() || ctx_.model.visuals().playing; }
 
@@ -583,11 +679,18 @@ class PlayPad final : public Picture {
                                 : "1/" + std::to_string(static_cast<int>(std::lround(1.0 / beats)));
         };
         switch (static_cast<PadProgram>(std::clamp(program, 0, kPerfPadCount - 1))) {
-        case PadProgram::repeat:
-            std::snprintf(out, sizeof out, "Repeat the last %s \u00b7 notes %d%% of their length",
-                          beatText(pads::repeatWindowBeats(x)).c_str(),
-                          static_cast<int>(std::lround(pads::repeatGate(y) * 100.0)));
+        case PadProgram::repeat: {
+            // Where the repeats are a bar after the pad engages (falling) or where they start (rising).
+            const pads::RepeatShape end = pads::repeatShape(y, y < 0.5f ? 4.0 : 0.0);
+            const std::string window = beatText(pads::repeatWindowBeats(x));
+            if (std::abs(end.semitones) < 0.5)
+                std::snprintf(out, sizeof out, "Repeat the last %s, as played", window.c_str());
+            else
+                std::snprintf(out, sizeof out, "Repeat the last %s, %s %d%% and %.0f st down over the bar",
+                              window.c_str(), y < 0.5f ? "falling to" : "rising from",
+                              static_cast<int>(std::lround(end.velocity * 100.0)), std::abs(end.semitones));
             return out;
+        }
         case PadProgram::roll: {
             const double step = pads::rollStepBeats(x);
             const char* lane = pads::rollLane(y) == 0 ? "kick" : (pads::rollLane(y) == 1 ? "snare" : "closed hat");
@@ -603,24 +706,45 @@ class PlayPad final : public Picture {
         case PadProgram::rate: {
             const double m = pads::rateMultiplier(x);
             const char* lanes = y < 0.3f ? "kick and snare only" : (y > 0.7f ? "no kick" : "every lane");
-            std::snprintf(out, sizeof out, "%s speed \u00b7 %s", m < 1.0 ? "Half" : (m > 1.0 ? "Double" : "Same"),
-                          lanes);
+            const char* speed =
+                m < 0.6 ? "Half time"
+                        : (m < 1.0 ? "Dotted, 2/3 speed" : (m < 1.75 ? "Triplets, 1.5x speed" : "Double time"));
+            std::snprintf(out, sizeof out, "%s \u00b7 %s", speed, lanes);
             return out;
         }
-        case PadProgram::drop:
+        case PadProgram::drop: {
+            const char* kept = "";
             switch (pads::dropZone(x)) {
             case pads::DropZone::silence:
                 return "Drop everything";
             case pads::DropZone::kickOnly:
-                return "Drop all but the kick";
+                kept = "Drop all but the kick";
+                break;
             case pads::DropZone::kickAndSnare:
-                return "Keep the kick and snare";
+                kept = "Keep the kick and snare";
+                break;
             case pads::DropZone::noKick:
-                return "Drop the kick";
+                kept = "Drop the kick";
+                break;
             }
-            return {};
-        case PadProgram::fill:
-            return "Every bar plays its fill while held";
+            const double position = pads::dropFilterPosition(y);
+            if (position == 0.0)
+                std::snprintf(out, sizeof out, "%s \u00b7 filter open", kept);
+            else
+                std::snprintf(out, sizeof out, "%s \u00b7 %s at %s", kept, position < 0.0 ? "low-pass" : "high-pass",
+                              hba::kit::hit::hzText(pads::dropFilterHz(position)).c_str());
+            return out;
+        }
+        case PadProgram::fill: {
+            const int ratchets = pads::fillRatchets(x);
+            const int from = static_cast<int>(std::lround(pads::fillCrescendo(y, 0.0) * 100.0));
+            std::string text = "Every bar plays its fill";
+            if (ratchets > 1)
+                text += ", each hit " + std::to_string(ratchets) + " times";
+            if (from < 98)
+                text += ", rising from " + std::to_string(from) + "%";
+            return text;
+        }
         }
         return {};
     }
@@ -649,8 +773,9 @@ class PlayPad final : public Picture {
             xLabel(0.25f, 0.5f, "1/2");
             xLabel(0.5f, 0.75f, "1/4");
             xLabel(0.75f, 1.0f, "1/8");
-            yLabel(0.9f, 1.0f, "Long");
-            yLabel(0.0f, 0.1f, "Short");
+            yLabel(0.85f, 0.95f, "Rise");
+            yLabel(0.45f, 0.55f, "As played");
+            yLabel(0.12f, 0.22f, "Fall");
             break;
         case PadProgram::roll:
             for (float at : {0.25f, 0.5f, 0.75f})
@@ -670,32 +795,46 @@ class PlayPad final : public Picture {
             yLabel(0.45f, 0.55f, "Dynamics");
             break;
         case PadProgram::rate:
-            vsplit(1.0f / 3.0f);
-            vsplit(2.0f / 3.0f);
+            for (float at : {0.25f, 0.5f, 0.75f})
+                vsplit(at);
             hsplit(0.3f);
             hsplit(0.7f);
-            xLabel(0.0f, 1.0f / 3.0f, "0.5×");
-            xLabel(1.0f / 3.0f, 2.0f / 3.0f, "1×");
-            xLabel(2.0f / 3.0f, 1.0f, "2×");
+            xLabel(0.0f, 0.25f, "0.5×");
+            xLabel(0.25f, 0.5f, "2/3×");
+            xLabel(0.5f, 0.75f, "1.5×");
+            xLabel(0.75f, 1.0f, "2×");
             yLabel(0.0f, 0.3f, "Kick + snare");
             yLabel(0.7f, 1.0f, "No kick");
             break;
         case PadProgram::drop:
             for (float at : {0.25f, 0.5f, 0.75f})
                 vsplit(at);
+            hsplit(0.5f - static_cast<float>(pads::kDropOpenBand));
+            hsplit(0.5f + static_cast<float>(pads::kDropOpenBand));
             xLabel(0.0f, 0.25f, "Silence");
             xLabel(0.25f, 0.5f, "Kick");
             xLabel(0.5f, 0.75f, "Kick + snare");
             xLabel(0.75f, 1.0f, "No kick");
+            yLabel(0.85f, 0.95f, "High-pass");
+            yLabel(0.45f, 0.55f, "Open");
+            yLabel(0.12f, 0.22f, "Low-pass");
             break;
         case PadProgram::fill:
-            xLabel(0.0f, 1.0f, "Every bar plays its fill");
+            for (float at : {0.25f, 0.5f, 0.75f})
+                vsplit(at);
+            xLabel(0.0f, 0.25f, "Fill");
+            xLabel(0.25f, 0.5f, "×2");
+            xLabel(0.5f, 0.75f, "×3");
+            xLabel(0.75f, 1.0f, "×4");
+            yLabel(0.85f, 0.95f, "Crescendo");
+            yLabel(0.05f, 0.15f, "Flat");
             break;
         }
     }
 
     std::deque<Sent> sent_;
     std::uint32_t lastSeq_ = 0;
+    hba::ui::FocusVisibility focusCue_;
     bool pressing_ = false;
     visage::MouseButton button_ = visage::kMouseButtonNone;
 };

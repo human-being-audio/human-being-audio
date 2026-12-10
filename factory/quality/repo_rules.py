@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import ast
 import fnmatch
 import io
 import json
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import tokenize
 from pathlib import Path
-from typing import Callable, Collection, Iterable
+from typing import Callable, Collection, Iterable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -363,7 +364,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "conduit", "continuum", "coriolis", "crestline", "cutline", "datum",
                       "diptych", "halide", "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein", "recoil",
-                      "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence")
+                      "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "vernier")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
@@ -474,7 +475,8 @@ _SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\
                            r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
-_CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
+_CONTROLLER_TEST = re.compile(
+    r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)|\bisControllerOfType\s*\(\s*(\d+)\s*\)")
 # Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
 _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 
@@ -482,8 +484,8 @@ _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
-    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
-    sources and its core."""
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests, getControllerNumber() == N and
+    isControllerOfType(N) in the plug-in's sources and its core."""
     constants = {name: int(cc) for name, cc in
                  _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
     gaps: list[str] = []
@@ -506,8 +508,10 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
                     played.setdefault(_SINK_CC[handler], f"{path} {handler}")
             if _SUSTAIN_TEST.search(code):
                 played.setdefault(64, f"{path} sustain pedal")
-            for cc in _CONTROLLER_TEST.findall(code):
-                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}")
+            for number, of_type in _CONTROLLER_TEST.findall(code):
+                cc = number or of_type
+                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}" if number
+                                  else f"{path} isControllerOfType({cc})")
         if reserved is None:
             gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
             continue
@@ -758,6 +762,42 @@ def broadcast_send_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             if _BROADCAST_SEND.search(line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
+
+
+def tracked_text(path: str, root: Path = ROOT) -> str | None:
+    """A tracked file's text, read from git's index where the checkout left it off the disk: the plan job's sparse
+    checkout holds none of web/, and git fetches the one blob on demand."""
+    if (root / path).is_file():
+        return (root / path).read_text(encoding="utf-8")
+    shown = subprocess.run(["git", "show", f":{path}"], cwd=root, capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else None
+
+
+STORE_PROMISE = ("factory/release/store.py", "NEXT_EDITION_PROMISE")
+SITE_PROMISE = ("web/lib/legal.ts", "NEXT_EDITION_PROMISE")
+
+
+def promise_gaps(root: Path = ROOT) -> list[str]:
+    """Where the promise `store.py loyalty` holds its codes to is not, byte for byte, the one string literal the site
+    states it as."""
+    (store, store_name), (site, site_name) = STORE_PROMISE, SITE_PROMISE
+    store_text, site_text = tracked_text(store, root), tracked_text(site, root)
+    if store_text is None or site_text is None:
+        return [f"{store if store_text is None else site}: cannot be read"]
+    promised = next((node.value.value for node in ast.parse(store_text).body
+                     if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+                     and isinstance(node.value.value, str)
+                     and any(isinstance(target, ast.Name) and target.id == store_name for target in node.targets)),
+                    None)
+    if promised is None:
+        return [f"{store}: {store_name} is not one string"]
+    stated = re.search(rf'\bexport const {site_name}\s*=\s*("(?:[^"\\\n]|\\.)*")\s*;', site_text)
+    if stated is None:
+        return [f"{site}: {site_name} is not one string literal"]
+    if stated.group(1) != json.dumps(promised, ensure_ascii=False):
+        return [f"{site}: {site_name} is {stated.group(1)}, and {store} {store_name} is "
+                f"{json.dumps(promised, ensure_ascii=False)}"]
+    return []
 
 
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
@@ -2021,14 +2061,14 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
-_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b")
 _APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
+_PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install-deps\b|install\b[^;&|]*?\s--with-deps\b)")
 
 
-def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
-    gaps: list[str] = []
+def _workflow_steps(files: Iterable[str], root: Path) -> Iterator[tuple[str, int, list[str]]]:
+    """Each step of each workflow: its path, its first line's number, and its lines that are not comments."""
     for path in sorted(files):
         if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
             continue
@@ -2047,12 +2087,28 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
             else:
                 open_step = False
         for number, _, lines in steps:
-            body = [line for line in lines if not line.lstrip().startswith("#")]
-            if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
-                gaps.append(f"{path}:{number}: {lines[0].strip()}")
-            if any(_APT_GET.search(line) for line in body):
-                gaps.append(f"{path}:{number}: {lines[0].strip()} calls apt-get itself")
+            yield path, number, [line for line in lines if not line.lstrip().startswith("#")]
+
+
+def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
+    gaps: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()}")
+        if any(_APT_GET.search(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()} calls apt-get itself")
     return gaps
+
+
+def playwright_apt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that have Playwright install its browsers' Ubuntu packages itself."""
+    hits: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        command = " ".join(line.strip().removesuffix("\\") for line in body)
+        if _PLAYWRIGHT_APT.search(command):
+            hits.append(f"{path}:{number}: {body[0].strip()}")
+    return hits
 
 
 SHARED_TEST_PRESETS = "cmake/native-test-presets.json"

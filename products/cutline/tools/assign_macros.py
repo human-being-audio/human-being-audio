@@ -4,7 +4,9 @@
 
 Cutline's macros move how the grid plays, not what is drawn in it: Density (which layers sound: 0% Core,
 50% Core and Groove, 100% everything), Swing, Dynamics, Velocity, Gate, Shift (the whole pattern earlier or
-later), Strum (the MIDI Slicer's chords), and the two Motion modulators (core/include/cl/modulation.h). TABLE
+later), Strum (the MIDI Slicer's chords), and the two Motion modulators (core/include/cl/modulation.h). The
+genre presets play kits of their own (tools/build_presets.py), so a few of their macros move the kit: its bus
+(Cutoff in octaves, Drive, Pump) or a lane's voice (Pitch and Decay in octaves, Sweep in semitones). TABLE
 below holds them, keyed by preset file name: one line per macro, "Name: destination amount, destination
 amount", where a destination is a parameter key from core/include/cl/params.h and each amount is the route's
 depth at full travel (-1..+1; how far that moves the destination is its reach there: 1.0 of Density, Swing,
@@ -27,8 +29,8 @@ A loose convention so a player finds their way around any preset fast:
   8         the feel: laid back with Shift
 
 Every macro rests at 0 and every route only adds to what the preset already plays, so each preset plays
-exactly as built until a macro is turned up. The macros' routes and the modulators' take at most 13 of the
-matrix's 16 slots, so the player always has three free. Each macro was measured across its travel with the
+exactly as built until a macro is turned up. The macros' routes and the modulators' take at most 28 of the
+matrix's 32 slots, so the player always has four free. Each macro was measured across its travel with the
 hba-preset-macros skill's audit (cutline-render, 8 bars at 172 BPM: the audition kit, a held chord for the
 MIDI Slicer): it audibly changes what plays all the way up without pushing the level more than 3 dB past the
 preset's own. Timing moves can measure weaker than they sound: UK Garage's Straight (its offbeat sixteenths
@@ -40,7 +42,7 @@ uses it.
 tools/build_presets.py writes the presets through with_macros(), so rebuilding them keeps these macros.
 
 Usage: tools/assign_macros.py [--check | --rewrite]   (from products/cutline)
-  --check     the presets carry exactly the table's macros, eight named and routed, leaving 3 slots free,
+  --check     the presets carry exactly the table's macros, eight named and routed, leaving 4 slots free,
               written byte for byte as the rewrite writes them
   --rewrite   write the table's macros into the presets
 """
@@ -56,18 +58,21 @@ from macros_lib import dumps  # noqa: E402,F401  (tools/build_presets.py writes 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
 PARAMS_H = ROOT / "core" / "include" / "cl" / "params.h"
-SLOTS = 16  # the matrix
-FREE = 3  # slots every factory preset leaves for the player
+SLOTS = 32  # the matrix: kModSlotCount
+FREE = 4  # slots every factory preset leaves for the player
 
 # What a route may move: the matrix's destinations (params.h: every parameter with a modulation scale).
-DESTS = ["density", "swing", "dynamics", "velocity", "gateLen", "shiftMs", "strumMs"] + [
-    f"motion{m}{f}" for m in (1, 2) for f in ("Speed", "Phase", "Swing", "Depth")
-]
+DESTS = (["density", "swing", "dynamics", "velocity", "gateLen", "shiftMs", "strumMs"]
+         + [f"motion{m}{f}" for m in (1, 2) for f in ("Speed", "Phase", "Swing", "Depth")]
+         + ["busCutoff", "busResonance", "busDrive", "busGlue", "busPump", "eqLowHz", "eqLowDb", "eqHighHz", "eqHighDb"]
+         + [f"voice{n}{f}" for n in range(1, 9)
+            for f in ("Pitch", "Decay", "Level", "Character", "ToneA", "ToneB", "Sweep", "SweepTime", "Pan")])
 
 # What a route reads its source through: [x, y, tension, segment] points, x the source's position (a Motion
 # modulator's -1..1 spread over 0..1), y what it sends.
 RESPONSES = {
     "slow": [[0, 0, 0, "line"], [0.4, 0.15, 0, "line"], [1, 1, 0, "line"]],  # a little early, most of it late
+    "early": [[0, 0, 0, "line"], [0.5, 0.78, 0, "line"], [1, 1, 0, "line"]],  # most of it in the first half
 }
 
 # The Motion modulators' settings, as params.h names their choices.
@@ -208,7 +213,7 @@ TABLE = {
         "Strip: density -0.5",
         "Build: motion1Depth 1",
         "Chop: motion2Depth 1",
-        "Shuffle: swing 0.5, density 0.3",
+        "Shuffle: swing 0.7 early, density 0.3 early",
         "Soft: dynamics -0.5, velocity -0.15",
         "Push: shiftMs -0.6",
         "Drag: shiftMs 1",
@@ -408,7 +413,7 @@ TABLE = {
     ],
     "bounce": [
         "Busy: density 0.5",
-        "Strip: density -0.5",
+        "Strip: density -0.5 early",
         "Build: motion1Depth 1",
         "Bounce: motion2Depth 1",
         "Swagger: swing 0.4, shiftMs 0.4",
@@ -571,6 +576,67 @@ TABLE = {
         "Push: shiftMs -0.6",
         "Drag: shiftMs 1",
     ],
+    # The genre bank: each plays its own kit, so a few macros move the kit too.
+    "techno": [
+        "Busy: density 0.5",
+        "Boom: voice1Decay 0.6",
+        "Rise: motion1Depth 1",
+        "Triplets: motion2Depth 1",
+        "Pump: busPump 1 early, voice5Level 0.3, voice5Decay 0.5",
+        "Dark: busCutoff -0.55",
+        "Drive: busDrive 0.6",
+        "Lazy: shiftMs 0.8",
+    ],
+    "house": [
+        "Busy: density 0.5",
+        "Open: voice6Decay 1, voice5Decay 1",
+        "Rise: motion1Depth 1",
+        "Swell: motion2Depth 1",
+        "Shuffle: swing 0.4, density 0.2",
+        "Filter: busCutoff -0.6",
+        "Pump: busPump 1 early, busGlue 0.4",
+        "Lazy: shiftMs 0.8",
+    ],
+    "dubstep": [
+        "Busy: density 0.5",
+        "Strip: density -0.5",
+        "Build: motion1Depth 1",
+        "Stutter: motion2Depth 1",
+        "Boom: voice1Decay 0.5, voice1Pitch -0.1",
+        "Sizzle: voice5Decay 1, voice5ToneA 0.4, voice5Level 0.15",
+        "Drive: busDrive 0.6",
+        "Lazy: shiftMs 0.8",
+    ],
+    "trap": [
+        "Rolls: density 0.5",
+        "Strip: density -0.5, voice5Level -0.45",
+        "Build: motion1Depth 1",
+        "Bounce: motion2Depth 1",
+        "Tune: voice1Pitch -0.25",
+        "Boom: voice1Decay 0.4",
+        "Rattle: voice5Decay 1, voice5ToneA 0.4",
+        "Lazy: shiftMs 0.8",
+    ],
+    "drill": [
+        "Busy: density 0.5",
+        "Strip: density -0.5 early",
+        "Rise: motion1Depth 1",
+        "Call: motion2Depth 1 early",
+        "Tune: voice1Pitch 0.25",
+        "Shuffle: swing 0.4",
+        "Soft: dynamics -0.5, velocity -0.15",
+        "Lazy: shiftMs 0.8",
+    ],
+    "electro": [
+        "Busy: density 0.5",
+        "Strip: density -0.5",
+        "Build: motion1Depth 1",
+        "Bounce: motion2Depth 1",
+        "Zap: voice1SweepTime 1, voice1Sweep 0.3",
+        "Drive: busDrive 0.6",
+        "Shuffle: swing 0.4, density 0.2",
+        "Lazy: shiftMs 0.8",
+    ],
     # MIDI Slicer
     "slicer-steppers-bass": [
         "Long: gateLen 0.45",
@@ -610,6 +676,7 @@ FALL = "Ramp down | 4 bars: density 0.5"  # busy to bare across four bars
 CROSS = "Square | 1/4 | Dotted: velocity 0.4"  # three sixteenths accented, three soft: a dotted pulse across the beat
 TRIPLETS = "Square | 1/8 | Triplet: velocity 0.4"  # accents in triplet time against the straight grid
 SWAY = "Sine | 1 bar: shiftMs 0.6"  # the bar leans early, then late
+RISE = "Ramp up | 8 bars: busCutoff 0.5, density 0.4"  # the kit's filter opens from dark across eight bars, busier
 MOTION = {
     "rollers": {1: "Ramp up | 8 bars: density 0.6", 2: HAND},
     "neuro": {1: "Ramp up | 8 bars: density 0.6", 2: CHOP},
@@ -661,6 +728,12 @@ MOTION = {
     "riddim": {1: BUILD_FULL, 2: CHOP},
     "slicer-steppers-bass": {1: HAND, 2: BOUNCE},
     "slicer-half-step-chops": {1: SWELL, 2: CROSS},
+    "techno": {1: RISE, 2: TRIPLETS},
+    "house": {1: "Ramp up | 8 bars: busCutoff 0.5", 2: SWELL},
+    "dubstep": {1: BUILD, 2: STUTTER},
+    "trap": {1: BUILD_FULL, 2: BOUNCE},
+    "drill": {1: RISE, 2: CALL},
+    "electro": {1: BUILD_FULL, 2: BOUNCE},
 }
 
 # The keys the table writes: a preset's own values for these are replaced by the table's.
@@ -719,7 +792,7 @@ def problems(stem, _):
 def unknown_destinations():
     """DESTS keys params.h does not declare; a Motion modulator's are built from "motion" #n "Suffix"."""
     params = PARAMS_H.read_text()
-    keys = {dest: re.sub(r"motion[12]", 'motion" #n "', dest) for dest in DESTS}
+    keys = {dest: re.sub(r"(motion|voice)[1-8]", r'\1" #n "', dest) for dest in DESTS}
     return [dest for dest, key in keys.items() if f'"{key}"' not in params]
 
 

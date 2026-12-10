@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "engine_impl.h"
+#include "cl/keys.h"
 #include "cl/pad_programs.h"
 
 #include <hba/dsp/denormals.h>
@@ -55,10 +56,34 @@ double quantizeStepBeats(Quantize q) noexcept HBA_NONBLOCKING {
 
 } // namespace
 
-void Engine::Impl::prepare(double sr) noexcept HBA_NONBLOCKING {
+void Engine::Impl::prepare(double sr) {
     sampleRate = sr > 1000.0 ? sr : 48000.0;
-    audition.prepare(sampleRate);
+    djGlide = std::exp(-1.0 / (0.030 * sampleRate));
+    stabs.prepare(sampleRate);
+    kit.prepare(sampleRate);
     reset();
+}
+
+void Engine::Impl::strikeKit(int lane, int velocity, int offset, double semitones) noexcept HBA_NONBLOCKING {
+    if (lane < 0 || lane >= kit::kVoiceCount)
+        return;
+    hitRandom = hitRandom * 1664525u + 1013904223u;
+    const double random = static_cast<double>(hitRandom >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
+    const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
+    const kit::Voice voice = voiceAtHit(asSet, routes, mod.sources, lane, v, random);
+    queueKit(lane, semitones != 0.0 ? keys::transposed(voice, semitones) : voice, v, offset);
+}
+
+void Engine::Impl::queueKit(int lane, const kit::Voice& voice, double velocity, int delay) noexcept HBA_NONBLOCKING {
+    if (kitHitCount >= kMaxKitHits)
+        return;
+    // Kept in time order: a later hit goes after every hit at or before its sample.
+    int at = kitHitCount++;
+    while (at > 0 && kitHits[static_cast<std::size_t>(at - 1)].delay > delay) {
+        kitHits[static_cast<std::size_t>(at)] = kitHits[static_cast<std::size_t>(at - 1)];
+        --at;
+    }
+    kitHits[static_cast<std::size_t>(at)] = {std::max(0, delay), lane, velocity, voice};
 }
 
 void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
@@ -69,6 +94,13 @@ void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
 void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     for (auto& slot : active)
         slot.active = false;
+    kitHitCount = 0;
+    keyEventCount = 0;
+    for (auto& r : rollKeys)
+        r.note = -1;
+    djPosition = 0.0;
+    djLeft.reset();
+    djRight.reset();
     blockHitCount = 0;
     sentCount = 0;
     physicalHeld.clear();
@@ -118,7 +150,9 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     laneFlashes.fill(0.0f);
     playingState = false;
     clearDedupe();
-    audition.reset();
+    stabs.reset();
+    kit.reset();
+    hitRandom = 0x9E3779B9u;
 }
 
 const HeldNotes& Engine::Impl::effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING {
@@ -130,20 +164,20 @@ void Engine::Impl::flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) no
         if (!slot.active)
             continue;
         outMidi.pushCritical(MidiEvent::noteOff(sampleOffset, slot.channel, slot.note));
-        audition.noteOff(slot.note);
+        stabs.noteOff(slot.note);
         slot.active = false;
     }
-    audition.allNotesOff();
+    stabs.allNotesOff();
 }
 
 // Returns whether the note-on was sent.
 bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                               MidiEventBuffer& outMidi, bool isDrum) noexcept HBA_NONBLOCKING {
+                               MidiEventBuffer& outMidi, bool isDrum, double semitones) noexcept HBA_NONBLOCKING {
     const std::uint8_t ch = 1;
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
             outMidi.pushCritical(MidiEvent::noteOff(offset, ch, slot.note));
-            audition.noteOff(slot.note);
+            stabs.noteOff(slot.note);
             slot.active = false;
         }
     }
@@ -163,7 +197,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
         }
         auto& victim = active[static_cast<std::size_t>(chosen)];
         outMidi.pushCritical(MidiEvent::noteOff(offset, victim.channel, victim.note));
-        audition.noteOff(victim.note);
+        stabs.noteOff(victim.note);
         victim.active = false;
     }
 
@@ -185,9 +219,9 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     }
     if (auditionEnabled) {
         if (isDrum)
-            audition.triggerDrumLane(laneHint >= 0 ? laneHint : 0, clampedVel);
+            strikeKit(laneHint >= 0 ? laneHint : 0, clampedVel, offset, semitones);
         else
-            audition.noteOn(noteNum, clampedVel);
+            stabs.noteOn(noteNum, clampedVel);
     }
     return true;
 }
@@ -286,7 +320,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 74, v)))
                 lastCc74 = v;
         }
-        audition.setBrightness(val01);
+        stabs.setBrightness(val01);
     }
 
     // CC1 Mod Wheel
@@ -299,7 +333,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::controlChange(offset, 1, 1, v)))
                 lastCc1 = v;
         }
-        audition.setDrive(val01);
+        stabs.setDrive(val01);
     }
 
     auto emitAuxCc = [&](MotionSend target, int ccNum, int& cache) noexcept HBA_NONBLOCKING {
@@ -325,7 +359,7 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::channelPressure(offset, 1, v)))
                 lastPressure = v;
         }
-        audition.setPressure(val01);
+        stabs.setPressure(val01);
     }
 
     // Pitch bend goes out only while a modulator sends to it: up to two semitones either way, on a 12-semitone bend.
@@ -336,9 +370,9 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
             if (outMidi.push(MidiEvent::pitchBend(offset, 1, pb)))
                 lastBend = pb;
         }
-        audition.setPitchScoop(st);
+        stabs.setPitchScoop(st);
     } else {
-        audition.setPitchScoop(0.0);
+        stabs.setPitchScoop(0.0);
     }
 }
 
@@ -406,7 +440,7 @@ int Engine::Impl::sceneAtGrid(double gridBeat) const noexcept HBA_NONBLOCKING {
 }
 
 void Engine::Impl::pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur,
-                               int velocity) noexcept HBA_NONBLOCKING {
+                               int velocity, double semitones) noexcept HBA_NONBLOCKING {
     if (blockHitCount >= kMaxBlockHits)
         return;
     BlockHit& hit = blockHits[static_cast<std::size_t>(blockHitCount++)];
@@ -418,6 +452,7 @@ void Engine::Impl::pushDrumHit(const Block& b, const Pattern& pat, int lane, dou
     hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
     hit.drum = true;
     hit.padOn = b.padOn;
+    hit.semitones = static_cast<float>(semitones);
 }
 
 // The pattern itself: resolve every bar that can reach into this block, and keep the hits that start in it. Near a
@@ -479,6 +514,8 @@ void Engine::Impl::playPattern(const Block& b) noexcept HBA_NONBLOCKING {
                                    static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
             ResolvedBar resolved;
             resolveBar(pat, map, floorMod(bar, bars), {b.density, b.dynamics, fill, b.velocity}, resolved);
+            if (fill && b.padOn && b.program == PadProgram::fill)
+                pads::shapeFill(resolved, fillWindowStart(pat.fill), b.padX, b.padY);
             forEachHit(
                 pat, resolved, static_cast<double>(bar) * 4.0, timing, [&](const Hit& h) noexcept HBA_NONBLOCKING {
                     if (h.beat < scaledStart - kBeatEps || h.beat >= scaledEnd - kBeatEps)
@@ -509,6 +546,7 @@ void Engine::Impl::pushNoteHit(const Block& b, int note, int voice, double hostB
     hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
     hit.drum = false;
     hit.padOn = b.padOn;
+    hit.semitones = 0.0f;
 }
 
 // Recompiles the slicer phrase only when something it depends on changed. The values it is compiled with are the ones
@@ -646,7 +684,7 @@ void Engine::Impl::releaseEndingBy(const Block& b, double beat, bool strict,
             continue;
         const int offset = sampleOffsetOf(slot.absEndBeat, b.rawStart, b.beatsPerSample, b.numSamples);
         outMidi.pushCritical(MidiEvent::noteOff(offset, slot.channel, slot.note));
-        audition.noteOff(slot.note);
+        stabs.noteOff(slot.note);
         slot.active = false;
     }
 }
@@ -709,7 +747,8 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
         releaseEndingBy(b, hit.beat, false, outMidi);
         const int velocity = static_cast<int>(hit.velocity) + evalVelBias(*b.params, hit.beat, hit.padOn, b.padY);
         const double onBeat = std::max(hit.beat, b.rawStart);
-        if (triggerNote(hit.note, velocity, hit.lane, onBeat + std::max(0.03, hit.durBeats), offset, outMidi, hit.drum))
+        if (triggerNote(hit.note, velocity, hit.lane, onBeat + std::max(0.03, hit.durBeats), offset, outMidi, hit.drum,
+                        static_cast<double>(hit.semitones)))
             recordSent(b, hit, offset, velocity);
     }
     if (silencePending)
@@ -727,11 +766,13 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         return;
 
     // The routes, read at the block's start: everything below plays the parameters as they move them.
-    readModulation(input, routes, curves, transport.ppq, lastMotion, mod);
+    readModulation(input, routes, curves, transport.ppq, lastMotion, mod, controls);
+    asSet = input;
     lastMotion = mod.motion;
     const Params& params = mod.played;
     auditionEnabled = params.on(ParamId::audition) && left != nullptr;
     playStrikes(params, outMidi);
+    playKeys(params, transport, numSamples);
 
     const float flashDecay = static_cast<float>(std::exp(-static_cast<double>(numSamples) / (0.115 * sampleRate)));
     for (auto& f : laneFlashes)
@@ -894,6 +935,9 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         }
         pos.rate = static_cast<float>(part.rate);
         pos.beatInBar = static_cast<float>(inBar);
+        pos.fillPad = part.padOn && part.isDrum && part.program == PadProgram::fill;
+        pos.padX = part.padX;
+        pos.padY = part.padY;
     };
 
     if (!transport.playing) {
@@ -1029,7 +1073,7 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         for (auto& slot : active) {
             if (slot.active && slot.channel == 1 && slot.note == note) {
                 outMidi.pushCritical(MidiEvent::noteOff(0, 1, slot.note));
-                audition.noteOff(slot.note);
+                stabs.noteOff(slot.note);
                 slot.active = false;
             }
         }
@@ -1037,7 +1081,7 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         if (outMidi.push(MidiEvent::noteOn(0, 1, strike.note, velocity))) {
             strike.samplesLeft = static_cast<int>(std::lround(0.12 * sampleRate));
             if (auditionEnabled)
-                audition.triggerDrumLane(lane, velocity);
+                strikeKit(lane, velocity);
             laneFlashes[static_cast<std::size_t>(lane)] = static_cast<float>(velocity) / 127.0f;
         }
     }
@@ -1077,6 +1121,11 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
             outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
         strike = {};
     }
+    // Notes played in while bypassed are not played when Cutline comes back, and no key rolls on.
+    keyEventCount = 0;
+    for (auto& r : rollKeys)
+        r.note = -1;
+    kitHitCount = 0;
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
 }
 
@@ -1084,33 +1133,203 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
                                        int numSamples) noexcept HBA_NONBLOCKING {
     if (left == nullptr || numSamples <= 0)
         return;
-    const bool enabled = params.on(ParamId::audition);
-    if (!enabled && audition.isSilent()) {
+    for (int i = 0; i < numSamples; ++i)
+        left[i] = 0.0f;
+    if (right != nullptr)
         for (int i = 0; i < numSamples; ++i)
-            left[i] = 0.0f;
-        if (right != nullptr)
-            for (int i = 0; i < numSamples; ++i)
-                right[i] = 0.0f;
-        return;
-    }
+            right[i] = 0.0f;
+    const bool enabled = params.on(ParamId::audition);
     const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(params[ParamId::auditionGain])) : 0.0;
-    for (int i = 0; i < numSamples; ++i) {
-        float l = 0.0f, r = 0.0f;
-        audition.renderSampleLinear(targetGain, l, r);
-        if (right != nullptr) {
-            left[i] = l;
-            right[i] = r;
-        } else {
-            left[i] = 0.5f * (l + r);
+    if (enabled || !stabs.isSilent()) {
+        for (int i = 0; i < numSamples; ++i) {
+            float l = 0.0f, r = 0.0f;
+            stabs.renderSampleLinear(targetGain, l, r);
+            left[i] = right != nullptr ? l : l + r;
+            if (right != nullptr)
+                right[i] = r;
         }
     }
+    // The kit, each hit started on its own sample. A mono output takes the kit's left and right summed, then halves
+    // both.
+    const BusSettings bus = busOf(params);
+    float* const kitRight = right != nullptr ? right : left;
+    int from = 0, taken = 0;
+    for (; taken < kitHitCount; ++taken) {
+        const KitHit& h = kitHits[static_cast<std::size_t>(taken)];
+        if (h.delay >= numSamples)
+            break;
+        if (h.delay > from) {
+            kit.render(bus, targetGain, left + from, kitRight + from, h.delay - from);
+            from = h.delay;
+        }
+        if (enabled)
+            kit.trigger(h.lane, h.voice, h.velocity);
+    }
+    kit.render(bus, targetGain, left + from, kitRight + from, numSamples - from);
+    for (int i = taken; i < kitHitCount; ++i) {
+        KitHit& later = kitHits[static_cast<std::size_t>(i - taken)];
+        later = kitHits[static_cast<std::size_t>(i)];
+        later.delay -= numSamples;
+    }
+    kitHitCount -= taken;
+
+    // Drop's Y: the DJ filter, gliding to where Y is while Drop is engaged in Drums mode, and back to open when it
+    // is not. Open, it is not in the path at all.
+    const bool dropping = engaged && static_cast<PadProgram>(activeProg) == PadProgram::drop &&
+                          params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
+    const double target = dropping ? pads::dropFilterPosition(params[ParamId::padY]) : 0.0;
+    if (target != 0.0 || std::abs(djPosition) > 1.0e-4) {
+        hba::dsp::SvfCoefs coefs{};
+        for (int i = 0; i < numSamples; ++i) {
+            djPosition = target + (djPosition - target) * djGlide;
+            if ((i & 15) == 0)
+                coefs = hba::dsp::SvfCoefs::make(pads::dropFilterHz(djPosition), pads::kDropQ, sampleRate);
+            const double wet = std::min(1.0, std::abs(djPosition) * 25.0);
+            const auto shape = [&](hba::dsp::SvfState& state, float x) noexcept HBA_NONBLOCKING {
+                const double in = static_cast<double>(x);
+                const double out = djPosition < 0.0 ? state.lowpass(coefs, in) : state.highpass(coefs, in);
+                return static_cast<float>(in + wet * (out - in));
+            };
+            left[i] = shape(djLeft, left[i]);
+            if (right != nullptr)
+                right[i] = shape(djRight, right[i]);
+        }
+        if (target == 0.0 && std::abs(djPosition) <= 1.0e-4) {
+            djPosition = 0.0;
+            djLeft.reset();
+            djRight.reset();
+        }
+    }
+    if (right == nullptr)
+        for (int i = 0; i < numSamples; ++i)
+            left[i] *= 0.5f;
+}
+
+// The notes played in this block, as the Keys mode plays them in Drums mode (Pad MIDI's C4 to F4 excepted), then the
+// Roll keys held: each rolls on from its last hit, at its rate at the tempo now.
+void Engine::Impl::playKeys(const Params& params, const Transport& transport, int numSamples) noexcept HBA_NONBLOCKING {
+    const auto keysMode = static_cast<KeysMode>(std::clamp(params.choice(ParamId::keysMode), 0, 5));
+    const bool isDrum = params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
+    const KeysMode playing = isDrum ? keysMode : KeysMode::off;
+    if (playing != lastKeysMode || playing != KeysMode::roll)
+        for (auto& r : rollKeys)
+            r.note = -1;
+    lastKeysMode = playing;
+    const int lane = std::clamp(params.choice(ParamId::keysLane), 0, kit::kVoiceCount - 1);
+    const bool padNotes = params.on(ParamId::padMidi);
+    const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
+    const double beatsPerSample = bpm / 60.0 / sampleRate;
+    const auto noteMap = static_cast<NoteMap>(std::clamp(params.choice(ParamId::noteMap), 0, kNoteMapCount - 1));
+    const Pattern& pat = pattern();
+
+    const auto flash = [this](int l, int velocity) noexcept HBA_NONBLOCKING {
+        float& f = laneFlashes[static_cast<std::size_t>(l)];
+        f = std::max(f, static_cast<float>(velocity) / 127.0f);
+    };
+    const auto strikeVoice = [&](int l, const kit::Voice& voice, int velocity, int offset) noexcept HBA_NONBLOCKING {
+        if (!auditionEnabled)
+            return;
+        queueKit(l, voice, static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0, offset);
+        flash(l, velocity);
+    };
+    // The Keys lane as this hit plays it, through its routes, like a hit of the pattern's.
+    const auto laneVoice = [&](int velocity) noexcept HBA_NONBLOCKING {
+        hitRandom = hitRandom * 1664525u + 1013904223u;
+        const double random = static_cast<double>(hitRandom >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
+        const double v = static_cast<double>(std::clamp(velocity, 1, 127)) / 127.0;
+        return voiceAtHit(asSet, routes, mod.sources, lane, v, random);
+    };
+
+    // Each Roll key's hits due before `until`, a sample of this block: a key event plays after the hits before it,
+    // so a release mid-block keeps them whatever the host's buffer size.
+    const auto rollUntil = [&](double until) noexcept HBA_NONBLOCKING {
+        for (auto& r : rollKeys) {
+            if (r.note < 0)
+                continue;
+            const double step = keys::rollBeats(r.note) / beatsPerSample;
+            for (int guard = 0; guard < 256 && r.next < until; ++guard) {
+                strikeVoice(lane, laneVoice(r.velocity), r.velocity, static_cast<int>(std::max(0.0, r.next)));
+                r.next += step;
+            }
+        }
+    };
+
+    for (int i = 0; i < keyEventCount; ++i) {
+        const KeyEvent& e = keyEvents[static_cast<std::size_t>(i)];
+        const int offset = std::clamp(e.offset, 0, std::max(0, numSamples - 1));
+        rollUntil(static_cast<double>(offset));
+        if (playing == KeysMode::off || (padNotes && e.note >= 60 && e.note < 60 + kPerfPadCount))
+            continue;
+        if (e.velocity <= 0) {
+            for (auto& r : rollKeys)
+                if (r.note == e.note)
+                    r.note = -1;
+            continue;
+        }
+        switch (playing) {
+        case KeysMode::off:
+            break;
+        case KeysMode::lanes:
+            for (int l = 0; l < kDrumLaneCount; ++l)
+                if (effectiveLaneMidiNote(noteMap, l, pat.lanes[static_cast<std::size_t>(l)].midiNote) == e.note) {
+                    if (auditionEnabled)
+                        strikeKit(l, e.velocity, offset);
+                    flash(l, e.velocity);
+                }
+            break;
+        case KeysMode::pitch:
+            strikeVoice(lane, keys::transposed(laneVoice(e.velocity), keys::semitones(e.note)), e.velocity, offset);
+            break;
+        case KeysMode::rnd:
+            strikeVoice(lane, keys::varied(laneVoice(e.velocity), e.note), e.velocity, offset);
+            break;
+        case KeysMode::flam: {
+            const int grace = std::max(1, static_cast<int>(std::lround(e.velocity * keys::kFlamGrace)));
+            const int spacing = static_cast<int>(std::lround(keys::flamMs(e.note) * 1.0e-3 * sampleRate));
+            strikeVoice(lane, laneVoice(grace), grace, offset);
+            strikeVoice(lane, laneVoice(e.velocity), e.velocity, offset + spacing);
+            break;
+        }
+        case KeysMode::roll: {
+            strikeVoice(lane, laneVoice(e.velocity), e.velocity, offset);
+            // The next hit: on the roll's grid while the transport plays, a step after this one when it is stopped.
+            const double step = keys::rollBeats(e.note);
+            double next = static_cast<double>(offset) + step / beatsPerSample;
+            if (transport.playing) {
+                const double at = transport.ppq + static_cast<double>(offset) * beatsPerSample;
+                const double grid = std::floor(at / step + 1.0e-6) * step + step;
+                next = static_cast<double>(offset) + (grid - at) / beatsPerSample;
+            }
+            RollKey* slot = &rollKeys[0];
+            for (auto& r : rollKeys) {
+                if (r.note == e.note || r.note < 0) {
+                    slot = &r;
+                    break;
+                }
+            }
+            *slot = {e.note, e.velocity, next};
+            break;
+        }
+        }
+    }
+    keyEventCount = 0;
+
+    rollUntil(static_cast<double>(numSamples));
+    for (auto& r : rollKeys)
+        if (r.note >= 0)
+            r.next -= static_cast<double>(numSamples);
 }
 
 Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-double Engine::auditionTailSeconds() noexcept { return AuditionSynth::tailSeconds(); }
+double Engine::auditionTailSeconds(const Params& params) noexcept {
+    double longest = StabSynth::tailSeconds();
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane)
+        longest = std::max(longest, kit::tailSeconds(readVoice(params, lane)));
+    return longest + DrumKit::kBusRingSeconds;
+}
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::setMotionCurves(const MotionCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
@@ -1125,7 +1344,9 @@ void Engine::setGroove(const GrooveState& groove) noexcept HBA_NONBLOCKING {
 GrooveState& Engine::grooveStorage() noexcept HBA_NONBLOCKING { return impl_->groove; }
 void Engine::grooveChanged() noexcept HBA_NONBLOCKING { ++impl_->grooveRevision; }
 
-void Engine::inputNoteOn(int midiNote, int velocity, double ppq) noexcept HBA_NONBLOCKING {
+void Engine::inputNoteOn(int midiNote, int velocity, double ppq, int offset) noexcept HBA_NONBLOCKING {
+    if (impl_->keyEventCount < kMaxKeyEvents)
+        impl_->keyEvents[static_cast<std::size_t>(impl_->keyEventCount++)] = {midiNote, std::max(1, velocity), offset};
     if (midiNote >= 60 && midiNote < 60 + kPerfPadCount) {
         const int p = midiNote - 60;
         impl_->midiPadHeld |= static_cast<std::uint8_t>(1u << static_cast<unsigned>(p));
@@ -1139,7 +1360,17 @@ void Engine::inputNoteOn(int midiNote, int velocity, double ppq) noexcept HBA_NO
     impl_->recordClipNoteOn(midiNote, velocity, ppq);
 }
 
-void Engine::inputNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING {
+void Engine::inputNoteOff(int midiNote, double ppq, int offset) noexcept HBA_NONBLOCKING {
+    if (impl_->keyEventCount < kMaxKeyEvents) {
+        impl_->keyEvents[static_cast<std::size_t>(impl_->keyEventCount++)] = {midiNote, 0, offset};
+    } else { // a full block still ends the key: its queued note-ons become note-offs, and its roll stops
+        for (int i = 0; i < impl_->keyEventCount; ++i)
+            if (impl_->keyEvents[static_cast<std::size_t>(i)].note == midiNote)
+                impl_->keyEvents[static_cast<std::size_t>(i)].velocity = 0;
+        for (auto& r : impl_->rollKeys)
+            if (r.note == midiNote)
+                r.note = -1;
+    }
     if (midiNote >= 60 && midiNote < 60 + kPerfPadCount) {
         const int p = midiNote - 60;
         impl_->midiPadHeld = static_cast<std::uint8_t>(impl_->midiPadHeld & ~(1u << static_cast<unsigned>(p)));
@@ -1166,6 +1397,14 @@ void Engine::inputSustain(bool down) noexcept HBA_NONBLOCKING {
         impl_->held = impl_->physicalHeld;
 }
 
+void Engine::inputModWheel(int value) noexcept HBA_NONBLOCKING {
+    impl_->controls.modWheel = static_cast<double>(std::clamp(value, 0, 127)) / 127.0;
+}
+
+void Engine::inputPitchBend(int value14) noexcept HBA_NONBLOCKING {
+    impl_->controls.pitchBend = static_cast<double>(std::clamp(value14, 0, 16383) - 8192) / 8192.0;
+}
+
 void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
     impl_->physicalHeld.clear();
     impl_->held.clear();
@@ -1173,6 +1412,9 @@ void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
     impl_->midiPadHeld = 0;
     impl_->lastMidiPadProg = -1;
     impl_->sustainDown = false;
+    impl_->keyEventCount = 0; // a note-on earlier in the block would start a roll nothing ends
+    for (auto& r : impl_->rollKeys)
+        r.note = -1;
 }
 
 void Engine::process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left,

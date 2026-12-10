@@ -719,6 +719,60 @@ class EmailListTests(unittest.TestCase):
                              ["web/app/c.ts", "web/lib/a.ts", "web/lib/b.ts", "web/lib/d.ts"])
 
 
+PROMISE = "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off."
+STORE_PY = f'NEXT_EDITION_PROMISE = "{PROMISE}"\n'
+LEGAL_TS = f'export const NEXT_EDITION_PROMISE =\n  "{PROMISE}";\n'
+
+
+class PromiseTests(unittest.TestCase):
+    def test_store_py_holds_codes_to_the_promise_the_site_makes(self):
+        gaps = repo_rules.promise_gaps()
+        if gaps:
+            self.fail("`store.py loyalty` holds its codes to factory/release/store.py NEXT_EDITION_PROMISE, and the "
+                      "site makes the promise as web/lib/legal.ts NEXT_EDITION_PROMISE: change both, word for word, "
+                      "and keep the site's one string literal, not a template, so this rule can read it:\n"
+                      + "\n".join(gaps))
+
+    def test_promise_gaps_precision(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        cases = {
+            LEGAL_TS: [],
+            "const OFFER = \"All Plugins 2028 for at least 50% off\";\n"
+            "export const NEXT_EDITION_PROMISE = `Owners of All Plugins 2027 get ${OFFER}.`;\n":
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            f'// "{PROMISE}"\nexport const NEXT_EDITION_PROMISE = OFFER;\n':
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            LEGAL_TS.replace("50%", "40%"):
+                [f'{legal}: NEXT_EDITION_PROMISE is "{PROMISE.replace("50%", "40%")}", and {store} '
+                 f'NEXT_EDITION_PROMISE is "{PROMISE}"'],
+        }
+        for site, gaps in cases.items():
+            with self.subTest(site=site), tempfile.TemporaryDirectory() as tmp:
+                _write_tree(Path(tmp), {store: STORE_PY, legal: site})
+                self.assertEqual(repo_rules.promise_gaps(Path(tmp)), gaps)
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: f'NEXT_EDITION_PROMISE = f"{{OFFER}}."\n', legal: LEGAL_TS})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{store}: NEXT_EDITION_PROMISE is not one string"])
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: STORE_PY})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{legal}: cannot be read"])
+
+    def test_the_promise_is_read_from_git_where_the_checkout_leaves_web_out(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            git(["git", "init", "-q"])
+            _write_tree(root, {store: STORE_PY, legal: LEGAL_TS.replace("50%", "40%")})
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(len(repo_rules.promise_gaps(root)), 1)
+            (root / legal).write_text(LEGAL_TS, encoding="utf-8")
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(repo_rules.promise_gaps(root), [])
+
+
 class StudioEngineeringRuleTests(unittest.TestCase):
     def test_product_targets_link_studio_warnings(self):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
@@ -862,7 +916,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
-                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N) is one MIDI learn "
+                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N, "
+                      "isControllerOfType(N)) is one MIDI learn "
                       "must refuse, and one it refuses must be one the product plays. List exactly those in the "
                       "`learn_` member of its PluginProcessor.h, with the constants of "
                       f"{repo_rules.MIDI_LEARN_CORE} (add one there for a new controller), then match "
@@ -894,8 +949,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
                 "products/f/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
                 "products/f/core/src/Midi.cpp": "void onSustain(bool on) override { held = on; }",
+                "products/g/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                "products/g/plugin/src/PluginProcessor.cpp": "else if (msg.isControllerOfType(1)) wheel(v);",
             })
-            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f"], set(files), root)
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f", "g"], set(files), root)
         self.assertEqual(gaps, [
             "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
             "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
@@ -903,6 +960,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
             f"{repo_rules.MIDI_LEARN_CORE}",
             "f: plays CC 64 (products/f/core/src/Midi.cpp onSustain) but learn_ does not reserve it",
+            "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
+            "reserve it",
         ])
 
     def test_every_product_runs_the_shared_processor_tests(self):
@@ -1717,7 +1776,8 @@ class AptStepTests(unittest.TestCase):
                                            "      - timeout-minutes: 5\n"
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
-                                           "      - run: cmake --preset ci\n",
+                                           "      - run: cmake --preset ci\n"
+                                           "      - run: bash scripts/playwright-deps.sh chromium\n",
                 ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
                                                  "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
@@ -1727,6 +1787,46 @@ class AptStepTests(unittest.TestCase):
                 ".github/workflows/a.yml:10: - name: Install calls apt-get itself",
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
                 ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
+                ".github/workflows/a.yml:22: - run: bash scripts/playwright-deps.sh chromium",
+            ])
+
+    def test_no_workflow_has_playwright_install_its_own_ubuntu_packages(self):
+        hits = repo_rules.playwright_apt_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Playwright's `install --with-deps` and `install-deps` run a bare `apt-get update && apt-get "
+                      "install`, which put a website pull request out of the merge queue when a runner's update "
+                      "returned no Ubuntu package lists (2026-12-10, https://github.com/human-being-audio/"
+                      "human-being-audio/actions/runs/48562187747). Install the browser with `npx playwright install "
+                      "--only-shell chromium`, and its packages, from web/ in a step with its own `timeout-minutes`, "
+                      "with `bash scripts/playwright-deps.sh chromium`: it reads Playwright's own list and installs "
+                      "it through cmake/apt-install.sh:\n" + "\n".join(hits))
+
+    def test_playwright_apt_hits_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "jobs:\n"
+                                           "  e2e:\n"
+                                           "    steps:\n"
+                                           "      - run: npx playwright install --with-deps --only-shell chromium\n"
+                                           "      - name: Deps on a cache hit\n"
+                                           "        run: |\n"
+                                           "          npx playwright install-deps chromium\n"
+                                           "      - run: |\n"
+                                           "          npx playwright install \\\n"
+                                           "            --with-deps chromium\n"
+                                           "      - run: npx playwright install --only-shell chromium\n"
+                                           "      - timeout-minutes: 15\n"
+                                           "        run: bash scripts/playwright-deps.sh chromium\n"
+                                           "      # npx playwright install-deps chromium is not run here\n"
+                                           "      - run: npx playwright install chromium && apt-get --with-deps x\n"
+                                           "      - run: npm run test:e2e\n",
+                "web/scripts/a.sh": "npx playwright install-deps chromium\n",
+            })
+            self.assertEqual(repo_rules.playwright_apt_hits(files, root), [
+                ".github/workflows/a.yml:4: - run: npx playwright install --with-deps --only-shell chromium",
+                ".github/workflows/a.yml:5: - name: Deps on a cache hit",
+                ".github/workflows/a.yml:8: - run: |",
             ])
 
 

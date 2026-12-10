@@ -38,6 +38,10 @@ struct LearnPlace {
 LearnPlace learnPlace(const Context& ctx, const visage::Frame& anchor, visage::Point at);
 // Acts on one of those options; false for any other option.
 bool takeLearnOption(Context& ctx, int param, int option, const LearnPlace& place);
+// A display that moves several parameters (a pad's X and Y) offers each one's options in a submenu titled for it;
+// `tag` (0..15) keeps one parameter's options apart from another's in the same menu.
+void addLearnSubmenu(const Context& ctx, visage::PopupMenu& menu, const std::string& title, int param, int tag);
+bool takeLearnSubmenuOption(Context& ctx, int param, int tag, int option, const LearnPlace& place);
 
 // Placed over everything by Shell::finish.
 std::unique_ptr<Panel> makeLearnOverlay(Context& context);

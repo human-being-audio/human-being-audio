@@ -48,3 +48,9 @@ grime.json
 riddim.json
 slicer-steppers-bass.json
 slicer-half-step-chops.json
+techno.json
+house.json
+dubstep.json
+trap.json
+drill.json
+electro.json

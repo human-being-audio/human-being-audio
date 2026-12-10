@@ -36,6 +36,166 @@ SLICER_GATE = {
     "Half-Step": "X..x..x...x..x..",
 }
 
+# The kits the drum presets play (core/include/cl/kit.h): each lane's voice, in kit::Field order (engine, pitch Hz,
+# decay ms, level dB, character, tone A, tone B, sweep st, sweep ms, pan, filter), then the bus. Lanes: kick, snare,
+# ghost, clap, closed hat, open hat, perc A, perc B. A kit's trim (dB, every voice) holds the bank at one loudness: each
+# preset rendered at rest (cutline-render, 8 bars at 172 BPM) has its loudest 100 ms within 1 dB of the Drum & Bass
+# kit's, the hba-preset-macros audit's measure of a bank's level.
+FIELDS = ("Engine", "Pitch", "Decay", "Level", "Character", "ToneA", "ToneB", "Sweep", "SweepTime", "Pan", "Filter")
+KITS = {
+    "Techno": ([
+        ("Oscillator", 47, 420, 0.0, 0.35, 0.06, 0.55, 30, 11, 0.0, False),
+        ("Noise", 200, 210, -4.0, 0.7, 0.35, 0.6, 8, 8, 0.0, True),
+        ("Noise", 230, 110, -12.0, 0.72, 0.25, 0.7, 4, 6, -0.12, True),
+        ("Clap", 1150, 380, -3.0, 0.45, 0.62, 0.6, 0, 10, 0.0, True),
+        ("Metal", 440, 45, -9.0, 0.8, 0.3, 0.5, 0, 10, 0.18, True),
+        ("Metal", 440, 380, -12.0, 0.78, 0.32, 0.55, 0, 10, 0.2, True),
+        ("Resonator", 310, 150, -10.0, 0.35, 0.65, 0.6, 3, 10, -0.25, True),
+        ("Metal", 300, 1500, -17.0, 0.88, 0.72, 0.5, 0, 10, 0.3, True),
+    ], {"busDrive": 0.25, "busGlue": 0.35, "eqLowHz": 60.0, "eqLowDb": 2.0, "eqHighHz": 9000.0, "eqHighDb": 1.5}),
+    "House": ([
+        ("Oscillator", 52, 330, 0.0, 0.15, 0.04, 0.42, 24, 14, 0.0, False),
+        ("Noise", 210, 190, -5.0, 0.62, 0.45, 0.55, 8, 9, 0.0, True),
+        ("Resonator", 850, 60, -14.0, 0.6, 0.9, 0.85, 0, 10, 0.1, True),
+        ("Clap", 1200, 420, -2.0, 0.52, 0.68, 0.75, 0, 10, 0.0, True),
+        ("Metal", 460, 55, -9.0, 0.76, 0.32, 0.45, 0, 10, 0.2, True),
+        ("Metal", 460, 320, -11.0, 0.74, 0.34, 0.5, 0, 10, 0.22, True),
+        ("Resonator", 260, 260, -8.0, 0.08, 0.35, 0.3, 2, 15, -0.3, True),
+        ("Noise", 6000, 90, -16.0, 0.92, 0.0, 0.4, 0, 10, 0.35, True),
+    ], {"busDrive": 0.1, "busGlue": 0.3, "eqHighHz": 8000.0, "eqHighDb": 2.0}),
+    "Garage": ([
+        ("Oscillator", 55, 270, 0.0, 0.2, 0.05, 0.5, 28, 9, 0.0, False),
+        ("Noise", 230, 160, -4.0, 0.72, 0.35, 0.7, 10, 7, 0.0, True),
+        ("Resonator", 900, 55, -12.0, 0.62, 0.92, 0.9, 0, 10, -0.1, True),
+        ("Clap", 1350, 260, -3.0, 0.38, 0.5, 0.55, 0, 10, 0.05, True),
+        ("Metal", 500, 35, -9.0, 0.82, 0.28, 0.55, 0, 10, 0.2, True),
+        ("Metal", 500, 260, -12.0, 0.8, 0.3, 0.55, 0, 10, 0.22, True),
+        ("Resonator", 400, 200, -10.0, 0.12, 0.4, 0.45, 4, 20, -0.25, True),
+        ("Noise", 7000, 70, -17.0, 0.95, 0.0, 0.45, 0, 10, 0.3, True),
+    ], {"busDrive": 0.15, "busGlue": 0.4, "eqLowHz": 70.0, "eqLowDb": 1.5}),
+    "Afro": ([
+        ("Oscillator", 54, 300, 0.0, 0.08, 0.02, 0.3, 20, 16, 0.0, False),
+        ("Noise", 220, 170, -6.0, 0.6, 0.5, 0.5, 6, 9, 0.0, True),
+        ("Resonator", 520, 120, -12.0, 0.05, 0.6, 0.5, 2, 10, -0.2, True),
+        ("Clap", 1250, 340, -4.0, 0.5, 0.6, 0.7, 0, 10, 0.0, True),
+        ("Noise", 6500, 60, -14.0, 0.9, 0.0, 0.55, 0, 10, 0.25, True),
+        ("Metal", 470, 300, -13.0, 0.75, 0.35, 0.5, 0, 10, 0.22, True),
+        ("Resonator", 230, 300, -7.0, 0.04, 0.3, 0.25, 2, 15, -0.3, True),
+        ("Resonator", 340, 240, -9.0, 0.06, 0.35, 0.3, 2, 15, 0.3, True),
+    ], {"busDrive": 0.05, "busGlue": 0.3}),
+    "Drum & Bass": ([
+        ("Oscillator", 50, 320, 0.0, 0.3, 0.06, 0.6, 36, 10, 0.0, False),
+        ("Noise", 190, 250, -2.0, 0.66, 0.5, 0.7, 12, 9, 0.0, True),
+        ("Noise", 220, 110, -10.0, 0.68, 0.3, 0.65, 5, 6, -0.15, True),
+        ("Clap", 1300, 260, -4.0, 0.4, 0.55, 0.5, 0, 10, 0.05, True),
+        ("Metal", 420, 40, -8.0, 0.75, 0.38, 0.45, 0, 10, 0.2, True),
+        ("Metal", 420, 300, -12.0, 0.72, 0.38, 0.5, 0, 10, 0.22, True),
+        ("Resonator", 150, 380, -8.0, 0.08, 0.3, 0.5, 5, 25, -0.3, True),
+        ("Metal", 320, 1600, -18.0, 0.85, 0.7, 0.55, 0, 10, 0.3, True),
+    ], {"busDrive": 0.3, "busGlue": 0.45, "eqHighHz": 9000.0, "eqHighDb": 2.0}),
+    "Neuro": ([
+        ("Oscillator", 48, 280, 0.0, 0.45, 0.1, 0.7, 40, 8, 0.0, False),
+        ("Noise", 180, 230, -2.0, 0.58, 0.55, 0.85, 16, 7, 0.0, True),
+        ("Noise", 210, 90, -10.0, 0.6, 0.35, 0.8, 6, 5, -0.15, True),
+        ("Clap", 1400, 220, -5.0, 0.3, 0.45, 0.4, 0, 10, 0.05, True),
+        ("Metal", 520, 30, -9.0, 0.85, 0.25, 0.6, 0, 10, 0.2, True),
+        ("Metal", 520, 260, -13.0, 0.82, 0.28, 0.6, 0, 10, 0.22, True),
+        ("Resonator", 120, 300, -8.0, 0.25, 0.5, 0.7, 8, 20, -0.3, True),
+        ("Metal", 280, 1200, -18.0, 0.9, 0.8, 0.6, 0, 10, 0.3, True),
+    ], {"busDrive": 0.45, "busGlue": 0.5, "eqLowHz": 55.0, "eqLowDb": 1.5, "eqHighHz": 10000.0, "eqHighDb": 1.0}),
+    "Jungle": ([
+        ("Oscillator", 58, 260, 0.0, 0.1, 0.04, 0.32, 18, 14, 0.0, False),
+        ("Noise", 205, 300, -3.0, 0.55, 0.58, 0.55, 7, 12, 0.0, True),
+        ("Noise", 240, 140, -9.0, 0.6, 0.45, 0.55, 4, 8, -0.15, True),
+        ("Clap", 1150, 300, -6.0, 0.45, 0.5, 0.6, 0, 10, 0.05, True),
+        ("Metal", 380, 70, -9.0, 0.62, 0.5, 0.6, 0, 10, 0.2, True),
+        ("Metal", 380, 520, -13.0, 0.6, 0.5, 0.6, 0, 10, 0.22, True),
+        ("Resonator", 180, 340, -9.0, 0.12, 0.35, 0.45, 4, 25, -0.3, True),
+        ("Metal", 340, 1800, -19.0, 0.82, 0.65, 0.6, 0, 10, 0.3, True),
+    ], {"busDrive": 0.35, "busGlue": 0.5, "eqLowHz": 80.0, "eqLowDb": 1.0, "eqHighHz": 9000.0, "eqHighDb": -2.0}),
+    "Halftime": ([
+        ("Oscillator", 46, 480, 0.0, 0.35, 0.06, 0.5, 38, 13, 0.0, False),
+        ("Noise", 180, 360, -2.0, 0.56, 0.55, 0.8, 14, 10, 0.0, True),
+        ("Noise", 210, 130, -10.0, 0.6, 0.35, 0.7, 5, 6, -0.15, True),
+        ("Clap", 1050, 460, -4.0, 0.55, 0.75, 0.8, 0, 10, 0.0, True),
+        ("Metal", 410, 50, -9.0, 0.76, 0.36, 0.5, 0, 10, 0.2, True),
+        ("Metal", 410, 420, -13.0, 0.74, 0.36, 0.55, 0, 10, 0.22, True),
+        ("Resonator", 120, 420, -8.0, 0.15, 0.35, 0.55, 6, 25, -0.3, True),
+        ("Metal", 280, 2200, -18.0, 0.9, 0.62, 0.65, 0, 10, 0.3, True),
+    ], {"busDrive": 0.3, "busGlue": 0.5, "eqLowHz": 60.0, "eqLowDb": 2.0}),
+    "Dubstep": ([
+        ("Oscillator", 44, 560, 0.0, 0.4, 0.08, 0.55, 40, 12, 0.0, False),
+        ("Noise", 175, 400, -2.0, 0.6, 0.6, 0.9, 16, 9, 0.0, True),
+        ("Noise", 205, 120, -11.0, 0.62, 0.4, 0.75, 6, 6, -0.15, True),
+        ("Clap", 1000, 500, -4.0, 0.6, 0.8, 0.85, 0, 10, 0.0, True),
+        ("Metal", 430, 45, -9.0, 0.8, 0.32, 0.55, 0, 10, 0.2, True),
+        ("Metal", 430, 380, -13.0, 0.78, 0.34, 0.55, 0, 10, 0.22, True),
+        ("Resonator", 110, 450, -8.0, 0.2, 0.4, 0.6, 7, 25, -0.3, True),
+        ("Metal", 260, 2400, -17.0, 0.92, 0.6, 0.7, 0, 10, 0.3, True),
+    ], {"busDrive": 0.35, "busGlue": 0.5, "eqLowHz": 55.0, "eqLowDb": 2.5}),
+    "Trap": ([
+        ("Oscillator", 42, 1300, 0.0, 0.22, 0.0, 0.25, 14, 30, 0.0, False),
+        ("Noise", 210, 200, -4.0, 0.76, 0.35, 0.75, 9, 7, 0.0, True),
+        ("Noise", 260, 90, -12.0, 0.78, 0.25, 0.75, 4, 5, -0.15, True),
+        ("Clap", 1500, 320, -3.0, 0.42, 0.55, 0.5, 0, 10, 0.0, True),
+        ("Metal", 520, 30, -10.0, 0.86, 0.25, 0.55, 0, 10, 0.18, True),
+        ("Metal", 520, 220, -13.0, 0.84, 0.28, 0.55, 0, 10, 0.2, True),
+        ("Resonator", 700, 70, -11.0, 0.55, 0.9, 0.9, 0, 10, -0.25, True),
+        ("Metal", 560, 260, -14.0, 0.2, 0.8, 0.1, 0, 10, 0.25, True),
+    ], {"busDrive": 0.2, "busGlue": 0.3, "eqLowHz": 50.0, "eqLowDb": 3.0}),
+    "Breaks": ([
+        ("Oscillator", 56, 300, 0.0, 0.25, 0.05, 0.45, 24, 11, 0.0, False),
+        ("Noise", 200, 240, -3.0, 0.68, 0.45, 0.62, 9, 9, 0.0, True),
+        ("Noise", 230, 120, -10.0, 0.68, 0.35, 0.62, 4, 6, -0.15, True),
+        ("Clap", 1250, 300, -4.0, 0.42, 0.58, 0.55, 0, 10, 0.05, True),
+        ("Metal", 450, 45, -9.0, 0.74, 0.38, 0.5, 0, 10, 0.2, True),
+        ("Metal", 450, 340, -12.0, 0.72, 0.38, 0.55, 0, 10, 0.22, True),
+        ("Resonator", 210, 300, -9.0, 0.1, 0.35, 0.45, 5, 25, -0.3, True),
+        ("Metal", 330, 1500, -18.0, 0.84, 0.68, 0.55, 0, 10, 0.3, True),
+    ], {"busDrive": 0.3, "busGlue": 0.45, "eqHighHz": 8000.0, "eqHighDb": 1.0}),
+    "Electro": ([
+        ("Oscillator", 52, 380, 0.0, 0.55, 0.08, 0.65, 30, 8, 0.0, False),
+        ("Noise", 195, 220, -3.0, 0.72, 0.4, 0.7, 10, 8, 0.0, True),
+        ("Noise", 230, 100, -11.0, 0.72, 0.3, 0.7, 4, 6, -0.15, True),
+        ("Clap", 1300, 300, -4.0, 0.42, 0.6, 0.6, 0, 10, 0.05, True),
+        ("Metal", 480, 35, -10.0, 0.82, 0.28, 0.5, 0, 10, 0.2, True),
+        ("Metal", 480, 300, -13.0, 0.8, 0.3, 0.5, 0, 10, 0.22, True),
+        ("Oscillator", 180, 240, -9.0, 0.2, 0.25, 0.2, 18, 30, -0.3, True),
+        ("Metal", 560, 240, -13.0, 0.18, 0.82, 0.1, 0, 10, 0.25, True),
+    ], {"busDrive": 0.35, "busGlue": 0.4, "eqLowHz": 70.0, "eqLowDb": 1.5}),
+}
+KIT_TRIM = {"Trap": -6.5, "Techno": -3.8, "Dubstep": -5.5, "Halftime": -3.8, "Electro": -2.5, "Garage": -1.4,
+            "House": -0.4, "Neuro": 0.5, "Jungle": 0.8, "Breaks": 0.3}
+
+# The kit each drum preset plays; Strike Body's presets keep the default kit (they drive Strike Body).
+KIT_OF = {
+    "rollers": "Drum & Bass", "neuro": "Neuro", "jump-up": "Drum & Bass", "liquid": "Drum & Bass",
+    "techstep": "Neuro", "halftime": "Halftime", "jungle-break": "Jungle", "funk-break": "Jungle",
+    "breaks": "Breaks", "ukg": "Garage", "afro": "Afro", "footwork": "Trap", "bass-140": "Dubstep",
+    "steppers": "Neuro", "skip-step": "Drum & Bass", "rim-roller": "Drum & Bass", "tom-roller": "Drum & Bass",
+    "ride-roller": "Drum & Bass", "shuffler": "Drum & Bass", "stutter": "Neuro", "deep-roller": "Drum & Bass",
+    "neurofunk": "Neuro", "darkstep": "Neuro", "bounce": "Drum & Bass", "clockwork": "Neuro",
+    "half-step": "Halftime", "halftime-swing": "Halftime", "halftime-dub": "Halftime", "chopped-break": "Jungle",
+    "ragga": "Jungle", "drumfunk": "Jungle", "hardstep": "Jungle", "darkside": "Jungle",
+    "nu-skool-breaks": "Breaks", "broken-beat": "Breaks", "speed-garage": "Garage", "rolling-techno": "Techno",
+    "grime": "Dubstep", "riddim": "Dubstep", "techno": "Techno", "house": "House", "dubstep": "Dubstep",
+    "trap": "Trap", "drill": "Trap", "electro": "Electro",
+}
+
+
+def kit_params(name):
+    voices, bus = KITS[name]
+    trim = KIT_TRIM.get(name, 0.0)
+    params = {}
+    for lane, voice in enumerate(voices):
+        for field, value in zip(FIELDS, voice):
+            if field == "Level":
+                value = round(value + trim, 2)
+            params[f"voice{lane + 1}{field}"] = float(value) if isinstance(value, int) else value
+    params.update(bus)
+    return params
+
+
 # slug, name, category, parameters, scenes A (main), B (variation), C (breakdown), D (peak).
 DRUM_PRESETS = [
     ("rollers", "Rollers", "Drum & Bass", {"swing": 0.1},
@@ -125,6 +285,18 @@ DRUM_PRESETS = [
      ["Grime", "Trap", "Dubstep", "Drill"]),
     ("riddim", "Riddim", "Bass Music", {},
      ["Riddim", "Dubstep", "Stepper", "Trap"]),
+    ("techno", "Techno", "Club", {},
+     ["Techno", "Techno Var", "Minimal", "Techno Peak"]),
+    ("house", "House", "Club", {"swing": 0.12},
+     ["House", "House Var", "Minimal", "Speed Garage"]),
+    ("dubstep", "Dubstep", "Bass Music", {},
+     ["Dubstep", "Dubstep Var", "Halftime Dub", "Dubstep Peak"]),
+    ("trap", "Trap", "Bass Music", {"swing": 0.06},
+     ["Trap", "Trap Var", "Minimal", "Trap Rolls"]),
+    ("drill", "Drill", "Bass Music", {"swing": 0.15},
+     ["Drill", "Drill Var", "Trap", "Trap Rolls"]),
+    ("electro", "Electro", "Breaks", {},
+     ["Electro", "Electro Var", "Minimal", "Breaks"]),
 ]
 
 # The five 2.0 slicer presets, ported, then two more. Swing is 0.76 x the 2.0 Groove amount where the 2.0 pocket was
@@ -252,6 +424,8 @@ def build(patterns):
     for slug, name, category, params, scenes in DRUM_PRESETS:
         preset = {"format": 3, "name": name, "category": category}
         preset.update(params)
+        if slug in KIT_OF:
+            preset.update(kit_params(KIT_OF[slug]))
         gate = SLICER_GATE.get(scenes[0], DEFAULT_GATE)
         preset["bank"] = bank([scene(patterns[s]) for s in scenes], gate)
         write(slug, preset)

@@ -30,8 +30,8 @@ using hba::kit::Weight;
 inline constexpr float kHue = 262.0f;
 
 // The deck's pages: the stations along the stage's foot, then Motion and the library.
-enum class Focus { groove, fill, lanes, play, slicer, output, motion, library };
-inline constexpr int kStationCount = 6; // groove .. output
+enum class Focus { groove, fill, lanes, kit, play, slicer, output, motion, library };
+inline constexpr int kStationCount = 7; // groove .. output
 // The Motion tabs: the two modulators, the matrix, the responses.
 inline constexpr int kMatrixTab = kMotionCount;
 inline constexpr int kResponsesTab = kMotionCount + 1;
@@ -50,6 +50,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     Layer brush = Layer::groove;
     bool fillView = false;
     int lane = 0;
+    bool kitBus = false; // the Kit station shows the bus, not the lane's voice
 
     int sourcePage(int source) const override;
 

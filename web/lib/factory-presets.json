@@ -251,19 +251,21 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140", "Grime", "Riddim"]
+        "presets": ["Bass 140", "Drill", "Dubstep", "Grime", "Riddim", "Trap"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Electro", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
         "presets": [
           "Afro House",
           "Footwork",
+          "House",
           "Rolling Techno",
           "Speed Garage",
+          "Techno",
           "UK Garage"
         ]
       },
@@ -328,7 +330,7 @@
       }
     ],
     "kind": "presets",
-    "total": 50
+    "total": 56
   },
   "torus-glide": {
     "categories": [
@@ -1739,5 +1741,111 @@
     ],
     "kind": "presets",
     "total": 36
+  },
+  "vernier": {
+    "categories": [
+      {
+        "category": "Bass",
+        "presets": [
+          "Dark Writhe",
+          "Halftime Vowel",
+          "Midnight Reese",
+          "Notch Squelch",
+          "Rave Swoop",
+          "Speaker Bounce",
+          "Steel Snarl",
+          "Sub Pressure"
+        ]
+      },
+      {
+        "category": "Breaks",
+        "presets": [
+          "Dub Break",
+          "Foundry Loop",
+          "Halftime Dust",
+          "Juke Stutter",
+          "Jungle Rinse",
+          "Reverse Roller",
+          "Rust Machine",
+          "Twelve Bit Rollers"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys & Stabs",
+        "presets": [
+          "Basement Dub",
+          "Club Organ",
+          "Glass Tines",
+          "Sunrise Organ",
+          "Velvet Brass",
+          "Vinyl Stab",
+          "Warehouse Stab",
+          "Whirl Stab"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Acid Cycle",
+          "Bell Cycle",
+          "Buzz Window",
+          "Choir Ghost",
+          "Organ Cycle",
+          "Pixel Reed",
+          "Siren Vowel",
+          "Steel Scream"
+        ]
+      },
+      {
+        "category": "Loops",
+        "presets": ["Halftime Roller", "Machine Stretch"]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Bowed Haze",
+          "Crystal Field",
+          "Ember Dusk",
+          "Glass Horizon",
+          "Hollow Mist",
+          "Metal Bloom",
+          "Velvet Strings",
+          "Vowel Drift"
+        ]
+      },
+      {
+        "category": "Plucks & Hits",
+        "presets": [
+          "Anvil Hit",
+          "Crystal Ping",
+          "Frost Bells",
+          "Garage Chop",
+          "Glass Pluck",
+          "Notch Pluck",
+          "Rubber Pluck",
+          "Wood Mallet"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": [
+          "Abyss Drone",
+          "Broken Radio",
+          "Dust Grains",
+          "Frozen Choir",
+          "Glacier Stretch",
+          "Ice Cathedral",
+          "Reverse Ghost",
+          "Rust Rain",
+          "Stepped Prism"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 60
   }
 }
