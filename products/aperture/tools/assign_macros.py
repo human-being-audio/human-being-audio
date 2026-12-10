@@ -11,31 +11,15 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
-import math
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, pick, rest, rounded_route as route, set_macros  # noqa: E402
 
-
-def route(src: str, dst: str, amt: float, map_curve: list | None = None) -> dict:
-    d: dict = {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-    if map_curve is not None:
-        d["map"] = map_curve
-    return d
-
-
-def pick(name: str, used: set[str], alts: list[str]) -> str:
-    for cand in [name, *alts]:
-        if cand not in used and len(cand) <= 9:
-            used.add(cand)
-            return cand
-    raise ValueError(f"exhausted unique names for {name}")
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
 
 def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
@@ -203,51 +187,15 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     return names, routes
 
 
-def apply_to_preset(data: dict) -> dict:
-    out = json.loads(json.dumps(data))
-    params = out["params"]
-    for i in range(1, 9):
-        params[f"macro{i}"] = 0
-    existing = out.get("modMatrix", [])
-    kept = [r for r in existing if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(out)
-    # Enforce slot budget (>= MIN_FREE_SLOTS free out of MAX_SLOTS)
-    budget = MAX_SLOTS - MIN_FREE_SLOTS
+def rewritten(_, preset: dict) -> dict:
+    rest(preset["params"])
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(preset)
+    budget = SLOTS - FREE
     if len(kept) + len(macro_routes) > budget:
         macro_routes = macro_routes[: max(0, budget - len(kept))]
-    out["macroNames"] = names
-    out["modMatrix"] = kept + macro_routes
-    return out
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rewrite", action="store_true")
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-    if not args.rewrite and not args.check:
-        args.check = True
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    if not files:
-        print("no presets found", file=sys.stderr)
-        return 1
-
-    mismatches = 0
-    for path in files:
-        before = json.loads(path.read_text(encoding="utf-8"))
-        after = apply_to_preset(before)
-        if args.rewrite:
-            path.write_text(json.dumps(after, indent=2) + "\n", encoding="utf-8")
-        else:
-            if before.get("macroNames") != after.get("macroNames") or before.get("modMatrix") != after.get("modMatrix"):
-                print(f"{path.name}: macros/routes differ from assign_macros.py", file=sys.stderr)
-                mismatches += 1
-
-    if args.check and mismatches:
-        return 1
-    return 0
+    return set_macros(preset, names, kept + macro_routes)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE))

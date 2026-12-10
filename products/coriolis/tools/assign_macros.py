@@ -12,31 +12,16 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 NODE_KEYS = ("A", "B", "C", "D")
-
-
-def route(src: str, dst: str, amt: float, map_curve: list | None = None) -> dict:
-    d: dict = {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-    if map_curve is not None:
-        d["map"] = map_curve
-    return d
-
-
-def pick(name: str, used: set[str], alts: list[str]) -> str:
-    for cand in [name, *alts]:
-        if cand not in used and len(cand) <= 9:
-            used.add(cand)
-            return cand
-    raise ValueError(f"exhausted unique names for {name}")
 
 
 def away_from_zero(val: float, mag: float) -> float:
@@ -117,7 +102,7 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     hero2 = active[1] if len(active) > 1 else nodes[1]
     hero2_is_live = len(active) > 1
 
-    budget = (MAX_SLOTS - MIN_FREE_SLOTS) - non_macro_count
+    budget = (SLOTS - FREE) - non_macro_count
     used: set[str] = set()
     names: list[str] = []
     routes: list[dict] = []
@@ -330,54 +315,11 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> list[str]:
-    errors: list[str] = []
-    data = json.loads(path.read_text(encoding="utf-8"))
-    existing_non_macro = [r for r in data.get("modMatrix", []) if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(data, len(existing_non_macro))
-    combined = existing_non_macro + macro_routes
-
-    if len(names) != 8:
-        errors.append(f"{path.name}: expected 8 macro names, got {len(names)}")
-    if len(set(names)) != 8:
-        errors.append(f"{path.name}: duplicate macro names: {names}")
-    for n in names:
-        if len(n) > 9 or " " in n or not n[0].isupper():
-            errors.append(f"{path.name}: invalid macro name {n!r}")
-    if len(combined) > MAX_SLOTS - MIN_FREE_SLOTS:
-        errors.append(f"{path.name}: uses {len(combined)} slots (max {MAX_SLOTS - MIN_FREE_SLOTS})")
-
-    if rewrite:
-        data["macroNames"] = names
-        data["modMatrix"] = combined
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    else:
-        if data.get("macroNames") != names or data.get("modMatrix") != combined:
-            errors.append(f"{path.name}: macro names/routes out of date (run --rewrite)")
-    return errors
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rewrite", action="store_true")
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-    if not (args.rewrite or args.check):
-        ap.error("pass --rewrite or --check")
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    all_errors: list[str] = []
-    for f in files:
-        all_errors.extend(process_preset(f, rewrite=args.rewrite))
-
-    if all_errors:
-        for e in all_errors:
-            print(f"ERROR: {e}", file=sys.stderr)
-        return 1
-    action = "Rewrote" if args.rewrite else "Checked"
-    print(f"{action} {len(files)} presets cleanly.")
-    return 0
+def rewritten(_, preset: dict) -> dict:
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(preset, len(kept))
+    return set_macros(preset, names, kept + macro_routes)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, default=None))

@@ -11,27 +11,15 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
 
-
-def route(src: str, dst: str, amt: float) -> dict:
-    return {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-
-
-def pick(name: str, used: set[str], alts: list[str]) -> str:
-    for cand in [name, *alts]:
-        if cand not in used and len(cand) <= 9:
-            used.add(cand)
-            return cand
-    raise ValueError(f"exhausted unique names for {name}")
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
 
 def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
@@ -265,43 +253,11 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> bool:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    existing = data.get("modMatrix", [])
-    kept = [r for r in existing if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(data)
-    budget = MAX_SLOTS - MIN_FREE_SLOTS - len(kept)
-    combined = kept + macro_routes[: max(0, budget)]
-
-    changed = data.get("macroNames") != names or data.get("modMatrix") != combined
-    if rewrite and changed:
-        data["macroNames"] = names
-        data["modMatrix"] = combined
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return not changed
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--rewrite", action="store_true")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    if not files:
-        print("No presets found", file=sys.stderr)
-        return 1
-    bad = 0
-    for f in files:
-        ok = process_preset(f, rewrite=args.rewrite)
-        if not ok and args.check:
-            print(f"OUT OF SYNC: {f.name}")
-            bad += 1
-    if args.check and bad:
-        return 1
-    print(f"{'Rewrote' if args.rewrite else 'Checked'} {len(files)} presets.")
-    return 0
+def rewritten(_, preset: dict) -> dict:
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(preset)
+    return set_macros(preset, names, kept + macro_routes[: max(0, SLOTS - FREE - len(kept))])
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE))

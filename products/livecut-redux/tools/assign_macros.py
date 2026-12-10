@@ -32,19 +32,18 @@ Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from prod
   --rewrite   write the table's macros (and SWITCHES) into the presets
 """
 
-import argparse
-import json
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import line_routes, main, names_of, own_routes, rest, set_macros  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
 PARAMS_H = ROOT / "core" / "include" / "lc" / "params.h"
 SLOTS = 16  # the matrix (lc/modulation.h: kModSlotCount)
 FREE = 3  # slots every factory preset leaves for the player (kFreeSlotsInFactoryPresets)
-MACROS = 8
-NAME = re.compile(r"[A-Z][a-z]{0,8}$")  # one word, title case, at most nine letters
 
 # What a route reads the macro through: [x, y, tension, segment] points, x the macro's travel, y what it sends.
 RESPONSES = {
@@ -415,115 +414,12 @@ def destinations():
     return set(keys)
 
 
-def evaluate(points, x):
-    """A response's value at x (hba::dsp::evaluateMap, enough of it to check where it rests)."""
-    if x <= points[0][0]:
-        return points[0][1]
-    if x >= points[-1][0]:
-        return points[-1][1]
-    for a, b in zip(points, points[1:]):
-        if a[0] <= x < b[0]:
-            return a[1] if a[3] == "hold" else a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
-    return points[-1][1]
-
-
-def parse(line):
-    """'Name: dest amount [response], ...' -> (name, [(dest, amount, response or None), ...])."""
-    name, _, text = line.partition(":")
-    routes = []
-    for route in filter(None, (r.strip() for r in text.split(","))):
-        words = route.split()
-        response = words.pop() if len(words) == 3 else None
-        dest, amount = words
-        routes.append((dest, float(amount), response))
-    return name.strip(), routes
-
-
-def macro_routes(lines):
-    out = []
-    for k, (_, routes) in enumerate(map(parse, lines), 1):
-        for dest, amount, response in routes:
-            entry = {"source": f"Macro {k}", "dest": dest, "amount": amount}
-            if response:
-                entry["map"] = RESPONSES[response]
-            out.append(entry)
-    return out
-
-
-def own_routes(preset):
-    """Routes the preset carries for itself: kept, ahead of the macros'."""
-    return [r for r in preset.get("modMatrix", []) if not r.get("source", "").startswith("Macro ")]
-
-
-def build(stem, preset):
-    out = json.loads(json.dumps(preset))
-    out["params"].update(SWITCHES.get(stem, {}))
-    for k in range(1, MACROS + 1):
-        out["params"][f"macro{k}"] = 0.0
-    out["macroNames"] = [parse(line)[0] for line in TABLE[stem]]
-    out["modMatrix"] = own_routes(preset) + macro_routes(TABLE[stem])
-    return out
-
-
-def problems(stem, preset, dests):
-    lines = TABLE[stem]
-    if len(lines) != MACROS:
-        return [f"{len(lines)} macros, not {MACROS}"]
-    out = []
-    for k, (name, routes) in enumerate(map(parse, lines), 1):
-        if not NAME.match(name):
-            out.append(f"macro {k} name {name!r} is not one title-case word of at most nine letters")
-        if not routes:
-            out.append(f"macro {k} ({name}) moves nothing")
-        for dest, amount, response in routes:
-            if dest not in dests:
-                out.append(f"macro {k} ({name}): no destination {dest!r} in {PARAMS_H.name}")
-            if not 0.0 < abs(amount) <= 1.0:
-                out.append(f"macro {k} ({name}): amount {amount} for {dest} is outside -1..1 or zero")
-            if response and response not in RESPONSES:
-                out.append(f"macro {k} ({name}): no response {response!r}")
-            elif response and evaluate(RESPONSES[response], 0.0) != 0:
-                out.append(f"macro {k} ({name}): response {response!r} sends something at rest")
-    params = preset.get("params", {})
-    for k in range(1, MACROS + 1):
-        if float(params.get(f"macro{k}", 0.0)) != 0.0:
-            out.append(f"macro {k} does not rest at 0")
-    for key, value in SWITCHES.get(stem, {}).items():
-        if params.get(key) != value:
-            out.append(f"{key} is not {value!r}, the setting its macros open")
-    matrix = preset.get("modMatrix", [])
-    if len(matrix) > SLOTS - FREE:
-        out.append(f"{len(matrix)} routes: leaves fewer than {FREE} of the matrix's {SLOTS} slots free")
-    if preset.get("macroNames") != [parse(line)[0] for line in lines] or matrix != build(stem, preset)["modMatrix"]:
-        out.append("macros differ from the table (run tools/assign_macros.py --rewrite)")
-    return out
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true")
-    mode.add_argument("--rewrite", action="store_true")
-    ap.add_argument("--presets", type=pathlib.Path, default=PRESETS)
-    args = ap.parse_args()
-    paths = {p.stem: p for p in sorted(args.presets.glob("*.json"))}
-    errors = [f"{stem}: no preset file" for stem in TABLE if stem not in paths]
-    errors += [f"{stem}: not in the table" for stem in paths if stem not in TABLE]
-    errors += [f"{stem}: switches for a preset not in the table" for stem in SWITCHES if stem not in TABLE]
-    dests = destinations()
-    for stem, path in paths.items():
-        if stem not in TABLE:
-            continue
-        preset = json.loads(path.read_text(encoding="utf-8"))
-        if args.rewrite:
-            preset = build(stem, preset)
-            path.write_text(json.dumps(preset, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-        errors += [f"{stem}: {p}" for p in problems(stem, preset, dests)]
-    if errors:
-        raise SystemExit("\n".join(errors))
-    done = "rewritten" if args.rewrite else "checked"
-    print(f"{len(paths)} presets {done}: eight macros each, as the table has them")
+def rewritten(stem, preset):
+    preset["params"].update(SWITCHES.get(stem, {}))
+    rest(preset["params"])
+    return set_macros(preset, names_of(TABLE[stem]), own_routes(preset) + line_routes(TABLE[stem], RESPONSES))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, dests=destinations(),
+                  errors=[f"{stem}: switches for a preset not in the table" for stem in SWITCHES if stem not in TABLE]))
