@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
-import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.ts";
+import {
+  INTRO_PRICE,
+  INTRO_PRICE_KEEPS,
+  REFUND_DAYS,
+  SUPPORT_REPLY_DAYS,
+} from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
   BUNDLE,
@@ -89,6 +94,9 @@ const SupportPage = () => (
             Each plugin’s own installers are listed too, if you would rather
             install one at a time. Plugins released during {EDITION} are added
             to your order as they come out.
+          </p>
+          <p>
+            {INTRO_PRICE} {INTRO_PRICE_KEEPS}
           </p>
         </section>
 

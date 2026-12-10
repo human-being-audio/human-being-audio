@@ -1,0 +1,51 @@
+{
+    "format": 3,
+    "name": "Dubstep Peak",
+    "category": "Bass Music",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X..x......x.....|X.....x...x..x..",
+            "groove": "..............x.|................"
+        },
+        "snare": {
+            "core": "........X.......|........X.......",
+            "groove": "................|.............x..",
+            "offsetMs": 3
+        },
+        "clap": {
+            "core": "........X.......|........X.......",
+            "offsetMs": 5
+        },
+        "hat": {
+            "core": "x.x.x...x.x.x.x.|x.x.x...x.x.x...",
+            "groove": ".x...x...x...x..|.x...x...x...x..",
+            "detail": "...x...x...x...x|...x...x...x...x"
+        },
+        "openHat": {
+            "core": "......x.........|......x.......x."
+        },
+        "percB": {
+            "core": "x...............|................"
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........X..x..x.",
+            "snare": "..........x..x.X"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 15,
+            "ratchet": 2
+        },
+        {
+            "lane": "hat",
+            "step": 31,
+            "ratchet": 3
+        }
+    ]
+}

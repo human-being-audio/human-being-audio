@@ -126,7 +126,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(plan["products"], self.products)
                 self.assertEqual((plan["macos"], plan["windows"]), ([], []))
         apt = native.plan_checks(self.products, ["cmake/apt-install.sh"])
-        self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "factory"])
+        self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "website", "factory"])
         self.assertEqual((apt["macos"], apt["windows"]), ([], []))
 
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):

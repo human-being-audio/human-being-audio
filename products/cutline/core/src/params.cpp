@@ -62,7 +62,10 @@ std::string formatValue(const ParamSpec& spec, float real) {
     // A Motion speed plays the nearest musical step, and reads as it.
     if (speedOf(spec))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
-    return hba::core::formatValueText(static_cast<double>(v), spec.style());
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(static_cast<double>(v),
+                                                                       static_cast<double>(spec.min),
+                                                                       static_cast<double>(spec.max)),
+                                      spec.style());
 }
 
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
@@ -84,6 +87,24 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
     if (!value || !std::isfinite(*value))
         return std::nullopt;
     return clampValue(spec, static_cast<float>(*value));
+}
+
+void writeVoice(Params& p, int lane, const kit::Voice& v) {
+    const auto put = [&p, lane](kit::Field f, double value) {
+        const ParamId id = voiceParam(lane, f);
+        p[id] = clampValue(spec(id), static_cast<float>(value));
+    };
+    put(kit::Field::engine, static_cast<double>(v.engine));
+    put(kit::Field::pitch, v.pitchHz);
+    put(kit::Field::decay, v.decayMs);
+    put(kit::Field::level, v.levelDb);
+    put(kit::Field::character, v.character);
+    put(kit::Field::toneA, v.toneA);
+    put(kit::Field::toneB, v.toneB);
+    put(kit::Field::sweep, v.sweepSt);
+    put(kit::Field::sweepTime, v.sweepMs);
+    put(kit::Field::pan, v.pan);
+    put(kit::Field::filter, v.filter ? 1.0 : 0.0);
 }
 
 } // namespace cl

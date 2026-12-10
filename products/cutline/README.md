@@ -1,8 +1,8 @@
 # Cutline
 
-Cutline is a drum sequencer whose grid is exactly what plays, with a PLAY pad for performing and a MIDI slicer for
-your own chords and clips. It sends MIDI to any drum instrument and has a small audition kit of its own. By
-[Human Being Audio](https://humanbeingaudio.com).
+Cutline is a drum machine and sequencer whose grid is exactly what plays, with a PLAY pad for performing and a MIDI
+slicer for your own chords and clips. Each lane plays a drum Cutline synthesises itself, and the same beat goes out as
+MIDI to any drum instrument. By [Human Being Audio](https://humanbeingaudio.com).
 
 ## The grid is the truth
 
@@ -40,10 +40,25 @@ centre and its values on the right.
   keeps playing the pattern.
 - **Lanes**: one drum in exact time: its pocket (the whole lane earlier or later), its own loop against the pattern,
   mute and solo, and the note it sends.
-- **Play**: the PLAY pad and audition pads for every lane.
+- **Kit**: one page for each lane's drum and one for the bus (below).
+- **Play**: the PLAY pad, audition pads for every lane, and Keys: what notes played in do to the kit.
 - **Slicer**: MIDI Slicer mode and its styles, and the strum.
-- **Output**: the kit map, each lane's note on a keyboard (drag a lane to give it its own note), the audition kit.
+- **Output**: the kit map, each lane's note on a keyboard (drag a lane to give it its own note), and the kit's level.
 - **Motion**: two Motion modulators, the matrix and the responses.
+
+## The kit
+
+Each lane plays one of five engines: Oscillator (a swept oscillator with wave, FM and click), Resonator (a struck body's
+24 modes, `hba/dsp/modal.h`), Noise (tuned noise with a body and a snap), Metal (six square waves at a cymbal's ratios)
+and Clap (bursts of filtered noise). Every voice has pitch, decay, level, three engine controls, a pitch sweep, pan and
+a send to the bus's filter; the bus adds Drive (a saturator made up so the kit keeps its loudness), Glue, Pump (the
+kick ducks the rest) and two shelves. A voice's page draws its next hit as it will play, the routes applied, frequency
+over time with the lines `cl/kit.h` computes, and its handles set pitch, decay and the sweep; the bus's page draws a
+quiet sine's gain through the filter, Drive and the shelves, at the host's rate. Click a lane's name to open its drum.
+New kit draws every lane a voice from what that lane's drum can be, and trims it to the kit's level; Mutate, in the
+top bar, varies the kit as one undo step within the level limit. Tests strike each engine and measure its pitch and
+its 60 dB fall against the lines drawn, play a quiet sine through the bus against its picture at 48 and 96 kHz, and
+hold every voice's level across sample rates (`tests/engine/KitTests.cpp`).
 
 ## PLAY
 
@@ -51,32 +66,39 @@ Six programs, locked to the grid. They engage on the next 1/16, release at once,
 
 | Pad | X | Y |
 |-----|---|---|
-| Repeat | window: 1, 1/2, 1/4 or 1/8 beat | gate length |
+| Repeat | window: 1, 1/2, 1/4 or 1/8 beat | below the middle the repeats fall to a quarter of their velocity and an octave down over the bar; above it they rise back to as played |
 | Roll | 1/8, 1/16, 1/16T, 1/32; velocity rises from 72 to 120 across each bar | lane: kick, snare, closed hat (bottom to top); the other lanes keep playing |
 | Density | Density, while held | Dynamics, while held |
-| Rate | 0.5x, 1x or 2x | under 30% kick and snare; over 70% no kick |
-| Drop | four zones: silence; kick only; kick and snare; everything except kick | none |
-| Fill | none: while held, every bar plays its fill | none |
+| Rate | 0.5x, 2/3x, 1.5x or 2x | under 30% kick and snare; over 70% no kick |
+| Drop | four zones: silence; kick only; kick and snare; everything except kick | a DJ filter on the kit: low-pass to 180 Hz below the open middle, high-pass to 3 kHz above |
+| Fill | while held every bar plays its fill, each hit ratcheted 1 to 4 times | a crescendo through the fill from 30% |
 
 The pad draws the notes Cutline sent, one row per lane, fading over a bar. Pad MIDI (notes 60 to 65, C4 to F4 with
 C4 = 60) and XY to CC are off by default. Bypassing Cutline sends a note-off for every note it has sounding.
 
+Click the pad and the keyboard plays it: 1 to 6 pick the program, the arrows move the puck (Shift finely) and Return
+holds; every other key goes to the host. Its menu learns a MIDI controller for X, Y or the program. Keys sets what
+notes played in do: Lanes strikes the lane on its note; Pitch plays the Keys lane a semitone a key from C4; RND gives
+every key its own variation of it; Roll repeats it while held, 1/4 on C up to 1/128T on B; Flam plays a grace hit
+before it, 50 ms on C closing to 6 ms on B.
+
 ## Macros, Motion and the matrix
 
-The first eight host parameters are macros, the bank Live and Push show first. Each is a source in a 16-route matrix,
-and every factory preset ships its own eight. Routes reach Density, Swing, Dynamics, Velocity, Gate, Shift, Strum and
-the Motion modulators' own settings; each route can carry a response curve. The two Motion modulators are shapes in
-note values on the host's bars (length, feel, speed, swing, phase, depth; ninety factory shapes and your own), sent to
-routes, and optionally out as CC74, CC1, CC11, CC71, channel pressure or pitch bend. Every destination is read once per
-block, and the grid resolves with the values the engine reports, so a macro or a Motion build shows on the grid as it
-plays.
+The first eight host parameters are macros, the bank Live and Push show first. Each is a source in a 32-route matrix,
+and every factory preset ships its own eight. Routes reach Density, Swing, Dynamics, Velocity, Gate, Shift, Strum, the
+Motion modulators' own settings, every voice of the kit and its bus; each route can carry a response curve. The hit's
+velocity, a random value for each hit, the mod wheel and pitch bend are sources too. The two Motion modulators are
+shapes in note values on the host's bars (length, feel, speed, swing, phase, depth; ninety factory shapes and your
+own), sent to routes, and optionally out as CC74, CC1, CC11, CC71, channel pressure or pitch bend. A voice reads its
+routes when it is struck; every other destination is read once per block, and the grid resolves with the values the
+engine reports, so a macro or a Motion build shows on the grid as it plays.
 
 ## Drag out
 
 The stage's corner hands the edited scene's clip to the host, as long as it takes to loop: the pattern's bars, or with
 a fill every 2 to 16 bars the whole cycle, so each fill is in it where the engine plays it. MIDI is what the engine
 plays from bar 1, rendered through it (macros, routes, Motion and Shift included; a test compares it note for note);
-WAV is the audition kit playing it. Both are rendered twice and the second pass kept, so the loop's start carries
+WAV is the kit playing it. Both are rendered twice and the second pass kept, so the loop's start carries
 the end's tails and a hit pushed early by a flam, a nudge or Shift sits at the clip's end.
 
 ## MIDI Slicer
@@ -86,8 +108,9 @@ Stab, or Clip Slice for a captured clip.
 
 ## Factory content
 
-The library contains 79 patterns, 17 fills and 50 factory presets, each with its own eight macros. The preset builder
-in `tools/build_presets.py` maps patterns to scenes; `tools/assign_macros.py` writes the macros.
+The library contains 88 patterns, 17 fills and 56 factory presets, each with its own eight macros. The drum presets
+play kits written for their genre, each within 1.25 dB of the bank's median level. The preset builder in `tools/build_presets.py`
+maps patterns to scenes and gives each preset its kit; `tools/assign_macros.py` writes the macros.
 
 ## Files
 
@@ -97,7 +120,7 @@ Motion curves beside its groove bank.
 ## For developers
 
 - `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything.
-- `cutline-render --preset preset.json` renders a preset to MIDI (`--mid out.mid`) or its audition kit to a 32-bit
+- `cutline-render --preset preset.json` renders a preset to MIDI (`--mid out.mid`) or its kit to a 32-bit
   float WAV (`--wav out.wav`).
 - `cl-ui-snapshot out.png [preset.json] [page] [tab] [--play FRAMES] [--fill]` renders the editor off-screen with the
   real engine playing; `cl-ui-snapshot --script tests/ui/scripts/grid.txt presets/jungle-break.json` drives it (the scripts

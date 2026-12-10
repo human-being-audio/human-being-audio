@@ -261,7 +261,8 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
     if livecut_all_platforms or livecut_windows_only:
         jobs.append("livecut")
-    if full or "studio.json" in paths or any(p.startswith(("web/", "design/studio/")) or
+    # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
+    if full or linux_apt or "studio.json" in paths or any(p.startswith(("web/", "design/studio/")) or
             "/press/screenshots/" in p or p == ".github/workflows/website.yml" or WEBSITE_INPUTS.match(p)
             for p in paths):
         jobs.append("website")

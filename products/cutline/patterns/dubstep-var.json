@@ -1,0 +1,51 @@
+{
+    "format": 3,
+    "name": "Dubstep Var",
+    "category": "Bass Music",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X.........x.....|X.....x.........",
+            "detail": "...x............|..............x."
+        },
+        "snare": {
+            "core": "........X.......|........X.......",
+            "offsetMs": 3
+        },
+        "clap": {
+            "core": "........x.......|........x.......",
+            "offsetMs": 5
+        },
+        "ghost": {
+            "detail": "..............o.|...........o....",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x.",
+            "detail": "...o.......o....|...o...o...o...o"
+        },
+        "percA": {
+            "groove": ".....o.......o..|.....o.......o.."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.......",
+            "snare": "..............xX",
+            "hat": "...............o"
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 14,
+            "ratchet": 3
+        },
+        {
+            "lane": "hat",
+            "step": 30,
+            "ratchet": 4
+        }
+    ]
+}

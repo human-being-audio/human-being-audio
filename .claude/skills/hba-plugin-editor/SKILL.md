@@ -8,11 +8,12 @@ description: Build, redesign, port or review the editor (UI/UX) of a Human Being
 The founder judges a plug-in by what they can see and play in Ableton Live, and they compare it with Serum,
 Massive X and Omnisphere. A beautiful picture is not enough: the first time they reach for a familiar pro gesture
 (right-click a control, drag an LFO onto a knob, type "2.4k") and it isn't there, the product reads as unfinished.
-Everything below was learned redesigning Valence (PR #130); its editor is the worked example to copy from.
-Most of it is now the **studio kit** (`modules/visage-ui`, `hba_studio_kit`, `include/hba/kit/`): implement
-`hba::kit::Model` for the product (by forwarding from its typed model, as `products/valence/ui/src/kit_model.cpp`
-does), build the editor on `kit::Shell`, and the controls, menus, macros, matrix, shapes, library, top bar and
-harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Every studio
+Everything below was learned redesigning Valence (PR #130).
+Most of it is now the **studio kit** (`modules/visage-ui`, `hba_studio_kit`, `include/hba/kit/`): derive the
+product's model from `hba::kit::TypedModel`, its context from `StudioContext` and its editor from `DeckEditor`
+(`products/diptych/ui/` is the plainest whole example), and the controls, menus, macros, matrix, shapes, library,
+top bar and harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Valence
+keeps its own model and frame for its own modulation system, and remains the design example. Every studio
 product is now on the kit; `references/porting.md` records the path Tract Form took and the checklist to follow
 for new products. Start every editor task with `references/design-system.md`: where each standard feature lives and what it is called,
 so a player who knows one HBA instrument finds everything in the next. And hold everything to

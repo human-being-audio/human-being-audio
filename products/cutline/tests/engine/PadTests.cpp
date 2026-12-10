@@ -133,8 +133,25 @@ TEST_CASE("Pad X and Y map to the documented steps", "[pads]") {
     CHECK(pads::repeatWindowBeats(0.3f) == Approx(0.5));
     CHECK(pads::repeatWindowBeats(0.6f) == Approx(0.25));
     CHECK(pads::repeatWindowBeats(1.0f) == Approx(0.125));
-    CHECK(pads::repeatGate(0.0f) == Approx(0.20));
-    CHECK(pads::repeatGate(1.0f) == Approx(1.05));
+    CHECK(pads::repeatShape(0.5f, 2.0).velocity == Approx(1.0));
+    CHECK(pads::repeatShape(0.5f, 2.0).semitones == Approx(0.0));
+    CHECK(pads::repeatShape(0.0f, 0.0).velocity == Approx(1.0)); // a fall starts as played
+    CHECK(pads::repeatShape(0.0f, 4.0).velocity == Approx(pads::kRepeatFallTo));
+    CHECK(pads::repeatShape(0.0f, 8.0).semitones == Approx(-12.0));
+    CHECK(pads::repeatShape(1.0f, 0.0).velocity == Approx(pads::kRepeatRiseFrom));
+    CHECK(pads::repeatShape(1.0f, 0.0).semitones == Approx(-12.0));
+    CHECK(pads::repeatShape(1.0f, 4.0).velocity == Approx(1.0)); // a rise lands as played
+    CHECK(pads::dropFilterPosition(0.5f) == 0.0);
+    CHECK(pads::dropFilterPosition(0.53f) == 0.0);
+    CHECK(pads::dropFilterPosition(0.0f) == Approx(-1.0));
+    CHECK(pads::dropFilterPosition(1.0f) == Approx(1.0));
+    CHECK(pads::dropFilterHz(-1.0) == Approx(pads::kDropLowHz));
+    CHECK(pads::dropFilterHz(1.0) == Approx(pads::kDropHighHz));
+    CHECK(pads::fillRatchets(0.1f) == 1);
+    CHECK(pads::fillRatchets(0.9f) == 4);
+    CHECK(pads::fillCrescendo(0.0f, 0.0) == Approx(1.0));
+    CHECK(pads::fillCrescendo(1.0f, 0.0) == Approx(pads::kFillCrescendoFrom));
+    CHECK(pads::fillCrescendo(1.0f, 1.0) == Approx(1.0));
     CHECK(pads::rollStepBeats(0.0f) == Approx(0.5));
     CHECK(pads::rollStepBeats(0.3f) == Approx(0.25));
     CHECK(pads::rollStepBeats(0.6f) == Approx(1.0 / 6.0));
@@ -147,7 +164,8 @@ TEST_CASE("Pad X and Y map to the documented steps", "[pads]") {
     CHECK(pads::rollVelocity(3.875, 0.125) == 120);
     CHECK(pads::rollVelocity(23.0 / 6.0, 1.0 / 6.0) == 120);
     CHECK(pads::rateMultiplier(0.1f) == Approx(0.5));
-    CHECK(pads::rateMultiplier(0.5f) == Approx(1.0));
+    CHECK(pads::rateMultiplier(0.3f) == Approx(2.0 / 3.0));
+    CHECK(pads::rateMultiplier(0.6f) == Approx(1.5));
     CHECK(pads::rateMultiplier(0.9f) == Approx(2.0));
     CHECK(pads::rateKeepsLane(0.1f, 0));
     CHECK(pads::rateKeepsLane(0.1f, 1));
@@ -352,11 +370,11 @@ TEST_CASE("Density's X and Y replace Density and Dynamics while it is held, and 
     }
 }
 
-TEST_CASE("Fill plays every bar's fill while it is held, as fillNow does", "[engine][pads]") {
+TEST_CASE("Fill plays every bar's fill while it is held, as fillNow does, at its bottom left", "[engine][pads]") {
     Engine pad;
     pad.prepare(kSr, kBlock);
     pad.setGroove(beatWithFill());
-    const Run held = play(pad, 3.0, [](double) { return padParams(PadProgram::fill, 0.5f, 0.5f); });
+    const Run held = play(pad, 3.0, [](double) { return padParams(PadProgram::fill, 0.1f, 0.0f); });
 
     Engine param;
     param.prepare(kSr, kBlock);
@@ -941,8 +959,9 @@ TEST_CASE("The sent-note telemetry lists exactly the note-ons in the MIDI buffer
 }
 
 TEST_CASE("A sent note's place in the bar is on the pattern's clock", "[engine][pads]") {
-    // The default beat's kick is on beats 0 and 2 of each bar. At 2x (the Rate pad) a bar lasts two host beats.
-    for (const auto& [x, rate] : {std::pair{0.5f, 1.0f}, std::pair{0.9f, 2.0f}}) {
+    // The default beat's kick is on beats 0 and 2 of each bar. At 2x (the Rate pad) a bar lasts two host beats, at
+    // 0.5x eight.
+    for (const auto& [x, rate] : {std::pair{0.1f, 0.5f}, std::pair{0.9f, 2.0f}}) {
         INFO("rate " << rate);
         Engine eng;
         eng.prepare(kSr, kBlock);

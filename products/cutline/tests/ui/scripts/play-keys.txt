@@ -1,0 +1,49 @@
+# The PLAY pad from the keyboard, MIDI learn on its X from its menu, and the Keys row. The pad is x 372..672,
+# y 485..735. Run with presets/jungle-break.json.
+focus 4 0
+tick 15
+note on
+tick 20
+# A click takes the keyboard: 5 picks Drop, Down lowers Y (the low-pass), Return holds it.
+down 450 700
+up 450 700
+key 5
+expect padProgram 4
+key Down
+expect padY 0.09 0.01
+key 1
+expect padProgram 0
+key 5
+key Return
+expect padHold 1
+tick 40
+shot build/shots/script-play-drop.png
+# Learn a controller for X from the pad's own menu; it then moves the puck across the pad.
+right 1
+down 600 600
+up 600 600
+right 0
+offers Let go (Hold off)
+offers Learn MIDI CC
+choose Learn MIDI CC
+tick 2
+expect learn.waiting 1
+cc 21 0
+tick 2
+expect learn.waiting 0
+expect learn.padX 21
+cc 21 127
+tick 2
+expect padX 1 0.01
+cc 21 0
+tick 2
+expect padX 0 0.01
+key Return
+expect padHold 0
+# Keys: Pitch on the kick.
+down 831 681
+up 831 681
+expect keysMode 2
+tick 4
+shot build/shots/script-play-keys.png
+note off

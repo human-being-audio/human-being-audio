@@ -14,6 +14,7 @@ namespace {
 using hba::core::MidiLearn;
 
 constexpr int kLearn = 5000, kForget = 5001, kRefused = 5002;
+constexpr int kTagged = 5100; // addLearnSubmenu: three options a tag
 constexpr double kSaid = 2.5; // seconds a result stays in view
 constexpr double kFade = 0.3; // ... the last of them fading
 constexpr double kLost = 0.3; // the table stopped waiting with no report: something else cancelled it
@@ -241,6 +242,24 @@ void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) {
     menu.addOption(kLearn, "Learn MIDI CC");
     if (const int cc = table->ccOf(index); cc >= 0)
         menu.addOption(kForget, "Forget MIDI " + ccName(cc));
+}
+
+void addLearnSubmenu(const Context& ctx, visage::PopupMenu& menu, const std::string& title, int param, int tag) {
+    visage::PopupMenu inner;
+    addLearnOptions(ctx, inner, param);
+    if (inner.options().empty())
+        return;
+    visage::PopupMenu sub(title);
+    for (const auto& option : inner.options())
+        sub.addOption(kTagged + tag * 3 + (option.id() - kLearn), option.name()).enable(option.enabled());
+    menu.addSubMenu(std::move(sub));
+}
+
+bool takeLearnSubmenuOption(Context& ctx, int param, int tag, int option, const LearnPlace& place) {
+    const int first = kTagged + tag * 3;
+    if (option < first || option >= first + 3)
+        return false;
+    return takeLearnOption(ctx, param, kLearn + (option - first), place);
 }
 
 bool takeLearnOption(Context& ctx, int param, int option, const LearnPlace& place) {
