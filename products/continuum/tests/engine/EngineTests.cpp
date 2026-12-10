@@ -524,8 +524,8 @@ TEST_CASE("Telemetry reads a full-scale sine at 0 dB, its partials and its arcs"
     for (int k = 0; k < t.arcCount; ++k) {
         const auto& arc = t.arc[static_cast<std::size_t>(k)];
         CHECK(arc.fromHz == Approx(452.0f).margin(1.0f));
-        const auto* match = std::find_if(shares.share.begin(), shares.share.begin() + shares.count,
-                                         [&](const law::Share& sh) { return std::abs(sh.hz - arc.towardHz) < 0.5f; });
+        const auto match = std::find_if(shares.share.begin(), shares.share.begin() + shares.count,
+                                        [&](const law::Share& sh) { return std::abs(sh.hz - arc.towardHz) < 0.5f; });
         REQUIRE(match != shares.share.begin() + shares.count);
         INFO("arc toward " << arc.towardHz << " at " << db(static_cast<double>(arc.level)) << " dB");
         CHECK(db(static_cast<double>(arc.level)) ==
