@@ -173,8 +173,12 @@ void Model::end(int id) {
     const ParamId p = pid(id);
     if (isHostParam(p))
         hostEnd(p);
-    else
-        gestureStart_[static_cast<std::size_t>(p)] = false;
+    else {
+        const auto i = static_cast<std::size_t>(p);
+        gestureStart_[i] = false;
+        if (document().closeGesture())
+            lastNudge_[i] = 0.0;
+    }
 }
 
 std::string Model::format(int id, float real) const { return formatValue(pid(id), real); }

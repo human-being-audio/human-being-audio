@@ -131,6 +131,9 @@ class Document {
     // undo, redo or A/B ends the group.
     void beginGroup() noexcept;
     void endGroup() noexcept;
+    // Ends a value's gesture: one that came back where it began (nudges up and down again) loses its step, so Undo
+    // never does nothing. True when a step went; the value's next change then opens a new one.
+    bool closeGesture();
     // How many undo steps this document has recorded (tests count steps with it).
     std::uint64_t stepsTaken() const noexcept { return steps_; }
 

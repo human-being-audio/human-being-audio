@@ -59,10 +59,16 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
 
     // Closes an edit that ended where it began (a click on a control that moved nothing, a depth
     // dragged back to zero): the step its begin recorded goes, so Undo never does nothing.
-    void dropIfUnchanged(const Snapshot& current) {
+    // A burst of nudges that came back where it began loses its step here, so the next nudge starts a new one rather
+    // than joining a step that is gone.
+    // True when a step went.
+    bool dropIfUnchanged(const Snapshot& current) {
         auto& h = active();
-        if (!h.undo.empty() && h.undo.back() == current)
-            h.undo.pop_back();
+        if (h.undo.empty() || !(h.undo.back() == current))
+            return false;
+        h.undo.pop_back();
+        lastCoalesceTag_ = 0;
+        return true;
     }
 
     // Coalesces rapid continuous edits sharing the same non-zero `tag` within `windowMs` of the previous call

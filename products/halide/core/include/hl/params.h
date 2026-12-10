@@ -684,7 +684,7 @@ static_assert(
     }(),
     "kParams order and kAutomatableCount must match");
 
-constexpr const ParamSpec& specOf(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
+constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
 inline bool isIntegerParam(const ParamSpec& spec) noexcept HL_NONBLOCKING {
     return spec.kind != ParamKind::continuous || spec.id == ParamId::octave || spec.id == ParamId::oscAOctave;
@@ -717,7 +717,7 @@ struct Params {
     float operator[](ParamId id) const noexcept HL_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
     bool on(ParamId id) const noexcept HL_NONBLOCKING { return (*this)[id] >= 0.5f; }
     int choice(ParamId id) const noexcept HL_NONBLOCKING {
-        const auto& s = specOf(id);
+        const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
                           std::max(0, static_cast<int>(s.choices.size()) - 1));
     }

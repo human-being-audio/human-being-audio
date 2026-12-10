@@ -13,10 +13,16 @@
 
 namespace cl {
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+namespace {
+// The performance pads play the groove live; they are not part of the sound Undo and A/B restore.
+bool inHistory(ParamId id) { return !isPerformanceParam(id); }
+} // namespace
+
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        parameters_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
-        jassert(parameters_[i] != nullptr);
+        params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
+        jassert(params_[i] != nullptr);
     }
     processor_.telemetry.discardSentNotes(); // what was sent while the editor was closed is long gone
     refreshVisuals();
@@ -27,34 +33,8 @@ PluginModel::~PluginModel() {
 }
 
 float PluginModel::get(ParamId id) const {
-    const auto* parameter = parameters_[static_cast<std::size_t>(id)];
+    const auto* parameter = params_[static_cast<std::size_t>(id)];
     return parameter->convertFrom0to1(parameter->getValue());
-}
-
-void PluginModel::begin(ParamId id) {
-    if (!isPerformanceParam(id))
-        recordUndoBoundary();
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && !isPerformanceParam(id))
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) { parameters_[static_cast<std::size_t>(id)]->beginChangeGesture(); }
-
-void PluginModel::set(ParamId id, float real) {
-    auto* parameter = parameters_[static_cast<std::size_t>(id)];
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
-}
-
-void PluginModel::end(ParamId id) {
-    parameters_[static_cast<std::size_t>(id)]->endChangeGesture();
-    if (!isPerformanceParam(id) && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot()); // a click that changed nothing leaves no step
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -85,7 +65,7 @@ void PluginModel::endMatrixEdit() {
     if (matrixEditDepth_ == 0)
         return;
     if (--matrixEditDepth_ == 0 && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
+        dropIfUnchanged();
 }
 
 ModRoutes PluginModel::routes() const { return processor_.matrix.routes(); }
@@ -188,7 +168,7 @@ void PluginModel::endGrooveEdit() {
     if (inGrooveEdit_ && grooveEditDirty_)
         processor_.patterns.writeState();
     if (inGrooveEdit_ && grooveEditSnapshot_ && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot()); // dragged away and back: no step
+        dropIfUnchanged(); // dragged away and back: no step
     inGrooveEdit_ = false;
     grooveEditSnapshot_ = false;
     grooveEditDirty_ = false;
@@ -307,7 +287,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
     for (std::size_t i = 0; i < kParams.size(); ++i)
         s.params[i] = isPerformanceParam(static_cast<ParamId>(i))
                           ? kParams[i].def // not part of a snapshot: see isPerformanceParam
-                          : parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+                          : params_[i]->convertFrom0to1(params_[i]->getValue());
     s.curves = processor_.curves.all();
     s.routes = processor_.matrix.routes();
     s.macroNames = processor_.matrix.macroNames();
@@ -318,9 +298,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (!isPerformanceParam(static_cast<ParamId>(i)))
-            parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
+    restoreParams(snapshot.params);
     processor_.curves.setAll(snapshot.curves);
     processor_.matrix.setRoutes(snapshot.routes);
     processor_.matrix.setMacroNames(snapshot.macroNames);

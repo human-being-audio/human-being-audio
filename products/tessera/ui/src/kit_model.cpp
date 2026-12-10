@@ -65,7 +65,7 @@ const std::array<hba::kit::ParamInfo, kParamCount>& paramTable() {
 }
 
 std::string_view groupOf(ParamId id) {
-    switch (specOf(id).section) {
+    switch (spec(id).section) {
     case Section::terrain:
         return "Terrain";
     case Section::grain:
@@ -208,11 +208,11 @@ const hba::kit::ParamInfo& Model::param(int id) const {
 }
 
 std::string Model::format(int id, float real) const {
-    return formatValue(specOf(static_cast<ParamId>(std::clamp(id, 0, static_cast<int>(kParamCount) - 1))), real);
+    return formatValue(spec(static_cast<ParamId>(std::clamp(id, 0, static_cast<int>(kParamCount) - 1))), real);
 }
 
 std::optional<float> Model::parse(int id, std::string_view text) const {
-    return parseValue(specOf(static_cast<ParamId>(std::clamp(id, 0, static_cast<int>(kParamCount) - 1))), text);
+    return parseValue(spec(static_cast<ParamId>(std::clamp(id, 0, static_cast<int>(kParamCount) - 1))), text);
 }
 
 hba::kit::SourceInfo Model::source(int s) const {
@@ -238,7 +238,7 @@ float Model::reach(int param) const {
     if (!dest)
         return 0.0f;
     const auto& info = Matrix::destInfo(*dest);
-    const auto& s = specOf(info.param);
+    const auto& s = spec(info.param);
     const double span = info.scale == ModScale::octaves
                             ? std::log2(static_cast<double>(s.max) / static_cast<double>(s.min))
                             : static_cast<double>(s.max - s.min);

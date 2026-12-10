@@ -11,38 +11,25 @@
 namespace tf {
 
 namespace {
-std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
+// Quality is a session setting the history leaves out.
+bool inHistory(ParamId id) { return id != ParamId::quality; }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     readMatrix();
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        parameters_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
-        jassert(parameters_[i] != nullptr);
+        params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
+        jassert(params_[i] != nullptr);
     }
 }
 
 PluginModel::~PluginModel() = default;
 
 float PluginModel::get(ParamId id) const {
-    const auto* parameter = parameters_[static_cast<std::size_t>(id)];
+    const auto* parameter = params_[static_cast<std::size_t>(id)];
     return parameter->convertFrom0to1(parameter->getValue());
 }
-
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality)
-        processor_.history.push(captureSnapshot());
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality)
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-// A second parameter's gesture inside an edit already begun: no undo step of its own.
-void PluginModel::beginJoined(ParamId id) { parameters_[static_cast<std::size_t>(id)]->beginChangeGesture(); }
 
 void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_)
@@ -50,12 +37,9 @@ void PluginModel::recordUndoBoundary() {
 }
 
 void PluginModel::set(ParamId id, float real) {
-    auto* parameter = parameters_[static_cast<std::size_t>(id)];
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
+    ParameterGestureModel::set(id, real);
     processor_.resampler.invalidate();
 }
-
-void PluginModel::end(ParamId id) { parameters_[static_cast<std::size_t>(id)]->endChangeGesture(); }
 
 void PluginModel::readMatrix() {
     routes_ = processor_.routes();
@@ -70,7 +54,7 @@ void PluginModel::refreshVisuals() {
     processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
     if (!processor_.modulation()) { // the engine has not run: everything plays where it is set
         for (std::size_t i = 0; i < kParams.size(); ++i)
-            visuals_.mod.effective[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
+            visuals_.mod.effective[i] = params_[i]->convertFrom0to1(params_[i]->getValue());
     }
 }
 
@@ -195,15 +179,13 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
 }
 
 void PluginModel::loadPreset(int index) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.load(index);
     processor_.resampler.invalidate();
     readMatrix();
 }
 void PluginModel::stepPreset(int delta) {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    recordUndoBoundary();
     processor_.presets.step(delta);
     processor_.resampler.invalidate();
     readMatrix();
@@ -238,11 +220,7 @@ void PluginModel::dragResampledFile() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (static_cast<ParamId>(i) == ParamId::quality)
-            continue;
-        s.params[i] = parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -252,11 +230,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (static_cast<ParamId>(i) == ParamId::quality)
-            continue;
-        parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
-    }
+    restoreParams(snapshot.params);
     processor_.curves.setAll(snapshot.curves);
     processor_.setRoutes(snapshot.routes);
     processor_.setMacroNames(snapshot.macroNames);

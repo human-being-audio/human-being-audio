@@ -35,7 +35,7 @@ double cleanFloat(float value) {
 }
 
 Json writeParam(const ParamSpec& s, float real) {
-    Json value = hba::core::writeParamJson(s, real, clampParam);
+    Json value = hba::core::writeParamJson(s, real, clampValue);
     if (value.is_number_float())
         return cleanFloat(value.get<float>());
     return value;
@@ -137,7 +137,7 @@ void convertLegacy(Preset& out, const Json& root) {
         const float v = it->get<float>();
         return std::isfinite(v) ? std::clamp(v, lo, hi) : def;
     };
-    const auto set = [&out](ParamId id, float value) { out.params[id] = clampParam(spec(id), value); };
+    const auto set = [&out](ParamId id, float value) { out.params[id] = clampValue(spec(id), value); };
     set(ParamId::beaterTone, readOld("beaterTone", 250.0f, 12000.0f, 3200.0f) * legacy::kBeaterFullVelocity);
     set(ParamId::noiseHz, readOld("noiseHz", 400.0f, 14000.0f, 4400.0f) * legacy::kNoiseFullVelocity);
     set(ParamId::fmDecayMs, readOld("fmDecayMs", 2.0f, 65.0f, 11.0f) * legacy::kDecayToT60);
@@ -241,7 +241,7 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* errorO
             const auto it = j.find(std::string(s.key));
             if (it == j.end())
                 continue;
-            const auto parsed = hba::core::readParamJson(s, *it, clampParam);
+            const auto parsed = hba::core::readParamJson(s, *it, clampValue);
             if (!parsed) {
                 fail(errorOut, "bad value for \"" + std::string(s.key) + "\"");
                 return std::nullopt;

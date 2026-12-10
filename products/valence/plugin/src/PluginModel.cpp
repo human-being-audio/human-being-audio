@@ -38,7 +38,13 @@ bool PluginModel::setUserShapes(const std::vector<hba::kit::Shape>& shapes) { re
 hba::kit::ShapeLibrary PluginModel::shapeLibrary() const { return library().shapeLibrary(); }
 bool PluginModel::setShapeLibrary(const hba::kit::ShapeLibrary& lib) { return library().setShapeLibrary(lib); }
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+namespace {
+// Quality is not in the snapshot, so a step for it would undo nothing and clear redo.
+bool inHistory(ParamId id) { return id != ParamId::quality; }
+} // namespace
+
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i)
         params_[i] = processor_.state.getParameter(std::string(kParams[i].key));
 }
@@ -50,52 +56,6 @@ float PluginModel::get(ParamId id) const {
     if (params_[idx] == nullptr)
         return kParams[idx].def;
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
-}
-
-// Quality is not in the snapshot, so a step for it would undo nothing and clear redo.
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality)
-        recordUndoBoundary();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality) {
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
-    }
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginPair(ParamId a, ParamId b) {
-    if (!applyingSnapshot_)
-        recordUndoBoundary();
-    if (auto* pa = params_[static_cast<std::size_t>(a)])
-        pa->beginChangeGesture();
-    if (auto* pb = params_[static_cast<std::size_t>(b)])
-        pb->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampToRange(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-}
-
-void PluginModel::endPair(ParamId a, ParamId b) {
-    end(a);
-    end(b);
 }
 
 void PluginModel::loadPreset(int index) {
@@ -127,12 +87,7 @@ bool PluginModel::importUserWav(const juce::File& file) {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality)
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.modMatrix = processor_.modMatrix();
     s.presetName = processor_.presets.currentName();
@@ -142,12 +97,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || params_[i] == nullptr)
-            continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
-    }
+    restoreParams(snapshot.params);
     processor_.curves.setAll(snapshot.curves);
     processor_.setModMatrix(snapshot.modMatrix);
     if (processor_.presets.currentName() != snapshot.presetName)
@@ -212,7 +162,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
 std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
     Params p = processor_.currentParams();
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
-        p[static_cast<ParamId>(i)] = clampToRange(kParams[i], values[i]);
+        p[static_cast<ParamId>(i)] = clampValue(kParams[i], values[i]);
     return noteLevel(p);
 }
 

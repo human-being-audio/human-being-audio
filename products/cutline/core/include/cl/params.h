@@ -398,7 +398,7 @@ struct Params {
 };
 
 std::optional<ParamId> findParam(std::string_view key);
-float clampToRange(const ParamSpec& spec, float real);
+float clampValue(const ParamSpec& spec, float real);
 float toNormalised(const ParamSpec& spec, float real);
 float fromNormalised(const ParamSpec& spec, float normalised);
 // The text a control and the host show ("62%", "-4.0 ms", "×1.5", "1/16"), and what typing accepts back.

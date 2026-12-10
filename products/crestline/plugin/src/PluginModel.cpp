@@ -150,11 +150,7 @@ void PluginModel::savePreset() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (!inHistory(static_cast<ParamId>(i)))
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParams[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -164,13 +160,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (!inHistory(static_cast<ParamId>(i)) || params_[i] == nullptr)
-            continue;
-        const float next = params_[i]->convertTo0to1(snapshot.params[i]);
-        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f)
-            params_[i]->setValueNotifyingHost(next);
-    }
+    restoreParams(snapshot.params);
     if (processor_.curves.all() != snapshot.curves)
         processor_.curves.setAll(snapshot.curves);
     if (processor_.routes() != snapshot.routes)

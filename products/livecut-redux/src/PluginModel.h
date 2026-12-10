@@ -8,6 +8,7 @@
 #include "lc/renamed.h"
 #include "lc/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -21,7 +22,8 @@
 
 namespace livecut {
 
-class PluginModel final : public lc::ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<lc::ui::Model, lc::ParamId, HistorySnapshot, lc::kParamCount> {
   public:
     explicit PluginModel(LivecutAudioProcessor& processor);
     ~PluginModel() override;
@@ -36,11 +38,7 @@ class PluginModel final : public lc::ui::Model {
     using lc::ui::Model::set;
 
     float get(lc::ParamId id) const override;
-    void begin(lc::ParamId id) override;
-    void beginNudge(lc::ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(lc::ParamId id) override;
-    void set(lc::ParamId id, float real) override;
+    // A seed moved by hand joins the seed history once its gesture ends.
     void end(lc::ParamId id) override;
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is one
@@ -116,17 +114,15 @@ class PluginModel final : public lc::ui::Model {
 
   private:
     using Snapshot = HistorySnapshot;
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
-    void dropIfUnchanged();
     void readMatrix();
     void setInGesture(lc::ParamId id, float real);
     void exportAndDrag(const juce::Result& result, const juce::File& file);
     void syncSeedHistory();
 
     LivecutAudioProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, lc::kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     std::unique_ptr<lc::Telemetry> visuals_ = std::make_unique<lc::Telemetry>();
     // The matrix and the names as the processor last had them, read once a frame.
@@ -135,17 +131,10 @@ class PluginModel final : public lc::ui::Model {
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Livecut Redux"};
     hba::host::PresetSaveDialog saveDialog_;
-    bool applyingSnapshot_ = false;
-    int gestureDepth_ = 0;
-    bool gesturePushedHistory_ = false;
     int matrixEditDepth_ = 0;
     std::uint32_t reseedCount_ = 0;
     std::vector<int> seedHistory_;
     int seedHistoryIndex_ = -1;
-    // The burst of nudges under way: the snapshot its step began from, its control and its last nudge's time.
-    std::optional<Snapshot> nudgeRun_;
-    std::uint64_t nudgeTag_ = 0;
-    std::int64_t nudgeMs_ = 0;
 };
 
 } // namespace livecut

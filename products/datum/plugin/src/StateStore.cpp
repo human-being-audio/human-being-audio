@@ -129,7 +129,7 @@ bool StateStore::migrateLegacySession(juce::ValueTree& session) {
         if (!std::isfinite(old))
             return;
         const auto id = findParam(key);
-        node.setProperty(kValueProp, clampParam(spec(*id), std::clamp(old, lo, hi) * scale), nullptr);
+        node.setProperty(kValueProp, clampValue(spec(*id), std::clamp(old, lo, hi) * scale), nullptr);
     };
     carry("beaterTone", 250.0f, 12000.0f, legacy::kBeaterFullVelocity);
     carry("noiseHz", 400.0f, 14000.0f, legacy::kNoiseFullVelocity);

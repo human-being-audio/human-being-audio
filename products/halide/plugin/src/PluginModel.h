@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "hl/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -12,23 +13,18 @@
 
 namespace hl {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    void beginJoined(ParamId id) override;
-    void beginPair(ParamId a, ParamId b) override;
     void set(ParamId id, float real) override;
-    void end(ParamId id) override;
-    void endPair(ParamId a, ParamId b) override;
 
     ModRoute modRoute(int slot) const override;
     void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     void setModRoute(int slot, const ModRoute& route) override;
 
     hba::dsp::Curve modCurve(int mod) const override { return processor_.curves.get(mod); }
@@ -79,14 +75,12 @@ class PluginModel final : public ui::Model {
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
 
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     TelemetrySnapshot visuals_{};
-    bool applyingSnapshot_ = false;
     juce::Component* dragSource_ = nullptr;
     hba::host::PresetSaveDialog saveDialog_;
 };

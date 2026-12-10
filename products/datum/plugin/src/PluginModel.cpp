@@ -52,10 +52,14 @@ bool loadClick(PluginProcessor& processor, const juce::File& file, const std::fu
     return true;
 }
 
+// Quality, the sequencer's run and the reference bass are session settings the history leaves out: a step for one
+// would only clear Redo.
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode; }
+
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : processor_(processor), hits_([](const HitRequest& r) {
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor), hits_([](const HitRequest& r) {
           return renderHit(r.params, r.patch, r.click.valid() ? &r.click : nullptr, r.sampleRate, r.key);
       }) {
     for (std::size_t i = 0; i < kParamCount; ++i)
@@ -80,41 +84,6 @@ float PluginModel::get(ParamId id) const {
     if (params_[idx] == nullptr)
         return kParamSpecs[idx].def;
     return params_[idx]->convertFrom0to1(params_[idx]->getValue());
-}
-
-void PluginModel::begin(ParamId id) {
-    // Quality is a session setting the history leaves out: a step for it would only clear Redo.
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
-        recordUndoBoundary();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         juce::Time::currentTimeMillis());
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::set(ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampParam(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    // A gesture that ended where it began (a click that moved nothing, a Sub-Link match already matched) leaves
-    // no undo step behind.
-    if (!applyingSnapshot_ && id != ParamId::quality && id != ParamId::seqRun && id != ParamId::refBassMode)
-        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 void PluginModel::beginPatternEdit() {
@@ -274,7 +243,7 @@ void PluginModel::applyArchetype(int archetypeIndex) {
     std::array<bool, kParamCount> open{};
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::seqRun || id == ParamId::refBassMode || params_[i] == nullptr)
+        if (!inHistory(id) || params_[i] == nullptr)
             continue;
         const float target = params_[i]->convertTo0to1(p[id]);
         if (target == params_[i]->getValue())
@@ -429,12 +398,7 @@ void PluginModel::stepPreset(int delta) {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::seqRun || id == ParamId::refBassMode)
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParamSpecs[i].def;
-    }
+    captureParams(s.params);
     s.bundle = processor_.stateStore.all();
     s.macroNames = processor_.stateStore.macroNames();
     s.presetName = processor_.presets.currentName();
@@ -443,12 +407,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::seqRun || id == ParamId::refBassMode || params_[i] == nullptr)
-            continue;
-        params_[i]->setValueNotifyingHost(params_[i]->convertTo0to1(snapshot.params[i]));
-    }
+    restoreParams(snapshot.params);
     processor_.stateStore.setAll(snapshot.bundle);
     processor_.stateStore.setMacroNames(snapshot.macroNames);
     processor_.resampler.invalidate();

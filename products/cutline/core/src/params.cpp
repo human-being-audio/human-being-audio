@@ -32,14 +32,14 @@ std::optional<ParamId> findParam(std::string_view key) {
     return std::nullopt;
 }
 
-float clampToRange(const ParamSpec& spec, float real) {
+float clampValue(const ParamSpec& spec, float real) {
     if (spec.kind == ParamKind::toggle && std::isfinite(real))
         return real >= 0.5f ? 1.0f : 0.0f;
     return hba::core::clampParam(real, spec.min, spec.max, spec.def, spec.kind == ParamKind::continuous);
 }
 
 float toNormalised(const ParamSpec& spec, float real) {
-    const float clamped = clampToRange(spec, real);
+    const float clamped = clampValue(spec, real);
     return hba::core::toNormalisedLogSkew(clamped, spec.min, spec.max, spec.def, spec.skew,
                                           spec.kind == ParamKind::continuous);
 }
@@ -53,7 +53,7 @@ float fromNormalised(const ParamSpec& spec, float normalised) {
 }
 
 std::string formatValue(const ParamSpec& spec, float real) {
-    const float v = clampToRange(spec, real);
+    const float v = clampValue(spec, real);
     if (spec.kind != ParamKind::continuous && !spec.choices.empty()) {
         const auto idx = static_cast<std::size_t>(
             std::clamp(static_cast<int>(v + 0.5f), 0, static_cast<int>(spec.choices.size()) - 1));
@@ -83,7 +83,7 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
         speedOf(spec) ? hba::dsp::parseLaneSpeed(text) : hba::core::parseValueText(text, spec.style());
     if (!value || !std::isfinite(*value))
         return std::nullopt;
-    return clampToRange(spec, static_cast<float>(*value));
+    return clampValue(spec, static_cast<float>(*value));
 }
 
 } // namespace cl

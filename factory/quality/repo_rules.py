@@ -518,7 +518,8 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
     return gaps
 
 
-SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp")
+SHARED_PROCESSOR_TESTS = (
+    "ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp", "UndoTests.cpp")
 STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
 _PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
 
@@ -543,6 +544,22 @@ def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], roo
             continue
         gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
                  if f"modules/plugin-host/tests/{name}" not in builds]
+    return gaps
+
+
+def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Headers under a module's include/ that its CMakeLists.txt leaves out, in a module whose CMakeLists.txt names its
+    headers at all (modules/core and modules/dsp name none): an IDE's project shows only what a target names."""
+    gaps: list[str] = []
+    for cmake in sorted(p for p in files if re.fullmatch(r"modules/[^/]+/CMakeLists\.txt", p)):
+        module = cmake[: -len("CMakeLists.txt")]
+        if not (root / cmake).is_file():
+            continue
+        listed = _strip_cmake_comments((root / cmake).read_text(encoding="utf-8"))
+        headers = sorted(p for p in files if p.startswith(module + "include/") and Path(p).suffix in {".h", ".hpp"}
+                         and "/third_party/" not in p)
+        if any(h[len(module):] in listed for h in headers):
+            gaps += [f"{h}: not in {cmake}" for h in headers if h[len(module):] not in listed]
     return gaps
 
 
@@ -941,6 +958,20 @@ def two_order_compare_exchange_hits(files: Iterable[str], root: Path = ROOT) -> 
                 end += 1
             if code[match.end():end].count("memory_order") > 1:
                 hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
+_WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
+
+
+def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _WRAPPING_COUNTER.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
     return hits
 
 

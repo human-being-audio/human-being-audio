@@ -20,7 +20,7 @@ std::optional<ParamId> findParam(std::string_view key) {
     return std::nullopt;
 }
 
-float clampToRange(const ParamSpec& spec, float real) {
+float clampValue(const ParamSpec& spec, float real) {
     return hba::core::clampParam(real, spec.min, spec.max, spec.def, spec.kind == ParamKind::continuous);
 }
 
@@ -57,7 +57,7 @@ std::string lowerTrimmed(std::string_view text) {
 
 std::string formatValue(const ParamSpec& spec, float real) {
     if (spec.kind != ParamKind::continuous) {
-        const auto index = static_cast<std::size_t>(clampToRange(spec, real));
+        const auto index = static_cast<std::size_t>(clampValue(spec, real));
         return std::string(spec.choices[index]);
     }
     const bool isSigned = spec.min < 0.0f;
@@ -108,7 +108,7 @@ std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text
         const auto speed = hba::dsp::parseLaneSpeed(text);
         if (!speed)
             return std::nullopt;
-        return clampToRange(spec, static_cast<float>(*speed));
+        return clampValue(spec, static_cast<float>(*speed));
     }
     std::string t = lowerTrimmed(text);
     if (t.empty())
@@ -190,7 +190,7 @@ std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text
             return std::nullopt;
         break;
     }
-    return clampToRange(spec, static_cast<float>(value));
+    return clampValue(spec, static_cast<float>(value));
 }
 
 } // namespace ln

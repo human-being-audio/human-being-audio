@@ -122,7 +122,7 @@ bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vec
     publishTerrain(std::move(analyzed));
 
     if (switchSource) {
-        if (auto* p = state_.getParameter(std::string(specOf(ParamId::source).key))) {
+        if (auto* p = state_.getParameter(std::string(spec(ParamId::source).key))) {
             p->beginChangeGesture();
             p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::userSample)));
             p->endChangeGesture();

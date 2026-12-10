@@ -482,7 +482,7 @@ static_assert([] {
 static_assert(spec(ParamId::quality).choices.size() == kQualityFactors.size());
 static_assert(choices::lfoShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::drift) + 1);
 
-inline float clampParam(const ParamSpec& s, float v) noexcept DT_NONBLOCKING {
+inline float clampValue(const ParamSpec& s, float v) noexcept DT_NONBLOCKING {
     return hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
 
@@ -514,7 +514,7 @@ struct Params {
 
     float real(ParamId id) const noexcept DT_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
     void set(ParamId id, float v) noexcept DT_NONBLOCKING {
-        values[static_cast<std::size_t>(id)] = clampParam(spec(id), v);
+        values[static_cast<std::size_t>(id)] = clampValue(spec(id), v);
     }
     int choice(ParamId id) const noexcept DT_NONBLOCKING {
         const auto& s = spec(id);

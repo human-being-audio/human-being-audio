@@ -5,6 +5,7 @@
 #include "ln/renamed.h"
 #include "ln/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,7 +16,8 @@
 
 namespace ln {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
@@ -23,11 +25,6 @@ class PluginModel final : public ui::Model {
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     void refreshVisuals() override;
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
@@ -36,7 +33,7 @@ class PluginModel final : public ui::Model {
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
     void beginMatrixEdit() override;
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     Curve modCurve(int mod) const override;
     void setModCurve(int mod, const Curve& curve) override;
     void beginCurveEdit() override { recordUndoBoundary(); }
@@ -93,13 +90,12 @@ class PluginModel final : public ui::Model {
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
 
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
     void readMatrix();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> parameters_{};
     juce::Component* dragSource_ = nullptr;
     ui::Visuals visuals_{};
     std::array<float, PrintBuffer::kWaveformPoints> peaks_{};
@@ -111,9 +107,6 @@ class PluginModel final : public ui::Model {
     ModRoutes routes_ = defaultRoutes();
     MacroNames names_ = defaultMacroNames();
     hba::host::UserLibrary library_{"Lineage"};
-    bool applyingSnapshot_ = false;
-    int gestureDepth_ = 0;
-    bool gesturePushedHistory_ = false;
     juce::int64 lastUpdateTicks_ = 0;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     hba::host::PresetSaveDialog saveDialog_;

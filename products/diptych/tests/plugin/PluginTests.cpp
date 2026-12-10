@@ -373,8 +373,9 @@ TEST_CASE("Gestures balance: every begin a host sees is closed by one end", "[pl
         static_cast<hba::kit::Model&>(model).set(quality, 2.0f);
         static_cast<hba::kit::Model&>(model).end(quality);
         CHECK(counter.stillOpen() == 0);
+        // Seven by hand, and the pair's undo, which moves each of its two in a gesture of its own.
         const int begunByHand = counter.begun;
-        CHECK(begunByHand == 7);
+        CHECK(begunByHand == 9);
 
         // Undo, redo, A/B, a matrix edit, a curve edit and a preset load open no gesture they leave open.
         model.undo();

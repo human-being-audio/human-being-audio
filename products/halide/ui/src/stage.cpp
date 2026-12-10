@@ -489,8 +489,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::oscA);
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::oscAPos, ParamId::oscAWarp);
-            ctx_.model.set(ParamId::oscAPos, specOf(ParamId::oscAPos).def);
-            ctx_.model.set(ParamId::oscAWarp, specOf(ParamId::oscAWarp).def);
+            ctx_.model.set(ParamId::oscAPos, spec(ParamId::oscAPos).def);
+            ctx_.model.set(ParamId::oscAWarp, spec(ParamId::oscAWarp).def);
             ctx_.model.endPair(ParamId::oscAPos, ParamId::oscAWarp);
             redraw();
             return;
@@ -964,8 +964,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(cutId, resId);
-            ctx_.model.set(cutId, specOf(cutId).def);
-            ctx_.model.set(resId, specOf(resId).def);
+            ctx_.model.set(cutId, spec(cutId).def);
+            ctx_.model.set(resId, spec(resId).def);
             ctx_.model.endPair(cutId, resId);
             redraw();
             return;
@@ -1269,8 +1269,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::filter1);
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::driveAmt, ParamId::filt1FmAmt);
-            ctx_.model.set(ParamId::driveAmt, specOf(ParamId::driveAmt).def);
-            ctx_.model.set(ParamId::filt1FmAmt, specOf(ParamId::filt1FmAmt).def);
+            ctx_.model.set(ParamId::driveAmt, spec(ParamId::driveAmt).def);
+            ctx_.model.set(ParamId::filt1FmAmt, spec(ParamId::filt1FmAmt).def);
             ctx_.model.endPair(ParamId::driveAmt, ParamId::filt1FmAmt);
             redraw();
             return;

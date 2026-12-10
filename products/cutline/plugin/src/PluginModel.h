@@ -7,6 +7,7 @@
 #include "cl/renamed.h"
 #include "cl/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -17,7 +18,8 @@
 
 namespace cl {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
@@ -25,12 +27,6 @@ class PluginModel final : public ui::Model {
     PluginModel& operator=(const PluginModel&) = delete;
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end; a route set outside one is its own step), the
     // macros' names (a rename is one step) and the Motion curves (begin a curve edit, then set as the hand moves).
@@ -90,16 +86,14 @@ class PluginModel final : public ui::Model {
   private:
     using Snapshot = PluginProcessor::HistorySnapshot;
 
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
     RenderRequest renderRequest() const;
     int exportScene() const;
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> parameters_{};
     ui::Visuals visuals_{};
-    bool applyingSnapshot_ = false;
     int matrixEditDepth_ = 0;         // open beginMatrixEdit calls
     bool inGrooveEdit_ = false;       // between beginGrooveEdit and endGrooveEdit
     bool grooveEditSnapshot_ = false; // this gesture has taken its undo snapshot

@@ -223,7 +223,7 @@ void FakeModel::note(bool on) {
 }
 
 void FakeModel::setParamLive(ParamId id, float real) {
-    params_[id] = clampToRange(spec(id), real);
+    params_[id] = clampValue(spec(id), real);
     if (id == ParamId::sculptMode || id == ParamId::delayWarp || id == ParamId::sculptSpread)
         synthSculptVisuals();
     compute();

@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
         preset.params[ts::ParamId::source] = static_cast<float>(sourceOverride);
     for (const auto& [k, v] : overrides) {
         if (auto id = ts::findParam(k))
-            preset.params[*id] = ts::clampValue(ts::specOf(*id), v);
+            preset.params[*id] = ts::clampValue(ts::spec(*id), v);
     }
 
     bpm = std::clamp(bpm, 50.0, 220.0);

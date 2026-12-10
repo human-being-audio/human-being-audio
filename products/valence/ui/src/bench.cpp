@@ -287,7 +287,7 @@ class Bench final : public Panel {
         } else {
             next = fromNormalised(s, std::clamp(toNormalised(s, v) - dy / px(170.0f), 0.0f, 1.0f));
         }
-        context_.model.set(*id, clampToRange(s, next));
+        context_.model.set(*id, clampValue(s, next));
         // A filter is an XY surface: up and down is cutoff, side to side is resonance. Resonance is
         // only touched once the hand has clearly moved sideways, so a plain cutoff drag leaves its
         // automation alone.

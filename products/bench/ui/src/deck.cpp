@@ -176,7 +176,7 @@ std::unique_ptr<Page> splitPage(Context& ctx) {
         return {freqAxis.unit(playedOr(ctx, ParamId::splitLowHz, played)), dbAxis.unit(-6.0f)};
     };
     hLo.pick = [&ctx, freqAxis](visage::Point u) {
-        ctx.model.set(ParamId::splitLowHz, clampToRange(spec(ParamId::splitLowHz), freqAxis.value(u.x)));
+        ctx.model.set(ParamId::splitLowHz, clampValue(spec(ParamId::splitLowHz), freqAxis.value(u.x)));
     };
     g.addHandle(std::move(hLo));
 
@@ -187,7 +187,7 @@ std::unique_ptr<Page> splitPage(Context& ctx) {
         return {freqAxis.unit(playedOr(ctx, ParamId::splitHighHz, played)), dbAxis.unit(-6.0f)};
     };
     hHi.pick = [&ctx, freqAxis](visage::Point u) {
-        ctx.model.set(ParamId::splitHighHz, clampToRange(spec(ParamId::splitHighHz), freqAxis.value(u.x)));
+        ctx.model.set(ParamId::splitHighHz, clampValue(spec(ParamId::splitHighHz), freqAxis.value(u.x)));
     };
     g.addHandle(std::move(hHi));
 
@@ -789,7 +789,7 @@ std::unique_ptr<Page> masterPage(Context& ctx) {
         return {freqAxis.unit(playedOr(ctx, ParamId::subSplit, played)), dbAxis.unit(-6.0f)};
     };
     hSub.pick = [&ctx, freqAxis](visage::Point u) {
-        ctx.model.set(ParamId::subSplit, clampToRange(spec(ParamId::subSplit), freqAxis.value(u.x)));
+        ctx.model.set(ParamId::subSplit, clampValue(spec(ParamId::subSplit), freqAxis.value(u.x)));
     };
     g.addHandle(std::move(hSub));
 

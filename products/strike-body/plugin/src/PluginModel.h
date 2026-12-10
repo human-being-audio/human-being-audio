@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/latest_render.h>
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include "sb/renamed.h"
@@ -17,7 +18,8 @@
 
 namespace sb {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
@@ -27,12 +29,6 @@ class PluginModel final : public ui::Model {
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     void triggerAudition(Articulation art, float velocity = kShownVelocity) override;
     void runAutoAlign() override;
@@ -81,7 +77,7 @@ class PluginModel final : public ui::Model {
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
     void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
     hba::dsp::Curve modCurve(int index) const override;
@@ -107,7 +103,7 @@ class PluginModel final : public ui::Model {
     using Snapshot = PluginProcessor::HistorySnapshot;
     // Invalidates the bounce once what is set has moved away from what it rendered and held still (above).
     void keepBounceCurrent();
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
     void applyParamsBatch(const Params& next, const std::string& label, bool resetModulation);
@@ -115,13 +111,11 @@ class PluginModel final : public ui::Model {
     void requestAnatomy();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
     // The matrix and names as the processor last had them, read once a frame.
     ModRoutes routes_{};
     MacroNames names_ = defaultMacroNames();
-    bool applyingSnapshot_ = false;
     hba::host::UserLibrary library_{"Strike Body"};
     hba::host::PresetSaveDialog saveDialog_;
     // What the bounce would render now, and since when (message thread only).

@@ -247,7 +247,7 @@ std::optional<ParamId> findParam(std::string_view key) noexcept {
     return std::nullopt;
 }
 
-float clampToRange(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
+float clampValue(const ParamSpec& s, float real) noexcept VL_NONBLOCKING {
     return hba::core::clampParam(real, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
 
@@ -260,7 +260,7 @@ float fromNormalised(const ParamSpec& s, float norm) noexcept VL_NONBLOCKING {
 }
 
 std::string formatValue(const ParamSpec& s, float real) {
-    const float v = clampToRange(s, real);
+    const float v = clampValue(s, real);
     if (s.kind == ParamKind::toggle)
         return v >= 0.5f ? "On" : "Off";
     if (s.kind == ParamKind::choice) {
@@ -367,7 +367,7 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
         const auto speed = hba::dsp::parseLaneSpeed(text);
         if (!speed)
             return std::nullopt;
-        return clampToRange(s, static_cast<float>(*speed));
+        return clampValue(s, static_cast<float>(*speed));
     }
     std::string t;
     for (char c : text)
@@ -431,15 +431,15 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
             if (!parseTrailingPct(t.c_str() + colon + 1, rightVal))
                 return std::nullopt;
             if (head == "o1")
-                return clampToRange(s, static_cast<float>(1.0 - 2.0 * (rightVal / 100.0)));
+                return clampValue(s, static_cast<float>(1.0 - 2.0 * (rightVal / 100.0)));
             if (head == "o2")
-                return clampToRange(s, static_cast<float>(2.0 * (rightVal / 100.0) - 1.0));
+                return clampValue(s, static_cast<float>(2.0 * (rightVal / 100.0) - 1.0));
             double a = 0.0;
             if (!parseTrailingPct(head.c_str(), a))
                 return std::nullopt;
             const double b = rightVal;
             if (a >= 0.0 && b >= 0.0 && a + b > 0.0)
-                return clampToRange(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
+                return clampValue(s, static_cast<float>(2.0 * b / (a + b) - 1.0));
             return std::nullopt;
         }
     }
@@ -449,7 +449,7 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
         const double share = std::strtod(t.c_str() + 2, &shareEnd) / 100.0;
         if (shareEnd == t.c_str() + 2 || !std::isfinite(share))
             return std::nullopt;
-        return clampToRange(s, static_cast<float>(t[1] == '1' ? 1.0 - 2.0 * share : 2.0 * share - 1.0));
+        return clampValue(s, static_cast<float>(t[1] == '1' ? 1.0 - 2.0 * share : 2.0 * share - 1.0));
     }
 
     char* end = nullptr;
@@ -487,7 +487,7 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
                !(s.unit == "ct" && suffix == "cents")) {
         return std::nullopt;
     }
-    return clampToRange(s, static_cast<float>(v));
+    return clampValue(s, static_cast<float>(v));
 }
 
 hba::dsp::LaneTime lfoTime(const Params& params, int lane) noexcept VL_NONBLOCKING {

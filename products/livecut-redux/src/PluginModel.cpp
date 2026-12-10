@@ -18,8 +18,6 @@ namespace {
 // Undo and A/B hold the sound, not the performance: Cut and Latch are never recorded, restored or compared.
 bool inHistory(lc::ParamId id) { return !lc::isPerformanceParameter(id); }
 
-std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
-
 // A well-mixed 32-bit hash (for a new seed that does not repeat the last).
 std::uint32_t mix32(std::uint32_t x) {
     x ^= x >> 16;
@@ -31,7 +29,8 @@ std::uint32_t mix32(std::uint32_t x) {
 }
 } // namespace
 
-PluginModel::PluginModel(LivecutAudioProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(LivecutAudioProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < lc::kParamCount; ++i) {
         params_[i] = processor_.getParameterState().getParameter(hba::host::toJuce(lc::kParamSpecs[i].key));
         jassert(params_[i] != nullptr);
@@ -51,61 +50,9 @@ float PluginModel::get(lc::ParamId id) const {
     return p != nullptr ? p->convertFrom0to1(p->getValue()) : lc::spec(id).def;
 }
 
-void PluginModel::begin(lc::ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id) && gestureDepth_ == 0 && matrixEditDepth_ == 0) {
-        processor_.history.push(captureSnapshot());
-        gesturePushedHistory_ = true;
-        nudgeRun_.reset();
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(lc::ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id) && gestureDepth_ == 0 && matrixEditDepth_ == 0) {
-        // A burst of nudges on one control is one step: the first pushes it, the rest join it. Coalesced here, not
-        // by History, so a burst that returns where it began (and so leaves no step) starts the next one afresh.
-        const auto tag = hba::studio::parameterTag(id);
-        const auto now = nowMs();
-        const auto joins =
-            nudgeRun_ && nudgeTag_ == tag && now >= nudgeMs_ && now - nudgeMs_ <= hba::studio::kCoalesceWindowMs;
-        if (!joins) {
-            nudgeRun_ = captureSnapshot();
-            processor_.history.push(*nudgeRun_);
-        }
-        nudgeTag_ = tag;
-        nudgeMs_ = now;
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(lc::ParamId id) {
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::set(lc::ParamId id, float real) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(lc::clampValue(lc::spec(id), real)));
-}
-
 void PluginModel::end(lc::ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    if (gestureDepth_ > 0)
-        --gestureDepth_;
-    if (gestureDepth_ == 0 && gesturePushedHistory_) {
-        gesturePushedHistory_ = false;
-        if (nudgeRun_ && *nudgeRun_ == captureSnapshot())
-            nudgeRun_.reset(); // back where the burst began: its step goes, and the next nudge starts a new one
-        dropIfUnchanged();
-    }
-    if (id == lc::ParamId::seed && gestureDepth_ == 0)
+    ParameterGestureModel::end(id);
+    if (id == lc::ParamId::seed && !editing())
         syncSeedHistory();
 }
 
@@ -126,7 +73,7 @@ void PluginModel::readMatrix() {
 void PluginModel::refreshVisuals() {
     if (processor_.modulation.revision() != routesRevision_)
         readMatrix();
-    if (gestureDepth_ == 0)
+    if (!editing())
         syncSeedHistory();
     *visuals_ = processor_.telemetry.read();
 }
@@ -142,8 +89,7 @@ void PluginModel::setModRoute(int slot, const lc::ModRoute& route) {
     if (routes_[static_cast<std::size_t>(slot)] == route)
         return;
     // Outside a matrix edit a route change is its own undo step.
-    const auto own = matrixEditDepth_ == 0 && gestureDepth_ == 0;
-    if (own)
+    if (!editing())
         recordUndoBoundary();
     routes_[static_cast<std::size_t>(slot)] = route;
     processor_.setRoutes(routes_);
@@ -151,15 +97,15 @@ void PluginModel::setModRoute(int slot, const lc::ModRoute& route) {
 }
 
 void PluginModel::beginMatrixEdit() {
-    if (matrixEditDepth_++ == 0 && gestureDepth_ == 0)
-        recordUndoBoundary();
+    if (matrixEditDepth_++ == 0)
+        beginEdit();
 }
 
 void PluginModel::endMatrixEdit() {
     if (matrixEditDepth_ == 0)
         return;
-    if (--matrixEditDepth_ == 0 && gestureDepth_ == 0)
-        dropIfUnchanged();
+    if (--matrixEditDepth_ == 0)
+        endEdit();
 }
 
 std::string PluginModel::macroName(int k) const {
@@ -172,7 +118,7 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     auto names = processor_.macroNames();
     if (names[static_cast<std::size_t>(k)] == name)
         return;
-    if (matrixEditDepth_ == 0 && gestureDepth_ == 0)
+    if (!editing())
         recordUndoBoundary();
     names[static_cast<std::size_t>(k)] = name;
     processor_.setMacroNames(names);
@@ -384,12 +330,7 @@ void PluginModel::stepPreset(int delta) {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
-        if (!inHistory(static_cast<lc::ParamId>(i)))
-            continue;
-        s.params[i] =
-            params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : lc::kParamSpecs[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -399,16 +340,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < lc::kParamCount; ++i) {
-        if (!inHistory(static_cast<lc::ParamId>(i)) || params_[i] == nullptr)
-            continue;
-        const float next = params_[i]->convertTo0to1(snapshot.params[i]);
-        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f) {
-            params_[i]->beginChangeGesture();
-            params_[i]->setValueNotifyingHost(next);
-            params_[i]->endChangeGesture();
-        }
-    }
+    restoreParams(snapshot.params);
     if (processor_.curves.all() != snapshot.curves)
         processor_.curves.setAll(snapshot.curves);
     if (processor_.routes() != snapshot.routes)
@@ -426,32 +358,21 @@ void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_) {
         dropIfUnchanged(); // the step before, if it changed nothing (a curve edit has no end to drop it at)
         processor_.history.push(captureSnapshot());
-        nudgeRun_.reset();
     }
 }
 
-void PluginModel::dropIfUnchanged() {
-    if (!applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
-}
-
 void PluginModel::undo() {
-    nudgeRun_.reset();
     dropIfUnchanged(); // a curve edit that changed nothing (a click on a point) leaves no step
     if (const auto target = processor_.history.undo(captureSnapshot()))
         applySnapshot(*target);
 }
 
 void PluginModel::redo() {
-    nudgeRun_.reset();
     if (const auto target = processor_.history.redo(captureSnapshot()))
         applySnapshot(*target);
 }
 
-void PluginModel::toggleAB() {
-    nudgeRun_.reset();
-    applySnapshot(processor_.history.toggleAB(captureSnapshot()));
-}
+void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 

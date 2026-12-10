@@ -1024,7 +1024,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int which) {
         // A linked Filter 2 holds an offset from Filter 1: turn the place pointed at back into one.
         if (!first && ctx.model.get(ParamId::cutoffLink) > 0.5f)
             hz = hz * 2400.0f / std::max(20.0f, ctx.model.get(ParamId::cutoff1));
-        ctx.model.set(cutoffId, clampToRange(spec(cutoffId), hz));
+        ctx.model.set(cutoffId, clampValue(spec(cutoffId), hz));
         if (!drag->vertical(u.y))
             return;
         const float at = actual();
@@ -1249,7 +1249,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         return visage::Point{ctx.model.get(ParamId::delayTime) / kSpan, 0.5f + 0.5f * std::sqrt(mix)};
     };
     echo.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::delayTime, clampToRange(spec(ParamId::delayTime), u.x * kSpan));
+        ctx.model.set(ParamId::delayTime, clampValue(spec(ParamId::delayTime), u.x * kSpan));
         const float a = std::clamp((u.y - 0.5f) * 2.0f, 0.0f, 1.0f);
         ctx.model.set(ParamId::delayMix, a * a);
     };
@@ -1267,7 +1267,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     };
     tail.pick = [&ctx](visage::Point u) {
         const auto& r = spec(ParamId::reverbDecay);
-        ctx.model.set(ParamId::reverbDecay, clampToRange(r, r.min + u.x * (r.max - r.min)));
+        ctx.model.set(ParamId::reverbDecay, clampValue(r, r.min + u.x * (r.max - r.min)));
         const float a = std::clamp((0.5f - u.y) * 2.0f, 0.0f, 1.0f);
         ctx.model.set(ParamId::reverbMix, a * a);
     };
@@ -1296,7 +1296,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     }
     auto& monoPad = p.own<DragPad>(ctx, fixed(ParamId::monoSubHz), DragPad::Pick{});
     monoPad.setCursor(visage::MouseCursor::HorizontalResize);
-    monoPad.setAbsoluteX([](float t) { return clampToRange(spec(ParamId::monoSubHz), specToHz(t)); });
+    monoPad.setAbsoluteX([](float t) { return clampValue(spec(ParamId::monoSubHz), specToHz(t)); });
     p.place(monoPad, kRightX, 44.0f, kRightW, 120.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         const auto& tel = ctx.model.visuals();

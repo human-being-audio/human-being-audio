@@ -16,7 +16,7 @@ class FakeModel final : public Model {
 
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId) override { ++open_; }
-    void set(ParamId id, float real) override { params_[id] = clampToRange(spec(id), real); }
+    void set(ParamId id, float real) override { params_[id] = clampValue(spec(id), real); }
     void end(ParamId) override { --open_; }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
@@ -61,7 +61,7 @@ class FakeModel final : public Model {
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void note(bool on) { gate_ = on; }
-    void setParamLive(ParamId id, float real) { params_[id] = clampToRange(spec(id), real); }
+    void setParamLive(ParamId id, float real) { params_[id] = clampValue(spec(id), real); }
     // A held audition note counts as an open gesture: letting go must release it.
     void setAudition(bool down) override { auditions_ += down ? 1 : -1; }
     // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.

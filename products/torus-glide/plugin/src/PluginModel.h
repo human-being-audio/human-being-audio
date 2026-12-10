@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "tg/ui/model.h"
 
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -16,19 +17,15 @@
 
 namespace tg {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
 
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end), the macros' names (a rename is one
     // step) and the drawn curves (begin a curve edit, then set as the hand moves).
@@ -108,15 +105,13 @@ class PluginModel final : public ui::Model {
     using Snapshot = PluginProcessor::HistorySnapshot;
     // Invalidates the resample once what is set has moved away from what it rendered and held still (above).
     void keepResampleCurrent();
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
-    void dropIfUnchanged();
     void readMatrix();
     void setInGesture(ParamId id, float real);
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
     // The matrix and the names as the processor last had them, read once a frame.
@@ -125,9 +120,6 @@ class PluginModel final : public ui::Model {
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Torus Glide"};
     hba::host::PresetSaveDialog saveDialog_;
-    bool applyingSnapshot_ = false;
-    int gestureDepth_ = 0;
-    bool gesturePushedHistory_ = false;
     // What the resample would render now, and since when (message thread only).
     std::uint64_t resampleSeenKey_ = 0;
     double resampleSeenAt_ = 0.0;

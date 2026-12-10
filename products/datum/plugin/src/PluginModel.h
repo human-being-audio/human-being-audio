@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/latest_render.h>
+#include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/user_library.h>
 #include "dt/ui/model.h"
@@ -16,7 +17,8 @@
 
 namespace dt {
 
-class PluginModel final : public ui::Model {
+class PluginModel final
+    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
@@ -26,12 +28,6 @@ class PluginModel final : public ui::Model {
     void setDragSource(juce::Component* source) { dragSource_ = source; }
 
     float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     void refreshVisuals() override;
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
@@ -100,12 +96,12 @@ class PluginModel final : public ui::Model {
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
     void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endMatrixEdit() override { dropIfUnchanged(); }
     hba::dsp::Curve modCurve(int modulator) const override;
     void setModCurve(int modulator, const hba::dsp::Curve& curve) override;
     void beginCurveEdit() override { recordUndoBoundary(); }
     // Closes a curve edit begun outside the kit, dropping its step when nothing changed.
-    void endCurveEdit() { processor_.history.dropIfUnchanged(captureSnapshot()); }
+    void endCurveEdit() { dropIfUnchanged(); }
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
 
@@ -141,17 +137,15 @@ class PluginModel final : public ui::Model {
     void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t key);
     // Invalidates the export once what is set has moved away from what it rendered and held still (above).
     void keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern);
-    Snapshot captureSnapshot() const;
+    Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
     void recordUndoBoundary();
 
     PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
     juce::Component* dragSource_ = nullptr;
     TelemetrySnapshot visuals_{};
     hba::host::UserLibrary library_{"Datum"};
     hba::host::PresetSaveDialog saveDialog_;
-    bool applyingSnapshot_ = false;
     int editing_ = 0;              // pattern or curve edits open
     Snapshot editStart_{};         // the state a pattern or curve edit began on
     bool lastEditChanged_ = false; // the last pattern or curve edit changed something (a double-click joins it)

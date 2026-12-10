@@ -678,7 +678,7 @@ struct Params {
 std::optional<ParamId> findParam(std::string_view key);
 float toNormalised(const ParamSpec& spec, float real);
 float fromNormalised(const ParamSpec& spec, float normalised);
-float clampToRange(const ParamSpec& spec, float real);
+float clampValue(const ParamSpec& spec, float real);
 std::string formatValue(const ParamSpec& spec, float real);
 std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text);
 

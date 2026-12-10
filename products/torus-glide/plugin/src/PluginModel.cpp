@@ -33,8 +33,6 @@ bool inHistory(ParamId id) {
     }
 }
 
-std::int64_t nowMs() { return static_cast<std::int64_t>(juce::Time::currentTimeMillis()); }
-
 // What a sound is made of: the parameters, the routes with their maps, the modulators' curves and the chord scenes.
 // A preset's print and the resample are keyed by it.
 std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModCurves& curves,
@@ -69,7 +67,8 @@ std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModC
 }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
+PluginModel::PluginModel(PluginProcessor& processor)
+    : ParameterGestureModel(processor.history, inHistory), processor_(processor) {
     for (std::size_t i = 0; i < kParamCount; ++i) {
         params_[i] = processor_.state.getParameter(std::string(kParamSpecs[i].key));
         jassert(params_[i] != nullptr);
@@ -83,49 +82,11 @@ float PluginModel::get(ParamId id) const {
     return p != nullptr ? p->convertFrom0to1(p->getValue()) : spec(id).def;
 }
 
-void PluginModel::begin(ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id)) {
-        processor_.history.push(captureSnapshot());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && inHistory(id)) {
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id), nowMs());
-        gesturePushedHistory_ = true;
-    }
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) {
-    ++gestureDepth_;
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->beginChangeGesture();
-}
-
 void PluginModel::set(ParamId id, float real) {
     // The morph moved by hand takes over from a key switch's chord.
     if (id == ParamId::morph)
         processor_.clearKeySwitch();
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->setValueNotifyingHost(p->convertTo0to1(clampValue(spec(id), real)));
-}
-
-void PluginModel::end(ParamId id) {
-    if (auto* p = params_[static_cast<std::size_t>(id)])
-        p->endChangeGesture();
-    if (gestureDepth_ > 0)
-        --gestureDepth_;
-    if (gestureDepth_ == 0 && gesturePushedHistory_) {
-        gesturePushedHistory_ = false;
-        dropIfUnchanged();
-    }
+    ParameterGestureModel::set(id, real);
 }
 
 void PluginModel::setInGesture(ParamId id, float real) {
@@ -353,11 +314,7 @@ void PluginModel::dragExportedMidi() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     Snapshot s;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        if (!inHistory(static_cast<ParamId>(i)))
-            continue;
-        s.params[i] = params_[i] != nullptr ? params_[i]->convertFrom0to1(params_[i]->getValue()) : kParamSpecs[i].def;
-    }
+    captureParams(s.params);
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
@@ -368,13 +325,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        if (!inHistory(static_cast<ParamId>(i)) || params_[i] == nullptr)
-            continue;
-        const float next = params_[i]->convertTo0to1(snapshot.params[i]);
-        if (std::abs(params_[i]->getValue() - next) > 1.0e-6f)
-            params_[i]->setValueNotifyingHost(next);
-    }
+    restoreParams(snapshot.params);
     if (processor_.curves.all() != snapshot.curves)
         processor_.curves.setAll(snapshot.curves);
     if (processor_.routes() != snapshot.routes)
@@ -393,11 +344,6 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
 void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_)
         processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::dropIfUnchanged() {
-    if (!applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
 }
 
 void PluginModel::undo() {
