@@ -1,0 +1,39 @@
+{
+    "format": 3,
+    "name": "Techno Var",
+    "category": "Club",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X...x...x...x...|X...x...x...x...",
+            "detail": "..............x.|......x.......x."
+        },
+        "snare": {
+            "core": "....o.......o...|....o.......o...",
+            "offsetMs": 1
+        },
+        "clap": {
+            "core": "....x.......x...|....x.......x...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "detail": ".o.o...o.o.o...o|.o.o...o.o.o...o"
+        },
+        "percA": {
+            "groove": "...o......o.....|...o......o..o..",
+            "offsetMs": 1
+        },
+        "percB": {
+            "groove": "x...x...x...x...|x...x...x...x...",
+            "detail": "......x.......x.|......x.......x."
+        }
+    },
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "hat": "........x.x.oxx.",
+            "openHat": "...............x"
+        }
+    }
+}

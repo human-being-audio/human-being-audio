@@ -916,7 +916,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
-                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N) is one MIDI learn "
+                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N, "
+                      "isControllerOfType(N)) is one MIDI learn "
                       "must refuse, and one it refuses must be one the product plays. List exactly those in the "
                       "`learn_` member of its PluginProcessor.h, with the constants of "
                       f"{repo_rules.MIDI_LEARN_CORE} (add one there for a new controller), then match "
@@ -948,8 +949,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
                 "products/f/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
                 "products/f/core/src/Midi.cpp": "void onSustain(bool on) override { held = on; }",
+                "products/g/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                "products/g/plugin/src/PluginProcessor.cpp": "else if (msg.isControllerOfType(1)) wheel(v);",
             })
-            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f"], set(files), root)
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f", "g"], set(files), root)
         self.assertEqual(gaps, [
             "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
             "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
@@ -957,6 +960,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
             f"{repo_rules.MIDI_LEARN_CORE}",
             "f: plays CC 64 (products/f/core/src/Midi.cpp onSustain) but learn_ does not reserve it",
+            "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
+            "reserve it",
         ])
 
     def test_every_product_runs_the_shared_processor_tests(self):

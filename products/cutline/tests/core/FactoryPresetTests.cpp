@@ -79,9 +79,9 @@ bool isSlicer(const Preset& preset) { return preset.category == "MIDI Slicer"; }
 
 } // namespace
 
-TEST_CASE("There are 50 factory presets and every one is a Cutline 3 preset", "[presets]") {
+TEST_CASE("There are 56 factory presets and every one is a Cutline 3 preset", "[presets]") {
     const auto presets = loadPresets();
-    CHECK(presets.size() == 50);
+    CHECK(presets.size() == 56);
     const std::set<std::string> categories{"Drum & Bass", "Halftime",   "Jungle",      "Breaks",
                                            "Club",        "Bass Music", "Strike Body", "MIDI Slicer"};
     std::map<std::string, int> perCategory;
@@ -120,13 +120,13 @@ TEST_CASE("Every drum preset fills all four scenes from the pattern library, wit
             CHECK((source->category == "Strike Body") == strikeBody);
         }
     }
-    CHECK(drum == 43);
+    CHECK(drum == 49);
 }
 
 TEST_CASE("Every library pattern is played by a factory preset", "[presets]") {
     const auto presets = loadPresets();
     const auto library = loadPatterns();
-    CHECK(library.size() == 79);
+    CHECK(library.size() == 88);
     std::set<std::string> played;
     for (const auto& [name, preset] : presets) {
         for (const auto& scene : preset.bank.scenes) {

@@ -117,7 +117,7 @@ TEST_CASE("Every factory pattern keeps its anchor and stays inside the note budg
         CHECK(fillNotes >= 1);
         CHECK(fillNotes <= 6 * static_cast<int>(pattern->fill.beats));
     }
-    CHECK(files.size() == 79);
+    CHECK(files.size() == 88);
 }
 
 TEST_CASE("Every factory pattern plays a fill from the fill library", "[patterns]") {

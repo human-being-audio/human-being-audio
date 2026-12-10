@@ -1,0 +1,40 @@
+{
+    "format": 3,
+    "name": "House Var",
+    "category": "Club",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X...x...x...x...|X...x...x...x..."
+        },
+        "snare": {
+            "core": "....o.......o...|....o.......o...",
+            "offsetMs": 1
+        },
+        "clap": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 2
+        },
+        "hat": {
+            "detail": ".o.o...o.o.o...o|.o.o...o.o.o...o"
+        },
+        "openHat": {
+            "core": "..x...x...x...x.|..x...x...x...x.",
+            "offsetMs": 1
+        },
+        "percA": {
+            "groove": "...o..o.......o.|...o..o....o..o.",
+            "offsetMs": 3
+        },
+        "percB": {
+            "detail": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o.o"
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "hat": "............oxx.",
+            "openHat": "...............x"
+        }
+    }
+}

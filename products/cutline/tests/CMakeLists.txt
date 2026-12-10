@@ -11,16 +11,19 @@ catch_discover_tests(cl-core-tests DISCOVERY_MODE PRE_TEST)
 add_executable(cl-engine-tests
     engine/EngineTests.cpp
     engine/PadTests.cpp
+    engine/PlayTests.cpp
     engine/SlicerTests.cpp
     engine/SmfTests.cpp
     engine/ResolveTests.cpp
     engine/HitsTests.cpp
+    engine/KitTests.cpp
     engine/ModulationTests.cpp
     engine/PatternLintTests.cpp)
 hba_build_for_host_only(cl-engine-tests)
 target_link_libraries(cl-engine-tests PRIVATE cl_engine_internal Catch2::Catch2WithMain cl_warnings)
 target_compile_definitions(cl-engine-tests PRIVATE
     CL_PATTERNS_DIR="${PROJECT_SOURCE_DIR}/patterns"
+    CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
     CL_FILLS_DIR="${PROJECT_SOURCE_DIR}/fills")
 if(HBA_RTSAN)
     hba_realtime_suite(cl-engine-tests "[engine]")

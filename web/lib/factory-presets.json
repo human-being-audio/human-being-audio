@@ -251,19 +251,21 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140", "Grime", "Riddim"]
+        "presets": ["Bass 140", "Drill", "Dubstep", "Grime", "Riddim", "Trap"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Electro", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
         "presets": [
           "Afro House",
           "Footwork",
+          "House",
           "Rolling Techno",
           "Speed Garage",
+          "Techno",
           "UK Garage"
         ]
       },
@@ -328,7 +330,7 @@
       }
     ],
     "kind": "presets",
-    "total": 50
+    "total": 56
   },
   "torus-glide": {
     "categories": [

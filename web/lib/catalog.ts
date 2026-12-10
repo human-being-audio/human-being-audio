@@ -213,29 +213,29 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
-    kind: "Drum sequencer & MIDI slicer",
+    kind: "Drum machine, sequencer & MIDI slicer",
     hue: 262,
     bpm: 172,
     form: "tube",
-    tagline: "An eight-lane drum sequencer whose grid is exactly what plays.",
+    tagline: "An eight-lane drum machine whose grid is exactly what plays.",
     alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
-    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
+    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Each lane plays a drum Cutline synthesises itself, and the same beat goes out as MIDI to any drum instrument. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
       [
         "The grid is what plays",
         "Core, Groove and Detail hits drawn at their real time and velocity, with Swing, nudges, pockets, ratchets and flams. Density brings the layers in, nothing is random, and fills are drawn and off by default.",
       ],
       [
-        "Six PLAY programs",
-        "Hold Repeat, Roll, Density, Rate, Drop or Fill. Each engages on the next sixteenth and returns to the pattern in phase when you let go.",
+        "A drum synth on every lane",
+        "Five engines (Oscillator, Resonator, Noise, Metal and Clap) through a bus with a filter, Drive, Glue and Pump. Each hit is drawn as it sounds, and New kit draws a fresh kit at the same level.",
       ],
       [
-        "Macros, Motion and MIDI Slicer",
-        "Eight macros per preset, two tempo-locked Motion shapes and a 16-route matrix move Density, Swing, Dynamics and more. Audition pads strike each drum, and the clip drags out as MIDI or WAV.",
+        "PLAY, macros and Motion",
+        "Hold Repeat, Roll, Density, Rate, Drop or Fill, locked to the grid, from the mouse, the keyboard or MIDI. Eight macros per preset, two Motion shapes and a 32-route matrix reach the groove and the kit, and the clip drags out as MIDI or WAV.",
       ],
     ],
     credits:
-      "Includes 79 patterns, 17 fills and 50 factory presets with eight macros each.",
+      "Includes 88 patterns, 17 fills and 56 factory presets with eight macros each.",
   },
 
   "torus-glide": {

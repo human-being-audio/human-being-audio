@@ -52,6 +52,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
+    // Mutate's level: the edited scene as the kit plays it, up to two bars, with the values a variation draws.
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+
     // A grid gesture still open is finished first, so it is a step of its own.
     void undo() override;
     void redo() override;
@@ -61,6 +64,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
     RenderRequest renderRequest() const;
+    double sampleRate() const override;
     int exportScene() const;
 
     ui::Visuals visuals_{};

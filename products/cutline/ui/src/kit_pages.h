@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Kit station's pages (kit_pages.cpp): one for each lane's voice, its hit drawn as it sounds, and one for the bus
+// the whole kit plays through.
+#pragma once
+
+#include "theme.h"
+
+#include <hba/kit/page.h>
+
+#include <memory>
+#include <string>
+
+namespace cl::ui {
+
+std::unique_ptr<hba::kit::PageOf<Context>> makeVoicePage(Context& ctx, int lane);
+std::unique_ptr<hba::kit::PageOf<Context>> makeBusPage(Context& ctx);
+
+// What the Kit station shows under its name: the voice in focus and its engine, or the bus's filter.
+std::string kitStationValue(const Context& ctx);
+
+} // namespace cl::ui

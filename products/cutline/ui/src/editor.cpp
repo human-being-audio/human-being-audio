@@ -51,8 +51,10 @@ void Editor::setFocus(int focus, int tab) {
         const auto f = static_cast<Focus>(std::clamp(focus, 0, kStationCount - 1));
         if (f == Focus::groove)
             c.grooveTab = static_cast<GrooveTab>(std::clamp(tab, 0, 2));
-        if (f == Focus::lanes)
+        if (f == Focus::lanes || f == Focus::kit)
             c.selectLane(tab);
+        if (f == Focus::kit)
+            c.kitBus = tab >= kDrumLaneCount;
         c.setFocus(f);
     }
 }

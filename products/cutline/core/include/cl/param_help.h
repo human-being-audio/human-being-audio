@@ -11,7 +11,7 @@
 
 namespace cl {
 
-inline constexpr std::array<hba::core::ParamHelp, 35> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"density", "Brings in Groove steps from 0 to 50% and Detail steps from 50 to 100%, strongest beats first; Core "
                 "always plays."},
@@ -58,9 +58,8 @@ inline constexpr std::array<hba::core::ParamHelp, 35> kParamHelp{{
      "Sends the engaged pad's position as MIDI: Y on CC74 or channel pressure, X on CC1, or Y nudging velocity ±22."},
     {"ccThinMs",
      "Spaces Motion and pad CC, pressure and bend messages 1, 2, 4 or 8 ms apart, sending only values that change."},
-    {"audition", "Plays a built-in drum kit and synth on the audio output so its notes can be heard; the MIDI goes out "
-                 "either way."},
-    {"auditionGain", "Sets how loud the built-in kit and synth play on the audio output, from -36 to 0 dB."},
+    {"audition", "Plays Cutline's own kit (and the Slicer's synth) on the audio output; the MIDI goes out either way."},
+    {"auditionGain", "Sets how loud Cutline's kit and the Slicer's synth play on the audio output, from -36 to 0 dB."},
     {"motion{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
     {"motion{n}Phase", "Starts each cycle further into the shape: 90° begins a quarter of the way in, 180° halfway."},
     {"motion{n}Swing",
@@ -73,6 +72,39 @@ inline constexpr std::array<hba::core::ParamHelp, 35> kParamHelp{{
     {"motion{n}Feel", "Plays the length straight, dotted (half as long again) or as a triplet (two thirds as long)."},
     {"motion{n}Send", "Sends the modulator straight out as MIDI CC74, CC1, CC11, CC71, channel pressure or pitch bend, "
                       "besides its routes."},
+    {"voice{n}Engine", "Picks how the drum is made: a swept oscillator, a struck body's 24 modes, tuned noise, six "
+                       "metal squares or clap bursts."},
+    {"voice{n}Pitch", "Sets the fundamental: the oscillator, the body's lowest mode, the noise's tone, metal's lowest "
+                      "square, the clap's band."},
+    {"voice{n}Decay", "Sets how long the drum takes to fall 60 dB after it is struck, from 10 ms to 4 s."},
+    {"voice{n}Level",
+     "Sets how loud the drum plays at full velocity, from -48 to +6 dB; lower velocities play quieter."},
+    {"voice{n}Character", "Main colour: the oscillator's wave from sine to square, the body's material, the noise or "
+                          "metal band, clap spacing."},
+    {"voice{n}ToneA", "The oscillator's FM, the body's strike from centre to rim, noise's body, metal's ring, or the "
+                      "clap's number of bursts."},
+    {"voice{n}ToneB",
+     "Oscillator's click, Resonator's mallet from soft to hard, Noise's snap, Metal's noise, Clap's stereo "
+     "width."},
+    {"voice{n}Sweep", "Starts the pitch up to 48 semitones above (or 24 below) Pitch at the hit and glides it back."},
+    {"voice{n}SweepTime", "Sets how fast the Sweep falls back to Pitch: the time constant of its glide, 1 to 400 ms."},
+    {"voice{n}Pan", "Places the drum from left to right, at constant power."},
+    {"voice{n}Filter", "Sends the drum through the bus's filter; off, it skips the filter but still plays through "
+                       "Drive, Glue and the EQ."},
+    {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
+    {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
+    {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},
+    {"busDrive", "Pushes the whole kit into a tanh saturator, with up to 24 dB of gain and its small-signal level made "
+                 "up."},
+    {"busGlue", "Compresses the whole kit: the threshold falls from -6 to -24 dB and the ratio rises from 1.5 to 4."},
+    {"busPump", "Ducks every drum but the kick whenever the kick plays, by up to 100%, recovering over 40 to 240 ms."},
+    {"eqLowHz", "Sets the low shelf's corner, 30 to 400 Hz."},
+    {"eqLowDb", "Lifts or cuts everything below the low shelf's corner, by up to 12 dB."},
+    {"eqHighHz", "Sets the high shelf's corner, 2 to 16 kHz."},
+    {"eqHighDb", "Lifts or cuts everything above the high shelf's corner, by up to 12 dB."},
+    {"keysMode", "What notes played in do: strike their own lane, or play the Keys lane pitched, varied, rolled or "
+                 "flammed by the key."},
+    {"keysLane", "The drum Pitch, RND, Roll and Flam play."},
 }};
 
 } // namespace cl

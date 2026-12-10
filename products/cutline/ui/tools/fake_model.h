@@ -8,6 +8,8 @@
 #include "cl/preset.h"
 #include "cl/ui/model.h"
 
+#include <hba/core/midi_learn.h>
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +49,8 @@ class FakeModel final : public Model {
     const std::vector<LibraryFill>& fillLibrary() const override { return fills_; }
 
     void strikeLane(int lane, float velocity) override;
+    // The harness draws its kits from a fixed sequence, so its screenshots repeat.
+    std::uint32_t nextKitSeed() override { return ++kitSeeds_; }
     ExportState exportState(ExportKind kind) const override;
     void renderExport(ExportKind kind) override;
     void dragExport(ExportKind /*kind*/) override {}
@@ -71,6 +75,10 @@ class FakeModel final : public Model {
     bool isSlotB() const override { return slotB_; }
     void toggleAB() override;
     void copyAB() override;
+
+    // MIDI learn as the processor keeps it (the sustain pedal held back), so a script can learn a controller and play
+    // it.
+    hba::core::MidiLearn* midiLearn() const override { return &learn_; }
 
     // Starts or stops the transport (from bar 1), as the script's "note on" and "note off" do.
     void note(bool on);
@@ -118,6 +126,7 @@ class FakeModel final : public Model {
     std::uint32_t seq_ = 0;
     Visuals visuals_;
     std::array<int, kDrumLaneCount> strikes_{};
+    std::uint32_t kitSeeds_ = 0;
     std::array<ExportState, 2> exports_{ExportState::idle, ExportState::idle};
 
     std::vector<Snapshot> history_;
@@ -128,6 +137,22 @@ class FakeModel final : public Model {
     bool matrixOpen_ = false;
     bool curveOpen_ = false;
     bool inGrooveEdit_ = false;
+    // As the plug-in's processor builds it (hba/host/midi_learn.h): every parameter by key, the ones the host does not
+    // automate refused.
+    mutable hba::core::MidiLearn learn_{[] {
+                                            std::vector<std::string> keys;
+                                            for (const auto& s : kParams)
+                                                keys.emplace_back(s.key);
+                                            return keys;
+                                        }(),
+                                        {hba::core::kSustainCc},
+                                        [] {
+                                            std::vector<hba::core::MidiLearn::Refused> refused;
+                                            for (const auto& s : kParams)
+                                                if (!s.automatable)
+                                                    refused.push_back({std::string(s.key), hba::core::kNotAutomated});
+                                            return refused;
+                                        }()};
 };
 
 } // namespace cl::ui
