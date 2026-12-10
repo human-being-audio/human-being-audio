@@ -5,10 +5,10 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "RouteStore.h"
-#include "StudioHistory.h"
 #include "Telemetry.h"
 #include "hl/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
@@ -88,7 +88,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { bouncer.invalidate(); }};
     TelemetryChannel telemetry;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void parameterChanged(const juce::String& parameterID, float newValue) override;

@@ -53,8 +53,6 @@ void Context::validate() {
     if (focus == Focus::bridge && !item.isBridge()) {
         focus = Focus::section;
         changed();
-        if (onFocusChanged)
-            onFocusChanged();
     }
 }
 

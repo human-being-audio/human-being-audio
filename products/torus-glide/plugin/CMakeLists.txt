@@ -58,7 +58,6 @@ target_link_libraries(TorusGlide
         TorusGlidePresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         tg_core
         tg_engine

@@ -6,6 +6,7 @@
 #include "sb/preset.h"
 
 #include <hba/core/preset_json.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -118,13 +119,7 @@ void PluginProcessor::triggerAudition(Articulation art, float velocity) noexcept
 
 Transport PluginProcessor::readTransport() const {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-        }
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 
@@ -227,7 +222,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
-    presets.reloadFromState();
     bouncer.invalidate();
     history = {};
 }

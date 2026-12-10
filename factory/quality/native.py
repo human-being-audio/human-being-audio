@@ -37,8 +37,8 @@ LINUX_APT = "cmake/apt-install.sh"
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
 # What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
-MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/studio-ui/",
-                       "modules/visage-ui/src/movement_edit.cpp",
+MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/plugin-host/core/",
+                       "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/src/kit/model.cpp",
                        "modules/CMakeLists.txt", "cmake/")
 # Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
 # engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
@@ -114,7 +114,7 @@ WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/(?:plugin/)?src/(?:PluginProcessor\.(?:h|cpp)|Presets\.cpp)$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|products/ligature/core/include/lg/document\.h$|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
-    r"modules/studio-ui/(?:StudioHistory\.h|Product\.h\.in)$|"
+    r"modules/core/include/hba/core/history\.h$|cmake/Product\.h\.in$|"
     r"factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|fixtures/store/)")
 
 

@@ -282,7 +282,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
-    presets.reloadFromState();
     printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), currentSampleRate());
     resampler.invalidate();
     resetMidiParser_.store(true, std::memory_order_release);

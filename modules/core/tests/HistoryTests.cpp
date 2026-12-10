@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <StudioHistory.h>
+#include <hba/core/history.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
 
 namespace {
-using IntHistory = hba::studio::History<int>;
+using IntHistory = hba::core::History<int>;
 
 enum class TestParam : std::uint16_t { cutoff = 3, drive = 4 };
 } // namespace
@@ -44,7 +44,7 @@ TEST_CASE("History coalescing splits on time, tag, push, undo and backwards cloc
     SECTION("A burst separated by more than the window is two steps") {
         IntHistory h;
         h.pushCoalesced(1, 7u, 1000);
-        h.pushCoalesced(2, 7u, 1000 + hba::studio::kCoalesceWindowMs + 1);
+        h.pushCoalesced(2, 7u, 1000 + hba::core::kCoalesceWindowMs + 1);
         REQUIRE(h.undo(3) == 2);
         REQUIRE(h.undo(2) == 1);
         CHECK_FALSE(h.canUndo());
@@ -84,7 +84,7 @@ TEST_CASE("History coalescing splits on time, tag, push, undo and backwards cloc
 }
 
 TEST_CASE("Parameter tags coalesce a wheel burst but keep separate drags apart", "[history]") {
-    using hba::studio::parameterTag;
+    using hba::core::parameterTag;
     STATIC_REQUIRE(parameterTag(TestParam::cutoff) != parameterTag(TestParam::drive));
     STATIC_REQUIRE(parameterTag(TestParam::cutoff) == parameterTag(3));
     // Disjoint from the hand-picked curve/lane/divider tags products use.
@@ -120,7 +120,7 @@ TEST_CASE("Parameter tags coalesce a wheel burst but keep separate drags apart",
 }
 
 TEST_CASE("History caps both stacks at kMaxDepth, dropping the oldest entries", "[history]") {
-    hba::studio::History<int, 4> h;
+    hba::core::History<int, 4> h;
     for (int i = 0; i < 10; ++i)
         h.push(i);
     int current = 10;

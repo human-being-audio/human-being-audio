@@ -2,9 +2,11 @@
 // Shared modulation-curve interactive editor geometry & gesture state machine.
 #pragma once
 
-#include <algorithm>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
+
+#include <algorithm>
+#include <concepts>
 
 namespace hba::ui::edit {
 
@@ -63,9 +65,15 @@ float cycleAt(const Area& area, float x);
 float valueAt(const Area& area, float y);
 Pos pointPos(const Area& area, const hba::dsp::CurvePoint& point);
 
-int pickPoint(const hba::dsp::Curve& curve, const Area& area, Pos at, float radius);
-int segmentAt(const hba::dsp::Curve& curve, float cycle);
-int pickSegment(const hba::dsp::Curve& curve, const Area& area, Pos at, float tolerance);
+// What the gesture edits: a Curve repeats (the segment after its last point runs on to its first, and no point sits
+// at 1, which is the next cycle's 0); a MapCurve, a route's response, holds its ends (a point may sit at 1, and
+// there is no segment before its first point or after its last).
+template <class Shape>
+concept EditableShape = std::same_as<Shape, hba::dsp::Curve> || std::same_as<Shape, hba::dsp::MapCurve>;
+
+template <EditableShape Shape> int pickPoint(const Shape& curve, const Area& area, Pos at, float radius);
+template <EditableShape Shape> int segmentAt(const Shape& curve, float cycle);
+template <EditableShape Shape> int pickSegment(const Shape& curve, const Area& area, Pos at, float tolerance);
 float bend(float tensionAtPress, float fromY, float toY, float dragValue);
 
 class Gesture {
@@ -73,18 +81,16 @@ class Gesture {
     // Opt-in: point heights also snap, to `divisions` equal steps across -1..1 (8 gives quarters of
     // the half-range). Free (Shift) still moves freely. Off by default.
     void setValueDivisions(int divisions) { valueDivisions_ = std::max(0, divisions); }
-    // Opt-in: the curve does not repeat (a route's response map). Points run 0..1 with the last allowed at 1,
-    // there is no segment before the first point or after the last, and nothing wraps around.
-    void setPeriodic(bool periodic) { periodic_ = periodic; }
     // Opt-in: how many equal steps across a cycle a point snaps to (kSnapDivisions, sixteenths, unless set;
     // 0 or less: free). A two-bar shape snaps to its 32 sixteenths.
     void setSnapDivisions(int divisions) { snapDivisions_ = divisions; }
     float snapValue(float value, bool free) const;
     float snapCycle(float cycle, bool free) const;
 
-    bool press(hba::dsp::Curve& curve, const Area& area, Pos at, int clicks, bool free, const Reach& reach);
-    bool drag(hba::dsp::Curve& curve, const Area& area, Pos at, bool free);
-    bool release(hba::dsp::Curve& curve, const Area& area, bool free);
+    template <EditableShape Shape>
+    bool press(Shape& curve, const Area& area, Pos at, int clicks, bool free, const Reach& reach);
+    template <EditableShape Shape> bool drag(Shape& curve, const Area& area, Pos at, bool free);
+    template <EditableShape Shape> bool release(Shape& curve, const Area& area, bool free);
     bool active() const { return mode_ != Mode::none; }
     int movingPoint() const { return mode_ == Mode::point ? index_ : -1; }
 
@@ -99,7 +105,6 @@ class Gesture {
     bool moved_ = false;
     int valueDivisions_ = 0;
     int snapDivisions_ = kSnapDivisions;
-    bool periodic_ = true;
 };
 
 } // namespace hba::ui::edit

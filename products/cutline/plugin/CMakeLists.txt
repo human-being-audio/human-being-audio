@@ -63,7 +63,6 @@ target_link_libraries(Cutline
         CutlineLibrary
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         cl_core
         cl_engine

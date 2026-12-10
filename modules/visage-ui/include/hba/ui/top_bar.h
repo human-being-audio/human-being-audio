@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared TopBar helpers: accessible SVG wordmark button, categorized preset menu, and A/B copy menu.
+// The brand wordmark as an accessible button: its SVG drawn at the bar's scale, with its focus ring.
 #pragma once
 
-#include <hba/ui/preset_menu.h>
 #include <hba/ui/theme.h>
 #include <visage/ui.h>
 
 #include <cmath>
-#include <cstddef>
 #include <functional>
-#include <string>
 #include <unordered_map>
 
 namespace hba::ui {
@@ -50,50 +47,6 @@ inline void drawBrandWordmark(visage::Canvas& canvas, const visage::Button& word
         canvas.setColor(focusRingArgb);
         canvas.roundedRectangleBorder(0.0f, 0.0f, wordmark.width(), wordmark.height(), 4.0f * scale, 1.0f * scale);
     }
-}
-
-template <typename Model> inline void showStudioPresetMenu(Model& model, visage::Frame* anchor) {
-    if (anchor == nullptr)
-        return;
-    if (model.openHostPresetMenu) {
-        model.openHostPresetMenu(*anchor);
-        return;
-    }
-    // Item ids: preset index 0..N-1, then kSaveId / kSaveId + 1 (the JUCE host menu uses 1..N).
-    const auto presets = model.presets();
-    constexpr int kSaveId = 10000;
-    visage::PopupMenu menu;
-    forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
-        visage::PopupMenu group(category);
-        for (std::size_t i = first; i < last; ++i)
-            group.addOption(static_cast<int>(i), presets[i].name);
-        menu.addSubMenu(std::move(group));
-    });
-    menu.addBreak();
-    menu.addOption(kSaveId, kSaveUserPresetLabel);
-    menu.addOption(kSaveId + 1, copyABMenuLabel(model.isSlotB()));
-    menu.onSelection() = [&model](int index) {
-        if (index == kSaveId)
-            model.savePreset();
-        else if (index == kSaveId + 1)
-            model.copyAB();
-        else if (index >= 0)
-            model.loadPreset(index);
-    };
-    menu.show(anchor);
-}
-
-template <typename CopyFn>
-inline void showCopyABMenu(bool isSlotB, visage::Frame* anchor, CopyFn&& onCopy, bool useUnicodeArrow = true) {
-    visage::PopupMenu menu;
-    const char* label =
-        useUnicodeArrow ? (isSlotB ? "Copy B \u2192 A" : "Copy A \u2192 B") : (isSlotB ? "Copy B -> A" : "Copy A -> B");
-    menu.addOption(1, label);
-    menu.onSelection() = [copy = std::forward<CopyFn>(onCopy)](int opt) {
-        if (opt == 1)
-            copy();
-    };
-    menu.show(anchor);
 }
 
 } // namespace hba::ui

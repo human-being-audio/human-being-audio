@@ -6,11 +6,12 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "SculptStore.h"
-#include "StudioHistory.h"
 #include "cn/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
@@ -103,7 +104,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     // The message-thread work the 30 Hz timer does: re-prepare, finish a state restore, re-render the sculpture
     // when its bake settings move. Hosts without a message loop (and tests) call it directly.
@@ -132,14 +133,13 @@ class PluginProcessor final : public juce::AudioProcessor,
     void prepareEngine(bool rebuildUserAudio = true);
     Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
-    std::array<hba::dsp::DelayLine<float>, 2> dryDelay_{};
+    hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};

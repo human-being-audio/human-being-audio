@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The About page every editor shares (modules/studio-ui/StudioAbout.h), built by hba_product_tests against each
+// The About page every editor shares (hba/host/plugin_editor.h), built by hba_product_tests against each
 // product's plug-in.
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>

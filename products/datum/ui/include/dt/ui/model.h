@@ -5,7 +5,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "dt/hit.h"
 #include "dt/modulation.h"
@@ -31,7 +30,7 @@ enum class ExportState : std::uint8_t { idle, rendering, ready, failed };
 // What the drag-out corners hand the host: one hit (the stage's corner) or the pattern's loop (Compose's).
 enum class ExportKind : std::uint8_t { hit, loop };
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

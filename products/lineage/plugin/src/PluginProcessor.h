@@ -7,9 +7,9 @@
 #include "Presets.h"
 #include "PrintStore.h"
 #include "Resampler.h"
-#include "StudioHistory.h"
 #include "ln/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/host_programs.h>
@@ -109,7 +109,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::HostPrograms programs{*this, presets};
     Resampler resampler;
     Analysis analysis;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void parameterChanged(const juce::String& id, float value) override;

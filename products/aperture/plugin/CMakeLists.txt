@@ -24,8 +24,6 @@ file(GLOB AP_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(AperturePresets HEADER_NAME AperturePresetsData.h NAMESPACE AperturePresetsData SOURCES ${AP_PRESET_FILES})
 
 target_sources(Aperture PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/Parameters.cpp
     src/Parameters.h
     src/PluginEditor.cpp
@@ -52,9 +50,7 @@ target_link_libraries(Aperture
         ap_warnings
         AperturePresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         ap_core
         ap_engine

@@ -6,9 +6,11 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using hba::core::formatValueText;
@@ -64,6 +66,14 @@ TEST_CASE("Values print in their unit, and nothing that is not zero reads as zer
     CHECK(formatValueText(185.0, {Unit::hz, false, true}) == "185 Hz F#3");
     CHECK(formatValueText(46.2, {Unit::hz}) == "46.2 Hz");
     CHECK(formatValueText(0.5, {Unit::hz}) == "0.50 Hz");
+    // A slow rate keeps two significant figures.
+    CHECK(formatValueText(0.1, {Unit::hz}) == "0.10 Hz");
+    CHECK(formatValueText(0.05, {Unit::hz}) == "0.050 Hz");
+    CHECK(formatValueText(0.012, {Unit::hz}) == "0.012 Hz");
+    CHECK(formatValueText(0.0012, {Unit::hz}) == "0.0012 Hz");
+    CHECK(formatValueText(0.0996, {Unit::hz}) == "0.10 Hz");
+    CHECK(formatValueText(-0.025, {Unit::hz, true}) == "-0.025 Hz");
+    CHECK(formatValueText(0.0, {Unit::hz}) == "0.00 Hz");
     CHECK(formatValueText(2.0, {Unit::semitones, true}) == "+2.0 st");
     CHECK(formatValueText(19.0, {Unit::semitones}) == "19.0 st");
     CHECK(formatValueText(90.0, {Unit::degrees}) == "90\xc2\xb0");
@@ -120,8 +130,6 @@ TEST_CASE("Every unit round-trips: text reads back to a value that prints the sa
         for (double magnitude = 1.0e-4; magnitude < 3.0e4; magnitude *= 1.37) {
             for (const double sign : {1.0, -1.0}) {
                 if (sign < 0.0 && !style.sign)
-                    continue;
-                if (style.unit == Unit::hz && magnitude < 1.0)
                     continue;
                 const double value = sign * magnitude;
                 const std::string text = formatValueText(value, style);
@@ -188,4 +196,28 @@ TEST_CASE("Note names and typed notes come from note_name.h and midiToHz, low no
     CHECK(hba::core::midiNoteName(-1) == "B-2");
     CHECK(hba::core::midiNoteName(-12) == "C-2");
     CHECK(hba::core::midiNoteName(-13) == "B-3");
+}
+
+TEST_CASE("A typed choice reads its name in any case and spacing, and a switch its on/off words",
+          "[core][value-text]") {
+    using hba::core::parseChoiceText;
+    static constexpr std::array<std::string_view, 3> kModes{"Lowpass", "Band Pass", "High"};
+    CHECK(parseChoiceText("Lowpass", kModes) == 0);
+    CHECK(parseChoiceText("  lowPASS ", kModes) == 0);
+    CHECK(parseChoiceText("band pass", kModes) == 1);
+    CHECK(parseChoiceText("HIGH", kModes) == 2);
+    CHECK(!parseChoiceText("bandpass", kModes));
+    CHECK(!parseChoiceText("", kModes));
+    CHECK(!parseChoiceText("on", kModes)); // a plain choice is not a switch
+    CHECK(!parseChoiceText("1", kModes));
+
+    static constexpr std::array<std::string_view, 2> kSwitch{"Off", "On"};
+    CHECK(parseChoiceText("on", kSwitch) == 1);
+    CHECK(parseChoiceText("OFF", kSwitch) == 0);
+    for (const char* on : {"1", "true", "Yes", " ON "})
+        CHECK(parseChoiceText(on, kSwitch, true) == 1);
+    for (const char* off : {"0", "False", "no", "off"})
+        CHECK(parseChoiceText(off, kSwitch, true) == 0);
+    CHECK(!parseChoiceText("maybe", kSwitch, true));
+    CHECK(!parseChoiceText("yes", kSwitch)); // on/off words only when asked for
 }

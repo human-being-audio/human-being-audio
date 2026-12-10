@@ -145,8 +145,8 @@ class NativeQualityTests(unittest.TestCase):
                      "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h",
                      "products/datum/ui/src/theme.h", "products/datum/LICENSE", "factory/release/store.py",
                      "factory/release/linux.sh", "factory/release/linux-bundle.sh",
-                     "factory/release/fixtures/store/answer.json", "modules/studio-ui/StudioHistory.h",
-                     "modules/studio-ui/Product.h.in", "products/ligature/core/include/lg/document.h",
+                     "factory/release/fixtures/store/answer.json", "modules/core/include/hba/core/history.h",
+                     "cmake/Product.h.in", "products/ligature/core/include/lg/document.h",
                      "modules/core/include/hba/core/mutate.h", "products/datum/plugin/src/PluginProcessor.h",
                      "products/datum/plugin/src/Presets.cpp", "products/datum/core/include/dt/params.h"):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
@@ -721,11 +721,13 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])
 
     def test_modules_job_covers_public_headers_and_standalone_sources(self):
-        for path in ("modules/plugin-host/include/hba/host/latest_render.h",
-                     "modules/plugin-host/include/hba/host/preset_save.h", "modules/visage-ui/include/hba/kit/graph.h",
-                     "modules/dsp/include/hba/dsp/gain.h", "modules/studio-ui/StudioHistory.h",
+        for path in ("modules/plugin-host/core/include/hba/host/latest_render.h",
+                     "modules/plugin-host/core/include/hba/host/preset_save.h",
+                     "modules/plugin-host/include/hba/host/plugin_editor.h", "modules/visage-ui/include/hba/kit/graph.h",
+                     "modules/dsp/include/hba/dsp/gain.h", "modules/core/include/hba/core/history.h",
                      "modules/CMakeLists.txt", "cmake/StudioHelpers.cmake",
-                     "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp"):
+                     "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp",
+                     "modules/visage-ui/src/kit/model.cpp", "modules/visage-ui/tests/KitMutateTests.cpp"):
             with self.subTest(path=path):
                 self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
         for path in ("modules/visage-ui/src/kit/graph.cpp", "modules/plugin-host/src/midi_expression.cpp",
@@ -734,6 +736,13 @@ class NativeQualityTests(unittest.TestCase):
                 plan = native.plan_checks(self.products, [path])
                 self.assertNotIn("modules", plan["jobs"])
                 self.assertEqual(plan["products"], self.products)
+
+    def test_modules_job_covers_every_source_the_modules_suite_compiles(self):
+        suite = (native.ROOT / "modules/CMakeLists.txt").read_text()
+        sources = re.findall(r"^\s+(\S+\.(?:cpp|mm))\)?$", suite, re.M)
+        self.assertTrue(sources)
+        missed = [s for s in sources if "modules" not in native.plan_checks(self.products, [f"modules/{s}"])["jobs"]]
+        self.assertEqual(missed, [], "modules/CMakeLists.txt compiles these, so add them to native.MODULES_JOB_SOURCES")
 
     def test_macos_only_inputs_rebuild_every_plugin_on_macos_alone(self):
         plugins = [p for p in self.products if p != "livecut-redux"]

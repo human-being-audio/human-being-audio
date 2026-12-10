@@ -5,11 +5,12 @@
 #include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
-#include "StudioHistory.h"
 #include "bn/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
@@ -100,7 +101,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     void servicePendingTasks();
 
@@ -112,7 +113,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     void prepareEngine();
     TransportState readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
@@ -122,7 +122,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     MapCurve audioLutCurve_ = defaultLutCurve();
-    std::array<hba::dsp::DelayLine<float>, 2> dryDelay_{};
+    hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};

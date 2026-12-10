@@ -5,11 +5,11 @@
 #include "Matrix.h"
 #include "Parameters.h"
 #include "Presets.h"
-#include "StudioHistory.h"
 #include "Telemetry.h"
 #include "sb/anatomy.h"
 #include "sb/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/curve_store.h>
@@ -92,7 +92,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::HostPrograms programs{*this, state.state, programBank(), hba::product::programs};
     Bouncer bouncer;
     TelemetryChannel telemetry;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     // The rate the engine runs at (the host's), for the editor's pictures of its filters.
     double engineSampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }

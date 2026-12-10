@@ -6,86 +6,41 @@
 #include "PluginProcessor.h"
 #include "pv/ui/model.h"
 
-#include <hba/host/parameter_gestures.h>
-#include <hba/host/preset_save_dialog.h>
-#include <hba/host/user_library.h>
+#include <hba/host/studio_plugin_model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace pv {
 
-class PluginModel final
-    : public hba::host::ParameterGestureModel<ui::Model, ParamId, PluginProcessor::HistorySnapshot, kParamCount> {
+class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginProcessor, ParamId> {
   public:
     explicit PluginModel(PluginProcessor& processor);
 
-    float get(ParamId id) const override;
-
-    ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { dropIfUnchanged(); }
-    std::string macroName(int k) const override;
-    void setMacroName(int k, const std::string& name) override;
-    hba::dsp::Curve modCurve(int mod) const override;
-    void setModCurve(int mod, const hba::dsp::Curve& curve) override;
-    void beginCurveEdit() override { recordUndoBoundary(); }
 
-    Chords chords() const override { return chords_; }
+    Chords chords() const override;
     void setChord(int slot, const Chord& chord) override;
     bool captureHeldChord(int slot) override;
 
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     void refreshVisuals() override;
-    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
-    std::string presetName() const override { return processor_.presets.currentName(); }
-    std::vector<ui::PresetEntry> presets() const override { return processor_.presets.entries(); }
-    void loadPreset(int index) override;
-    void stepPreset(int delta) override;
-    void savePreset() override {
-        const auto current = processor_.presets.currentName();
-        saveDialog_.open(
-            current.empty() ? std::string("My Prism") : current,
-            [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); });
-    }
-
-    std::vector<std::string> favourites() const override { return library_.favourites(); }
-    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
-    std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
-    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
-    hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
-    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
-
-    bool canUndo() const override { return processor_.history.canUndo(); }
-    bool canRedo() const override { return processor_.history.canRedo(); }
-    void undo() override;
-    void redo() override;
-    bool isSlotB() const override { return processor_.history.isSlotB(); }
-    void toggleAB() override;
-    void copyAB() override;
+    void savePreset() override { savePresetAs("My Prism"); }
 
   private:
-    using Snapshot = PluginProcessor::HistorySnapshot;
+    // The chords are part of every step.
     Snapshot captureSnapshot() const override;
-    void applySnapshot(const Snapshot& snapshot);
-    void recordUndoBoundary();
-    void readStores();
+    void applySnapshot(const Snapshot& snapshot) override;
 
-    PluginProcessor& processor_;
     TelemetrySnapshot visuals_{};
-    // The matrix, the names and the chords as the processor last had them, read once a frame.
-    ModRoutes routes_ = defaultRoutes();
-    MacroNames names_ = defaultMacroNames();
-    Chords chords_ = defaultChords();
-    std::uint64_t routesRevision_ = 0;
-    std::uint64_t chordsRevision_ = 0;
-    hba::host::UserLibrary library_{"Prism Vein"};
-    hba::host::PresetSaveDialog saveDialog_;
+    // The chords as the processor last had them, read again only when they have changed.
+    mutable Chords chords_ = defaultChords();
+    mutable std::optional<std::uint64_t> chordsRevision_;
 };
 
 } // namespace pv

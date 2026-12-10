@@ -7,7 +7,7 @@
 #include "lg/palette.h"
 #include "lg/song.h"
 
-#include <StudioHistory.h>
+#include <hba/core/history.h>
 
 #include <cstdint>
 #include <map>
@@ -183,7 +183,7 @@ class Document {
     std::uint64_t steps_ = 0;
     bool modEditStepTaken_ = false;
     std::uint64_t loads_ = 0;
-    hba::studio::History<Song, 96> history_;
+    hba::core::History<Song, 96> history_;
     std::map<std::pair<ItemRef, int>, Pattern> cache_;
 };
 

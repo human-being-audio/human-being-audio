@@ -5,7 +5,6 @@
 #pragma once
 
 #include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
 
 #include "sb/anatomy.h"
 #include "sb/archetypes.h"
@@ -26,7 +25,7 @@ enum class BounceState { idle, rendering, ready, failed };
 using Archetype = sb::Archetype;
 using PresetEntry = hba::kit::PresetInfo;
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+class Model : public hba::kit::Model {
   public:
     ~Model() override = default;
     using hba::kit::Model::begin;

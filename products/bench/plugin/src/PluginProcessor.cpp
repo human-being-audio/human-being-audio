@@ -62,8 +62,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setRoutes(audioRoutes_);
     engine_.setLutCurve(audioLutCurve_);
     engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
-    for (auto& d : dryDelay_)
-        d.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -155,24 +154,13 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{midiState_, heldNotes_});
 }
 
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
-        auto& d = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = d.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
-}
-
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -209,7 +197,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int mainCh = std::min(widener_.widen(*this, buffer), 2);
     if (mainCh <= 0)
         return;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -280,9 +268,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size)) {
         if (xml->hasTagName(state.state.getType())) {
             auto tree = juce::ValueTree::fromXml(*xml);
-            const std::string restoredPreset = tree.hasProperty("BenchPresetName")
-                                                   ? tree.getProperty("BenchPresetName").toString().toStdString()
-                                                   : std::string{};
 
             suppressParamPrepare_.store(true, std::memory_order_release);
             state.replaceState(tree);
@@ -291,8 +276,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
             curves.reloadFromState();
             matrix.reloadFromState();
-            if (!restoredPreset.empty())
-                presets.setCurrentName(presets.nameNow(restoredPreset), false);
 
             pendingPrepare_.store(true, std::memory_order_release);
             pendingStateRestore_.store(true, std::memory_order_release);

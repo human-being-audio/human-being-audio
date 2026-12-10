@@ -258,8 +258,8 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     CHECK(p.getProgramName(-1).isEmpty());
     CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
 
-    hl::Preset p5;
-    REQUIRE(p.presets.presetAt(5, p5));
+    REQUIRE(p.presets.all().size() > 5);
+    const hl::Preset p5 = p.presets.all()[5];
     CHECK(p.getProgramName(5).toStdString() == p5.name);
     p.setCurrentProgram(5);
     CHECK(p.getCurrentProgram() == 5);

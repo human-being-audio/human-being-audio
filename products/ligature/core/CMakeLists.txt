@@ -24,7 +24,7 @@ add_library(lg_core STATIC
     src/song.cpp
     src/theory.cpp)
 
-target_include_directories(lg_core PUBLIC include "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
+target_include_directories(lg_core PUBLIC include)
 target_compile_features(lg_core PUBLIC cxx_std_20)
 target_link_libraries(lg_core PUBLIC hba_dsp hba_core nlohmann_json::nlohmann_json PRIVATE lg_warnings)
 # playNote() and the compiled song's readers run on the audio thread: Clang checks every LG_NONBLOCKING function here.

@@ -58,16 +58,16 @@ TEST_CASE("The 50 factory presets load in six categories and every one plays fin
           "[plugin][presets]") {
     ScopedJuceGui gui;
     auto proc = std::make_unique<PluginProcessor>();
-    REQUIRE(proc->presets.count() == 50);
+    REQUIRE(proc->presets.all().size() == 50);
     std::set<std::string> categories;
-    for (const auto& entry : proc->presets.entries())
+    for (const auto& entry : proc->presets.all())
         categories.insert(entry.category);
     CHECK(categories == std::set<std::string>{"Bass", "Drums", "Freeze", "Resonate", "Utility", "Vocode"});
 
     proc->prepareToPlay(48000.0, 256);
     juce::AudioBuffer<float> buffer(2, 256);
     juce::MidiBuffer midi;
-    for (int i = 0; i < proc->presets.count(); ++i) {
+    for (int i = 0; i < static_cast<int>(proc->presets.all().size()); ++i) {
         CAPTURE(i);
         proc->presets.load(i);
         for (int block = 0; block < 24; ++block) {
@@ -334,7 +334,7 @@ TEST_CASE("The release recall fixture restores the values factory/release expect
 TEST_CASE("Write the recall fixture's component state", "[.fixture]") {
     ScopedJuceGui gui;
     auto proc = std::make_unique<PluginProcessor>();
-    proc->presets.load(proc->presets.count() - 1);
+    proc->presets.load(static_cast<int>(proc->presets.all().size()) - 1);
     parameter(*proc, ParamId::color).setValueNotifyingHost(0.77f);
     parameter(*proc, ParamId::tame).setValueNotifyingHost(0.63f);
     juce::MemoryBlock blob;

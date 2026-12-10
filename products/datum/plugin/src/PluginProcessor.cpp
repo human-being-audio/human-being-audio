@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -82,14 +83,8 @@ void PluginProcessor::requestAudition(int slotIndex, float velocity) noexcept {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -197,7 +192,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     clickStore.replace(std::move(sample));
     stateStore.reloadFromState();
-    presets.reloadFromState();
     resampler.invalidate();
     history = {};
 }

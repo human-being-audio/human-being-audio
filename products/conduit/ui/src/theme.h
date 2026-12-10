@@ -6,6 +6,7 @@
 #include "cd/ui/model.h"
 
 #include <hba/kit/anim.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -43,32 +44,13 @@ static_assert(static_cast<int>(Focus::motion) == kStationCount && static_cast<in
               "Focus numbers the stations first, then Motion, then the Library: deck.cpp indexes its pages by it");
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::field, .matrixTab = kModCount, .voicing = Focus::master}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::field;
-    Focus beforeLibrary = Focus::field;
-    int motionTab = 0; // 0..kModCount-1 = Mod 1..kModCount, kModCount = Matrix, kResponsesTab = Responses
-
-    void setFocus(Focus f) { focus = f; }
-
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
 
 } // namespace cd::ui

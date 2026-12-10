@@ -19,7 +19,6 @@ struct TopBarConfig {
     std::function<void()> showAbout;
     std::function<void()> toggleLibrary;
     std::function<bool()> libraryOpen;
-    std::function<void(visage::Frame& anchor)> presetMenu; // right-click on the name
     struct Meter {
         float peakDbLeft = -96.0f, peakDbRight = -96.0f, gainReductionDb = 0.0f;
     };

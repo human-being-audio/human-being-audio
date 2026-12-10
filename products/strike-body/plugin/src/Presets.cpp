@@ -2,10 +2,8 @@
 #include "Presets.h"
 
 #include "StrikeBodyPresetsData.h"
-#include "sb/renamed.h"
 
 #include <hba/host/parameters.h>
-#include <hba/host/preset_bank.h>
 
 #include <algorithm>
 #include <array>
@@ -13,115 +11,37 @@
 
 namespace sb {
 
-namespace {
-const juce::Identifier kPresetProp{"StrikeBodyPresetName"};
+hba::host::FactoryPresets PresetTraits::factory() {
+    return {StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
+            StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource};
+}
 
-int categoryOrder(const std::string& cat) {
+int PresetTraits::categoryRank(const std::string& category) {
     static constexpr std::array<std::string_view, 5> kOrder{"Snare", "Clap & Slap", "Metallic", "Toms", "FX & Hats"};
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), cat) - kOrder.begin());
-}
-} // namespace
-
-std::optional<PresetData> Presets::parseJson(std::string_view json) { return parsePresetJson(json); }
-
-std::optional<PresetData> Presets::parseUser(std::string_view json) { return parseJson(json); }
-
-juce::File Presets::userDirectory() { return hba::host::studioUserDirectory("Strike Body", "Presets"); }
-
-Presets::Presets(juce::AudioProcessorValueTreeState& state, hba::host::CurveStore<kModCurveCount>& curves,
-                 Matrix& matrix)
-    : state_(state), curves_(curves), matrix_(matrix) {
-    scanPresets();
-    // setValueNotifyingHost (no host is attached yet) so the APVTS values the
-    // engine reads follow preset 0 as well as what the host and editor show.
-    if (!presets_.empty())
-        applyPreset(presets_[0], 0);
+    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
-void Presets::scanPresets() {
-    presets_ = hba::host::scanFactoryPresets<PresetData>(
-        StrikeBodyPresetsData::namedResourceList, StrikeBodyPresetsData::originalFilenames,
-        StrikeBodyPresetsData::namedResourceListSize, StrikeBodyPresetsData::getNamedResource, parseJson, categoryOrder,
-        true);
-    hba::host::appendUserPresets(presets_, userDirectory(), parseUser, "User", false);
-}
-
-std::vector<ui::PresetEntry> Presets::entries() const {
-    std::vector<ui::PresetEntry> out;
-    out.reserve(presets_.size());
-    for (const auto& p : presets_)
-        out.push_back({p.name, p.category});
-    return out;
-}
-
-void Presets::syncIndexFromName() {
-    for (std::size_t i = 0; i < presets_.size(); ++i) {
-        if (presets_[i].name == currentName_) {
-            currentIndex_ = static_cast<int>(i);
-            return;
-        }
-    }
-}
-
-void Presets::setCurrentName(std::string name) {
-    currentName_ = std::move(name);
-    syncIndexFromName();
-    state_.state.setProperty(kPresetProp, juce::String(currentName_), nullptr);
-}
-
-void Presets::applyPreset(const PresetData& data, int index) {
+void PresetTraits::apply(Stores& stores, const Preset& preset) {
     for (const auto& spec : paramSpecs()) {
         if (spec.id == ParamId::quality || spec.id == ParamId::bypass)
             continue;
-        if (auto* p = state_.getParameter(std::string(spec.key)))
-            p->setValueNotifyingHost(p->convertTo0to1(data.params.real(spec.id)));
+        if (auto* p = stores.state.getParameter(std::string(spec.key)))
+            p->setValueNotifyingHost(p->convertTo0to1(preset.params.real(spec.id)));
     }
-    matrix_.setRoutes(data.routes);
-    matrix_.setMacroNames(data.macroNames);
-    curves_.setAll(data.curves);
-    currentIndex_ = index;
-    setCurrentName(data.name);
+    stores.matrix.setRoutes(preset.routes);
+    stores.matrix.setMacroNames(preset.macroNames);
+    stores.curves.setAll(preset.curves);
 }
 
-void Presets::load(int index) {
-    if (presets_.empty())
-        return;
-    const int clamped = std::clamp(index, 0, static_cast<int>(presets_.size()) - 1);
-    applyPreset(presets_[static_cast<std::size_t>(clamped)], clamped);
-}
-
-void Presets::step(int delta) {
-    const int next = hba::host::wrappedStepIndex(currentIndex_, delta, static_cast<int>(presets_.size()));
-    if (next >= 0)
-        load(next);
-}
-
-hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace) {
-    PresetData data;
-    data.name = hba::host::trimPresetName(name);
-    data.category = "User";
-    for (const auto& spec : paramSpecs()) {
-        if (const hba::host::ParameterReadout read(state_, std::string(spec.key)); read.valid())
-            data.params.set(spec.id, read.value(spec.def));
-    }
-    data.routes = matrix_.routes();
-    data.macroNames = matrix_.macroNames();
-    data.curves = curves_.all();
-    auto result = hba::host::writeUserPreset(userDirectory(), data.name, serialisePresetJson(data), replace);
-    if (!result)
-        return result;
-    scanPresets();
-    setCurrentName(data.name);
-    return result;
-}
-
-void Presets::reloadFromState() {
-    if (state_.state.hasProperty(kPresetProp))
-        currentName_ = hba::host::presetNameNow(
-            presets_, state_.state.getProperty(kPresetProp).toString().toStdString(), kRenamedPresets);
-    else
-        currentName_.clear();
-    syncIndexFromName();
+PresetData PresetTraits::capture(const Stores& stores) {
+    PresetData preset;
+    for (const auto& spec : paramSpecs())
+        if (const hba::host::ParameterReadout read(stores.state, std::string(spec.key)); read.valid())
+            preset.params.set(spec.id, read.value(spec.def));
+    preset.routes = stores.matrix.routes();
+    preset.macroNames = stores.matrix.macroNames();
+    preset.curves = stores.curves.all();
+    return preset;
 }
 
 } // namespace sb

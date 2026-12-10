@@ -26,7 +26,7 @@ namespace {
 std::unique_ptr<tg::PluginProcessor> makeProcessor() { return std::make_unique<tg::PluginProcessor>(); }
 
 int indexOfCategory(const tg::PluginProcessor& proc, std::string_view category) {
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     for (int i = 0; i < static_cast<int>(entries.size()); ++i)
         if (entries[static_cast<std::size_t>(i)].category == category)
             return i;
@@ -39,7 +39,7 @@ TEST_CASE("PluginProcessor renders every factory preset cleanly", "[plugin]") {
     auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto list = proc.presets.entries();
+    const auto& list = proc.presets.all();
     REQUIRE(list.size() >= 36);
     CHECK(proc.presets.all().size() == list.size());
 

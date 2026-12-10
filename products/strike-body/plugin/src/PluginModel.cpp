@@ -2,9 +2,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
-#include <hba/host/editor_scale.h>
 #include <hba/host/external_file_drag.h>
-#include <hba/host/mutate_amount.h>
 #include <hba/kit/library.h>
 
 #include "sb/anatomy_render.h"
@@ -33,14 +31,12 @@ bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::byp
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor)
-    : ParameterGestureModel(processor.history, inHistory), processor_(processor),
+    : StudioPluginModel(processor, inHistory, kRenamedFavourites),
       // Rest at least as long as a render took (and 30 ms) before the next: a drag or a host automating a parameter
       // asks for a new picture every frame, and the render's threads must not take the machine from the host's
       // audio for as long as that lasts.
       anatomies_([](const AnatomyRequest& r) { return renderAnatomy(r.params, r.routes, r.curves, r.sampleRate); },
                  std::chrono::milliseconds(30)) {
-    for (std::size_t i = 0; i < kParamCount; ++i)
-        params_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
     visuals_ = processor_.telemetry.read();
     readMatrix();
     requestAnatomy();
@@ -65,13 +61,6 @@ void PluginModel::requestAnatomy() {
         return;
     anatomyAsked_ = key;
     anatomies_.request(request);
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto idx = static_cast<std::size_t>(id);
-    if (params_[idx] == nullptr)
-        return kParams[idx].def;
-    return params_[idx]->convertFrom0to1(params_[idx]->getValue());
 }
 
 void PluginModel::readMatrix() {
@@ -164,12 +153,6 @@ void PluginModel::loadArchetype(ui::Archetype kind) {
     applyParamsBatch(recipe.params, std::string(recipe.name), true);
 }
 
-float PluginModel::mutateAmount() const { return hba::host::sessionMutateAmount(hba::host::sessionTree(processor_)); }
-
-void PluginModel::setMutateAmount(float amount) {
-    hba::host::setSessionMutateAmount(hba::host::sessionTree(processor_), amount);
-}
-
 hba::core::Level PluginModel::hitLevel(const Params& params) const {
     // The same span before and after, so a longer tail reads as more energy rather than a lower average.
     constexpr double kSeconds = 1.5;
@@ -216,22 +199,6 @@ void PluginModel::mutated() {
     processor_.triggerAudition(Articulation::main, kShownVelocity);
 }
 
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    readMatrix();
-    processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, kShownVelocity);
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    readMatrix();
-    processor_.bouncer.invalidate();
-    processor_.triggerAudition(Articulation::main, kShownVelocity);
-}
-
 ModRoute PluginModel::modRoute(int slot) const {
     return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
 }
@@ -262,13 +229,19 @@ void PluginModel::setMacroName(int k, const std::string& name) {
     names_ = names;
 }
 
-hba::dsp::Curve PluginModel::modCurve(int index) const { return processor_.curves.get(index); }
-
 void PluginModel::setModCurve(int index, const hba::dsp::Curve& curve) {
-    if (index < 0 || index >= kModCurveCount)
-        return;
-    processor_.curves.set(index, curve);
+    StudioPluginModel::setModCurve(index, curve);
     processor_.bouncer.invalidate();
+}
+
+void PluginModel::loadPreset(int index) {
+    StudioPluginModel::loadPreset(index);
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
+}
+
+void PluginModel::stepPreset(int delta) {
+    StudioPluginModel::stepPreset(delta);
+    processor_.triggerAudition(Articulation::main, kShownVelocity);
 }
 
 void PluginModel::startBounce() {
@@ -293,48 +266,6 @@ void PluginModel::dragBouncedWav() {
         return;
     hba::host::dragExternalFile(file, dragSource_);
 }
-
-PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    captureParams(s.params);
-    s.routes = processor_.routes();
-    s.macroNames = processor_.macroNames();
-    s.curves = processor_.modCurves();
-    s.presetName = processor_.presets.currentName();
-    return s;
-}
-
-void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    restoreParams(snapshot.params);
-    processor_.setRoutes(snapshot.routes);
-    processor_.setMacroNames(snapshot.macroNames);
-    processor_.setModCurves(snapshot.curves);
-    if (!snapshot.presetName.empty())
-        processor_.presets.setCurrentName(snapshot.presetName);
-    readMatrix();
-    applyingSnapshot_ = false;
-    processor_.bouncer.invalidate();
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
-}
-
-void PluginModel::undo() {
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
-}
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 
 // A library fingerprint: the preset's hit rendered offline from its onset and measured from its start (a
 // one-shot's end is its tail). The key covers everything that changes the sound.

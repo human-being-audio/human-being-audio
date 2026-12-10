@@ -1,3 +1,5 @@
+add_subdirectory(core)
+
 if(NOT TARGET hba_plugin_host_headers)
     add_library(hba_plugin_host_headers INTERFACE)
     target_include_directories(hba_plugin_host_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -5,7 +7,15 @@ if(NOT TARGET hba_plugin_host_headers)
     # hba_studio_ui comes later in the same configure, from hba_product() in the product's plugin directory; CMake
     # resolves the name when it generates. JUCE is left to each product: its modules add their sources to every
     # target that links them, so the product links them PRIVATE to its shared code, once.
-    target_link_libraries(hba_plugin_host_headers INTERFACE hba_core hba_dsp hba_visage_ui visage hba_studio_ui)
+    target_link_libraries(hba_plugin_host_headers INTERFACE hba_host_core hba_studio_kit hba_studio_ui)
+endif()
+
+# The checks every product's plug-in tests share (the effect buses, Mutate, the on-render Quality), kept off the
+# plug-in's own include path so shipped code cannot reach them.
+if(NOT TARGET hba_plugin_host_testing)
+    add_library(hba_plugin_host_testing INTERFACE)
+    target_include_directories(hba_plugin_host_testing INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
+    target_link_libraries(hba_plugin_host_testing INTERFACE hba_plugin_host_headers)
 endif()
 
 # INTERFACE sources (linked PRIVATE by each plugin's SharedCode static archive)
@@ -14,36 +24,32 @@ if(NOT TARGET hba_plugin_host)
     add_library(hba_plugin_host INTERFACE)
     target_sources(hba_plugin_host INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/accessible_controls.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/cpu_load.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_scale.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_bus_probe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_programs.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/latest_render.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_transport.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_expression.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_learn.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/mpe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/mutate_amount.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/mutate_probe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/offline_export.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/parameter_gestures.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/parameters.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/peak_meter.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/plugin_editor.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_bank.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_files.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_library.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save_dialog.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_midi_block.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_quality.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_quality_probe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/route_store.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/sidechain.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/state_mailbox.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/stereo_analysis.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/stereo_analysis_channel.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/studio_plugin_model.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/studio_preset_bank.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/system_trash.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/telemetry_channel.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/user_library.h"

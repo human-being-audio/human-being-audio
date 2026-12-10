@@ -26,8 +26,6 @@ juce_add_binary_data(PoleFieldPresets HEADER_NAME PoleFieldPresetsData.h NAMESPA
 # Compile plugin sources once into PoleField (JUCE's SharedCode static archive)
 # so tests link directly instead of recompiling plugin & JUCE.
 target_sources(PoleField PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
     src/ImprintStore.cpp
     src/ImprintStore.h
     src/Parameters.cpp
@@ -57,9 +55,7 @@ target_link_libraries(PoleField
         PoleFieldPresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp # hba::host::StereoAnalyzerBase (Analysis) uses juce::dsp::FFT
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         pf_core
         pf_engine

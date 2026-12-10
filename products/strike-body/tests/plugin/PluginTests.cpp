@@ -32,7 +32,7 @@ TEST_CASE("PluginProcessor loads all 50 factory presets and renders audio cleanl
     auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto list = proc.presets.entries();
+    const auto& list = proc.presets.all();
     REQUIRE(list.size() >= 50);
     for (const auto& entry : list)
         CHECK(entry.category != "Kick");
@@ -682,7 +682,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
           "[plugin][presets]") {
     const auto proc = makeProcessor();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
-    const auto shipped = proc->presets.entries();
+    const auto& shipped = proc->presets.all();
     for (const auto& renamed : sb::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
