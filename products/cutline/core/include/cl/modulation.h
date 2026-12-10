@@ -11,6 +11,7 @@
 #include "cl/nonblocking.h"
 #include "cl/params.h"
 
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -71,24 +72,20 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// Destinations: every continuous parameter that routes can reach, in table order.
-enum class ModDest : std::uint8_t {};
-inline constexpr int kModDestCount = hba::core::countModDests(kParams);
-using ModDestInfo = hba::core::ModDestInfo<ParamId>;
-inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParams);
-inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParams);
+// Sixteen slots: a factory preset's macros route here, with room left for the player.
+inline constexpr int kModSlotCount = 16;
 
-constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
-constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept {
-    if (id >= ParamId::count)
-        return std::nullopt;
-    const int index = kModDestIndex[static_cast<std::size_t>(id)];
-    if (index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter that routes can reach, in table
+// order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
+using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using ModDest = ModMatrix::Dest;
+using ModDestInfo = ModMatrix::DestInfo;
+inline constexpr int kModDestCount = ModMatrix::kDestCount;
+inline constexpr auto& kModDests = ModMatrix::kDests;
+inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
+
+constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return ModMatrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept { return ModMatrix::destFor(id); }
 constexpr ModDest destOf(ParamId id) noexcept { return *modDestFor(id); }
 constexpr bool isDestination(ParamId id) noexcept { return modDestFor(id).has_value(); }
 constexpr std::string_view destGroupName(ParamId id) noexcept {
@@ -102,18 +99,15 @@ static_assert(modDestInfo(destOf(ParamId::density)).scale == hba::core::ModScale
 static_assert(modDestInfo(destOf(ParamId::motion1Speed)).scale == hba::core::ModScale::octaves &&
               modDestInfo(destOf(ParamId::motion2Phase)).scale == hba::core::ModScale::wrap);
 
-using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
-
-// Sixteen slots: a factory preset's macros route here, with room left for the player.
-inline constexpr int kModSlotCount = 16;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = ModMatrix::Route;
+using ModRoutes = ModMatrix::Routes;
 
 // The macros' names, the user's or the preset's. An empty one names itself after what it moves.
 using MacroNames = std::array<std::string, kMacroCount>;
 
 // The current value of every source, -1..1 or 0..1 (see ModSourceInfo).
-using ModSourceValues = std::array<double, kModSourceCount>;
-using RouteSends = std::array<float, kModSlotCount>;
+using ModSourceValues = ModMatrix::SourceValues;
+using RouteSends = ModMatrix::Sends;
 
 // `base` with every route applied: each destination moved by the sum of its routes' sends, in its own scale
 // (hba::core::applyModulation), clamped to its range. A destination no route moves keeps its value exactly.
