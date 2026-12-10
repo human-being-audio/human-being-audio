@@ -12,6 +12,7 @@
 
 #include <hba/core/motion.h>
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/extrema_ola.h>
@@ -20,6 +21,7 @@
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -49,75 +51,24 @@ constexpr double kMinEndFadeSeconds = 0.0005;
 using loop::kMinLoop;
 
 struct AdsrCoefs {
-    double atk = 0.01;
-    double dec = 0.001;
+    hba::dsp::AdsrRates rates;
     double sus = 0.7;
-    double susSmooth = 0.001;
-    double rel = 0.001;
 };
 
 inline AdsrCoefs makeAdsrCoefs(double sr, double atkMs, double decMs, double sus,
                                double relMs) noexcept VN_NONBLOCKING {
     const double fs = std::max(8000.0, sr);
     AdsrCoefs c{};
-    c.atk = 1.0 - std::exp(-1.6094379124341003 / (std::max(0.0005, atkMs * 0.001) * fs));
-    c.dec = 1.0 - std::exp(-4.605170185988091 / (std::max(0.005, decMs * 0.001) * fs));
+    c.rates.attack = 1.0 - std::exp(-1.6094379124341003 / (std::max(0.0005, atkMs * 0.001) * fs));
+    c.rates.decay = 1.0 - std::exp(-4.605170185988091 / (std::max(0.005, decMs * 0.001) * fs));
     c.sus = std::clamp(sus, 0.0, 1.0);
-    c.susSmooth = 1.0 - std::exp(-1.0 / (0.015 * fs));
-    c.rel = 1.0 - std::exp(-6.907755278982137 / (std::max(0.005, relMs * 0.001) * fs));
+    c.rates.follow = 1.0 - std::exp(-1.0 / (0.015 * fs));
+    c.rates.release = 1.0 - std::exp(-6.907755278982137 / (std::max(0.005, relMs * 0.001) * fs));
     return c;
 }
 
-struct AdsrEnv {
-    enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
-
-    Stage stage = Stage::idle;
-    double value = 0.0;
-
-    void reset() noexcept VN_NONBLOCKING {
-        stage = Stage::idle;
-        value = 0.0;
-    }
-    void trigger() noexcept VN_NONBLOCKING { stage = Stage::attack; }
-    void release() noexcept VN_NONBLOCKING {
-        if (stage != Stage::idle)
-            stage = Stage::release;
-    }
-    bool active() const noexcept VN_NONBLOCKING { return stage != Stage::idle; }
-
-    double tick(const AdsrCoefs& c) noexcept VN_NONBLOCKING {
-        switch (stage) {
-        case Stage::idle:
-            value = 0.0;
-            return 0.0;
-        case Stage::attack:
-            value += (1.25 - value) * c.atk;
-            if (value >= 1.0) {
-                value = 1.0;
-                stage = Stage::decay;
-            }
-            return value;
-        case Stage::decay:
-            value += (c.sus - value) * c.dec;
-            if (std::abs(value - c.sus) < 1.0e-4) {
-                value = c.sus;
-                stage = Stage::sustain;
-            }
-            return value;
-        case Stage::sustain:
-            value += (c.sus - value) * c.susSmooth;
-            return value;
-        case Stage::release:
-            value += (0.0 - value) * c.rel;
-            if (value <= 1.0e-4) {
-                value = 0.0;
-                stage = Stage::idle;
-            }
-            return value;
-        }
-        return 0.0;
-    }
-};
+// The attack aims a quarter past full, the decay lands on the sustain level and the release frees the voice at -80 dB.
+inline constexpr hba::dsp::AdsrShape kAdsrShape{.attackAim = 1.25, .snapToSustain = true, .freeLevel = 1.0e-4};
 
 // A log-spaced 48-bin spectrum (24 Hz .. 18 kHz) of the output, refreshed every 128 samples.
 struct LogSpectrum {
@@ -412,8 +363,8 @@ struct Voice {
     double targetPitch = 60.0;
     double currentPitch = 60.0;
 
-    AdsrEnv ampEnv;
-    AdsrEnv fltEnv;
+    hba::dsp::Adsr ampEnv{kAdsrShape};
+    hba::dsp::Adsr fltEnv{kAdsrShape};
 
     // Each voice's own Motion clock, for its function generators.
     double notePpq = 0.0;
@@ -674,26 +625,13 @@ struct Engine::Impl {
     }
 
     int allocateVoice(int midiNote, int memberChannel) noexcept VN_NONBLOCKING {
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            if (v.active && v.midiNote == midiNote && v.memberChannel == memberChannel)
-                return i;
-        }
-        for (int i = 0; i < kMaxVoices; ++i)
-            if (!voices[static_cast<std::size_t>(i)].active)
-                return i;
-        int bestIdx = 0;
-        double bestScore = 1.0e18;
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            const double releasingBias = v.held ? 1000.0 : 0.0;
-            const double score = releasingBias + v.ampEnv.value * 100.0 + static_cast<double>(v.age) * 1.0e-6;
-            if (score < bestScore) {
-                bestScore = score;
-                bestIdx = i;
-            }
-        }
-        return bestIdx;
+        return static_cast<int>(hba::dsp::chooseVoice(
+            voices,
+            [&](const Voice& v) { return v.active && v.midiNote == midiNote && v.memberChannel == memberChannel; },
+            [](const Voice& v) { return !v.active; },
+            [](const Voice& v) {
+                return (v.held ? 1000.0 : 0.0) + v.ampEnv.level() * 100.0 + static_cast<double>(v.age) * 1.0e-6;
+            }));
     }
 
     // Starts the voice's sound from the top: playhead, converter, filters and envelopes.
@@ -759,7 +697,7 @@ struct Engine::Impl {
                       double glideFromPitch) noexcept VN_NONBLOCKING {
         auto& v = voices[static_cast<std::size_t>(idx)];
         const bool wasActive = v.active;
-        const bool sounding = wasActive && v.ampEnv.value > 1.0e-3 && !v.oneShotDone;
+        const bool sounding = wasActive && v.ampEnv.level() > 1.0e-3 && !v.oneShotDone;
         v.active = true;
         v.held = true;
         v.sustained = false;
@@ -1416,8 +1354,8 @@ struct Engine::Impl {
         };
 
         const auto voiceSources = [&](const Voice& v, ModSourceValues& vs) noexcept VN_NONBLOCKING {
-            vs[static_cast<std::size_t>(ModSource::ampEnv)] = v.ampEnv.value;
-            vs[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.value;
+            vs[static_cast<std::size_t>(ModSource::ampEnv)] = v.ampEnv.level();
+            vs[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
             vs[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
             vs[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
             vs[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
@@ -1617,7 +1555,7 @@ struct Engine::Impl {
 
                 // Filter: the setting glides with a 1.5 ms lag, its coefficients linearly across the tick.
                 const double keyOct = (v.currentPitch - 60.0) / 12.0;
-                const double scaleLog = vp.zKeytrack * keyOct + 5.0 * vp.zEnvAmt * v.fltEnv.value +
+                const double scaleLog = vp.zKeytrack * keyOct + 5.0 * vp.zEnvAmt * v.fltEnv.level() +
                                         vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
                 if (!v.zInit) {
                     v.zMorph = vp.zMorph;
@@ -1703,8 +1641,8 @@ struct Engine::Impl {
                     auto& v = voices[static_cast<std::size_t>(vi)];
                     if (!v.active)
                         continue;
-                    const double ae = v.ampEnv.tick(ampCoefs);
-                    const double fe = v.fltEnv.tick(fltCoefs);
+                    const double ae = v.ampEnv.tick(ampCoefs.rates, ampCoefs.sus);
+                    const double fe = v.fltEnv.tick(fltCoefs.rates, fltCoefs.sus);
                     if (!v.ampEnv.active() && !v.restartPending) {
                         v.active = false;
                         continue;
@@ -1752,7 +1690,7 @@ struct Engine::Impl {
                     // A hit plays to its end whatever its key does, so one that cannot get there (time held by
                     // Freeze or Speed at 0, or nothing to read) ends when its key is up.
                     const bool stalled = run.mipData == nullptr || run.frozen || v.sm.speed < 1.0e-3;
-                    if (v.hit && stalled && !v.held && !v.sustained && v.ampEnv.stage != AdsrEnv::Stage::release)
+                    if (v.hit && stalled && !v.held && !v.sustained && !v.ampEnv.releasing())
                         releaseVoice(v);
                     const double clockHz = std::exp2(v.sm.clockLog) * (1.0 + 0.015 * vp.drift * v.driftB);
                     vTickInc[static_cast<std::size_t>(vi)] = clockHz / osSr;
@@ -1950,8 +1888,8 @@ struct Engine::Impl {
             auto& tv = telemetry.voices[static_cast<std::size_t>(i)];
             tv.active = v.active;
             tv.midiNote = v.midiNote;
-            tv.ampEnv = static_cast<float>(v.ampEnv.value);
-            tv.fltEnv = static_cast<float>(v.fltEnv.value);
+            tv.ampEnv = static_cast<float>(v.ampEnv.level());
+            tv.fltEnv = static_cast<float>(v.fltEnv.level());
             const SampleData* s = sourceAt(v.srcIndex);
             const double len = s ? static_cast<double>(std::max(1, s->length)) : 1.0;
             const bool scanTable = s && s->scan() && playMode == PlayMode::wavescan;

@@ -15,7 +15,7 @@ add_library(vn_ui STATIC
 
 target_include_directories(vn_ui PUBLIC include)
 target_compile_features(vn_ui PUBLIC cxx_std_20)
-target_link_libraries(vn_ui PUBLIC vn_core vn_engine hba_visage_ui hba_studio_kit PRIVATE visage vn_ui_brand vn_warnings)
+target_link_libraries(vn_ui PUBLIC vn_core vn_engine hba_studio_kit PRIVATE visage vn_ui_brand vn_warnings)
 
 add_executable(vn-ui-snapshot tools/snapshot.cpp tools/fake_model.h)
 hba_build_for_host_only(vn-ui-snapshot)

@@ -5,22 +5,23 @@
 
 #include "vn/ui/model.h"
 
-#include <hba/core/hash.h>
 #include <hba/core/note_name.h>
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace vn::ui {
 
 using hba::kit::caps;
 using hba::kit::hline;
+using hba::kit::Key;
 using hba::kit::lerp;
 using hba::kit::Live;
 using hba::kit::Smooth;
@@ -40,41 +41,20 @@ inline unsigned amberLight() { return hba::kit::oklchArgb(kAmberHue, 0.80f, 0.14
 
 inline std::string midiNoteName(int midi) { return hba::core::midiNoteName(std::clamp(midi, 0, 127)); }
 
-class Key : public hba::core::Fnv1a {
-  public:
-    float asFloat() const { return static_cast<float>(value() % 16777213ull); }
-};
-
 enum class Focus { source, time, dac, filter, envelopes, space, voicing, motion, library };
 inline constexpr int kStationCount = 7;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "stations precede Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::source, .matrixTab = kMatrixTab, .voicing = Focus::voicing}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::source;
-    Focus beforeLibrary = Focus::source;
-    int motionTab = 0;
-
-    void setFocus(Focus f) { focus = f; }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
+    std::optional<Focus> sourceStation(int source) const override;
 
     // The slice every picture shows: the one the newest voice plays, else the last one played or pressed, wrapped
     // onto the source's slices as the engine wraps a key.
@@ -91,12 +71,5 @@ struct Context : hba::kit::Context {
   private:
     int followedSlice_ = -1;
 };
-
-inline int choiceOf(const Context& ctx, ParamId id) {
-    const auto& p = ctx.model.param(id);
-    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
-                      std::max(0, static_cast<int>(p.choices.size()) - 1));
-}
-inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
 } // namespace vn::ui

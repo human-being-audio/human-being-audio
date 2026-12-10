@@ -56,7 +56,6 @@ target_link_libraries(Vernier
         juce::juce_audio_formats
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         vn_core
         vn_engine

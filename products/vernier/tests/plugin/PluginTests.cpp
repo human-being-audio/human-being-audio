@@ -8,8 +8,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <string>
 #include <thread>
@@ -293,11 +295,11 @@ TEST_CASE("Vernier's library files every factory category in the order the bank 
         return order;
     };
     std::vector<std::string> library, bank;
-    vn::Preset preset;
-    for (int i = 0; i < p.getNumPrograms() && p.presets.presetAt(i, preset); ++i)
-        library.push_back(preset.category);
+    const auto& all = p.presets.all();
+    for (int i = 0; i < p.getNumPrograms() && i < std::ssize(all); ++i)
+        library.push_back(all[static_cast<std::size_t>(i)].category);
     for (int i = 0; i < p.getNumPrograms(); ++i) {
-        for (int j = 0; p.presets.presetAt(j, preset); ++j)
+        for (const auto& preset : all)
             if (preset.name == p.getProgramName(i).toStdString()) {
                 bank.push_back(preset.category);
                 break;
@@ -318,11 +320,11 @@ TEST_CASE("Vernier HostPrograms, Undo/Redo, A/B, and state-load reset/defaults w
     CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
 
     // The host's program 5 is programs.txt's sixth name, wherever the library files it.
-    vn::Preset p5;
-    bool found = false;
-    for (int i = 0; !found && p.presets.presetAt(i, p5); ++i)
-        found = p5.name == p.getProgramName(5).toStdString();
-    REQUIRE(found);
+    const auto& all = p.presets.all();
+    const auto at = std::find_if(all.begin(), all.end(),
+                                 [&](const vn::Preset& q) { return q.name == p.getProgramName(5).toStdString(); });
+    REQUIRE(at != all.end());
+    const vn::Preset p5 = *at;
     p.setCurrentProgram(5);
     CHECK(p.getCurrentProgram() == 5);
     CHECK(p.presets.currentName() == p5.name);

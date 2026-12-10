@@ -5,10 +5,8 @@
 
 #include <visage/widgets.h>
 
-#include <hba/kit/library.h>
 #include <hba/kit/macros.h>
 #include <hba/ui/controls.h>
-#include <hba/ui/top_bar.h>
 
 #include <cmath>
 #include <cstdint>
@@ -39,21 +37,12 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    hba::kit::LibraryPrints prints;
-    prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        return context.model.presetPrint(index, key, job);
-    };
-    prints.colour = [](float t) { return hba::kit::oklchArgb(lerp(kHue, kVfdHue, t), 0.56f + 0.28f * t, 0.13f); };
-    return hba::kit::makeLibrary(context, std::move(prints));
+    return context.library(
+        [](float t) { return hba::kit::oklchArgb(lerp(kHue, kVfdHue, t), 0.56f + 0.28f * t, 0.13f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "vernier";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
+    auto config = context.topBar("vernier", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{hba::ui::linearToDb(v.peakL), hba::ui::linearToDb(v.peakR), v.limiterGrDb};
