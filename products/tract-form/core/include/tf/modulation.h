@@ -7,6 +7,7 @@
 #include "tf/curve.h"
 #include "tf/params.h"
 
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
@@ -73,22 +74,20 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-using hba::core::modScaleOf;
-enum class ModDest : std::uint8_t {};
-using ModDestInfo = hba::core::ModDestInfo<ParamId>;
-inline constexpr int kModDestCount = hba::core::countModDests(kParams);
-inline constexpr auto kModDests = hba::core::makeModDests<kModDestCount, ParamId>(kParams);
-inline constexpr auto kModDestIndex = hba::core::makeModDestIndex(kParams);
+inline constexpr int kModSlotCount = 48;
 
-constexpr const ModDestInfo& modDestInfo(ModDest dest) {
-    return kModDests[std::min(static_cast<std::size_t>(dest), kModDests.size() - 1)];
-}
-constexpr std::optional<ModDest> modDestFor(ParamId id) {
-    const int index = kModDestIndex[std::min(static_cast<std::size_t>(id), kModDestIndex.size() - 1)];
-    if (id >= ParamId::count || index < 0)
-        return std::nullopt;
-    return static_cast<ModDest>(index);
-}
+// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
+// reach, in table order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
+using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using hba::core::modScaleOf;
+using ModDest = ModMatrix::Dest;
+using ModDestInfo = ModMatrix::DestInfo;
+inline constexpr int kModDestCount = ModMatrix::kDestCount;
+inline constexpr auto& kModDests = ModMatrix::kDests;
+inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
+
+constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }
 
 static_assert(kModDestCount < 256, "ModDest is a byte");
 static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::mod1Hz) && !modDestFor(ParamId::foldType));
@@ -103,12 +102,10 @@ using hba::core::displayValue;
 using hba::core::fromModDomain;
 using hba::core::modDomain;
 
-using ModRoute = hba::core::ModRoute<ModSource, ModDest>;
-
-inline constexpr int kModSlotCount = 48;
-using ModRoutes = std::array<ModRoute, kModSlotCount>;
+using ModRoute = ModMatrix::Route;
+using ModRoutes = ModMatrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
-using ModSourceValues = std::array<double, kModSourceCount>;
+using ModSourceValues = ModMatrix::SourceValues;
 
 struct ModulationState {
     std::array<float, kModCount> modValue{};
@@ -126,18 +123,17 @@ inline double routeSend(const ModRoute& route, const ModSourceValues& sources) n
     return hba::core::routeSend(route, sources, kModSources);
 }
 
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                                                 std::array<float, kModSlotCount>& sends) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources, sends);
+inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
+                               ModMatrix::Sends& sends) noexcept HBA_NONBLOCKING {
+    return ModMatrix::sums(routes, sources, sends);
 }
 
-inline std::array<double, kModDestCount> modSums(const ModRoutes& routes,
-                                                 const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    return hba::core::modSums<kModDestCount>(routes, sources, kModSources);
+inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
+    return ModMatrix::sums(routes, sources);
 }
 
 inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return hba::core::modulatedParams(params, kModDests, modSums(routes, sources));
+    return ModMatrix::shown(params, modSums(routes, sources));
 }
 
 inline double noteSourceValue(double midiNote) noexcept HBA_NONBLOCKING {

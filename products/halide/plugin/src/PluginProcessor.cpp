@@ -4,7 +4,6 @@
 #include "PluginEditor.h"
 
 #include <hba/host/render_midi_block.h>
-#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 #include <cmath>
@@ -230,7 +229,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto tree = juce::ValueTree::fromXml(*xml);
     if (!tree.isValid())
         return;
-    hba::host::fillMissingParameters(tree, kParams);
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();

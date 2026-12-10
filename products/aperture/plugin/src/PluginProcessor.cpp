@@ -4,7 +4,6 @@
 #include "PluginEditor.h"
 
 #include <hba/host/render_midi_block.h>
-#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 
@@ -195,7 +194,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (xml == nullptr || !xml->hasTagName(state.state.getType()))
         return;
     auto session = juce::ValueTree::fromXml(*xml);
-    hba::host::fillMissingParameters(session, kParams);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

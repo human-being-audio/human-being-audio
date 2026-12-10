@@ -11,12 +11,6 @@ namespace bn {
 
 namespace {
 const juce::String kQualityId{"quality"};
-
-inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
-    float cur = dst.load(std::memory_order_relaxed);
-    while (value > cur && !dst.compare_exchange_weak(cur, value, std::memory_order_relaxed, std::memory_order_relaxed))
-        ;
-}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -266,9 +260,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     snap.gainReductionDb = hostMaxGrDb;
     snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
     snap.sounding = snap.rms > 1.0e-4f || params.choice(ParamId::auditionLoop) != 0;
-    atomicMax(meterPeakL_, hostPeakL);
-    atomicMax(meterPeakR_, hostPeakR);
-    atomicMax(meterGrDb_, hostMaxGrDb);
+    meterPeakL_.publishPeak(hostPeakL);
+    meterPeakR_.publishPeak(hostPeakR);
+    meterGrDb_.publishPeak(hostMaxGrDb);
     telemetry_.publish(snap);
     liveTelemetry_.store(true, std::memory_order_release);
 }

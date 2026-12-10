@@ -25,7 +25,8 @@ while IFS=$'\t' read -r -u 3 expect image name; do
         -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '
         set -euo pipefail
         # A mirror fails a whole apt run now and then, past its own retries: exit 100 failed a merge-queue
-        # build on 2026-12-09 with nothing wrong in the commit. Both commands are safe to run again.
+        # build on 2026-12-09 with nothing wrong in the commit. apt-get update only warns, and exits 0, when it
+        # reaches no mirror, leaving a fresh container with no package lists: each try updates again first.
         thrice() {
             local attempt
             for attempt in 1 2 3; do
@@ -34,7 +35,10 @@ while IFS=$'\t' read -r -u 3 expect image name; do
             done
             return 1
         }
-        thrice apt-get -o Acquire::Retries=3 update -qq
+        fetch() {
+            apt-get -o Acquire::Retries=3 update -qq &&
+                apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$@" > /dev/null
+        }
         plain=(python3)
         alternatives=()
         for choice in $PACKAGES; do
@@ -44,7 +48,7 @@ while IFS=$'\t' read -r -u 3 expect image name; do
                 plain+=("$choice")
             fi
         done
-        thrice apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "${plain[@]}" > /dev/null
+        thrice fetch "${plain[@]}"
         for choice in "${alternatives[@]+"${alternatives[@]}"}"; do
             for package in ${choice//|/ }; do
                 if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
