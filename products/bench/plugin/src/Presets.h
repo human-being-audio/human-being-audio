@@ -24,7 +24,7 @@ struct PresetTraits {
         Matrix& matrix;
     };
     static constexpr const char* nameProperty = "BenchPresetName";
-    static constexpr std::string_view opening = "";
+    static constexpr std::string_view opening = "STN Surgical Sculpt";
     static constexpr auto order = hba::host::PresetOrder::byFile;
     static constexpr auto userOrder = hba::host::PresetOrder::byName;
     static constexpr auto& renamed = kRenamedPresets;

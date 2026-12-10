@@ -18,8 +18,7 @@ namespace {
 bool inHistory(ParamId) { return true; }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor)
-    : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
     refreshVisuals();
 }
 
