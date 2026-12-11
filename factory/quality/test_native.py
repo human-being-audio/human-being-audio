@@ -234,6 +234,16 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(plan["products"], [slug])
         self.assertNotIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
 
+    def test_a_change_to_a_manual_or_requirements_input_runs_the_website(self):
+        for path in ("products/datum/README.md", "products/datum/plugin/src/PluginModel.cpp",
+                     "products/livecut-redux/src/PluginModel.cpp", "products/cutline/plugin/src/Presets.h",
+                     "products/livecut-redux/src/Presets.h", "modules/plugin-host/include/hba/host/studio_preset_bank.h",
+                     "factory/release/pluginval.sh"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(CATALOGUE, [path], event="pull_request")
+                self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
+        self.assertEqual(native.plan_checks(CATALOGUE, ["products/datum/README.md"])["jobs"], ["website"])
+
     def test_version_only_changes_keep_release_checks_and_real_native_changes(self):
         product = "products/tract-form/CMakeLists.txt"
         paths = [product, "products/tract-form/docs/releases/1.1.2.md"]
