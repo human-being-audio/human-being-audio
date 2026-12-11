@@ -273,6 +273,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double targetPadX = std::clamp(static_cast<double>(params[ParamId::padX]), 0.0, 1.0);
     const double targetPadY = std::clamp(static_cast<double>(params[ParamId::padY]), 0.0, 1.0);
     const bool padEngaged = params.flag(ParamId::padTouch) || params.flag(ParamId::padHold);
+    // A touch moves the notes being played; it sounds a drone of its own only when the player turns Touch Play on.
+    const bool padDrone =
+        params.flag(ParamId::padHold) || (params.flag(ParamId::padTouch) && params.flag(ParamId::touchPlay));
 
     const double smoothFast = hba::dsp::onePoleCoef(0.008, invSr);
     const double smoothPad = hba::dsp::onePoleCoef(0.014, invSr);
@@ -346,7 +349,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         const double padY = padYSmooth_.step(targetPadY, smoothFast);
         lastPadAmt = padAmt;
 
-        const bool anyGate = gateOpen_ || padEngaged;
+        const bool anyGate = gateOpen_ || padDrone;
         if (anyGate && !gateWasOpen_ && !gateOpen_)
             openNoteClock(); // the pad opened the gate: its drone is a note to the modulators
         gateWasOpen_ = anyGate;

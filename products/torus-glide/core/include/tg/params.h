@@ -228,6 +228,9 @@ enum class ParamId : std::uint8_t {
     mod4Feel,
     mod4Swing,
 
+    // Setup, appended after the modulators so no shipped parameter moves.
+    touchPlay,
+
     count
 };
 
@@ -606,11 +609,12 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::mpeRange, "mpeRange", "MPE Range", choices::mpeRange, 2, S::setup)), // 48 st
         detail::setup(detail::toggle(P::keySwitch, "keySwitch", "KeySwitch C0", true, S::setup)),
     };
-    return hba::core::joinRows(std::to_array(fixed),
-                               // Mod 1 and 2 start as a 4-bar ramp and a 2-bar triangle, drawn; Mod 3 and 4 off.
-                               detail::lane(0, {.on = 1.0f, .rate = 3, .shape = 6}),
-                               detail::lane(1, {.on = 1.0f, .rate = 4, .shape = 6}), detail::lane(2, {.rate = 5}),
-                               detail::lane(3, {.rate = 5}));
+    return hba::core::joinRows(
+        std::to_array(fixed),
+        // Mod 1 and 2 start as a 4-bar ramp and a 2-bar triangle, drawn; Mod 3 and 4 off.
+        detail::lane(0, {.on = 1.0f, .rate = 3, .shape = 6}), detail::lane(1, {.on = 1.0f, .rate = 4, .shape = 6}),
+        detail::lane(2, {.rate = 5}), detail::lane(3, {.rate = 5}),
+        std::to_array({detail::setup(detail::toggle(P::touchPlay, "touchPlay", "Touch Play", false, S::setup))}));
 }
 } // namespace detail
 

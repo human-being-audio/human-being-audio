@@ -1,4 +1,31 @@
 # Exercise Voronoi terrain drag, map mode switch, Grain Prism mode toggle, Sculpt pad drag, and every Deck page.
+# A press on the terrain moves the sound and plays nothing until TOUCH turns Touch Play on; a second
+# click turns it off. Once the tail has died away, HOLD latches a note whatever Touch Play says.
+tick 5
+expect touchPlay 0
+down 300 250
+tick 10
+expect sounding 0
+up 300 250
+down 580 85
+up 580 85
+expect touchPlay 1
+down 300 250
+tick 10
+expect sounding 1
+up 300 250
+down 580 85
+up 580 85
+expect touchPlay 0
+tick 250
+expect sounding 0
+down 635 85
+up 635 85
+tick 10
+expect sounding 1
+down 635 85
+up 635 85
+tick 5
 note on
 tick 30
 drag 320 220 540 180

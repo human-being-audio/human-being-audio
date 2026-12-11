@@ -10,7 +10,7 @@
 
 namespace ln {
 
-inline constexpr std::array<hba::core::ParamHelp, 79> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"filt1Hz",
      "Sets Filter 1's cutoff, the comb's pitch in Comb, the vowel in Formant, the shift in FreqShift (none at "
@@ -105,9 +105,12 @@ inline constexpr std::array<hba::core::ParamHelp, 79> kParamHelp{{
     {"grainReverse", "Sets the share of Freeze grains that play backward, from none to all."},
     {"grainSpread", "Pans the Freeze grains alternately left and right, wider as it rises."},
     {"grainSync", "Locks the grain length to note values at the host's tempo and steadies the grains' timing."},
-    {"padTouch", "Plays a note while the XY pad is held: the last note played, or the Drone Key."},
+    {"padTouch", "On while the XY pad is pressed; with Touch Play on and no key held, it plays the last note played "
+                 "or the Drone Key."},
+    {"touchPlay", "Lets a press on the XY pad play a note when no key is held; off, the pad only moves the sound."},
     {"padHold", "Keeps a note sounding without a keyboard until switched off: the last note played, or the Drone Key."},
-    {"droneNote", "Sets the note the pad and Drone Hold play, C1 to B1, until a MIDI note takes over."},
+    {"droneNote",
+     "Sets the note Drone Hold and, with Touch Play on, the pad play, C1 to B1, until a MIDI note takes over."},
     {"playMode", "Plays one note, one note that changes pitch without restarting when notes overlap, or four with the "
                  "sub on the lowest."},
     {"glideMode", "Glides between every two notes, or only between notes that overlap."},

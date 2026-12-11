@@ -9,8 +9,8 @@ const manual: ProductManual = {
     "Twelve polyphonic voices each run up to eight extrema-locked grains in Silk, Cloud, or Prism mode with YIN fundamental pitch-locking and rate-aware WSOLA phase continuation, feeding 23 studio filter models, ADAA2 warmth, a lowest-note 24 dB/oct mono sub anchor, and an 8×8 Kronecker Halo.",
   ],
   quickStart: [
-    "Load Tessera on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode) with Touch audition turned on.",
-    "Click and drag directly on the 2D Voronoi terrain to audition clouds live with your mouse (right-click TOUCH to cycle Note, 5th, Min9, or Maj7 chord voicings; click HOLD to latch hands-free while sculpting), or play from a keyboard or MPE controller.",
+    "Load Tessera on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode).",
+    "Play from a keyboard or MPE controller and drag on the 2D Voronoi terrain to move the sound. To audition with the mouse, click TOUCH: a press on the terrain then plays the cells under it (Shift-click TOUCH or scroll over it for Note, 5th, Min9 or Maj7; right-click it for its menu). Click HOLD to latch a note hands-free while you sculpt, whether TOUCH is on or not.",
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
     "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to auto-trim silence and tessellate it immediately.",
     "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
@@ -88,7 +88,7 @@ const manual: ProductManual = {
     quality:
       "Per-voice filter oversampling; presets, Undo, and A/B leave it untouched.",
     touchPlay:
-      "Saved as a workflow preference; click and drag the Voronoi terrain to play live without MIDI.",
+      "Starts off, so a drag on the terrain moves the sound without adding a note; TOUCH on the stage turns it on.",
     "mod{n}Speed": "Automatable tempo multiplier on each Motion lane.",
   },
 };

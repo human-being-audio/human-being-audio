@@ -1685,7 +1685,9 @@ struct Engine::Impl {
             activeNote = desiredDroneMidi;
         }
 
-        const bool wantPadNote = params.on(ParamId::padTouch) || params.on(ParamId::padHold);
+        // A press on the pad plays only when the player turns Touch Play on: off, it moves the notes being played.
+        const bool wantPadNote =
+            (params.on(ParamId::padTouch) && params.on(ParamId::touchPlay)) || params.on(ParamId::padHold);
         if (wantPadNote && !padNoteActive) {
             padNoteActive = true;
             if (noteCount == 0)

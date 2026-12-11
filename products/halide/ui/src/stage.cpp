@@ -67,7 +67,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 [this, ci]() -> std::string {
                     static constexpr const char* kChordNames[4] = {"Note", "Min 7", "Maj 7", "9th"};
                     if (ci == 0)
-                        return std::string("Audition chord, ") + kChordNames[std::clamp(touchChord_, 0, 3)];
+                        return std::string("Touch Play, ") + (flagOf(ctx_, ParamId::touchPlay) ? "on, " : "off, ") +
+                               kChordNames[std::clamp(touchChord_, 0, 3)];
                     if (ci == 1)
                         return heldTouch_ ? "Hold audition chord, on" : "Hold audition chord, off";
                     return "Bounce and drag WAV stem";
@@ -357,7 +358,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             std::string label = c.label;
             if (ci == 0) {
                 active = touchOn;
-                label = kTouchLabels[std::clamp(touchChord_, 0, 3)];
+                label = touchOn ? kTouchLabels[std::clamp(touchChord_, 0, 3)] : "TOUCH OFF";
             } else if (ci == 1) {
                 active = heldTouch_;
                 activeCol = cyanLight();
@@ -431,9 +432,12 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         hoverChip_ = chipAt(e.position.x, e.position.y);
         if (hoverChip_ == 0) {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::touchPlay),
-                          "Click to cycle audition chord (Note / m7 / M7 / 9th). Right-click toggles Touch Play.");
+                          "Touch Play: on, a press on the ribbon plays the chord. Shift-click or the wheel picks it "
+                          "(Note / m7 / M7 / 9th).");
         } else if (hoverChip_ == 1) {
-            ctx_.hoverTip(*this, -1, "Click to hold or release the audition chord hands-free while sculpting.");
+            ctx_.hoverTip(*this, -1,
+                          "Click to hold or release the audition chord hands-free while sculpting, whatever Touch "
+                          "Play says. Shift-click or the wheel picks the chord.");
         } else if (hoverChip_ == 2) {
             if (ctx_.model.bounceState() == BounceState::idle)
                 ctx_.model.prepareWavBounce(false);
@@ -457,15 +461,16 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
-            if (chip == 0 && e.isRightButton()) {
-                ctx_.model.begin(ParamId::touchPlay);
-                ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
-                ctx_.model.end(ParamId::touchPlay);
-                redraw();
+            if (chip == 0 && e.shouldTriggerPopup()) {
+                hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
                 return;
             }
             if (!e.isLeftButton())
                 return;
+            if ((chip == 0 || chip == 1) && e.isShiftDown()) {
+                stepChord(1);
+                return;
+            }
             if (chip == 2) {
                 wavPressed_ = true;
                 wavDragged_ = false;
@@ -528,7 +533,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton())
+        if (!e.isLeftButton() && !e.isCancelled())
             return;
         if (wavPressed_) {
             const bool click = !wavDragged_ && !e.isCancelled() && chipAt(e.position.x, e.position.y) == 2;
@@ -556,6 +561,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
         const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
+        if (const int chip = chipAt(e.position.x, e.position.y); chip == 0 || chip == 1) {
+            chordWheel_ += e.wheel_delta_y;
+            if (const int steps = static_cast<int>(std::trunc(chordWheel_)); steps != 0) {
+                chordWheel_ -= static_cast<float>(steps);
+                stepChord(steps);
+            }
+            return true;
+        }
         if (e.isShiftDown()) {
             const float cur = ctx_.model.get(ParamId::oscBFmAmt);
             ctx_.model.beginNudge(ParamId::oscBFmAmt);
@@ -598,15 +611,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void activateChip(int chip) {
         if (chip == 0) {
-            if (!flagOf(ctx_, ParamId::touchPlay)) {
-                ctx_.model.begin(ParamId::touchPlay);
-                ctx_.model.set(ParamId::touchPlay, 1.0f);
-                ctx_.model.end(ParamId::touchPlay);
-            } else {
-                touchChord_ = (touchChord_ + 1) % 4;
+            const bool next = !flagOf(ctx_, ParamId::touchPlay);
+            ctx_.model.begin(ParamId::touchPlay);
+            ctx_.model.set(ParamId::touchPlay, next ? 1.0f : 0.0f);
+            ctx_.model.end(ParamId::touchPlay);
+            if (!next && touching_ && !heldTouch_) {
+                touching_ = false;
+                ctx_.model.setTouchPlay(false, 48, touchChord_);
             }
-            if (heldTouch_)
-                ctx_.model.setTouchPlay(true, 48, touchChord_);
             redraw();
         } else if (chip == 1) {
             heldTouch_ = !heldTouch_;
@@ -615,6 +627,13 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         } else if (chip == 2) {
             ctx_.model.prepareWavBounce(true);
         }
+    }
+
+    void stepChord(int by) {
+        touchChord_ = (touchChord_ + by % 4 + 4) % 4;
+        if (heldTouch_)
+            ctx_.model.setTouchPlay(true, 48, touchChord_);
+        redraw();
     }
 
     int chipAt(float x, float y) {
@@ -657,6 +676,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
     int touchChord_ = 1; // Default to lush Minor 7th audition
+    float chordWheel_ = 0.0f;
     bool dragging_ = false;
     bool shiftDrag_ = false;
     bool wavPressed_ = false;

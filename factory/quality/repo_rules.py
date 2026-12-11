@@ -1479,6 +1479,52 @@ def motion_parameter_range_gaps(slugs: Iterable[str], root: Path = ROOT) -> list
     return gaps
 
 
+# A press on a stage's pad shapes the notes a keyboard or a clip is playing; it plays one of its own only once the
+# player turns Touch Play on. Where the surface is the instrument itself, it may start on or have no switch at all.
+TOUCH_PLAY_ON_AT_START: dict[str, str] = {
+    "vernier": "a sampler's stage plays its sample",
+}
+PAD_WITHOUT_TOUCH_PLAY: dict[str, str] = {
+    "cutline": "the PLAY pad is a performance surface: playing it is what it is for",
+}
+
+
+def touch_play_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for slug in slugs:
+        ref = root / f"products/{slug}/docs/parameters.json"
+        if not ref.is_file():
+            continue
+        params = {str(p.get("id", "")): p for p in json.loads(ref.read_text(encoding="utf-8")).get("parameters", [])}
+        where = f"products/{slug}/docs/parameters.json"
+        touch = params.get("touchPlay")
+        plays = "padTouch" in params or any(
+            "setTouchPlay" in model.read_text(encoding="utf-8")
+            for model in (root / f"products/{slug}/ui/include").glob("*/ui/model.h"))
+        if slug in PAD_WITHOUT_TOUCH_PLAY:
+            if touch is not None or not plays:
+                gaps.append(f"{where}: {slug} is in PAD_WITHOUT_TOUCH_PLAY but no longer needs to be; remove it")
+        elif touch is None and plays:
+            gaps.append(
+                f"{where}: the stage can play a note (a padTouch parameter, or setTouchPlay in its ui model) but "
+                "there is no touchPlay. Add a touchPlay toggle (Off, not automatable, kept out of presets and Undo) "
+                "and sound the stage's own note only while it is on; if a press on this surface is meant to play, "
+                "add the product to PAD_WITHOUT_TOUCH_PLAY with the reason")
+        if touch is None:
+            continue
+        if slug in TOUCH_PLAY_ON_AT_START:
+            if touch.get("default") != "On":
+                gaps.append(f"{where}: {slug} is in TOUCH_PLAY_ON_AT_START but starts Off; remove it")
+        elif touch.get("default") != "Off":
+            gaps.append(
+                f"{where}: touchPlay starts {touch.get('default')!r}. Start it Off, so a press on the stage moves the "
+                "notes being played and adds none; if the stage is the instrument itself, add the product to "
+                "TOUCH_PLAY_ON_AT_START with the reason")
+        if touch.get("automatable", False):
+            gaps.append(f"{where}: touchPlay is automatable; it is the player's setting, so keep it off the host's list")
+    return gaps
+
+
 _CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]phase|bit[- ]perfect)\b", re.I)
 
 # Measured claims and established model names allowed in product README, UI and About text. Every entry must

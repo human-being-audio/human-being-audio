@@ -199,6 +199,9 @@ enum class ParamId : std::uint8_t {
     mod6Speed,
     mod6Swing,
 
+    // Appended after the modulators so no shipped parameter moves.
+    touchPlay,
+
     count
 };
 
@@ -999,7 +1002,8 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRow
     detail::lane(2, {.rate = 6, .phase = 180.0f, .depth = 0.25f, .shape = 1, .hz = 0.80f}),
     detail::lane(3, {.rate = 4, .depth = 0.35f, .shape = 1, .hz = 0.40f}),
     detail::lane(4, {.rate = 7, .depth = 0.30f, .shape = 8, .mode = 2, .hz = 1.20f}),
-    detail::lane(5, {.rate = 3, .depth = 0.25f, .shape = 7, .hz = 0.20f}));
+    detail::lane(5, {.rate = 3, .depth = 0.25f, .shape = 7, .hz = 0.20f}),
+    std::to_array({detail::toggle("touchPlay", "Touch Play", false, false)}));
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 

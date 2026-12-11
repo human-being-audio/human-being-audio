@@ -568,21 +568,21 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 "Timbre Map: arranges cells by spectral brightness and surface texture.",
                 "Pitch Map: arranges cells by YIN pitch register and spectral brightness.",
                 "Time Map: arranges cells along the sample timeline by brightness.",
-                "Touch Play: click/drag on terrain to play live (right-click cycles Note / 5th / Min9 / Maj7 voicing).",
-                "Hold Latch: latches the active Touch note/chord hands-free while you sculpt filter, grain, or macros.",
+                "Touch Play: on, a press on the terrain plays it; Shift-click or the wheel picks the chord.",
+                "Hold Latch: latches the Touch note or chord hands-free while you sculpt, whatever Touch Play says.",
                 "Freeze: locks grain spawning onto the current Voronoi cell (or right-click any tile).",
                 "Load Audio: browse for a WAV, AIFF, FLAC, OGG or MP3 to tessellate into Voronoi cells.",
                 "WAV Drag-Out: renders a stereo stem of the current terrain and drags it into your DAW.",
             };
-            ctx_.hoverTip(*this, -1, tips[hoverChip_]);
+            ctx_.hoverTip(*this, hoverChip_ == 3 ? static_cast<int>(ParamId::touchPlay) : -1, tips[hoverChip_]);
             return;
         }
         const auto [u, v] = pixelToMap(e.position.x, e.position.y);
         const auto& terrain = ctx_.model.activeTerrain();
         hoveredCell_ = terrain.nearestCell(u, v, static_cast<MapMode>(lastMapIdx_));
         ctx_.hoverTip(*this, -1,
-                      "Drag to explore the 2D Voronoi terrain (Touch plays live). Right-click locks Freeze. Wheel sets "
-                      "Grain Size; Shift+Wheel sets Spatial Radius.");
+                      "Drag to explore the 2D Voronoi terrain (with TOUCH on, a press plays it). Right-click locks "
+                      "Freeze. Wheel sets Grain Size; Shift+Wheel sets Spatial Radius.");
     }
 
     void mouseExit(const visage::MouseEvent&) override {
@@ -601,22 +601,20 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 ctx_.model.begin(ParamId::mapMode);
                 ctx_.model.set(ParamId::mapMode, static_cast<float>(ci));
                 ctx_.model.end(ParamId::mapMode);
-            } else if (ci == 3) {
-                if (e.isRightButton()) {
-                    touchChord_ = (touchChord_ + 1) % 4;
-                    if (heldTouch_)
-                        pushTouchState(true);
-                } else if (e.isLeftButton()) {
+            } else if (ci == 3 || ci == 4) {
+                if (ci == 3 && e.shouldTriggerPopup()) {
+                    hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
+                    return;
+                }
+                if (!e.isLeftButton())
+                    return;
+                if (e.isShiftDown()) {
+                    stepChord(1);
+                } else if (ci == 3) {
                     ctx_.model.begin(ParamId::touchPlay);
                     ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
                     ctx_.model.end(ParamId::touchPlay);
-                }
-            } else if (ci == 4) {
-                if (e.isRightButton()) {
-                    touchChord_ = (touchChord_ + 1) % 4;
-                    if (heldTouch_)
-                        pushTouchState(true);
-                } else if (e.isLeftButton()) {
+                } else {
                     heldTouch_ = !heldTouch_;
                     pushTouchState(heldTouch_);
                 }
@@ -719,6 +717,14 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
         const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        if (const int chip = chipAt(e.position.x, e.position.y); chip == 3 || chip == 4) {
+            chordWheel_ += e.wheel_delta_y;
+            if (const int steps = static_cast<int>(std::trunc(chordWheel_)); steps != 0) {
+                chordWheel_ -= static_cast<float>(steps);
+                stepChord(steps);
+            }
+            return true;
+        }
         if (e.isShiftDown()) {
             const float cur = ctx_.model.get(ParamId::radius);
             ctx_.model.beginNudge(ParamId::radius);
@@ -829,6 +835,13 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         return (last >= 24 && last <= 96) ? last : 48;
     }
 
+    void stepChord(int by) {
+        touchChord_ = (touchChord_ + by % 4 + 4) % 4;
+        if (heldTouch_)
+            pushTouchState(true);
+        redraw();
+    }
+
     void pushTouchState(bool on) {
         const float u = ctx_.model.get(ParamId::cursorX);
         const float v = ctx_.model.get(ParamId::cursorY);
@@ -914,6 +927,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     bool touching_ = false;
     bool heldTouch_ = false;
     int touchChord_ = 0;
+    float chordWheel_ = 0.0f;
     int hoveredCell_ = -1;
     int hoverChip_ = -1;
     float drawnKey_ = -1.0f;

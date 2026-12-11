@@ -10,7 +10,7 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Load Halide on a MIDI instrument track. A new instance opens on Init (Crystal Glass through parallel Sine LP 24 and Comb+ filters).",
-    "Click PLAY MIN7 on the Wavetable Prism stage to audition a live chord with your mouse (click HOLD to latch hands-free while sculpting), or play from a keyboard or MPE controller.",
+    "Play from a keyboard or MPE controller and drag on the ribbon to move the sound. To audition with the mouse, click TOUCH OFF on the stage: a press on the ribbon then plays a note or chord (Shift-click the chip or scroll over it for Note, Min7, Maj7 or 9th; right-click it for its menu). Click HOLD to latch it hands-free while sculpting, whether Touch Play is on or not.",
     "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position vertically across the 16 slices (Y) and Modifier Warp horizontally (X), hold Shift + drag horizontally for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through all 16 wavetable banks.",
     "Drag either glowing pole orb (1 or 2) directly across the Dual Filter Refraction spectrum to sweep Cutoff and Resonance, click SERIES / PARALLEL / SPLIT / CROSS-FB to switch filter routing, and drag across the Opal Gold Shaper card for Inter-Stage Drive × Audio-Rate Filter FM.",
     "Drag the WAV chip onto your DAW timeline or desktop to bounce and export a stereo chord stem directly from the live patch.",
@@ -18,7 +18,7 @@ const manual: ProductManual = {
   ],
   layout: [
     "The top bar holds Halide’s octahedral crystal mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
-    "The stage pairs the 3D Wavetable Crystal Ribbon on the left (16 isometric slices morphing between electric amethyst and glacial cyan, live modulated crest, voice note badges, PLAY MIN7 / HOLD / WAV audition controls) with the Dual Filter Refraction canvas at top right (live 48-band output spectrum overlaid with analytical Filter 1, Filter 2, and Composite response curves and draggable orbs).",
+    "The stage pairs the 3D Wavetable Crystal Ribbon on the left (16 isometric slices morphing between electric amethyst and glacial cyan, live modulated crest, voice note badges, TOUCH / HOLD / WAV audition controls) with the Dual Filter Refraction canvas at top right (live 48-band output spectrum overlaid with analytical Filter 1, Filter 2, and Composite response curves and draggable orbs).",
     "Below the filter display sit the interactive ADAA1 Shaper card (exact static transfer curve with CLN / QRT / CUB / WRP / SIN mode selectors and Drive × Filter FM drag) and the Stereo Bloom monitor (live M/S Lissajous vectorscope, 12-voice crystal lattice, and stereo correlation bar).",
     "Below the stage sit six station tabs (OSC A, OSC B, FILTER 1, FILTER 2, ENV, SPACE) beside the draggable modulation source strip (M1–M4, FEnv, MEnv, Vel, Key, Whl, AT, Sld, Matrix). Drag any source onto a control to route it, or click a station to open its deck page above the eight-macro bar.",
   ],
@@ -85,6 +85,7 @@ const manual: ProductManual = {
       "Audio-rate exponential cutoff modulation of Filter 1 driven directly by Oscillator B.",
     filtGainComp:
       "Engages bass-preserving resonance compensation on the 4-pole and 3-pole ladder models.",
+    touchPlay: "Starts off, so a drag on the ribbon moves the sound without adding a note; TOUCH OFF on the stage turns it on.",
     quality:
       "Per-voice HIIR polyphase oversampling (1×, 2×, or 4×); presets, Undo, and A/B leave it untouched.",
     "mod{n}Speed":

@@ -22,7 +22,7 @@ int PresetTraits::categoryRank(const std::string& category) {
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
-        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold)
+        if (id == ParamId::quality || id == ParamId::padTouch || id == ParamId::padHold || id == ParamId::touchPlay)
             continue;
         if (auto* p = stores.state.getParameter(std::string(kParams[i].key)))
             p->setValueNotifyingHost(p->convertTo0to1(preset.params[id]));

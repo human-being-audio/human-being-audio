@@ -91,8 +91,10 @@ std::unique_ptr<Page> playPage(Context& ctx) {
 
     auto& droneKey = p.own<hba::kit::Chooser>(ctx, ParamId::droneNote, "DRONE KEY");
     auto& droneHold = p.own<hba::kit::Toggle>(ctx, ParamId::padHold, "Drone hold");
+    auto& touchPlay = p.own<hba::kit::Toggle>(ctx, ParamId::touchPlay, "Touch play");
     p.place(droneKey, kCentreX, 224.0f, 152.0f, 22.0f);
     p.place(droneHold, kCentreX + 168.0f, 226.0f, 152.0f, 20.0f);
+    p.place(touchPlay, kCentreX + 336.0f, 226.0f, 152.0f, 20.0f);
     return page;
 }
 
