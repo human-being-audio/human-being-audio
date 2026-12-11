@@ -74,7 +74,7 @@ RESEARCH_GAIN_SOURCES = (
 # missing here is dealt first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "ligature", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+                       "catenary", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a

@@ -22,6 +22,7 @@ export const HISTORY_DEPTH: { default: number } & Partial<
 export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   aperture: [1, 74],
   bench: [1],
+  catenary: [1, 64, 74],
   conduit: [1],
   continuum: [1],
   coriolis: [1, 74],
@@ -47,6 +48,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 
 // The products whose parameter table marks what Mutate may vary, so the top bar shows it.
 export const MUTATES: readonly ProductSlug[] = [
+  "catenary",
   "coriolis",
   "cutline",
   "datum",

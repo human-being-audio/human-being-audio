@@ -85,6 +85,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "halide",
         why: "Crystalline wavetable and thru-zero linear FM poly synth with ten nonlinear filters and Hadamard space for keys, pads, bells and modern bass.",
       },
+      {
+        slug: "catenary",
+        why: "Physical-modeling, VPM and formant-exciter poly synth coupling dispersive waveguides and 16-mode Chladni plates for elastic percussion, techno stabs, neuro bass, crystalline keys and bowed pads.",
+      },
     ],
     summary: "Progressions, voice-led harmonies, bends and polyphonic pads.",
     title: "For chords & harmony",

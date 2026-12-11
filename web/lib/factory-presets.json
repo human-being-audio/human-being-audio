@@ -1847,5 +1847,123 @@
     ],
     "kind": "presets",
     "total": 60
+  },
+  "catenary": {
+    "categories": [
+      {
+        "category": "Bass",
+        "presets": [
+          "Bow Snarl Growl",
+          "Chrome Neuro Roller",
+          "Dispersed Comb Reese",
+          "Grit Throat Morph",
+          "Halftime Latex Weight",
+          "Hollow Bridge Sub",
+          "Neuro Wire Stinger",
+          "Reed Foghorn Sub",
+          "Sub Catenary Reese",
+          "Talking Formant Bass"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys",
+        "presets": [
+          "Electric Tine Wire",
+          "Garage Organ Bore",
+          "Glass Bell Keys",
+          "Glossy VPM Clav",
+          "Koto Dispersion Harp",
+          "Latex House Stab",
+          "Liquid Steel Chords",
+          "Quartz Marimba Keys",
+          "Rose Crystal EP",
+          "Velvet Kalimba Pluck"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Breath Reed Solo",
+          "Catenary Anthem Lead",
+          "Cyber Cello MPE",
+          "Flute Glass Lead",
+          "Formant Talk Lead",
+          "Metallic Bow Siren",
+          "Muted Brass Flare",
+          "Sync VPM Screamer"
+        ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Bowed Crystal Cathedral",
+          "Breath Formant Choir",
+          "Cerise Glass Choir",
+          "Chladni Harmonic Cloud",
+          "Hollow Wood Atmosphere",
+          "Obsidian Sub Chamber",
+          "Quartz Aurora Swell",
+          "Shimmer Tank Strings",
+          "Velvet Bell Horizon"
+        ]
+      },
+      {
+        "category": "Percussion",
+        "presets": [
+          "Alien Chladni Perc",
+          "Bowed Glass Fracture",
+          "Chrome Shatter Hit",
+          "Coupled Plate Clang",
+          "Hollow Bamboo Glitch",
+          "Liquid Mercury Drop",
+          "Micro Pitch Rain",
+          "Stick Slip Swarm",
+          "Stretched Latex Snap",
+          "Sub Membrane Thwack"
+        ]
+      },
+      {
+        "category": "Sequences",
+        "presets": [
+          "Acid 1-Bar Squelch",
+          "Berlin 1-Bar Pulse",
+          "Berlin 4-Bar Morph Seq",
+          "Broken 2-Bar IDM Scatter",
+          "Catenary 2-Bar Shimmer Arp",
+          "Cathedral 4-Bar Choir Pulse",
+          "Chladni 4-Bar Bell Canon",
+          "Chrome 2-Bar Polyrhythm",
+          "Dub 2-Bar Chord Skank",
+          "Electro 2-Bar Reed Line",
+          "Euclidean 1-Bar Latex",
+          "Glass 2-Bar Marimba Run",
+          "Hypnotic 4-Bar Tunnel",
+          "Koto 1-Bar Arp",
+          "Neuro 2-Bar Talk Step",
+          "Neuro 4-Bar Reese Phrase"
+        ]
+      },
+      {
+        "category": "Techno",
+        "presets": [
+          "Acid Lip Sequence",
+          "Berlin Pipe Stab",
+          "Chrome Modular Pluck",
+          "Concrete Chord Pulse",
+          "Hollow Sub Knock",
+          "Phase Reed Acid",
+          "Polyrhythm Free EG",
+          "Rubber Tube Hook",
+          "Steel Tension Arp",
+          "Warehouse Dub Cavity"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 74
   }
 }

@@ -365,6 +365,17 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "catenary": {
+      "name": "Catenary",
+      "artifacts": "plugin/Catenary_artefacts/Release",
+      "bundle": "com.humanbeingmusic.catenary",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Ctnr",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "price": 19,
+      "firstEdition": 2027
     }
   }
 }

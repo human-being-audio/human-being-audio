@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "Presets.h"
+
+#include "CatenaryPresetsData.h"
+
+#include <hba/host/parameters.h>
+
+#include <algorithm>
+#include <array>
+#include <string_view>
+
+namespace ct {
+
+hba::host::FactoryPresets PresetTraits::factory() {
+    return {CatenaryPresetsData::namedResourceList, CatenaryPresetsData::originalFilenames,
+            CatenaryPresetsData::namedResourceListSize, CatenaryPresetsData::getNamedResource};
+}
+
+int PresetTraits::categoryRank(const std::string& category) {
+    static constexpr std::array<std::string_view, 8> kOrder{
+        "Init", "Techno", "Sequences", "Bass", "Keys", "Percussion", "Pads", "Leads",
+    };
+    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
+}
+
+void PresetTraits::apply(Stores& stores, const Preset& preset) {
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        const auto id = static_cast<ParamId>(i);
+        if (!presetCarries(id))
+            continue;
+        if (auto* p = stores.state.getParameter(std::string(kParams[i].key)))
+            p->setValueNotifyingHost(p->convertTo0to1(preset.params[id]));
+    }
+    stores.curves.setAll(preset.curves);
+    stores.freeCurves.setAll(preset.freeCurves);
+    stores.routes.setRoutes(preset.routes);
+    stores.routes.setMacroNames(preset.macroNames);
+}
+
+Preset PresetTraits::capture(const Stores& stores) {
+    Preset preset;
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        if (const hba::host::ParameterReadout read(stores.state, std::string(kParams[i].key)); read.valid())
+            preset.params[static_cast<ParamId>(i)] = read.value(kParams[i].def);
+    }
+    preset.curves = stores.curves.all();
+    preset.freeCurves = stores.freeCurves.all();
+    preset.routes = stores.routes.routes();
+    preset.macroNames = stores.routes.macroNames();
+    return preset;
+}
+
+} // namespace ct
