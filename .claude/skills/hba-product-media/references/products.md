@@ -190,54 +190,60 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
 - The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
-## Cutline (PR #105; re-shot 2026-12-08 on main cebd13f9, HBA-208) — examples/cutline
-- MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
-  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on
-  the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
-  Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
-- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs
-  `format="3"` plus `modMatrix`, `macroNames` and `lane1Curve`/`lane2Curve` (profiles.json writes them); without
-  the format it loads the default state.
+## Cutline (PR #105; re-shot 2026-12-08 on 3.x, HBA-208; 4.0 treatment 2026-12-11, HBA-288) — examples/cutline
+- MIDI track with no notes: the grid plays, through Cutline's own kit (8 lanes, each a drum synth: Oscillator,
+  Resonator, Noise, Metal or Clap) with `audition` on (the default). The Slicer's stab synth sounds only with a clip of
+  held chords. There is no run parameter: the sequencer plays only while Live's transport plays, so a set needs no
+  gate; keep `padTouch` 0 at beat 0.
+- 4.0 takes (v3, shipped in HBA-288): Darkstep on the Groove page with `density` and `swing` automated; Electro on
+  the Kit page (Kick) with Zap (`macro5`, the kick's Sweep Time x4 and Sweep +14.4 st) and Drive (`macro6`, the bus
+  drive); Ragga on the Play page with `padTouch`/`padProgram`/`padX`/`padY`. Specs and the cut's configs in
+  examples/cutline (`set-grid`, `set-kit`, `set-play`); the work dir's TAKES.md has the timelines. Takes measured
+  -37.7 to -38.5 LUFS, the drop 4 dB under by design, so `gainDb` is empty. The Kit page's Sweep tapes show the
+  base value with M5's range bracket while Zap moves. The 3.x set specs (`set-rollers`, `set-amen`, `set-slicer`)
+  are kept for their presets' history only.
+- Editor 1280x800 (window 1280x819) at (1240, 540) in v2. The 4.0 sets ask for (1175, 610); macOS keeps the window
+  above the Dock, so it opens at (1175, 559), and a pointer parked at screen (1514, 662) rests on editor (339, 84),
+  the gap between "4 bars" (x 226-330) and "Pattern" on every page; editor (274, 84) is inside "4 bars", which lights.
+  Background 0x09090b, accent #7ea2f4. Its state needs `format="3"` and, from 4.0, `kit="1"` (without it, and with no
+  `keysMode` PARAM, a session counts as pre-4.0 and loads with Keys off), plus `grooveBank`, `modMatrix`, `macroNames`
+  and `lane1Curve`/`lane2Curve`; profiles.json writes them all, and `dropUnknownParams` drops the 17 ids the 3.0-era
+  QA device holds that 4.0 lacks (`lane1On`, `motion`, ...). Give each track `"attrs": {"hostProgram": "<n>"}`, n the
+  preset's 0-based line in `presets/programs.txt`, so Live opens with the automation live (HBA-209).
 - It opens on the Groove page. The pages along the stage's foot aren't in the AX tree: one `app_screenshot` of the
-  plug-in window, then a raw `app_click` at y 452 (window frame, title bar included): Groove 130, Fill 270,
-  Lanes 410, Play 550, Slicer 690, Output 830.
+  plug-in window, then a raw `app_click` at y 455 (window frame, title bar included): Groove 122, Fill 247, Lanes 371,
+  Kit 496, Play 621, Slicer 745, Output 870 (4.0, seven stations; 3.x had six at y 452: 130, 270, 410, 550, 690,
+  830). Check a page off screen first: `cl-ui-snapshot --script` with `down X Y` / `up X Y` at the click less 19 pt.
 - Automate choice parameters at the middle of each value's band: index/(count-1) can land one value low
   (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
-  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
-- The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
-- Live's browser was closed. Live's window is y 62..2731 in the .mov frames (0..2669 in the f- composites), 2670 rows;
-  the plug-in window spans x 2480..5040. Crops as Valence's: video `wide` [372, 62, 4748, 2670], gallery `session`
-  [372, 0, 4748, 2670] (no black at any edge, the plug-in window whole). No left-column cover was needed on the wide
-  shots.
-- That crop needs two more masks, per take in `video.json` and per session item in `gallery.json`: Live's rounded
-  right corners, video [5080, 62, 40, 32] and [5080, 2700, 40, 32] "0x252525", gallery [5080, 0, 40, 24] and [5080,
-  2646, 40, 24] "0x2a2a2a"; and the Info View text cut at the crop's left edge ("ice View"), video [372, 2282, 107, 34,
-  "0x3e3e3e"] + [372, 2316, 107, 90, "0x303030"], gallery [372, 2220, 107, 34, "0x464646"] + [372, 2254, 107, 90,
-  "0x363636"].
-- Two capture badges (Live's title bar and the plug-in's), masked per take: video [[22, 66, 110, 46, "0x252525"],
-  [2492, 1080, 116, 38, TB]] with TB rollers 0x2a2829, jungle and slicer 0x363334; gallery (composites, 62 px higher)
-  [[22, 6, 138, 44, "0x2a2a2a"], [2492, 1018, 140, 38, TB], [2492, 1056, 140, 2, "0x000000"]] with TB rollers
-  0x302e2d, slicer 0x3d3b3b. Live's title-bar badge falls outside the crop; its mask is harmless. In p- stills the
-  plug-in's badge runs 2 rows into the content: cover [0, 0, 170, 3, "0x09090b"] on any detail at y 0.
-- Details at (560, 520) keep both the Build macro and the right-hand tapes and lane pads whole. Covers (content px),
-  all 0x09090b: [560, 520, 34, 250] (cut grid column), [560, 860, 70, 50] (the Fill station's "bars"), [560, 940,
-  175, 540] (the deck's left text column), [560, 1500, 22, 80] (Strip's value). Grid rows at y 520 start at 522, so
-  they are whole. The grid detail (gallery 05) at (0, 0): cover the deck below y 930 and the cut right column
-  ([1860, 0, 60, 110] CPU, [1864, 220, 56, 560] last cells, [1846, 826, 74, 80] MIDI button).
-- Close-shot captions: `width` 560 (rollers, slicer) and 520 (jungle, whose pad starts at x 600 in the close frame;
-  the graphs start at 640), `bottom` 78, `alpha` 1 (opaque, so no deck text ghosts through), a one-line title and a
-  three-line description, so the box sits between the deck heading and its description without cutting either.
-- Cut: rollers wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; jungle close 3-5, 7-9, 9-11, detail
-  11-13; slicer close 3-7, detail 9-11, close 13-15; rollers wide 15-17 (end).
-- Levels (LUFS of the used bars): rollers -27.9, jungle -26.0, slicer -31.5: `gainDb` jungle -2.0, slicer +3.5.
-- Jungle pad timeline (bars): Roll on the snare 1/16 -> 1/32 at 3.5-5, Density 6.5-7, Fill 8-9, Rate (2x, NO KICK)
-  9.25-10, Roll on the hat at 1/16T 11.5-12.75, Drop 13-13.5, Roll 15.5-17. Cut 3-5, 7-9, 9-11, 11-13 (detail).
-- Slicer: the detail is on Strum / Flam (bars 9-11, the strum picture is live); Break Arp greys the strum picture,
-  so its bars go to a close shot.
-- Rollers: Build 89 and "24 AT 97%" at bar 8.3, "8 AT 0%" and Scene B at bar 9.2 (Motion 1 restarts).
-- No take shows the Motion page, so gallery 07 (motion-build) has no new source: the shipped crop was patched with
-  covers [0, 0, 16, 250], [0, 560, 22, 100], [0, 985, 175, 95] over its cut fragments. A future take on the Motion
-  page would replace it.
+  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55. The pad
+  draws the zones of the `padProgram` parameter (not a pad-MIDI note's program), so automate it with the touch.
+- Live's browser was closed. In the 4.0 takes the plug-in window spans x 2350..4910, y 1118..2756 px in the .mov
+  (title bar 1118..1155, content from 1156), below Live's window (y 60..2729; title text rows 76..100). Crops: video
+  `wide` [402, 102, 4718, 2654], gallery `session` [402, 42, 4718, 2654] (f- composites run 2880 rows, y = mov y - 60,
+  and hold the window's foot). Live's title-bar badge and top corners fall outside the crop.
+- Masks per take (video, mov colours) and per session item (gallery, f- colours), all in examples/cutline: the
+  plug-in's badge as three stepped boxes from x 2363 (gallery 2365) over its title bar's own colour (video grid 0x292929 under a
+  0x39363a border row, kit and play 0x363334 under 0x494446; gallery grid 0x2f2e2d, play 0x3c3b3b, plus two rows
+  0x000000 / 0x070708 at f- y 1096); the Info View text cut at the left edge, video [402, 2280, 78, 34, "0x3e3e3e"] +
+  [402, 2314, 78, 130, "0x303030"], gallery [402, 2220, 78, 34, "0x464646"] + [402, 2254, 78, 130, "0x363636"]; Live's
+  status line ("End: 17.1.1 ...", its first letter cut), video [402, 2674, 480, 37, "0x303030"], gallery [402, 2614,
+  480, 38, "0x363636"]; and
+  the strip below Live's window either side of the plug-in plus its rounded bottom corners, one row per box
+  (video 0x252525, gallery 0x2a2a2a), measured from a decoded frame.
+- Details (content px): kit and play at (560, 508), the top in the gap above the closed-hat lane (at 520 its top 4 px
+  were cut), covers [560, 508, 30, 257] (the cut cell), [560, 940, 166, 540] and [560, 1500, 10, 80]; the grid at (0, 2)
+  with [0, 930, 1920, 152] (the deck), [1864, 220, 56, 560] and [1890, 826, 30, 100]. No badge cover is needed in the
+  .mov; in p- stills the badge reaches content rows 0-1, so `trim` 2 and the grid detail starts at y 2. Cover colours
+  differ: the .mov's editor is 0x0c0b0e (cells 0x0f0f11), the PNGs' 0x09090b (cells 0x0b0c10); `bg` 0x0c0b0e for the
+  close frames and the poster.
+- Close-shot captions: `width` 560 (grid, kit) and 520 (the pad), `bottom` 78, `alpha` 1, a one-line title and a
+  three-line description: the box (y 743..1001 in the frame) then covers the deck's left text column below its
+  heading; a two-line title runs up over the stations.
+- 3.x (v2) cut, levels and timelines: rollers wide 1-3, 3-5, close 5-9, detail 9-11; jungle close 3-5, 7-9, 9-11,
+  detail 11-13; slicer close 3-7, detail 9-11, close 13-15; rollers wide 15-17; LUFS rollers -27.9, jungle -26.0,
+  slicer -31.5 (`gainDb` jungle -2.0, slicer +3.5). The slicer's detail is on Strum / Flam (Break Arp greys the strum
+  picture). No take showed the Motion page, so gallery 07 (motion-build) was patched from the old crop.
 
 ## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
 - Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`

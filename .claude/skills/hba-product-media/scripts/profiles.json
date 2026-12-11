@@ -44,7 +44,8 @@
                          ["PoleFieldModCurves", "lane3Curve", "lane3Curve"], ["PoleFieldModCurves", "lane4Curve", "lane4Curve"]]
     },
     "cutline": {
-      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
+      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1,
+      "setAttrs": {"format": "3", "kit": "1"}, "dropUnknownParams": true,
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },

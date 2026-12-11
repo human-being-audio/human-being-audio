@@ -1,0 +1,78 @@
+{
+ "product": "cutline",
+ "bpm": 172,
+ "bars": 16,
+ "window": [
+  1175,
+  610
+ ],
+ "laneHeight": 150,
+ "name": "Cutline Demo - Electro Kit",
+ "tracks": [
+  {
+   "kind": "midi",
+   "name": "Cutline",
+   "color": 11,
+   "notes": [],
+   "preset": "electro",
+   "clip": "Electro",
+   "params": {
+    "macro5": 0.0,
+    "macro6": 0.0
+   },
+   "automation": {
+    "macro5": [
+     [
+      0,
+      0.0
+     ],
+     [
+      16,
+      0.0
+     ],
+     [
+      32,
+      1.0
+     ],
+     [
+      48,
+      1.0
+     ],
+     [
+      56,
+      0.3
+     ],
+     [
+      64,
+      0.3
+     ]
+    ],
+    "macro6": [
+     [
+      0,
+      0.0
+     ],
+     [
+      32,
+      0.0
+     ],
+     [
+      44,
+      0.8
+     ],
+     [
+      64,
+      0.8
+     ]
+    ]
+   },
+   "lanes": [
+    "macro5",
+    "macro6"
+   ],
+   "attrs": {
+    "hostProgram": "55"
+   }
+  }
+ ]
+}
