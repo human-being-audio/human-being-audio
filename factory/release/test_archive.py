@@ -147,6 +147,18 @@ class TagTests(unittest.TestCase):
         self.assertEqual(archive.installers(TAG), INSTALLERS)
         self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), BUNDLE)
 
+    def test_a_retired_products_installers_still_belong_in_its_releases(self):
+        retired = list(release.assets("Gone-1.1.0").values())
+        with mock.patch.object(release.catalog, "archive", return_value=GONE):
+            for name in retired:
+                self.assertEqual(archive.tag(name), "gone/v1.1.0")
+            self.assertEqual(archive.installers("gone/v1.1.0"), retired)
+            self.assertEqual(archive.release_tag(retired), "gone/v1.1.0")
+            for name in ("Gone - read me.txt", "Gone-Link-1.1.0.pkg", "Gone-1.1.0.dmg"):
+                self.assertIsNone(archive.tag(name), name)
+        for name in retired:
+            self.assertIsNone(archive.tag(name), name)
+
     def test_both_paths_write_a_bundles_sha256sums_alike(self):
         # The backfill keeps bundles bundle.yml already archived, so both must write the same bytes.
         text = (WORKFLOWS / "bundle.yml").read_text()
@@ -340,6 +352,17 @@ class FetchTests(unittest.TestCase):
             item = dict(release.PRODUCTS[PAID], slug=PAID, version="1.2.3", assets=release.assets(f"{NAME}-1.2.3"))
             release.record(item, Path(tmp), "0" * 40)
             self.assertEqual((folders[TAG] / "SHA256SUMS").read_text(), (Path(tmp) / "SHA256SUMS").read_text())
+
+    def test_copies_a_retired_products_installers_that_only_the_store_holds(self):
+        retired = list(release.assets("Gone-1.1.0").values())
+        for index, name in enumerate(retired):
+            self.add(f"g{index}", name, f"{name} bytes".encode())
+        self.benefits["benefit-edition"] += ["g0", "g1", "g2"]
+        with mock.patch.object(release.catalog, "archive", return_value=GONE):
+            folders, problems = self.fetch()
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(path.name for path in folders["gone/v1.1.0"].iterdir()),
+                         sorted([*retired, "SHA256SUMS"]))
 
     def test_reports_each_installer_it_could_not_copy_and_copies_the_rest(self):
         self.records["f1"]["flagged_malicious_at"] = "2026-12-05T10:00:00Z"

@@ -69,11 +69,22 @@ MAX_BYTES = 2 * 1024 ** 3
 BUNDLE_TAG = bundle.ARCHIVE_TAG
 
 
+def retired_installers(slug, version):
+    """The installers the store held of a retired product's release. Its tier left studio.json with it, so they
+    are told by name alone: only a product the store sold has any there to match."""
+    stem = release.catalog.archive()[slug]["name"].replace(" ", "-") + "-" + version
+    return [release.assets(stem)[platform] for platform in release.STORE_PLATFORMS]
+
+
 def tag(name):
     """The archive release an installer belongs in, or None for any other file."""
+    version = re.search(r"-(\d+\.\d+\.\d+)", name)
     for slug in release.PRODUCTS:
         if release.is_store_file(slug, name):
-            return f"{slug}/v" + re.search(r"-(\d+\.\d+\.\d+)", name)[1]
+            return f"{slug}/v{version[1]}"
+    for slug in release.catalog.archive():
+        if version and name in retired_installers(slug, version[1]):
+            return f"{slug}/v{version[1]}"
     if bundle.is_bundle_file(name):
         edition, version = re.search(r"-(\d{4})-(\d+\.\d+\.\d+)", name).groups()
         return f"{BUNDLE_TAG}-{edition}/v{version}"
@@ -85,6 +96,8 @@ def installers(name):
     prefix, version = name.rsplit("/v", 1)
     if prefix.startswith(BUNDLE_TAG + "-"):
         return list(release.assets(bundle.stem(version, int(prefix.removeprefix(BUNDLE_TAG + "-")))).values())
+    if prefix in release.catalog.archive():
+        return retired_installers(prefix, version)
     settings = release.PRODUCTS[prefix]
     stem = settings["name"].replace(" ", "-") + "-" + version
     return release.store_files(dict(settings, slug=prefix, assets=release.assets(stem)))
