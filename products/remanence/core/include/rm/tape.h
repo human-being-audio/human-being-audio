@@ -153,8 +153,8 @@ inline double feedbackForT60(double loopMs, double t60Seconds) noexcept HBA_NONB
 
 // The dub loop's strongest mode: the stereo mode (centred or side-only) and frequency at which the heads' repeats
 // add most in what the loop writes back. `gain` is that sum at feedback 1, and the engine divides the loop by it,
-// so the strongest mode returns at exactly Feedback in every routing and the loop blooms only above 100%. `taps`
-// are each head's part of that mode, summing to 1: the ring times drawn are computed from them.
+// so the strongest mode returns at exactly Feedback in every routing, times the dub filter's peak (dubPeakGain).
+// `taps` are each head's part of that mode, summing to 1: the ring times drawn are computed from them.
 struct LoopMode {
     std::array<double, kHeadCount> taps{1.0, 0.0, 0.0, 0.0};
     double gain = 1.0;
@@ -334,6 +334,66 @@ inline double loopT60Seconds(const std::array<double, kHeadCount>& headMs, const
         (loopFeedbackForT60(headMs, taps, mid) < fb ? lo : hi) = mid;
     }
     return std::sqrt(lo * hi);
+}
+
+// The dub filter's Q at a Dub Resonance: Butterworth at 0, where it never lifts the loop.
+inline double dubFilterQ(double resonance) noexcept HBA_NONBLOCKING {
+    const double r = std::isfinite(resonance) ? std::clamp(resonance, 0.0, 0.90) : 0.0;
+    return hba::dsp::kButterworthQ + 5.8 * r * r;
+}
+
+// What the dub loop's filters pass at hz, as the engine plays them: the resonant low-pass, the Loop HPF and, with
+// the Sub Anchor's lock on, its LR4 high side.
+inline double dubFilterMagnitude(double hz, double cutoffHz, double resonance, double hpfHz, bool subLock, double subHz,
+                                 double sampleRate) noexcept {
+    const double sr = std::max(sampleRate, 8000.0);
+    const double cut = std::clamp(cutoffHz, 120.0, 0.45 * sr);
+    const double hpf = std::clamp(hpfHz, 20.0, 1200.0);
+    double mag = std::abs(hba::dsp::response::svfLp(hz, cut, dubFilterQ(resonance), sr)) *
+                 std::abs(hba::dsp::response::svfHp(hz, hpf, hba::dsp::kButterworthQ, sr));
+    if (subLock)
+        mag *= std::abs(hba::dsp::response::lr4Hp(hz, std::clamp(subHz, 40.0, 320.0), sr));
+    return mag;
+}
+
+// The dub filter's most gain at any frequency: at most 1 with Dub Resonance at 0, the resonance's peak above it.
+// Feedback is the loop's gain where the filter passes at unity, so the loop's strongest mode returns at Feedback
+// times this, and the loop grows wherever that passes 1: with Dub Resonance up, below 100% Feedback.
+inline double dubPeakGain(double cutoffHz, double resonance, double hpfHz, bool subLock, double subHz,
+                          double sampleRate) noexcept {
+    const double sr = std::max(sampleRate, 8000.0);
+    const auto at = [&](double logHz) {
+        return dubFilterMagnitude(std::exp(logHz), cutoffHz, resonance, hpfHz, subLock, subHz, sr);
+    };
+    // A grid fine enough to land beside the narrowest peak, then a golden-section search between its neighbours.
+    constexpr int kGrid = 240;
+    const double lo = std::log(10.0), hi = std::log(0.4999 * sr);
+    const double step = (hi - lo) / kGrid;
+    int best = 0;
+    double most = 0.0;
+    for (int i = 0; i <= kGrid; ++i) {
+        const double m = at(lo + step * i);
+        if (m > most) {
+            most = m;
+            best = i;
+        }
+    }
+    double a = lo + step * std::max(best - 1, 0), b = lo + step * std::min(best + 1, kGrid);
+    constexpr double kInvPhi = 0.6180339887498949;
+    double c = b - kInvPhi * (b - a), d = a + kInvPhi * (b - a);
+    double fc = at(c), fd = at(d);
+    for (int i = 0; i < 48; ++i) {
+        if (fc > fd) {
+            b = d, d = c, fd = fc;
+            c = b - kInvPhi * (b - a);
+            fc = at(c);
+        } else {
+            a = c, c = d, fc = fd;
+            d = a + kInvPhi * (b - a);
+            fd = at(d);
+        }
+    }
+    return std::max({most, fc, fd});
 }
 
 // Smear's diffuser: six Schroeder allpasses per side in the dub loop. Smear lengthens them from two samples to these

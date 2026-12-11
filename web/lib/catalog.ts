@@ -563,7 +563,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Echo Field, tape loop & perform pads",
-        "Drag one handle through time and Feedback, snapping to note values or free, with ring times drawn behind it and the bloom above 100%; brake the tape loop under your thumb, bend Varispeed with the wheel, and latch or hold Throw, Kick, Reverse, Freeze and Brake.",
+        "Drag one handle through time and Feedback, snapping to note values or free, with ring times drawn behind it and the bloom marked where the loop can grow; brake the tape loop under your thumb, bend Varispeed with the wheel, and latch or hold Throw, Kick, Reverse, Freeze and Brake.",
       ],
       [
         "Spring, Smear, Loop Shift & Varispeed",
