@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Remanence's stage, played live:
 //   - The Echo Field: the echo's time across, Feedback up, both on true axes. Its contours are how long a quiet
-//     repeat rings (rm/tape.h's loop math, for this Pattern, Routing, Varispeed and Smear); above 100% the loop
-//     blooms. One
-//     handle sets time and feedback together; the motor's light shows where the tape is now and glides there with
-//     the motor's inertia, bending the pitch as a real transport does.
+//     repeat rings (rm/tape.h's loop math, for this Pattern, Routing, Varispeed, Smear and the dub filter's peak);
+//     the bloom above them starts at the lowest Feedback the loop can grow from: 100%, or lower with Dub Resonance
+//     up, where one head grows and several hold on a little past it. One handle sets time
+//     and feedback together; the motor's light shows where the tape is now and glides there with the motor's
+//     inertia, bending the pitch as a real transport does.
 //   - The Tape Loop: what is on the tape, round the loop past the record head and the four playback heads, from
 //     the engine's own history. Hold it to put a thumb on the reel; the wheel bends Varispeed.
 //   - Perform pads: Throw, Kick, Reverse, Freeze and Brake. A tap latches, a hold plays for as long as it is held;
@@ -631,7 +632,8 @@ class TapeLoop final : public Panel {
         text(canvas, context_, big, cx - radius, cy - px(24.0f), radius * 2.0f, px(26.0f), 21.0f, 0.95f,
              Weight::semibold, visage::Font::kCenter);
         const float fb = context_.model.played(static_cast<int>(ParamId::feedback));
-        const double rings = loopT60Seconds(loopTimesAt(context_, echoMs), LoopTaps(context_).at(context_, echoMs), fb);
+        const double rings = loopT60Seconds(loopTimesAt(context_, echoMs), LoopTaps(context_).at(context_, echoMs),
+                                            fb * pictured_->now().dubPeak);
         text(canvas, context_, pct(fb) + "  \xc2\xb7  " + (frozen ? std::string("held") : ringsText(rings)),
              cx - radius, cy + px(4.0f), radius * 2.0f, px(14.0f), 10.5f, 0.66f, Weight::regular,
              visage::Font::kCenter);
@@ -893,7 +895,8 @@ class Stage final : public Panel {
         g.describe = [this](visage::Point u) {
             const double ms = kTimeAxis.value(u.x);
             const double fb = static_cast<double>(u.y) * kFeedbackMax;
-            const double rings = loopT60Seconds(loopTimesAt(context_, ms), LoopTaps(context_).at(context_, ms), fb);
+            const double rings = loopT60Seconds(loopTimesAt(context_, ms), LoopTaps(context_).at(context_, ms),
+                                                fb * pictured_->now().dubPeak);
             char buf[24];
             std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(fb * 100.0)));
             return timeText(context_, ms) + "  \xc2\xb7  " + buf + "  \xc2\xb7  " + ringsText(rings);
@@ -906,12 +909,16 @@ class Stage final : public Panel {
         const bool sync = flagOf(context_, ParamId::headSync);
         const double bpm = hostBpm(context_);
 
-        // Above unity the loop blooms: the energy tank holds it at the edge instead of letting it run away.
-        const float y100 = graph.toY(1.0f / kFeedbackMax);
+        // Where the loop's strongest mode can pass unity it blooms, and the energy tank holds it at the edge instead of
+        // letting it run away. Dub Resonance's peak lifts the loop above Feedback, so it can bloom below 100%.
+        const double peak = pictured_->now().dubPeak;
+        const float yBloom = graph.toY(std::clamp(static_cast<float>(1.0 / peak) / kFeedbackMax, 0.0f, 1.0f));
         canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.055f));
-        canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), y100 - graph.plotY());
-        caps(canvas, context_, "BLOOM", graph.plotX() + graph.plotW() - px(66.0f), graph.plotY() + px(4.0f), px(10.0f),
-             0.55f, 7.6f, visage::Font::kRight, px(60.0f), fluxColour());
+        canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), yBloom - graph.plotY());
+        // With the Loop HPF near Dub Cutoff the filter passes less than unity, and the band can shrink to nothing.
+        if (yBloom - graph.plotY() >= px(14.0f))
+            caps(canvas, context_, "BLOOM", graph.plotX() + graph.plotW() - px(66.0f), graph.plotY() + px(4.0f),
+                 px(10.0f), 0.55f, 7.6f, visage::Font::kRight, px(60.0f), fluxColour());
 
         std::vector<hba::kit::GridLine> xs;
         if (sync) {
@@ -936,7 +943,7 @@ class Stage final : public Panel {
         hba::kit::drawGrid(canvas, graph, kTimeAxis, xs, Axis{0.0f, kFeedbackMax}, ys);
         hba::kit::drawCaption(canvas, graph, "ECHO FIELD  \xc2\xb7  TIME \xc3\x97 FEEDBACK");
 
-        // How long a quiet repeat rings, for this pattern and routing: the field's contours.
+        // How long a quiet repeat rings, for this pattern, routing and dub filter: the field's contours.
         const LoopTaps loopTaps(context_);
         constexpr int kSteps = 96;
         const float thin = std::max(1.0f, px(1.0f));
@@ -946,7 +953,8 @@ class Stage final : public Panel {
             for (int i = 0; i <= kSteps; ++i) {
                 const float u = static_cast<float>(i) / kSteps;
                 const double ms = kTimeAxis.value(u);
-                const double fb = loopFeedbackForT60(loopTimesAt(context_, ms), loopTaps.at(context_, ms), seconds);
+                const double fb =
+                    loopFeedbackForT60(loopTimesAt(context_, ms), loopTaps.at(context_, ms), seconds) / peak;
                 const float uy = static_cast<float>(fb) / kFeedbackMax;
                 const visage::Point p{graph.toX(u), graph.toY(std::clamp(uy, 0.0f, 1.0f))};
                 if (i > 0 && uy > 0.0f) {

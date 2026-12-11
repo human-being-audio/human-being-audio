@@ -422,9 +422,7 @@ struct Engine::Impl {
         targetInvNorm = levelNorm > 0.25 ? (1.0 / std::sqrt(levelNorm)) : 1.0;
 
         const double dubCut = std::clamp(static_cast<double>(played[ParamId::dubCutoff]), 120.0, 0.45 * sr);
-        const double dubRes = std::clamp(static_cast<double>(played[ParamId::dubRes]), 0.0, 0.90);
-        const double dubQ = 0.7071067811865475 + 5.8 * dubRes * dubRes;
-        dubLpCoefs = hba::dsp::SvfCoefs::make(dubCut, dubQ, sr);
+        dubLpCoefs = hba::dsp::SvfCoefs::make(dubCut, dubFilterQ(played[ParamId::dubRes]), sr);
 
         const double hpfHz = std::clamp(static_cast<double>(played[ParamId::dubHpf]), 20.0, 1200.0);
         dubHpCoefs = hba::dsp::SvfCoefs::make(hpfHz, 0.7071067811865475, sr);
@@ -524,10 +522,15 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         return hba::core::applyModulation(modDestInfo(*dest), base, highest ? high : low);
     };
 
+    const double sr = std::max(impl_->sr, 8000.0);
     const double maxSpring = std::clamp(reach(ParamId::spring, true), 0.0, 1.0);
-    // Every routing's strongest mode returns at Feedback; at and above 95% the saturated loop can hold forever.
+    // Every routing's strongest mode returns at Feedback times the dub filter's peak, which is highest at the
+    // most resonance and with the cutoff furthest above the Loop HPF. At and above 95% the saturated loop can hold
+    // forever.
     const double maxFb = std::clamp(reach(ParamId::feedback, true), 0.0, 1.15);
-    if (maxFb >= 0.95)
+    const double maxLoop = maxFb * dubPeakGain(reach(ParamId::dubCutoff, true), reach(ParamId::dubRes, true),
+                                               reach(ParamId::dubHpf, false), false, 0.0, sr);
+    if (maxLoop >= 0.95)
         return std::numeric_limits<double>::infinity();
     const auto door = static_cast<MidiMode>(params.choice(ParamId::midiMode));
     const bool springRings = maxSpring > 0.0 || params.flag(ParamId::kick) || door == MidiMode::kick;
@@ -536,7 +539,6 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const bool reverses = params.flag(ParamId::reverse) || door == MidiMode::reverse;
     const double slowest = std::exp2(std::clamp(reach(ParamId::varispeed, false), -12.0, 12.0) / 12.0);
 
-    const double sr = std::max(impl_->sr, 8000.0);
     const double latencySec = static_cast<double>(latencySamples()) / sr;
     const double maxInDb = std::max(0.0, reach(ParamId::inputGain, true));
     const double maxOutDb = std::max(0.0, reach(ParamId::outputGain, true));
@@ -557,8 +559,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
 
     // Geometric decay time to -90 dBFS (accounting for feedback gain per round trip)
     double echoRingSec = longestTapSec;
-    if (maxFb > 0.02) {
-        const double dbPerPass = -20.0 * std::log10(std::min(maxFb, 0.9499));
+    if (maxLoop > 0.02) {
+        const double dbPerPass = -20.0 * std::log10(std::min(maxLoop, 0.9499));
         const double passes = std::ceil((90.0 + totalLiftDb) / std::max(dbPerPass, 0.25));
         echoRingSec = longestTapSec * (passes + 1.0);
     }

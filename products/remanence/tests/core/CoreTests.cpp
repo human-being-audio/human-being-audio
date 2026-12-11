@@ -112,3 +112,25 @@ TEST_CASE("The Kronecker gain table reads the scan at any Cross-Feed, and heads 
     CHECK(rm::loopModeAt(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter, free).gain ==
           Catch::Approx(rm::loopMode(rm::DubRouting::kronecker, 1.0, rm::HeadPattern::quarter).gain));
 }
+
+TEST_CASE("Dub Resonance lets the loop grow from the Feedback the release note and manual give", "[core]") {
+    // The resonant low-pass alone peaks at Q / sqrt(1 - 1 / 4Q^2), as the search finds.
+    for (const double res : {0.18, 0.3, 0.6, 0.9}) {
+        const double q = rm::dubFilterQ(res);
+        INFO("Dub Resonance " << res);
+        CHECK(rm::dubPeakGain(4000.0, res, 20.0, false, 110.0, 48000.0) ==
+              Catch::Approx(q / std::sqrt(1.0 - 1.0 / (4.0 * q * q))).epsilon(2.0e-3));
+    }
+    CHECK(rm::dubPeakGain(4000.0, 0.0, 20.0, false, 110.0, 48000.0) <= 1.0);
+
+    // Init's dub filter: the Feedback, in whole percent, at which the loop's strongest mode reaches 100%.
+    struct Documented {
+        double res;
+        long percent;
+    };
+    for (const auto d : {Documented{0.0, 100}, Documented{0.18, 93}, Documented{0.3, 74}, Documented{0.9, 18}}) {
+        const double peak = rm::dubPeakGain(4200.0, d.res, 140.0, true, 110.0, 48000.0);
+        INFO("Dub Resonance " << d.res << " peaks at " << 20.0 * std::log10(peak) << " dB");
+        CHECK(std::lround(100.0 / peak) == d.percent);
+    }
+}

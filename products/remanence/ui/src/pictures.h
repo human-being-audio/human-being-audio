@@ -49,6 +49,8 @@ struct Pictures {
     double wear = 0.15;
     bool subLock = true;
     bool freeze = false;
+    // The dub filter's most gain (rm/tape.h's dubPeakGain): the loop's strongest mode returns at Feedback times it.
+    double dubPeak = 1.0;
 
     std::array<double, kHeadCount> headMs{250.0, 375.0, 500.0, 750.0};
     std::array<double, kHeadCount> headLvl{0.85, 0.65, 0.45, 0.30};

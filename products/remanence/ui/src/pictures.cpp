@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pictures.h"
 
-#include <hba/dsp/svf_response.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -75,17 +73,15 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm) {
     computeBhLoop(out.formulation, out.drive, out.bias, out.bhH, out.bhM);
 
     // 2. Exact wet Tape Tone response (Head Bump + Gap Loss + 1 kHz Tilt) & Dub Loop filter response
-    const double dubQ = 0.7071067811865475 + 5.8 * out.dubRes * out.dubRes;
+    out.dubPeak = dubPeakGain(out.dubCutoffHz, out.dubRes, out.dubHpfHz, out.subLock, out.subAnchorHz, sr);
     for (int i = 0; i < kCurvePoints; ++i) {
         const double hz = static_cast<double>(gridHz(i));
         const double toneMag = tapeToneMagnitude(hz, out.speed, out.headBump, out.gapLoss, out.wear, out.tiltDb, sr);
         out.toneDb[static_cast<std::size_t>(i)] =
             static_cast<float>(std::clamp(20.0 * std::log10(std::max(toneMag, 1.0e-6)), -48.0, 24.0));
 
-        double dubMag = std::abs(hba::dsp::response::svfLp(hz, out.dubCutoffHz, dubQ, sr));
-        dubMag *= std::abs(hba::dsp::response::svfHp(hz, out.dubHpfHz, 0.7071067811865475, sr));
-        if (out.subLock)
-            dubMag *= std::abs(hba::dsp::response::lr4Hp(hz, out.subAnchorHz, sr));
+        const double dubMag =
+            dubFilterMagnitude(hz, out.dubCutoffHz, out.dubRes, out.dubHpfHz, out.subLock, out.subAnchorHz, sr);
         out.dubFilterDb[static_cast<std::size_t>(i)] =
             static_cast<float>(std::clamp(20.0 * std::log10(std::max(dubMag, 1.0e-6)), -48.0, 24.0));
     }

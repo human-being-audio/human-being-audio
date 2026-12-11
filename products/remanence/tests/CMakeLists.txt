@@ -8,9 +8,11 @@ catch_discover_tests(rm-core-tests DISCOVERY_MODE PRE_TEST)
 add_executable(rm-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp
-    engine/SpaceTests.cpp)
+    engine/SpaceTests.cpp
+    engine/DubLoopTests.cpp)
 hba_build_for_host_only(rm-engine-tests)
-target_link_libraries(rm-engine-tests PRIVATE rm_engine_internal Catch2::Catch2WithMain rm_warnings)
+target_link_libraries(rm-engine-tests PRIVATE rm_engine_internal hba_core_testing Catch2::Catch2WithMain rm_warnings)
+target_compile_definitions(rm-engine-tests PRIVATE RM_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
     hba_realtime_suite(rm-engine-tests "[engine]~[timing]")
 else()
