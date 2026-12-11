@@ -395,8 +395,7 @@ TEST_CASE ("Straight Rush steps a roll in halvings, rushing or dragging", "[rush
     CHECK (near (lengths (4.0, 1.0), bar));
 }
 
-namespace
-{
+namespace {
 // The pad's Rush through a Cutter, at 120 bpm in 4/4 unless told otherwise, fed
 // a frame at a time. The host's position is counted from the last tempo change.
 struct RushCutter

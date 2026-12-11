@@ -307,8 +307,7 @@ TEST_CASE("Only Loops sets a loop level, and no procedure moves a tape", "[loops
     }
 }
 
-namespace
-{
+namespace {
 struct Epoch final : Cutter::SourceContext
 {
     std::uint64_t epoch = 1;
