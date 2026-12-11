@@ -2,9 +2,6 @@
 // tests/media.test.ts checks that every product has one or the other.
 import type { StaticImageData } from "next/image";
 
-import vernierImage from "../../products/vernier/press/screenshots/vernier-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
-export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
-  vernier: vernierImage,
-};
+export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {};

@@ -153,6 +153,14 @@
                          ["CatenaryFreeCurves", "lane3Curve", "free3Curve"], ["CatenaryFreeCurves", "lane4Curve", "free4Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-43746E72"
     },
+    "vernier": {
+      "vst3": "Vernier", "root": "Vernier", "nameAttr": "VernierPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["VernierCurves", "lane1Curve", "lane1Curve"], ["VernierCurves", "lane2Curve", "lane2Curve"],
+                         ["VernierCurves", "lane3Curve", "lane3Curve"], ["VernierCurves", "lane4Curve", "lane4Curve"],
+                         ["VernierCurves", "lane5Curve", "lane5Curve"], ["VernierCurves", "lane6Curve", "lane6Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-56726E72"
+    },
     "recoil": {
       "vst3": "Recoil", "root": "Recoil", "nameAttr": "presetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
