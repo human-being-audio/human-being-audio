@@ -8,6 +8,7 @@
 #include "tf/render.h"
 #include "tf/staging.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/limiter.h>
@@ -28,6 +29,7 @@
 using namespace tf;
 using namespace tf::test;
 using analysis::Signal;
+using hba::core::test::sweepStep;
 
 namespace {
 
@@ -48,8 +50,8 @@ double semitones(double hz, double ref) { return 12.0 * std::log2(hz / ref); }
 }
 
 TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every modulator at full depth", "[engine][spec]") {
-    const int note = GENERATE(24, 29, 35);
-    const float depthSign = GENERATE(1.0f, -1.0f);
+    const int note = HBA_SWEEP(24, 29, 35);
+    const float depthSign = HBA_SWEEP(1.0f, -1.0f);
     const bool hot = GENERATE(false, true);
     CAPTURE(note, depthSign, hot);
     Setup s;
@@ -78,7 +80,7 @@ TEST_CASE("sub stability: the low-passed output varies < 0.5 dB with every modul
 }
 
 TEST_CASE("growl level never moves the sub: hot patch, growlLevel 0..1", "[engine]") {
-    const int note = GENERATE(29, 35);
+    const int note = HBA_SWEEP(29, 35);
     CAPTURE(note);
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way
@@ -111,7 +113,7 @@ TEST_CASE("the growl leaves the sub band alone: sub band with and without the gr
     // muted, must be the same signal: whatever the growl stage writes into the
     // sub band (leakage, products of the clipper, gain modulation) shows up as
     // the difference.
-    const int note = GENERATE(28, 29, 33);  // E1, F1, A1
+    const int note = HBA_SWEEP(28, 29, 33); // E1, F1, A1
     const bool hot = GENERATE(false, true);
     CAPTURE(note, hot);
     Setup s;
@@ -320,8 +322,8 @@ double monoLowEnd(int note, float width, float growl) {
 }
 
 TEST_CASE("mono low end: side energy an octave below the crossover is 60 dB under the mid", "[engine][spec]") {
-    const int note = GENERATE(29, 36, 41);
-    const float width = GENERATE(0.64f, 1.0f);
+    const int note = HBA_SWEEP(29, 36, 41);
+    const float width = HBA_SWEEP(0.64f, 1.0f);
     const float growl = GENERATE(0.76f, 1.0f);
     CAPTURE(note, width, growl);
     CHECK(monoLowEnd(note, width, growl) < -60.0);
@@ -335,7 +337,7 @@ TEST_CASE("mono low end: side energy an octave below the crossover is 60 dB unde
 // LR4 before the clipper bought 3 dB, a side high-pass after it nothing. The
 // -60 dB target is reported, never fatal; -54 dB holds.
 TEST_CASE("mono low end at C1 with the split following the note", "[engine][spec]") {
-    const float width = GENERATE(0.64f, 1.0f);
+    const float width = HBA_SWEEP(0.64f, 1.0f);
     const float growl = GENERATE(0.76f, 1.0f);
     CAPTURE(width, growl);
     const double db = monoLowEnd(24, width, growl);
@@ -395,7 +397,7 @@ TEST_CASE("block independence: block sizes 1, 7, 64 and 512 give identical outpu
 }
 
 TEST_CASE("ceiling: the 4x true peak never exceeds the ceiling with limit on", "[engine][spec]") {
-    const int seed = GENERATE(range(0, 40));
+    const int seed = GENERATE(range(0, 40, sweepStep(10)));
     CAPTURE(seed);
     std::mt19937 rng(static_cast<unsigned>(seed) * 7919u + 11u);
     Setup s;
@@ -422,7 +424,7 @@ TEST_CASE("ceiling with limit off: only the output soft clip bounds the peaks", 
     // high-pass overshoot it, and only the look-ahead limiter (limit on)
     // catches that. The output soft clip keeps every sample under 0 dBFS.
     // Peaks relative to the ceiling are printed for the record.
-    const int seed = GENERATE(range(0, 40));
+    const int seed = GENERATE(range(0, 40, sweepStep(10)));
     CAPTURE(seed);
     std::mt19937 rng(static_cast<unsigned>(seed) * 7919u + 11u);
     Setup s;
@@ -500,7 +502,7 @@ TEST_CASE("the growl clipper's inharmonic products, default and hot growl", "[en
     // decimator's own (-65 dB) transition-band images. Reported; the bound
     // only guards against regressions.
     const auto type = GENERATE(0, 1, 2, 3, 4, 5, 6, 7);
-    const float growl = GENERATE(0.76f, 1.0f);
+    const float growl = HBA_SWEEP(0.76f, 1.0f);
     Setup s;
     s.sampleRate = 44100.0;
     s.params = staticPatch();
@@ -1061,7 +1063,7 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
     // The growl before the growl clipper (Taps::growlPreClip: Squash, the
     // fixed growl gain and mid/side) must not fall as squash rises, on a
     // default, a hot and a quiet patch.
-    const int patch = GENERATE(0, 1, 2);
+    const int patch = HBA_SWEEP(0, 1, 2);
     CAPTURE(patch);
     Setup s;
     s.oversampling = 2;  // the property is in the base band; the fold runs at 16x either way

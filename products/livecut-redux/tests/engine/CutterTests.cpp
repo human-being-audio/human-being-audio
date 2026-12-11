@@ -5,6 +5,8 @@
 
 #include <lc/telemetry.h>
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -117,7 +119,7 @@ TEST_CASE ("Starting between units plays the input live until the next unit", "[
 TEST_CASE ("Blocks run back to back and every phrase ends on a bar line", "[cutter]")
 {
     const auto procedure = GENERATE (Procedure::cutProc11, Procedure::warpCut, Procedure::sqPusher, Procedure::bounce);
-    const auto unitsPerBar = GENERATE (6, 8, 16, 32);
+    const auto unitsPerBar = HBA_SWEEP(6, 8, 16, 32);
     Cutter cutter;
     cutter.prepare (sampleRate);
     cutter.setProcedure (procedure);

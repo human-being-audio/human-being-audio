@@ -6,6 +6,8 @@
 #include "engine/LivePlayer.h"
 #include "TestPrograms.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -20,6 +22,8 @@
 
 using namespace livecut::engine;
 using Catch::Matchers::WithinAbs;
+using hba::core::test::sweep;
+using hba::core::test::sweepStep;
 
 namespace
 {
@@ -834,11 +838,11 @@ TEST_CASE ("On drums, Tape is the track between stops, and its stops and spin-up
 
 TEST_CASE ("On drums and bass, Tape is never louder than Cut or the input", "[tape][drums][level]")
 {
-    const auto [bassHz, bass, name] = GENERATE (table<double, DrumLoop::Bass, const char*> ({
-        { 0.0, DrumLoop::Bass::sine, "drums" },
-        { 55.0, DrumLoop::Bass::sine, "sub-bass" },
-        { 150.0, DrumLoop::Bass::sine, "a bass line" },
-    }));
+    const auto [bassHz, bass, name] = GENERATE(sweep(table<double, DrumLoop::Bass, const char*>({
+        {0.0, DrumLoop::Bass::sine, "drums"},
+        {55.0, DrumLoop::Bass::sine, "sub-bass"},
+        {150.0, DrumLoop::Bass::sine, "a bass line"},
+    })));
     CAPTURE (name);
     const DrumLoop loop (bassHz, bass);
     const auto cut = cutRms (loop);
@@ -977,8 +981,7 @@ void checkTrackAtEveryTempo (double rate)
     {
         int wrong = 0, tempos = 0;
         float worst = 0.f;
-        for (int bpm = 80; bpm <= 180; bpm += meter == 4.0 ? 1 : 7)
-        {
+        for (int bpm = 80; bpm <= 180; bpm += meter == 4.0 ? sweepStep(11) : 7 * sweepStep(2)) {
             TapeCutter tape (stops (2.0, 0.0), rate, bpm, meter);
             const auto end = static_cast<std::int64_t> ((3.0 * meter + meter - 2.0) * 60.0 / bpm * rate) - 2;
             std::array<float, 512> left {}, right {}, in {};
@@ -1032,7 +1035,7 @@ void checkSpinUpsInMeter (double meter)
     // 16 units over 5, 7, 2.5 or 6.5 beats isn't exact in binary: the block's cuts
     // can sum an ulp short of the bar line, which must not make a zero-length block
     // take the spin-up and start the bar hard from the stop's silence.
-    for (const auto bpm : { 93.0, 120.0, 140.0 })
+    for (const auto bpm : sweep({93.0, 120.0, 140.0}))
         for (const auto x : { 0.0, 1.0 })
             for (const auto y : { .5, .75, 1.0 })
             {

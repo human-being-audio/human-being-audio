@@ -8,6 +8,8 @@
 
 #include "engine/LivePlayer.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -171,8 +173,8 @@ double checkBlocksOnHostGrid(const TruthRig& rig, const std::vector<PlannedPhras
 
 TEST_CASE("The forecast is the phrase the Cutter plans, for every procedure, grid, seed and reader", "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
-    const auto grid = GENERATE(0, 1, 2, 3);
-    const auto seed = GENERATE(1, 77);
+    const auto grid = HBA_SWEEP(0, 1, 2, 3);
+    const auto seed = HBA_SWEEP(1, 77);
     const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeCycle, ReaderCase::tapeStops);
     CAPTURE(procedure, kGridIndexFor[static_cast<std::size_t>(grid)], seed, static_cast<int>(reader));
     checkForecasts(patchFor(procedure, kGridIndexFor[static_cast<std::size_t>(grid)], seed, reader), 10, 150.0);
@@ -201,8 +203,8 @@ TEST_CASE("The forecast plans the blocks each procedure and reader names", "[tru
 TEST_CASE("The forecast reads block-time modulation as the engine plays it: Mod 1, Phrase, Random and a macro",
           "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
-    const auto seed = GENERATE(1, 9);
-    const auto grid = GENERATE(1, 3, 6);
+    const auto seed = HBA_SWEEP(1, 9);
+    const auto grid = HBA_SWEEP(1, 3, 6);
     CAPTURE(procedure, seed, grid);
     auto patch = patchFor(procedure, grid, seed, ReaderCase::cut);
     auto& p = patch.params;
@@ -241,7 +243,7 @@ TEST_CASE("The forecast reads moving sources into Accent, Swing and a modulator'
           "them",
           "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3);
-    const auto seed = GENERATE(3, 11);
+    const auto seed = HBA_SWEEP(3, 11);
     CAPTURE(procedure, seed);
     auto patch = patchFor(procedure, 3, seed, ReaderCase::cut);
     patch.routes = {};
@@ -288,9 +290,9 @@ TEST_CASE("The forecast reads moving sources into Accent, Swing and a modulator'
 
 TEST_CASE("Each cut starts where the report places it, reads its block's start, at the report's gain", "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
-    const auto grid = GENERATE(1, 3, 5, 6);
+    const auto grid = HBA_SWEEP(1, 3, 5, 6);
     // 125 bpm puts every unit on a whole frame; 131 bpm puts them anywhere between.
-    const auto bpm = GENERATE(125.0, 131.0);
+    const auto bpm = HBA_SWEEP(125.0, 131.0);
     CAPTURE(procedure, grid, bpm);
     TruthRig rig(plainPatch(procedure, grid, 7));
     rig.play(0.0, bpm, framesFor(10, bpm), 441);
@@ -369,8 +371,8 @@ TEST_CASE("Each cut starts where the report places it, reads its block's start, 
 
 TEST_CASE("The output is the input read where the report says, times the cut's envelope and gain, exactly", "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3);
-    const auto grid = GENERATE(1, 3, 6);
-    const auto bpm = GENERATE(125.0, 131.0);
+    const auto grid = HBA_SWEEP(1, 3, 6);
+    const auto bpm = HBA_SWEEP(125.0, 131.0);
     CAPTURE(procedure, grid, bpm);
     TruthRig rig(plainPatch(procedure, grid, 11));
     rig.play(0.0, bpm, framesFor(8, bpm), 512);
