@@ -1113,6 +1113,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  vernier: {
+    video: {
+      title: "Vernier in Ableton Live 12",
+      badge: "Watch it sample",
+      seconds: 43,
+      width: 1920,
+      height: 1080,
+      poster: "/media/vernier/vernier-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/vernier/vernier-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/vernier/vernier-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays Vernier while arrangement automation moves one or two of its controls per take. Crystal Field's Start sweeps from 5 % to 75 % through its 64-frame scan table on the Source page, Steel Snarl's Morph rises to 100 % and its Frequency to 75 % on the Filter page, and Twelve Bit Rollers' Clock falls from 26.0 to 6.0 kHz and its Bits from 12 to 8 on the Converter page.",
+    },
+    gallery: [
+      {
+        src: "/media/vernier/gallery/01-live-session-crystal-field.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Crystal Field",
+        alt: "Vernier in Ableton Live 12 on the Crystal Field track: a clip of held chords with the automation lane for Vernier's Start, and the editor on the Source page",
+      },
+      {
+        src: "/media/vernier/gallery/02-crystal-field-wavescan.webp",
+        width: 2560,
+        height: 1598,
+        label: "Crystal Field",
+        alt: "Crystal Field on the Source page: Crystal Pad's scan table drawn as stacked frames with frame 39 of 64 lit, the two-cycle view of that frame, Wavescan play mode, Start at 75 % with LFO 1 on it, and 8 of 12 voices sounding",
+      },
+      {
+        src: "/media/vernier/gallery/03-steel-snarl-z-plane-filter.webp",
+        width: 2560,
+        height: 1598,
+        label: "Steel Snarl",
+        alt: "Steel Snarl on the Filter page: the 12-pole Neuro Snarl model with Morph at 100 % and Frequency at 75 %, its response with a tall resonant peak between 1 and 2 kHz over the spectrum, and the z-plane card's map of its poles and zeros, playing the Acid Harmonic scan table in Mono",
+      },
+      {
+        src: "/media/vernier/gallery/04-twelve-bit-rollers-converter.webp",
+        width: 2560,
+        height: 1598,
+        label: "Twelve Bit Rollers",
+        alt: "Twelve Bit Rollers on the Converter page: the Jungle Break cut into 16 slices from C4 with slice 4 lit, the converter at 6.0 kHz and 11 bits with Hold interpolation and no output filter, its step plot and preamp curve, and the converter card's held staircase",
+      },
+      {
+        src: "/media/vernier/gallery/05-scan-table-caliper.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Scan table",
+        alt: "The Source page up close for Crystal Field: Crystal Pad's scan table as stacked frames with frame 39 of 64 lit and the caliper under it marking the window, above the station strip and the two-cycle view of the frame",
+      },
+      {
+        src: "/media/vernier/gallery/06-z-plane-pole-map.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Pole map",
+        alt: "The Filter page up close for Steel Snarl: the z-plane card's map of the Neuro Snarl model's poles and zeros beside its response, above the Morph tape at 100 % and the Frequency tape at 75 %",
+      },
+      {
+        src: "/media/vernier/gallery/07-converter-staircase.webp",
+        detail: true,
+        width: 1920,
+        height: 1080,
+        label: "Converter staircase",
+        alt: "The Converter page up close for Twelve Bit Rollers: the converter card's held staircase at 6.0 kHz and 9 bits, the step plot with no output filter, the preamp curve, and the Clock and Bits tapes at 6.00 kHz and 8.7-bit",
+      },
+      {
+        src: "/media/vernier/gallery/08-live-session-twelve-bit-rollers.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Twelve Bit Rollers",
+        alt: "Vernier in Ableton Live 12 on the Twelve Bit Rollers track: a clip of slice notes with the automation lanes for Vernier's Clock and Bits, and the editor on the Converter page",
+      },
+    ],
+  },
   lineage: {
     video: {
       title: "Lineage in Ableton Live 12",
