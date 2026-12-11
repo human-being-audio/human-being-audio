@@ -13,7 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = {"studio.json", ".github/workflows/native.yml"}
+# native.yml and the actions its Ubuntu, RealtimeSanitizer and Windows jobs run for each product of a batch.
+NATIVE_WORKFLOW = (".github/workflows/native.yml", ".github/actions/ubuntu-product/",
+                   ".github/actions/realtime-product/", ".github/actions/windows-product/")
+SHARED = ("studio.json", *NATIVE_WORKFLOW)
 # Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
 # studio-lint, which then checks every translation unit of every product.
 FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
@@ -67,18 +70,24 @@ RESEARCH_GAIN_SOURCES = (
     ".github/workflows/factory.yml",
 )
 # macOS products, longest first (median minutes over recent main CI builds to 9 December 2026; ci_health.py reports
-# drift). Dealt out in this order, the macOS batches take about as long as each other. A product missing here is dealt
-# first, its cost unknown.
+# drift). Every lane deals its batches in this order, so each batch gets its share of the long builds. A product
+# missing here is dealt first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
                        "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
-# One macOS job is a batch: its runner builds, tests and validates up to MACOS_BATCH products in turn, and
-# macos-product.yml has a step for each. GitHub gives this account at most five macOS runners at once; on 2026-12-10 it
-# gave two or three, not first come first served, and cancelled a merge-queue job left waiting 16 to 48 minutes ("not
-# acquired by Runner of type hosted") four times, each time ejecting the pull request and restarting its build. So a
-# build asks for as few macOS runners as its products fit: one for up to eight, three for every product. A product
-# takes about 7 to 9 minutes, so a full batch takes about an hour.
-MACOS_BATCH = 8
+# A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
+# to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
+# each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
+# merge-queue build that planned a job per product and lane (about fifty on Linux) waited for runners in three waves,
+# and GitHub gave two or three macOS runners, not first come first served, and cancelled a merge-queue macOS job left
+# waiting 16 to 48 minutes ("not acquired by Runner of type hosted") four times, each time ejecting the pull request
+# and restarting its build. So a build asks for as few runners as its products fit, a full batch taking at most about
+# an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
+# Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
+# product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
+BATCH = {"ubuntu": 8, "realtime": 24, "windows": 12, "macos": 8}
+# The plan's products that each lane's batches are dealt from.
+BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
 # own, so in the merge queue Windows and macOS build only the products whose own files a change touches, however
 # many, plus this sample in place of the rest when a shared change selects more. A pull request builds nothing on
@@ -106,7 +115,7 @@ EVENTS = (*BEFORE_MERGE, "main")
 # pull request runs those jobs, macOS's excepted, only when it changes one of these, since then they are what is under
 # test; otherwise the merge queue runs them.
 MACOS_WORKFLOW = (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/")
-PLATFORM_CI_INPUTS = (".github/workflows/native.yml", *MACOS_WORKFLOW,
+PLATFORM_CI_INPUTS = (*NATIVE_WORKFLOW, *MACOS_WORKFLOW,
                       ".github/workflows/livecut.yml", "cmake/windows-release.ps1", "cmake/patches/windows/",
                       "cmake/patches/macos/", "cmake/macos-build-tools.sh", "factory/release/pluginval.sh",
                       "factory/release/clap-validator.sh",
@@ -165,9 +174,19 @@ def batches(products, size):
     return [" ".join(products[first::count]) for first in range(count)]
 
 
-def macos_plan(macos):
-    ordered = longest_first(macos)
-    return {"macos": ordered, "macos_batches": batches(ordered, MACOS_BATCH)}
+def with_batches(plan):
+    """`plan` with each lane's products dealt longest first into its batches, `<lane>_batches`."""
+    return {**plan, "macos": longest_first(plan["macos"]),
+            **{f"{lane}_batches": batches(longest_first(plan[key]), BATCH[lane]) for lane, key in BATCHED.items()}}
+
+
+def places(lane, batch):
+    """The step outputs that number a batch's products for its lane's steps: product1 to product<n>."""
+    products = batch.split()
+    if not 0 < len(products) <= BATCH[lane]:
+        raise ValueError(f"'{batch}' is not 1 to {BATCH[lane]} products: a {lane} job has a step for each of "
+                         f"native.py's BATCH['{lane}'] places")
+    return [f"product{place}={product}" for place, product in enumerate(products, 1)]
 
 
 def before_merge_products(selected, own):
@@ -182,7 +201,7 @@ def before_merge_products(selected, own):
 
 
 def affected(products, changes, root=ROOT):
-    if changes is None or any(p in SHARED or (p.startswith(("cmake/", "modules/", "factory/quality/"))
+    if changes is None or any(p.startswith(SHARED) or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
         return products
     # hba_product_tests (cmake/StudioProject.cmake) builds some shared tests into every product.
@@ -220,7 +239,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
-    full = changes is None or ".github/workflows/native.yml" in paths or any(p.startswith("factory/quality/") for p in paths)
+    full = changes is None or any(p.startswith((*NATIVE_WORKFLOW, "factory/quality/")) for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
@@ -299,9 +318,9 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
         macos = windows = macos_tests = []
         windows_editor_only = livecut_windows_only = False
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
-    return {"products": ubuntu, **macos_plan(macos), "macos_tests": macos_tests, "windows": windows,
-            "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
-            "research_gain": research_gain, "jobs": jobs}
+    return with_batches({"products": ubuntu, "macos": macos, "macos_tests": macos_tests, "windows": windows,
+                         "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
+                         "research_gain": research_gain, "jobs": jobs})
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
@@ -321,6 +340,9 @@ CACHE_INPUTS = {
     # Workflow and action files count only when a changed line touches a cache key, pinned tool version, compiler or
     # ccache setting.
     ".github/workflows/native.yml": ("ubuntu", "realtime", "modules", "windows"),
+    ".github/actions/ubuntu-product/action.yml": ("ubuntu",),
+    ".github/actions/realtime-product/action.yml": ("realtime",),
+    ".github/actions/windows-product/action.yml": ("windows",),
     ".github/workflows/macos-product.yml": ("macos",),
     ".github/actions/macos-plugin/action.yml": ("macos",),
     ".github/workflows/livecut.yml": ("livecut",),
@@ -365,11 +387,11 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
     if livecut_windows_only:
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
-    return {"products": products if stale & {"ubuntu", "realtime"} else [],
-            **macos_plan(plugins if "macos" in stale else []), "macos_tests": products,
-            "windows": plugins if "windows" in stale else [],
-            "windows_editor_only": False, "livecut_windows_only": livecut_windows_only, "research_gain": False,
-            "jobs": [job for job in order if job in stale]}
+    return with_batches({"products": products if stale & {"ubuntu", "realtime"} else [],
+                         "macos": plugins if "macos" in stale else [], "macos_tests": products,
+                         "windows": plugins if "windows" in stale else [],
+                         "windows_editor_only": False, "livecut_windows_only": livecut_windows_only,
+                         "research_gain": False, "jobs": [job for job in order if job in stale]})
 
 
 def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
@@ -385,11 +407,11 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
     jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
-    return {"products": union("products"), **macos_plan(union("macos")), "macos_tests": products,
-            "windows": windows,
-            "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
-            "livecut_windows_only": "livecut" in jobs and not livecut_macos,
-            "research_gain": built["research_gain"], "jobs": jobs}
+    return with_batches({"products": union("products"), "macos": union("macos"), "macos_tests": products,
+                         "windows": windows,
+                         "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
+                         "livecut_windows_only": "livecut" in jobs and not livecut_macos,
+                         "research_gain": built["research_gain"], "jobs": jobs})
 
 
 def lint_inputs(product, sources, changes):
@@ -397,7 +419,7 @@ def lint_inputs(product, sources, changes):
         return sources
     relevant = [p for p in changes if affected([product], [p])]
     if any(Path(p).suffix in {".h", ".hh", ".hpp", ".hxx", ".inl", ".inc", ".in", ".cmake", ".json"}
-           or Path(p).name == "CMakeLists.txt" or p in SHARED or p.startswith(("cmake/", "factory/quality/"))
+           or Path(p).name == "CMakeLists.txt" or p.startswith((*SHARED, "cmake/", "factory/quality/"))
            or VENDOR.intersection(Path(p).parts) for p in relevant):
         return sources
     return sources.intersection(relevant)
@@ -504,6 +526,9 @@ def main():
                            "the change touches plus BEFORE_MERGE_SAMPLE, and a pull request builds nothing on macOS; "
                            "main's build builds every selected plug-in and every job whose saved cache the change made "
                            "stale")
+    number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
+    number.add_argument("lane", choices=tuple(BATCH))
+    number.add_argument("products", nargs="*")
     check = actions.add_parser("lint")
     check.add_argument("product")
     check.add_argument("build", type=Path)
@@ -526,6 +551,12 @@ def main():
             result = plan_checks(products, changes, version_only, event=args.event)
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
+    elif args.action == "places":
+        try:
+            print("\n".join(places(args.lane, " ".join(args.products))))
+        except ValueError as error:
+            print(f"::error title={args.lane} batch::{error}")
+            sys.exit(1)
     elif args.action == "lint":
         lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy)
     else:

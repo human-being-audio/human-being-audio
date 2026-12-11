@@ -6,6 +6,8 @@
 #include "engine/Cutter.h"
 #include "TestPrograms.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -23,6 +25,9 @@ using namespace livecut::engine;
 using namespace livecut::engine::testing;
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
+using hba::core::test::sweep;
+using hba::core::test::sweepLimit;
+using hba::core::test::sweepStep;
 
 namespace
 {
@@ -626,8 +631,7 @@ void checkLandedAnyBuffer (const CutParameters& params, double rate, double bpm,
 // moving with the tempo, so each spot meets bars of many sample lengths.
 void checkEveryTempo (double rate)
 {
-    for (int bpm = 80; bpm <= 180; ++bpm)
-    {
+    for (int bpm = 80; bpm <= 180; bpm += sweepStep(11)) {
         const auto beats = 1.0 + bpm % 4;
         const auto curve = (bpm % 5 - 2) / 2.0;
         CAPTURE (rate, bpm, beats, curve);
@@ -655,7 +659,7 @@ namespace
 {
 void checkMeter (double meter)
 {
-    for (const auto bpm : { 93.0, 120.0, 140.0 })
+    for (const auto bpm : sweep({93.0, 120.0, 140.0}))
         for (const auto beats : { 1.0, 4.0 })
             for (const auto curve : { -1.0, 0.0, 1.0 })
             {
@@ -692,9 +696,9 @@ TEST_CASE ("In 13/8, Rush's rolls land on the bar line", "[rush][cutter][meter]"
 
 TEST_CASE ("Through tempo automation, Rush's rolls land on the bar line", "[rush][cutter][tempo]")
 {
-    const auto ramp = GENERATE (-3.0, -.5, .5, 3.0);
+    const auto ramp = HBA_SWEEP(-3.0, -.5, .5, 3.0);
     const auto buffer = GENERATE (1, 64, 512, 2048);
-    for (const auto beats : { 1.0, 4.0 })
+    for (const auto beats : sweep({1.0, 4.0}))
         for (const auto curve : { -1.0, 1.0 })
         {
             CAPTURE (ramp, buffer, beats, curve);
@@ -775,11 +779,11 @@ TEST_CASE ("On drums and bass, Rush stays near the track's level and never peaks
     // - with a 55 Hz sub: -3.3 to +0.05 dB; with a 150 Hz bass line: -2.8 to -0.1 dB.
     // A roll repeats the start of a hit, its loudest part; the swell from -12 dB
     // holds a whole bar of a rolled kick to the drums' +2.4 dB, from +5.8 dB at unity.
-    const auto [bassHz, name] = GENERATE (table<double, const char*> ({
-        { 0.0, "drums" },
-        { 55.0, "sub-bass" },
-        { 150.0, "a bass line" },
-    }));
+    const auto [bassHz, name] = GENERATE(sweep(table<double, const char*>({
+        {0.0, "drums"},
+        {55.0, "sub-bass"},
+        {150.0, "a bass line"},
+    })));
     CAPTURE (name);
     const DrumLoop loop (bassHz, DrumLoop::Bass::sine);
     const auto input = level (loop.samples, loop.samples);
@@ -791,7 +795,7 @@ TEST_CASE ("On drums and bass, Rush stays near the track's level and never peaks
             const auto mapping = testing::testProgram(testing::TestProgram::cut, x, y);
             busiest = std::max (busiest, runLoop (loop, mapping.procedure, mapping.unitsPerBar, mapping.seed, mapping.cut, [] (const Cutter&) {}).rms);
         }
-    for (const auto x : { 0.0, .25, .5, .75, 1.0 })
+    for (const auto x : sweep({0.0, .25, .5, .75, 1.0}))
         for (const auto y : { .1, .35, .6, .85 }) // rolls of one, two, three and four beats
         {
             CAPTURE (x, y);
@@ -903,8 +907,7 @@ namespace
 void checkTies (double meter)
 {
     int ties = 0;
-    for (int bpm = 80; bpm <= 180; ++bpm)
-    {
+    for (int bpm = 80; bpm <= 180 && ties < sweepLimit(1); ++bpm) {
         if (! halfSampleTie (44100.0, bpm, meter, 5))
             continue;
         ++ties;
@@ -1096,13 +1099,13 @@ TEST_CASE ("A switch out of Rush on the beat, where its blocks end, fades and ne
     // The pad quantises a switch to the beat, where Rush's track and rolls begin
     // and end. There the cut that was playing has run out, so the restart has no
     // cut to fade out, and the next program's first sample must not be exact silence.
-    const auto [kind, bpm, name] = GENERATE (table<Held, double, const char*> ({
-        { Held::bass, 120.0, "held bass at 120 bpm" },
-        { Held::bass, 133.0, "held bass at 133 bpm" },
-        { Held::chord, 120.0, "pad chord at 120 bpm" },
-        { Held::chord, 133.0, "pad chord at 133 bpm" },
-        { Held::drums, 120.0, "drums" },
-    }));
+    const auto [kind, bpm, name] = GENERATE(sweep(table<Held, double, const char*>({
+        {Held::bass, 120.0, "held bass at 120 bpm"},
+        {Held::bass, 133.0, "held bass at 133 bpm"},
+        {Held::chord, 120.0, "pad chord at 120 bpm"},
+        {Held::chord, 133.0, "pad chord at 133 bpm"},
+        {Held::drums, 120.0, "drums"},
+    })));
     CAPTURE (name);
     const auto switched = switchOnBeats (kind, bpm);
     CAPTURE (switched.zeros, switched.worstRatio);
@@ -1116,8 +1119,9 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
 {
     // Each repeat restarts the hit, and the bar line hands back to the track: on
     // sustained material a splice would click, up to 1.14 on a 0.6 bass at 133 bpm.
-    const auto [kind, name] = GENERATE (table<Held, const char*> ({ { Held::bass, "held bass" }, { Held::chord, "pad chord" } }));
-    const auto bpm = GENERATE (120.0, 133.0);
+    const auto [kind, name] =
+        GENERATE(sweep(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}})));
+    const auto bpm = HBA_SWEEP(120.0, 133.0);
     CAPTURE (name, bpm);
     static const DrumLoop drums (0.0, DrumLoop::Bass::sine);
     const auto frames = static_cast<std::int64_t> (std::ceil (4 * 4 * 48000.0 * 60.0 / bpm));
@@ -1125,7 +1129,7 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
     for (std::int64_t i = 1; i < frames; ++i)
         inputStep = std::max (inputStep, std::abs (held (kind, i, drums).left - held (kind, i - 1, drums).left));
     float worst = 0.f;
-    for (const auto x : { 0.f, .25f, .5f, .75f, 1.f })
+    for (const auto x : sweep({0.f, .25f, .5f, .75f, 1.f}))
         for (const auto y : { .1f, .35f, .6f, .85f })
             for (const auto straight : { false, true })
             {
@@ -1230,7 +1234,7 @@ TEST_CASE("A switch into Rush from Filter or Suction on the beat fades out what 
     // filtered program would jump to the unfiltered cut: up to 0.93 on a held bass and
     // 1.06 on a pad chord.
     const auto [kind, name] =
-        GENERATE(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}}));
+        GENERATE(sweep(table<Held, const char*>({{Held::bass, "held bass"}, {Held::chord, "pad chord"}})));
     CAPTURE(name);
     const auto switched = switchIntoRush(kind, {testing::TestProgram::filter, testing::TestProgram::suction});
     // Measured 0.012 (1.8 times the references in the processor's +-2400-sample
@@ -1251,7 +1255,7 @@ TEST_CASE("A switch into Rush from Cut, Bounce, Glitch or Tape on the beat fades
     }));
     CAPTURE(name);
     IntoRush worst;
-    for (const auto kind : {Held::bass, Held::chord}) {
+    for (const auto kind : sweep({Held::bass, Held::chord})) {
         const auto switched = switchIntoRush(kind, {program});
         worst.worstStep = std::max(worst.worstStep, switched.worstStep);
         worst.worstRatio = std::max(worst.worstRatio, switched.worstRatio);
@@ -1456,7 +1460,7 @@ TEST_CASE("A change to Rush's settings takes effect from the next block: the rol
 TEST_CASE("At 96 kHz, Rush's output is the same in any buffer partition", "[rush][cutter]") {
     constexpr double rate = 96000.0;
     for (const auto& params : {roll(4.0, 1.0, 500.0), roll(3.0, -.5, -300.0, true), roll(1.0, 0.0)})
-        for (const auto bpm : {120.0, 133.0}) {
+        for (const auto bpm : sweep({120.0, 133.0})) {
             CAPTURE(params.rollBeats, params.rollCurve, params.straight, bpm);
             const auto frames = static_cast<std::size_t>(std::ceil(4.0 * 4.0 * rate * 60.0 / bpm));
             const auto reference = renderRush(params, rate, bpm, 4.0, frames, 1);

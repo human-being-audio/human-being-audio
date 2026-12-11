@@ -49,7 +49,8 @@ the founder in a line what happened and what you did.
 4. A PR's own checks run on Linux, and never on macOS, even when it changes macOS CI. The queue adds Windows and
    macOS for the products whose files changed, plus a sample, so a Linux-green PR can still be put out, and a shared
    change can first break an untouched product on main's two-hourly build. For JUCE-side or module code, syntax-check with clang 22 first (the
-   `hba-shared-platform` skill has the command).
+   `hba-shared-platform` skill has the command), and build what the change touches on Windows and Ubuntu while the PR's
+   checks run (the `hba-side-machines` skill).
 5. Enable auto-merge with `gh pr merge <n> --auto`. Pass no strategy flag: the queue squashes. Queue in the order
    PRs were opened. A newer all-product PR does not go in front of an older one that is waiting for runners.
 

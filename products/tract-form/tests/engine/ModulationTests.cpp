@@ -7,6 +7,7 @@
 #include "tf/modulation.h"
 #include "tf/render.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/control.h>
 
 #include <catch2/catch_approx.hpp>
@@ -25,6 +26,7 @@
 using namespace tf;
 using namespace tf::test;
 using analysis::Signal;
+using hba::core::test::sweepStep;
 
 namespace {
 
@@ -220,8 +222,11 @@ TEST_CASE("the sub stays steady whatever the modulators move in the growl", "[en
                               ParamId::ampRelease, ParamId::ampVelocity, ParamId::punchAmt,  ParamId::punchMs,
                               ParamId::ceiling};
     std::vector<std::pair<std::string, std::future<double>>> jobs;
+    int eligible = 0;
     for (const auto& info : kModDests) {
         if (std::find(std::begin(exempt), std::end(exempt), info.param) != std::end(exempt))
+            continue;
+        if (eligible++ % sweepStep(4) != 0)
             continue;
         jobs.emplace_back(std::string(spec(info.param).key), std::async(std::launch::async, [info] {
                               Setup s;

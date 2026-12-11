@@ -1085,6 +1085,33 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
     return gaps
 
 
+# What a RealtimeSanitizer suite may leave out: tests that read a clock, which means nothing under instrumentation,
+# and Livecut Redux's preset and factory-bank checks, which run no engine.
+REALTIME_LEFT_OUT = {"timing", "benchmark", "core", "presets"}
+SWEEP_HEADER = "modules/core/testing/include/hba/core/test/sweep.h"
+_REALTIME_SUITE = re.compile(r'\bhba_realtime_suite\s*\(\s*\S+\s+"([^"]*)"')
+
+
+def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Where a product keeps a test or its code from RealtimeSanitizer: a tag its suite leaves out beyond
+    REALTIME_LEFT_OUT, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(("products/", "modules/")) or not (root / path).is_file():
+            continue
+        if Path(path).name == "CMakeLists.txt":
+            text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            gaps += [f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
+                     for suite in _REALTIME_SUITE.finditer(text)
+                     for tag in re.findall(r"~\[([^\]]+)\]", suite.group(1)) if tag not in REALTIME_LEFT_OUT]
+        elif Path(path).suffix in _C_SUFFIXES and path != SWEEP_HEADER:
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+            if "HBA_RTSAN" in text:
+                gaps += [f"{path}:{number}: reads HBA_RTSAN" for number, line in enumerate(strip_c(text).splitlines(), 1)
+                         if re.search(r"\bHBA_RTSAN\b", line)]
+    return gaps
+
+
 _COMPARE_EXCHANGE = re.compile(r"\bcompare_exchange_(?:strong|weak)\s*\(")
 
 

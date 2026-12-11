@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -248,7 +249,7 @@ class NativeQualityTests(unittest.TestCase):
         merge_group = native.plan_checks(products, changes, event="merge_group")
         self.assertEqual(merge_group["macos"], native.longest_first(macos))
         self.assertEqual(merge_group["macos_batches"],
-                         native.batches(native.longest_first(macos), native.MACOS_BATCH))
+                         native.batches(native.longest_first(macos), native.BATCH["macos"]))
         self.assertLessEqual(set(merge_group["macos"]), set(full["macos"]))
         self.assertEqual(merge_group["macos_tests"], products)
         self.assertEqual("macos" in merge_group["jobs"], bool(merge_group["macos"]))
@@ -477,8 +478,10 @@ class NativeQualityTests(unittest.TestCase):
         kit = native.plan_checks(CATALOGUE, ["modules/visage-ui/include/hba/kit/controls.h"], event="pull_request")
         self.assertEqual(kit["products"], CATALOGUE, "Linux builds and tests every selected product on a pull request")
         self.assertEqual(kit["jobs"], ["ubuntu", "format", "modules"])
-        inputs = (".github/workflows/native.yml", ".github/workflows/macos-product.yml",
-                  ".github/actions/macos-plugin/action.yml", ".github/workflows/livecut.yml",
+        inputs = (".github/workflows/native.yml", ".github/actions/ubuntu-product/action.yml",
+                  ".github/actions/realtime-product/action.yml", ".github/actions/windows-product/action.yml",
+                  ".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml",
+                  ".github/workflows/livecut.yml",
                   "cmake/windows-release.ps1", "cmake/patches/windows/visage.patch", "cmake/patches/macos/visage.patch",
                   "cmake/macos-build-tools.sh", "factory/release/pluginval.sh", "factory/release/clap-validator.sh",
                   "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp",
@@ -580,54 +583,113 @@ class NativeQualityTests(unittest.TestCase):
                                    r"      products: \$\{\{ matrix\.products \}\}\n",
                          "native.yml's macos job must run macos-product.yml once for each of the plan's macos_batches")
 
-    def test_macos_asks_for_as_few_runners_as_its_products_fit(self):
+    def test_each_lane_asks_for_as_few_runners_as_its_products_fit(self):
         self.assertEqual(native.batches([], 8), [])
         self.assertEqual(native.batches(["a", "b"], 8), ["a b"])
         self.assertEqual(native.batches(list("abcdefghi"), 8), ["a c e g i", "b d f h"])
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        message = ("GitHub gives this account two or three macOS runners at once and cancels a merge-queue job left "
-                   "waiting for one (four times on 2026-12-10). A merge-queue build of up to eight products asks for one "
-                   "macOS runner, of every product for three at most, and main's build for four at most. Past that, add "
-                   "a place to macos-product.yml and raise native.MACOS_BATCH")
-        for changes, event, runners in ((["modules/dsp/include/hba/dsp/gain.h"], "merge_group", 1),
-                                        ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins[:8]],
-                                         "merge_group", 1),
-                                        ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins], "merge_group", 3),
-                                        (None, "main", 4)):
-            with self.subTest(changes=changes, event=event):
+        own = [f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins]
+        message = ("Every job of every run shares the account's twenty runners, five of them macOS, and on 2026-12-10 "
+                   "GitHub gave two or three macOS runners and cancelled a merge-queue job left waiting for one four "
+                   "times. A build asks for as few jobs per lane as its products fit; past these counts, add places to "
+                   "the lane's job and raise native.BATCH")
+        # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
+        for changes, event, lanes, total in (
+                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 3}, 8),
+                (own[:8], "pull_request", {"ubuntu": 1}, 4),
+                (["modules/dsp/include/hba/dsp/gain.h"], "merge_group",
+                 {"ubuntu": 3, "realtime": 1, "windows": 1, "macos": 1}, 12),
+                (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
+                (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
+                (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
+                (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17)):
+            with self.subTest(changes=changes and len(changes), event=event):
                 plan = (native.main_checks(CATALOGUE, changes) if event == "main"
                         else native.plan_checks(CATALOGUE, changes, event=event))
-                batches = [batch.split() for batch in plan["macos_batches"]]
-                self.assertLessEqual(len(batches), runners, message)
-                self.assertEqual(len(batches), -(-len(plan["macos"]) // native.MACOS_BATCH))
-                self.assertEqual(sorted(p for batch in batches for p in batch), sorted(plan["macos"]),
-                                 "Every product planned on macOS is in exactly one batch")
-                self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
-                self.assertTrue(all(native.longest_first(batch) == batch for batch in batches))
+                self.assertEqual({lane for lane in native.BATCH if lane in plan["jobs"]}, set(lanes))
+                for lane, runners in lanes.items():
+                    batches = [batch.split() for batch in plan[f"{lane}_batches"]]
+                    products = plan[native.BATCHED[lane]]
+                    self.assertLessEqual(len(batches), runners, f"{lane}: {message}")
+                    self.assertEqual(len(batches), -(-len(products) // native.BATCH[lane]))
+                    self.assertEqual(sorted(p for batch in batches for p in batch), sorted(products),
+                                     f"Every product planned on {lane} is in exactly one of its batches")
+                    self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
+                    self.assertTrue(all(native.longest_first(batch) == batch for batch in batches))
+                jobs = 2 + sum(len(plan[f"{job}_batches"]) if job in native.BATCH else
+                               1 + (job == "livecut" and not plan["livecut_windows_only"]) for job in plan["jobs"])
+                self.assertLessEqual(jobs, total, message)
 
-    def test_a_macos_batch_builds_each_product_as_its_own_job_did(self):
-        workflow = (native.ROOT / ".github/workflows/macos-product.yml").read_text()
-        places = re.findall(r"(?m)^      - name: \$\{\{ steps\.batch\.outputs\.product(\d+) \}\} · macOS\n"
-                            r"        if: \$\{\{ !cancelled\(\) && steps\.batch\.outputs\.product(\d+) != '' \}\}\n"
-                            r"        timeout-minutes: \d+\n"
-                            r"        uses: \./\.github/actions/macos-plugin\n"
-                            r"        with:\n"
-                            r"          product: \$\{\{ steps\.batch\.outputs\.product(\d+) \}\}\n", workflow)
-        self.assertEqual([tuple(map(int, place)) for place in places],
-                         [(n, n, n) for n in range(1, native.MACOS_BATCH + 1)],
-                         "macos-product.yml needs a step for each place in a batch, product1 to product<MACOS_BATCH>, "
-                         "each running `if: ${{ !cancelled() && ... }}` so that one product's failure leaves the "
-                         "batch's other products built and tested")
-        self.assertEqual(workflow.count("uses: ./.github/actions/macos-plugin"), native.MACOS_BATCH)
-        self.assertIn(f"          PLACES: {native.MACOS_BATCH}\n", workflow)
-        action = (native.ROOT / ".github/actions/macos-plugin/action.yml").read_text()
-        for part in ("        path: .ccache\n        key: ccache-mac-${{ inputs.product }}-plugin-${{ github.sha }}\n",
-                     "        restore-keys: |\n          ccache-mac-${{ inputs.product }}-plugin-\n          ccache-mac-\n",
-                     "        name: junit-macos-${{ inputs.product }}\n", "ctest --preset dev",
-                     "pluginval.sh", "clap-validator.sh", "bash cmake/queue-guard.sh"):
-            self.assertIn(part, action, "Each product of a batch restores the ccache main saved for it (the same path "
-                                        "and keys, or every product starts cold), runs its tests, pluginval and "
-                                        "clap-validator, and names a failure in its own JUnit artifact")
+    def test_a_batch_numbers_its_products_for_its_lanes_steps(self):
+        self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])
+        for lane, size in native.BATCH.items():
+            with self.subTest(lane=lane):
+                self.assertEqual(len(native.places(lane, " ".join(["p"] * size))), size)
+                for batch in ("", " ".join(["p"] * (size + 1))):
+                    with self.assertRaisesRegex(ValueError, rf"BATCH\['{lane}'\]"):
+                        native.places(lane, batch)
+        script = native.ROOT / "factory/quality/native.py"
+        numbered = subprocess.run([sys.executable, script, "places", "realtime", "datum cutline"],
+                                  capture_output=True, text=True)
+        self.assertEqual((numbered.returncode, numbered.stdout), (0, "product1=datum\nproduct2=cutline\n"))
+        refused = subprocess.run([sys.executable, script, "places", "macos"], capture_output=True, text=True)
+        self.assertEqual(refused.returncode, 1)
+        self.assertTrue(refused.stdout.startswith("::error title=macos batch::"), refused.stdout)
+
+    def test_a_batch_builds_each_product_as_its_own_job_did(self):
+        native_yml = (native.ROOT / ".github/workflows/native.yml").read_text()
+        jobs = dict(re.findall(r"\n  ([\w-]+):\n(.*?)(?=\n  # .*\n|\n  [\w-]+:\n|\Z)",
+                               native_yml[native_yml.index("\njobs:\n"):], re.S))
+        windows_name = ("${{ steps.batch.outputs.product{n} == 'torus-glide' && "
+                        "needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || "
+                        "steps.batch.outputs.product{n} }} · Windows x64")
+        lanes = {
+            "ubuntu": (jobs["ubuntu"], "ubuntu-product", "${{ steps.batch.outputs.product{n} }} · Ubuntu x64",
+                       "          quality-base: ${{ needs.plan.outputs.base }}\n"),
+            "realtime": (jobs["realtime"], "realtime-product",
+                         "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer", ""),
+            "windows": (jobs["windows"], "windows-product", windows_name,
+                        "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"),
+            "macos": ((native.ROOT / ".github/workflows/macos-product.yml").read_text(), "macos-plugin",
+                      "${{ steps.batch.outputs.product{n} }} · macOS", ""),
+        }
+        for lane, (job, action, name, extra) in lanes.items():
+            with self.subTest(lane=lane):
+                for n in range(1, native.BATCH[lane] + 1):
+                    self.assertRegex(job, re.escape(f"      - name: {name.replace('{n}', str(n))}\n"
+                                                    f"        if: ${{{{ !cancelled() && steps.batch.outputs.product{n} "
+                                                    f"!= '' }}}}\n") + r"        timeout-minutes: \d+\n" + re.escape(
+                                     f"        uses: ./.github/actions/{action}\n        with:\n"
+                                     f"          product: ${{{{ steps.batch.outputs.product{n} }}}}\n{extra}"),
+                                     f"The {lane} job needs a step for each place in a batch, product1 to "
+                                     f"product<native.BATCH['{lane}']>, each running `if: ${{{{ !cancelled() && ... }}}}` "
+                                     "so that one product's failure leaves the batch's other products built and tested")
+                self.assertEqual(job.count(f"uses: ./.github/actions/{action}\n"), native.BATCH[lane])
+                self.assertIn(f"factory/quality/native.py places {lane} \"$PRODUCTS\" >> \"$GITHUB_OUTPUT\"", job)
+                if lane != "macos":
+                    self.assertIn(f"        products: ${{{{ fromJSON(needs.plan.outputs.{lane}_batches) }}}}\n", job,
+                                  f"native.yml's {lane} job must run once for each of the plan's {lane}_batches")
+                self.assertRegex(job, r"(?m)^    timeout-minutes: 180$")
+        actions = {
+            "macos-plugin": ("ccache-mac-${{ inputs.product }}-plugin-", "ccache-mac-", "junit-macos",
+                             ("ctest --preset dev", "pluginval.sh", "clap-validator.sh")),
+            "ubuntu-product": ("ccache-ubuntu-${{ inputs.product }}-", "ccache-ubuntu-", "junit-ubuntu",
+                               ("ctest --preset ci", "linux_runtime.py check", "linux-distros.sh", "studio-lint")),
+            "realtime-product": ("ccache-rtsan-${{ inputs.product }}-", "ccache-rtsan-", "junit-rtsan",
+                                 ("cmake --workflow --preset rtsan",)),
+            "windows-product": ("ccache-windows-${{ inputs.product }}-", "ccache-windows-", "junit-windows",
+                                ("./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET",)),
+        }
+        for action, (own, fallback, junit, runs) in actions.items():
+            text = (native.ROOT / ".github/actions" / action / "action.yml").read_text()
+            for part in (f"        path: .ccache\n        key: {own}${{{{ github.sha }}}}\n",
+                         f"        restore-keys: |\n          {own}\n          {fallback}\n",
+                         f"        name: {junit}-${{{{ inputs.product }}}}\n", "bash cmake/queue-guard.sh",
+                         "    - name: Name the product that failed\n      if: failure()\n", *runs):
+                with self.subTest(action=action, part=part):
+                    self.assertIn(part, text, "Each product of a batch restores the ccache main saved for it (the "
+                                              "same path and keys, or every product starts cold), runs what its own "
+                                              "job ran, names its failure, and keeps its own JUnit artifact")
 
     def test_macos_products_are_dealt_longest_first_and_the_ranking_names_real_plugins(self):
         # Unranked (new) products lead in catalogue order; ranked ones follow MACOS_LONGEST_FIRST, whatever the
@@ -737,7 +799,14 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.refresh_checks(self.products, [action], lambda path: False)["jobs"], [])
         stale = native.refresh_checks(self.products, [action], lambda path: True)
         self.assertEqual((stale["jobs"], stale["macos_batches"]),
-                         (["macos"], native.batches(native.longest_first(plugins), native.MACOS_BATCH)))
+                         (["macos"], native.batches(native.longest_first(plugins), native.BATCH["macos"])))
+        for lane in ("ubuntu", "realtime", "windows"):
+            action = f".github/actions/{lane}-product/action.yml"
+            with self.subTest(action=action):
+                self.assertEqual(native.refresh_checks(self.products, [action], lambda path: False)["jobs"], [])
+                stale = native.refresh_checks(self.products, [action], lambda path: True)
+                self.assertEqual(stale["jobs"], [lane])
+                self.assertTrue(stale[f"{lane}_batches"])
         self.assertEqual(native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
                          ["ubuntu", "realtime", "modules", "windows"])
         everything = native.refresh_checks(self.products, None)
