@@ -4,6 +4,7 @@
 // Sweep's level hold included) across cutoffs, resonances, mixes and rates.
 #include "engine/ImpactEffects.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -45,9 +46,9 @@ double measuredDb(const ImpactParameters::Filter& filter, double hz, double rate
 TEST_CASE("The Impact filter's picture is what the filter plays at rest, within 0.05 dB", "[picture]") {
     using Type = ImpactParameters::Filter::Type;
     const auto type = GENERATE(Type::lowPass, Type::bandPass, Type::highPass, Type::band, Type::sweep);
-    const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
-    const auto cutoff = GENERATE(120.0f, 1000.0f, 9000.0f);
-    const auto q = GENERATE(0.707f, 3.0f);
+    const auto rate = HBA_SWEEP(44100.0, 48000.0, 96000.0);
+    const auto cutoff = HBA_SWEEP(120.0f, 1000.0f, 9000.0f);
+    const auto q = HBA_SWEEP(0.707f, 3.0f);
     const auto mix = GENERATE(1.0f, 0.5f);
     CAPTURE(static_cast<int>(type), rate, cutoff, q, mix);
     ImpactParameters::Filter f;
