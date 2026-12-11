@@ -540,6 +540,11 @@ class FindConflictsTests(unittest.TestCase):
         self.assertIn("unable to access the remote", found["unread"])
         unread = queue_status.find_conflicts(snapshot(open_prs=None), run=FakeGit({}))
         self.assertEqual(unread["unread"], "the open pull requests are unread")
+        refused = queue_status.find_conflicts(snapshot(open_prs=[pr(402)]),
+                                              run=lambda *args, ok=(0,): (1, "") if args[0] == "merge-tree"
+                                              else FakeGit({})(*args, ok=ok))
+        self.assertEqual(refused["unread"], "git merge-tree: couldn't merge refs/queue-watch/pull/402 into "
+                                            "refs/queue-watch/main")
 
     def test_pairs_are_found_with_git_itself_and_a_branch_behind_main_is_not_blamed_for_mains_changes(self):
         with tempfile.TemporaryDirectory() as folder:

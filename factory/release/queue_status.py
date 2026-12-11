@@ -591,8 +591,11 @@ def merge_tree(ours, theirs, base=None, run=git):
     two may be trees, each merged from it."""
     code, out = run("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
                     *([f"--merge-base={base}"] if base else []), ours, theirs, ok=(0, 1))
-    tree, *paths = [part for part in out.split("\0") if part]
-    return tree, paths if code else []
+    parts = [part for part in out.split("\0") if part]
+    if not parts:
+        # It exits 1 for a conflict and for a merge it refused, which writes no tree.
+        raise GitError(f"git merge-tree: couldn't merge {theirs} into {ours}")
+    return parts[0], parts[1:] if code else []
 
 
 def changed(base, tree, run=git):
