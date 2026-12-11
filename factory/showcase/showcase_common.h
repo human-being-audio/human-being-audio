@@ -136,12 +136,13 @@ std::vector<float> renderTractSequence(const fs::path& presetPath, double bpm, i
                                        const std::vector<NoteEvent>& notes,
                                        std::function<void(tf::Params&, tf::Engine&, double prog)> automate);
 
-// Sources the clips share: a chord a bar on the lush saw synth, and long held notes, each sounding the given
-// intervals above it.
+// Sources the clips share: a chord a bar on the lush saw synth, and notes each sounding the given intervals above
+// it, held and slow by default; a short attack and release make stabs and plucks.
 std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::array<int, 4>>& chords, double cutoffHz,
                                    double roomWet);
 std::vector<float> renderHeldNotes(double bpm, int bars, const std::vector<NoteEvent>& notes,
-                                   const std::vector<int>& intervals, double cutoffHz, double roomWet);
+                                   const std::vector<int>& intervals, double cutoffHz, double roomWet,
+                                   double attackSec = 0.12, double releaseSec = 0.6);
 
 void renderLivecutClips(const fs::path& repoRoot, const fs::path& outDir);
 void renderTractFormClips(const fs::path& repoRoot, const fs::path& outDir);

@@ -100,6 +100,10 @@ float ramp(double beat, double b0, double b1, float from, float to) {
     return lerpF(from, to, smoothStep((beat - b0) / (b1 - b0)));
 }
 
+// Stabs and plucks stop short, so the gaps the repeats fill are quiet.
+constexpr double kStabAttack = 0.003;
+constexpr double kStabRelease = 0.1;
+
 // A pad held over [b0, b1) beats.
 float held(double beat, double b0, double b1) { return beat >= b0 && beat < b1 ? 1.0f : 0.0f; }
 
@@ -114,7 +118,8 @@ void renderRemanenceClips(const fs::path& repoRoot, const fs::path& outDir) {
             {0.5, 0.3, 53, 0.86f},  {5.5, 0.3, 48, 0.84f},  {7.0, 0.3, 48, 0.72f},  {9.5, 0.3, 46, 0.86f},
             {13.5, 0.3, 53, 0.86f}, {15.0, 0.3, 53, 0.70f}, {17.5, 0.3, 48, 0.84f}, {21.5, 0.3, 46, 0.86f},
         };
-        auto stem = withTail(renderHeldNotes(140.0, 6, stabs, {3, 7, 10}, 3200.0, 0.1), 140.0, 2.0);
+        auto stem =
+            withTail(renderHeldNotes(140.0, 6, stabs, {3, 7, 10}, 3200.0, 0.1, kStabAttack, kStabRelease), 140.0, 2.0);
         auto wet = processWithRemanence(
             rmDir / "spring-dub-chamber.json", 140.0, std::move(stem), [](rm::Params& p, double beat) {
                 p[rm::ParamId::feedback] =
@@ -149,7 +154,7 @@ void renderRemanenceClips(const fs::path& repoRoot, const fs::path& outDir) {
             {16.0, 1.4, 75, 0.9f}, {17.5, 0.45, 72, 0.8f}, {18.0, 0.9, 70, 0.85f}, {19.0, 0.9, 68, 0.8f},
             {20.0, 2.9, 65, 0.9f},
         };
-        auto stem = withTail(renderHeldNotes(172.0, 6, lead, {12}, 4200.0, 0.12), 172.0, 2.0);
+        auto stem = withTail(renderHeldNotes(172.0, 6, lead, {12}, 4200.0, 0.12), 172.0, 1.25);
         auto wet = processWithRemanence(rmDir / "motor-dive-echo.json", 172.0, std::move(stem),
                                         [](rm::Params& p, double beat) {
                                             p[rm::ParamId::brake] = held(beat, 12.0, 14.0) + held(beat, 23.0, 25.0);
@@ -181,7 +186,8 @@ void renderRemanenceClips(const fs::path& repoRoot, const fs::path& outDir) {
             {8.0, 0.25, 65, 0.9f},  {9.5, 0.25, 72, 0.8f},  {14.0, 0.25, 70, 0.85f},
             {16.0, 0.25, 65, 0.9f}, {17.5, 0.25, 68, 0.8f}, {22.0, 0.25, 60, 0.85f},
         };
-        auto stem = withTail(renderHeldNotes(172.0, 6, plucks, {12}, 6000.0, 0.1), 172.0, 2.0);
+        auto stem =
+            withTail(renderHeldNotes(172.0, 6, plucks, {12}, 6000.0, 0.1, kStabAttack, kStabRelease), 172.0, 2.0);
         auto wet =
             processWithRemanence(rmDir / "fifth-ladder.json", 172.0, std::move(stem), [](rm::Params& p, double beat) {
                 p[rm::ParamId::feedback] = ramp(beat, 4.0, 16.0, 0.62f, 0.8f);
@@ -199,7 +205,8 @@ void renderRemanenceClips(const fs::path& repoRoot, const fs::path& outDir) {
             {8.0, 0.25, 53, 0.9f},  {11.0, 0.25, 58, 0.85f}, {14.0, 0.25, 48, 0.85f},
             {16.0, 0.25, 53, 0.9f}, {19.0, 0.25, 46, 0.85f}, {22.0, 0.25, 48, 0.85f},
         };
-        auto stem = withTail(renderHeldNotes(172.0, 6, stabs, {7, 15}, 5200.0, 0.1), 172.0, 2.0);
+        auto stem =
+            withTail(renderHeldNotes(172.0, 6, stabs, {7, 15}, 5200.0, 0.1, kStabAttack, kStabRelease), 172.0, 1.0);
         auto wet = processWithRemanence(
             rmDir / "tape-hall-smear.json", 172.0, std::move(stem),
             [](rm::Params& p, double beat) { p[rm::ParamId::smear] = ramp(beat, 0.0, 20.0, 0.3f, 0.95f); });

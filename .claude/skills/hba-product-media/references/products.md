@@ -750,18 +750,22 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - The Dub Loop page's TANK bar is the tank's gain (full at 1.0) and turns from teal to orange whenever Feedback is
   above 99 %, whether or not the tank acts. The Space page draws the spring's decay on a 0-8 s axis with a Spring Decay
   handle, and its RETURN bar follows the spring's level.
-- Detail at content px (640, 558) with covers `[640, 558, 1920, 180]` (the stage's foot), `[640, 788, 192, 60]` (the
-  Heads mini cut at x 640), `[640, 1560, 176, 60]` (macro 3) and `[640, 1150, w, 34]` (the first description line's
-  tail: w 72 Tape, 20 Dub Loop, 60 Space), all in the editor background. Content px start below the 38-row title bar.
+- Details (2.0 takes, HBA-289): the Dub Loop and Space pages at content px (640, 520), the stage at (560, 2). Covers,
+  all in the editor background (0x0c0b0e in the video, 0x09090b in the stills): Dub Loop `[640, 520, 1920, 412]` (the
+  stage's foot and the station row), `[640, 1114, 16, 26]` (the description's tail) and `[640, 1520, 176, 62]`
+  (macro 3); Space `[640, 520, 1920, 195]`, `[640, 718, 196, 92]`, `[640, 845, 196, 60]`, `[640, 1114, 56, 26]` and
+  macro 3; the stage `[560, 148, 216, 32]` and `[560, 214, 52, 24]` (the summary line's and the Echo Field title's cut
+  heads) and `[560, 942, 1920, 140]` (the deck below the stations). Content px start below the 38-row title bar.
 - Window: asked for at (1240, 610), macOS opens it at (1240, 559) above the Dock; the parked pointer at screen
   (1514, 662) then rests at editor (274, 84), on the stage's summary line, which has no hover state (`hover 274 84`
-  in `rm-ui-snapshot` shows no tip on the Tape, Dub Loop and Space pages). Boxes for that place: video wide
-  `[1136, 519, 3984, 2241]`, masks `[2494, 1118, 136, 38, 0x2a2829]` (capture badge) and `[5040, 2096, 63, 128,
-  0x313131]` (the return tracks' Post buttons); gallery session `[1136, 457, 3984, 2241]`, masks `[2494, 1056, 136,
-  40, 0x302e2d]` and `[5040, 2036, 63, 128, 0x363636]` (1.0's, moved 38 px; not yet checked on a recording).
+  in `rm-ui-snapshot` shows no tip on the Tape, Dub Loop and Space pages). The video's wide box is
+  `[250, 60, 4800, 2700]` and the gallery's session box `[250, 0, 4800, 2700]`, with Live's browser closed. Masks:
+  video `[2492, 1118, 114, 38, 0x2a2829]` (the capture badge) and `[4352, 182, 750, 92, 0x303030]` (the Pack Overview
+  panel's header and text); gallery `[2494, 1058, 138, 38, 0x2f2e2d]` plus `[2494, 1096, 138, 2, 0x000000]` (the
+  badge overflows two rows below the title bar) and `[4352, 122, 750, 92, 0x363636]`.
 - In a recording the editor shows a ramp's value up to a frame or two late, so start and end captioned shots half a
   bar clear of a ramp, and cut between takes on beat 3 so the bar phase carries across.
-- Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping two bars before the end so
+- Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping a bar or two before the end so
   the repeats ring out). On a continuous break the presets' Duck keeps the echo 13-15 dB under the source above
   250 Hz, so a drum clip needs room: drop the break out after a throw (`withDropouts`), or use stabs.
 

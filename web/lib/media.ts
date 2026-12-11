@@ -98,7 +98,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1080,
         detail: true,
         label: "Spring tank",
-        alt: "The Space page up close: the spring tank ringing at 700 Hz, its decay line falling to -60 dB at 7 s with the Return bar above it, beside Spring at 100 %, Spring Decay at 7.00 s, Smear, Loop Shift, Varispeed and Motor",
+        alt: "The Space page up close: the spring tank's decay measured at 700 Hz, its line falling to -60 dB at 7 s with the Return bar above it, beside Spring at 100 %, Spring Decay at 7.00 s, Smear, Loop Shift, Varispeed and Motor",
       },
       {
         src: "/media/remanence/gallery/07-tape-loop-brake.webp",
