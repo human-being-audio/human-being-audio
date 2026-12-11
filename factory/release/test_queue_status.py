@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import queue_status
 
@@ -554,6 +555,12 @@ class FindConflictsTests(unittest.TestCase):
         self.assertEqual(refused["unread"], "git merge-tree: couldn't merge refs/queue-watch/pull/402 into "
                                             "refs/queue-watch/main")
 
+    def test_an_unread_merge_queue_leaves_the_pairs_unread_since_it_decides_which_lands_first(self):
+        fake = FakeGit({})
+        found = queue_status.find_conflicts(snapshot(queue=None, open_prs=[pr(391), pr(402)]), run=fake)
+        self.assertEqual((found["pairs"], found["checked"], fake.calls), (None, [], []))
+        self.assertIn("the merge queue is unread", found["unread"])
+
     def test_pairs_are_found_with_git_itself_and_a_branch_behind_main_is_not_blamed_for_mains_changes(self):
         with tempfile.TemporaryDirectory() as folder:
             clone = PullRequestRepository(folder).clone
@@ -637,6 +644,10 @@ class GoesFirstTests(unittest.TestCase):
                    404: {"queue_status.py", "native.yml"}, 7: set()}
         self.assertEqual(queue_status.overlapping(changes), [(391, 402), (404, 405)])
 
+    def test_a_file_one_changes_where_the_other_changes_a_directory_is_tried_and_a_common_folder_isnt(self):
+        self.assertEqual(queue_status.overlapping({1: {"docs/notes"}, 2: {"docs/notes/today.md"}}), [(1, 2)])
+        self.assertEqual(queue_status.overlapping({1: {"products/datum/a.h"}, 2: {"products/datum/b.h"}}), [])
+
 
 def conflicts(*pairs, checked=None, with_main=(), unread=None):
     """find_conflicts()'s answer: each pair (first, later, files), the first in the merge queue."""
@@ -660,7 +671,9 @@ class ConflictCommentTests(unittest.TestCase):
         self.assertEqual(body, self.body(found, 402))
         self.assertTrue(body.startswith(queue_status.CONFLICT_MARKER))
         for said in ("conflicts with #391**, which lands first: it is in the merge queue", f"- `{MODULATION}`",
-                     f"- `{ENGINE}`", "git worktree add --detach", "agent/pr-402",
+                     f"- `{ENGINE}`",
+                     'git fetch origin pull/402/head && git worktree add --detach "${TMPDIR:-/tmp}/pr-402-trial" '
+                     "FETCH_HEAD",
                      "git fetch origin pull/391/head && git -c rerere.enabled=true merge FETCH_HEAD",
                      "Once #391 lands, run `git -c rerere.enabled=true merge origin/main`",
                      "**Or wait** for #391 to land", "deletes it once these pull requests no longer conflict"):
@@ -688,6 +701,12 @@ class ConflictCommentTests(unittest.TestCase):
         kept = {402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]}
         self.assertEqual(queue_status.comment_commands(conflicts(checked=[391], with_main=[402]), kept, "o/r"), [])
         self.assertEqual(queue_status.comment_commands(conflicts(unread="git fetch: no remote"), kept, "o/r"), [])
+
+    def test_a_comment_naming_a_pull_request_that_now_conflicts_with_main_is_kept_as_it_is(self):
+        named = {402: [{"id": 9, "body": self.body(conflicts((391, 402, [ENGINE])), 402)}]}
+        self.assertEqual(queue_status.comment_commands(conflicts(checked=[402], with_main=[391]), named, "o/r"), [])
+        self.assertEqual(queue_status.comment_commands(conflicts(checked=[402], with_main=[384]), named, "o/r"),
+                         [("api", "-X", "DELETE", "repos/o/r/issues/comments/9")])
 
     def test_several_earlier_pull_requests_share_one_comment(self):
         found = conflicts((391, 402, [MODULATION]), (399, 402, [ENGINE]))
@@ -757,6 +776,28 @@ class ConflictScreenTests(unittest.TestCase):
         lines = queue_status.screen(data, queue_status.assess(data))
         self.assertIn("Conflicts between pull requests: unread (git fetch: not a git repository)", lines)
         self.assertNotIn("Conflicts:", lines[-1])
+
+    def test_json_is_all_that_goes_to_standard_output(self):
+        data = snapshot(main_runs=[build(9, created=180)], main_sha="f" * 40)
+        found = conflicts((391, 402, [MODULATION]))
+
+        def comment(found_, repo, dry_run):
+            print("Would run: gh api repos/o/r/issues/402/comments")
+            return True
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(queue_status, "repository", return_value="o/r"), \
+                mock.patch.object(queue_status, "read", return_value=data), \
+                mock.patch.object(queue_status, "actions_status", return_value="operational"), \
+                mock.patch.object(queue_status, "find_conflicts", return_value=found), \
+                mock.patch.object(queue_status, "keep_conflict_comments", side_effect=comment), \
+                mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = queue_status.main(["--json", "--build-main", "--comment-conflicts", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["conflicts"][0]["later"], 402)
+        self.assertIn("Would run: gh workflow run native.yml", err.getvalue())
+        self.assertIn("Would run: gh api repos/o/r/issues/402/comments", err.getvalue())
 
     def test_the_json_report_carries_the_verdict_and_the_pairs(self):
         data = snapshot()

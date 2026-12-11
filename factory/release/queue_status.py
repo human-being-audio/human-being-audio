@@ -37,6 +37,7 @@ Every read goes through gh (GH_REPO, else studio.json's repository). Python 3.9,
 """
 import argparse
 import collections
+import contextlib
 import datetime
 import json
 import os
@@ -572,6 +573,8 @@ REMOTE = "origin"
 # Outside refs/heads and refs/remotes, so no branch listing shows the fetched heads.
 FETCHED = "refs/queue-watch/"
 CONFLICT_MARKER = "<!-- queue-watch: conflicts -->"
+# How comment_body() names each pull request that lands first.
+EARLIER = re.compile(r"conflicts with #(\d+)\*\*")
 
 Conflict = collections.namedtuple("Conflict", "first later why files")
 
@@ -611,9 +614,13 @@ def changed(base, tree, run=git):
 
 
 def overlapping(changes):
-    """The pairs of pull requests, {number: paths changed}, that change a common path: only these can conflict."""
+    """The pairs of pull requests, {number: paths changed}, where one changes a path that the other changes too, or
+    changes as a directory: only these can conflict."""
+    reach = {number: paths | {"/".join(parts[:i]) for parts in (path.split("/") for path in paths)
+                              for i in range(1, len(parts))} for number, paths in changes.items()}
     numbers = sorted(changes)
-    return [(a, b) for i, a in enumerate(numbers) for b in numbers[i + 1:] if changes[a] & changes[b]]
+    return [(a, b) for i, a in enumerate(numbers) for b in numbers[i + 1:]
+            if changes[a] & reach[b] or changes[b] & reach[a]]
 
 
 def goes_first(a, b, positions):
@@ -640,6 +647,9 @@ def find_conflicts(snapshot, run=git):
     tried], "unread": None, or why they couldn't be paired}."""
     if snapshot["open_prs"] is None:
         return {"pairs": None, "with_main": None, "checked": [], "unread": "the open pull requests are unread"}
+    if snapshot["queue"] is None:
+        return {"pairs": None, "with_main": None, "checked": [],
+                "unread": "the merge queue is unread, so which of two lands first isn't known"}
     ready = {pr["number"]: pr for pr in snapshot["open_prs"] if pr.get("base") == "main" and not pr["draft"]}
     pairs, with_main, trees, changes = [], [], {}, {}
     try:
@@ -654,7 +664,7 @@ def find_conflicts(snapshot, run=git):
                 with_main.append(number)
             else:
                 trees[number], changes[number] = tree, changed(main, tree, run)
-        positions = {entry["number"]: entry["position"] for entry in snapshot["queue"] or []}
+        positions = {entry["number"]: entry["position"] for entry in snapshot["queue"]}
         for a, b in overlapping(changes):
             paths = merge_tree(trees[a], trees[b], base=main, run=run)[1]
             if paths:
@@ -690,7 +700,9 @@ def comment_body(later, pairs):
     trial = f"${{TMPDIR:-/tmp}}/pr-{later['number']}-trial"
     lines += ["This branch takes the conflict in. Either:", "",
               "1. **Resolve it now** in a scratch worktree, recording the resolution with rerere:", "",
-              "   ```bash", f'   git worktree add --detach "{trial}" {later["branch"]}', f'   cd "{trial}"',
+              "   ```bash",
+              f'   git fetch origin pull/{later["number"]}/head && git worktree add --detach "{trial}" FETCH_HEAD',
+              f'   cd "{trial}"',
               *(f"   git fetch origin pull/{number}/head && git -c rerere.enabled=true merge FETCH_HEAD"
                 for number in firsts), "   ```", "",
               "   Resolve, build and test what the conflict touches, and commit with "
@@ -708,15 +720,18 @@ def comment_commands(found, existing, repo):
     """The gh commands that keep one comment on each later pull request of a conflicting pair and none on a checked
     pull request that conflicts with nothing. `existing`: {number: [{"id", "body"}]}, the comments carrying
     CONFLICT_MARKER on the checked pull requests. One that wasn't checked (a draft, or one that conflicts with main
-    or wasn't read) keeps its comment as it is."""
+    or wasn't read) keeps its comment as it is, and so does one whose comment names a pull request that conflicts
+    with main: until that one merges main, whether the two still conflict isn't known."""
     if found["unread"]:
         return []
     pairs = collections.defaultdict(list)
     for pair in found["pairs"]:
         pairs[pair.later["number"]].append(pair)
-    commands = []
+    commands, unknown = [], set(found["with_main"])
     for number in found["checked"]:
         have = existing.get(number, [])
+        if have and {int(named) for named in EARLIER.findall(have[0]["body"])} & unknown:
+            continue
         if number in pairs:
             body = comment_body(pairs[number][0].later, pairs[number])
             if not have:
@@ -784,18 +799,21 @@ def main(argv=None):
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             stream.write(f"```\n{text}\n```\n")
-    built = start_main_build(snapshot, repo, args.dry_run) if args.build_main else True
-    commented = keep_conflict_comments(snapshot["conflicts"], repo, args.dry_run) if args.comment_conflicts else True
-    if not args.issue:
-        return EXIT[verdict.kind] if built and commented else 2
-    run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/"
-               f"{os.environ.get('GITHUB_RUN_ID', 'local')}")
-    try:
-        keep_issue(verdict, repo, run_url, args.dry_run)
-    except (GhError, ValueError) as error:
-        print(f"Couldn't keep the merge-queue issue: {error}", file=sys.stderr)
-        return 2
-    return 2 if verdict.kind == "unreadable" or not built or not commented else 0
+    # What the actions print would follow the JSON document and spoil it.
+    with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
+        built = start_main_build(snapshot, repo, args.dry_run) if args.build_main else True
+        commented = keep_conflict_comments(snapshot["conflicts"], repo, args.dry_run) if args.comment_conflicts \
+            else True
+        if not args.issue:
+            return EXIT[verdict.kind] if built and commented else 2
+        run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/"
+                   f"{os.environ.get('GITHUB_RUN_ID', 'local')}")
+        try:
+            keep_issue(verdict, repo, run_url, args.dry_run)
+        except (GhError, ValueError) as error:
+            print(f"Couldn't keep the merge-queue issue: {error}", file=sys.stderr)
+            return 2
+        return 2 if verdict.kind == "unreadable" or not built or not commented else 0
 
 
 if __name__ == "__main__":
