@@ -3,9 +3,12 @@
 // draws (a filter's response, a crossover, an all-pass's phase) must be what the engine plays, within a
 // stated tolerance. Drive the process with a sine, let it settle, and read its steady-state response at
 // that frequency from Hann-windowed single-bin DFTs of input and output over whole cycles; the window
-// keeps the negative-frequency image out of the bin, so the ratio is good to about 1e-5.
+// keeps the negative-frequency image out of the bin, so the ratio is good to about 1e-5. Or play it one sample
+// at 1 and read its response at every frequency from that one record (impulseResponse), where the process is
+// linear from rest.
 //
-// For tests and offline tools: it runs the process for (settle + measure) samples per call.
+// For tests and offline tools: a sine runs the process for (settle + measure) samples per call, an impulse until
+// it has died away.
 #pragma once
 
 #include <hba/dsp/control.h>
@@ -13,11 +16,13 @@
 #include <hba/dsp/stft.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 namespace hba::dsp::probe {
@@ -71,6 +76,59 @@ std::complex<double> spectrumAt(const Sample* samples, std::size_t count, double
         phasor *= step;
     }
     return sum;
+}
+
+// What a process plays of one sample at 1, until it has died away. Of a linear, time-invariant process the record's
+// spectrum at a frequency is its response there, so one run measures every frequency a setting is checked at, where
+// responseAt settles and measures once for each. A process that starts with something of its own (a noise seed, a
+// bias its DC blocker has yet to take out) is measured as the difference of two of it, one fed the impulse and one
+// its opposite or silence.
+struct Impulse {
+    std::vector<double> samples;
+    double sampleRate = 0.0;
+    // False when the process was still ringing at the limit: the record is cut short and its spectrum is not the
+    // response. Require it, with a message that says to raise the limit or to measure that setting with sines.
+    bool diedAway = false;
+
+    double seconds() const { return static_cast<double>(samples.size()) / sampleRate; }
+    std::complex<double> responseAt(double hz) const {
+        return spectrumAt(samples.data(), samples.size(), hz, sampleRate);
+    }
+    double gainDbAt(double hz) const { return toDb(std::abs(responseAt(hz))); }
+};
+
+// The impulse responses of a process with several outputs (a stereo stage's two sides), from one run: `process`
+// takes one sample and returns its outputs as a std::array, and is played for at most `limitSeconds`. Died away
+// is every output 50 ms in a row under 1e-14 of the loudest peak: a comb at 20 Hz is silent that long between two
+// echoes, so a process that delays by more than 50 ms is cut short.
+template <class Process> auto impulseResponses(Process&& process, double sampleRate, double limitSeconds) {
+    using Outputs = std::decay_t<std::invoke_result_t<Process&, double>>;
+    std::array<Impulse, std::tuple_size<Outputs>::value> out;
+    const auto quietFor = static_cast<std::size_t>(0.05 * sampleRate);
+    const auto most = static_cast<std::size_t>(limitSeconds * sampleRate);
+    double peak = 0.0;
+    std::size_t quiet = 0;
+    for (std::size_t played = 0; played < most && quiet < quietFor; ++played) {
+        const Outputs y = process(played == 0 ? 1.0 : 0.0);
+        double loudest = 0.0;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i].samples.push_back(static_cast<double>(y[i]));
+            loudest = std::max(loudest, std::abs(out[i].samples.back()));
+        }
+        peak = std::max(peak, loudest);
+        quiet = loudest > 1.0e-14 * peak ? 0 : quiet + 1;
+    }
+    for (auto& impulse : out) {
+        impulse.sampleRate = sampleRate;
+        impulse.diedAway = quiet >= quietFor;
+    }
+    return out;
+}
+
+// The impulse response of `process` as responseAt takes it (see impulseResponses).
+template <class Process> Impulse impulseResponse(Process&& process, double sampleRate, double limitSeconds) {
+    return impulseResponses([&](double x) { return std::array<double, 1>{static_cast<double>(process(x))}; },
+                            sampleRate, limitSeconds)[0];
 }
 
 // How much of a steady tone's power lies off the harmonics of `f0`, in dB against the power on them: the aliases a

@@ -25,20 +25,22 @@ namespace {
 
 using namespace vn::test;
 
-// The gain in dB of a block-measured process at `hz`: the block is run once over the probe's own sine.
-template <class Block> double probeDb(Block&& block, double hz, double fs) {
+constexpr double kImpulseLimit = 16.0;
+
+// A block-measured process's impulse response: the block is run over one sample at -60 dBFS and silence, four
+// times as long at each try until what it plays has died away inside the block. The narrowest band (1.5 Hz) takes
+// 7 s.
+template <class Block> hba::dsp::probe::Impulse blockImpulse(Block&& block, double fs) {
     constexpr double kAmp = 1.0e-3;
-    constexpr double kSettle = 2.0; // the narrowest band (1.5 Hz) decays 80 dB in this time
-    const double period = fs / hz;
-    const auto total = static_cast<std::size_t>(std::ceil(std::max(kSettle * fs, 40.0 * period) + 64.0 * period)) + 16;
-    std::vector<double> in(total), out(total);
-    const double w = 2.0 * std::numbers::pi * hz / fs;
-    for (std::size_t i = 0; i < total; ++i)
-        in[i] = kAmp * std::sin(w * static_cast<double>(i));
-    block(in.data(), out.data(), static_cast<int>(total));
-    std::size_t idx = 0;
-    const auto replay = [&](double) { return out[idx++] / kAmp; };
-    return hba::dsp::probe::toDb(std::abs(hba::dsp::probe::responseAt(replay, hz, fs, kSettle)));
+    hba::dsp::probe::Impulse impulse;
+    for (double seconds = 1.0; seconds <= kImpulseLimit && !impulse.diedAway; seconds *= 4.0) {
+        std::vector<double> in(static_cast<std::size_t>(seconds * fs), 0.0), out(in.size());
+        in[0] = kAmp;
+        block(in.data(), out.data(), static_cast<int>(in.size()));
+        std::size_t next = 0;
+        impulse = hba::dsp::probe::impulseResponse([&](double) { return out[next++] / kAmp; }, fs, seconds);
+    }
+    return impulse;
 }
 
 std::vector<double> probeFrequencies(double fs, int count) {
@@ -68,13 +70,20 @@ TEST_CASE("Every z-plane model plays the response the editor draws, within 0.05 
                 s.transform = c.transform;
                 s.twelve = true;
                 const auto design = vn::zplane::design(s, fs);
+                const auto impulse = blockImpulse(
+                    [&](const double* in, double* out, int n) { vn::Engine::measureZPlaneBlock(s, fs, in, out, n); },
+                    fs);
+                {
+                    INFO(vn::zplane::model(m).name << " fs " << fs << " morph " << c.morph << " still rings after "
+                                                   << kImpulseLimit
+                                                   << " s: raise kImpulseLimit, or measure this setting with sines");
+                    REQUIRE(impulse.diedAway);
+                }
                 for (double hz : probeFrequencies(fs, 12)) {
                     const double drawn = vn::zplane::magnitudeDb(design, hz, fs);
                     if (drawn < -50.0)
                         continue;
-                    const double played = probeDb([&](const double* in, double* out,
-                                                      int n) { vn::Engine::measureZPlaneBlock(s, fs, in, out, n); },
-                                                  hz, fs);
+                    const double played = impulse.gainDbAt(hz);
                     INFO(vn::zplane::model(m).name << " fs " << fs << " morph " << c.morph << " at " << hz << " Hz");
                     CHECK(played == Catch::Approx(drawn).margin(0.05));
                     worst = std::max(worst, std::abs(played - drawn));
@@ -91,14 +100,20 @@ TEST_CASE("The converter's output filter plays the response the editor draws, wi
         for (auto recon : {vn::Recon::butterworth, vn::Recon::warm}) {
             for (double clock : {8000.0, 32000.0}) {
                 const auto d = vn::dac::reconDesign(recon, clock, fs);
+                const auto impulse =
+                    blockImpulse([&](const double* in, double* out,
+                                     int n) { vn::Engine::measureReconBlock(recon, clock, fs, in, out, n); },
+                                 fs);
+                {
+                    INFO("clock " << clock << " at " << fs << " Hz still rings after " << kImpulseLimit
+                                  << " s: raise kImpulseLimit, or measure this setting with sines");
+                    REQUIRE(impulse.diedAway);
+                }
                 for (double hz : probeFrequencies(fs, 10)) {
                     const double drawn = 20.0 * std::log10(vn::dac::reconMagnitude(d, hz, fs));
                     if (drawn < -50.0)
                         continue;
-                    const double played =
-                        probeDb([&](const double* in, double* out,
-                                    int n) { vn::Engine::measureReconBlock(recon, clock, fs, in, out, n); },
-                                hz, fs);
+                    const double played = impulse.gainDbAt(hz);
                     INFO("clock " << clock << " at " << hz << " Hz");
                     CHECK(played == Catch::Approx(drawn).margin(0.05));
                 }
