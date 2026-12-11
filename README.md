@@ -96,8 +96,9 @@ tests) runs them too, as the merge queue does, except on macOS: no pull request 
 and tests every selected plug-in on Linux, RealtimeSanitizer included; on Windows and macOS it builds and tests the
 plug-ins whose own files the change touches, however many, plus, when a shared change selects more, the sample of
 three `BEFORE_MERGE_SAMPLE`: Ligature, Valence and Pole Field. Nothing merges unbuilt on a platform, so a merge
-waits for macOS runners. Each macOS job is a batch: one runner builds, tests and validates up to eight plug-ins in
-turn (`MACOS_BATCH`), so a merge asks for one macOS runner unless it changes more than eight plug-ins.
+waits for macOS runners. Every platform's job is a batch: one runner builds, tests and validates its plug-ins in
+turn, one step each (`BATCH` in `native.py`: eight on Ubuntu and macOS, twelve on Windows, every plug-in under
+RealtimeSanitizer), so a merge of every plug-in plans about a dozen jobs and a pull request a handful.
 Windows there also builds Torus Glide's shared editor target,
 which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
 touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). `main` runs on a two-hour schedule

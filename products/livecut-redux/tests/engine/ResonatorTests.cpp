@@ -3,6 +3,8 @@
 #include "engine/RouteRack.h"
 #include "engine/AllocationCounter.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -148,7 +150,7 @@ TEST_CASE("Test-only 1k tuning restriction is explicit without frequency clampin
 
 TEST_CASE("Response peaks and duplicate normalization hold over the advertised rates and tuning extremes","[resonator][numeric]")
 {
-    for(double rate:{8000.,44100.,48000.,96000.,192000.,384000.})
+    for (double rate : hba::core::test::sweep({8000., 44100., 48000., 96000., 192000., 384000.}))
         for(float decay:{40.f,5000.f})
             for(double frequency:{20.,55.,110.,200.,800.,3200.})
             {

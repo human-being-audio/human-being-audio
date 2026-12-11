@@ -72,18 +72,9 @@ jobs:
         name: Number the batch's products
         env:
           PRODUCTS: ${{ inputs.products }}
-          PLACES: 8
-        run: |
-          read -ra products <<< "$PRODUCTS"
-          if (( ${#products[@]} == 0 || ${#products[@]} > PLACES )); then
-            echo "::error title=macOS batch::'$PRODUCTS' is not 1 to $PLACES products: native.py MACOS_BATCH and this workflow's product steps must agree"
-            exit 1
-          fi
-          for i in "${!products[@]}"; do
-            echo "product$((i + 1))=${products[i]}" >> "$GITHUB_OUTPUT"
-          done
+        run: python3 factory/quality/native.py places macos "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
-      # One step per place in a batch (native.py MACOS_BATCH). Each runs whatever the products before it did, so one
+      # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
       # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
       # had.
       - name: ${{ steps.batch.outputs.product1 }} · macOS

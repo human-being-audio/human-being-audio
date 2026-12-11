@@ -837,6 +837,17 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_realtime_sanitizer_runs_every_engine_test(self):
+        gaps = repo_rules.realtime_suite_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("RealtimeSanitizer finds a blocking call only in code a test reaches, so it runs every engine "
+                      "test. To make a slow one cheaper there, sample its sweeps with `sweep`, `sweepStep`, "
+                      "`sweepLimit` or `HBA_SWEEP` from `hba/core/test/sweep.h`: the test and its path stay "
+                      "instrumented, and every other build still plays the whole sweep. Don't leave its tag out of "
+                      "`hba_realtime_suite` (only a clock test's `[timing]` or `[benchmark]`, and Livecut Redux's "
+                      "`[core]` and `[presets]`, which run no engine, are left out), and don't compile code out "
+                      "under `HBA_RTSAN`:\n" + "\n".join(gaps))
+
     def test_no_wrapping_millisecond_counter(self):
         hits = repo_rules.wrapping_millisecond_counter_hits(repo_rules.tracked_files())
         if hits:
@@ -1400,6 +1411,31 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(repo_rules.product_warning_gaps(files, root),
                              ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"])
+
+    def test_realtime_suite_gaps_catch_a_tag_left_out_and_code_compiled_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/tests/CMakeLists.txt": (
+                    "if(HBA_RTSAN)\n"
+                    '    hba_realtime_suite(a_engine_tests "[engine]~[timing]~[slow]")\n'
+                    '    # hba_realtime_suite(a_engine_tests "[engine]~[sweep]")\n'
+                    "endif()\n"
+                ),
+                "products/b/tests/CMakeLists.txt": 'hba_realtime_suite(BEngineTests "~[core]~[presets]~[benchmark]")\n',
+                "products/a/tests/EngineTests.cpp": (
+                    "// HBA_RTSAN is defined by hba_realtime_suite\n"
+                    "#if !defined(HBA_RTSAN)\n"
+                    'TEST_CASE("every tempo", "[engine]") {}\n'
+                    "#endif\n"
+                ),
+                "products/a/tests/Fine.cpp": 'const char* name = "HBA_RTSAN";\n',
+                repo_rules.SWEEP_HEADER: "#if defined(HBA_RTSAN)\n#endif\n",
+            })
+            self.assertEqual(repo_rules.realtime_suite_gaps(files, root), [
+                "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite leaves out [slow]",
+                "products/a/tests/EngineTests.cpp:2: reads HBA_RTSAN",
+            ])
 
     def test_windows_crt_allows_win32_guarded_getenv_and_catches_unguarded(self):
         with tempfile.TemporaryDirectory() as tmp:

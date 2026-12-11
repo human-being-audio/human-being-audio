@@ -6,6 +6,7 @@
 #include "tf/render.h"
 #include "tf/voice_pitch.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/control.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -18,6 +19,7 @@
 using namespace tf;
 using namespace tf::test;
 using analysis::Signal;
+using hba::core::test::sweep;
 
 namespace {
 
@@ -100,7 +102,7 @@ TEST_CASE("growl level sets loudness and nothing else", "[engine][level]") {
 }
 
 TEST_CASE("the sub/growl balance holds across a bassline's range", "[engine][level]") {
-    const float cutHz = GENERATE(4200.0f, 900.0f);
+    const float cutHz = HBA_SWEEP(4200.0f, 900.0f);
     CAPTURE(cutHz);
     Params p = modulatorsOff(hotPatch());
     p[ParamId::tract] = 0.0f;
@@ -110,7 +112,7 @@ TEST_CASE("the sub/growl balance holds across a bassline's range", "[engine][lev
     p[ParamId::squash] = 0.0f;
     double balanceLo = 1e9, balanceHi = -1e9, subLo = 1e9, subHi = -1e9;
     std::printf("[split] cutoff %.0f Hz, growl - sub:", static_cast<double>(cutHz));
-    for (int note : { 28, 29, 33, 40 }) {
+    for (int note : sweep({28, 29, 33, 40})) {
         const auto m = measure(p, note).metrics;
         const double balance = m.growlRmsDb - m.subRmsDb;
         std::printf(" note %d %.2f dB (sub %.2f)", note, balance, m.subRmsDb);
