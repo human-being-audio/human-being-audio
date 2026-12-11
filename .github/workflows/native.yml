@@ -32,7 +32,7 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
-      macos: ${{ steps.plan.outputs.macos }}
+      macos_batches: ${{ steps.plan.outputs.macos_batches }}
       macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
@@ -493,6 +493,7 @@ jobs:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
+  # Each job is a batch of products that one macOS runner builds in turn (native.py MACOS_BATCH).
   macos:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'macos')
@@ -502,11 +503,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.macos) }}
+        products: ${{ fromJSON(needs.plan.outputs.macos_batches) }}
     uses: ./.github/workflows/macos-product.yml
     with:
-      product: ${{ matrix.product }}
-      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
+      products: ${{ matrix.products }}
 
   livecut:
     needs: plan

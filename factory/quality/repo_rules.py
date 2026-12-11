@@ -2062,12 +2062,24 @@ BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/web
                           ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
                           ".github/workflows/livecut.yml")
 _STEP_START = re.compile(r"^ +- ")
+_LOCAL_ACTION = re.compile(r"^\s*(?:-\s+)?uses:\s*\./(\.github/actions/[^\s#'\"]+?)/?\s*(?:#.*)?$", re.M)
+
+
+def local_actions(root: Path, workflows: Iterable[str]) -> list[str]:
+    """The metadata files of the repository's own actions that `workflows` run."""
+    found: set[str] = set()
+    for path in workflows:
+        for action in _LOCAL_ACTION.findall((root / path).read_text(encoding="utf-8")):
+            found.update(f"{action}/{name}" for name in ("action.yml", "action.yaml") if (root / action / name).is_file())
+    return sorted(found)
 
 
 def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
-    """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
+    """Steps of the workflows that run before merge, and of the local actions they run, that would save a cache from a
+    branch other than main."""
+    workflows = list(workflows)
     gaps: list[str] = []
-    for path in workflows:
+    for path in [*workflows, *local_actions(root, workflows)]:
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
             if "uses: actions/cache@" in line:
