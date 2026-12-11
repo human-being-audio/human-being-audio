@@ -28,7 +28,6 @@ PluginProcessor::~PluginProcessor() { stopTimer(); }
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    widener_.prepare(samplesPerBlock);
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
@@ -110,7 +109,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         dryDelay_.setDelay(lat);
         desiredLatency_.store(lat, std::memory_order_release);
     }
-    const int channels = widener_.widen(*this, buffer);
+    const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -140,11 +139,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         desiredLatency_.store(lat, std::memory_order_release);
     }
 
-    const float* scLeft = nullptr;
-    const float* scRight = nullptr;
-    const int mainCh = std::clamp(widener_.widen(*this, buffer, scLeft, scRight), 1, 2);
-    const bool hasSidechain = scLeft != nullptr;
-    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    const hba::host::MonoInputWidener input(*this, buffer);
+    const int mainCh = input.channels();
+    input.advance(dryDelay_);
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
@@ -167,14 +164,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     hba::host::renderMidiBlock(
         mainBus, midi, monoScratchR_, maxChunk,
         [&](int offset, int count, float* left, float* right) {
-            if (isMono)
-                std::copy_n(left, count, right);
+            const auto [scL, scR] = input.widen(offset, count, left, right, monoScratchR_);
             std::copy_n(left, count, inScratchL_.data());
             std::copy_n(right, count, inScratchR_.data());
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
-            engine_.process(params, transport, left, right, count, hasSidechain ? scLeft + offset : nullptr,
-                            hasSidechain ? scRight + offset : nullptr);
+            engine_.process(params, transport, left, right, count, scL, scR);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
             inL = std::max(inL, sliceMeters.inPeakL);
