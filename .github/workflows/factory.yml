@@ -64,9 +64,10 @@ jobs:
           cmake -S factory/showcase -B factory/showcase/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build factory/showcase/build --parallel
       # The binary directory mirrors the showcase's depth and subdirectory names, so the
-      # shared engines' objects come from ccache. The study is compiled, not rendered.
+      # shared engines' objects come from ccache. The study is compiled, not rendered. Main always compiles it: the
+      # ccache main saves keeps only what its build compiled, and pull requests that change the study restore it.
       - name: Verify the gain study compiles against the Livecut Redux and Tract Form engines
-        if: inputs.research_gain
+        if: inputs.research_gain || github.ref == 'refs/heads/main'
         env:
           CC: clang-22
           CXX: clang++-22
