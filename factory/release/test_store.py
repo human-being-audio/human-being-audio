@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 import http.server
 import io
@@ -12,9 +13,11 @@ import unittest
 from unittest import mock
 import urllib.parse
 
+import archive
 import bundle
 import release
 import store
+import store_watch
 
 PAID = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid")
 FREE = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free")
@@ -950,11 +953,6 @@ class LoyaltyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has passed"):
             store.loyalty(YEAR, YEAR + 1, polar, self.mapping, store.datetime.date(2027, 11, 30), now=self.NOW)
 
-    @unittest.skipUnless((release.ROOT / "web/lib/legal.ts").exists(), "the factory job checks out no web/")
-    def test_the_promise_is_the_websites(self):
-        self.assertIn(json.dumps(store.NEXT_EDITION_PROMISE), (release.ROOT / "web/lib/legal.ts").read_text(),
-                      "store.NEXT_EDITION_PROMISE quotes web/lib/legal.ts's NEXT_EDITION_PROMISE: change both")
-
 
 class HttpErrorTests(unittest.TestCase):
     """urlopen raises for any status of 400 or more; Polar's reason must still reach the error."""
@@ -1009,6 +1007,67 @@ class HttpErrorTests(unittest.TestCase):
         status, headers, data = store.Polar._urlopen("PUT", self.api + "/part", {}, b"chunk")
         self.assertEqual((status, data), (422, self.body))
         self.assertEqual(headers.get("Content-Type"), "application/json")
+
+
+class PolarVersionOnTheWireTests(unittest.TestCase):
+    """Polar answers a request without Polar-Version at its Current version, which moves on its own
+    schedule. Every request each client makes must reach Polar pinned to studio.json's version."""
+
+    def setUp(self):
+        self.arrivals = arrivals = []
+
+        class Polar(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                arrivals.append((self.command, self.path, self.headers.get("Polar-Version")))
+                body = json.dumps({"id": "b1", "token": "polar_cst_test", "items": [],
+                                   "pagination": {"max_page": 1}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = do_PATCH = do_DELETE = answer
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Polar)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.api = f"http://127.0.0.1:{server.server_port}/v1"
+        patcher = mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_every_client_sends_the_pinned_version(self):
+        polar = store.Polar("polar_oat_test", "production")
+        polar.api = self.api
+        polar.call("GET", "/benefits/b1")
+        polar.call("PATCH", "/benefits/b1", {"properties": {}})
+        polar.call("POST", "/customer-sessions/", {"customer_id": "cus-1"})
+        customer = copy.copy(polar)
+        customer.token = "polar_cst_test"
+        archive.offered(customer)
+        watched = store.Polar("polar_oat_test", "production", store_watch.Patience(budget=60, tries=1))
+        watched.api = self.api
+        watched.call("GET", "/benefits/b1")
+
+        self.assertEqual([(method, path) for method, path, _ in self.arrivals], [
+            ("GET", "/v1/benefits/b1"), ("PATCH", "/v1/benefits/b1"), ("POST", "/v1/customer-sessions/"),
+            ("GET", f"/v1/customer-portal/downloadables/?limit={store.FILES_PAGE}&page=1"),
+            ("GET", "/v1/benefits/b1")])
+        self.assertEqual({version for _, _, version in self.arrivals}, {store.POLAR_VERSION},
+                         "A Polar request went out without Polar-Version: send every one through "
+                         "store.Polar.call, which pins studio.json's store.polarVersion")
+
+    def test_the_pin_is_2026_10(self):
+        self.assertEqual(store.POLAR_VERSION, "2026-10",
+                         "Polar's 2027-01 drops product_id and product_price_id when creating a checkout "
+                         "or checkout link. Move studio.json's store.polarVersion only with the website "
+                         "and release tooling read against that version's changelog.")
 
 
 if __name__ == "__main__":

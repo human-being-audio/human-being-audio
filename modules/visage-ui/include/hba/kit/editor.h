@@ -33,6 +33,8 @@ class EditorBase {
     // Draws the editor off-screen and writes it as a PNG: at its default size, or at `width` x `height`.
     void renderToPng(const std::string& path);
     void renderToPng(const std::string& path, int width, int height);
+    int defaultWidth() const noexcept { return defaultWidth_; }
+    int defaultHeight() const noexcept { return defaultHeight_; }
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();

@@ -251,19 +251,21 @@
     "categories": [
       {
         "category": "Bass Music",
-        "presets": ["Bass 140", "Grime", "Riddim"]
+        "presets": ["Bass 140", "Drill", "Dubstep", "Grime", "Riddim", "Trap"]
       },
       {
         "category": "Breaks",
-        "presets": ["Breaks", "Broken Beat", "Nu Skool Breaks"]
+        "presets": ["Breaks", "Broken Beat", "Electro", "Nu Skool Breaks"]
       },
       {
         "category": "Club",
         "presets": [
           "Afro House",
           "Footwork",
+          "House",
           "Rolling Techno",
           "Speed Garage",
+          "Techno",
           "UK Garage"
         ]
       },
@@ -328,7 +330,7 @@
       }
     ],
     "kind": "presets",
-    "total": 50
+    "total": 56
   },
   "torus-glide": {
     "categories": [
@@ -907,64 +909,88 @@
   "continuum": {
     "categories": [
       {
-        "category": "Cascade",
+        "category": "Colour",
         "presets": [
-          "Crystal Grain Hyperdrive",
-          "Glass Metal Alchemy",
-          "Gong Cavern Monolith",
-          "Group Delay Reese Portal",
-          "Neuro Spring Reactor",
-          "Palindrome Choir Cascade",
-          "Self Ghost Cathedral",
-          "Vocal Wood Talking Box"
+          "Partial Chorus",
+          "Spectral Squeeze",
+          "Stretched Bell",
+          "Tidal Rise",
+          "Tonal Skeleton",
+          "Upper Partials",
+          "Vowel Keeper"
         ]
       },
       {
-        "category": "Corpus",
+        "category": "Echo",
         "presets": [
-          "Cathedral Stone Cavern",
-          "Choral Chamber Body",
-          "Dub Spring Manifold",
-          "Industrial Foley Skin",
-          "Marimba Wood Resonator",
-          "Metallic Plate Tracker",
-          "Micro Grain Shimmer",
-          "Shattered Crystal Room",
-          "Tight Foley Enhancer"
+          "Chord Echo",
+          "Dark Steps",
+          "Falling Fifths",
+          "Fourth Stairs",
+          "Octave Ladder",
+          "Ping Resolve",
+          "Resolving Dub",
+          "Triplet Bloom"
         ]
       },
       {
-        "category": "Sculpt",
+        "category": "Glide",
         "presets": [
-          "Endless Phase Cloud",
-          "Frozen Vapor Horizon",
-          "Group Delay Prism",
-          "Palindromic Break Mirror",
-          "Peak Reorder Glitch",
-          "Reverse Conjugate Sweep",
-          "Sixteenth Time Ripple",
-          "Slow Gravity Melt",
-          "Spectral Echo Chamber"
+          "Bend Into Key",
+          "Liquid Fifths",
+          "Lydian Float",
+          "Mixolydian Sway",
+          "Octave Fold",
+          "Slow Gravity",
+          "Sus Drift"
         ]
       },
       {
-        "category": "Transport",
+        "category": "Harmonics",
         "presets": [
-          "Bronze Gong Glide",
-          "Crystal Bell Ascension",
-          "Drawbar Harmonic Lock",
-          "Geodesic Choir",
-          "Liquid Brass Halo",
-          "Neuro Growl Reformer",
-          "Sidechain Bridge",
-          "Subharmonic Anchor",
-          "Tape Swarm Drift",
-          "Velvet Formant Morph"
+          "Bright Series",
+          "Harmonic Lens",
+          "Hollow Reed",
+          "Odd Pulse",
+          "Overtone Drone"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Sidechain",
+        "presets": ["Borrowed Chord", "Cross Glide"]
+      },
+      {
+        "category": "Stack",
+        "presets": [
+          "Choir of One",
+          "Ensemble Drift",
+          "Overtone Choir",
+          "Power Stack",
+          "Slow Bloom",
+          "Strummed Glass",
+          "Sus Halo",
+          "Tuned Drum Chord"
+        ]
+      },
+      {
+        "category": "Tune",
+        "presets": [
+          "Chord Snap",
+          "Dorian Low End",
+          "Key Lock",
+          "Phrygian Edge",
+          "Soft Correct",
+          "Tuned Break",
+          "Whole Tone Tilt"
         ]
       }
     ],
     "kind": "presets",
-    "total": 36
+    "total": 45
   },
   "bench": {
     "categories": [
@@ -1235,10 +1261,13 @@
         "presets": [
           "Berlin Chord Echo",
           "Dark Oxide Dub",
+          "Fourth Below Dub",
           "Kingston Space Dub",
           "Kronecker Dub Cloud",
           "MIDI Dub Throw",
           "Quarter Dub Send",
+          "Spring Dub Chamber",
+          "Spring Kick Throw",
           "Sub-Safe Dub Siren",
           "Supercritical Runaway"
         ]
@@ -1246,9 +1275,16 @@
       {
         "category": "Experimental",
         "presets": [
+          "Abyss Fall",
+          "Falling Repeats",
+          "Fifth Ladder",
           "Kronecker Tape Bed",
           "MIDI Choke Echo",
+          "Motor Dive Echo",
+          "Octave Cascade",
           "Oxide Comb Drone",
+          "Reverse Ghosts",
+          "Reverse Spring Swell",
           "Sound-on-Sound"
         ]
       },
@@ -1283,7 +1319,9 @@
           "Guitar Studio Slap",
           "Mono Booth Echo",
           "Snare Oxide Smear",
+          "Spring Snare Splash",
           "Sun Tape Slap",
+          "Tape Hall Smear",
           "Tight 16th Perc",
           "Vocal Doubler 30"
         ]
@@ -1301,7 +1339,7 @@
       }
     ],
     "kind": "presets",
-    "total": 36
+    "total": 48
   },
   "crestline": {
     "categories": [
@@ -1703,6 +1741,112 @@
     ],
     "kind": "presets",
     "total": 36
+  },
+  "vernier": {
+    "categories": [
+      {
+        "category": "Bass",
+        "presets": [
+          "Dark Writhe",
+          "Halftime Vowel",
+          "Midnight Reese",
+          "Notch Squelch",
+          "Rave Swoop",
+          "Speaker Bounce",
+          "Steel Snarl",
+          "Sub Pressure"
+        ]
+      },
+      {
+        "category": "Breaks",
+        "presets": [
+          "Dub Break",
+          "Foundry Loop",
+          "Halftime Dust",
+          "Juke Stutter",
+          "Jungle Rinse",
+          "Reverse Roller",
+          "Rust Machine",
+          "Twelve Bit Rollers"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys & Stabs",
+        "presets": [
+          "Basement Dub",
+          "Club Organ",
+          "Glass Tines",
+          "Sunrise Organ",
+          "Velvet Brass",
+          "Vinyl Stab",
+          "Warehouse Stab",
+          "Whirl Stab"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Acid Cycle",
+          "Bell Cycle",
+          "Buzz Window",
+          "Choir Ghost",
+          "Organ Cycle",
+          "Pixel Reed",
+          "Siren Vowel",
+          "Steel Scream"
+        ]
+      },
+      {
+        "category": "Loops",
+        "presets": ["Halftime Roller", "Machine Stretch"]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Bowed Haze",
+          "Crystal Field",
+          "Ember Dusk",
+          "Glass Horizon",
+          "Hollow Mist",
+          "Metal Bloom",
+          "Velvet Strings",
+          "Vowel Drift"
+        ]
+      },
+      {
+        "category": "Plucks & Hits",
+        "presets": [
+          "Anvil Hit",
+          "Crystal Ping",
+          "Frost Bells",
+          "Garage Chop",
+          "Glass Pluck",
+          "Notch Pluck",
+          "Rubber Pluck",
+          "Wood Mallet"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": [
+          "Abyss Drone",
+          "Broken Radio",
+          "Dust Grains",
+          "Frozen Choir",
+          "Glacier Stretch",
+          "Ice Cathedral",
+          "Reverse Ghost",
+          "Rust Rain",
+          "Stepped Prism"
+        ]
+      }
+    ],
+    "kind": "presets",
+    "total": 60
   },
   "catenary": {
     "categories": [

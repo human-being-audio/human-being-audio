@@ -1,0 +1,323 @@
+{
+    "format": 3,
+    "name": "Electro",
+    "category": "Breaks",
+    "voice1Engine": "Oscillator",
+    "voice1Pitch": 52.0,
+    "voice1Decay": 380.0,
+    "voice1Level": -2.5,
+    "voice1Character": 0.55,
+    "voice1ToneA": 0.08,
+    "voice1ToneB": 0.65,
+    "voice1Sweep": 30.0,
+    "voice1SweepTime": 8.0,
+    "voice1Pan": 0.0,
+    "voice1Filter": 0.0,
+    "voice2Engine": "Noise",
+    "voice2Pitch": 195.0,
+    "voice2Decay": 220.0,
+    "voice2Level": -5.5,
+    "voice2Character": 0.72,
+    "voice2ToneA": 0.4,
+    "voice2ToneB": 0.7,
+    "voice2Sweep": 10.0,
+    "voice2SweepTime": 8.0,
+    "voice2Pan": 0.0,
+    "voice2Filter": 1.0,
+    "voice3Engine": "Noise",
+    "voice3Pitch": 230.0,
+    "voice3Decay": 100.0,
+    "voice3Level": -13.5,
+    "voice3Character": 0.72,
+    "voice3ToneA": 0.3,
+    "voice3ToneB": 0.7,
+    "voice3Sweep": 4.0,
+    "voice3SweepTime": 6.0,
+    "voice3Pan": -0.15,
+    "voice3Filter": 1.0,
+    "voice4Engine": "Clap",
+    "voice4Pitch": 1300.0,
+    "voice4Decay": 300.0,
+    "voice4Level": -6.5,
+    "voice4Character": 0.42,
+    "voice4ToneA": 0.6,
+    "voice4ToneB": 0.6,
+    "voice4Sweep": 0.0,
+    "voice4SweepTime": 10.0,
+    "voice4Pan": 0.05,
+    "voice4Filter": 1.0,
+    "voice5Engine": "Metal",
+    "voice5Pitch": 480.0,
+    "voice5Decay": 35.0,
+    "voice5Level": -12.5,
+    "voice5Character": 0.82,
+    "voice5ToneA": 0.28,
+    "voice5ToneB": 0.5,
+    "voice5Sweep": 0.0,
+    "voice5SweepTime": 10.0,
+    "voice5Pan": 0.2,
+    "voice5Filter": 1.0,
+    "voice6Engine": "Metal",
+    "voice6Pitch": 480.0,
+    "voice6Decay": 300.0,
+    "voice6Level": -15.5,
+    "voice6Character": 0.8,
+    "voice6ToneA": 0.3,
+    "voice6ToneB": 0.5,
+    "voice6Sweep": 0.0,
+    "voice6SweepTime": 10.0,
+    "voice6Pan": 0.22,
+    "voice6Filter": 1.0,
+    "voice7Engine": "Oscillator",
+    "voice7Pitch": 180.0,
+    "voice7Decay": 240.0,
+    "voice7Level": -11.5,
+    "voice7Character": 0.2,
+    "voice7ToneA": 0.25,
+    "voice7ToneB": 0.2,
+    "voice7Sweep": 18.0,
+    "voice7SweepTime": 30.0,
+    "voice7Pan": -0.3,
+    "voice7Filter": 1.0,
+    "voice8Engine": "Metal",
+    "voice8Pitch": 560.0,
+    "voice8Decay": 240.0,
+    "voice8Level": -15.5,
+    "voice8Character": 0.18,
+    "voice8ToneA": 0.82,
+    "voice8ToneB": 0.1,
+    "voice8Sweep": 0.0,
+    "voice8SweepTime": 10.0,
+    "voice8Pan": 0.25,
+    "voice8Filter": 1.0,
+    "busDrive": 0.35,
+    "busGlue": 0.4,
+    "eqLowHz": 70.0,
+    "eqLowDb": 1.5,
+    "motion1Shape": "Ramp up",
+    "motion1Length": "8 bars",
+    "motion1Depth": 0.0,
+    "motion2Shape": "Square",
+    "motion2Length": "1/4",
+    "motion2Depth": 0.0,
+    "macroNames": [
+        "Busy",
+        "Strip",
+        "Build",
+        "Bounce",
+        "Zap",
+        "Drive",
+        "Shuffle",
+        "Lazy"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "density",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "density",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "density",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 2",
+            "dest": "velocity",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "voice1SweepTime",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "voice1Sweep",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 6",
+            "dest": "busDrive",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "swing",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "density",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 8",
+            "dest": "shiftMs",
+            "amount": 0.8
+        }
+    ],
+    "bank": {
+        "scenes": [
+            {
+                "bars": 2,
+                "lanes": {
+                    "kick": {
+                        "core": "X.....x...x.....|X.....x...x.....",
+                        "groove": "................|.............x..",
+                        "detail": "...x............|...x............"
+                    },
+                    "snare": {
+                        "core": "....X.......X...|....X.......X...",
+                        "offsetMs": 1
+                    },
+                    "ghost": {
+                        "detail": "...........o....|...........o...o",
+                        "offsetMs": 1
+                    },
+                    "clap": {
+                        "core": "....x.......x...|....x.......x...",
+                        "offsetMs": 2
+                    },
+                    "hat": {
+                        "core": "..x...x...x...x.|..x...x...x...x.",
+                        "groove": "o...o...o...o...|o...o...o...o...",
+                        "detail": ".o.o.o.o.o.o.o..|.o.o.o.o.o.o.o.."
+                    }
+                },
+                "fill": {
+                    "beats": 2,
+                    "lanes": {
+                        "kick": "........x.......",
+                        "percA": "........oxxxxxxX"
+                    }
+                }
+            },
+            {
+                "bars": 2,
+                "lanes": {
+                    "kick": {
+                        "core": "X.....x...x...x.|X.....x..x..x...",
+                        "detail": "...x............|...............x"
+                    },
+                    "snare": {
+                        "core": "....X.......X...|....X.......X..."
+                    },
+                    "clap": {
+                        "core": "....x.......x...|....x.......x...",
+                        "offsetMs": 2
+                    },
+                    "hat": {
+                        "core": "x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x.",
+                        "detail": ".o.o.o.o.o.o.o.o|.o.o.o.o.o.o.o.o"
+                    },
+                    "percA": {
+                        "detail": "...........o....|.........o.o...."
+                    },
+                    "percB": {
+                        "groove": "..x.....x..x....|..x.....x.....x."
+                    }
+                },
+                "fill": {
+                    "beats": 2,
+                    "lanes": {
+                        "kick": "........x.......",
+                        "percA": "........oxxxxxxX"
+                    }
+                }
+            },
+            {
+                "bars": 2,
+                "lanes": {
+                    "kick": {
+                        "core": "X.........X.....|X.........X.....",
+                        "groove": "................|..............x."
+                    },
+                    "snare": {
+                        "core": "....X.......X...|....X.......X...",
+                        "offsetMs": 2
+                    },
+                    "ghost": {
+                        "detail": ".......o........|.......o.......o",
+                        "offsetMs": 1
+                    },
+                    "hat": {
+                        "core": "..x...x...x...x.|..x...x...x...x.",
+                        "detail": ".......o.......o|...o...o........",
+                        "offsetMs": -1
+                    },
+                    "percA": {
+                        "groove": "...........o....|...........o...."
+                    }
+                },
+                "fill": {
+                    "beats": 1,
+                    "lanes": {
+                        "kick": "...............x",
+                        "snare": "...............X",
+                        "hat": "...............o"
+                    }
+                }
+            },
+            {
+                "bars": 2,
+                "lanes": {
+                    "kick": {
+                        "core": "X.........X.....|X.........X.....",
+                        "groove": "..x.............|..x....x........",
+                        "detail": "...........x....|................"
+                    },
+                    "snare": {
+                        "core": "....X.......X...|....X.......X...",
+                        "groove": "................|..............x.",
+                        "offsetMs": 2
+                    },
+                    "ghost": {
+                        "groove": ".......o........|.........o......",
+                        "detail": "...o...........o|...o............",
+                        "offsetMs": 1
+                    },
+                    "clap": {
+                        "core": "....x.......x...|....x.......x...",
+                        "offsetMs": 3
+                    },
+                    "hat": {
+                        "core": "..x...x...x...x.|..x...x...x...x.",
+                        "groove": "o...o...o...o...|o...o...o...o...",
+                        "detail": ".o.o...o.o.o...o|.o.o...o.o.o...o"
+                    },
+                    "percA": {
+                        "detail": ".............o..|.....o..........",
+                        "offsetMs": 1
+                    }
+                },
+                "fill": {
+                    "beats": 2,
+                    "lanes": {
+                        "kick": "........X..x..x.",
+                        "snare": "..........x..x.X"
+                    }
+                }
+            }
+        ],
+        "slicer": {
+            "length": 16,
+            "steps": "X..x..X...X.x..."
+        }
+    }
+}

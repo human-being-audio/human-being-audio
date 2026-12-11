@@ -25,8 +25,6 @@ juce_add_binary_data(TesseraPresets HEADER_NAME TesseraPresetsData.h NAMESPACE T
 target_sources(Tessera PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -57,7 +55,6 @@ target_link_libraries(Tessera
         juce::juce_audio_formats
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         ts_core
         ts_engine

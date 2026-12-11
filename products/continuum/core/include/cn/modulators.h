@@ -1,46 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum's six unified modulators, reading the shared lane timing in hba/dsp/lane_math.h.
 #pragma once
 
-#include "cn/curve.h"
+#include "cn/modulation.h"
 #include "cn/params.h"
 
+#include <hba/core/motion.h>
+#include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 
-#include <algorithm>
 #include <array>
-#include <cstddef>
 
 namespace cn {
 
-using hba::dsp::LaneClock;
-using hba::dsp::laneHash;
-
-inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
-    if (shape == ModShape::drift)
-        return hba::dsp::laneDrift(phase, mod, 0);
-    return hba::dsp::laneWaveform(shape, phase, mod);
-}
-
+using Curve = hba::dsp::Curve;
 using ModCurves = std::array<Curve, kModCount>;
 
 inline ModCurves defaultModCurves() noexcept {
-    ModCurves curves;
-    curves.fill(curves::sine());
-    return curves;
+    ModCurves c{};
+    for (auto& curve : c)
+        curve = hba::dsp::curves::sine();
+    return c;
 }
 
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
+struct Motion {
+    using Matrix = cn::Matrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    static constexpr ParamId scale = ParamId::motion;
+    using Field = ModField;
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+using ModConfigs = hba::core::ModConfigs<Motion>;
 
 inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
-    return hba::dsp::laneConfigs<kModCount, ModField>(params, kModRateQuarters);
+    return hba::core::modConfigs<Motion>(params);
 }
 
-inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneTime(modConfigs(params), mod);
+inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
+    return hba::core::modTime<Motion>(params, mod);
 }
-inline double modPhase(const Params& params, int mod, const LaneClock& clock) noexcept {
-    return hba::dsp::resolveLanePhase(modConfigs(params), mod, clock);
+
+inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
+                                const hba::dsp::LaneClock& clock, ModSourceValues& sources,
+                                double& motion) noexcept HBA_NONBLOCKING {
+    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
 }
 
 } // namespace cn

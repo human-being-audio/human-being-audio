@@ -61,14 +61,14 @@ ModCurves defaultModCurves() noexcept {
     return curves;
 }
 
-ModSourceValues restingSources(const Params& params) noexcept CR_NONBLOCKING {
+ModSourceValues restingSources(const Params& params) noexcept HBA_NONBLOCKING {
     ModSourceValues s{};
     for (int k = 0; k < kMacroCount; ++k)
         s[static_cast<std::size_t>(macroSource(k))] = static_cast<double>(params[macroParam(k)]);
     return s;
 }
 
-ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept CR_NONBLOCKING {
+ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept HBA_NONBLOCKING {
     ModSourceValues s = restingSources(params);
     for (const ModSource m : kHeldMidiSources)
         s[static_cast<std::size_t>(m)] = held[static_cast<std::size_t>(m)];

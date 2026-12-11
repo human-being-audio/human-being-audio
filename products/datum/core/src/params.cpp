@@ -25,7 +25,7 @@ std::string noteNameForHz(float hz) {
 }
 
 std::string formatValue(const ParamSpec& s, float real) {
-    const float v = clampParam(s, real);
+    const float v = clampValue(s, real);
     if (s.kind != ParamKind::continuous) {
         const auto index = static_cast<std::size_t>(
             std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
@@ -65,7 +65,7 @@ std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     const auto value = hba::core::parseValueText(text, valueStyle(s));
     if (!value || !std::isfinite(*value))
         return std::nullopt;
-    return clampParam(s, static_cast<float>(*value));
+    return clampValue(s, static_cast<float>(*value));
 }
 
 } // namespace dt

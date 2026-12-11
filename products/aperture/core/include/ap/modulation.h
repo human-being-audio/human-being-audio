@@ -105,10 +105,10 @@ ModRoutes defaultRoutes() noexcept;
 MacroNames defaultMacroNames();
 
 inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                            Matrix::Sends& sends) noexcept AP_NONBLOCKING {
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources, sends);
 }
-inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept AP_NONBLOCKING {
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
     return Matrix::sums(routes, sources);
 }
 

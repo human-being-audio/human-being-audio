@@ -1,11 +1,11 @@
 add_library(cn_core STATIC
-    include/cn/curve.h
     include/cn/dsp_law.h
     include/cn/modulation.h
     include/cn/modulators.h
-    include/cn/nonblocking.h
+    include/cn/param_help.h
     include/cn/params.h
     include/cn/preset.h
+    include/cn/telemetry.h
     src/modulation.cpp
     src/params.cpp
     src/preset.cpp)

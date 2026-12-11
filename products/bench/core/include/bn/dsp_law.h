@@ -21,8 +21,9 @@ namespace bn::law {
 inline constexpr double kPi = hba::dsp::kPi;
 inline constexpr double kTwoPi = hba::dsp::kTwoPi;
 
+using hba::dsp::TiltCoefs;
+using hba::dsp::TiltState;
 using hba::dsp::response::bilinearRatio;
-using hba::dsp::response::kTiltPivotHz;
 using hba::dsp::response::lr4Hp;
 using hba::dsp::response::lr4Lp;
 using hba::dsp::response::svfAllpass;
@@ -30,9 +31,7 @@ using hba::dsp::response::svfBp;
 using hba::dsp::response::svfHp;
 using hba::dsp::response::svfLp;
 using hba::dsp::response::svfNotch;
-using hba::dsp::response::TiltCoefs;
 using hba::dsp::response::tiltResponse;
-using hba::dsp::response::TiltState;
 
 inline double clampSplitLowHz(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);

@@ -43,6 +43,8 @@ std::vector<float> renderFrames(const RenderRequest& request, std::int64_t frame
                             request.held.velocities[static_cast<std::size_t>(i)]);
     Params params = request.params;
     params[ParamId::audition] = 1.0f;
+    // An export plays the pattern: the notes held in are the slicer's chord, never the Keys.
+    params[ParamId::keysMode] = static_cast<float>(KeysMode::off);
     std::vector<float> left(kBlock), right(kBlock);
     std::vector<float> out;
     out.reserve(static_cast<std::size_t>(std::max<std::int64_t>(0, frames)) * 2u);

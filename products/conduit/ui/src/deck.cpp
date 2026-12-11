@@ -157,8 +157,7 @@ std::unique_ptr<Page> fieldPage(Context& ctx) {
     };
     hLo.pick = [&ctx, freqAxis](visage::Point u) {
         const float maxLo = ctx.model.get(ParamId::focusHighHz) / 1.45f;
-        ctx.model.set(ParamId::focusLowHz,
-                      clampToRange(spec(ParamId::focusLowHz), std::min(freqAxis.value(u.x), maxLo)));
+        ctx.model.set(ParamId::focusLowHz, clampValue(spec(ParamId::focusLowHz), std::min(freqAxis.value(u.x), maxLo)));
     };
     g.addHandle(std::move(hLo));
 
@@ -170,7 +169,7 @@ std::unique_ptr<Page> fieldPage(Context& ctx) {
     hHi.pick = [&ctx, freqAxis](visage::Point u) {
         const float minHi = ctx.model.get(ParamId::focusLowHz) * 1.45f;
         ctx.model.set(ParamId::focusHighHz,
-                      clampToRange(spec(ParamId::focusHighHz), std::max(freqAxis.value(u.x), minHi)));
+                      clampValue(spec(ParamId::focusHighHz), std::max(freqAxis.value(u.x), minHi)));
     };
     g.addHandle(std::move(hHi));
 
@@ -263,7 +262,7 @@ std::unique_ptr<Page> partingPage(Context& ctx) {
         return {freqAxis.unit(pFloor), y};
     };
     hPart.pick = [&ctx, freqAxis](visage::Point u) {
-        const float newFloor = clampToRange(spec(ParamId::partFreqHz), freqAxis.value(u.x));
+        const float newFloor = clampValue(spec(ParamId::partFreqHz), freqAxis.value(u.x));
         const double slopeW = law::partingSlopeWeight(barkNormFromHz(newFloor), ctx.model.get(ParamId::partSlope));
         const float newPart =
             static_cast<float>(std::clamp(static_cast<double>(u.y) / std::max(0.5 * slopeW, 1.0e-3), 0.0, 1.0));
@@ -353,7 +352,7 @@ std::unique_ptr<Page> subPhasePage(Context& ctx) {
         return {freqAxis.unit(playedOr(ctx, ParamId::subFreq, played)), dbAxis.unit(-6.0f)};
     };
     hSplit.pick = [&ctx, freqAxis](visage::Point u) {
-        ctx.model.set(ParamId::subFreq, clampToRange(spec(ParamId::subFreq), freqAxis.value(u.x)));
+        ctx.model.set(ParamId::subFreq, clampValue(spec(ParamId::subFreq), freqAxis.value(u.x)));
     };
     g.addHandle(std::move(hSplit));
 

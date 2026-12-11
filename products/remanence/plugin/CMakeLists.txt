@@ -24,10 +24,6 @@ file(GLOB RM_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(RemanencePresets HEADER_NAME RemanencePresetsData.h NAMESPACE RemanencePresetsData SOURCES ${RM_PRESET_FILES})
 
 target_sources(Remanence PRIVATE
-    src/Analysis.cpp
-    src/Analysis.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -52,9 +48,7 @@ target_link_libraries(Remanence
         rm_warnings
         RemanencePresets
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         rm_core
         rm_engine

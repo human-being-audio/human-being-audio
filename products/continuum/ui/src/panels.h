@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "cn/dsp_law.h"
 #include "theme.h"
 
 #include <hba/kit/context.h>
+#include <hba/kit/graph.h>
 #include <hba/kit/top_bar.h>
 
 #include <functional>
@@ -20,8 +20,10 @@ class Panel : public hba::kit::Panel {
     Context& context_;
 };
 
-std::unique_ptr<Panel> makeStage(Context& context);
-std::unique_ptr<Panel> makeDeck(Context& context);
+class Pictured;
+
+std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured);
+std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured);
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);

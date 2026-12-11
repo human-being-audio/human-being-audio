@@ -32,8 +32,8 @@ void runMessageThread() {
 #if JUCE_MAC
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
 #else
-    const auto end = juce::Time::getMillisecondCounter() + 250;
-    while (juce::Time::getMillisecondCounter() < end)
+    const auto end = juce::Time::getMillisecondCounterHiRes() + 250;
+    while (juce::Time::getMillisecondCounterHiRes() < end)
         juce::detail::dispatchNextMessageOnSystemQueue(true);
 #endif
 }

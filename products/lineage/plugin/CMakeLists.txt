@@ -27,8 +27,6 @@ target_sources(Lineage PRIVATE
     src/Analysis.h
     src/Matrix.cpp
     src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -58,9 +56,7 @@ target_link_libraries(Lineage
         LineagePresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         ln_core
         ln_engine

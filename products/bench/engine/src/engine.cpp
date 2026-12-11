@@ -99,18 +99,27 @@ class StnSplitter {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        inL_.fill(0.0f);
-        inR_.fill(0.0f);
+        for (auto& x : inL_)
+            x = 0.0f;
+        for (auto& x : inR_)
+            x = 0.0f;
         for (int l = 0; l < kLaneCount; ++l) {
-            outL_[static_cast<std::size_t>(l)].fill(0.0f);
-            outR_[static_cast<std::size_t>(l)].fill(0.0f);
+            for (auto& x : outL_[static_cast<std::size_t>(l)])
+                x = 0.0f;
+            for (auto& x : outR_[static_cast<std::size_t>(l)])
+                x = 0.0f;
         }
         for (auto& h : magHist_)
-            h.fill(0.0f);
-        prevMag_.fill(0.0f);
-        specA_.fill(0.0f);
-        specB_.fill(0.0f);
-        specC_.fill(0.0f);
+            for (auto& x : h)
+                x = 0.0f;
+        for (auto& x : prevMag_)
+            x = 0.0f;
+        for (auto& x : specA_)
+            x = 0.0f;
+        for (auto& x : specB_)
+            x = 0.0f;
+        for (auto& x : specC_)
+            x = 0.0f;
         pos_ = 0;
         hopCounter_ = 0;
         histIdx_ = 0;
@@ -418,7 +427,8 @@ struct AuditionSynth {
 
     void reset() noexcept HBA_NONBLOCKING {
         phase1 = phase2 = phase3 = subPhase = 0.0;
-        chordPhases.fill(0.0);
+        for (auto& x : chordPhases)
+            x = 0.0;
         rng = 0x13579bdfu;
         lpL.reset();
         lpR.reset();
@@ -711,8 +721,10 @@ struct Engine::Impl {
         threeBandR.reset();
         msSplitL.reset();
         msSplitR.reset();
-        inDelayL.fill(0.0);
-        inDelayR.fill(0.0);
+        for (auto& x : inDelayL)
+            x = 0.0;
+        for (auto& x : inDelayR)
+            x = 0.0;
         inDelayPos = 0;
 
         const bool anySolo =
@@ -779,7 +791,8 @@ struct Engine::Impl {
                     std::clamp(static_cast<double>(params[laneCharParam(i, s)]) + 0.25 * smPerfY, 0.0, 1.0);
             }
         }
-        prevModSend.fill(0.0);
+        for (auto& x : prevModSend)
+            x = 0.0;
         prevSubShieldOn = params.on(ParamId::subShield);
 
         freeSec = 0.0;

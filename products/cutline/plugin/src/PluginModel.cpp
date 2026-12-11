@@ -4,7 +4,7 @@
 #include <hba/host/external_file_drag.h>
 
 #include "Library.h"
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 #include "cl/preset.h"
 
 #include <algorithm>
@@ -13,48 +13,18 @@
 
 namespace cl {
 
-PluginModel::PluginModel(PluginProcessor& processor) : processor_(processor) {
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        parameters_[i] = processor_.state.getParameter(toJuce(kParams[i].key));
-        jassert(parameters_[i] != nullptr);
-    }
+namespace {
+// The performance pads play the groove live; they are not part of the sound Undo and A/B restore.
+bool inHistory(ParamId id) { return !isPerformanceParam(id); }
+} // namespace
+
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
     processor_.telemetry.discardSentNotes(); // what was sent while the editor was closed is long gone
     refreshVisuals();
 }
 
 PluginModel::~PluginModel() {
     endGrooveEdit(); // an editor closed mid-drag still saves what the drag did
-}
-
-float PluginModel::get(ParamId id) const {
-    const auto* parameter = parameters_[static_cast<std::size_t>(id)];
-    return parameter->convertFrom0to1(parameter->getValue());
-}
-
-void PluginModel::begin(ParamId id) {
-    if (!isPerformanceParam(id))
-        recordUndoBoundary();
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginNudge(ParamId id) {
-    if (!applyingSnapshot_ && !isPerformanceParam(id))
-        processor_.history.pushCoalesced(captureSnapshot(), hba::studio::parameterTag(id),
-                                         static_cast<std::int64_t>(juce::Time::currentTimeMillis()));
-    parameters_[static_cast<std::size_t>(id)]->beginChangeGesture();
-}
-
-void PluginModel::beginJoined(ParamId id) { parameters_[static_cast<std::size_t>(id)]->beginChangeGesture(); }
-
-void PluginModel::set(ParamId id, float real) {
-    auto* parameter = parameters_[static_cast<std::size_t>(id)];
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(real));
-}
-
-void PluginModel::end(ParamId id) {
-    parameters_[static_cast<std::size_t>(id)]->endChangeGesture();
-    if (!isPerformanceParam(id) && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot()); // a click that changed nothing leaves no step
 }
 
 ModRoute PluginModel::modRoute(int slot) const {
@@ -85,7 +55,7 @@ void PluginModel::endMatrixEdit() {
     if (matrixEditDepth_ == 0)
         return;
     if (--matrixEditDepth_ == 0 && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot());
+        dropIfUnchanged();
 }
 
 ModRoutes PluginModel::routes() const { return processor_.matrix.routes(); }
@@ -188,7 +158,7 @@ void PluginModel::endGrooveEdit() {
     if (inGrooveEdit_ && grooveEditDirty_)
         processor_.patterns.writeState();
     if (inGrooveEdit_ && grooveEditSnapshot_ && !applyingSnapshot_)
-        processor_.history.dropIfUnchanged(captureSnapshot()); // dragged away and back: no step
+        dropIfUnchanged(); // dragged away and back: no step
     inGrooveEdit_ = false;
     grooveEditSnapshot_ = false;
     grooveEditDirty_ = false;
@@ -214,6 +184,22 @@ RenderRequest PluginModel::renderRequest() const {
     return request;
 }
 
+double PluginModel::sampleRate() const {
+    const double rate = processor_.engineSampleRate();
+    return rate > 8000.0 ? rate : 48000.0;
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    RenderRequest request = renderRequest();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        request.params.values[i] = values[i];
+    request.params[ParamId::audition] = 1.0f;
+    if (!(request.sampleRate > 8000.0))
+        request.sampleRate = 48000.0;
+    const double beats = std::min(clipBeats(request.params, request.bank), 8.0);
+    return hba::core::measureLevel(renderAudio(request, beats), request.sampleRate);
+}
+
 // The edited scene: the Scene parameter's, the one the grid shows and the corner counts the bars of.
 int PluginModel::exportScene() const {
     return std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
@@ -231,7 +217,7 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 void PluginModel::renderExport(ui::ExportKind kind) {
     const auto i = static_cast<std::size_t>(kind);
     const RenderRequest request = renderRequest();
-    const auto name = toJuce(processor_.presets.currentName());
+    const auto name = hba::host::toJuce(processor_.presets.currentName());
     exported_[i] = kind == ui::ExportKind::midi ? processor_.exporter.writeTempFile(request, exportScene(), name)
                                                 : processor_.exporter.writeTempWav(request, exportScene(), name);
     exportFailed_[i] = !exported_[i].existsAsFile();
@@ -279,76 +265,26 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
-std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
-    std::vector<hba::kit::PresetInfo> result;
-    for (const auto& preset : processor_.presets.all())
-        result.push_back({preset.name, preset.category});
-    return result;
-}
-
-void PluginModel::loadPreset(int index) {
-    recordUndoBoundary();
-    processor_.presets.load(index);
-}
-
-void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-}
-
-void PluginModel::savePreset() {
-    saveDialog_.open(
-        processor_.presets.currentName(),
-        [this](const std::string& name, bool replace) { return processor_.presets.save(name, replace); }, dragSource_);
-}
-
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
-    Snapshot s;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        s.params[i] = isPerformanceParam(static_cast<ParamId>(i))
-                          ? kParams[i].def // not part of a snapshot: see isPerformanceParam
-                          : parameters_[i]->convertFrom0to1(parameters_[i]->getValue());
-    s.curves = processor_.curves.all();
-    s.routes = processor_.matrix.routes();
-    s.macroNames = processor_.matrix.macroNames();
+    auto s = StudioPluginModel::captureSnapshot();
     s.bank = processor_.patterns.bank();
-    s.presetName = processor_.presets.currentName();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
-    applyingSnapshot_ = true;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (!isPerformanceParam(static_cast<ParamId>(i)))
-            parameters_[i]->setValueNotifyingHost(parameters_[i]->convertTo0to1(snapshot.params[i]));
-    processor_.curves.setAll(snapshot.curves);
-    processor_.matrix.setRoutes(snapshot.routes);
-    processor_.matrix.setMacroNames(snapshot.macroNames);
-    processor_.patterns.set(snapshot.bank);
-    if (!snapshot.presetName.empty())
-        processor_.presets.setCurrentName(snapshot.presetName);
-    applyingSnapshot_ = false;
-}
-
-void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_)
-        processor_.history.push(captureSnapshot());
+    StudioPluginModel::applySnapshot(snapshot);
+    if (!(processor_.patterns.bank() == snapshot.bank))
+        processor_.patterns.set(snapshot.bank);
 }
 
 void PluginModel::undo() {
     endGrooveEdit();
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
+    StudioPluginModel::undo();
 }
 
 void PluginModel::redo() {
     endGrooveEdit();
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
+    StudioPluginModel::redo();
 }
-
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
-
-void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 
 } // namespace cl

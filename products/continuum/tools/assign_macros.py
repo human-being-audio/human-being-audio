@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Canonical macro & route author for Continuum's factory presets.
 
-Reads each preset's resting parameter state, preserves its non-macro expressive routes
-(Mod 1..6, Env, Centroid, Flux, MIDI), and assigns 8 bespoke, non-clamping, level-safe
-macros tailored to the preset's active engine, Sculpt mode, and resting tone.
+Each preset's eight macros are chosen by key in DESIGN from the moves below, written for that sound: how far the
+partials move first, width or space last, and between them what is most characterful about it (its glide, spread,
+echo, climb, overtones, stretch or blend). A move reads the preset's resting value and goes the way it has room to,
+so no macro spends half its travel pinned. The preset's own routes (Motion and MIDI) are kept, and at least 4 of the
+32 matrix slots stay free.
 
 Usage:
   python3 products/continuum/tools/assign_macros.py --rewrite
@@ -11,432 +13,243 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402
 
-# Early-entry MapCurve so 14 kHz lowpass sweeps enter the audible mid-band smoothly in the first half
-# while continuing deep into the low-mid range across the second half!
-EARLY_FILTER_MAP = [
-    [0.0, 0.0, 0.0, "smooth"],
-    [0.45, 0.68, 0.0, "smooth"],
-    [1.0, 1.0, 0.0, "smooth"],
-]
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
+# What a route at amount 1 moves each destination by (the matrix's reach), and its range.
+REACH = {
+    "morph": (0.5, 0.0, 1.0), "glide": (1000.0, 0.0, 2000.0), "focus": (0.5, 0.0, 1.0),
+    "shift": (24.0, -24.0, 24.0), "stretch": (1.0, -1.0, 1.0), "formant": (0.5, 0.0, 1.0),
+    "detune": (25.0, 0.0, 50.0), "odd": (0.5, 0.0, 1.0), "texture": (0.5, 0.0, 1.0), "echo": (0.5, 0.0, 1.0),
+    "feedback": (0.45, 0.0, 0.9), "resolve": (0.5, 0.0, 1.0), "climb": (12.0, -12.0, 12.0),
+    "echoTilt": (12.0, -12.0, 12.0), "pingPong": (0.5, 0.0, 1.0), "duck": (0.5, 0.0, 1.0),
+    "tilt": (12.0, -12.0, 12.0), "width": (1.0, 0.0, 2.0), "mix": (0.5, 0.0, 1.0), "outputGain": (18.0, -24.0, 12.0),
+    "stack": (0.5, 0.0, 1.0), "spread": (0.5, 0.0, 1.0), "bloom": (2000.0, 0.0, 4000.0), "strum": (250.0, 0.0, 500.0),
+    "drift": (25.0, 0.0, 50.0), "shade": (9.0, -12.0, 6.0),
+}
+DESTS = set(REACH) | {"reach", "guardHz"}
 
-def route(src: str, dst: str, amt: float, map_curve: list | None = None) -> dict:
-    d: dict = {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-    if map_curve is not None:
-        d["map"] = map_curve
-    return d
+# A response that does most of its work in the first half of the macro's travel: a send, a texture or a duck is
+# heard in proportion to its level in dB, so a straight line would leave the first half nearly silent.
+EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.75, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
+# Between a straight line and EARLY: for a move heard about evenly across its travel once it starts.
+EVEN = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.62, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
+# A move whose first half already changes the most (a glide's time): it saves its larger steps for the second half.
+LATE = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.2, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
-
-def non_clamping_dir(val: float, lo: float = 0.0, hi: float = 1.0, reach: float = 1.0, max_mag: float = 0.90) -> float:
-    """Choose the direction with more headroom and cap travel so the second half never clamps."""
-    up = (hi - val) / reach
-    dn = (val - lo) / reach
-    if up >= dn:
-        return min(max_mag, up)
-    return -min(max_mag, dn)
-
-
-def build_filter_routes(macro: str, preset: dict) -> tuple[str, list[dict]]:
-    fmode = preset.get("filterMode", "Lowpass")
-    fhz = float(preset.get("filterHz", 14000.0))
-    fres = float(preset.get("filterRes", 0.10))
-    if fmode == "Highpass":
-        return "Highpass", [
-            route(macro, "filterHz", 0.90 if fhz < 800.0 else -0.82),
-            route(macro, "filterRes", 0.45 if fres < 0.35 else -0.35),
-        ]
-    if fmode in ("Bandpass", "Notch"):
-        return "Filter", [
-            route(macro, "filterHz", -0.78 if fhz > 1400.0 else 0.78),
-            route(macro, "filterRes", 0.42 if fres < 0.40 else -0.35),
-        ]
-    # Lowpass: 5-octave reach sweeps 14 kHz -> 1.5 kHz (half, via Early MapCurve) -> 440 Hz (full)
-    if fhz >= 9000.0:
-        out = [
-            route(macro, "filterHz", -1.0, EARLY_FILTER_MAP),
-            route(macro, "filterRes", 0.42 if fres < 0.30 else 0.24),
-            route(macro, "toneTilt", -0.34),
-        ]
-        if preset.get("engineMode") == "Cascade":
-            out.append(route(macro, "outputGain", -0.10))
-        return "Filter", out
-    amt = -0.86 if fhz >= 1000.0 else 0.80
-    out = [route(macro, "filterHz", amt, EARLY_FILTER_MAP if amt < 0.0 else None)]
-    if amt < 0.0:
-        out.append(route(macro, "filterRes", 0.40 if fres < 0.30 else 0.24))
-        out.append(route(macro, "toneTilt", -0.32))
-    else:
-        out.append(route(macro, "toneTilt", 0.28))
-    return "Filter", out
-
-
-def build_space_routes(macro: str, preset: dict, allow_mix: bool = False) -> tuple[str, list[dict]]:
-    width = float(preset.get("width", 1.12))
-    decor = float(preset.get("stereoDecor", 0.35))
-    # Never clamp on presets that already rest wide! Pull wide presets tight; widen tight presets.
-    if width >= 1.30 or decor >= 0.55:
-        w_amt = -min(0.95, width)
-        d_amt = -min(0.85, decor) if decor >= 0.32 else min(0.70, 1.0 - decor)
-        routes = [
-            route(macro, "width", w_amt),
-            route(macro, "stereoDecor", d_amt),
-            route(macro, "toneTilt", -0.24 if float(preset.get("toneTilt", 0.0)) >= 0.0 else 0.26),
-        ]
-        if allow_mix:
-            routes.append(route(macro, "mix", -0.35))
-        return "Narrow", routes
-    w_amt = min(0.88, 2.0 - width)
-    d_amt = min(0.75, 1.0 - decor)
-    routes = [
-        route(macro, "width", w_amt),
-        route(macro, "stereoDecor", d_amt),
-        route(macro, "toneTilt", 0.22 if float(preset.get("toneTilt", 0.0)) <= 0.5 else -0.24),
-    ]
-    if allow_mix:
-        routes.append(route(macro, "mix", -0.32))
-    return "Space", routes
+DESIGN: dict[str, list[str]] = {
+    "init": ["morph", "slide", "spread", "detune", "echo", "climb", "rise", "wide"],
+    "tune-key-lock": ["morph", "slide", "spread", "squeeze", "detune", "rise", "echo", "wide"],
+    "tune-tuned-break": ["morph", "slide", "spread", "bells", "echo", "rise", "pure", "wide"],
+    "tune-chord-snap": ["morph", "slide", "spread", "bells", "detune", "echo", "pure", "wide"],
+    "tune-soft-correct": ["firm", "snap", "rise", "bells", "detune", "echo", "climb", "wide"],
+    "tune-dorian-low-end": ["morph", "slide", "spread", "squeeze", "detune", "echo", "rise", "wide"],
+    "tune-phrygian-edge": ["morph", "slide", "spread", "squeeze", "detune", "echo", "tone", "wide"],
+    "tune-whole-tone-tilt": ["morph", "slide", "spread", "bells", "detune", "echo", "pure", "wide"],
+    "glide-slow-gravity": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
+    "glide-liquid-fifths": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
+    "glide-sus-drift": ["morph", "slide", "spread", "detune", "bells", "climb", "focus", "space"],
+    "glide-bend-into-key": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
+    "glide-octave-fold": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
+    "glide-lydian-float": ["morph", "slide", "spread", "detune", "echo", "rise", "blend", "wide"],
+    "glide-mixolydian-sway": ["morph", "slide", "spread", "bells", "detune", "echo", "climb", "wide"],
+    "echo-chord-echo": ["morph", "repeats", "spread", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-resolving-dub": ["morph", "repeats", "resolve", "climb", "rise", "bounce", "duck", "wide"],
+    "echo-fourth-stairs": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-falling-fifths": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-octave-ladder": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-ping-resolve": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-dark-steps": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "echo-triplet-bloom": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
+    "harmonics-harmonic-lens": ["morph", "slide", "spread", "hollow", "bells", "detune", "echo", "wide"],
+    "harmonics-hollow-reed": ["morph", "slide", "spread", "hollow", "bells", "detune", "climb", "wide"],
+    "harmonics-overtone-drone": ["morph", "slide", "spread", "hollow", "bells", "detune", "rise", "space"],
+    "harmonics-bright-series": ["morph", "slide", "spread", "hollow", "bells", "echo", "climb", "wide"],
+    "sidechain-borrowed-chord": ["morph", "slide", "spread", "focus", "detune", "echo", "rise", "wide"],
+    "sidechain-cross-glide": ["spread", "space", "bells", "squeeze", "detune", "echo", "rise", "wide"],
+    "colour-upper-partials": ["rise", "blend", "vowel", "bells", "detune", "squeeze", "guard", "wide"],
+    "colour-stretched-bell": ["bells", "spread", "blend", "detune", "echo", "focus", "rise", "wide"],
+    "colour-spectral-squeeze": ["squeeze", "blend", "rise", "detune", "echo", "climb", "pure", "wide"],
+    "colour-vowel-keeper": ["morph", "slide", "spread", "rise", "detune", "echo", "pure", "wide"],
+    "colour-partial-chorus": ["morph", "detune", "bells", "rise", "blend", "echo", "wide", "space"],
+    "colour-tonal-skeleton": ["morph", "slide", "spread", "wide", "detune", "echo", "bells", "rise"],
+    "harmonics-odd-pulse": ["morph", "slide", "spread", "bells", "detune", "echo", "rise", "wide"],
+    "colour-tidal-rise": ["vowel", "blend", "bells", "squeeze", "detune", "echo", "guard", "wide"],
+    "stack-choir-of-one": ["stack", "morph", "bloom", "drift", "shade", "strum", "echo", "pan"],
+    "stack-strummed-glass": ["stack", "strum", "bloom", "shade", "morph", "echo", "climb", "pan"],
+    "stack-slow-bloom": ["stack", "bloom", "morph", "drift", "shade", "echo", "climb", "pan"],
+    "stack-power-stack": ["stack", "morph", "shade", "bloom", "strum", "detune", "echo", "pan"],
+    "stack-sus-halo": ["stack", "bloom", "morph", "shade", "repeats", "climb", "duck", "pan"],
+    "stack-tuned-drum-chord": ["stack", "morph", "strum", "tone", "bloom", "detune", "echo", "pan"],
+    "stack-ensemble-drift": ["stack", "drift", "bloom", "detune", "strum", "morph", "echo", "pan"],
+    "stack-overtone-choir": ["stack", "morph", "hollow", "bloom", "drift", "shade", "echo", "pan"],
+}
 
 
-def build_tilt_routes(macro: str, preset: dict) -> tuple[str, list[dict]]:
-    tilt = float(preset.get("toneTilt", 0.0))
-    if tilt > 0.2:
-        return "Tilt", [
-            route(macro, "toneTilt", -0.82),
-            route(macro, "subSplit", 0.45),
-            route(macro, "outputGain", -0.14),
-        ]
-    return "Tilt", [
-        route(macro, "toneTilt", 0.78),
-        route(macro, "subSplit", 0.42),
-        route(macro, "outputGain", -0.08),
-    ]
+def room(p: dict, key: str, want: float, cap: float = 1.0) -> float:
+    """The amount that moves `key` by `want` (in its own units), shortened to what its range leaves room for."""
+    reach, lo, hi = REACH[key]
+    value = float(p[key])
+    limit = (hi - value) if want > 0 else (value - lo)
+    moved = min(abs(want), max(limit, 0.0))
+    return round(min(cap, moved / reach) * (1 if want > 0 else -1), 3)
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
-    mode = preset.get("engineMode", "Transport")
-    morph = float(preset.get("morph", 0.65))
-    shift = float(preset.get("transportShift", 0.0))
-    coh = float(preset.get("phaseCoherence", 0.72))
-    sharp = float(preset.get("otSharpness", 0.50))
-    formant = float(preset.get("otFormant", 0.20))
-    fb = float(preset.get("feedback", 0.14))
-    cx = float(preset.get("corpusX", 0.48))
-    cy = float(preset.get("corpusY", 0.32))
-    follow = float(preset.get("corpusFollow", 0.28))
-    klen = float(preset.get("kernelLen", 68.0))
-    damp = float(preset.get("corpusDamp", 0.25))
-    cbal = float(preset.get("cascadeBalance", 0.50))
-    warp = float(preset.get("delayWarp", 0.45))
-    erate = float(preset.get("echoRate", 4.0))
-    spread = float(preset.get("sculptSpread", 0.45))
-    ampw = float(preset.get("sculptAmpWeight", 0.55))
-    tbyp = float(preset.get("transientBypass", 0.35))
-    smode = preset.get("sculptMode", "Group Delay")
+def toward(p: dict, key: str, size: float, cap: float = 1.0) -> float:
+    """Moves `key` by `size` the way its range has more room."""
+    _, lo, hi = REACH[key]
+    value = float(p[key])
+    return room(p, key, size if hi - value >= value - lo else -size, cap)
 
+
+def move(key: str, p: dict) -> tuple[str, list[tuple]]:
+    echoing = float(p["echo"]) > 0.0
+    if key == "morph":
+        if float(p["morph"]) >= 0.5:
+            return "Loosen", [("morph", room(p, "morph", -0.8)), ("reach", -0.8)]
+        return "Gravity", [("morph", room(p, "morph", 0.9)), ("reach", 0.3)]
+    if key == "firm":
+        return "Firm", [("morph", room(p, "morph", 1.0 - float(p["morph"]))), ("reach", 1.0)]
+    if key == "snap":
+        # Correction with no glide: each note lands on its tone at once.
+        return "Snap", [("glide", room(p, "glide", -float(p["glide"])), EARLY), ("morph", room(p, "morph", 0.3), EARLY)]
+    if key == "slide":
+        if float(p["glide"]) >= 500.0:
+            return "Quick", [("glide", room(p, "glide", -float(p["glide"]) * 0.9))]
+        return "Slide", [("glide", room(p, "glide", 900.0), LATE)]
+    if key == "spread":
+        if float(p["reach"]) >= 2.5:
+            return "Narrow", [("reach", -0.6)]
+        return "Spread", [("reach", 1.0, EVEN)]
+    if key == "focus":
+        if float(p["focus"]) >= 0.5:
+            return "Many", [("focus", room(p, "focus", -0.45))]
+        return "Strongest", [("focus", room(p, "focus", 0.5))]
+    if key == "detune":
+        if float(p["detune"]) >= 14.0:
+            return "Tighten", [("detune", room(p, "detune", -float(p["detune"]))), ("width", -0.15)]
+        return "Detune", [("detune", room(p, "detune", 20.0)), ("width", 0.2)]
+    if key == "echo":
+        return "Echo", [("echo", room(p, "echo", 0.6), EARLY), ("feedback", room(p, "feedback", 0.2)),
+                        ("resolve", room(p, "resolve", 0.3))]
+    if key == "climb":
+        sends = [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("feedback", room(p, "feedback", 0.15))]
+        if float(p["climb"]) == 0.0:
+            return "Climb", [("climb", room(p, "climb", 7.0))] + sends
+        step = abs(float(p["climb"]))
+        sign = 1.0 if float(p["climb"]) > 0.0 else -1.0
+        if step <= 8.0:
+            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step)))] + sends
+        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0)))] + sends
+    if key == "rise":
+        size = 12.0 if float(p["shift"]) <= 12.0 else -12.0
+        return ("Rise" if size > 0 else "Fall"), [("shift", room(p, "shift", size))]
+    if key == "pure":
+        if float(p["texture"]) >= 0.5:
+            return "Pure", [("texture", room(p, "texture", -float(p["texture"])), EVEN),
+                            ("focus", room(p, "focus", -float(p["focus"])))]
+        return "Breath", [("texture", room(p, "texture", 1.0 - float(p["texture"])))]
+    if key == "wide":
+        if float(p["width"]) >= 1.3:
+            return "Narrow", [("width", room(p, "width", -0.8 * float(p["width"])))]
+        return "Wide", [("width", room(p, "width", 0.6)), ("detune", room(p, "detune", 10.0)), ("outputGain", -0.08)]
+    if key == "space":
+        return "Space", [("echo", room(p, "echo", 0.5), EARLY), ("pingPong", toward(p, "pingPong", 0.5)),
+                         ("feedback", room(p, "feedback", 0.25))]
+    if key == "bells":
+        size = 0.4 if float(p["stretch"]) >= 0.0 else -0.4
+        return "Bells", [("stretch", room(p, "stretch", size))]
+    if key == "squeeze":
+        return "Squeeze", [("stretch", room(p, "stretch", -0.45))]
+    if key == "hollow":
+        if float(p["odd"]) >= 0.5:
+            return "Full", [("odd", room(p, "odd", -float(p["odd"]))), ("reach", 0.5)]
+        return "Hollow", [("odd", room(p, "odd", 1.0)), ("reach", 0.5)]
+    if key == "vowel":
+        return "Vowel", [("formant", toward(p, "formant", 0.6))]
+    if key == "guard":
+        if float(p["guardHz"]) >= 150.0:
+            return "Lower", [("guardHz", -0.7)]
+        return "Guard", [("guardHz", 0.7)]
+    if key == "tone":
+        if float(p["tilt"]) > 0.0:
+            return "Warm", [("tilt", room(p, "tilt", -6.0))]
+        return "Air", [("tilt", room(p, "tilt", 5.0)), ("outputGain", -0.04)]
+    if key == "blend":
+        if float(p["mix"]) < 0.6:
+            return "Amount", [("mix", room(p, "mix", 1.0 - float(p["mix"]))), ("outputGain", -0.1)]
+        return "Blend", [("mix", room(p, "mix", -0.6))]
+    if key == "repeats":
+        return "Repeats", [("feedback", room(p, "feedback", 0.3)), ("echo", room(p, "echo", 0.3))]
+    if key == "resolve":
+        if float(p["resolve"]) <= 0.5:
+            return "Resolve", [("resolve", room(p, "resolve", 1.0 - float(p["resolve"]))),
+                               ("morph", room(p, "morph", 0.3))]
+        return "Wander", [("resolve", room(p, "resolve", -float(p["resolve"]))), ("morph", room(p, "morph", -0.3))]
+    if key == "dub":
+        if float(p["echoTilt"]) <= -6.0:
+            return "Bright", [("echoTilt", room(p, "echoTilt", -float(p["echoTilt"])))]
+        return "Dub", [("echoTilt", room(p, "echoTilt", -9.0), EVEN), ("feedback", room(p, "feedback", 0.25))]
+    if key == "bounce":
+        return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [
+            ("pingPong", toward(p, "pingPong", 0.9))]
+    if key == "stack":
+        # The voices against the partial: how much of the sound is the chord.
+        if float(p["stack"]) >= 0.65:
+            return "Thin", [("stack", room(p, "stack", -0.6), EVEN)]
+        return "Chord", [("stack", room(p, "stack", 1.0 - float(p["stack"])), EVEN)]
+    if key == "bloom":
+        if float(p["bloom"]) >= 800.0:
+            return "Sudden", [("bloom", room(p, "bloom", -float(p["bloom"])), EARLY)]
+        return "Bloom", [("bloom", room(p, "bloom", 1500.0), LATE)]
+    if key == "strum":
+        if float(p["strum"]) >= 100.0:
+            return "Together", [("strum", room(p, "strum", -float(p["strum"])))]
+        return "Strum", [("strum", room(p, "strum", 400.0), EVEN)]
+    if key == "drift":
+        if float(p["drift"]) >= 25.0:
+            return "Steady", [("drift", room(p, "drift", -float(p["drift"])))]
+        return "Drift", [("drift", room(p, "drift", 25.0), EVEN)]
+    if key == "shade":
+        # Darker upper voices: raising them instead would raise the level with them.
+        if float(p["shade"]) > -6.0:
+            return "Shade", [("shade", room(p, "shade", -8.0))]
+        return "Lift", [("shade", room(p, "shade", 4.0)), ("outputGain", -0.06)]
+    if key == "pan":
+        if float(p["spread"]) >= 0.7:
+            return "Close", [("spread", room(p, "spread", -float(p["spread"]))),
+                             ("width", room(p, "width", -0.7 * float(p["width"])))]
+        return "Stereo", [("spread", room(p, "spread", 1.0 - float(p["spread"]))), ("width", room(p, "width", 0.6)),
+                          ("detune", room(p, "detune", 8.0)), ("outputGain", -0.06)]
+    if key == "duck":
+        return "Duck", [("duck", toward(p, "duck", 0.9), EARLY), ("echo", room(p, "echo", 0.5)),
+                        ("feedback", room(p, "feedback", 0.25))]
+    raise KeyError(key)
+
+
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
+    p = preset["params"]
     names: list[str] = []
     routes: list[dict] = []
-
-    if mode == "Transport":
-        # M1: Morph (non-clamping full geodesic excursion)
-        m1_dir = non_clamping_dir(morph, 0.0, 1.0, 1.0, 0.85)
-        names.append("Morph")
-        routes += [route("Macro 1", "morph", m1_dir), route("Macro 1", "otSharpness", -0.35 if m1_dir < 0 else 0.38)]
-
-        # M2: Glide (OT pitch transport)
-        m2_dir = -0.62 if shift >= 5.0 else (0.72 if shift <= -5.0 else 0.55)
-        names.append("Glide")
-        routes += [route("Macro 2", "transportShift", m2_dir), route("Macro 2", "phaseCoherence", -0.32)]
-
-        # M3: Focus (harmonic razor vs hazy dispersion)
-        names.append("Focus")
-        c_dir = non_clamping_dir(coh, 0.0, 1.0, 1.0, 0.85)
-        s_dir = non_clamping_dir(sharp, 0.0, 1.0, 1.0, 0.72)
-        routes += [
-            route("Macro 3", "phaseCoherence", c_dir),
-            route("Macro 3", "otSharpness", s_dir),
-            route("Macro 3", "ampLock", -0.65),
-        ]
-
-        # M4: Bloom (feedback halo + stereo scatter, level-guarded)
-        names.append("Bloom")
-        fb_dir = -min(0.72, fb / 0.85) if fb >= 0.36 else min(0.74, (0.85 - fb) / 0.85)
-        routes += [
-            route("Macro 4", "feedback", fb_dir),
-            route("Macro 4", "stereoDecor", 0.58 if fb_dir > 0 else -0.58),
-            route("Macro 4", "outputGain", -0.10 if fb_dir > 0 else 0.06),
-        ]
-
-        # M5: Filter (full 5-octave SVF sweep with Early MapCurve on 14 kHz defaults)
-        n5, r5 = build_filter_routes("Macro 5", preset)
-        names.append(n5)
-        routes += r5
-
-        # M6: Throat (spectral formant envelope + pitch inflection)
-        names.append("Throat")
-        f_dir = non_clamping_dir(formant, 0.0, 1.0, 1.0, 0.85)
-        routes += [
-            route("Macro 6", "otFormant", f_dir),
-            route("Macro 6", "transportShift", 0.26 if shift <= 0.0 else -0.26),
-            route("Macro 6", "toneTilt", 0.28 if f_dir > 0 else -0.28),
-        ]
-
-        n7, r7 = build_tilt_routes("Macro 7", preset)
-        names.append(n7)
-        routes += r7
-
-        n8, r8 = build_space_routes("Macro 8", preset)
-        names.append(n8)
-        routes += r8
-
-    elif mode == "Corpus":
-        # M1: Bright (non-clamping corpus X sweep)
-        x_dir = non_clamping_dir(cx, 0.0, 1.0, 1.0, 0.82)
-        names.append("Bright")
-        routes += [route("Macro 1", "corpusX", x_dir), route("Macro 1", "toneTilt", 0.28 if x_dir > 0 else -0.28)]
-
-        # M2: Rough (non-clamping corpus Y sweep; dial back Auto-Track on high-track presets so manual Y bites immediately!)
-        y_dir = non_clamping_dir(cy, 0.0, 1.0, 1.0, 0.88)
-        names.append("Rough")
-        routes += [route("Macro 2", "corpusY", y_dir), route("Macro 2", "corpusDamp", -0.62 if y_dir > 0 else 0.62)]
-        if klen < 35.0 or cx < 0.45:
-            routes.append(route("Macro 2", "toneTilt", -0.52 if y_dir > 0 else 0.46))
-        elif follow >= 0.50:
-            routes.append(route("Macro 2", "corpusFollow", -0.48))
-            routes.append(route("Macro 2", "stereoDecor", 0.48))
-
-        # M3: Body (acoustic length + strong HF damping + brightness shift — rich across both halves!)
-        names.append("Body")
-        d_dir = non_clamping_dir(damp, 0.0, 1.0, 1.0, 0.82)
-        k_dir = -0.92 if klen >= 90.0 else 0.88
-        routes += [
-            route("Macro 3", "kernelLen", k_dir),
-            route("Macro 3", "corpusDamp", d_dir),
-            route("Macro 3", "toneTilt", -0.52 if d_dir > 0 else 0.52),
-            route("Macro 3", "outputGain", -0.10 if d_dir > 0 else -0.04),
-        ]
-
-        # M4: Track (input feature tracker + morph blend, level-guarded when wet/dry differ)
-        names.append("Track")
-        t_dir = non_clamping_dir(follow, 0.0, 1.0, 1.0, 0.84)
-        routes += [route("Macro 4", "corpusFollow", t_dir), route("Macro 4", "morph", -min(0.55, morph))]
-        if float(preset.get("outputGain", 0.0)) > 1.0:
-            routes.append(route("Macro 4", "outputGain", -0.18))
-
-        n5, r5 = build_filter_routes("Macro 5", preset)
-        names.append(n5)
-        routes += r5
-
-        # M6: Punch (transient bypass + sensitivity + morph, strictly level-guarded!)
-        names.append("Punch")
-        if tbyp >= 0.45:
-            routes += [
-                route("Macro 6", "transientBypass", -min(0.75, tbyp)),
-                route("Macro 6", "transientSens", -0.55),
-                route("Macro 6", "morph", -0.45 if morph >= 0.65 else 0.45),
-                route("Macro 6", "outputGain", -0.18 if float(preset.get("outputGain", 0.0)) > 1.0 else -0.06),
-            ]
-        else:
-            routes += [
-                route("Macro 6", "transientBypass", min(0.82, 1.0 - tbyp)),
-                route("Macro 6", "transientSens", 0.58),
-                route("Macro 6", "outputGain", -0.14),
-            ]
-
-        n7, r7 = build_tilt_routes("Macro 7", preset)
-        names.append(n7)
-        routes += r7
-
-        n8, r8 = build_space_routes("Macro 8", preset)
-        names.append(n8)
-        routes += r8
-
-    elif mode == "Sculpt":
-        # M1: Warp (Giant-FFT time warp / palindrome / cloud intensity)
-        w_dir = -0.95 if warp >= 0.0 else 0.95
-        names.append("Warp")
-        routes += [route("Macro 1", "delayWarp", w_dir), route("Macro 1", "morph", -0.32)]
-        if smode == "Palindrome":
-            routes.append(route("Macro 1", "outputGain", -0.18))
-        elif smode == "Spectral Echo":
-            routes.append(route("Macro 1", "outputGain", -0.16))
-
-        # M2 & M3: Bespoke per Sculpt Mode
-        if smode == "Spectral Echo":
-            names.append("Echo")
-            e_dir = -0.88 if erate >= 8.0 else 0.90
-            routes += [
-                route("Macro 2", "echoRate", e_dir),
-                route("Macro 2", "sculptAmpWeight", non_clamping_dir(ampw, 0.0, 1.0, 1.0, 0.62)),
-            ]
-            names.append("Spread")
-            routes += [
-                route("Macro 3", "sculptSpread", non_clamping_dir(spread, 0.0, 1.0, 1.0, 0.84)),
-                route("Macro 3", "delayWarp", -0.45 if warp > 0.0 else 0.45),
-                route("Macro 3", "stereoDecor", 0.55),
-                route("Macro 3", "outputGain", -0.16),
-            ]
-        elif smode == "Group Delay":
-            names.append("Peaks")
-            routes += [
-                route("Macro 2", "sculptAmpWeight", non_clamping_dir(ampw, 0.0, 1.0, 1.0, 0.88)),
-                route("Macro 2", "delayWarp", -0.42 if warp > 0.0 else 0.42),
-            ]
-            names.append("Disperse")
-            routes += [
-                route("Macro 3", "sculptSpread", non_clamping_dir(spread, 0.0, 1.0, 1.0, 0.88)),
-                route("Macro 3", "sculptPos", 0.36),
-                route("Macro 3", "stereoDecor", 0.55),
-            ]
-        elif smode == "Palindrome":
-            names.append("Mirror")
-            routes += [
-                route("Macro 2", "morph", -0.78),
-                route("Macro 2", "sculptPos", 0.42),
-            ]
-            names.append("Smear")
-            routes += [
-                route("Macro 3", "sculptSpread", non_clamping_dir(spread, 0.0, 1.0, 1.0, 0.84)),
-                route("Macro 3", "delayWarp", -0.68 if warp > 0.0 else 0.68),
-                route("Macro 3", "stereoDecor", 0.58),
-                route("Macro 3", "outputGain", -0.16),
-            ]
-        else:  # Phase Cloud
-            names.append("Cloud")
-            routes += [
-                route("Macro 2", "sculptSpread", non_clamping_dir(spread, 0.0, 1.0, 1.0, 0.86)),
-                route("Macro 2", "delayWarp", -0.58),
-            ]
-            names.append("Vapor")
-            routes += [
-                route("Macro 3", "morph", -0.72),
-                route("Macro 3", "stereoDecor", 0.65),
-                route("Macro 3", "toneTilt", 0.35),
-            ]
-
-        # M4: Scrub (offset inside Giant-FFT sculpted phrase)
-        names.append("Scrub")
-        routes += [route("Macro 4", "sculptPos", 0.78), route("Macro 4", "morph", -0.38)]
-
-        n5, r5 = build_filter_routes("Macro 5", preset)
-        names.append(n5)
-        routes += r5
-
-        # M6: Punch (transient bypass + sensitivity + tone snap, level-guarded!)
-        names.append("Punch")
-        tb_dir = min(0.86, 1.0 - tbyp) if tbyp < 0.45 else -min(0.75, tbyp)
-        routes += [
-            route("Macro 6", "transientBypass", tb_dir),
-            route("Macro 6", "transientSens", 0.60 if tb_dir > 0 else -0.55),
-            route("Macro 6", "toneTilt", 0.32 if tb_dir > 0 else -0.30),
-            route("Macro 6", "outputGain", -0.14 if tb_dir > 0 else 0.05),
-        ]
-
-        # M7: Tilt (level-guarded)
-        n7, r7 = build_tilt_routes("Macro 7", preset)
-        names.append(n7)
-        routes += r7
-
-        n8, r8 = build_space_routes("Macro 8", preset, allow_mix=True)
-        names.append(n8)
-        routes += r8
-
-    else:  # Cascade (OT -> Corpus + optional Sculpt self-target)
-        names.append("Morph")
-        routes += [route("Macro 1", "morph", -min(0.78, morph)), route("Macro 1", "toneTilt", 0.25)]
-
-        names.append("Cascade")
-        c_dir = non_clamping_dir(cbal, 0.0, 1.0, 1.0, 0.82)
-        routes += [route("Macro 2", "cascadeBalance", c_dir), route("Macro 2", "kernelLen", -0.65 if klen > 110.0 else 0.72)]
-
-        names.append("Glide")
-        g_dir = -0.65 if shift >= 5.0 else 0.55
-        routes += [route("Macro 3", "transportShift", g_dir), route("Macro 3", "phaseCoherence", -0.35)]
-
-        # M4: Corpus Map (non-clamping X/Y + damping + tone sculpting so every Cascade world sings!)
-        names.append("Corpus")
-        cx_dir = non_clamping_dir(cx, 0.0, 1.0, 1.0, 0.80)
-        routes += [
-            route("Macro 4", "corpusX", cx_dir),
-            route("Macro 4", "corpusY", non_clamping_dir(cy, 0.0, 1.0, 1.0, 0.74)),
-            route("Macro 4", "corpusDamp", non_clamping_dir(damp, 0.0, 1.0, 1.0, 0.80)),
-            route("Macro 4", "toneTilt", -0.76 if cx_dir < 0 else 0.64),
-            route("Macro 4", "outputGain", -0.08 if cx_dir < 0 else -0.04),
-        ]
-
-        n5, r5 = build_filter_routes("Macro 5", preset)
-        names.append(n5)
-        routes += r5
-
-        names.append("Bloom")
-        fb_dir = -min(0.70, fb / 0.85) if fb >= 0.30 else min(0.74, (0.85 - fb) / 0.85)
-        routes += [
-            route("Macro 6", "feedback", fb_dir),
-            route("Macro 6", "stereoDecor", 0.55 if fb_dir > 0 else -0.55),
-            route("Macro 6", "outputGain", -0.10 if fb_dir > 0 else 0.06),
-        ]
-
-        n7, r7 = build_tilt_routes("Macro 7", preset)
-        names.append(n7)
-        routes += r7
-
-        n8, r8 = build_space_routes("Macro 8", preset)
-        names.append(n8)
-        routes += r8
-
+    for slot, key in enumerate(DESIGN[stem], start=1):
+        name, sends = move(key, p)
+        names.append(name)
+        routes += [route(f"Macro {slot}", send[0], send[1], *send[2:]) for send in sends if send[1] != 0.0]
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> bool:
-    doc = json.loads(path.read_text())
-    existing_non_macro = [r for r in doc.get("modMatrix", []) if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(doc)
-    combined = existing_non_macro + macro_routes
-    if len(combined) > MAX_SLOTS - MIN_FREE_SLOTS:
-        raise ValueError(f"{path.name}: {len(combined)} routes exceeds {MAX_SLOTS - MIN_FREE_SLOTS} cap")
-
-    expected = dict(doc)
-    expected["macroNames"] = names
-    expected["modMatrix"] = combined
-    if rewrite:
-        path.write_text(json.dumps(expected, indent=4) + "\n")  # the layout clang-format gives JSON
-        return True
-    return doc.get("macroNames") == names and doc.get("modMatrix") == combined
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--rewrite", action="store_true", help="Rewrite all factory preset macros in-place")
-    ap.add_argument("--check", action="store_true", help="Verify all factory presets match canonical macro assignments")
-    args = ap.parse_args()
-    if not (args.rewrite or args.check):
-        ap.error("Pass --rewrite or --check")
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    mismatches = 0
-    for f in files:
-        ok = process_preset(f, rewrite=args.rewrite)
-        if not ok:
-            print(f"DRIFT: {f.name}")
-            mismatches += 1
-    if args.rewrite:
-        print(f"Assigned canonical macros to {len(files)} Continuum presets (all <= {MAX_SLOTS - MIN_FREE_SLOTS} routes)")
-        return 0
-    if mismatches:
-        print(f"{mismatches} presets out of sync — run with --rewrite")
-        return 1
-    print(f"OK: {len(files)}/{len(files)} Continuum presets match canonical macro assignments")
-    return 0
+def rewritten(stem: str, preset: dict) -> dict:
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(stem, preset)
+    return set_macros(preset, names, kept + macro_routes[: max(0, SLOTS - FREE - len(kept))])
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=DESIGN, dests=DESTS))

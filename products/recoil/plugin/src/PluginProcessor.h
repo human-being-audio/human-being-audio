@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Analysis.h"
 #include "Bouncer.h"
-#include "Parameters.h"
+#include "rc/params.h"
 #include "Presets.h"
 #include "RouteStore.h"
 #include "SampleStore.h"
-#include "StudioHistory.h"
 #include "rc/engine.h"
+#include "rc/ui/model.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
+#include <hba/host/stereo_analysis_channel.h>
+#include <hba/host/studio_processor.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -23,31 +26,22 @@
 
 namespace rc {
 
-class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost {
+using Analysis =
+    hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::output, hba::host::MeterSource::none>;
+
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor> {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -85,14 +79,14 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Analysis analysis;
     SampleStore samples;
     Bouncer bouncer;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
     void prepareEngine();
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{12.0f};

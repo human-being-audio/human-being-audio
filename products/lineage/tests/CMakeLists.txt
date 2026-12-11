@@ -23,7 +23,7 @@ if(LN_BUILD_PLUGIN)
     if(APPLE)
         target_sources(ln_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
-    target_link_libraries(ln_plugin_tests PRIVATE Lineage Catch2::Catch2WithMain ln_warnings)
+    target_link_libraries(ln_plugin_tests PRIVATE Lineage hba_plugin_host_testing Catch2::Catch2WithMain ln_warnings)
     catch_discover_tests(ln_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     # Scripted editor sessions (clicks, drags, typing, Alt-drags, carried sources, Strata, XY worlds):

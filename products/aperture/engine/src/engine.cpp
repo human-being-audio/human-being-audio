@@ -234,7 +234,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         controlCountdown = 0;
         notes.clear();
         lastNote = -1;
@@ -269,10 +269,14 @@ struct Engine::Impl {
             d.reset();
         for (auto& sh : fdnShelf)
             sh.reset();
-        fdnShelfCoefs.fill(JotShelfCoefs{});
-        fdnChokeDrain.fill(1.0);
-        fdnDcIn.fill(0.0);
-        fdnDcOut.fill(0.0);
+        for (auto& x : fdnShelfCoefs)
+            x = JotShelfCoefs{};
+        for (auto& x : fdnChokeDrain)
+            x = 1.0;
+        for (auto& x : fdnDcIn)
+            x = 0.0;
+        for (auto& x : fdnDcOut)
+            x = 0.0;
         smLineBaseMs = kFdnBaseMs;
         for (std::size_t i = 0; i < kFdnLines; ++i) {
             const double angle = hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kFdnLines);
@@ -305,14 +309,16 @@ struct Engine::Impl {
         dvnRms = 0.0;
         fdnRms = 0.0;
         wallVel = 0.0;
-        sources.fill(0.0);
-        sends.fill(0.0);
+        for (auto& x : sources)
+            x = 0.0;
+        for (auto& x : sends)
+            x = 0.0;
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sr);
     }
 
     // Packs only active pulses into a contiguous array sorted by integer delay offset (streaming L2 cache hits).
-    void rebuildActiveDvnPulses(double shape, double density, double lenMs, double darkness) noexcept AP_NONBLOCKING {
+    void rebuildActiveDvnPulses(double shape, double density, double lenMs, double darkness) noexcept HBA_NONBLOCKING {
         const double active = dvnActivePulses(density);
         const double lenSamples = std::max(16.0, lenMs * 0.001 * sr);
         const double baseW = dvnPulseWidthSamples(darkness, sr);
@@ -370,7 +376,7 @@ struct Engine::Impl {
         }
     }
 
-    bool effectiveChokeNow(const Params& p) const noexcept AP_NONBLOCKING {
+    bool effectiveChokeNow(const Params& p) const noexcept HBA_NONBLOCKING {
         const bool manual = p.flag(ParamId::choke);
         const auto doorMode = static_cast<MidiDoor>(p.choice(ParamId::midiDoor));
         if (doorMode == MidiDoor::gate)
@@ -380,7 +386,7 @@ struct Engine::Impl {
         return manual;
     }
 
-    void runControlTick(const Params& params, const Transport& transport) noexcept AP_NONBLOCKING {
+    void runControlTick(const Params& params, const Transport& transport) noexcept HBA_NONBLOCKING {
         lastBpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : 172.0;
         lastPpq = std::isfinite(transport.ppq) ? transport.ppq : 0.0;
 
@@ -580,7 +586,8 @@ struct Engine::Impl {
             (chokeNow && (geomMoved || std::abs(smSize - lastChokeSize) > 1.0e-5 ||
                           std::abs(doorSec - lastChokeDoorSec) > 1.0e-5))) {
             if (!chokeNow) {
-                fdnChokeDrain.fill(1.0);
+                for (auto& x : fdnChokeDrain)
+                    x = 1.0;
             } else {
                 const double denom = std::max(0.015, doorSec * 2.0);
                 for (std::size_t line = 0; line < kFdnLines; ++line) {
@@ -600,11 +607,11 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-void Engine::reset() noexcept AP_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept AP_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept AP_NONBLOCKING { impl_->curves = curves; }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept AP_NONBLOCKING {
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     const int n = std::clamp(midiNote, 0, 127);
     impl_->notes.push(n);
     impl_->lastNote = n;
@@ -618,7 +625,7 @@ void Engine::noteOn(int midiNote) noexcept AP_NONBLOCKING {
     ++impl_->noteSeed;
 }
 
-void Engine::noteOff(int midiNote) noexcept AP_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->notes.remove(std::clamp(midiNote, 0, 127));
     if (!impl_->notes.empty()) {
         impl_->lastNote = impl_->notes.top();
@@ -629,19 +636,19 @@ void Engine::noteOff(int midiNote) noexcept AP_NONBLOCKING {
     }
 }
 
-void Engine::pitchBend(float semitones) noexcept AP_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->bendSemitones = std::isfinite(semitones) ? static_cast<double>(semitones) : 0.0;
 }
-void Engine::setModWheel(float norm01) noexcept AP_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->wheel = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::setTimbre(float norm01) noexcept AP_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->slide = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01) * 2.0 - 1.0, -1.0, 1.0) : 0.0;
 }
-void Engine::setAftertouch(float norm01) noexcept AP_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
-void Engine::allNotesOff() noexcept AP_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->notes.clear();
     if (impl_->noteGate) {
         impl_->noteGate = false;
@@ -649,8 +656,8 @@ void Engine::allNotesOff() noexcept AP_NONBLOCKING {
     }
 }
 
-int Engine::latencySamples() const noexcept AP_NONBLOCKING { return impl_->limiter.latency(); }
-double Engine::sampleRate() const noexcept AP_NONBLOCKING { return impl_->sr; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->limiter.latency(); }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     if (params.flag(ParamId::freeze))
@@ -700,10 +707,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return latencySec + preDelaySec + std::max(dvnLenSec, fdnRingSec) + filterRing + 0.15;
 }
 
-const TelemetrySnapshot& Engine::telemetry() const noexcept AP_NONBLOCKING { return impl_->telemetry; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept AP_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     if (left == nullptr || right == nullptr || numSamples <= 0)
         return;

@@ -94,7 +94,7 @@ int parsePitchClass(std::string name) {
 
 } // namespace
 
-Chord makeChord(int rootPc, std::initializer_list<int> intervals) noexcept PV_NONBLOCKING {
+Chord makeChord(int rootPc, std::initializer_list<int> intervals) noexcept HBA_NONBLOCKING {
     Chord c;
     c.root = static_cast<std::uint8_t>((rootPc % 12 + 12) % 12);
     c.mask = static_cast<std::uint16_t>(1u << c.root);
@@ -103,7 +103,7 @@ Chord makeChord(int rootPc, std::initializer_list<int> intervals) noexcept PV_NO
     return c;
 }
 
-Chord sanitised(Chord chord) noexcept PV_NONBLOCKING {
+Chord sanitised(Chord chord) noexcept HBA_NONBLOCKING {
     chord.root = static_cast<std::uint8_t>(chord.root % 12);
     chord.mask = static_cast<std::uint16_t>(chord.mask & 0x0FFFu);
     if (chord.mask != 0u)
@@ -111,7 +111,7 @@ Chord sanitised(Chord chord) noexcept PV_NONBLOCKING {
     return chord;
 }
 
-Chords defaultChords() noexcept PV_NONBLOCKING {
+Chords defaultChords() noexcept HBA_NONBLOCKING {
     return {makeChord(5, {3, 7, 10, 14}), makeChord(1, {4, 7, 11}), makeChord(8, {4, 7}), makeChord(3, {2, 7})};
 }
 
@@ -137,7 +137,7 @@ std::string chordName(const Chord& chord) {
     return root + " (" + rest + ")";
 }
 
-int chordNotes(const Chord& chord, int octave, std::array<int, kMaxVoices>& notes) noexcept PV_NONBLOCKING {
+int chordNotes(const Chord& chord, int octave, std::array<int, kMaxVoices>& notes) noexcept HBA_NONBLOCKING {
     if (chord.empty())
         return 0;
     const int root = 45 + ((chord.root - 9 + 12) % 12) + 12 * octave;
@@ -149,7 +149,7 @@ int chordNotes(const Chord& chord, int octave, std::array<int, kMaxVoices>& note
 }
 
 ProgressionPlace progressionAt(const Chords& chords, int progression, int chordParam,
-                               double ppq) noexcept PV_NONBLOCKING {
+                               double ppq) noexcept HBA_NONBLOCKING {
     std::array<int, kChordSlots> order{};
     int count = 0;
     for (int s = 0; s < kChordSlots; ++s)
@@ -186,7 +186,7 @@ ProgressionPlace progressionAt(const Chords& chords, int progression, int chordP
 }
 
 Voices chordVoices(const std::array<int, kMaxVoices>& notes, int count, double shiftSt, Tuning tuning, double detuneCt,
-                   double sampleRate) noexcept PV_NONBLOCKING {
+                   double sampleRate) noexcept HBA_NONBLOCKING {
     Voices v;
     v.count = std::clamp(count, 0, kMaxVoices);
     if (v.count == 0)

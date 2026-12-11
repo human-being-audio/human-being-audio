@@ -4,9 +4,7 @@
 
 #include <visage/widgets.h>
 
-#include <hba/kit/library.h>
 #include <hba/kit/macros.h>
-#include <hba/ui/top_bar.h>
 
 #include <visage/graphics.h>
 
@@ -45,21 +43,12 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    hba::kit::LibraryPrints prints;
-    prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        return context.model.presetPrint(index, key, job);
-    };
-    prints.colour = [](float t) { return hba::kit::oklchArgb(kHue - 16.0f + 30.0f * t, 0.56f + 0.28f * t, 0.15f); };
-    return hba::kit::makeLibrary(context, std::move(prints));
+    return context.library(
+        [](float t) { return hba::kit::oklchArgb(kHue - 16.0f + 30.0f * t, 0.56f + 0.28f * t, 0.15f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    hba::kit::TopBarConfig config;
-    config.wordmark = "livecut redux";
-    config.showAbout = std::move(showAbout);
-    config.toggleLibrary = [&context] { context.toggleLibrary(); };
-    config.libraryOpen = [&context] { return context.focus == Focus::library; };
-    config.presetMenu = [&context](visage::Frame& anchor) { hba::ui::showStudioPresetMenu(context.model, &anchor); };
+    auto config = context.topBar("livecut redux", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         const auto db = [](float peak) { return peak > 1.0e-6f ? 20.0f * std::log10(peak) : -96.0f; };

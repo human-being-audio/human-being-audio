@@ -1,6 +1,6 @@
 add_executable(rc-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(rc-core-tests)
-target_link_libraries(rc-core-tests PRIVATE rc_core Catch2::Catch2WithMain rc_warnings)
+target_link_libraries(rc-core-tests PRIVATE rc_core hba_core_testing Catch2::Catch2WithMain rc_warnings)
 target_compile_definitions(rc-core-tests PRIVATE RC_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     RC_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(rc-core-tests DISCOVERY_MODE PRE_TEST)
@@ -10,7 +10,6 @@ add_executable(rc-engine-tests
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/BallisticTests.cpp")
 hba_build_for_host_only(rc-engine-tests)
-target_include_directories(rc-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(rc-engine-tests PRIVATE rc_engine_internal Catch2::Catch2WithMain rc_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(rc-engine-tests "[engine]~[timing]")
@@ -19,12 +18,13 @@ else()
 endif()
 
 if(RC_BUILD_PLUGIN)
-    add_executable(rc-plugin-tests plugin/PluginTests.cpp)
+    add_executable(rc-plugin-tests plugin/PluginTests.cpp
+        "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/AudioFileLoaderTests.cpp")
     hba_build_for_host_only(rc-plugin-tests)
     if(APPLE)
         target_sources(rc-plugin-tests PRIVATE plugin/MacAboutTests.mm)
     endif()
-    target_link_libraries(rc-plugin-tests PRIVATE Recoil Catch2::Catch2WithMain rc_warnings)
+    target_link_libraries(rc-plugin-tests PRIVATE Recoil hba_plugin_host_testing Catch2::Catch2WithMain rc_warnings)
     target_compile_definitions(rc-plugin-tests PRIVATE RC_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(rc-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()

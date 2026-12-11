@@ -4,14 +4,33 @@
 #include "PluginEditor.h"
 #include "cl/groove_json.h"
 
+#include <hba/host/host_transport.h>
+
 #include <algorithm>
 
 namespace cl {
 
+namespace {
+
+// The table's own 0..1, text and typed values, as the editor has them, under the names the table gives them.
+juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
+    return hba::host::makeParameterLayout(
+        kParams,
+        [](const ParamSpec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [spec](float, float, float norm) { return fromNormalised(spec, norm); },
+                [spec](float, float, float real) { return toNormalised(spec, real); });
+        },
+        [](const ParamSpec& spec, float real) { return formatValue(spec, real); },
+        [](const ParamSpec& spec, std::string_view text) { return parseValue(spec, text); });
+}
+
+} // namespace
+
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Cutline", makeParameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
-      matrix(state), presets(state, curves, patterns, matrix), values_(state) {}
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Cutline", parameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
+      matrix(state), presets(state, curves, patterns, matrix), values_(state, kParams) {}
 
 void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
     if (lane >= 0 && lane < kDrumLaneCount)
@@ -20,9 +39,10 @@ void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
 
 Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 
-// The MIDI ends with its note-offs; only the audition kit rings on.
+// The MIDI ends with its note-offs; only the kit rings on.
 double PluginProcessor::getTailLengthSeconds() const {
-    return currentParams().on(ParamId::audition) ? Engine::auditionTailSeconds() : 0.0;
+    const Params params = currentParams();
+    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params) : 0.0;
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -43,14 +63,8 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -70,15 +84,19 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
         const double evPpq =
             std::max(0.0, transport.ppq + static_cast<double>(metadata.samplePosition) * beatsPerSample);
         if (msg.isNoteOn())
-            engine_.inputNoteOn(msg.getNoteNumber(), msg.getVelocity(), evPpq);
+            engine_.inputNoteOn(msg.getNoteNumber(), msg.getVelocity(), evPpq, metadata.samplePosition);
         else if (msg.isNoteOff())
-            engine_.inputNoteOff(msg.getNoteNumber(), evPpq);
+            engine_.inputNoteOff(msg.getNoteNumber(), evPpq, metadata.samplePosition);
         else if (msg.isSustainPedalOn())
             engine_.inputSustain(true);
         else if (msg.isSustainPedalOff())
             engine_.inputSustain(false);
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
             engine_.inputAllNotesOff();
+        else if (msg.isControllerOfType(1))
+            engine_.inputModWheel(msg.getControllerValue());
+        else if (msg.isPitchWheel())
+            engine_.inputPitchBend(msg.getPitchWheelValue());
     }
 }
 
@@ -213,6 +231,7 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 namespace {
 const juce::Identifier kFormatProp{"format"};
+const juce::Identifier kKitProp{"kit"}; // stamped from 4.0, the first version whose kit plays the notes played in
 } // namespace
 
 // Saving does not change the plugin: hosts call this often. The format and the bank are stamped on a COPY of the
@@ -220,12 +239,11 @@ const juce::Identifier kFormatProp{"format"};
 // guarantee for a call off the message thread: copyState() takes the value tree's lock, but the stores' setProperty
 // calls on the message thread do not, so a save that races an edit can read the tree mid-change.
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    juce::ValueTree copy = state.copyState();
+    auto copy = state.copyState();
     copy.setProperty(kFormatProp, kGrooveFormat, nullptr);
-    copy.setProperty(kGrooveBankProp, toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
-    learn_.save(copy);
-    if (const auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    copy.setProperty(kKitProp, 1, nullptr);
+    copy.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(patterns.bank())), nullptr);
+    writeSession(std::move(copy), destination);
 }
 
 // Cutline 3 state carries format="3" (a higher number is accepted too). Anything else (a Cutline 2 session, bytes
@@ -236,9 +254,18 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
                          xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;
-    const auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
+    auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
     learn_.restore(session);
     if (current) {
+        // Before 4.0 notes played in never sounded the kit: a session saved then keeps Keys off. A later session
+        // that leaves Keys out opens it at its default, as it does every parameter.
+        const auto keys = hba::host::toJuce(spec(ParamId::keysMode).key);
+        if (!session.hasProperty(kKitProp) && !session.getChildWithProperty("id", keys).isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", keys, nullptr);
+            param.setProperty("value", static_cast<int>(KeysMode::off), nullptr);
+            session.appendChild(param, nullptr);
+        }
         state.replaceState(session);
         presets.reloadFromState();
         curves.reloadFromState();
@@ -251,7 +278,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
 
 void PluginProcessor::loadDefaultState() {
     for (const auto& spec : kParams) {
-        if (auto* parameter = state.getParameter(toJuce(spec.key)))
+        if (auto* parameter = state.getParameter(hba::host::toJuce(spec.key)))
             parameter->setValueNotifyingHost(parameter->getDefaultValue());
     }
     curves.setAll(defaultMotionCurves());

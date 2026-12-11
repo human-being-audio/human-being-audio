@@ -56,7 +56,6 @@ target_link_libraries(Ligature
         LigaturePresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         lg_core
         lg_engine
@@ -106,7 +105,6 @@ target_link_libraries(LigatureLink
         lg_warnings
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         lg_core
         lg_engine
         lg_ui

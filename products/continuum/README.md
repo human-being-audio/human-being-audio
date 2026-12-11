@@ -1,58 +1,43 @@
 # Continuum
 
-**Optimal-Transport Spectral Geodesics, Concatenative Minimum-Phase Corpus Convolution, and Giant-FFT Time Sculpture for Human Being Audio.**
+**Phase-locked partial mover: every partial glides into the harmony you choose, with echoes that resolve into it.**
 
-Continuum is a real-time stereo/mono Audio FX plugin (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) uniting three frontier DSP engines behind one constant-latency routing architecture, protected by club-ready producer guardrails.
+Continuum is a real-time stereo audio effect (VST3, AU, CLAP, Standalone; JUCE 9 + Visage 1.0 on `hba_studio_kit`) that retunes what goes through it by moving its partials, not its waveform. Breath, noise and drum hits are not partials, so they stay exactly where they were.
 
 ![Continuum Interface](press/screenshots/continuum-interface.png)
 
-## Three Frontier Engines + Cascade Fusion
+## How it works
 
-1. **Engine A — Reassigned 1D Wasserstein Optimal Transport (`Transport`)**
-   - Exact $O(N)$ two-pointer 1D optimal transport in log-frequency (pitch-linear) space inside a 4× COLA `StereoStft<2048>` (or `1024` low-latency mode).
-   - Frequency reassignment, two-sided Laroche–Dolson spectral peak phase locking, stereo inter-channel phase difference (IPD) preservation, formant envelope preservation (`otFormant`), amplitude locking (`ampLock`), and spectral bloom feedback (`feedback`).
-   - Morph toward 10 dynamic MIDI-pitchable internal target banks (`Glass Choir`, `Bowed Brass`, `Metal Gong`, `Vocal Formant`, `Neuro Growl`, `Crystal Bell`, `Foley Wood`, `Tape Swarm`, `Harmonic Organ`, `Sub Resonator`), a live stereo **Sidechain**, a frozen **Capture B** spectrum, or Continuum's own **Sculpt** buffer.
+- **Analysis**: a Hann STFT of about 85 ms (`law::fftSizeFor`: 4096 points at 44.1/48 kHz, 8192 at 88.2/96 kHz) at 4× overlap. Latency is one window plus the limiter's 1.5 ms look-ahead.
+- **Partials** (`engine/src/mover.h`): local maxima standing at least Focus's threshold (7–24 dB) above the log-mean of the spectrum around them, their frequencies from the phase advance between frames.
+- **Transport** (`core/include/cn/dsp_law.h`): each partial's amplitude is shared out among the target's tones within its Reach by the monotone 1-D optimal-transport coupling (Henderson & Solomon, DAFx 2019), energy kept, the larger share favoured so a moved chord stays clean.
+- **Moving**: each partial's main lobe moves whole by whole bins with a phase rotation that carries the exact shift from frame to frame (Laroche & Dolson, WASPAA 1999), so each partial keeps its shape and a hit is not smeared ahead of itself. At rest a frame comes out exactly as it went in.
+- **Targets**: 22 note sets on any root or Custom (`law::notesSet`: the notes the Field's lanes and keys put in, held in Custom Notes), a harmonic series (with Odd), the chord MIDI holds, or the sidechain's partials.
+- **Stack**: each partial is also sung at the target's tones nearest a voicing's intervals from where it lands (`law::voiceHz`), the partial and its voices sharing its energy; Spread pans the voices (constant power), Bloom glides each up from the partial, Strum brings them in one after another, Drift wanders each a few cents, and Shade tilts them by their interval.
+- **Echo**: a loop whose repeats go back through the mover, each moving further (Resolve), climbing (Climb) and darkening or thinning (Echo Tilt, never above 0 dB a pass), with Ping-Pong and Duck; the host is told the tail.
+- **Output**: Low Guard (nothing below it moves or echoes), a 1 kHz tilt, width, a sample-aligned dry mix and a 4× true-peak limiter.
+- **Modulation**: four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros, through a 32-slot matrix with per-route response curves and Via scaling.
+- **45 factory presets** (`tools/generate_presets.py`), each with eight macros written for it (`tools/assign_macros.py`) and audited with the `hba-preset-macros` skill.
 
-2. **Engine B — Concatenation-Driven Live Convolution (`Corpus`)**
-   - Zero-allocation real-time 12-partition Uniform Partitioned Overlap-Save (UPOLS) stereo convolver across a $6 \times 6 = 36$ cepstrum-converted minimum-phase perceptual grid (**Brightness × Roughness**).
-   - 8 built-in acoustic worlds (`Metals`, `Woods`, `Vocals`, `Glass`, `Foley`, `Springs`, `Caverns`, `Grains`) plus drag-and-drop **User WAV/AIFF/FLAC** auto-segmentation into a live 36-cell minimum-phase corpus.
-   - Real-time input spectral centroid and roughness feature tracker (`Auto-Track`) with smooth bilinear kernel interpolation, decay length (`8–240 ms`), HF damping, and stereo decorrelation.
-
-3. **Engine C — Giant-FFT Time Sculpture & Group-Delay Reordering (`Sculpt`)**
-   - Always-on lock-free 4-bar rolling capture ring feeding a background worker (`SculptStore`) that runs a single full-phrase radix-2 Giant FFT (up to 524,288 points) with cached forward analysis for fast parameter re-sculpting:
-     - **Group Delay**: continuous phase integration $\frac{d(\Delta\phi)}{dk} = -\frac{2\pi\,\Delta t(k)}{N}$ blending frequency dispersion and amplitude-prominence peak reordering.
-     - **Palindrome**: zero-phase center-aligned autocorrelation time-mirror with $C^2$ crest protection.
-     - **Spectral Echo**: sinusoidal group-delay modulation spawning rhythmic bar-locked pre- and post-echoes.
-     - **Phase Cloud**: seamless endless harmonic freeze.
-   - Bar-locked transport playback, scrub offset, and one-drag **`.wav` export** straight into your DAW.
-
-4. **Fusion Mode — `Cascade`**
-   - Runs **Optimal Transport → UPOLS Corpus** serially at the exact same constant latency (`3/2 * fftSize + limiter.latency()`) across all four modes—and pairs with `Target = Sculpt` so live audio continuously transports into its own Giant-FFT sculpted twin before entering a resonant corpus.
-
-## Producer Guardrails & Modulation
-
-- **Exact Bilinear LR4 Mono Sub Shield (`40–200 Hz`)**: locks the low end cleanly to mono without crossover phase smear, with the deck crossover display verified against the real DSP filter (`< 0.02 dB` across 48/96 kHz).
-- **Unity-Sum Transient Bypass**: dual-RMS transient splitter lets kicks, snares, and plucks punch straight past spectral smearing.
-- **Post TPT SVF + 1 kHz-Pivoted Bilinear Tilt EQ + 4× True-Peak Limiter**: zero-delay-feedback post filter (Lowpass/Bandpass/Highpass/Notch) and exact 1 kHz-pivoted Tilt (`< 0.05 dB` visual-to-DSP match) finished by a 4× look-ahead true-peak safety limiter.
-- **6 Unified Motion Modulators + 3 Audio Followers + 32-Slot Matrix**: six tempo-locked or free curve modulators (`Mod 1..6`), live input **Env / Centroid / Flux** followers, MIDI expression (`Wheel`, `Pressure`, `Note`), and 8 per-preset macros routed through per-slot `MapCurve` response editors.
-- **36 Factory Presets**: 10 Transport, 9 Corpus, 9 Sculpt, 8 Cascade — every preset ships with 8 sound-specific macros audited across half and full travel, 64-step Undo/Redo, and A/B compare.
+Every picture in the editor reads the same laws the engine plays (`cn/dsp_law.h`), and the truth tests in `tests/` measure the engine against them.
 
 ## Building & Testing
 
 ```bash
 cd products/continuum
 
-# Fast engine-only loop (core, engine, CLI cn-render, DSP & PictureTruth Catch2 tests)
+# Engine-only loop (core, engine, cn-render, DSP and picture-truth tests)
 cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine --output-on-failure
 
-# Full plugin build (VST3, AU, Standalone, UI snapshot/scripts, plugin tests)
+# Full plug-in build (VST3, AU, CLAP, Standalone, editor scripts, plug-in tests)
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev --output-on-failure
 
-# Verify canonical preset macros
+# Regenerate the factory bank, then check every preset's macros
+python3 tools/generate_presets.py
 python3 tools/assign_macros.py --check
 ```
 

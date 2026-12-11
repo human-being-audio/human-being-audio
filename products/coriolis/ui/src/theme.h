@@ -7,9 +7,8 @@
 
 #include "co/ui/model.h"
 
-#include <hba/core/hash.h>
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -23,6 +22,7 @@ namespace co::ui {
 
 using hba::kit::caps;
 using hba::kit::hline;
+using hba::kit::Key;
 using hba::kit::Live;
 using hba::kit::Smooth;
 using hba::kit::smoothstep;
@@ -43,48 +43,20 @@ inline unsigned nodeColour(int node) {
     return hba::kit::oklchArgb(kNodeHues[static_cast<std::size_t>(std::clamp(node, 0, kNodeCount - 1))], 0.76f, 0.15f);
 }
 
-class Key : public hba::core::Fnv1a {
-  public:
-    float asFloat() const { return static_cast<float>(value() % 16777213ull); }
-};
-
 enum class Focus { nodeA, nodeB, nodeC, nodeD, routing, tone, output, motion, library };
 inline constexpr int kStationCount = 7;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::nodeA, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::nodeA;
-    Focus beforeLibrary = Focus::nodeA;
-    int motionTab = 0;
-
-    void setFocus(Focus f) { focus = f; }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
+    std::optional<Focus> sourceStation(int source) const override;
 };
-
-inline int choiceOf(const Context& ctx, ParamId id) {
-    const auto& p = ctx.model.param(id);
-    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
-                      std::max(0, static_cast<int>(p.choices.size()) - 1));
-}
-inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
 } // namespace co::ui

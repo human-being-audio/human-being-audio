@@ -1,15 +1,15 @@
 add_executable(rm-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(rm-core-tests)
-target_link_libraries(rm-core-tests PRIVATE rm_core Catch2::Catch2WithMain rm_warnings)
+target_link_libraries(rm-core-tests PRIVATE rm_core hba_core_testing Catch2::Catch2WithMain rm_warnings)
 target_compile_definitions(rm-core-tests PRIVATE RM_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     RM_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(rm-core-tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(rm-engine-tests
     engine/EngineTests.cpp
-    engine/TruthTests.cpp)
+    engine/TruthTests.cpp
+    engine/SpaceTests.cpp)
 hba_build_for_host_only(rm-engine-tests)
-target_include_directories(rm-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(rm-engine-tests PRIVATE rm_engine_internal Catch2::Catch2WithMain rm_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(rm-engine-tests "[engine]~[timing]")
@@ -23,7 +23,7 @@ if(RM_BUILD_PLUGIN)
     if(APPLE)
         target_sources(rm-plugin-tests PRIVATE plugin/MacAboutTests.mm)
     endif()
-    target_link_libraries(rm-plugin-tests PRIVATE Remanence Catch2::Catch2WithMain rm_warnings)
+    target_link_libraries(rm-plugin-tests PRIVATE Remanence hba_plugin_host_testing Catch2::Catch2WithMain rm_warnings)
     target_compile_definitions(rm-plugin-tests PRIVATE RM_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(rm-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()

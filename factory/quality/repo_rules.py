@@ -1,6 +1,7 @@
 """Comment scanners and prose matchers behind the repo's rules-as-tests."""
 from __future__ import annotations
 
+import ast
 import fnmatch
 import io
 import json
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import tokenize
 from pathlib import Path
-from typing import Callable, Collection, Iterable
+from typing import Callable, Collection, Iterable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -329,7 +330,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
 def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps each product's web manual from listing a parameter reference its tests generate from its
     parameter table: products/<slug>/docs/parameters.json, and a built test that calls
-    hba::core::checkParameterReference."""
+    hba::core::checkParameterReference, as HBA_PARAMETER_REFERENCE_TESTS (hba/core/test/parameter_reference.h) does."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -345,7 +346,8 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
                 if data.get("product") != slug or not data.get("parameters"):
                     gaps.append(f"{slug}: {reference} names another product or lists no parameters")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
-                 and "checkParameterReference" in (root / path).read_text(encoding="utf-8", errors="replace")]
+                 and re.search(r"\b(checkParameterReference|HBA_PARAMETER_REFERENCE_TESTS)\b",
+                               strip_c((root / path).read_text(encoding="utf-8", errors="replace")))]
         if not tests:
             gaps.append(f"{slug}: no test under {prefix}tests compares {reference} with the table")
         builds = "\n".join((root / path).read_text(encoding="utf-8", errors="replace") for path in sorted(files)
@@ -362,7 +364,8 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "catenary", "conduit", "continuum", "coriolis", "crestline", "cutline",
                       "datum", "diptych", "halide", "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein",
-                      "recoil", "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence")
+                      "recoil", "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence",
+                      "vernier")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
@@ -473,7 +476,8 @@ _SINK_HANDLER = re.compile(r"\bvoid\s+(onModWheel|onSustain|onTimbre)\s*\([^)]*\
                            r"(?:override\s*)?(?:final\s*)?\{(.*?)\}", re.S)
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
-_CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)")
+_CONTROLLER_TEST = re.compile(
+    r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)|\bisControllerOfType\s*\(\s*(\d+)\s*\)")
 # Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
 _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 
@@ -481,8 +485,8 @@ _NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
-    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests and getControllerNumber() == N in the plug-in's
-    sources and its core."""
+    CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests, getControllerNumber() == N and
+    isControllerOfType(N) in the plug-in's sources and its core."""
     constants = {name: int(cc) for name, cc in
                  _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))}
     gaps: list[str] = []
@@ -505,8 +509,10 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
                     played.setdefault(_SINK_CC[handler], f"{path} {handler}")
             if _SUSTAIN_TEST.search(code):
                 played.setdefault(64, f"{path} sustain pedal")
-            for cc in _CONTROLLER_TEST.findall(code):
-                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}")
+            for number, of_type in _CONTROLLER_TEST.findall(code):
+                cc = number or of_type
+                played.setdefault(int(cc), f"{path} getControllerNumber() == {cc}" if number
+                                  else f"{path} isControllerOfType({cc})")
         if reserved is None:
             gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
             continue
@@ -518,7 +524,8 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
     return gaps
 
 
-SHARED_PROCESSOR_TESTS = ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp")
+SHARED_PROCESSOR_TESTS = (
+    "ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp", "UndoTests.cpp")
 STUDIO_PROJECT_CMAKE = "cmake/StudioProject.cmake"
 _PRODUCT_TESTS_MACRO = re.compile(r"\bmacro\s*\(\s*hba_product_tests\b(.*?)\bendmacro\s*\(", re.S)
 
@@ -544,6 +551,44 @@ def shared_processor_test_gaps(slugs: Iterable[str], files: Collection[str], roo
         gaps += [f"{slug}: no test target builds modules/plugin-host/tests/{name}" for name in SHARED_PROCESSOR_TESTS
                  if f"modules/plugin-host/tests/{name}" not in builds]
     return gaps
+
+
+def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Headers under a module's include/ that its CMakeLists.txt leaves out, in a module whose CMakeLists.txt names its
+    headers at all (modules/core and modules/dsp name none): an IDE's project shows only what a target names."""
+    gaps: list[str] = []
+    for cmake in sorted(p for p in files if re.fullmatch(r"modules/[^/]+/CMakeLists\.txt", p)):
+        module = cmake[: -len("CMakeLists.txt")]
+        if not (root / cmake).is_file():
+            continue
+        listed = _strip_cmake_comments((root / cmake).read_text(encoding="utf-8"))
+        headers = sorted(p for p in files if p.startswith(module + "include/") and Path(p).suffix in {".h", ".hpp"}
+                         and "/third_party/" not in p)
+        if any(h[len(module):] in listed for h in headers):
+            gaps += [f"{h}: not in {cmake}" for h in headers if h[len(module):] not in listed]
+    return gaps
+
+
+def shipped_probe_hits(files: Iterable[str]) -> list[str]:
+    """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
+    return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/(?:core/)?include/.*_probe\.h", p))
+
+
+# A shared target and one that already brings it in, named in the same link: the second says it all.
+REDUNDANT_LINKS = (("hba_studio_kit", "hba_visage_ui"), ("hba_plugin_host_headers", "hba_studio_ui"))
+
+
+def redundant_link_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in sorted(p for p in files if re.fullmatch(r"products/.+/CMakeLists\.txt", p)):
+        if not (root / path).is_file():
+            continue
+        text = _strip_cmake_comments((root / path).read_text(encoding="utf-8"))
+        for link in re.finditer(r"\btarget_link_libraries\s*\(\s*([\w-]+)([^)]*)\)", text):
+            names = set(link.group(2).split())
+            hits += [f"{path}: {link.group(1)} links {inner} beside {outer}, which brings it in"
+                     for outer, inner in REDUNDANT_LINKS if outer in names and inner in names]
+    return hits
 
 
 # What a product offers from the host or the kit that no shared test can hold it to, as each needs the product's own
@@ -720,6 +765,42 @@ def broadcast_send_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+def tracked_text(path: str, root: Path = ROOT) -> str | None:
+    """A tracked file's text, read from git's index where the checkout left it off the disk: the plan job's sparse
+    checkout holds none of web/, and git fetches the one blob on demand."""
+    if (root / path).is_file():
+        return (root / path).read_text(encoding="utf-8")
+    shown = subprocess.run(["git", "show", f":{path}"], cwd=root, capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else None
+
+
+STORE_PROMISE = ("factory/release/store.py", "NEXT_EDITION_PROMISE")
+SITE_PROMISE = ("web/lib/legal.ts", "NEXT_EDITION_PROMISE")
+
+
+def promise_gaps(root: Path = ROOT) -> list[str]:
+    """Where the promise `store.py loyalty` holds its codes to is not, byte for byte, the one string literal the site
+    states it as."""
+    (store, store_name), (site, site_name) = STORE_PROMISE, SITE_PROMISE
+    store_text, site_text = tracked_text(store, root), tracked_text(site, root)
+    if store_text is None or site_text is None:
+        return [f"{store if store_text is None else site}: cannot be read"]
+    promised = next((node.value.value for node in ast.parse(store_text).body
+                     if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+                     and isinstance(node.value.value, str)
+                     and any(isinstance(target, ast.Name) and target.id == store_name for target in node.targets)),
+                    None)
+    if promised is None:
+        return [f"{store}: {store_name} is not one string"]
+    stated = re.search(rf'\bexport const {site_name}\s*=\s*("(?:[^"\\\n]|\\.)*")\s*;', site_text)
+    if stated is None:
+        return [f"{site}: {site_name} is not one string literal"]
+    if stated.group(1) != json.dumps(promised, ensure_ascii=False):
+        return [f"{site}: {site_name} is {stated.group(1)}, and {store} {store_name} is "
+                f"{json.dumps(promised, ensure_ascii=False)}"]
+    return []
+
+
 STUDIO_DEPENDENCIES = "cmake/StudioDependencies.cmake"
 # What Visage clones with git when a product adds it, keyed by the Visage digest hba_add_visage pins: each dependency's
 # FetchContent name and the tag or commit Visage asks for, which the studio's tarball URL must name. Visage also clones
@@ -792,6 +873,15 @@ def queue_watch_gaps(text: str) -> list[str]:
     elif not re.search(r"^\s+actions: write\b", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: without `permissions: actions: write` its token can't start main's build "
                     "(gh workflow run native.yml)")
+    if not re.search(r"queue_status\.py\b.*--comment-conflicts", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --comment-conflicts, so two open pull requests "
+                    "that conflict are found only when the first lands and the queue puts the second out")
+    elif not re.search(r"^\s+pull-requests: write\b", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: without `permissions: pull-requests: write` its token can't comment on a pull "
+                    "request that conflicts with another")
+    elif not re.search(r"^\s+(?:sparse-checkout|filter):", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: checks out every file, so pairing the pull requests fetches all of main's history "
+                    "with its files. Keep actions/checkout's sparse-checkout, which makes the clone blob-less")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
                     "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
@@ -944,6 +1034,61 @@ def two_order_compare_exchange_hits(files: Iterable[str], root: Path = ROOT) -> 
     return hits
 
 
+_REALTIME_STL_CALL = re.compile(
+    r"\bstd::(?:ranges::)?fill(?:_n)?\s*\(|(?:\.|->)\s*fill\s*\("
+    r"|\bstd::(?:ranges::)?(?:max|min|minmax)\s*(?:<[^<>(){};]*>)?\s*\(\s*\{")
+_NONBLOCKING_MARK = re.compile(r"\b[A-Z]+_NONBLOCKING\b|\bclang::nonblocking\b")
+_SCOPE_HEAD = re.compile(r"\b(?:namespace|class|struct|union|enum)\b[^;{}()]*$")
+_DIRECTIVE = re.compile(r"^[ \t]*#.*$", re.M)
+
+
+def _in_nonblocking_function(code: str, pos: int) -> bool:
+    """Whether a block around pos, out to the nearest namespace, class or struct, has a nonblocking mark in its head:
+    a marked function or lambda, or an unmarked lambda or statement inside one."""
+    while (block := _enclosing_block(code, pos)) is not None:
+        open_brace = block[0]
+        head = code[max(code.rfind(";", 0, open_brace), code.rfind("{", 0, open_brace),
+                        code.rfind("}", 0, open_brace)) + 1:open_brace]
+        head = _DIRECTIVE.sub("", head)
+        if _NONBLOCKING_MARK.search(head):
+            return True
+        if _SCOPE_HEAD.search(head):
+            return False
+        pos = open_brace
+    return False
+
+
+def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if not _NONBLOCKING_MARK.search(raw):
+            continue
+        code = strip_c(raw)
+        lines = code.split("\n")
+        for match in _REALTIME_STL_CALL.finditer(code):
+            if _in_nonblocking_function(code, match.start()):
+                line = code.count("\n", 0, match.start())
+                hits.append(f"{path}:{line + 1}: {lines[line].strip()}")
+    return hits
+
+
+_WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
+
+
+def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _WRAPPING_COUNTER.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
 def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/",)):
@@ -956,7 +1101,7 @@ def editor_history_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         text = strip_c(raw, keep_strings=True)
         for line_no, line in enumerate(text.split("\n"), 1):
-            if re.search(r"StudioHistory\.h|\bstudio::History\b", line):
+            if re.search(r"hba/core/history\.h|\bcore::History\b", line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")
     return hits
 
@@ -986,8 +1131,19 @@ def _call_arguments(code: str, open_paren: int) -> list[str]:
     return args
 
 
+def shared_plugin_test_sources(root: Path = ROOT) -> list[str]:
+    """The suite hba_product_tests (cmake/StudioProject.cmake) builds against every product's plug-in."""
+    project = root / "cmake/StudioProject.cmake"
+    if not project.is_file():
+        return []
+    match = re.search(r"add_executable\(hba_program_tests([^)]*)\)", project.read_text(encoding="utf-8"))
+    return re.findall(r"modules/plugin-host/tests/\w+\.cpp", match.group(1)) if match else []
+
+
 def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
+    shared = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+                       for path in shared_plugin_test_sources(root) if (root / path).is_file())
     expected_macros = [f"macro{i}" for i in range(1, 9)]
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1000,23 +1156,28 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
                 gaps.append(f"{slug}: first 8 parameters are {first8}, expected {expected_macros}")
             elif not all(p.get("automatable") is True for p in params[:8]):
                 gaps.append(f"{slug}: macros 1-8 must all be automatable")
-        param_cpps = [path for path in sorted(files) if path.startswith(prefix) and Path(path).name == "Parameters.cpp"
-                      and (root / path).is_file()]
-        if not param_cpps:
-            gaps.append(f"{slug}: no Parameters.cpp found")
-        else:
-            for path in param_cpps:
-                code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-                match = re.search(r"\bhba::host::makeParameterLayout\s*\(", code)
-                if not match:
-                    gaps.append(f"{path}: does not call hba::host::makeParameterLayout")
-                    continue
-                args = _call_arguments(code, match.end() - 1)
-                if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
-                    gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
+        sources = [path for path in sorted(files) if path.startswith(prefix) and path.endswith(".cpp")
+                   and "/tests/" not in path and (root / path).is_file()]
+        calls: list[tuple[str, list[str]]] = []
+        for path in sources:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            for match in re.finditer(r"\bhba::host::makeParameterLayout\s*\(", code):
+                calls.append((path, _call_arguments(code, match.end() - 1)))
+        if not calls:
+            gaps.append(f"{slug}: no plug-in source calls hba::host::makeParameterLayout")
+        for path, args in calls:
+            # The table's own form, makeParameterLayout(specs), reads typed values through the table's parseValueText.
+            if len(args) == 1:
+                continue
+            if len(args) < 4 or args[3] == "nullptr" or re.fullmatch(r"\d+", args[3]):
+                gaps.append(f"{path}: makeParameterLayout must pass a parseValue function for host-typed values")
         tests = [path for path in sorted(files) if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")
                  and (root / path).is_file()]
         joined = "\n".join(strip_c((root / path).read_text(encoding="utf-8", errors="replace")) for path in tests)
+        product = root / f"{prefix}CMakeLists.txt"
+        if product.is_file() and re.search(r"^[ \t]*hba_product_tests\s*\(", product.read_text(encoding="utf-8"),
+                                           re.MULTILINE):
+            joined += "\n" + shared
         if "isAutomatable" not in joined:
             gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
         if "getValueForText" not in joined:
@@ -1298,8 +1459,7 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/conduit/README.md", "4× true-peak lookahead limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
-    ("products/continuum/README.md", "4× True-Peak Limiter"),
-    ("products/continuum/ui/src/deck.cpp", "True-Peak Safety Limiter"),
+    ("products/continuum/README.md", "4× true-peak limiter"),
     ("products/datum/README.md", "bridged-T analog drum resonator"),
     ("products/datum/ui/src/deck.cpp", "True peak out"),
     ("products/lineage/README.md", "7-voice analog Reese"),
@@ -1408,8 +1568,8 @@ ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
 _SHIPPED = re.compile(
     r"^(?:products/[^/]+/(?:presets|docs|press|brand|patterns|fills|voices|packaging)/"
     r"|products/[^/]+/(?:README\.md|CMakeLists\.txt)$|design/|cmake/"
-    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:include|src)/"
-    r"|modules/studio-ui/(?:StudioAbout\.h|Product\.h\.in)$|factory/(?:release|showcase)/"
+    r"|products/[^/]+/(?:core|engine|ui|plugin|src)/|modules/[^/]+/(?:core/)?(?:include|src)/"
+    r"|factory/(?:release|showcase)/"
     r"|web/(?:app|lib|content|public)/|README\.md$|studio\.json$)")
 _NOT_SHIPPED = re.compile(
     r"(?:^|/)(?:tests?|fixtures)/|(?:^|/)test_[^/]*$|(?:^|/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$")
@@ -1513,8 +1673,9 @@ MIN_ALERT_HUE_GAP = 15.0
 
 
 def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    """Where a product saves a preset other than through the shared path: its Presets.cpp must write with
-    hba::host::writeUserPreset and nothing else, and its PluginModel.h must ask through hba::host::PresetSaveDialog."""
+    """Where a product saves a preset other than through the shared path: its bank is an hba::host::StudioPresetBank
+    (Presets.h) or its Presets.cpp writes with hba::host::writeUserPreset, neither writing nor picking a file itself;
+    its PluginModel.h derives from hba::host::StudioPluginModel or asks through hba::host::PresetSaveDialog."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1530,15 +1691,20 @@ def preset_save_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
             if not (root / path).is_file():
                 continue
             code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-            if "writeUserPreset(" not in code:
-                gaps.append(f"{path}: does not save through hba::host::writeUserPreset")
+            header = (root / path).with_suffix(".h")
+            shared_bank = header.is_file() and re.search(
+                r"\bStudioPresetBank\s*<", strip_c(header.read_text(encoding="utf-8", errors="replace")))
+            if not shared_bank and "writeUserPreset(" not in code:
+                gaps.append(f"{path}: does not save through hba::host::StudioPresetBank or writeUserPreset")
             for line_no, line in enumerate(code.split("\n"), 1):
                 if re.search(r"\breplaceWithText\s*\(|\bFileChooser\b", line):
                     gaps.append(f"{path}:{line_no}: writes or picks a preset file itself")
         for path in models:
-            if (root / path).is_file() and "PresetSaveDialog" not in strip_c(
-                    (root / path).read_text(encoding="utf-8", errors="replace")):
-                gaps.append(f"{path}: does not ask through hba::host::PresetSaveDialog")
+            if not (root / path).is_file():
+                continue
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            if not re.search(r"\bStudioPluginModel\s*<", code) and "PresetSaveDialog" not in code:
+                gaps.append(f"{path}: does not ask through hba::host::StudioPluginModel or PresetSaveDialog")
     return gaps
 
 
@@ -1905,12 +2071,24 @@ BEFORE_MERGE_WORKFLOWS = (".github/workflows/native.yml", ".github/workflows/web
                           ".github/workflows/factory.yml", ".github/workflows/macos-product.yml",
                           ".github/workflows/livecut.yml")
 _STEP_START = re.compile(r"^ +- ")
+_LOCAL_ACTION = re.compile(r"^\s*(?:-\s+)?uses:\s*\./(\.github/actions/[^\s#'\"]+?)/?\s*(?:#.*)?$", re.M)
+
+
+def local_actions(root: Path, workflows: Iterable[str]) -> list[str]:
+    """The metadata files of the repository's own actions that `workflows` run."""
+    found: set[str] = set()
+    for path in workflows:
+        for action in _LOCAL_ACTION.findall((root / path).read_text(encoding="utf-8")):
+            found.update(f"{action}/{name}" for name in ("action.yml", "action.yaml") if (root / action / name).is_file())
+    return sorted(found)
 
 
 def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
-    """Steps of the workflows that run before merge that would save a cache from a branch other than main."""
+    """Steps of the workflows that run before merge, and of the local actions they run, that would save a cache from a
+    branch other than main."""
+    workflows = list(workflows)
     gaps: list[str] = []
-    for path in workflows:
+    for path in [*workflows, *local_actions(root, workflows)]:
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
             if "uses: actions/cache@" in line:
@@ -1945,18 +2123,17 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
-APT_STEP_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
-_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b")
+_APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
+_PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install-deps\b|install\b[^;&|]*?\s--with-deps\b)")
 
 
-def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT,
-                          allowed: Collection[str] = APT_STEP_ALLOWED) -> list[str]:
-    """Workflow steps that install with apt-get and set no `timeout-minutes` of their own."""
-    gaps: list[str] = []
+def _workflow_steps(files: Iterable[str], root: Path) -> Iterator[tuple[str, int, list[str]]]:
+    """Each step of each workflow: its path, its first line's number, and its lines that are not comments."""
     for path in sorted(files):
-        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")) or path in allowed:
+        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
             continue
         if not (root / path).is_file():
             continue
@@ -1973,10 +2150,28 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT,
             else:
                 open_step = False
         for number, _, lines in steps:
-            body = [line for line in lines if not line.lstrip().startswith("#")]
-            if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
-                gaps.append(f"{path}:{number}: {lines[0].strip()}")
+            yield path, number, [line for line in lines if not line.lstrip().startswith("#")]
+
+
+def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that install with apt and set no `timeout-minutes` of their own, or call apt-get themselves."""
+    gaps: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        if any(_APT_INSTALL.search(line) for line in body) and not any(_STEP_TIMEOUT.match(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()}")
+        if any(_APT_GET.search(line) for line in body):
+            gaps.append(f"{path}:{number}: {body[0].strip()} calls apt-get itself")
     return gaps
+
+
+def playwright_apt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that have Playwright install its browsers' Ubuntu packages itself."""
+    hits: list[str] = []
+    for path, number, body in _workflow_steps(files, root):
+        command = " ".join(line.strip().removesuffix("\\") for line in body)
+        if _PLAYWRIGHT_APT.search(command):
+            hits.append(f"{path}:{number}: {body[0].strip()}")
+    return hits
 
 
 SHARED_TEST_PRESETS = "cmake/native-test-presets.json"

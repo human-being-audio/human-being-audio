@@ -1,26 +1,19 @@
-# Continuum Macro Bar, Guard summary & Top Bar gestures.
+# The macro bar: a drag sets a macro, a double-click returns it to rest.
 focus 0 0
 tick 10
 
-# Drag Macro 1 vertically (x=60..164, y=762..792; x=148 avoids handle <76 and label 76..134)
+# Drag Macro 1 up (x=60..164, y=762..792; x=148 is clear of the handle and the label)
 down 148 776
 drag 148 686
 up 148 686
 expect macro1 0.5 0.04
-
-# Double-click resets Macro 1 to 0
 dbl 148 776
 expect macro1 0.0 0.01
 
-# Drag Macro 2 vertically
 down 266 776
 drag 266 686
 up 266 686
 expect macro2 0.5 0.04
 dbl 266 776
 expect macro2 0.0 0.01
-
-# Click bottom-right status summary -> opens Guardrails page
-down 1140 774
-up 1140 774
 tick 10

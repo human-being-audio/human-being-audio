@@ -107,4 +107,8 @@ export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> = {
     ...rawPresets.valence,
     kind: "presets",
   },
+  vernier: {
+    ...rawPresets.vernier,
+    kind: "presets",
+  },
 };

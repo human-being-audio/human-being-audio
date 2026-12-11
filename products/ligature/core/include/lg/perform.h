@@ -9,11 +9,11 @@
 // destination's played value is fixed for that note when it starts.
 #pragma once
 
-#include "lg/nonblocking.h"
 #include "lg/params.h"
 
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -59,7 +59,7 @@ struct ModRoute {
     ParamId dest = ParamId::chordsVelocity; // a destination (isDestination)
     float amount = 0.0f;                    // -1..1
     hba::dsp::MapCurve map{};               // how the route bends its source; empty is straight through
-    bool active() const noexcept LG_NONBLOCKING { return source != ModSource::off && amount != 0.0f; }
+    bool active() const noexcept HBA_NONBLOCKING { return source != ModSource::off && amount != 0.0f; }
     bool operator==(const ModRoute&) const = default;
 };
 
@@ -89,9 +89,9 @@ struct Play {
 static_assert(std::is_trivially_copyable_v<Play>);
 
 // A Play value by its parameter (destinations and the modulators' settings), and back. Clamped to the range.
-float playValue(const Play& play, ParamId id) noexcept LG_NONBLOCKING;
-void setPlayValue(Play& play, ParamId id, float value) noexcept LG_NONBLOCKING;
-bool isPlayParam(ParamId id) noexcept LG_NONBLOCKING; // a parameter Play holds
+float playValue(const Play& play, ParamId id) noexcept HBA_NONBLOCKING;
+void setPlayValue(Play& play, ParamId id, float value) noexcept HBA_NONBLOCKING;
+bool isPlayParam(ParamId id) noexcept HBA_NONBLOCKING; // a parameter Play holds
 
 struct WrittenNote {
     double onset = 0.0;      // absolute beats (quarter notes): where the note is written to start in this pass
@@ -131,22 +131,22 @@ struct PlayReading {
 
 // Every source at absolute beat `beat` (Random from `randomSeed`), and the destinations they move.
 PlayReading readAt(const Play& play, const PlayContext& context, double beat,
-                   std::uint32_t randomSeed) noexcept LG_NONBLOCKING;
+                   std::uint32_t randomSeed) noexcept HBA_NONBLOCKING;
 
 // The note sent for a written note. `reading`, when given, receives what the routes made of it.
 PlayedNote playNote(const Play& play, const WrittenNote& note, const PlayContext& context,
-                    PlayReading* reading = nullptr) noexcept LG_NONBLOCKING;
+                    PlayReading* reading = nullptr) noexcept HBA_NONBLOCKING;
 
 // The deterministic seed Random reads for a note: from its written onset, pitch and part.
-std::uint32_t noteSeed(double onset, int pitch, int part) noexcept LG_NONBLOCKING;
+std::uint32_t noteSeed(double onset, int pitch, int part) noexcept HBA_NONBLOCKING;
 
 // A modulator's time as it plays with `reading`'s values (its speed, phase and swing as routed): what the editor
 // draws its grid, playhead and timeline from (hba::dsp::laneTimePhase reads it).
 hba::dsp::LaneTime motionTime(const Play& play, int motion,
-                              const PlayReading* reading = nullptr) noexcept LG_NONBLOCKING;
+                              const PlayReading* reading = nullptr) noexcept HBA_NONBLOCKING;
 // The clock that time reads at absolute beat `beat`: the host's beat for Sync, the pass's own for Retrig.
-double motionClock(const Play& play, int motion, const PlayContext& context, double beat) noexcept LG_NONBLOCKING;
+double motionClock(const Play& play, int motion, const PlayContext& context, double beat) noexcept HBA_NONBLOCKING;
 // The shape's value at a phase, -1..1, before depth (Drift needs the unwrapped position in cycles).
-double motionShapeValue(const Play& play, int motion, double position) noexcept LG_NONBLOCKING;
+double motionShapeValue(const Play& play, int motion, double position) noexcept HBA_NONBLOCKING;
 
 } // namespace lg

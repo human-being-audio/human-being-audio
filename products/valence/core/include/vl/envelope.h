@@ -5,7 +5,7 @@
 // the kit's schematic ADSR (node positions, not a time axis).
 #pragma once
 
-#include "vl/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +31,7 @@ inline constexpr double kEnvMinDecay = 0.002;
 inline constexpr double kEnvMinRelease = 0.003;
 
 // The stage's time in seconds as the engine runs it: the control's time, held above the stage's floor.
-inline double envStageSeconds(EnvStage stage, double seconds) noexcept VL_NONBLOCKING {
+inline double envStageSeconds(EnvStage stage, double seconds) noexcept HBA_NONBLOCKING {
     const double floor =
         stage == EnvStage::attack ? kEnvMinAttack : (stage == EnvStage::decay ? kEnvMinDecay : kEnvMinRelease);
     return std::max(std::isfinite(seconds) ? seconds : floor, floor);
@@ -44,7 +44,7 @@ inline constexpr double kEnvAttackTimeConstants = 1.791759469228055;
 inline constexpr double kEnvStageTimeConstants = 6.907755278982137;
 
 // The stage's one-pole time constant in seconds for a time control of `seconds`.
-inline double envTimeConstant(EnvStage stage, double seconds) noexcept VL_NONBLOCKING {
+inline double envTimeConstant(EnvStage stage, double seconds) noexcept HBA_NONBLOCKING {
     return envStageSeconds(stage, seconds) /
            (stage == EnvStage::attack ? kEnvAttackTimeConstants : kEnvStageTimeConstants);
 }
@@ -53,7 +53,7 @@ inline double envTimeConstant(EnvStage stage, double seconds) noexcept VL_NONBLO
 // where a decay heads (attack and release ignore it). Attack stops at full and decay never passes the
 // sustain level.
 inline double envelopeLevelAt(EnvStage stage, double t, double seconds, double from,
-                              double sustain = 0.0) noexcept VL_NONBLOCKING {
+                              double sustain = 0.0) noexcept HBA_NONBLOCKING {
     const double fall = std::exp(-std::max(t, 0.0) / envTimeConstant(stage, seconds));
     switch (stage) {
     case EnvStage::attack:
@@ -69,7 +69,7 @@ inline double envelopeLevelAt(EnvStage stage, double t, double seconds, double f
 }
 
 // How long an attack takes from `from` to full (the attack time from silence; sooner from higher up).
-inline double envAttackSecondsFrom(double from, double attackSeconds) noexcept VL_NONBLOCKING {
+inline double envAttackSecondsFrom(double from, double attackSeconds) noexcept HBA_NONBLOCKING {
     if (from >= 1.0)
         return 0.0;
     return envTimeConstant(EnvStage::attack, attackSeconds) *
@@ -78,7 +78,7 @@ inline double envAttackSecondsFrom(double from, double attackSeconds) noexcept V
 
 // A whole note as an editor draws it: the key goes down at 0 and comes up at `gate` seconds. Level at `t`.
 inline double adsrLevelAt(double t, double attack, double decay, double sustain, double release,
-                          double gate) noexcept VL_NONBLOCKING {
+                          double gate) noexcept HBA_NONBLOCKING {
     const auto held = [&](double at) {
         const double peakAt = envAttackSecondsFrom(0.0, attack);
         if (at < peakAt)
@@ -98,7 +98,7 @@ inline constexpr double kGlideCurve = 4.0;
 inline constexpr double kGlideSpan = 0.9816843611112658; // 1 - e^-4: how far the unscaled curve gets
 inline constexpr double kGlideMinSeconds = 0.0005;       // shorter is no glide
 
-inline double glideProgressAt(double t, double seconds) noexcept VL_NONBLOCKING {
+inline double glideProgressAt(double t, double seconds) noexcept HBA_NONBLOCKING {
     if (!(seconds > kGlideMinSeconds) || t >= seconds)
         return 1.0;
     if (t <= 0.0)

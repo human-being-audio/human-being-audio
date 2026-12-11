@@ -5,47 +5,44 @@
 #include "RouteStore.h"
 #include "pf/modulators.h"
 #include "pf/preset.h"
+#include "pf/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace pf {
 
 // The Motion modulators' drawn curves live on the APVTS root and reach the audio thread through the shared store.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, ImprintStore& imprint, RouteStore& routes);
+struct PresetTraits {
+    using Preset = pf::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        ImprintStore& imprint;
+        RouteStore& routes;
+    };
+    static constexpr const char* nameProperty = "presetName";
+    static constexpr std::string_view opening = "Neuro Chew";
+    static constexpr auto order = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamedPresets;
+    static constexpr bool earlierFolder = true;
 
-    void scan();
-    const std::vector<Preset>& all() const noexcept { return presets_; }
-    std::string currentName() const;
-    int currentIndex() const;
-
-    // Applies a preset: its parameters (Quality stays the session's), routes, macro names, curves and imprint.
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-    void setCurrentName(const std::string& name);
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    ImprintStore& imprint_;
-    RouteStore& routes_;
-    std::vector<Preset> presets_;
+    static hba::host::FactoryPresets factory();
+    static std::ptrdiff_t categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (Quality stays the session's), curves, routes, macro names and imprint.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace pf

@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -10,13 +11,13 @@
 namespace cr {
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Crestline", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Crestline", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("CrestlineModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state) {
+      presets(state, curves, modulation), values_(state, kParams) {
     syncReportedLatency();
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         startTimerHz(30);
@@ -46,10 +47,8 @@ void PluginProcessor::prepareEngine() {
     const int lat = Engine::latencySamplesFor(values_.snapshot());
     audioLatency_ = lat;
     desiredLatency_.store(lat, std::memory_order_release);
-    for (auto& delay : dryDelay_) {
-        delay.clear();
-        delay.setDelay(lat);
-    }
+    dryDelay_.prepare(law::kPrecisionLatencySamples);
+    dryDelay_.setDelay(lat);
     setLatencySamples(lat);
     analysis.setLatency(lat);
 }
@@ -70,13 +69,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport() const {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-        }
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 
@@ -105,20 +98,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    for (auto& delay : dryDelay_)
-        delay.clear();
-}
-
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, 2); ++ch) {
-        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = delay.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
+    dryDelay_.reset();
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -127,11 +107,11 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     const int lat = Engine::latencySamplesFor(values_.snapshot());
     if (lat != audioLatency_) {
         audioLatency_ = lat;
-        for (auto& d : dryDelay_)
-            d.setDelay(lat);
+        dryDelay_.setDelay(lat);
         desiredLatency_.store(lat, std::memory_order_release);
     }
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -156,8 +136,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int lat = Engine::latencySamplesFor(params);
     if (lat != audioLatency_) {
         audioLatency_ = lat;
-        for (auto& d : dryDelay_)
-            d.setDelay(lat);
+        dryDelay_.setDelay(lat);
         desiredLatency_.store(lat, std::memory_order_release);
     }
 
@@ -165,7 +144,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const float* scRight = nullptr;
     const int mainCh = std::clamp(widener_.widen(*this, buffer, scLeft, scRight), 1, 2);
     const bool hasSidechain = scLeft != nullptr;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
@@ -222,26 +201,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

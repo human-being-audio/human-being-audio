@@ -10,9 +10,10 @@
 #include "cr/crest.h"
 #include "cr/modulation.h"
 #include "cr/modulators.h"
-#include "cr/nonblocking.h"
 #include "cr/params.h"
 #include "cr/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <memory>
 
@@ -35,37 +36,37 @@ class Engine {
 
     // Prepares internal state for sampleRate and maxBlockSize. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept CR_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept CR_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept CR_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure.
-    void noteOn(int midiNote) noexcept CR_NONBLOCKING;
-    void noteOff(int midiNote) noexcept CR_NONBLOCKING;
-    void pitchBend(float semitones) noexcept CR_NONBLOCKING;
-    void setModWheel(float norm01) noexcept CR_NONBLOCKING;
-    void setTimbre(float norm01) noexcept CR_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept CR_NONBLOCKING;
-    void allNotesOff() noexcept CR_NONBLOCKING;
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Processes stereo audio in place with optional stereo sidechain for follower/modulation.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept CR_NONBLOCKING;
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
     // Sample-aligned host bypass helper: delays stereo audio by exact latencySamples().
-    void advanceDryDelay(float* left, float* right, int numSamples) noexcept CR_NONBLOCKING;
+    void advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
 
-    static int latencySamplesFor(const Params& params) noexcept CR_NONBLOCKING {
+    static int latencySamplesFor(const Params& params) noexcept HBA_NONBLOCKING {
         return params.choice(ParamId::latencyMode) == static_cast<int>(LatencyMode::precision)
                    ? law::kPrecisionLatencySamples
                    : 0;
     }
 
-    int latencySamples() const noexcept CR_NONBLOCKING;
-    double sampleRate() const noexcept CR_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
-    const TelemetrySnapshot& telemetry() const noexcept CR_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

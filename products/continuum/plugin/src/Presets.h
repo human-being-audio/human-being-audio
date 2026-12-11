@@ -1,68 +1,45 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Matrix.h"
+#include "RouteStore.h"
+#include "cn/modulators.h"
 #include "cn/preset.h"
-#include "cn/ui/model.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/studio_preset_bank.h>
 
-#include <array>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <utility>
 
 namespace cn {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    using AutoCaptureFn = std::function<void(const Params&, bool)>;
+struct PresetTraits {
+    using Preset = cn::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        RouteStore& routes;
+    };
+    static constexpr const char* nameProperty = "presetName";
+    static constexpr std::string_view opening = "Init";
+    static constexpr auto order = hba::host::PresetOrder::byName;
 
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix,
-            AutoCaptureFn onAutoCapture = {});
-
-    void scanPresets();
-    std::vector<ui::PresetInfo> entries() const;
-    int count() const noexcept { return static_cast<int>(presets_.size()); }
-    int currentIndex() const noexcept {
-        const juce::ScopedLock sl(nameLock_);
-        return currentIndex_;
+    static hba::host::FactoryPresets factory();
+    // The library's order: Init first, then every other category by its name (a preset by its name within one).
+    static std::pair<int, std::string> categoryRank(const std::string& category) {
+        return {category == "Init" ? 0 : 1, category};
     }
-    std::string currentName() const {
-        const juce::ScopedLock sl(nameLock_);
-        return currentName_;
-    }
-    const Preset* at(int index) const;
-
-    void setCurrentName(std::string name, bool updateTree = true);
-    void load(int index);
-    void step(int delta);
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-
-  private:
-    void applyPreset(const Preset& data, int index);
-    void syncIndexFromName();
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    Matrix& matrix_;
-    AutoCaptureFn onAutoCapture_;
-    std::array<juce::RangedAudioParameter*, kParamCount> params_{};
-    std::vector<Preset> presets_;
-    mutable juce::CriticalSection nameLock_;
-    int currentIndex_ = -1;
-    std::string currentName_{"Geodesic Choir"};
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters, curves, routes and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace cn

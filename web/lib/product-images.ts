@@ -3,8 +3,10 @@
 import type { StaticImageData } from "next/image";
 
 import catenaryInterface from "../../products/catenary/press/screenshots/catenary-interface.png";
+import vernierImage from "../../products/vernier/press/screenshots/vernier-interface.png";
 import type { ProductSlug } from "./catalog.ts";
 
 export const PRODUCT_IMAGES: Partial<Record<ProductSlug, StaticImageData>> = {
   catenary: catenaryInterface,
+  vernier: vernierImage,
 };

@@ -1,6 +1,6 @@
 # Studio design and product handoff
 
-The [studio mark](studio/mark.svg) appears in the native About screens, the website header and browser tab. It also supplies the installers’ welcome and header artwork. Rebuild the shared high-density PNG and the native installer images with `bash design/studio/render-installers.sh` using resvg and ImageMagick. Individual product logos and app icons are generated through the shared [brand builder](studio/brand.py) called by each product's `brand/build.py`. All studio products share [About controls](../modules/studio-ui/StudioAbout.h) and core Visage UI tokens in [modules/visage-ui](../modules/visage-ui). Product-specific art and instrument controls live next to each product.
+The [studio mark](studio/mark.svg) appears in the native About screens, the website header and browser tab. It also supplies the installers’ welcome and header artwork. Rebuild the shared high-density PNG and the native installer images with `bash design/studio/render-installers.sh` using resvg and ImageMagick. Individual product logos and app icons are generated through the shared [brand builder](studio/brand.py) called by each product's `brand/build.py`. All studio products share [About page](../modules/plugin-host/include/hba/host/plugin_editor.h) and core Visage UI tokens in [modules/visage-ui](../modules/visage-ui). Product-specific art and instrument controls live next to each product.
 
 | Surface | Editable source | Inspect the result |
 | --- | --- | --- |

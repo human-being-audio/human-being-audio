@@ -20,7 +20,7 @@ if(TF_BUILD_PLUGIN)
         target_sources(tf_plugin_tests PRIVATE plugin/LinuxWindowErrors.cpp)
         target_link_libraries(tf_plugin_tests PRIVATE ${CMAKE_DL_LIBS})
     endif()
-    target_link_libraries(tf_plugin_tests PRIVATE TractForm hba_core_testing Catch2::Catch2WithMain tf_warnings)
+    target_link_libraries(tf_plugin_tests PRIVATE TractForm hba_plugin_host_testing hba_core_testing Catch2::Catch2WithMain tf_warnings)
     catch_discover_tests(tf_plugin_tests DISCOVERY_MODE PRE_TEST)
 
     # The interface's model, which needs no window. It is internal to tf_ui; the harness's model stands in for the

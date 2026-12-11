@@ -1,7 +1,6 @@
 add_library(ap_core STATIC
     include/ap/modulation.h
     include/ap/modulators.h
-    include/ap/nonblocking.h
     include/ap/param_help.h
     include/ap/params.h
     include/ap/preset.h

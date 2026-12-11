@@ -12,15 +12,15 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, non_clamping_dir, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
 EARLY_FILTER_MAP = [
     [0.0, 0.0, 0.0, "smooth"],
@@ -39,21 +39,6 @@ LATE_DRIVE_MAP = [
     [0.50, 0.34, 0.0, "smooth"],
     [1.0, 1.0, 0.0, "smooth"],
 ]
-
-
-def route(src: str, dst: str, amt: float, map_curve: list | None = None) -> dict:
-    d: dict = {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-    if map_curve is not None:
-        d["map"] = map_curve
-    return d
-
-
-def non_clamping_dir(val: float, lo: float = 0.0, hi: float = 1.0, reach: float = 1.0, max_mag: float = 0.85) -> float:
-    up = (hi - val) / reach
-    dn = (val - lo) / reach
-    if up >= dn:
-        return min(max_mag, up)
-    return -min(max_mag, dn)
 
 
 def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str) -> tuple[str, list[dict]]:
@@ -240,22 +225,6 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
     ]
 
 
-def ensure_unique(name: str, used: set[str], alts: list[str]) -> str:
-    if name not in used:
-        used.add(name)
-        return name
-    for alt in alts:
-        if alt not in used:
-            used.add(alt)
-            return alt
-    idx = 2
-    while f"{name}{idx}" in used:
-        idx += 1
-    out = f"{name}{idx}"
-    used.add(out)
-    return out
-
-
 def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     split_mode = preset.get("splitMode", "STN")
     fb = float(preset.get("busFeedback", 0.0))
@@ -271,15 +240,15 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
 
     # Macro 1..3: Lanes A, B, C
     n1, r1 = active_slot_macro("Macro 1", preset, "A", "Body")
-    names.append(ensure_unique(n1, used, ["Drive", "Body", "Sines", "Core"]))
+    names.append(pick(n1, used, ["Drive", "Body", "Sines", "Core"]))
     routes.extend(r1)
 
     n2, r2 = active_slot_macro("Macro 2", preset, "B", "Punch")
-    names.append(ensure_unique(n2, used, ["Punch", "Attack", "Snap", "Mid"]))
+    names.append(pick(n2, used, ["Punch", "Attack", "Snap", "Mid"]))
     routes.extend(r2)
 
     n3, r3 = active_slot_macro("Macro 3", preset, "C", "Air")
-    names.append(ensure_unique(n3, used, ["Air", "Edge", "Noise", "Shimmer"]))
+    names.append(pick(n3, used, ["Air", "Edge", "Noise", "Shimmer"]))
     routes.extend(r3)
 
     # Macro 4: Global Morph X + primary Slot-2 sweep + level guard
@@ -294,7 +263,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     if not added_slot2:
         r4.append(route("Macro 4", "toneTilt", 0.38 if float(preset.get("toneTilt", 0.0)) <= 0.5 else -0.40))
     r4.append(route("Macro 4", "outputGain", -0.24 if (fb > 0.12 or preset.get("laneBMod2") == "Pedal Drive") else -0.14))
-    names.append(ensure_unique("Morph", used, ["Sweep", "Glide", "Focus", "Axis"]))
+    names.append(pick("Morph", used, ["Sweep", "Glide", "Focus", "Axis"]))
     routes.extend(r4)
 
     # Macro 5: Structural Split / Crossover or Lane Balance
@@ -305,7 +274,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 5", "laneAGain", -0.34),
             route("Macro 5", "laneBGain", 0.42 if float(preset.get("laneBGain", 0.0)) <= 0.5 else -0.40),
         ]
-        names.append(ensure_unique("Split", used, ["Bands", "Cross", "Contour"]))
+        names.append(pick("Split", used, ["Bands", "Cross", "Contour"]))
     elif split_mode == "M/S + Sub":
         lo = float(preset.get("splitLowHz", 150.0))
         r5 = [
@@ -313,21 +282,21 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 5", "laneCGain", 0.40 if float(preset.get("laneCGain", 0.0)) <= 0.8 else -0.42),
             route("Macro 5", "laneBGain", -0.22),
         ]
-        names.append(ensure_unique("Side", used, ["Split", "Stereo", "Pivot"]))
+        names.append(pick("Side", used, ["Split", "Stereo", "Pivot"]))
     elif split_mode == "Parallel":
         r5 = [
             route("Macro 5", "laneAGain", -0.68),
             route("Macro 5", "laneBGain", 0.34),
             route("Macro 5", "laneCGain", 0.46 if fb <= 0.12 else -0.24),
         ]
-        names.append(ensure_unique("Balance", used, ["Split", "Focus", "Carve"]))
+        names.append(pick("Balance", used, ["Split", "Focus", "Carve"]))
     else:
         r5 = [
             route("Macro 5", "laneAGain", -0.42),
             route("Macro 5", "laneBGain", 0.28),
             route("Macro 5", "laneCGain", 0.32 if fb <= 0.12 else -0.22),
         ]
-        names.append(ensure_unique("Balance", used, ["Split", "Focus", "Carve"]))
+        names.append(pick("Balance", used, ["Split", "Focus", "Carve"]))
     routes.extend(r5)
 
     # Macro 6: Stereo Width + Tone Tilt spatial sculpt
@@ -339,14 +308,14 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 6", "laneCWidth", -min(0.75, float(preset.get("laneCWidth", 1.2)))),
             route("Macro 6", "toneTilt", -0.48 if tilt >= 0.0 else 0.50),
         ]
-        names.append(ensure_unique("Narrow", used, ["Mono", "Tight", "Center"]))
+        names.append(pick("Narrow", used, ["Mono", "Tight", "Center"]))
     else:
         r6 = [
             route("Macro 6", "width", min(0.72, 2.0 - w)),
             route("Macro 6", "laneCWidth", min(0.68, 2.0 - float(preset.get("laneCWidth", 1.1)))),
             route("Macro 6", "toneTilt", 0.48 if tilt <= 0.5 else -0.50),
         ]
-        names.append(ensure_unique("Space", used, ["Width", "Spread", "Bloom"]))
+        names.append(pick("Space", used, ["Width", "Spread", "Bloom"]))
     routes.extend(r6)
 
     # Macro 7: Master Post-Filter sweep with Early-Entry MapCurve
@@ -358,27 +327,27 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 7", "filterHz", 0.85 if fhz < 800.0 else -0.78),
             route("Macro 7", "filterRes", 0.42 if fres < 0.35 else -0.32),
         ]
-        names.append(ensure_unique("Highpass", used, ["Filter", "Cut", "Sweep"]))
+        names.append(pick("Highpass", used, ["Filter", "Cut", "Sweep"]))
     elif fmode in ("Bandpass", "Notch"):
         r7 = [
             route("Macro 7", "filterHz", -0.78 if fhz > 1400.0 else 0.78),
             route("Macro 7", "filterRes", 0.38 if fres < 0.38 else -0.32),
         ]
-        names.append(ensure_unique("Filter", used, ["Notch", "Band", "Cutoff"]))
+        names.append(pick("Filter", used, ["Notch", "Band", "Cutoff"]))
     elif fhz >= 9000.0:
         r7 = [
             route("Macro 7", "filterHz", -0.96, EARLY_FILTER_MAP),
             route("Macro 7", "filterRes", 0.42 if fres < 0.30 else 0.24),
             route("Macro 7", "toneTilt", -0.28),
         ]
-        names.append(ensure_unique("Filter", used, ["Cutoff", "Dark", "Tone"]))
+        names.append(pick("Filter", used, ["Cutoff", "Dark", "Tone"]))
     else:
         amt = -0.82 if fhz >= 1200.0 else 0.80
         r7 = [
             route("Macro 7", "filterHz", amt, EARLY_FILTER_MAP if amt < 0.0 else None),
             route("Macro 7", "filterRes", 0.38 if fres < 0.32 else -0.28),
         ]
-        names.append(ensure_unique("Filter", used, ["Cutoff", "Open", "Tone"]))
+        names.append(pick("Filter", used, ["Cutoff", "Open", "Tone"]))
     routes.extend(r7)
 
     # Macro 8: Cross-Lane Bus Feedback + Performance Morph Y
@@ -389,7 +358,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 8", "perfY", -0.72 if py >= -0.1 else 0.72),
             route("Macro 8", "mix", -0.45),
         ]
-        names.append(ensure_unique("Tame", used, ["Calm", "Dry", "Clean"]))
+        names.append(pick("Tame", used, ["Calm", "Dry", "Clean"]))
     else:
         chaos_fb = 0.44 if hot_mod_count >= 2 else min(0.78, (0.75 - fb) / 0.75)
         chaos_py = 0.56 if hot_mod_count >= 2 else 0.74
@@ -399,60 +368,16 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
             route("Macro 8", "perfY", chaos_py if py <= 0.1 else -chaos_py),
             route("Macro 8", "outputGain", chaos_trim),
         ]
-        names.append(ensure_unique("Chaos", used, ["Feedback", "Overdrive", "Surge"]))
+        names.append(pick("Chaos", used, ["Feedback", "Overdrive", "Surge"]))
     routes.extend(r8)
 
     return names, routes
 
 
-def process_preset(path: Path) -> dict:
-    preset = json.loads(path.read_text(encoding="utf-8"))
-    existing = preset.get("modMatrix", [])
-    non_macro = [r for r in existing if r.get("source") not in MACRO_SOURCES]
+def rewritten(_, preset: dict) -> dict:
     names, macro_routes = build_macros(preset)
-
-    max_total = MAX_SLOTS - MIN_FREE_SLOTS
-    combined = macro_routes + non_macro
-    if len(combined) > max_total:
-        raise RuntimeError(f"{path.name}: {len(combined)} routes exceeds {max_total} cap!")
-
-    preset["macroNames"] = names
-    preset["modMatrix"] = combined
-    return preset
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rewrite", action="store_true")
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    if not files:
-        print("No presets found", file=sys.stderr)
-        return 1
-
-    dirty = 0
-    for path in files:
-        updated = process_preset(path)
-        rendered = json.dumps(updated, indent=4) + "\n"
-        current = path.read_text(encoding="utf-8")
-        if args.rewrite:
-            path.write_text(rendered, encoding="utf-8")
-        elif args.check:
-            if json.loads(current) != updated:
-                print(f"OUT OF SYNC: {path.name}")
-                dirty += 1
-
-    if args.check:
-        if dirty:
-            print(f"{dirty} preset(s) out of sync with assign_macros.py", file=sys.stderr)
-            return 1
-        print(f"OK: {len(files)} presets match assign_macros.py")
-    else:
-        print(f"Rewrote macros for {len(files)} presets")
-    return 0
+    return set_macros(preset, names, macro_routes + own_routes(preset))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, ascii=True, default=None))

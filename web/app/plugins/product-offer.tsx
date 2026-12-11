@@ -2,10 +2,12 @@ import Link from "next/link";
 
 import type { Product } from "../../lib/catalog.ts";
 import { PLATFORMS, STUDIO } from "../../lib/catalog.ts";
+import { FAQ_CREDIT_PATH } from "../../lib/faq.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import { SYSTEMS } from "../../lib/requirements.ts";
 import {
   BUNDLE,
+  bundleValue,
   formatPrice,
   nameOf,
   PORTAL,
@@ -60,6 +62,28 @@ const offerNotes = ({
   }
   return notes;
 };
+
+interface BundleNotesProps {
+  buy: boolean;
+  product: Product;
+}
+
+// Beside Buy buttons that offer the bundle: a single bought now counts towards it later (the
+// FAQ's credit answer), and what it is worth against its plug-ins bought one by one.
+const BundleNotes = ({ buy, product }: BundleNotesProps) => (
+  <>
+    {buy && product.tier === "paid" && (
+      <p className="offer__note">
+        Buy {product.name} now and its {formatPrice(product.price)} counts
+        towards {nameOf(BUNDLE)} later.{" "}
+        <Link href={FAQ_CREDIT_PATH}>How the credit works</Link>
+      </p>
+    )}
+    <p className="offer__note muted">
+      {nameOf(BUNDLE)}: {bundleValue()}.
+    </p>
+  </>
+);
 
 export interface ProductOfferProps {
   product: Product;
@@ -148,6 +172,7 @@ export const ProductOffer = ({
           </>
         )}
       </div>
+      {bundle !== null && <BundleNotes buy={buy !== null} product={product} />}
       {offerNotes({
         bundle,
         buy,

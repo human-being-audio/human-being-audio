@@ -2,7 +2,7 @@
 // 16-Mode Coupled 2D Modal Body resonator bank using exact complex-phasor oscillators.
 #pragma once
 
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/resonator_law.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@ struct ModalBody {
     std::array<double, kModalCount> modeEnv{};
     double energyEnv = 0.0;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (int k = 0; k < kModalCount; ++k) {
             const auto ku = static_cast<std::size_t>(k);
             re[ku] = 0.0;
@@ -29,7 +29,7 @@ struct ModalBody {
     }
 
     // Exact mono sum matching ct::modalBankResponse() in resonator_law.h to <= 0.01 dB!
-    double processMono(double input, const ModalBankCoefs& bank) noexcept CT_NONBLOCKING {
+    double processMono(double input, const ModalBankCoefs& bank) noexcept HBA_NONBLOCKING {
         double sum = 0.0;
         for (int k = 0; k < kModalCount; ++k) {
             const auto ku = static_cast<std::size_t>(k);
@@ -50,7 +50,7 @@ struct ModalBody {
 
     // Stereo 16-mode processing with per-mode stereo width pan and live energy tracking for UI bars & coupling!
     void processStereo(double input, const ModalBankCoefs& bank, double width01, double& outL, double& outR,
-                       double& monoScatter) noexcept CT_NONBLOCKING {
+                       double& monoScatter) noexcept HBA_NONBLOCKING {
         const double w = std::clamp(width01, 0.0, 1.5);
         double accL = 0.0;
         double accR = 0.0;

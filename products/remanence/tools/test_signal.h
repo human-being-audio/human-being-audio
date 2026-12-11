@@ -3,6 +3,7 @@
 #pragma once
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/random.h>
 
 #include <cmath>
 #include <cstdint>
@@ -15,13 +16,8 @@ inline void renderTestSignal(std::vector<float>& left, std::vector<float>& right
     left.assign(static_cast<std::size_t>(numSamples), 0.0f);
     right.assign(static_cast<std::size_t>(numSamples), 0.0f);
     const double beatSec = 60.0 / bpm;
-    std::uint32_t rng = 0x13579bdfu;
-    auto nextNoise = [&]() {
-        rng ^= rng << 13u;
-        rng ^= rng >> 17u;
-        rng ^= rng << 5u;
-        return static_cast<double>(static_cast<std::int32_t>(rng)) / 2147483648.0;
-    };
+    hba::dsp::XorShift32 rng(0x13579bdfu);
+    auto nextNoise = [&]() { return static_cast<double>(static_cast<std::int32_t>(rng.nextU32())) / 2147483648.0; };
 
     for (int i = 0; i < numSamples; ++i) {
         const double t = static_cast<double>(i) / sampleRate;

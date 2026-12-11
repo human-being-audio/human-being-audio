@@ -1,34 +1,38 @@
-# Continuum Stage stations, mode tokens, and direct Graph handle drags.
+# The stations under the Field, by mouse and by keyboard, and every page drawn while a note plays.
+note on
 focus 0 0
 tick 10
-
-# Click each of the 6 Station Plates along the Stage dock (y=434)
-down 120 434
-up 120 434
+down 176 410
+up 176 410
 tick 8
-down 325 434
-up 325 434
+expect focus 0
+down 408 410
+up 408 410
 tick 8
-down 530 434
-up 530 434
+expect focus 1
+down 640 410
+up 640 410
 tick 8
-down 740 434
-up 740 434
+expect focus 2
+down 872 410
+up 872 410
 tick 8
-down 945 434
-up 945 434
+expect focus 3
+down 1104 410
+up 1104 410
 tick 8
-down 1150 434
-up 1150 434
-tick 8
-
-# Click Capture button on Stage top strip (x=373, y=80)
-focus 2 0
-tick 8
-down 373 80
-up 373 80
-tick 12
-
-# Return cleanly to Transport
+expect focus 4
+focus 5 0
+tick 10
+expect focus 5
+focus 5 4
+tick 10
+focus 5 5
+tick 10
+focus 6 0
+tick 10
+expect focus 6
 focus 0 0
 tick 10
+note off
+tick 30

@@ -8,12 +8,11 @@
 // destination unless its `mod` says none, with its scale, reach and the moment the engine reads it.
 #pragma once
 
-#include "dt/nonblocking.h"
-
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -482,14 +481,14 @@ static_assert([] {
 static_assert(spec(ParamId::quality).choices.size() == kQualityFactors.size());
 static_assert(choices::lfoShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::drift) + 1);
 
-inline float clampParam(const ParamSpec& s, float v) noexcept DT_NONBLOCKING {
+inline float clampValue(const ParamSpec& s, float v) noexcept HBA_NONBLOCKING {
     return hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
 
-inline float toNormalised(const ParamSpec& s, float real) noexcept DT_NONBLOCKING {
+inline float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
-inline float fromNormalised(const ParamSpec& s, float norm) noexcept DT_NONBLOCKING {
+inline float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
@@ -512,15 +511,15 @@ struct Params {
     constexpr float& operator[](ParamId id) noexcept { return values[static_cast<std::size_t>(id)]; }
     constexpr float operator[](ParamId id) const noexcept { return values[static_cast<std::size_t>(id)]; }
 
-    float real(ParamId id) const noexcept DT_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
-    void set(ParamId id, float v) noexcept DT_NONBLOCKING {
-        values[static_cast<std::size_t>(id)] = clampParam(spec(id), v);
+    float real(ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    void set(ParamId id, float v) noexcept HBA_NONBLOCKING {
+        values[static_cast<std::size_t>(id)] = clampValue(spec(id), v);
     }
-    int choice(ParamId id) const noexcept DT_NONBLOCKING {
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         return std::clamp(static_cast<int>(real(id) + 0.5f), static_cast<int>(s.min), static_cast<int>(s.max));
     }
-    bool flag(ParamId id) const noexcept DT_NONBLOCKING { return real(id) >= 0.5f; }
+    bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return real(id) >= 0.5f; }
 };
 
 std::optional<ParamId> findParam(std::string_view key);

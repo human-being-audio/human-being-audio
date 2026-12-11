@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SampleStore.h"
 
+#include <hba/host/audio_file_loader.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -16,7 +18,6 @@ const juce::Identifier kSampleRateProp{"TesseraSampleRate"};
 
 constexpr double kMinImportRate = 8000.0;
 constexpr double kMaxImportRate = 384000.0;
-constexpr unsigned int kMaxImportChannels = 8u;
 constexpr double kMaxImportSeconds = 24.0;
 constexpr std::size_t kMinImportFrames = 256u;
 // Stored session PCM is bounded cleanly to ~48 kHz * 16 s (~3 MB stereo int16) to guard against forged sessions.
@@ -38,9 +39,7 @@ bool decodeSafeBase64(const juce::String& encoded, juce::MemoryBlock& out) {
 }
 } // namespace
 
-SampleStore::SampleStore(juce::AudioProcessorValueTreeState& state, Engine& engine) : state_(state), engine_(engine) {
-    formats_.registerBasicFormats();
-}
+SampleStore::SampleStore(juce::AudioProcessorValueTreeState& state, Engine& engine) : state_(state), engine_(engine) {}
 
 bool SampleStore::isSupportedFile(const juce::File& file) {
     if (!file.existsAsFile())
@@ -52,39 +51,18 @@ bool SampleStore::isSupportedFile(const juce::File& file) {
 bool SampleStore::importFile(const juce::File& file) {
     if (!isSupportedFile(file))
         return false;
-    std::unique_ptr<juce::AudioFormatReader> reader(formats_.createReaderFor(file));
-    if (!reader)
+    const auto loaded = hba::host::loadAudioFile(
+        file, {.maxSeconds = kMaxImportSeconds, .maxFrames = static_cast<std::int64_t>(kMaxStoredFrames)});
+    if (!loaded.ok() || loaded.audio.sampleRate > kMaxImportRate || loaded.audio.frames() < kMinImportFrames)
         return false;
 
-    const double sr = reader->sampleRate;
-    if (!std::isfinite(sr) || sr < kMinImportRate || sr > kMaxImportRate)
-        return false;
-    if (reader->numChannels < 1u || reader->numChannels > kMaxImportChannels)
-        return false;
-
-    const auto maxFrames =
-        static_cast<juce::int64>(std::min<double>(sr * kMaxImportSeconds, static_cast<double>(kMaxStoredFrames)));
-    const juce::int64 frames = std::min(reader->lengthInSamples, maxFrames);
-    if (frames < static_cast<juce::int64>(kMinImportFrames))
-        return false;
-
-    const int n = static_cast<int>(frames);
-    juce::AudioBuffer<float> buf(static_cast<int>(std::min(reader->numChannels, 2u)), n);
-    if (!reader->read(&buf, 0, n, 0, true, reader->numChannels > 1u))
-        return false;
-
-    std::vector<float> left(static_cast<std::size_t>(n));
-    std::vector<float> right(static_cast<std::size_t>(n));
-    const float* srcL = buf.getReadPointer(0);
-    const float* srcR = buf.getNumChannels() > 1 ? buf.getReadPointer(1) : srcL;
-    for (int i = 0; i < n; ++i) {
-        const float l = std::isfinite(srcL[i]) ? std::clamp(srcL[i], -4.0f, 4.0f) : 0.0f;
-        const float r = std::isfinite(srcR[i]) ? std::clamp(srcR[i], -4.0f, 4.0f) : 0.0f;
-        left[static_cast<std::size_t>(i)] = l;
-        right[static_cast<std::size_t>(i)] = r;
-    }
-
-    return loadRawPcm(file.getFileNameWithoutExtension().toStdString(), sr, left, right, true);
+    const auto bounded = [](const std::vector<float>& in) {
+        std::vector<float> out(in.size());
+        std::ranges::transform(in, out.begin(), [](float x) { return std::clamp(x, -4.0f, 4.0f); });
+        return out;
+    };
+    return loadRawPcm(loaded.audio.name, loaded.audio.sampleRate, bounded(loaded.audio.channels[0]),
+                      bounded(loaded.audio.channels[1]), true);
 }
 
 bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
@@ -122,7 +100,7 @@ bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vec
     publishTerrain(std::move(analyzed));
 
     if (switchSource) {
-        if (auto* p = state_.getParameter(std::string(specOf(ParamId::source).key))) {
+        if (auto* p = state_.getParameter(std::string(spec(ParamId::source).key))) {
             p->beginChangeGesture();
             p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::userSample)));
             p->endChangeGesture();

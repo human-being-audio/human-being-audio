@@ -1,0 +1,30 @@
+# The Stack page: the rail, Bloom and Strum each move what they are drawn as. The picture runs from y 505 (the top
+# voice's register) to y 715 (the partial's line at the bottom of the rail); time runs root-spaced from x 415.
+focus 2 0
+note on
+tick 60
+
+# The Stack rail at the right: from 0 at its foot, 126 px up is 60%.
+down 835 715
+drag 835 652
+drag 835 589
+up 835 589
+expect stack 0.6 0.01
+tick 4
+
+# Bloom rides the first voice where it has risen 63% of the way: further right is a slower bloom.
+down 498 625
+drag 530 625
+drag 560 625
+up 560 625
+expect bloom 456 15
+tick 4
+
+# Strum is where the second voice comes in, on the partial's line: right is later.
+down 415 665
+drag 440 665
+drag 470 665
+up 470 665
+expect strum 65 5
+expect stack 0.6 0.01
+still 1

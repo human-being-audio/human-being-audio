@@ -241,9 +241,15 @@ jobs:
           "$PY" factory/release/release.py env "$PRODUCT"
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The bundle runs this step in a release tag's tree, which may predate cmake/apt-install.sh or its fixes, so
+        # the install uses this workflow's copy and the checked-out tree's package list.
         run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends
+          gh api "repos/$GITHUB_REPOSITORY/contents/cmake/apt-install.sh?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/apt-install.sh"
+          xargs -a cmake/ubuntu-26.04-packages.txt bash "$RUNNER_TEMP/apt-install.sh"
           echo CC=clang-22 >> "$GITHUB_ENV"
           echo CXX=clang++-22 >> "$GITHUB_ENV"
       - name: Build Release and run the native tests
@@ -445,9 +451,8 @@ jobs:
         with:
           node-version: 26
       - name: Install Linux dependencies
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          xargs -a cmake/ubuntu-26.04-packages.txt sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends
+        timeout-minutes: 20
+        run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh
       - name: Collect the plug-ins from the private draft and build the archive
         run: |
           printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"

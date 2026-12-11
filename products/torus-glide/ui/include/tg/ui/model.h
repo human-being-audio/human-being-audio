@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Everything the interface knows about the outside world. The plugin implements it over JUCE; the off-screen
-// harness implements it with the real engine playing. On top of Torus Glide's own typed interface it is the
-// studio kit's model (hba/kit/model.h), implemented once by forwarding (ui/src/kit_model.cpp).
+// harness implements it with the real engine playing. It is the studio kit's model over Torus Glide's tables
+// (hba/kit/typed_model.h).
 #pragma once
 
-#include <hba/kit/model.h>
-#include <hba/ui/accessible_controls.h>
+#include <hba/kit/typed_model.h>
 
 #include "tg/chord_matrix.h"
 #include "tg/modulation.h"
 #include "tg/modulators.h"
+#include "tg/param_help.h"
 #include "tg/params.h"
 #include "tg/telemetry.h"
 
@@ -25,41 +25,27 @@ namespace tg::ui {
 enum class ResampleState { idle, rendering, ready, failed };
 using PresetEntry = hba::kit::PresetInfo;
 
-class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
+// What the studio kit reads of Torus Glide beyond its tables (hba/kit/typed_model.h).
+struct Kit {
+    using Matrix = tg::Matrix;
+    using Params = tg::Params;
+    struct Motion {
+        static constexpr int count = kModCount;
+        static constexpr auto& rates = kModRateQuarters;
+        using Field = ModField;
+    };
+    static constexpr auto& help = kParamHelp;
+    static constexpr int macros = kMacroCount;
+    static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+    // The next note as the routes will start it, in the engine's order: the routes, the pad's world while the pad
+    // plays, the ranges, Möbius' morph.
+    static Params rest(const Params& set, const ModRoutes& routes, const ModSourceValues& sources);
+};
+
+class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     ~Model() override = default;
-    using hba::kit::Model::begin;
-    using hba::kit::Model::beginJoined;
-    using hba::kit::Model::beginNudge;
-    using hba::kit::Model::beginPair;
-    using hba::kit::Model::end;
-    using hba::kit::Model::endPair;
-    using hba::kit::Model::format;
-    using hba::kit::Model::get;
-    using hba::kit::Model::param;
-    using hba::kit::Model::set;
 
-    virtual float get(ParamId id) const = 0;
-    virtual void begin(ParamId id) = 0;
-    // A discrete step (wheel notch, arrow key): a burst on one control is one undo step.
-    virtual void beginNudge(ParamId id) { begin(id); }
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    virtual void beginJoined(ParamId id) { begin(id); }
-    virtual void beginPair(ParamId a, ParamId b) {
-        begin(a);
-        beginJoined(b);
-    }
-    virtual void set(ParamId id, float real) = 0;
-    virtual void end(ParamId id) = 0;
-    virtual void endPair(ParamId a, ParamId b) {
-        end(a);
-        end(b);
-    }
-
-    // The matrix (a matrix edit is one undo step: beginMatrixEdit, set slots, endMatrixEdit) and the Motion
-    // modulators' drawn curves (beginCurveEdit, then set as the hand moves).
-    virtual ModRoute modRoute(int slot) const = 0;
-    virtual void setModRoute(int slot, const ModRoute& route) = 0;
     virtual hba::dsp::Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
@@ -101,20 +87,8 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
         return false;
     }
 
-    // Every parameter as the engine plays it: while it sounds, what it reports (the routes and the pad's world
-    // applied); at rest, restParams(). Every picture draws from these.
-    Params playedParams() const;
-    // At rest: the next note as the routes will start it, in the engine's order (the routes, the pad's world while
-    // the pad plays, the ranges, Möbius' morph): the macros and the pad where they are, the modulators, the
-    // envelope, the expression and Random at 0 (tg::restingSources, the studio's convention: a modulator's route
-    // shown about its centre). Where a handle's ring sits, and what it stores through.
-    // Worked out again when a value or a route changes, or a new frame's telemetry arrives (invalidateRest), so a
-    // drag's every step stores through what the routes do now.
-    const Params& restParams() const;
     // The same from other stored values `set` (restParams() is this for the values as they are).
     Params restFrom(const Params& set) const;
-    // Every value as stored.
-    Params setValues() const;
     // The value to store for `id` so that the next note plays it at `target`, through the routes and the pad's
     // world (restFrom), found along the parameter's range (in log on a log range): the nearest it can reach when the
     // target is out of reach, and the value as it is when nothing stored there changes what plays (a world holding
@@ -129,68 +103,23 @@ class Model : public hba::kit::Model, public hba::ui::PresetMenuHost {
     // the routes: the nearest it can reach.
     float sceneMorph(int scene) const;
 
-    int paramCount() const final { return static_cast<int>(kParamCount); }
-    const hba::kit::ParamInfo& param(int id) const final;
-    float get(int id) const final { return get(static_cast<ParamId>(id)); }
-    void begin(int id) final { begin(static_cast<ParamId>(id)); }
-    void beginNudge(int id) final { beginNudge(static_cast<ParamId>(id)); }
-    void beginJoined(int id) final { beginJoined(static_cast<ParamId>(id)); }
-    void beginPair(int a, int b) final { beginPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    void set(int id, float real) final { set(static_cast<ParamId>(id), real); }
-    void end(int id) final { end(static_cast<ParamId>(id)); }
-    void endPair(int a, int b) final { endPair(static_cast<ParamId>(a), static_cast<ParamId>(b)); }
-    std::string format(int id, float real) const final;
-    std::optional<float> parse(int id, std::string_view text) const final;
-    int sourceCount() const final { return kModSourceCount; }
-    hba::kit::SourceInfo source(int s) const final;
-    bool sourceLevel(int s, float& value) const final;
-    float reach(int param) const final;
-    std::optional<float> moved(int param, float base, float sum) const final;
+    // Quality, Mode, the pad's program and the voicing pack read as their names; Quality is typed as 2, 4 or 8 too.
+    using TypedModel::format;
+    std::string format(int id, float real) const override;
+    std::optional<float> parse(int id, std::string_view text) const override;
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
-    int routeSlots() const final { return kModSlotCount; }
-    hba::kit::Route route(int slot) const final;
-    void setRoute(int slot, const hba::kit::Route& route) final;
     bool sounding() const final { return visuals().sounding; }
-    int macroCount() const final { return kMacroCount; }
-    int macroParam(int k) const final { return static_cast<int>(tg::macroParam(k)); }
-    int macroSource(int k) const final { return static_cast<int>(tg::macroSource(k)); }
-    int curveCount() const final { return kModCount; }
-    std::string curveName(int index) const final { return "Mod " + std::to_string(index + 1); }
-    hba::dsp::Curve curve(int index) const final;
-    void setCurve(int index, const hba::dsp::Curve& c) final;
-    bool curvePlayed(int index) const final;
-    void playCurve(int index) final;
-    float curvePhase(int index) const final;
-    std::optional<hba::dsp::LaneTime> curveTime(int index) const final;
-    bool curveClock(int index, double& clock) const final;
-    bool curveSend(int index, float& value) const final;
-    float curveDepth(int index) const final;
-    std::string stockName(int index) const final;
-    bool stockValue(int index, double phase, float& value) const final;
-    hba::dsp::Curve stockCurve(int index) const final;
-    bool setCurveQuarters(int index, double quarters) final;
-    bool reportsPlayed(int id) const final { return modDestFor(static_cast<ParamId>(id)).has_value(); }
-    float played(int id) final;
-    // Changes with the values the routes play at rest, so a control or a picture redraws when a macro or a route
-    // moves what it shows.
-    float wiredKey() const final;
-    // Where a parameter is being played now, for live marks.
-    float effective(ParamId id) { return played(static_cast<int>(id)); }
 
-  protected:
-    // A new frame: what the routes play at rest is worked out again when next asked.
-    void invalidateRest() const { restValid_ = false; }
+    float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
+    hba::kit::LaneReport reportedLane(int m) const;
+    // The macros and the pad where they are, the modulators, the envelope, the expression and Random at 0, the key
+    // at the root the manifold is built on (tg::restingSources: a modulator's route shown about its centre).
+    ModSourceValues sourcesAtRest(const Params& set) const;
 
   private:
-    ModRoutes routesNow() const;
     Params restOf(const Params& set, const ModRoutes& routes, bool withPad) const;
-
-    mutable Params rest_ = Params::defaults();
-    mutable Params restSet_ = Params::defaults();
-    mutable ModRoutes restRoutes_{};
-    mutable float restKey_ = 0.0f;
-    mutable bool restValid_ = false;
 };
 
 } // namespace tg::ui

@@ -3,7 +3,7 @@
 // Guarantees exact RT60 decay stability and predictable tailSeconds() convergence below -90 dBFS.
 #pragma once
 
-#include "rc/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -37,23 +37,30 @@ class SpaceStage {
         reset();
     }
 
-    void reset() noexcept RC_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& buf : lines_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& buf : apL_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& buf : apR_)
-            std::fill(buf.begin(), buf.end(), 0.0f);
-        lineIdx_.fill(0);
-        apIdxL_.fill(0);
-        apIdxR_.fill(0);
-        dampState_.fill(0.0);
+            for (auto& x : buf)
+                x = 0.0f;
+        for (auto& x : lineIdx_)
+            x = 0;
+        for (auto& x : apIdxL_)
+            x = 0;
+        for (auto& x : apIdxR_)
+            x = 0;
+        for (auto& x : dampState_)
+            x = 0.0;
         lastDecayMs_ = -1.0;
         lastDampHz_ = -1.0;
         energy_ = 0.0;
     }
 
-    void updateControl(double decayMs, double dampHz) noexcept RC_NONBLOCKING {
+    void updateControl(double decayMs, double dampHz) noexcept HBA_NONBLOCKING {
         const double rt60 = std::clamp(decayMs * 0.001, 0.06, 3.6);
         const double clampedDamp = std::clamp(dampHz, 800.0, 0.42 * sampleRate_);
         if (std::abs(decayMs - lastDecayMs_) > 1.0e-4) {
@@ -68,9 +75,9 @@ class SpaceStage {
         }
     }
 
-    bool isQuiet() const noexcept RC_NONBLOCKING { return energy_ < 1.0e-12; }
+    bool isQuiet() const noexcept HBA_NONBLOCKING { return energy_ < 1.0e-12; }
 
-    void process(double inL, double inR, double& wetL, double& wetR) noexcept RC_NONBLOCKING {
+    void process(double inL, double inR, double& wetL, double& wetR) noexcept HBA_NONBLOCKING {
         // Input 2-stage stereo Schroeder allpass diffusers (g = 0.52) for instant stereo smear.
         double xL = inL;
         double xR = inR;

@@ -17,12 +17,12 @@
 //   Bank 7 (48..55): Motion, Follower & Band Times (motion, envSens, ottAttack, ottRelease, mod1..4Speed)
 #pragma once
 
-#include "cr/nonblocking.h"
-
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -329,195 +329,86 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
 }
 } // namespace detail
 
-#define CR_MOD_PARAMS(N, K, L)                                                                                         \
-    ParamSpec{ParamId::mod##N##On,                                                                                     \
-              "mod" K "On",                                                                                            \
-              "Mod " L " On",                                                                                          \
-              ParamKind::toggle,                                                                                       \
-              0.0f,                                                                                                    \
-              1.0f,                                                                                                    \
-              1.0f,                                                                                                    \
-              Unit::none,                                                                                              \
-              1.0f,                                                                                                    \
-              choices::offOn,                                                                                          \
-              false,                                                                                                   \
-              ModScale::none,                                                                                          \
-              0.0f,                                                                                                    \
-              ModTiming::block,                                                                                        \
-              Section::motion},                                                                                        \
-        ParamSpec{ParamId::mod##N##Rate,                                                                               \
-                  "mod" K "Rate",                                                                                      \
-                  "Mod " L " Length",                                                                                  \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modRate.size() - 1),                                                     \
-                  9.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modRate,                                                                                    \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Phase,                                                                              \
-                  "mod" K "Phase",                                                                                     \
-                  "Mod " L " Phase",                                                                                   \
-                  ParamKind::continuous,                                                                               \
-                  0.0f,                                                                                                \
-                  360.0f,                                                                                              \
-                  0.0f,                                                                                                \
-                  Unit::degrees,                                                                                       \
-                  1.0f,                                                                                                \
-                  {},                                                                                                  \
-                  false,                                                                                               \
-                  ModScale::wrap,                                                                                      \
-                  360.0f,                                                                                              \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Depth,                                                                              \
-                  "mod" K "Depth",                                                                                     \
-                  "Mod " L " Depth",                                                                                   \
-                  ParamKind::continuous,                                                                               \
-                  0.0f,                                                                                                \
-                  1.0f,                                                                                                \
-                  1.0f,                                                                                                \
-                  Unit::percent,                                                                                       \
-                  1.0f,                                                                                                \
-                  {},                                                                                                  \
-                  false,                                                                                               \
-                  ModScale::linear,                                                                                    \
-                  1.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Shape,                                                                              \
-                  "mod" K "Shape",                                                                                     \
-                  "Mod " L " Shape",                                                                                   \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modShape.size() - 1),                                                    \
-                  0.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modShape,                                                                                   \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Follow,                                                                             \
-                  "mod" K "Follow",                                                                                    \
-                  "Mod " L " Follow",                                                                                  \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modFollow.size() - 1),                                                   \
-                  0.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modFollow,                                                                                  \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Ratio,                                                                              \
-                  "mod" K "Ratio",                                                                                     \
-                  "Mod " L " Ratio",                                                                                   \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modRatio.size() - 1),                                                    \
-                  3.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modRatio,                                                                                   \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Mode,                                                                               \
-                  "mod" K "Mode",                                                                                      \
-                  "Mod " L " Mode",                                                                                    \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modMode.size() - 1),                                                     \
-                  0.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modMode,                                                                                    \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Hz,                                                                                 \
-                  "mod" K "Hz",                                                                                        \
-                  "Mod " L " Rate",                                                                                    \
-                  ParamKind::continuous,                                                                               \
-                  0.05f,                                                                                               \
-                  static_cast<float>(hba::dsp::kLaneMaxHz),                                                            \
-                  1.0f,                                                                                                \
-                  Unit::hz,                                                                                            \
-                  0.0f,                                                                                                \
-                  {},                                                                                                  \
-                  false,                                                                                               \
-                  ModScale::octaves,                                                                                   \
-                  4.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Sustain,                                                                            \
-                  "mod" K "Sustain",                                                                                   \
-                  "Mod " L " Sustain",                                                                                 \
-                  ParamKind::continuous,                                                                               \
-                  0.0f,                                                                                                \
-                  1.0f,                                                                                                \
-                  1.0f,                                                                                                \
-                  Unit::percent,                                                                                       \
-                  1.0f,                                                                                                \
-                  {},                                                                                                  \
-                  false,                                                                                               \
-                  ModScale::linear,                                                                                    \
-                  1.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Loop,                                                                               \
-                  "mod" K "Loop",                                                                                      \
-                  "Mod " L " Loop",                                                                                    \
-                  ParamKind::toggle,                                                                                   \
-                  0.0f,                                                                                                \
-                  1.0f,                                                                                                \
-                  0.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::offOn,                                                                                      \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec{ParamId::mod##N##Feel,                                                                               \
-                  "mod" K "Feel",                                                                                      \
-                  "Mod " L " Feel",                                                                                    \
-                  ParamKind::choice,                                                                                   \
-                  0.0f,                                                                                                \
-                  static_cast<float>(choices::modFeel.size() - 1),                                                     \
-                  0.0f,                                                                                                \
-                  Unit::none,                                                                                          \
-                  1.0f,                                                                                                \
-                  choices::modFeel,                                                                                    \
-                  false,                                                                                               \
-                  ModScale::none,                                                                                      \
-                  0.0f,                                                                                                \
-                  ModTiming::block,                                                                                    \
-                  Section::motion},                                                                                    \
-        ParamSpec {                                                                                                    \
-        ParamId::mod##N##Swing, "mod" K "Swing", "Mod " L " Swing", ParamKind::continuous,                             \
-            static_cast<float>(hba::dsp::kLaneSwingMin), static_cast<float>(hba::dsp::kLaneSwingMax),                  \
-            static_cast<float>(hba::dsp::kLaneSwingMin), Unit::percent, 1.0f, {}, false, ModScale::linear, 0.25f,      \
-            ModTiming::block, Section::motion                                                                          \
-    }
+namespace detail {
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>();
+inline constexpr hba::core::LaneDefaults kLaneDefaults{.on = 1.0f, .rate = 9.0f, .hz = 1.0f};
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    ParamSpec s{.id = modParam(row.lane, hba::core::laneField<ModField>(row.field)),
+                .key = row.key,
+                .name = row.name,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .automatable = false,
+                .mod = ModScale::none,
+                .section = Section::motion};
+    const auto choice = [&s](std::span<const std::string_view> labels) {
+        s.kind = ParamKind::choice;
+        s.max = static_cast<float>(labels.size() - 1);
+        s.choices = labels;
+    };
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        s.kind = ParamKind::toggle;
+        s.choices = choices::offOn;
+        break;
+    case F::rate:
+        choice(choices::modRate);
+        break;
+    case F::shape:
+        choice(choices::modShape);
+        break;
+    case F::follow:
+        choice(choices::modFollow);
+        break;
+    case F::ratio:
+        choice(choices::modRatio);
+        break;
+    case F::mode:
+        choice(choices::modMode);
+        break;
+    case F::feel:
+        choice(choices::modFeel);
+        break;
+    case F::phase:
+        s.unit = Unit::degrees;
+        s.mod = ModScale::wrap;
+        s.modReach = 360.0f;
+        break;
+    case F::depth:
+    case F::sustain:
+        s.unit = Unit::percent;
+        s.mod = ModScale::linear;
+        s.modReach = 1.0f;
+        break;
+    case F::hz:
+        s.unit = Unit::hz;
+        s.skew = 0.0f;
+        s.mod = ModScale::octaves;
+        s.modReach = 4.0f;
+        break;
+    case F::swing:
+        s.unit = Unit::percent;
+        s.mod = ModScale::linear;
+        s.modReach = row.max - row.min;
+        break;
+    case F::speed:
+        break;
+    }
+    return s;
+}
+
+constexpr auto lane(int m) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, hba::core::kLaneOrder, kLaneDefaults), laneSpec);
+}
+} // namespace detail
+
+namespace detail {
+inline constexpr ParamSpec kFixedRows[]{
     detail::macroSpec(ParamId::macro1, "macro1", "Macro 1"),
     detail::macroSpec(ParamId::macro2, "macro2", "Macro 2"),
     detail::macroSpec(ParamId::macro3, "macro3", "Macro 3"),
@@ -638,14 +529,11 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
               0.0f,
               ModTiming::block,
               Section::setup},
+};
+} // namespace detail
 
-    CR_MOD_PARAMS(1, "1", "1"),
-    CR_MOD_PARAMS(2, "2", "2"),
-    CR_MOD_PARAMS(3, "3", "3"),
-    CR_MOD_PARAMS(4, "4", "4"),
-}};
-
-#undef CR_MOD_PARAMS
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows), detail::lane(0), detail::lane(1), detail::lane(2), detail::lane(3));
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
@@ -669,29 +557,29 @@ constexpr bool isModSpeed(ParamId id) noexcept {
     return i >= static_cast<int>(ParamId::mod1Speed) && i < static_cast<int>(ParamId::mod1Speed) + kModCount;
 }
 
-inline float clampValue(const ParamSpec& s, float value) noexcept CR_NONBLOCKING {
+inline float clampValue(const ParamSpec& s, float value) noexcept HBA_NONBLOCKING {
     return hba::core::clampParam(value, s.min, s.max, s.def, s.kind == ParamKind::continuous);
 }
 
-inline float toNormalised(const ParamSpec& s, float real) noexcept CR_NONBLOCKING {
+inline float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
-inline float fromNormalised(const ParamSpec& s, float norm) noexcept CR_NONBLOCKING {
+inline float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOCKING {
     return hba::core::fromNormalisedLogSkew(norm, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
 }
 
 struct Params {
     std::array<float, kParamCount> values{};
 
-    constexpr float& operator[](ParamId id) noexcept CR_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
-    constexpr float operator[](ParamId id) const noexcept CR_NONBLOCKING {
+    constexpr float& operator[](ParamId id) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    constexpr float operator[](ParamId id) const noexcept HBA_NONBLOCKING {
         return values[static_cast<std::size_t>(id)];
     }
-    constexpr bool on(ParamId id) const noexcept CR_NONBLOCKING { return (*this)[id] >= 0.5f; }
-    constexpr bool flag(ParamId id) const noexcept CR_NONBLOCKING { return on(id); }
-    void set(ParamId id, float v) noexcept CR_NONBLOCKING { (*this)[id] = clampValue(spec(id), v); }
-    int choice(ParamId id) const noexcept CR_NONBLOCKING {
+    constexpr bool on(ParamId id) const noexcept HBA_NONBLOCKING { return (*this)[id] >= 0.5f; }
+    constexpr bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return on(id); }
+    void set(ParamId id, float v) noexcept HBA_NONBLOCKING { (*this)[id] = clampValue(spec(id), v); }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), static_cast<int>(s.min), static_cast<int>(s.max));
     }

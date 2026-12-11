@@ -11,7 +11,7 @@
 #include <hba/dsp/nonlinear_mod.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/scattering.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <array>
@@ -28,18 +28,18 @@ constexpr double kMinSampleRate = 8000.0;
 constexpr double kMaxSampleRate = 384000.0;
 constexpr auto kHaloPulses = hba::dsp::makeDvnTable<24>(0x7a4d2c91u);
 
-inline double clampFinite(double x, double lo, double hi) noexcept CO_NONBLOCKING {
+inline double clampFinite(double x, double lo, double hi) noexcept HBA_NONBLOCKING {
     if (!std::isfinite(x))
         return lo;
     return std::clamp(x, lo, hi);
 }
 
-inline double equalPowerDry(double mix01) noexcept CO_NONBLOCKING {
+inline double equalPowerDry(double mix01) noexcept HBA_NONBLOCKING {
     const double m = std::clamp(mix01, 0.0, 1.0);
     return std::cos(0.5 * hba::dsp::kPi * m);
 }
 
-inline double equalPowerWet(double mix01) noexcept CO_NONBLOCKING {
+inline double equalPowerWet(double mix01) noexcept HBA_NONBLOCKING {
     const double m = std::clamp(mix01, 0.0, 1.0);
     return std::sin(0.5 * hba::dsp::kPi * m);
 }
@@ -61,8 +61,8 @@ struct NodeControl {
 // Unity-magnitude Schroeder/Griesinger allpass diffuser for silky early reflections.
 struct AllpassDelay {
     void prepare(std::size_t maxSamples) { line_.prepare(maxSamples); }
-    void clear() noexcept CO_NONBLOCKING { line_.clear(); }
-    double process(double x, double delaySamp, double g) noexcept CO_NONBLOCKING {
+    void clear() noexcept HBA_NONBLOCKING { line_.clear(); }
+    double process(double x, double delaySamp, double g) noexcept HBA_NONBLOCKING {
         const double d = line_.read(std::clamp(delaySamp, 1.0, line_.maxDelaySamples()));
         const double v = x - g * d;
         line_.write(v);
@@ -140,7 +140,7 @@ class NodeProcessor {
         reset();
     }
 
-    void resetEngineState(NodeEngine eng) noexcept CO_NONBLOCKING {
+    void resetEngineState(NodeEngine eng) noexcept HBA_NONBLOCKING {
         switch (eng) {
         case NodeEngine::phaserDdl:
             phaserL_.reset();
@@ -212,8 +212,10 @@ class NodeProcessor {
             haloDiff2R_.clear();
             for (auto& d : haloFdn_)
                 d.clear();
-            haloHp_.fill(0.0);
-            haloDamp_.fill(0.0);
+            for (auto& x : haloHp_)
+                x = 0.0;
+            for (auto& x : haloDamp_)
+                x = 0.0;
             haloWinMsSmooth_.reset();
             haloCachedActiveTaps_ = -1;
             haloCachedContour_ = -2.0;
@@ -224,7 +226,7 @@ class NodeProcessor {
         }
     }
 
-    void reset() noexcept CO_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         resetEngineState(NodeEngine::phaserDdl);
         resetEngineState(NodeEngine::doppler);
         resetEngineState(NodeEngine::vanDerPol);
@@ -252,7 +254,7 @@ class NodeProcessor {
     }
 
     StereoPair process(StereoPair in, const NodeControl& rawCtrl, double morph01, double swirl01, double freeze01,
-                       double drive01, bool tempoSync, double bpm, double envLevel) noexcept CO_NONBLOCKING {
+                       double drive01, bool tempoSync, double bpm, double envLevel) noexcept HBA_NONBLOCKING {
         if (!primed_) {
             activeEngine_ = rawCtrl.engine;
             engineFade_ = 1.0;
@@ -321,24 +323,24 @@ class NodeProcessor {
         return out;
     }
 
-    double smoothedLevel() const noexcept CO_NONBLOCKING { return lastLvl_; }
+    double smoothedLevel() const noexcept HBA_NONBLOCKING { return lastLvl_; }
 
-    float levelRms() const noexcept CO_NONBLOCKING {
+    float levelRms() const noexcept HBA_NONBLOCKING {
         return static_cast<float>(std::min(1.0, std::sqrt(std::max(0.0, rmsSq_))));
     }
-    float phase01() const noexcept CO_NONBLOCKING { return static_cast<float>(hba::dsp::frac(lfoPhase_)); }
-    float stateX() const noexcept CO_NONBLOCKING {
+    float phase01() const noexcept HBA_NONBLOCKING { return static_cast<float>(hba::dsp::frac(lfoPhase_)); }
+    float stateX() const noexcept HBA_NONBLOCKING {
         const double x = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateX()) : stateX_;
         return static_cast<float>(std::clamp(x, -1.0, 1.0));
     }
-    float stateY() const noexcept CO_NONBLOCKING {
+    float stateY() const noexcept HBA_NONBLOCKING {
         const double y = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateY()) : stateY_;
         return static_cast<float>(std::clamp(y, -1.0, 1.0));
     }
 
   private:
     StereoPair processPhaserDdl(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
-                                double drive01, bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+                                double drive01, bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         const auto law = PhaserDdlLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01, tempoSync, bpm);
         lfoPhase_ = hba::dsp::frac(lfoPhase_ + law.lfoHz * dt_);
         const double lfoL = std::sin(hba::dsp::kTwoPi * lfoPhase_);
@@ -389,7 +391,7 @@ class NodeProcessor {
     }
 
     StereoPair processDoppler(StereoPair in, const NodeControl& c, double morph01, double swirl01, double drive01,
-                              bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+                              bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         const auto law = DopplerLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01, tempoSync, bpm);
         fmPhase_ = hba::dsp::frac(fmPhase_ + law.fmHz * dt_);
         const double fmMod = std::sin(hba::dsp::kTwoPi * fmPhase_);
@@ -445,7 +447,7 @@ class NodeProcessor {
     }
 
     StereoPair processVanDerPol(StereoPair in, const NodeControl& c, double morph01, double swirl01,
-                                double envLevel) noexcept CO_NONBLOCKING {
+                                double envLevel) noexcept HBA_NONBLOCKING {
         const auto law = VanDerPolLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01);
         lfoPhase_ = hba::dsp::frac(lfoPhase_ + (0.15 + 1.8 * swirl01) * dt_);
 
@@ -474,7 +476,7 @@ class NodeProcessor {
     }
 
     StereoPair processCavity(StereoPair in, const NodeControl& c, double morph01, double swirl01,
-                             double envLevel) noexcept CO_NONBLOCKING {
+                             double envLevel) noexcept HBA_NONBLOCKING {
         auto law = CavityLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01);
         if ((cavCoefTick_++ & 15) == 0) {
             const double envBend = std::exp2(law.envBend * std::clamp(envLevel, 0.0, 1.0) * 0.45);
@@ -516,7 +518,7 @@ class NodeProcessor {
     }
 
     StereoPair processOctaChorus(StereoPair in, const NodeControl& c, double morph01, double swirl01, double drive01,
-                                 bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+                                 bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         const double rateHz =
             tempoSync ? (0.5 * syncedRateHz(c.rate, bpm, swirl01)) : (0.08 * std::exp2(c.rate * 3.8 + swirl01 * 0.9));
         const double fmHz = rateHz * (1.618 + 0.55 * morph01);
@@ -578,7 +580,7 @@ class NodeProcessor {
     }
 
     StereoPair processVortex(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
-                             double drive01, bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+                             double drive01, bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         // Lexicon Vortex Echo-to-Resonator morph: pitch-stable echoes across Morph 0..55%, gliding smoothly into
         // pitched resonators above Morph 55%..100%.
         const double targetBaseMs = vortexBaseMs(c.rate, morph01, tempoSync, bpm);
@@ -599,7 +601,7 @@ class NodeProcessor {
         vortexRevPhase_ = hba::dsp::frac(vortexRevPhase_ + 1.0 / grainSamp);
 
         const auto readRevTap = [&](const hba::dsp::CubicDelayLine& line, double dBase,
-                                    double phaseOff) noexcept CO_NONBLOCKING {
+                                    double phaseOff) noexcept HBA_NONBLOCKING {
             const double ph1 = hba::dsp::frac(vortexRevPhase_ + phaseOff);
             const double ph2 = hba::dsp::frac(ph1 + 0.5);
             const double w1 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph1);
@@ -677,7 +679,7 @@ class NodeProcessor {
     }
 
     StereoPair processMicroPitch(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
-                                 double drive01) noexcept CO_NONBLOCKING {
+                                 double drive01) noexcept HBA_NONBLOCKING {
         const auto semisLR = microPitchStereoSemitones(c.rate, c.depth, c.feedback, morph01);
         const double ratioL = std::exp2(semisLR[0] / 12.0);
         const double ratioR = std::exp2(semisLR[1] / 12.0);
@@ -691,7 +693,8 @@ class NodeProcessor {
         pitchPhaseR_ = hba::dsp::frac(pitchPhaseR_ + stepR);
         lfoPhase_ = hba::dsp::frac(lfoPhase_ + (0.2 + 2.0 * swirl01) * dt_);
 
-        const auto readShifted = [windowSamp](const hba::dsp::CubicDelayLine& line, double ph) noexcept CO_NONBLOCKING {
+        const auto readShifted = [windowSamp](const hba::dsp::CubicDelayLine& line,
+                                              double ph) noexcept HBA_NONBLOCKING {
             const double ph2 = hba::dsp::frac(ph + 0.5);
             const double w1 = 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * ph);
             const double w2 = 1.0 - w1;
@@ -722,7 +725,7 @@ class NodeProcessor {
     }
 
     StereoPair processNonLinHalo(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
-                                 double drive01, bool tempoSync, double bpm) noexcept CO_NONBLOCKING {
+                                 double drive01, bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         haloInL_.write(in.l);
         haloInR_.write(in.r);
 
@@ -971,8 +974,8 @@ struct Engine::Impl {
     hba::dsp::Filter postFilterL;
     hba::dsp::Filter postFilterR;
     hba::dsp::FilterCoefs postFilterCoefs;
-    hba::dsp::response::TiltState tiltL;
-    hba::dsp::response::TiltState tiltR;
+    hba::dsp::TiltState tiltL;
+    hba::dsp::TiltState tiltR;
     hba::dsp::Limiter limiter;
 
     hba::dsp::Smoother morphSmooth;
@@ -1027,7 +1030,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept CO_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& n : nodes)
             n.reset();
         for (auto& p : prevNode)
@@ -1036,9 +1039,12 @@ struct Engine::Impl {
             s.reset();
         wetDriveL.reset();
         wetDriveR.reset();
-        fbHp.fill(0.0);
-        fbLp.fill(0.0);
-        prevModOut.fill(0.0);
+        for (auto& x : fbHp)
+            x = 0.0;
+        for (auto& x : fbLp)
+            x = 0.0;
+        for (auto& x : prevModOut)
+            x = 0.0;
         energyTank.reset();
         subSplitL.reset();
         subSplitR.reset();
@@ -1050,7 +1056,8 @@ struct Engine::Impl {
 
         keySmooth.reset();
         noteStack.clear();
-        heldSources.fill(0.0);
+        for (auto& x : heldSources)
+            x = 0.0;
         activeNote = -1;
         noteHeld = false;
         targetKeyValue = 0.0;
@@ -1098,11 +1105,11 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-void Engine::reset() noexcept CO_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept CO_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept CO_NONBLOCKING { impl_->curves = curves; }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept CO_NONBLOCKING {
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     const int clamped = std::clamp(midiNote, 0, 127);
     impl_->noteStack.push(clamped);
     impl_->activeNote = clamped;
@@ -1113,7 +1120,7 @@ void Engine::noteOn(int midiNote) noexcept CO_NONBLOCKING {
     impl_->releasePpq = -1.0;
     ++impl_->noteSeed;
 }
-void Engine::noteOff(int midiNote) noexcept CO_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     if (!impl_->noteStack.remove(midiNote))
         return;
     if (!impl_->noteStack.empty()) {
@@ -1127,21 +1134,21 @@ void Engine::noteOff(int midiNote) noexcept CO_NONBLOCKING {
             impl_->releasePpq = impl_->notePpq;
     }
 }
-void Engine::pitchBend(float semitones) noexcept CO_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->heldSources[static_cast<std::size_t>(ModSource::bend)] = bendSourceValue(static_cast<double>(semitones));
 }
-void Engine::setModWheel(float norm01) noexcept CO_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldSources[static_cast<std::size_t>(ModSource::wheel)] = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::setTimbre(float norm01) noexcept CO_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldSources[static_cast<std::size_t>(ModSource::slide)] =
         std::clamp(static_cast<double>(norm01) * 2.0 - 1.0, -1.0, 1.0);
 }
-void Engine::setAftertouch(float norm01) noexcept CO_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldSources[static_cast<std::size_t>(ModSource::pressure)] =
         std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::allNotesOff() noexcept CO_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->noteStack.clear();
     if (impl_->noteHeld && impl_->releasePpq < 0.0)
         impl_->releasePpq = impl_->notePpq;
@@ -1149,9 +1156,9 @@ void Engine::allNotesOff() noexcept CO_NONBLOCKING {
     impl_->activeNote = -1;
 }
 
-int Engine::latencySamples() const noexcept CO_NONBLOCKING { return impl_->limiter.latency(); }
-double Engine::sampleRate() const noexcept CO_NONBLOCKING { return impl_->sr; }
-const TelemetrySnapshot& Engine::telemetry() const noexcept CO_NONBLOCKING { return impl_->telemetry; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->limiter.latency(); }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) const noexcept {
     if (baseParams.on(ParamId::freeze))
@@ -1252,7 +1259,7 @@ double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) co
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept CO_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     if (left == nullptr || right == nullptr || numSamples <= 0)
         return;
 
@@ -1315,12 +1322,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double envToMorph = static_cast<double>(params[ParamId::envToMorph]);
 
     hba::dsp::SvfCoefs subCoefs = hba::dsp::butterworth(static_cast<double>(params[ParamId::subShieldHz]), d.sr);
-    hba::dsp::response::TiltCoefs tiltCoefs =
-        hba::dsp::response::TiltCoefs::make(static_cast<double>(params[ParamId::tilt]), d.sr);
+    hba::dsp::TiltCoefs tiltCoefs = hba::dsp::TiltCoefs::make(static_cast<double>(params[ParamId::tilt]), d.sr);
 
     hba::dsp::LaneClock lastClock{};
     int lastControlSample = 0;
-    auto updateControl = [&](int sampleOffset) noexcept CO_NONBLOCKING {
+    auto updateControl = [&](int sampleOffset) noexcept HBA_NONBLOCKING {
         const int elapsed = std::max(0, sampleOffset - lastControlSample);
         lastControlSample = sampleOffset;
         if (elapsed > 0) {
@@ -1408,7 +1414,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         subCoefs = hba::dsp::butterworth(subSplitHz, d.sr);
         d.postFilterCoefs.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
-        tiltCoefs = hba::dsp::response::TiltCoefs::make(tiltDb, d.sr);
+        tiltCoefs = hba::dsp::TiltCoefs::make(tiltDb, d.sr);
     };
 
     for (int i = 0; i < numSamples; ++i) {
@@ -1492,8 +1498,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             if (d.crossFbActive) {
                 for (auto& s : d.fbSat)
                     s.reset();
-                d.fbHp.fill(0.0);
-                d.fbLp.fill(0.0);
+                for (auto& x : d.fbHp)
+                    x = 0.0;
+                for (auto& x : d.fbLp)
+                    x = 0.0;
                 d.energyTank.reset();
                 d.crossFbActive = false;
             }

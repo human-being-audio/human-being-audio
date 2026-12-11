@@ -194,10 +194,10 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
                                 : ctx.model.restParams()[ParamId::grainSizeMs];
         const float sm = played ? ctx.model.played(static_cast<int>(ParamId::smoothness))
                                 : ctx.model.restParams()[ParamId::smoothness];
-        return visage::Point{toNormalized(specOf(ParamId::grainSizeMs), ms), std::clamp(sm, 0.0f, 1.0f)};
+        return visage::Point{toNormalized(spec(ParamId::grainSizeMs), ms), std::clamp(sm, 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::grainSizeMs, fromNormalized(specOf(ParamId::grainSizeMs), std::clamp(u.x, 0.0f, 1.0f)));
+        ctx.model.set(ParamId::grainSizeMs, fromNormalized(spec(ParamId::grainSizeMs), std::clamp(u.x, 0.0f, 1.0f)));
         ctx.model.set(ParamId::smoothness, std::clamp(u.y, 0.0f, 1.0f));
     };
     g.addHandle(std::move(h));
@@ -491,12 +491,11 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
                                  : ctx.model.restParams()[ParamId::haloDecay];
         const float damp =
             played ? ctx.model.played(static_cast<int>(ParamId::haloDamp)) : ctx.model.restParams()[ParamId::haloDamp];
-        return visage::Point{toNormalized(specOf(ParamId::haloDecay), dec),
-                             toNormalized(specOf(ParamId::haloDamp), damp)};
+        return visage::Point{toNormalized(spec(ParamId::haloDecay), dec), toNormalized(spec(ParamId::haloDamp), damp)};
     };
     hh.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::haloDecay, fromNormalized(specOf(ParamId::haloDecay), std::clamp(u.x, 0.0f, 1.0f)));
-        ctx.model.set(ParamId::haloDamp, fromNormalized(specOf(ParamId::haloDamp), std::clamp(u.y, 0.0f, 1.0f)));
+        ctx.model.set(ParamId::haloDecay, fromNormalized(spec(ParamId::haloDecay), std::clamp(u.x, 0.0f, 1.0f)));
+        ctx.model.set(ParamId::haloDamp, fromNormalized(spec(ParamId::haloDamp), std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(hh));
     g.watch = [&ctx] {

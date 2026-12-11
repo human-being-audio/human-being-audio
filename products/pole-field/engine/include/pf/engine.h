@@ -10,9 +10,10 @@
 #include "pf/cubes.h"
 #include "pf/modulation.h"
 #include "pf/modulators.h"
-#include "pf/nonblocking.h"
 #include "pf/params.h"
 #include "pf/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <memory>
 
@@ -37,36 +38,36 @@ class Engine {
 
     // Allocates the oversamplers' and the limiter's buffers. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
-    void reset() noexcept PF_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept PF_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept PF_NONBLOCKING;
-    void setImprint(const ImprintData& imprint) noexcept PF_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING;
 
     // MIDI (audio thread). The last note held is the Key source (glided by Glide); the bend, wheel, slide (CC74)
     // and pressure are sources too: they move what the matrix routes them to.
-    void noteOn(int midiNote) noexcept PF_NONBLOCKING;
-    void noteOff(int midiNote) noexcept PF_NONBLOCKING;
-    void pitchBend(float semitones) noexcept PF_NONBLOCKING;
-    void setModWheel(float norm01) noexcept PF_NONBLOCKING;
-    void setTimbre(float norm01) noexcept PF_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept PF_NONBLOCKING;
-    void allNotesOff() noexcept PF_NONBLOCKING;
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Processes `numSamples` of stereo audio in place, with an optional stereo sidechain.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept PF_NONBLOCKING;
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
     // The oversamplers' round trip, the lattice's alignment and the limiter's look-ahead, in samples.
-    int latencySamples() const noexcept PF_NONBLOCKING;
-    int oversamplingFactor() const noexcept PF_NONBLOCKING;
-    double sampleRate() const noexcept PF_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
 
     // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings (with
     // `imprint` on the Imprint cube) and as far as the routes can move them.
     double tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept;
     // What the last block played (pf/telemetry.h).
-    const TelemetrySnapshot& telemetry() const noexcept PF_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

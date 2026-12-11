@@ -4,7 +4,6 @@
 #include "PluginEditor.h"
 
 #include <hba/host/render_midi_block.h>
-#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 
@@ -15,13 +14,13 @@ const juce::String kQualityId{"quality"};
 }
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Diptych", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Diptych", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("DiptychModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state) {
+      presets(state, curves, modulation), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -53,8 +52,7 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
-    for (auto& delay : dryDelay_)
-        delay.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
 }
@@ -116,28 +114,16 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    for (auto& delay : dryDelay_)
-        delay.clear();
+    dryDelay_.reset();
     wasBypassed_ = false;
-}
-
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, 2); ++ch) {
-        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = delay.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     wasBypassed_ = true;
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -168,7 +154,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     // track on a stereo output plays on both sides.
     const int mainCh = std::clamp(widener_.widen(*this, buffer, scLeft, scRight), 1, 2);
     const bool hasSidechain = scLeft != nullptr;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
@@ -228,20 +214,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve) reads as its default, not as this instance last held it (nor as the preset a new instance opens on).
-    auto session = juce::ValueTree::fromXml(*xml);
-    hba::host::fillMissingParameters(session, kParams);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

@@ -11,27 +11,15 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, pick, rest, rounded_route as route, set_macros  # noqa: E402
 
-
-def route(src: str, dst: str, amt: float) -> dict:
-    return {"source": src, "dest": dst, "amount": round(float(amt), 3)}
-
-
-def pick(name: str, used: set[str], alts: list[str]) -> str:
-    for cand in [name, *alts]:
-        if cand not in used and len(cand) <= 9:
-            used.add(cand)
-            return cand
-    raise ValueError(f"exhausted unique names for {name}")
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
 
 
 def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
@@ -233,60 +221,12 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     return names, routes
 
 
-def apply_to_preset(preset: dict) -> dict:
-    out = json.loads(json.dumps(preset))
-    # Guarantee macros rest at 0.0
-    for i in range(1, 9):
-        out["params"][f"macro{i}"] = 0.0
-
-    # Preserve non-macro routes
-    kept = [r for r in out.get("modMatrix", []) if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(out)
-    # Trim macro routes only if total would leave fewer than MIN_FREE_SLOTS free
-    max_total = MAX_SLOTS - MIN_FREE_SLOTS
-    combined = kept + macro_routes
-    if len(combined) > max_total:
-        combined = combined[:max_total]
-
-    out["macroNames"] = names
-    out["modMatrix"] = combined
-    return out
-
-
-def format_preset(preset: dict) -> str:
-    return json.dumps(preset, indent=4, ensure_ascii=False) + "\n"
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    mode = ap.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--rewrite", action="store_true")
-    mode.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    if not files:
-        print("assign_macros.py: no preset JSON files found", file=sys.stderr)
-        return 1
-
-    mismatches: list[str] = []
-    for path in files:
-        raw = path.read_text(encoding="utf-8")
-        data = json.loads(raw)
-        updated = apply_to_preset(data)
-        expected = format_preset(updated)
-        if args.rewrite:
-            if raw != expected:
-                path.write_text(expected, encoding="utf-8")
-        else:
-            if data.get("macroNames") != updated.get("macroNames") or data.get("modMatrix") != updated.get("modMatrix"):
-                mismatches.append(path.name)
-
-    if args.check and mismatches:
-        print("Macro table mismatch in:", ", ".join(mismatches), file=sys.stderr)
-        return 1
-    return 0
+def rewritten(_, preset: dict) -> dict:
+    rest(preset["params"])
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(preset)
+    return set_macros(preset, names, (kept + macro_routes)[: SLOTS - FREE])
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, default=None))

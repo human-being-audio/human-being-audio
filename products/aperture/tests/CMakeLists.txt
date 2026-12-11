@@ -4,7 +4,7 @@ add_test(NAME preset.canon COMMAND "${CMAKE_COMMAND}" "-DRENDER=$<TARGET_FILE:ap
 
 add_executable(ap-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(ap-core-tests)
-target_link_libraries(ap-core-tests PRIVATE ap_core Catch2::Catch2WithMain ap_warnings)
+target_link_libraries(ap-core-tests PRIVATE ap_core hba_core_testing Catch2::Catch2WithMain ap_warnings)
 target_compile_definitions(ap-core-tests PRIVATE AP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     AP_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(ap-core-tests DISCOVERY_MODE PRE_TEST)
@@ -13,7 +13,6 @@ add_executable(ap-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp)
 hba_build_for_host_only(ap-engine-tests)
-target_include_directories(ap-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/studio-ui")
 target_link_libraries(ap-engine-tests PRIVATE ap_engine_internal Catch2::Catch2WithMain ap_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(ap-engine-tests "[engine]~[timing]")
@@ -22,12 +21,14 @@ else()
 endif()
 
 if(AP_BUILD_PLUGIN)
-    add_executable(ap-plugin-tests plugin/PluginTests.cpp)
+    # The studio's preset bank needs JUCE and a product's identity, not this product: it is tested here once.
+    add_executable(ap-plugin-tests plugin/PluginTests.cpp
+        "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/PresetBankTests.cpp")
     hba_build_for_host_only(ap-plugin-tests)
     if(APPLE)
         target_sources(ap-plugin-tests PRIVATE plugin/MacAboutTests.mm)
     endif()
-    target_link_libraries(ap-plugin-tests PRIVATE Aperture Catch2::Catch2WithMain ap_warnings)
+    target_link_libraries(ap-plugin-tests PRIVATE Aperture hba_plugin_host_testing Catch2::Catch2WithMain ap_warnings)
     target_compile_definitions(ap-plugin-tests PRIVATE AP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
     catch_discover_tests(ap-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()

@@ -1,120 +1,90 @@
 // Continuum's manual: its pages and every parameter, as products/continuum's code makes them
-// (core/include/cn, engine/src/engine.cpp and sculpt.cpp, ui/src, plugin/src).
+// (core/include/cn, engine/src/engine.cpp and mover.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Continuum is a sound-design effect with three engines for turning one sound into another. Transport moves the partials of what comes in towards a target’s, so they glide in pitch to where the target’s are: one of ten built-in sounds you can play from MIDI, the sidechain, a spectrum you captured, or Continuum’s own sculpture. Corpus rings the input through short impulses picked from a grid of textures, built-in or cut from your own audio file. Sculpt records the last few bars and reshapes the whole phrase at once, moving its parts in time, mirroring it, echoing it or scattering its phases, and plays it back locked to the bar.",
-    "Cascade runs Transport into Corpus. Whatever the engine, the low end can stay mono and out of the effect, the transients can pass around it, and the result finishes through a filter, a tilt EQ, width and a true-peak limiter. Every engine has the same latency, so switching between them doesn’t shift the sound in time.",
+    "Continuum moves the pitches inside a sound without smearing it. It finds every partial in what comes in, the peaks that make a note, a chord or a voice, and glides each one, as a single piece with its own phase, to the nearest tone of a target: a chord or scale you choose or play, the harmonic series of one note, or the partials of another track through the sidechain. What is not a partial, breath, noise and the hits of drums, stays where it was, so a mix keeps its air and its punch while its harmony changes.",
+    "Stack sings each partial again at the chord's other tones, so one line becomes a voiced chord that blooms, strums and drifts. An echo goes round the same mover, so each repeat moves further into the harmony, climbs by an interval, or darkens as it fades. Below the Low Guard nothing moves at all, so a kick and a bassline keep their weight, and the result finishes through a tilt, width, mix and a true-peak limiter.",
   ],
   quickStart: [
-    "Insert Continuum on an audio track or bus and play audio through it. No audio to hand? Pick a loop from AUD on the stage’s top strip (Neuro Bass, Drum Break, Choir Pad or Pluck Arp): it plays through Continuum at the host’s tempo, added to any input.",
-    "Choose an engine on the top strip: Transport, Corpus, Sculpt or Cascade. A dot on the stations along the bottom marks what is at work.",
-    "In Transport, click the Transport station, pick a TARGET BANK, and drag the large picture: sideways sets Morph, how far the sound moves towards the target, and up and down Pitch Shift. Play a MIDI note into Continuum to set the target’s pitch.",
-    "In Corpus, drag the picture to move through the grid of textures: sideways is Brightness, up and down Roughness. Raise Kernel Len for longer rings.",
-    "In Sculpt, play a few bars and click Capture. Once the sculpture is rendered it plays in time with the host; drag the picture sideways for Time Warp and up and down for Dispersion, and try each SCULPT MODE.",
-    "Open the library from the preset name and move the eight macros along the bottom to hear each preset’s main moves.",
-    "Click DRAG WAV at the picture’s top right to render the audition loop through your settings. When it is ready, drag it onto a track.",
+    "Insert Continuum on an audio track, a bus or a full mix and play audio through it. No audio to hand? Pick a loop in AUDITION on the Output page (Bass, Break, Pad or Arp): it plays in place of the input at the host's tempo.",
+    "Click the Target station and choose the NOTES and ROOT the sound should move toward, or play a chord into Continuum from a MIDI track: with MIDI notes set the target on, the chord you hold becomes the target.",
+    "Open the Glide station and raise Morph: at 0 nothing moves, at 100% every partial lands on a tone. Glide sets how quickly they slide there.",
+    "Open the Stack station and drag the Stack rail up to hear each partial sung as a chord; VOICING picks which chord.",
+    "Open the Echo station and drag the echo handle up to send the moved sound into the echo; Resolve and Climb make each repeat move further or climb.",
+    "Open the library from the preset name and move the eight macros along the bottom to hear each preset's main moves.",
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage’s top strip holds the engine (Transport, Corpus, Sculpt, Cascade), Capture, Load WAV, Freeze, AUD (the audition loop) and the source strip: Mod 1 to 6, Env, Centroid, Flux and the matrix. Below it the large picture draws the engine at work: in Transport and Cascade, partials gliding from the input to the target, with the mono sub marked; in Corpus, the grid of textures with the input’s tracked position, the current impulse and its response; in Sculpt, the phrase as a heat map with the shifted peaks and the playhead. The picture is also a control: drag it to move its two main values. It shows the Corpus or Sculpt picture while that page is open, otherwise the engine’s.",
-    "Along the bottom are the stations, Transport, Corpus, Sculpt, Guard, Filter and Motion, each with a summary of its settings; click one to open its page in the deck. Continuum opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. The macro bar’s right end reads the FFT size, the latency and the mono sub’s frequency.",
-    "Continuum takes MIDI and a stereo sidechain as well as audio. A held note sets the pitch of the built-in targets, restarts the Retrig and Envelope modulators, and feeds the Note source; the mod wheel and aftertouch feed Wheel and Pressure. The sidechain is a Transport target. Drop a WAV, AIFF or FLAC file anywhere on the editor, or use Load WAV, to bring your own audio in.",
+    "The window is the studio's: the top bar, the stage, the deck of pages and the macro bar. The stage's top line reads the target, the Morph and the echo's time, beside the source strip: Mod 1 to Mod 4, Env, Key, Bend, Wheel, Pressure and the matrix. Below it the Field is a loom on one frequency axis: the 48 loudest partials the engine moves are threads, drawn from now at the bottom up through the last three seconds, so a glide is a thread bending into a lane. The target's tones are its lanes, and the lanes glow as far as they reach and as hard as Morph pulls. The lanes are the target in your hand: drag one sideways and its note moves, in every octave, a semitone at a time (drag E down and C Major becomes C Minor); drag the root's lane and every note moves with it; on a Harmonics target any lane moves the whole series. A set of notes that is no named chord or scale becomes Custom, and the drag is one undo step. Its handles are the picture's own: ROOT on the root's lane (drag it along the octave), REACH beside it (drag to widen or narrow the pull), MORPH on the rail at the right (or drag up and down anywhere on the Field away from the lanes and the handles) and GUARD along the floor, under which nothing moves. Hovering reads the frequency, the note, what a drag there would move, how hard the target pulls and how long ago a thread played. Under the Field a keyboard on the same axis lights the target's notes and marks the ones MIDI holds; clicking a key puts its note in the target or takes it out (the root stays), and on a Harmonics target makes it the fundamental's note. While MIDI Notes holds a chord, setting the target by hand lets go of it.",
+    "Along the bottom are the stations, Glide, Target, Stack, Echo and Output, each drawing its part of the sound small with a summary under it; click one to open its page in the deck. Continuum opens at 1280 × 800, or smaller where the screen needs it (80% on a 1366 × 768 laptop); the size at the top bar's right end opens a menu from 70% to 200%, and the session keeps the size.",
+    "Continuum takes MIDI and a stereo sidechain as well as audio. Held notes set a Notes target when MIDI notes set the target is on (for Harmonics, the lowest sets the fundamental), restart the Retrig and Envelope modulators and feed the Key source; pitch bend, the mod wheel and aftertouch feed Bend, Wheel and Pressure. The sidechain is the Sidechain target. Its latency is one analysis window plus the limiter's look-ahead, about 87 ms at 48 kHz, which the host compensates.",
   ],
   pages: [
     {
-      title: "Top Strip",
+      title: "Glide",
       body: [
-        "The engine tokens choose what Continuum does: Transport, Corpus, Sculpt, or Cascade (Transport into Corpus). A change crossfades from the dry sound over 6 ms, and every engine has the same latency, one and a half times the FFT size plus the limiter’s look-ahead. Freeze holds the input’s spectrum still, so Transport and Cascade keep morphing the last moment you played; it has no effect in Corpus or Sculpt. AUD plays a built-in loop into Continuum at the host’s tempo, added to the input.",
-        "Capture records. On the Sculpt page, in the Sculpt engine, or with the Transport target set to Sculpt, it takes the last Capture Len of what came in and renders a sculpture from it; if what it takes is silent, it uses the audition loop instead, or Drum Break when that is Off. Otherwise it takes the input’s spectrum at that moment as the Capture B target. Load WAV opens a WAV, AIFF or FLAC file (or drop one on the editor): it becomes the corpus, cut into a grid of its own in place of the world until you click Use Built-in on the Corpus page; its average spectrum becomes the Capture B target, in place of one you capture; and it is sculpted. Use Built-in lets go of both. The session remembers the file and the capture.",
-        "DRAG WAV, at the picture’s top right, renders Capture Len of the audition loop (Neuro Bass when it is Off) through your settings and your sculpture, and writes it to Music/Human Being Audio/Continuum/Exports in your home folder. It shows the phrase’s length in seconds; once the render is ready, dragging it drops the file onto a track.",
+        "Continuum hears in windows of about 85 ms (4096 samples at 44.1 and 48 kHz, 8192 at 88.2 and 96 kHz), which tells two partials a semitone apart down to about 400 Hz. In each window it picks the peaks that stand above the spectrum around them by at least Focus's margin, and moves each one with the bins around it, so a partial keeps its shape, its level and its phase from one window to the next: a held note glides, it does not warble. Reach sets how far a tone pulls: a partial shares itself between the tones within its reach, the nearest most, and one with no tone within three and a half Reaches stays where it is.",
+        "The picture draws where each pitch goes: the input's pitch along the bottom, the pitch it plays up the side, as a staircase at full Morph and a slope at none. Handles move Morph, Reach and Shift. Glide smooths each move, so a new chord is slid into rather than jumped to; Stretch spreads the partials away from the root or draws them toward it, Formant keeps the input's vowels in place as the pitches move, and Detune plays the moved partials sharp on the left and flat on the right. Hold the partials freezes them as they are, still moved by Morph and Shift, while the rest of the sound plays on.",
       ],
-      sections: ["Top Strip"],
+      sections: ["Glide"],
     },
     {
-      title: "Transport",
+      title: "Target",
       body: [
-        "Each frame, Transport takes the input’s spectrum and the target’s and moves the energy of one onto the other along the shortest path in pitch, so the input’s partials glide up or down to where the target’s are rather than fading between two sounds. Morph is how far along that path the sound is: at 0%, with Pitch Shift, Bloom, Freeze and Decorrelate off, the input passes through untouched. TARGET SOURCE picks what it moves towards: Internal, one of ten built-in sounds chosen in TARGET BANK; Sidechain, the live stereo sidechain; Capture B, a spectrum held still; or Sculpt, Continuum’s own sculpture as it plays.",
-        "The built-in targets sit on A2 (110 Hz) until a MIDI note sets their root, and pitch bend moves them. Glass Choir is a sung minor-ninth chord; Bowed Brass a brass harmonic series; Metal Gong the clustered modes of a bronze plate; Vocal Formant a vowel drifting from Ah through Oh to Ee; Neuro Growl biting formant ridges; Crystal Bell high chimes; Foley Wood hollow marimba-like modes; Tape Swarm a detuned fifth and octave; Harmonic Organ drawbar partials; and Sub Resonator a fifth and octave that pull the highs into the bass.",
-        "The picture draws the path from the input to the target at the current Morph, with a handle for Morph sideways and Pitch Shift up and down. Beside it are Coherence, Focus, Amp Lock, Formant, Bloom and Cascade. Bloom feeds the result back into the input’s spectrum, so the sound keeps ringing after the input stops; in Transport and Cascade, with Bloom above 0%, Continuum tells the host its tail never ends.",
+        "TARGET picks what the partials move toward. Notes is a chord or scale (NOTES) on ROOT, in every octave, or Custom: the notes you put in with the keys or the Field's lanes, kept in CUSTOM NOTES as their intervals from the root (1 b3 5 is a minor triad). The keyboard draws the target with the input's spectrum under it, and clicking a key puts its note in or takes it out. Harmonics is the harmonic series of ROOT in OCTAVE, and Odd fades its even harmonics for a hollow, reedy colour. Sidechain takes its tones from the partials of the track sent to Continuum's sidechain, so one sound moves into another's notes.",
+        "Texture sets how much of what is not a partial is kept: at 100% the breath, the noise and the drums pass as they came, and lower leaves only the tuned part of the sound.",
       ],
-      sections: ["Transport"],
+      sections: ["Target"],
     },
     {
-      title: "Corpus",
+      title: "Stack",
       body: [
-        "Corpus plays the input through a short impulse, like a convolution reverb whose room is a texture. Each CORPUS WORLD (Metals, Woods, Vocals, Glass, Foley, Springs, Caverns or Grains) is a grid of six by six impulses sorted by brightness and roughness, and Corpus blends the four nearest the current position. Brightness and Roughness set that position; Auto-Track pulls it towards the input’s own brightness and noisiness, so a sound picks the impulses that resemble it. In the Corpus engine, Morph blends the dry sound with the convolved one.",
-        "Kernel Len sets how long each impulse rings, and Damping makes its high end die away sooner, more so in its tail. At 1024 pt the longest impulse is half as long as at 2048 pt. A file you load is cut into a grid of its own; Use Built-in goes back to the world. The picture draws the grid with the manual and tracked positions, the impulse playing and its frequency response, with a handle for Kernel Len and Damping. Cascade and Decorrelate sit here too, with Mix.",
+        "Stack sings each partial again at the target's tones that VOICING names: Triad a third and a fifth up, Open a fifth and an octave, Seventh a third, a fifth and a seventh, Octaves one down and one up, Sus a fourth and a fifth, Wide an octave down, a fifth up and a tenth. Each voice is the target tone nearest its interval from where the partial lands, so a voicing is always in key and in the target's own chord; REGISTER moves the voices an octave down or up. Stack sets how much of the partial is its voices: at 50% the partial and its voices sound together, at 100% only the voices. The partial and its voices share its energy, so the level stays where it was.",
+        "Spread pans the voices apart, the first left, the second right and the third in the centre, at constant power. Bloom glides each voice up out of the partial's own pitch into its place, Strum brings each in that much after the one before, Drift lets each wander a few cents on its own slow cycle, left against right, and Shade tilts the voices by how far they are from the partial, in dB per octave: below 0 the upper voices are darker and a voice below the partial is stronger. The picture draws one partial on the root and its voices rising from it over time, each labelled with its note, its level and its side, with handles for Bloom on the first voice, Strum on the second and Stack on the rail.",
       ],
-      sections: ["Corpus"],
+      sections: ["Stack"],
     },
     {
-      title: "Sculpt",
+      title: "Echo",
       body: [
-        "Continuum always keeps the last few seconds of its input. Capture takes the last 1, 2 or 4 bars at the host’s tempo (CAPTURE LEN), up to about 11 seconds at 48 kHz, and a background thread takes one huge FFT of the whole phrase and reshapes it in four ways (SCULPT MODE). Group Delay moves each part of the phrase earlier or later, by pitch and by how loud a peak it is. Palindrome, with Time Warp above zero, folds the phrase into a sound that swells to its middle and dies away the same, and below zero plays it backwards. Spectral Echo adds echoes before and after every sound at the phrase’s length divided by Echo Div. Phase Cloud keeps the phrase’s spectrum but scatters its timing into a smooth, endless wash.",
-        "Time Warp, Echo Div, Dispersion and Peak Bias shape the sculpture; moving one renders it again in the background and crossfades to the new one in 40 ms. Because a render takes a moment, only the macros reach them from the matrix, not the modulators. With Bar-locked playback on (Bar Sync), the sculpture loops in time with the host’s bar; off, it loops on its own. Scrub moves where in the loop it plays. In the Sculpt engine, Morph blends the dry sound with the sculpture. The picture draws the phrase as a heat map with the moved peaks and the playhead, with a handle for Time Warp and Dispersion.",
+        "The echo takes the moved sound at Echo's send and repeats it at Time, in note values at the host's tempo. Every repeat goes back through the mover, so Resolve moves each one further toward the target and fades what is not a partial faster, Climb shifts each one by an interval, and Echo Tilt darkens or thins each pass without ever making one louder. Ping-Pong bounces the repeats between left and right, and Duck turns them down while the input plays so they fill the gaps.",
+        "The picture draws the repeats as they will sound, each at its level and time, with a handle for Time and Echo sideways and up, and one for Feedback up and down. With Echo above 0, Continuum tells the host how long its tail rings, down to 102 dB below the first repeat; with Hold on, or an audition loop playing, it tells the host the tail never ends.",
       ],
-      sections: ["Sculpt"],
+      sections: ["Echo"],
     },
     {
-      title: "Guard",
+      title: "Output",
       body: [
-        "Guard keeps the parts of a sound that shouldn’t be smeared. With LR4 Mono Sub Shield on, a crossover at Mono Below sends the sub around every engine in mono and adds it back, so the low end stays solid and centred; the dry sound is split the same way, so a part-way Mix doesn’t thin it. Trans Bypass sends the input’s transients around the engine too, and Trans Sens decides how sharp a hit must be to count. The picture draws the crossover with a handle for Mono Below, and the sub’s stereo correlation.",
-        "FFT RESOLUTION sets the size of Transport’s frames and Corpus’s blocks: 2048 pt resolves pitch more finely, 1024 pt about halves the latency. The True-Peak Safety Limiter holds the output, between samples too, at Ceiling, with look-ahead; it runs even when off, so the latency doesn’t change. Width, Output, Mix and Motion sit beside it.",
+        "Low Guard leaves the partials below Guard Below where they are and keeps them out of the echo, so the kick and the bass stay put and the repeats stay out of the low end. Tilt then tilts the moved sound around 1 kHz, Width narrows or widens it, and Mix blends it with the input, which is delayed to match, sample for sample. Output sets the level and the true-peak limiter holds it under Ceiling, between samples too.",
+        "The picture draws what the chain does to the moved sound's tone: the guard's split, with a handle for Guard Below, and the tilt, with a handle for Tilt. AUDITION plays a built-in loop in place of the input, so a preset can be heard without a track.",
       ],
-      sections: ["Guard"],
-    },
-    {
-      title: "Filter",
-      body: [
-        "FILTER TOPOLOGY picks a low-pass, band-pass, high-pass or notch state-variable filter for the effected sound above the sub, set by Filter and Resonance. Tilt then tilts it around 1 kHz, and Width widens or narrows it; neither touches the mono sub or the bypassed transients. The picture draws the filter and tilt together, with a handle for Filter and Resonance. Decorrelate, Bloom, Mix and Output sit beside it.",
-      ],
-      sections: ["Filter"],
+      sections: ["Output"],
     },
     {
       title: "Motion",
       body: [
-        "Six modulators, Mod 1 to Mod 6, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, S&H, Custom, Drift or ADSR), a mode (Sync, Retrig, Envelope, Free or Free R), a length or rate, Feel, Speed, Phase, Swing and Depth. Retrig, Envelope and Free R restart on a MIDI note sent to Continuum. Follow makes a modulator play another’s shape at a ratio. Mod 1 and Mod 2 are on in a new instance; the rest are off. Motion, on the matrix page, scales what every modulator sends.",
-        "The matrix holds thirty-two routes. Its sources are the six modulators; Env, the input’s level; Centroid, its brightness; Flux, how fast its spectrum changes, high on onsets; Wheel (CC1), Pressure (channel or poly aftertouch) and Note (0 at C3, ±1 three octaves away); and the eight macros. Its destinations are Continuum’s continuous values. In a new instance the macros are Morph, Glide, Corpus, Cloud, Filter, Formant, Tilt and Space; Mod 1 moves Morph, Mod 2 Brightness, Centroid the filter and Flux Decorrelate.",
+        "Four modulators, Mod 1 to Mod 4, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR), a mode (Sync, Retrig, Envelope, Free or Free R), a length or rate, Feel, Speed, Phase, Swing and Depth. Retrig, Envelope and Free R restart on a MIDI note sent to Continuum. Follow makes a modulator play another's shape at a ratio. Mod 1 and Mod 2 are on in a new instance; Mod 3 and Mod 4 are off. Motion, on the matrix page, scales what every modulator sends.",
+        "The matrix holds thirty-two routes. Its sources are the four modulators; Env, the input's level; Key, the last note held (0 at middle C, ±1 four octaves away); Bend; Wheel (CC1); Pressure (channel or poly aftertouch); and the eight macros. Each route can be scaled by a second source in its Via column. Its destinations are Continuum's continuous values. In a new instance the macros are Loosen, Slide, Spread, Detune, Echo, Climb, Rise and Wide, the wheel loosens Morph and pressure widens Reach.",
       ],
-      sections: [
-        "Matrix",
-        "Mod 1",
-        "Mod 2",
-        "Mod 3",
-        "Mod 4",
-        "Mod 5",
-        "Mod 6",
-      ],
+      sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },
   ],
   parameters: {
     "macro{n}":
-      "The first eight host parameters, so a controller’s first bank holds them.",
-    engineMode: "Cascade feeds Transport into Corpus.",
-    freeze: "In Transport and Cascade, its tail never ends while it is on.",
-    auditionLoop: "DRAG WAV renders it; with Off, it renders Neuro Bass.",
-    targetSource:
-      "Capture B is a spectrum held still; Sculpt is the sculpture as it plays.",
-    targetBank:
-      "On A2 until a MIDI note sets its root: Glass Choir, Bowed Brass, Metal Gong, Vocal Formant, Neuro Growl, Crystal Bell, Foley Wood, Tape Swarm, Harmonic Organ or Sub Resonator.",
-    morph: "In Cascade it sets both, shared out by Cascade.",
-    otFormant: "At 0% the colour moves with them.",
-    feedback:
-      "It keeps ringing after the input stops, and above 0% the host is told the tail never ends.",
-    mix: "It comes before Output and the limiter.",
-    kernelLen: "At 1024 pt the longest is about half as long.",
-    stereoDecor: "With Sub Shield on, it leaves the mono sub alone.",
-    delayWarp: "In Spectral Echo and Phase Cloud only its size counts.",
-    echoRate:
-      "Only Spectral Echo uses it: 4 puts the echoes a quarter of the phrase away.",
-    corpusWorld:
-      "Metals, Woods, Vocals, Glass, Foley, Springs, Caverns or Grains. A file you load takes its place until Use Built-in.",
-    captureBars: "It is also how long DRAG WAV renders.",
+      "The first eight host parameters, so a controller's first bank holds them.",
+    morph:
+      "Each partial moves that share of the way to its tone: at 50%, a partial a semitone off moves half a semitone.",
+    focus: "Lower catches quieter partials; higher moves only the strongest.",
+    follow: "Off, the target is the NOTES and ROOT you set.",
+    hold: "While it is on, the host is told the tail never ends.",
+    echo: "Above 0, the host is told how long the tail rings.",
+    audition:
+      "While a loop plays, the host is told the tail never ends. Loading a preset leaves it as it is.",
     "mod{n}Mode":
-      "Sync follows the host’s position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
+      "Sync follows the host's position; Retrig restarts on each MIDI note; Envelope plays once from the note; Free and Free R run in Hz, Free R restarting on each note.",
     "mod{n}Shape":
-      "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
+      "Steps plays eight random steps a cycle, Custom the drawn curve, Drift a smooth random walk, and ADSR a rise, fall, plateau and release.",
   },
 };
 

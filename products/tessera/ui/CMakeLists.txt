@@ -15,7 +15,7 @@ add_library(ts_ui STATIC
 
 target_include_directories(ts_ui PUBLIC include)
 target_compile_features(ts_ui PUBLIC cxx_std_20)
-target_link_libraries(ts_ui PUBLIC ts_core ts_engine hba_visage_ui hba_studio_kit PRIVATE visage ts_ui_brand ts_warnings)
+target_link_libraries(ts_ui PUBLIC ts_core ts_engine hba_studio_kit PRIVATE visage ts_ui_brand ts_warnings)
 
 add_executable(ts-ui-snapshot tools/snapshot.cpp tools/fake_model.h)
 hba_build_for_host_only(ts-ui-snapshot)

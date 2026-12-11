@@ -53,6 +53,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         slug: "livecut-redux",
         why: "Free beat slicer: drop it on any drum loop to stutter, roll, ratchet and re-edit breaks live.",
       },
+      {
+        slug: "vernier",
+        why: "Sampler that chops breaks, stabs and vocals across the keys through a gritty vintage converter and a morphing z-plane filter.",
+      },
     ],
     summary:
       "Kick and snare design, pattern sequencing and live break slicing.",
@@ -106,7 +110,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
       },
       {
         slug: "continuum",
-        why: "Morphs one sound's character into another, stretches time and sculpts evolving textures.",
+        why: "Glides the notes inside a chord, a vocal or a mix into the harmony you choose, with echoes that resolve into it.",
       },
       {
         slug: "coriolis",

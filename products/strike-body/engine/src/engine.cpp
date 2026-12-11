@@ -97,7 +97,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
         ap.reset();
     for (auto& ap : dispR_)
         ap.reset();
-    dispActive_.fill(false);
+    for (auto& x : dispActive_)
+        x = false;
     dispBudgetSmooth_.reset();
     dispHzSmooth_.reset();
     dispHzNow_ = -1.0;
@@ -142,7 +143,8 @@ void Engine::setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING {
 // The routes read every sample, which tone values they move, and which sources they need.
 void Engine::classifyRoutes() noexcept HBA_NONBLOCKING {
     sampleRouteCount_ = 0;
-    toneTouched_.fill(false);
+    for (auto& x : toneTouched_)
+        x = false;
     sampleUsesEnvelopes_ = false;
     sampleUsesLfo_ = false;
     for (std::size_t r = 0; r < routes_.size(); ++r) {
@@ -802,7 +804,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * qps;
 
     // Live 24-mode energy (the loudest voice per mode)
-    telemetry_.modeEnergy.fill(0.0f);
+    for (auto& x : telemetry_.modeEnergy)
+        x = 0.0f;
     for (const auto& v : voices_) {
         if (!v.active)
             continue;

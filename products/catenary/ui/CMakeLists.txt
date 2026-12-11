@@ -15,7 +15,7 @@ add_library(ct_ui STATIC
 
 target_include_directories(ct_ui PUBLIC include)
 target_compile_features(ct_ui PUBLIC cxx_std_20)
-target_link_libraries(ct_ui PUBLIC ct_core ct_engine hba_visage_ui hba_studio_kit PRIVATE visage ct_ui_brand ct_warnings)
+target_link_libraries(ct_ui PUBLIC ct_core ct_engine hba_studio_kit PRIVATE visage ct_ui_brand ct_warnings)
 
 add_executable(ct-ui-snapshot tools/snapshot.cpp tools/fake_model.h)
 hba_build_for_host_only(ct-ui-snapshot)

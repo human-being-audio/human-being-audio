@@ -9,7 +9,7 @@ export interface KitSection {
   body: readonly string[];
 }
 
-// Undo depth: modules/studio-ui/StudioHistory.h's default, which Ligature raises for its songs.
+// Undo depth: modules/core/include/hba/core/history.h's default, which Ligature raises for its songs.
 export const HISTORY_DEPTH: { default: number } & Partial<
   Record<ProductSlug, number>
 > = {
@@ -27,7 +27,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   continuum: [1],
   coriolis: [1, 74],
   crestline: [1, 74],
-  cutline: [64],
+  cutline: [1, 64],
   datum: [],
   diptych: [1, 74],
   halide: [1, 64, 74],
@@ -43,12 +43,14 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "torus-glide": [1, 64, 74],
   "tract-form": [1, 64, 74],
   valence: [1, 64, 74],
+  vernier: [1, 64, 74],
 };
 
 // The products whose parameter table marks what Mutate may vary, so the top bar shows it.
 export const MUTATES: readonly ProductSlug[] = [
   "catenary",
   "coriolis",
+  "cutline",
   "datum",
   "halide",
   "lineage",
@@ -58,6 +60,7 @@ export const MUTATES: readonly ProductSlug[] = [
   "torus-glide",
   "tract-form",
   "valence",
+  "vernier",
 ];
 
 // Mutate's amounts, the one it starts at, its level limits and its tries per press: hba/core/mutate.h.

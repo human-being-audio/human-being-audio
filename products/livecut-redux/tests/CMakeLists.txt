@@ -18,6 +18,7 @@ if(LC_BUILD_PLUGIN)
     target_link_libraries(LivecutTests
         PRIVATE
             Livecut
+            hba_plugin_host_testing
             lc_warnings
             Catch2::Catch2WithMain
             juce::juce_recommended_config_flags)
@@ -76,6 +77,7 @@ hba_build_for_host_only(LivecutEngineTests)
 target_link_libraries(LivecutEngineTests
     PRIVATE
         LivecutEngine
+        hba_core_testing
         lc_warnings
         Catch2::Catch2WithMain)
 

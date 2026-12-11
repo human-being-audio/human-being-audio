@@ -3,7 +3,7 @@
 // Both ct_engine and ct_ui call these exact formulas so pictures match hba::dsp::probe to <= 0.05 dB.
 #pragma once
 
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/params.h"
 #include "ct/resonator_law.h"
 
@@ -17,7 +17,7 @@
 
 namespace ct {
 
-inline double bilinearFreqRatio(double fHz, double fcHz, double sampleRate) noexcept CT_NONBLOCKING {
+inline double bilinearFreqRatio(double fHz, double fcHz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double f = std::clamp(fHz, 1.0, 0.495 * fs);
     const double fc = std::clamp(fcHz, 1.0, 0.495 * fs);
@@ -25,7 +25,7 @@ inline double bilinearFreqRatio(double fHz, double fcHz, double sampleRate) noex
     return std::tan(kPi * f / fs) / den;
 }
 
-inline double linearMagToDb(double mag) noexcept CT_NONBLOCKING { return 20.0 * std::log10(std::max(1.0e-7, mag)); }
+inline double linearMagToDb(double mag) noexcept HBA_NONBLOCKING { return 20.0 * std::log10(std::max(1.0e-7, mag)); }
 
 // Seven expressive formant cavity stops: A, E, I, O, U, Chrome (metallic upper cluster), Hollow (wood/pipe cavity).
 struct FormantStop {
@@ -66,7 +66,7 @@ struct ResolvedFormants {
     double dryGain = 1.0;
 };
 
-inline ResolvedFormants resolveFormants(const FormantSpec& spec, double sampleRate) noexcept CT_NONBLOCKING {
+inline ResolvedFormants resolveFormants(const FormantSpec& spec, double sampleRate) noexcept HBA_NONBLOCKING {
     ResolvedFormants out{};
     const double fs = std::max(8000.0, sampleRate);
     const double maxHz = std::min(16000.0, 0.43 * fs);
@@ -99,7 +99,7 @@ inline ResolvedFormants resolveFormants(const FormantSpec& spec, double sampleRa
 }
 
 // Exact digital TPT-SVF transfer functions at bilinear frequency ratio w = tan(pi*f/fs) / tan(pi*fc/fs).
-inline std::complex<double> svfBpResponse(double fHz, double fcHz, double q, double fs) noexcept CT_NONBLOCKING {
+inline std::complex<double> svfBpResponse(double fHz, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
     const double w = bilinearFreqRatio(fHz, fcHz, fs);
     const double k = 1.0 / std::max(0.25, q);
     const std::complex<double> jw(0.0, w);
@@ -108,21 +108,21 @@ inline std::complex<double> svfBpResponse(double fHz, double fcHz, double q, dou
     return (k * jw) / den;
 }
 
-inline std::complex<double> svfLpResponse(double fHz, double fcHz, double q, double fs) noexcept CT_NONBLOCKING {
+inline std::complex<double> svfLpResponse(double fHz, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
     const double w = bilinearFreqRatio(fHz, fcHz, fs);
     const double k = 1.0 / std::max(0.25, q);
     const std::complex<double> den(1.0 - w * w, k * w);
     return std::complex<double>(1.0, 0.0) / den;
 }
 
-inline std::complex<double> svfHpResponse(double fHz, double fcHz, double q, double fs) noexcept CT_NONBLOCKING {
+inline std::complex<double> svfHpResponse(double fHz, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
     const double w = bilinearFreqRatio(fHz, fcHz, fs);
     const double k = 1.0 / std::max(0.25, q);
     const std::complex<double> den(1.0 - w * w, k * w);
     return std::complex<double>(-w * w, 0.0) / den;
 }
 
-inline std::complex<double> svfNotchResponse(double fHz, double fcHz, double q, double fs) noexcept CT_NONBLOCKING {
+inline std::complex<double> svfNotchResponse(double fHz, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
     const double w = bilinearFreqRatio(fHz, fcHz, fs);
     const double k = 1.0 / std::max(0.25, q);
     const std::complex<double> den(1.0 - w * w, k * w);
@@ -130,7 +130,7 @@ inline std::complex<double> svfNotchResponse(double fHz, double fcHz, double q, 
 }
 
 inline std::complex<double> formantResponse(const FormantSpec& spec, double fHz,
-                                            double sampleRate) noexcept CT_NONBLOCKING {
+                                            double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const auto rf = resolveFormants(spec, fs);
     if (rf.wetGain <= 1.0e-7)
@@ -143,7 +143,7 @@ inline std::complex<double> formantResponse(const FormantSpec& spec, double fHz,
     return std::complex<double>(rf.dryGain, 0.0) + rf.wetGain * wet;
 }
 
-inline double formantMagnitudeDb(const FormantSpec& spec, double fHz, double sampleRate) noexcept CT_NONBLOCKING {
+inline double formantMagnitudeDb(const FormantSpec& spec, double fHz, double sampleRate) noexcept HBA_NONBLOCKING {
     return linearMagToDb(std::abs(formantResponse(spec, fHz, sampleRate)));
 }
 
@@ -156,7 +156,7 @@ struct PostFilterSpec {
 
 // Exact small-signal linear transfer function of the post-resonator nonlinear sculpt filter.
 inline std::complex<double> postFilterResponse(const PostFilterSpec& spec, double fHz,
-                                               double sampleRate) noexcept CT_NONBLOCKING {
+                                               double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double fc = std::clamp(spec.cutoffHz, 20.0, std::min(20000.0, 0.44 * fs));
     const double res = std::clamp(spec.res, 0.0, 1.0);
@@ -217,28 +217,29 @@ inline std::complex<double> postFilterResponse(const PostFilterSpec& spec, doubl
     return {1.0, 0.0};
 }
 
-inline double postFilterMagnitudeDb(const PostFilterSpec& spec, double fHz, double sampleRate) noexcept CT_NONBLOCKING {
+inline double postFilterMagnitudeDb(const PostFilterSpec& spec, double fHz,
+                                    double sampleRate) noexcept HBA_NONBLOCKING {
     return linearMagToDb(std::abs(postFilterResponse(spec, fHz, sampleRate)));
 }
 
 inline double combinedFormantFilterDb(const FormantSpec& form, const PostFilterSpec& filt, double fHz,
-                                      double sampleRate) noexcept CT_NONBLOCKING {
+                                      double sampleRate) noexcept HBA_NONBLOCKING {
     const auto h = formantResponse(form, fHz, sampleRate) * postFilterResponse(filt, fHz, sampleRate);
     return linearMagToDb(std::abs(h));
 }
 
 // Smooth ADAA2-ready asymmetric tanh shaper f(x) = tanh(g*(x + b)) - tanh(g*b), normalized to unity small-signal slope!
-inline double stageDriveGain(double drive01) noexcept CT_NONBLOCKING {
+inline double stageDriveGain(double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive01, 0.0, 1.0);
     return 1.0 + 7.5 * d * d;
 }
 
-inline double stageAsymBias(double drive01) noexcept CT_NONBLOCKING {
+inline double stageAsymBias(double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive01, 0.0, 1.0);
     return 0.14 * d;
 }
 
-inline double evalStageShaper(double x, double drive01) noexcept CT_NONBLOCKING {
+inline double evalStageShaper(double x, double drive01) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive01, 0.0, 1.0);
     if (d <= 1.0e-5)
         return x;
@@ -252,7 +253,7 @@ inline double evalStageShaper(double x, double drive01) noexcept CT_NONBLOCKING 
 }
 
 // First and second antiderivatives of tanh(u) delegated to hba::dsp::TanhShaper (~1e-15 accuracy, C^2 everywhere).
-inline double tanhAntideriv1(double u) noexcept CT_NONBLOCKING { return hba::dsp::TanhShaper::ad1(u); }
-inline double tanhAntideriv2(double u) noexcept CT_NONBLOCKING { return hba::dsp::TanhShaper::ad2(u); }
+inline double tanhAntideriv1(double u) noexcept HBA_NONBLOCKING { return hba::dsp::TanhShaper::ad1(u); }
+inline double tanhAntideriv2(double u) noexcept HBA_NONBLOCKING { return hba::dsp::TanhShaper::ad2(u); }
 
 } // namespace ct

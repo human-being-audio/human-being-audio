@@ -31,7 +31,7 @@ four built-in "macros" become ordinary performance parameters that preset macros
   plug-in has more than 64 automatable parameters, so keep at most 64 automatable: mark setup choices
   (oversampling, bend range, octave, LFO destinations…) non-automatable. Whole banks of eight for Push.
   `static_assert` both in core.
-- **Parameter conventions the kit reads** (get them right in the product's table, not in the adapter):
+- **Parameter conventions the kit reads** (get them right in the product's table, not in the product's model):
   - `ParamInfo::skew`: real = min + span·norm^skew, and 0 means logarithmic (`hba::core::param_math`). JUCE's
     `NormalisableRange` skew is the inverse (norm = lin^skew): never copy a JUCE skew factor directly into
     `ParamInfo::skew` or every tape will be mis-scaled.
@@ -48,10 +48,10 @@ four built-in "macros" become ordinary performance parameters that preset macros
   macros' table lives in `tools/assign_macros.py` (see the hba-preset-macros skill). Session state carries the
   same, and the undo/A-B snapshot holds whole routes (maps included) so a map edit is an undo step.
 - **What the engine publishes for the editor** (a trivially copyable snapshot through `TelemetryChannel`, read
-  once per frame in `refreshVisuals`): each parameter as played (routes applied — the product model answers
-  `kit::Model::played(id)` and `reportsPlayed(id)` from it), each source's level, each route's level, the gate
-  (`sounding()`), each drawn curve's phase, and the meter's peaks and gain reduction. Tract Form's
-  `ui/src/kit_model.cpp` reads exactly these.
+  once per frame in `refreshVisuals`): each parameter as played (routes applied — the product model's
+  `reportedPlayed(id)`, which `TypedModel` turns into the kit's `played`), each source's level
+  (`reportedSource`), each Motion lane's report (`reportedLane`), each route's level, the gate (`sounding()`),
+  each drawn curve's phase, and the meter's peaks and gain reduction.
 - **When a destination is read** decides what modulating it means, so mark it in the destination table:
   per sample (pitch, filters), per block (shared effects, following the newest voice), or **at the hit** (a
   drum's modal shell, strike position, start phase: computed at note-on). A route to an at-the-hit destination
@@ -59,8 +59,9 @@ four built-in "macros" become ordinary performance parameters that preset macros
   hit.
 - **Modulators fit the instrument.** Sustained instruments: LFOs and drawn curves, envelopes. Drums: one-shot
   drawn envelopes per hit, velocity, note, random per hit, macros — an LFO only where it plays a role (rolls).
-  Use the shared Motion engine in `modules/core/include/hba/core/motion.h` and `hba::dsp::laneConfigs` rather
-  than copying per-product modulator glue.
+  Use the shared Motion engine in `modules/core/include/hba/core/motion.h` and `hba::dsp::laneConfigs`, a lane's
+  parameter rows from `hba::core::laneRows`, and the matrix as `hba::core::ModMatrix` over the parameter and
+  source tables, rather than copying per-product modulator glue.
 - **An offline renderer** (`tools/<p>-render --preset P --out W [--phrase …]`) that reads presets (including
   macro values) and renders a fixed length: the preset audit, library fingerprints and engine tests all use
   it. Library prints of a one-shot read its start (`kit::measurePrint(…, PrintFrom::start)`): the last 4096
@@ -76,20 +77,24 @@ own folder (never the dev build the editor work uses), with tests for bit-identi
 and session round trips. Verify what it reports yourself (rerun the suites, render presets before and after and
 compare bytes).
 
-## 2. The editor skeleton (Tract Form's files)
+## 2. The editor skeleton (Diptych's files)
+
+The editor's frame, model and context are shared bases; a product writes only its own pictures and pages. Each
+base's header opens with what a product supplies, and `products/diptych/ui/` is the plainest whole example. The
+layers below the editor (processor, plug-in model, presets, matrix) are in the `hba-shared-platform` skill.
 
 | File | Holds |
 |---|---|
-| `ui/include/<p>/ui/model.h` | the product's typed model (`get/set/begin/end(ParamId)`, routes, curves, visuals) deriving from `hba::kit::Model`, with the kit overrides marked `final` and `using` declarations for the kit overloads it would otherwise hide |
-| `ui/src/kit_model.cpp` | the adapter: the parameter table for the kit (`ParamInfo` with units as strings and engraving overrides), source info (names, tags, polarity from the engine's table), destinations and their groups, `route()`/`setRoute()` carrying the map, curves, `effective()` (as played), `sounding()` |
-| `ui/src/theme.h` | `Context : hba::kit::Context` (the product's model shadowing the kit's, its hue `oklchArgb(h)`, its focus enum and motion tabs) |
+| `ui/include/<p>/ui/model.h` | the product's model, deriving from `hba::kit::TypedModel<Model, Kit>` (`hba/kit/typed_model.h`). `Kit` names the product's matrix, help and macro count, and, where it has them, its Motion, units, source tags, scales with ticks of their own and what plays at rest. The model adds only what the engine reported (`reportedSource`, `reportedPlayed`, `reportedLane`, `sourcesAtRest`) and its drawn curves |
+| `ui/src/kit_model.cpp` | what the kit reads beyond the tables: `Kit::engrave`, the matrix's groups, `Kit::rest` and the engine's telemetry |
+| `ui/src/theme.h` | `kHue`, the `Focus` enum (the stations, then `motion`, then `library`) and `Context : hba::kit::StudioContext<Model, Focus>`, which says where each source opens (`sourcePage`, `sourceStation`) |
 | `ui/src/panels.h` | a `Panel` that sees the product's context, the product's `voicing()` |
 | `ui/src/stage.cpp` | the signature picture (and its control), the source strip, the stations with live mini pictures |
 | `ui/src/deck.cpp` | the pages (`hba::kit::PageOf<Context>`), the responses page, the deck that shows one |
-| `ui/src/graph_curves.{h,cpp}` | the pictures' formulas that are drawing-only (sampled curves, harmonic positions); anything the engine also computes lives in core |
+| `ui/src/graph_curves.{h,cpp}` (Diptych: `pictures.{h,cpp}`) | the pictures' formulas that are drawing-only (sampled curves, harmonic positions); anything the engine also computes lives in core |
 | `ui/src/pages.cpp` | the macro bar's line (held note + `voicingSummary`), the library's print colours, the top bar config |
-| `ui/src/editor.cpp` | `kit::Shell` places top bar / stage / deck / macro bar; the hooks `showMatrix`, `openSource`, `isSourceOpen`, `openMapping`, `openVoicing` (nulled again, and `shell.release()`, in `~Impl`) |
-| `ui/tools/fake_model.{h,cpp}`, `ui/tools/snapshot.cpp` | the off-screen harness, never compiled into the plugin (the snapshot tool's own sources, or a `<p>_ui_harness` library when UI tests share the fake): canned visuals computed once per frame (better: the real engine embedded, so pictures show what it plays), modulators running while silent as the engine's do, open gestures (and open matrix edits) counted; shot and `--script` modes |
+| `ui/src/editor.cpp` | `Editor::Impl : hba::kit::DeckEditor<Context>` over a `DeckLayout`; its constructor `open()`s the stage, the deck and the macro bar. `DeckEditor` places the top bar, stage, deck and macro bar; `StudioContext` wires the modulation hooks and where a source opens; the product builds its library and top bar from `context.library()` and `context.topBar()` (`pages.cpp`) |
+| `ui/tools/fake_model.{h,cpp}`, `ui/tools/snapshot.cpp` | the off-screen harness, never compiled into the plugin (the snapshot tool's own sources, or a `<p>_ui_harness` library when UI tests share the fake): canned visuals computed once per frame (better: the real engine embedded, so pictures show what it plays), modulators running while silent as the engine's do, open gestures (and open matrix edits) counted. `snapshot.cpp` hands the editor and the model to `hba::kit::runSnapshotMain`, which gives shot and `--script` modes |
 
 ## 3. Pages
 
@@ -100,7 +105,7 @@ right. For each station:
   a transfer, a response over frequency or harmonics, a waveform, a stereo field — as played
   (`model.played`) with the resting curve as a ghost when modulation moves it, and the output spectrum as a
   shade behind where it helps. It must be the DSP, measured (`precision.md`): the engine's topology and
-  rates, its clamps, bilinear filters read at `probe::bilinearRatio`, and a truth test.
+  rates, its clamps, bilinear filters read at `response::bilinearRatio`, and a truth test.
 - **Handles**: one or two parameters each. Follow the pointer (`xUnit`/`xValue` from an `Axis`) for positions
   that mean something on the axis (a cutoff, a time, a split); move relatively (`follow = false`) for values
   the position only stands for (drive, Q); `place`/`pick` for a point on a line or a curve (a vowel chart's
@@ -118,9 +123,10 @@ right. For each station:
 - **Envelopes**: `envelopeZone` is an ADSR. A one-shot's decay or a pitch drop is a `Graph` with handles
   (time across, level or pitch up) or a drawn curve (kit `motion.h`).
 - **Modulator pages**: the product's choices on the left, then `addMotionValues` and `addMotion` last (`motion.md`);
-  the kit model's `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the core's
-  one timing function and the engine's telemetry, and `shapeLibrary` from `hba::host::UserLibrary`.
-- **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `openVoicing` pointing at the page);
+  `TypedModel` answers `curveTime`/`curveClock`/`curveSend`/`curveDepth`/`stock*`/`setCurveQuarters` from the
+  product's `reportedLane` and the Kit's Motion, and `StudioPluginModel` gives `shapeLibrary` from
+  `hba::host::UserLibrary`.
+- **Standard sections**: the voicing (`voicingColumn` + `glideGraph`, and `DeckPlan::voicing` naming the station that holds it);
   the matrix page with a Responses button; the Responses page (`makeResponsesPage`) as the motion tab after the
   matrix; envelopes with `envelopeZone` (pass `left`/`width` to put one in the centre).
 

@@ -3,7 +3,7 @@ hba_product(continuum)
 
 juce_add_plugin(Continuum
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Reassigned Optimal Transport, Concatenative Convolution & Giant-FFT Time-Sculpture FX"
+    DESCRIPTION "Phase-locked partial mover: every partial glides into the harmony you choose, echoes that resolve"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
@@ -13,7 +13,7 @@ juce_add_plugin(Continuum
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
-    VST3_CATEGORIES Fx Spectral
+    VST3_CATEGORIES Fx "Pitch Shift"
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Continuum Standalone processes live audio input."
@@ -24,12 +24,6 @@ file(GLOB CN_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.jso
 juce_add_binary_data(ContinuumPresets HEADER_NAME ContinuumPresetsData.h NAMESPACE ContinuumPresetsData SOURCES ${CN_PRESET_FILES})
 
 target_sources(Continuum PRIVATE
-    src/Exporter.cpp
-    src/Exporter.h
-    src/Matrix.cpp
-    src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -38,9 +32,7 @@ target_sources(Continuum PRIVATE
     src/PluginProcessor.h
     src/Presets.cpp
     src/Presets.h
-    src/SculptStore.cpp
-    src/SculptStore.h)
-
+    src/RouteStore.h)
 target_include_directories(Continuum PUBLIC src)
 target_include_directories(Continuum SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 
@@ -57,7 +49,6 @@ target_link_libraries(Continuum
         ContinuumPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         cn_core
         cn_engine

@@ -12,7 +12,7 @@ namespace pf {
 namespace {
 
 double logTrilerp(double c000, double c100, double c010, double c110, double c001, double c101, double c011,
-                  double c111, double x, double y, double z) noexcept PF_NONBLOCKING {
+                  double c111, double x, double y, double z) noexcept HBA_NONBLOCKING {
     const double l00 = std::log(c000) * (1.0 - x) + std::log(c100) * x;
     const double l10 = std::log(c010) * (1.0 - x) + std::log(c110) * x;
     const double l01 = std::log(c001) * (1.0 - x) + std::log(c101) * x;
@@ -23,7 +23,7 @@ double logTrilerp(double c000, double c100, double c010, double c110, double c00
 }
 
 double linTrilerp(double c000, double c100, double c010, double c110, double c001, double c101, double c011,
-                  double c111, double x, double y, double z) noexcept PF_NONBLOCKING {
+                  double c111, double x, double y, double z) noexcept HBA_NONBLOCKING {
     const double l00 = c000 * (1.0 - x) + c100 * x;
     const double l10 = c010 * (1.0 - x) + c110 * x;
     const double l01 = c001 * (1.0 - x) + c101 * x;
@@ -37,13 +37,13 @@ double linTrilerp(double c000, double c100, double c010, double c110, double c00
 // (<= 2.2) so passband auto-makeup stays 100% smooth as high-Q poles sweep
 // across frequency, while mathematically preventing cumulative dipole shelf blowups.
 double estimatePassbandGain(const std::array<SectionSpec, kNumStages>& stages, int activeStages,
-                            int topology) noexcept PF_NONBLOCKING {
+                            int topology) noexcept HBA_NONBLOCKING {
     constexpr std::array<double, 13> kProbes{75.0,   115.0,  175.0,  270.0,  415.0,  640.0,  980.0,
                                              1500.0, 2300.0, 3550.0, 5450.0, 8400.0, 12500.0};
     const int n = std::clamp(activeStages, 1, kNumStages);
     const double invSqrtN = 1.0 / std::sqrt(static_cast<double>(n));
 
-    auto stageEval = [](double hz, const SectionSpec& s) noexcept PF_NONBLOCKING {
+    auto stageEval = [](double hz, const SectionSpec& s) noexcept HBA_NONBLOCKING {
         const double fp = static_cast<double>(s.poleHz);
         const double r = static_cast<double>(s.zeroHz) / fp;
         const double norm = 1.0 / std::max(0.25, r);
@@ -59,7 +59,7 @@ double estimatePassbandGain(const std::array<SectionSpec, kNumStages>& stages, i
         return std::pair{(nRe * dRe + nIm * dIm) / dMag2, (nIm * dRe - nRe * dIm) / dMag2};
     };
 
-    auto stageBpEval = [](double hz, const SectionSpec& s) noexcept PF_NONBLOCKING {
+    auto stageBpEval = [](double hz, const SectionSpec& s) noexcept HBA_NONBLOCKING {
         const double fp = static_cast<double>(s.poleHz);
         const double kp = 1.0 / std::min(static_cast<double>(s.poleQ), 2.2);
         const double g = std::sqrt(kp);
@@ -121,7 +121,7 @@ double estimatePassbandGain(const std::array<SectionSpec, kNumStages>& stages, i
 
 ResolvedLattice resolveLattice(int cubeIndex, float morphX, float morphY, float morphZ, float freqSemitones,
                                float resAmount, float transform, float stereoOffsetSt, const ImprintData* imprint,
-                               int activeStages, int topology) noexcept PF_NONBLOCKING {
+                               int activeStages, int topology) noexcept HBA_NONBLOCKING {
     const int ci = std::clamp(cubeIndex, 0, kNumCubes - 1);
     const CubeSpec& cube = cubeAt(ci);
 

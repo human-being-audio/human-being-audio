@@ -66,6 +66,7 @@ void loadLibrary(std::vector<LibraryPattern>& patterns, std::vector<LibraryFill>
 } // namespace
 
 FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    renderHitsInline = true;
     engine_->prepare(kSampleRate, kBlock);
     preset_.name = "Init";
     loadLibrary(patterns_, fills_);
@@ -88,7 +89,7 @@ void FakeModel::begin(ParamId id) {
 void FakeModel::beginJoined(ParamId id) { ++open_[static_cast<std::size_t>(id)]; }
 
 void FakeModel::set(ParamId id, float real) {
-    params_[id] = clampToRange(spec(id), real);
+    params_[id] = clampValue(spec(id), real);
     if (id == ParamId::scene && !playing_)
         visuals_.activeScene = params_.choice(ParamId::scene);
 }
@@ -100,7 +101,7 @@ void FakeModel::end(ParamId id) {
         commit();
 }
 
-void FakeModel::setParamLive(ParamId id, float value) { params_[id] = clampToRange(spec(id), value); }
+void FakeModel::setParamLive(ParamId id, float value) { params_[id] = clampValue(spec(id), value); }
 
 ModRoute FakeModel::modRoute(int slot) const {
     return routes_[static_cast<std::size_t>(std::clamp(slot, 0, kModSlotCount - 1))];

@@ -2,7 +2,7 @@
 #include "PrintStore.h"
 
 #include <hba/core/note_name.h>
-#include <juce_audio_formats/juce_audio_formats.h>
+#include <hba/host/audio_file_loader.h>
 
 #include <algorithm>
 #include <chrono>
@@ -109,35 +109,16 @@ void PrintStore::renderSync(const Params& params, const ModRoutes& routes, const
 }
 
 static PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
-    if (!file.existsAsFile())
-        return {};
-
-    juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
-    if (reader == nullptr || reader->lengthInSamples <= 64 || !std::isfinite(reader->sampleRate) ||
-        reader->sampleRate < 8000.0 || reader->sampleRate > 384000.0 || reader->numChannels < 1 ||
-        reader->numChannels > 32)
-        return {};
-
-    const double srcRate = reader->sampleRate;
     const double dstRate = std::isfinite(targetSampleRate) && targetSampleRate > 8000.0
                                ? std::clamp(targetSampleRate, 22050.0, 96000.0)
                                : 48000.0;
-    const double ratio = srcRate / dstRate;
-
-    const int maxSrcSamples = static_cast<int>(std::min<juce::int64>(
-        reader->lengthInSamples, static_cast<juce::int64>(std::ceil(PrintBuffer::kMaxPrintSamples * ratio))));
-    if (maxSrcSamples <= 64)
+    const auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = PrintBuffer::kMaxPrintSamples / dstRate});
+    if (!loaded.ok() || loaded.audio.sampleRate > 384000.0 || loaded.audio.frames() <= 64u)
         return {};
-    const int srcCh = std::clamp(static_cast<int>(reader->numChannels), 1, 2);
-
-    juce::AudioBuffer<float> tmp(srcCh, maxSrcSamples);
-    if (!reader->read(&tmp, 0, maxSrcSamples, 0, true, srcCh > 1))
-        return {};
-
-    const float* inL = tmp.getReadPointer(0);
-    const float* inR = srcCh > 1 ? tmp.getReadPointer(1) : inL;
+    const double srcRate = loaded.audio.sampleRate;
+    const int maxSrcSamples = static_cast<int>(loaded.audio.frames());
+    const float* inL = loaded.audio.channels[0].data();
+    const float* inR = loaded.audio.channels[1].data();
 
     PrintBuffer buf;
     PrintBuffer::resampleLanczos(inL, inR, maxSrcSamples, srcRate, dstRate, buf.left, buf.right,

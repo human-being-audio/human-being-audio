@@ -5,44 +5,24 @@
 
 namespace cn {
 
-namespace {
-hba::host::StudioAboutConfig makeAboutConfig() {
-    auto cfg = hba::host::kitAboutConfig(kLogotypeWidth / kLogotypeHeight);
+hba::host::StudioAboutConfig aboutConfig() {
+    // brand/logo/continuum-logotype-on-dark.svg is 1779.42 x 334 (brand/build.py).
+    auto cfg = hba::host::kitAboutConfig(1779.42f / 334.0f);
     cfg.wordmarkData = ui::brand::continuum_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::continuum_logotype_on_dark_svg.size);
-    cfg.monogramData = ui::brand::continuum_mark_on_dark_svg.data;
-    cfg.monogramSize = static_cast<std::size_t>(ui::brand::continuum_mark_on_dark_svg.size);
+    cfg.monogramData = ui::brand::continuum_tile_svg.data;
+    cfg.monogramSize = static_cast<std::size_t>(ui::brand::continuum_tile_svg.size);
     cfg.accessibilitySuffix =
-        ". Real-time Optimal Transport, Concatenative Convolution and Giant-FFT Time-Sculpture FX.";
-    cfg.headline = "Spectral transport, concatenative corpus & Giant-FFT time sculpture";
-    cfg.body =
-        "Morph live audio along 1D Wasserstein spectral geodesics so partials glide in pitch instead of "
-        "crossfading, convolve through a 6x6 minimum-phase perceptual corpus map tracked live by input "
-        "features, or run single-phrase Giant-FFT group-delay reordering, zero-phase palindromes and "
-        "Jacobi-Anger spectral echoes — anchored by an exact LR4 mono sub shield and unity-sum transient bypass.";
+        ". Moves every partial of the sound into the harmony you choose, with echoes that resolve.";
+    cfg.headline = "Every partial glides into the harmony you choose";
+    cfg.body = "Continuum finds the partials in what you play through it and moves each one to the nearest tones of "
+               "a target: a chord or scale, a harmonic series, the notes you hold, or another track. Partials keep "
+               "their level and phase, so drums stay drums and a mix stays clear. Its echoes move further into the "
+               "target with every repeat.";
     return cfg;
 }
-} // namespace
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
-    : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, makeAboutConfig()) {}
-
-bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac")
-            return true;
-    }
-    return false;
-}
-
-void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    for (const auto& path : files) {
-        const juce::File f(path);
-        const auto ext = f.getFileExtension().toLowerCase();
-        if ((ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") && model_.loadAudioFile(f))
-            break;
-    }
-}
+    : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 } // namespace cn

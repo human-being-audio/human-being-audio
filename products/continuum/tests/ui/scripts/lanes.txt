@@ -1,0 +1,83 @@
+# The Field's lanes are the target in the hand. On its axis a semitone is 10 px (C5 at x 594); the plot runs from
+# y 128 to y 300, and the keys under it from y 320 to 344.
+expect notes 2
+expect root 0
+
+# A click on a lane only reads it.
+down 634 250
+up 634 250
+expect notes 2
+
+# E's lane, dragged down a semitone, takes every E to E flat: C Major is now C Minor.
+down 634 250
+drag 630 250
+drag 625 250
+expect notes 3
+drag 624 250
+up 624 250
+expect notes 3
+# A named set leaves the player's own Custom set where it was.
+expect customNotes 145
+
+# The root's lane moves every note: up two semitones to D Minor.
+down 594 230
+drag 600 230
+drag 614 230
+up 614 230
+expect root 2
+expect notes 3
+
+# A click on G's key puts G in: D, F, G and A are no named set, so the target is Custom.
+down 664 332
+up 664 332
+expect notes 22
+expect customNotes 169
+expect root 2
+
+# And a click on it again takes it out: D Minor once more, the Custom set kept for when it is chosen again.
+down 664 332
+up 664 332
+expect notes 3
+expect customNotes 169
+
+# The root's key leaves the root where it is.
+down 614 332
+up 614 332
+expect notes 3
+expect root 2
+
+# A lane dragged onto another merges with it, and comes apart again as the drag goes on: F onto A leaves D Fifths,
+# and on to A sharp, D A A#.
+down 644 250
+drag 664 250
+drag 684 250
+expect notes 1
+drag 694 250
+up 694 250
+expect notes 22
+expect customNotes 385
+
+# Between the lanes, a drag still moves Morph.
+down 470 200
+drag 470 243
+drag 470 286
+up 470 286
+expect morph 0.5 0.02
+still 1
+
+# On a Harmonics target a key makes its note the fundamental's, in the octave it is in: G2.
+param target 1
+tick 2
+down 664 332
+up 664 332
+expect root 7
+expect octave 1
+
+# And any harmonic's lane moves the whole series: the 8th, G5, up two semitones makes it the series of A2.
+down 664 250
+drag 674 250
+drag 684 250
+up 684 250
+expect root 9
+expect octave 1
+still 1

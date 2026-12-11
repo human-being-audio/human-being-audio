@@ -68,6 +68,33 @@ inline float segmentShape(Segment segment, float tension, float t) noexcept HBA_
     const float exponent = std::exp2(3.0f * std::clamp(tension, -1.0f, 1.0f));
     return std::pow(t, exponent);
 }
+
+// The edits a Curve and a MapCurve share. `lastX` is as far as the last point may go.
+template <class Shape> void removePoint(Shape& shape, int index) noexcept HBA_NONBLOCKING {
+    const int count = std::min(shape.count, static_cast<int>(shape.points.size()));
+    if (index < 0 || index >= count || count <= 1)
+        return;
+    for (int i = index; i < count - 1; ++i)
+        shape.points[static_cast<std::size_t>(i)] = shape.points[static_cast<std::size_t>(i + 1)];
+    shape.count = count - 1;
+}
+
+template <class Shape>
+CurvePoint movePoint(Shape& shape, int index, float x, float y, float lastX) noexcept HBA_NONBLOCKING {
+    const int count = std::min(shape.count, static_cast<int>(shape.points.size()));
+    if (index < 0 || index >= count)
+        return {};
+    const auto i = static_cast<std::size_t>(index);
+    const float prevX = index > 0 ? shape.points[i - 1].x : 0.0f;
+    const float nextX = index < count - 1 ? shape.points[i + 1].x : lastX;
+    const float low = index > 0 ? prevX + 1.0e-4f : 0.0f;
+    const float high = index < count - 1 ? nextX - 1.0e-4f : lastX;
+    const float safeX = std::isfinite(x) ? x : shape.points[i].x;
+    const float safeY = std::isfinite(y) ? y : shape.points[i].y;
+    shape.points[i].x = low <= high ? std::clamp(safeX, low, high) : 0.5f * (prevX + nextX);
+    shape.points[i].y = std::clamp(safeY, -1.0f, 1.0f);
+    return shape.points[i];
+}
 } // namespace detail
 
 // The curve's value in -1..1 at `phase` (any real number; it wraps).
@@ -143,30 +170,12 @@ inline int addPoint(Curve& curve, CurvePoint point) noexcept HBA_NONBLOCKING {
 }
 
 // Removes a point. The last remaining point cannot be removed.
-inline void removePoint(Curve& curve, int index) noexcept HBA_NONBLOCKING {
-    const int count = std::min(curve.count, kMaxCurvePoints);
-    if (index < 0 || index >= count || count <= 1)
-        return;
-    for (int i = index; i < count - 1; ++i)
-        curve.points[static_cast<std::size_t>(i)] = curve.points[static_cast<std::size_t>(i + 1)];
-    curve.count = count - 1;
-}
+inline void removePoint(Curve& curve, int index) noexcept HBA_NONBLOCKING { detail::removePoint(curve, index); }
 
-// Moves a point, keeping it between its neighbours. Returns its clamped position.
+// Moves a point, keeping it between its neighbours (the last before 1, the next cycle's 0). Returns its clamped
+// position.
 inline CurvePoint movePoint(Curve& curve, int index, float x, float y) noexcept HBA_NONBLOCKING {
-    const int count = std::min(curve.count, kMaxCurvePoints);
-    if (index < 0 || index >= count)
-        return {};
-    const auto i = static_cast<std::size_t>(index);
-    const float prevX = index > 0 ? curve.points[i - 1].x : 0.0f;
-    const float nextX = index < count - 1 ? curve.points[i + 1].x : 0.9999f;
-    const float low = index > 0 ? prevX + 1.0e-4f : 0.0f;
-    const float high = index < count - 1 ? nextX - 1.0e-4f : 0.9999f;
-    const float safeX = std::isfinite(x) ? x : curve.points[i].x;
-    const float safeY = std::isfinite(y) ? y : curve.points[i].y;
-    curve.points[i].x = low <= high ? std::clamp(safeX, low, high) : 0.5f * (prevX + nextX);
-    curve.points[i].y = std::clamp(safeY, -1.0f, 1.0f);
-    return curve.points[i];
+    return detail::movePoint(curve, index, x, y, 0.9999f);
 }
 
 // Response maps. A modulation route can bend its source through a map: what the source's position
@@ -257,7 +266,8 @@ class MapTable {
             return;
         for (int i = 0; i <= kSteps; ++i)
             table_[static_cast<std::size_t>(i)] = static_cast<float>(at(static_cast<double>(i) / kSteps));
-        exact_.fill(0);
+        for (auto& v : exact_)
+            v = 0;
         // Every step within half a step of a breakpoint (its own and the nearer neighbour: a breakpoint on an
         // edge marks both).
         const int count = std::min(map.count, kMaxMapPoints);
@@ -332,6 +342,14 @@ inline int addMapPoint(MapCurve& map, CurvePoint point) noexcept HBA_NONBLOCKING
     map.points[static_cast<std::size_t>(index)] = point;
     ++map.count;
     return index;
+}
+
+// Removes a point. The last remaining point cannot be removed.
+inline void removePoint(MapCurve& map, int index) noexcept HBA_NONBLOCKING { detail::removePoint(map, index); }
+
+// Moves a point, keeping it between its neighbours (the last as far as 1). Returns its clamped position.
+inline CurvePoint movePoint(MapCurve& map, int index, float x, float y) noexcept HBA_NONBLOCKING {
+    return detail::movePoint(map, index, x, y, 1.0f);
 }
 
 namespace maps {

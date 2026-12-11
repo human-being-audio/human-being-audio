@@ -25,8 +25,6 @@ juce_add_binary_data(DatumPresets HEADER_NAME DatumPresetsData.h NAMESPACE Datum
 target_sources(Datum PRIVATE
     src/ClickStore.cpp
     src/ClickStore.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -58,7 +56,6 @@ target_link_libraries(Datum
         juce::juce_audio_formats
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         dt_core
         dt_engine

@@ -656,10 +656,10 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                                     : ctx.model.restParams()[ParamId::echoTime];
             const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
                                     : ctx.model.restParams()[ParamId::echoFeedback];
-            return visage::Point{toNormalized(specOf(ParamId::echoTime), tm), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+            return visage::Point{toNormalized(spec(ParamId::echoTime), tm), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
         };
         eh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoTime, fromNormalized(specOf(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
+            ctx.model.set(ParamId::echoTime, fromNormalized(spec(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
             ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
         };
         g.addHandle(std::move(eh));
@@ -757,7 +757,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             0.24f + 0.52f * std::clamp(static_cast<float>(std::log2(std::max(0.25, divQ) / 0.25) / 4.0), 0.0f, 1.0f);
         const float baseSpacing =
             synced ? syncNorm
-                   : std::clamp(toNormalized(specOf(ParamId::echoTime), played[ParamId::echoTime]), 0.22f, 0.82f);
+                   : std::clamp(toNormalized(spec(ParamId::echoTime), played[ParamId::echoTime]), 0.22f, 0.82f);
         float amp = std::max(0.28f, 0.25f + 0.75f * eMix);
         float envPrevX = 0.0f, envPrevY = 0.0f;
         for (int tap = 0; tap < 12; ++tap) {

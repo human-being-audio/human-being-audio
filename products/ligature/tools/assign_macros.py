@@ -42,17 +42,17 @@ Usage: tools/assign_macros.py [--check | --rewrite]   (from products/ligature)
   --rewrite   write the table's macros into the presets
 """
 
-import json
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, motion_matrix, motion_problems, parse, parse_routes  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
 SLOTS = 16  # the matrix
 FREE = 3  # slots every factory preset leaves for the player
-MACROS = 8
-NAME = re.compile(r"[A-Z][a-z]{0,8}$")  # one word, title case, at most nine letters
 
 PARTS = ("chords", "bass", "melody", "arp")
 DESTS = (
@@ -698,37 +698,6 @@ MOTION = {
 }
 
 
-def evaluate(points, x):
-    """A response's value at x, as hba::dsp::evaluateMap reads it (enough of it to check where it rests)."""
-    if x <= points[0][0]:
-        return points[0][1]
-    if x >= points[-1][0]:
-        return points[-1][1]
-    for a, b in zip(points, points[1:]):
-        if a[0] <= x < b[0]:
-            if a[3] == "hold":
-                return a[1]
-            return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
-    return points[-1][1]
-
-
-def parse_routes(text):
-    """'dest amount [response], ...' -> [(dest, amount, response or None), ...]."""
-    out = []
-    for route in filter(None, (r.strip() for r in text.split(","))):
-        words = route.split()
-        response = words.pop() if len(words) == 3 else None
-        dest, amount = words
-        out.append((dest, float(amount), response))
-    return out
-
-
-def parse(line):
-    """'Name: dest amount [response], ...' -> (name, routes)."""
-    name, _, routes = line.partition(":")
-    return name.strip(), parse_routes(routes)
-
-
 def parse_motion(text):
     """'Shape | Length | Mode [| Feel]: routes' -> (settings, routes)."""
     head, _, routes = text.partition(":")
@@ -738,30 +707,12 @@ def parse_motion(text):
     return settings, parse_routes(routes)
 
 
-def entry(source, dest, amount, response):
-    out = {"source": source, "dest": dest, "amount": amount}
-    if response:
-        out["map"] = RESPONSES[response]
-    return out
-
-
 def build(preset, lines, motions=None):
     """The preset with these macros: each macro's routes in turn, a modulator's own routes after the macro that
     opens it, the modulators set up at depth 0 in "play", the macros' names, and every macro at 0."""
-    motions = motions or {}
     macros = [parse(line) for line in lines]
-    parsed = {m: parse_motion(text) for m, text in motions.items()}
-    matrix, placed = [], set()
-    for k, (_, routes) in enumerate(macros, 1):
-        for dest, amount, response in routes:
-            matrix.append(entry(f"Macro {k}", dest, amount, response))
-        for dest, _, _ in routes:
-            m = int(dest[6]) if dest.startswith("motion") and dest.endswith("Depth") else 0
-            if m in parsed and m not in placed:
-                placed.add(m)
-                matrix += [entry(f"Motion {m}", d, a, r) for d, a, r in parsed[m][1]]
-    for m in sorted(set(parsed) - placed):  # a modulator no macro opens: the check reports it
-        matrix += [entry(f"Motion {m}", d, a, r) for d, a, r in parsed[m][1]]
+    parsed = {m: parse_motion(text) for m, text in (motions or {}).items()}
+    matrix = motion_matrix(macros, {m: routes for m, (_, routes) in parsed.items()}, RESPONSES)
 
     out = {k: v for k, v in preset.items() if not re.fullmatch(r"macro[1-8]", k)}
     play = dict(out.get("play", {}))
@@ -777,66 +728,24 @@ def build(preset, lines, motions=None):
     return out
 
 
-def problems(path, lines, motions):
-    preset = json.loads(path.read_text())
-    if len(lines) != MACROS:
-        return [f"{len(lines)} macros, not {MACROS}"]
+def rewritten(stem, preset):
+    return build(preset, TABLE[stem], MOTION.get(stem))
+
+
+def problems(stem, _):
     out = []
-    opened = set()
-    routes_of = [(f"macro {k} ({name})", routes, 0.0) for k, (name, routes) in enumerate(map(parse, lines), 1)]
-    for m, text in (motions or {}).items():
-        settings, routes = parse_motion(text)
-        routes_of.append((f"Motion {m}", routes, 0.5))
+    parsed = {m: parse_motion(text) for m, text in MOTION.get(stem, {}).items()}
+    for m, (settings, _) in parsed.items():
         for key, choices in (("shape", SHAPES), ("length", LENGTHS), ("mode", MODES), ("feel", FEELS)):
             if settings[key] not in choices:
                 out.append(f"Motion {m}: no {key} {settings[key]!r}")
-    for k, (name, _) in enumerate(map(parse, lines), 1):
-        if not NAME.match(name):
-            out.append(f"macro {k} name {name!r} is not one title-case word of at most nine letters")
-    for label, routes, rest in routes_of:
-        if not routes:
-            out.append(f"{label} moves nothing")
-        for dest, amount, response in routes:
-            if dest not in DESTS:
-                out.append(f"{label}: no destination {dest!r}")
-            if not 1e-4 < abs(amount) <= 1.0:
-                out.append(f"{label}: amount {amount} for {dest}")
-            if response and response not in RESPONSES:
-                out.append(f"{label}: no response {response!r}")
-            elif response and evaluate(RESPONSES[response], rest) != 0:
-                out.append(f"{label}: response {response!r} sends something at rest")
-            if label.startswith("macro") and dest.startswith("motion") and dest.endswith("Depth"):
-                opened.add(int(dest[6]))
-    for m in motions or {}:
-        if m not in opened:
-            out.append(f"Motion {m} is set up but no macro opens its depth")
-    built = build(preset, lines, motions)
-    if len(built["modMatrix"]) > SLOTS - FREE:
-        out.append(f"{len(built['modMatrix'])} routes: leaves fewer than {FREE} of the matrix's {SLOTS} slots free")
-    if built != preset:
-        out.append("macros differ from the table (run --rewrite)")
-    return out
-
-
-def main():
-    rewrite = "--rewrite" in sys.argv
-    paths = {p.stem: p for p in sorted(PRESETS.glob("*.json"))}
-    errors = [f"{stem}: no preset file" for stem in TABLE if stem not in paths]
-    errors += [f"{stem}: not in the table" for stem in paths if stem not in TABLE]
-    errors += [f"{stem}: Motion for a preset not in the table" for stem in MOTION if stem not in TABLE]
-    params = (ROOT / "core" / "src" / "param_table.h").read_text()
-    errors += [f"destination {d!r} is not in core/src/param_table.h" for d in DESTS if f'"{d}"' not in params]
-    for stem, path in paths.items():
-        if stem not in TABLE:
-            continue
-        if rewrite:
-            built = build(json.loads(path.read_text()), TABLE[stem], MOTION.get(stem))
-            path.write_text(json.dumps(built, indent=4) + "\n")  # the layout clang-format gives JSON
-        errors += [f"{stem}: {p}" for p in problems(path, TABLE[stem], MOTION.get(stem))]
-    if errors:
-        raise SystemExit("\n".join(errors))
-    print(f"{len(paths)} presets {'rewritten' if rewrite else 'checked'}: eight macros each, as the table has them")
+    macros = [parse(line) for line in TABLE[stem]]
+    return out + motion_problems(macros, {m: routes for m, (_, routes) in parsed.items()}, RESPONSES)
 
 
 if __name__ == "__main__":
-    main()
+    params = (ROOT / "core" / "src" / "param_table.h").read_text()
+    errors = [f"{stem}: Motion for a preset not in the table" for stem in MOTION if stem not in TABLE]
+    errors += [f"destination {d!r} is not in core/src/param_table.h" for d in DESTS if f'"{d}"' not in params]
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, problems=problems, dests=DESTS,
+                  ascii=True, errors=errors))

@@ -7,9 +7,10 @@
 #pragma once
 
 #include "lg/compiled.h"
-#include "lg/nonblocking.h"
 #include "lg/triple_buffer.h"
 #include "lg/voice_renderer.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -34,8 +35,8 @@ struct MidiOutEvent {
 struct MidiOutBuffer {
     std::array<MidiOutEvent, kMaxMidiOut> events{};
     int count = 0;
-    void clear() noexcept LG_NONBLOCKING { count = 0; }
-    bool push(int sampleOffset, std::uint8_t b0, std::uint8_t b1, std::uint8_t b2) noexcept LG_NONBLOCKING {
+    void clear() noexcept HBA_NONBLOCKING { count = 0; }
+    bool push(int sampleOffset, std::uint8_t b0, std::uint8_t b1, std::uint8_t b2) noexcept HBA_NONBLOCKING {
         if (count >= kMaxMidiOut)
             return false;
         auto& e = events[static_cast<std::size_t>(count++)];
@@ -147,7 +148,7 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept LG_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
     // Message thread: compile into songBuffer().write(), then songBuffer().publish(). The audio thread picks the new
     // song up at its next block and re-reads it from the same timeline position.
@@ -159,28 +160,28 @@ class Engine {
     void setVoiceRenderer(VoiceRenderer* voices) noexcept;
 
     // Audio thread (the processor drains its command FIFO into this at the start of each block).
-    void command(const Command& c) noexcept LG_NONBLOCKING;
+    void command(const Command& c) noexcept HBA_NONBLOCKING;
     // Audio thread: a follower adopts its leader's performance (and its macros) before process(). An engine with an
     // output role that is not given one in a block plays with its own macros.
-    void follow(const Performance& p) noexcept LG_NONBLOCKING;
-    Performance performance() const noexcept LG_NONBLOCKING;
+    void follow(const Performance& p) noexcept HBA_NONBLOCKING;
+    Performance performance() const noexcept HBA_NONBLOCKING;
 
     // Writes sample-accurate MIDI into `out` (cleared first) and, when `left`/`right` are not null, the built-in sound.
     void process(const EngineParams& params, const Transport& host, MidiOutBuffer& out, float* left, float* right,
-                 int numSamples) noexcept LG_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
 
     // One-key chords (audio thread, before process()): white keys C4-B5 (MIDI 60-83) play the playing section's own
     // chords (a bridge's destination section while it plays): the bass note on the bass channel, the rest on the
     // chords channel. Other notes are ignored. `sampleOffset` is the event's position in the coming block.
-    void inputNote(int note, int velocity, bool on, int sampleOffset) noexcept LG_NONBLOCKING;
+    void inputNote(int note, int velocity, bool on, int sampleOffset) noexcept HBA_NONBLOCKING;
 
     // Bypass or stop: a note-off for every sounding note at sample 0.
-    void releaseAll(MidiOutBuffer& out) noexcept LG_NONBLOCKING;
+    void releaseAll(MidiOutBuffer& out) noexcept HBA_NONBLOCKING;
 
     // How long the built-in Keys synth sounds after the last note-off or hit.
     static double sketchTailSeconds() noexcept;
 
-    EngineTelemetry telemetry() const noexcept LG_NONBLOCKING;
+    EngineTelemetry telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

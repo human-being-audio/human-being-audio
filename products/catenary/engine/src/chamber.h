@@ -3,7 +3,7 @@
 // Sample-rate-sized prepare() buffers, O(1) mute scrub so re-enabling never bursts stale tails, strictly passive.
 #pragma once
 
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/resonator_law.h"
 
 #include <algorithm>
@@ -46,7 +46,7 @@ class AcousticChamber {
         reset();
     }
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < roomL_.size(); ++i) {
             roomL_[i] = 0.0f;
             roomR_[i] = 0.0f;
@@ -82,7 +82,7 @@ class AcousticChamber {
     }
 
     void process(double& ioL, double& ioR, double roomMix, double tankMix, double size01, double decay01,
-                 double glideSt, double damp01, double spin01) noexcept CT_NONBLOCKING {
+                 double glideSt, double damp01, double spin01) noexcept HBA_NONBLOCKING {
         if (roomSize_ <= 0 || tankSize_ <= 0)
             return;
 
@@ -238,7 +238,7 @@ class AcousticChamber {
                 shiftBufL_[static_cast<std::size_t>(shiftWrite_)] = static_cast<float>(std::clamp(inShL, -4.0, 4.0));
                 shiftBufR_[static_cast<std::size_t>(shiftWrite_)] = static_cast<float>(std::clamp(inShR, -4.0, 4.0));
 
-                auto readFrac = [&](const std::vector<float>& b, double d) noexcept CT_NONBLOCKING {
+                auto readFrac = [&](const std::vector<float>& b, double d) noexcept HBA_NONBLOCKING {
                     const double dc = std::clamp(d, 1.0, static_cast<double>(shiftMask_ - 2));
                     const int i0 = static_cast<int>(dc);
                     const double fr = dc - static_cast<double>(i0);

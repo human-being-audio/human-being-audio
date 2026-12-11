@@ -8,11 +8,10 @@
 // Zero audio-thread allocations, strictly [[clang::nonblocking]].
 #pragma once
 
-#include "vl/nonblocking.h"
-
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/character.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -27,21 +26,23 @@ class StereoPhaser6 {
   public:
     static constexpr std::size_t kStages = 6;
 
-    void prepare(double sampleRate) noexcept VL_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
         reset();
     }
 
-    void reset() noexcept VL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& ch : state1_)
-            ch.fill(0.0);
+            for (auto& x : ch)
+                x = 0.0;
         for (auto& ch : state2_)
-            ch.fill(0.0);
+            for (auto& x : ch)
+                x = 0.0;
         fbL_ = fbR_ = 0.0;
         phase_ = 0.0;
     }
 
-    void process(double& left, double& right, double mix, double rateHz, double modOffset) noexcept VL_NONBLOCKING {
+    void process(double& left, double& right, double mix, double rateHz, double modOffset) noexcept HBA_NONBLOCKING {
         phase_ += std::clamp(rateHz, 0.02, 12.0) / sr_;
         if (phase_ >= 1.0)
             phase_ -= std::floor(phase_);
@@ -54,7 +55,7 @@ class StereoPhaser6 {
         const double fL = 200.0 * std::pow(18.0, std::clamp(sL + modOffset * 0.35, 0.0, 1.0));
         const double fR = 200.0 * std::pow(18.0, std::clamp(sR + modOffset * 0.35, 0.0, 1.0));
 
-        const auto calcCoef = [this](double hz) noexcept VL_NONBLOCKING {
+        const auto calcCoef = [this](double hz) noexcept HBA_NONBLOCKING {
             const double t = std::tan(hba::dsp::kPi * std::clamp(hz, 40.0, 0.42 * sr_) / sr_);
             return std::clamp((1.0 - t) / (1.0 + t), -0.98, 0.98);
         };
@@ -111,14 +112,16 @@ class StereoChorus {
         reset();
     }
 
-    void reset() noexcept VL_NONBLOCKING {
-        std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-        std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : bufL_)
+            x = 0.0f;
+        for (auto& x : bufR_)
+            x = 0.0f;
         write_ = 0;
         phase_ = 0.0;
     }
 
-    void process(double& left, double& right, double mix) noexcept VL_NONBLOCKING {
+    void process(double& left, double& right, double mix) noexcept HBA_NONBLOCKING {
         if (bufL_.empty())
             return;
 
@@ -149,7 +152,7 @@ class StereoChorus {
     }
 
   private:
-    double read(const std::vector<float>& buf, double delaySamples) const noexcept VL_NONBLOCKING {
+    double read(const std::vector<float>& buf, double delaySamples) const noexcept HBA_NONBLOCKING {
         const double clamped = std::clamp(delaySamples, 1.0, static_cast<double>(size_ - 2u));
         const auto d0 = static_cast<std::size_t>(clamped);
         const double frac = clamped - static_cast<double>(d0);
@@ -203,9 +206,11 @@ class StereoDelay {
         reset();
     }
 
-    void reset() noexcept VL_NONBLOCKING {
-        std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-        std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : bufL_)
+            x = 0.0f;
+        for (auto& x : bufR_)
+            x = 0.0f;
         write_ = 0;
         smoothTime_ = 0.375;
         lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
@@ -213,7 +218,7 @@ class StereoDelay {
         sleeping_ = true;
     }
 
-    void process(double& left, double& right, double mix, double delaySec) noexcept VL_NONBLOCKING {
+    void process(double& left, double& right, double mix, double delaySec) noexcept HBA_NONBLOCKING {
         if (bufL_.empty())
             return;
 
@@ -223,8 +228,10 @@ class StereoDelay {
             return;
         }
         if (sleeping_ && mixOn) {
-            std::fill(bufL_.begin(), bufL_.end(), 0.0f);
-            std::fill(bufR_.begin(), bufR_.end(), 0.0f);
+            for (auto& x : bufL_)
+                x = 0.0f;
+            for (auto& x : bufR_)
+                x = 0.0f;
             lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
             sleeping_ = false;
         }
@@ -272,7 +279,7 @@ class StereoDelay {
     }
 
   private:
-    double read(const std::vector<float>& buf, double delaySamples) const noexcept VL_NONBLOCKING {
+    double read(const std::vector<float>& buf, double delaySamples) const noexcept HBA_NONBLOCKING {
         const double clamped = std::clamp(delaySamples, 1.0, static_cast<double>(size_ - 2u));
         const auto d0 = static_cast<std::size_t>(clamped);
         const double frac = clamped - static_cast<double>(d0);
@@ -363,7 +370,7 @@ class ModFdnReverb4 {
     // The gain one trip round a line has at `hz`, apart from its decay gain: the damping and sub high-pass
     // (one-poles) and the modulated read's linear interpolation, averaged over its fraction (the modulation
     // sweeps the fraction many times a second).
-    double loopFilterGainAt(double hz) const noexcept VL_NONBLOCKING {
+    double loopFilterGainAt(double hz) const noexcept HBA_NONBLOCKING {
         const double w = hba::dsp::kTwoPi * hz / sr_;
         // |(1 - f) + f z^-1|^2 = 1 - 2 f (1 - f)(1 - cos w); its mean over f in [0, 1) is 1 - (1 - cos w) / 3.
         const double interpolation = std::sqrt(1.0 - (1.0 - std::cos(w)) / 3.0);
@@ -377,9 +384,10 @@ class ModFdnReverb4 {
         return onePoleLow(dampCoef_) * high * interpolation;
     }
 
-    void reset() noexcept VL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < kLines; ++i) {
-            std::fill(lines_[i].begin(), lines_[i].end(), 0.0f);
+            for (auto& x : lines_[i])
+                x = 0.0f;
             write_[i] = 0;
             damp_[i] = 0.0;
             hp_[i] = 0.0;
@@ -389,7 +397,7 @@ class ModFdnReverb4 {
         sleeping_ = true;
     }
 
-    void process(double& left, double& right, double mix, double decaySec) noexcept VL_NONBLOCKING {
+    void process(double& left, double& right, double mix, double decaySec) noexcept HBA_NONBLOCKING {
         if (lines_[0].empty())
             return;
 
@@ -400,7 +408,8 @@ class ModFdnReverb4 {
         }
         if (sleeping_ && mixOn) {
             for (std::size_t i = 0; i < kLines; ++i) {
-                std::fill(lines_[i].begin(), lines_[i].end(), 0.0f);
+                for (auto& x : lines_[i])
+                    x = 0.0f;
                 damp_[i] = 0.0;
                 hp_[i] = 0.0;
             }

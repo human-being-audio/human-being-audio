@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "Analysis.h"
-#include "Parameters.h"
+#include "cr/params.h"
 #include "Presets.h"
 #include "RouteStore.h"
-#include "StudioHistory.h"
 #include "cr/engine.h"
+#include "cr/ui/model.h"
 
+#include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/stereo_analysis_channel.h>
+#include <hba/host/studio_processor.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
@@ -24,31 +28,22 @@
 
 namespace cr {
 
-class PluginProcessor final : public juce::AudioProcessor, public hba::host::MidiLearnHost, private juce::Timer {
+using hba::host::toJuce;
+using Analysis = hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::none>;
+
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>, private juce::Timer {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -80,39 +75,18 @@ class PluginProcessor final : public juce::AudioProcessor, public hba::host::Mid
     Presets presets;
     hba::host::HostPrograms programs{*this, presets};
     Analysis analysis;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
   private:
-    struct BypassDelay {
-        static constexpr int kMax = law::kPrecisionLatencySamples;
-        static constexpr int kCap = 512;
-        std::array<float, kCap> buf{};
-        int write = 0;
-        int delay = kMax;
-
-        void clear() noexcept {
-            buf.fill(0.0f);
-            write = 0;
-        }
-        void setDelay(int samples) noexcept { delay = std::clamp(samples, 0, kMax); }
-        float process(float x) noexcept {
-            buf[static_cast<std::size_t>(write)] = x;
-            const int read = (write - delay + kCap) & (kCap - 1);
-            write = (write + 1) & (kCap - 1);
-            return buf[static_cast<std::size_t>(read)];
-        }
-    };
-
     void timerCallback() override;
     void prepareEngine();
     void syncReportedLatency();
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
-    std::array<BypassDelay, 2> dryDelay_;
+    hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;

@@ -13,21 +13,15 @@ namespace cd {
 
 namespace {
 const juce::String kQualityId{"quality"};
-
-inline void atomicMax(std::atomic<float>& dst, float value) noexcept {
-    float cur = dst.load(std::memory_order_relaxed);
-    while (value > cur && !dst.compare_exchange_weak(cur, value, std::memory_order_relaxed, std::memory_order_relaxed))
-        ;
-}
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Conduit", makeParameterLayout()), values_(state), curves(state, defaultModCurves()),
-      matrix(state), presets(state, curves, matrix) {
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Conduit", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
+      curves(state, defaultModCurves()), matrix(state), presets(state, curves, matrix) {
     state.addParameterListener(kQualityId, this);
     renderQuality.onChange = [this] { exporter.invalidate(); };
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
@@ -58,8 +52,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    for (auto& d : dryDelay_)
-        d.clear();
+    dryDelay_.reset();
     notes_.clear();
     midiState_ = {};
     wasBypassed_ = false;
@@ -78,8 +71,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setModCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
-    for (auto& d : dryDelay_)
-        d.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -176,33 +168,22 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{midiState_, notes_});
 }
 
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
-        auto& d = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = d.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
-}
-
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
 
     // Clear live meters and publish an idle telemetry snapshot so bypassed UI displays don't freeze on stale peaks.
-    meterPeakL_.store(0.0f, std::memory_order_relaxed);
-    meterPeakR_.store(0.0f, std::memory_order_relaxed);
-    meterGrDb_.store(0.0f, std::memory_order_relaxed);
+    meterPeakL_.takePeak();
+    meterPeakR_.takePeak();
+    meterGrDb_.takePeak();
     EngineTelemetry idle{};
     idle.sampleRate = sampleRate_.load(std::memory_order_relaxed);
     idle.osFactor = engine_.telemetry().osFactor;
@@ -236,7 +217,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (mainCh <= 0)
         return;
     const bool hasSc = scBaseL != nullptr;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -289,9 +270,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     snap.gainReductionDb = hostMaxGrDb;
     snap.rms = static_cast<float>(std::sqrt(hostRmsSq / std::max(1.0, static_cast<double>(numSamples))));
     snap.sounding = hostSounding || snap.rms > 1.0e-4f || params.choice(ParamId::auditionScene) != 0;
-    atomicMax(meterPeakL_, hostPeakL);
-    atomicMax(meterPeakR_, hostPeakR);
-    atomicMax(meterGrDb_, hostMaxGrDb);
+    meterPeakL_.publishPeak(hostPeakL);
+    meterPeakR_.publishPeak(hostPeakR);
+    meterGrDb_.publishPeak(hostMaxGrDb);
     telemetry_.publish(snap);
     liveTelemetry_.store(true, std::memory_order_release);
 }
@@ -299,46 +280,28 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto copy = state.copyState();
-    learn_.save(copy);
-    if (auto xml = copy.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (auto xml = getXmlFromBinary(data, size)) {
-        if (xml->hasTagName(state.state.getType())) {
-            auto tree = juce::ValueTree::fromXml(*xml);
-            for (const auto& s : kParams) {
-                const juce::String id(std::string(s.key));
-                if (!tree.getChildWithProperty("id", id).isValid()) {
-                    juce::ValueTree param("PARAM");
-                    param.setProperty("id", id, nullptr);
-                    param.setProperty("value", s.def, nullptr);
-                    tree.appendChild(param, nullptr);
-                }
-            }
-            const std::string restoredPreset = tree.hasProperty(Presets::kPresetProp)
-                                                   ? tree.getProperty(Presets::kPresetProp).toString().toStdString()
-                                                   : std::string{};
+    auto tree = readSession(data, size);
+    if (!tree.isValid())
+        return;
 
-            suppressParamPrepare_.store(true, std::memory_order_release);
-            state.replaceState(tree);
-            learn_.restore(tree);
-            suppressParamPrepare_.store(false, std::memory_order_release);
+    suppressParamPrepare_.store(true, std::memory_order_release);
+    state.replaceState(tree);
+    learn_.restore(tree);
+    suppressParamPrepare_.store(false, std::memory_order_release);
 
-            curves.reloadFromState();
-            matrix.reloadFromState();
-            presets.setCurrentName(restoredPreset, false);
+    curves.reloadFromState();
+    matrix.reloadFromState();
 
-            pendingPrepare_.store(true, std::memory_order_release);
-            pendingStateRestore_.store(true, std::memory_order_release);
+    pendingPrepare_.store(true, std::memory_order_release);
+    pendingStateRestore_.store(true, std::memory_order_release);
 
-            auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-            if (mm == nullptr || mm->isThisTheMessageThread())
-                servicePendingTasks();
-        }
-    }
+    auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread())
+        servicePendingTasks();
 }
 
 } // namespace cd

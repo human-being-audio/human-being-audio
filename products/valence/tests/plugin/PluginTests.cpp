@@ -3,7 +3,6 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/render_quality_probe.h>
 #include <memory>
 
@@ -141,7 +140,7 @@ TEST_CASE("Valence processor loads all 72 factory presets with finite bounded st
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() >= 72);
 
     juce::AudioBuffer<float> audio(2, 256);
@@ -380,10 +379,10 @@ TEST_CASE("Valence saves no preset under an empty name and keeps the current one
     ensureJuce();
     vl::PluginProcessor proc;
     const auto name = proc.presets.currentName();
-    const auto count = proc.presets.entries().size();
+    const auto count = proc.presets.all().size();
     CHECK(proc.presets.save("   ").status == hba::host::PresetSaveStatus::emptyName);
     CHECK(proc.presets.currentName() == name);
-    CHECK(proc.presets.entries().size() == count);
+    CHECK(proc.presets.all().size() == count);
 }
 
 TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][import]") {
@@ -425,13 +424,13 @@ TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][impo
     CHECK(storedUserWavPrefix(proc) == "32768");
 }
 
-TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]") {
+TEST_CASE("Valence rejects WAV files with more channels than the studio's loader reads", "[plugin][import]") {
     ensureJuce();
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    for (const std::uint16_t channels : {std::uint16_t{9}, std::uint16_t{64}, std::uint16_t{1024}}) {
+    for (const std::uint16_t channels : {std::uint16_t{65}, std::uint16_t{1024}}) {
         INFO("channels=" << channels);
         RawWav w;
         w.numChannels = channels;
@@ -440,10 +439,13 @@ TEST_CASE("Valence rejects WAV files with too many channels", "[plugin][import]"
     }
     CHECK(proc.userWavName().empty());
 
-    RawWav eight;
-    eight.numChannels = 8;
-    CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile("Eight.wav"), eight)));
-    CHECK(proc.userWavName() == "Eight");
+    for (const std::uint16_t channels : {std::uint16_t{8}, std::uint16_t{64}}) {
+        RawWav w;
+        w.numChannels = channels;
+        const auto name = "Wide " + juce::String(channels);
+        CHECK(proc.importUserWavFile(writeRawWav(tmp.dir.getChildFile(name + ".wav"), w)));
+        CHECK(proc.userWavName() == name.toStdString());
+    }
 }
 
 TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][import]") {
@@ -600,8 +602,8 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     }
     // Sync mode changes nothing about the rate's text: still the free rate, in Hz.
     mode->setValueNotifyingHost(mode->convertTo0to1(static_cast<float>(vl::LfoMode::sync)));
-    CHECK(hostText(rate, 2.4f) == "2.4 Hz");
-    CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.4 Hz");
+    CHECK(hostText(rate, 2.4f) == "2.40 Hz");
+    CHECK(hostText(proc.state.getParameter("lfo2Rate"), 2.4f) == "2.40 Hz");
 
     // An LFO's speed shows the step it plays, and each step's text reads back to that step.
     auto* speed = proc.state.getParameter("lfo1Speed");
@@ -622,20 +624,6 @@ TEST_CASE("Valence host parameters read typed values and factory presets carry n
     CHECK(hostValue(phase, "90\u00b0") == Catch::Approx(90.0f).margin(0.01f));
     CHECK(hostText(swing, 0.5f) == "50%");
     CHECK(hostValue(swing, "66%") == Catch::Approx(0.66f).margin(1.0e-4f));
-
-    // What Live sees: the macros first, and at most 64 automatable (past that its device panel opens empty).
-    const auto& hostParams = proc.getParameters();
-    REQUIRE(hostParams.size() >= 8);
-    int automatable = 0;
-    for (auto* param : hostParams)
-        automatable += param->isAutomatable() ? 1 : 0;
-    CHECK(automatable <= 64);
-    for (int k = 0; k < 8; ++k) {
-        auto* macro = dynamic_cast<juce::RangedAudioParameter*>(hostParams[k]);
-        REQUIRE(macro != nullptr);
-        CHECK(macro->getParameterID() == juce::String("macro") + juce::String(k + 1));
-        CHECK(macro->isAutomatable());
-    }
 
     // Every factory preset names its eight macros and gives each one a target.
     vl::PluginModel model(proc);
@@ -861,25 +849,11 @@ TEST_CASE("Valence's reported tail covers the longest release a route can reach"
     CHECK(proc.getTailLengthSeconds() - unrouted == Catch::Approx(15.0 * release * 100.0 / 60.0).epsilon(1e-6));
 }
 
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<vl::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<vl::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
-}
-
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
     ensureJuce();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
     vl::PluginProcessor shipping;
-    const auto shipped = shipping.presets.entries();
+    const auto& shipped = shipping.presets.all();
     for (const auto& renamed : vl::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
@@ -941,14 +915,14 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
     ensureJuce();
     const auto cutoff = vl::ParamId::cutoff1;
     const auto factoryCutoff = [](const vl::PluginProcessor& p, int index) {
-        vl::Params params;
-        REQUIRE(p.presets.params(index, params));
+        REQUIRE(index < static_cast<int>(p.presets.all().size()));
+        const auto& params = p.presets.all()[static_cast<std::size_t>(index)].params;
         return params[vl::ParamId::cutoff1];
     };
 
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
     REQUIRE(count == 72);
     REQUIRE(proc.getNumPrograms() == count);

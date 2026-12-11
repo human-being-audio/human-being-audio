@@ -7,7 +7,7 @@
 
 #include <hba/core/hash.h>
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
 
@@ -55,38 +55,14 @@ inline constexpr int kStationCount = 8;
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m)
+        : StudioContext(m, kHue, {.home = Focus::play, .matrixTab = kMatrixTab, .voicing = Focus::play}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 
-    Model& model;
-    Focus focus = Focus::play;
-    Focus beforeLibrary = Focus::play;
-    int motionTab = 0;
-
-    void setFocus(Focus f) { focus = f; }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
 };
-
-inline int choiceOf(const Context& ctx, ParamId id) {
-    const auto& p = ctx.model.param(id);
-    return std::clamp(static_cast<int>(std::lround(ctx.model.get(id))), 0,
-                      std::max(0, static_cast<int>(p.choices.size()) - 1));
-}
-inline bool flagOf(const Context& ctx, ParamId id) { return ctx.model.get(id) >= 0.5f; }
 
 // A value's place in its range, 0..1 (pad positions, shares).
 inline float shareOf(const hba::kit::Model& model, ParamId id, float value) {

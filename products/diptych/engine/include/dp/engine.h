@@ -10,9 +10,10 @@
 #include "dp/circuit.h"
 #include "dp/modulation.h"
 #include "dp/modulators.h"
-#include "dp/nonblocking.h"
 #include "dp/params.h"
 #include "dp/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <memory>
 
@@ -37,36 +38,36 @@ class Engine {
 
     // Allocates the filters' delay lines and the limiter's buffers. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
-    void reset() noexcept DP_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept DP_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept DP_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // MIDI (audio thread). The last note held is the Key source (glided by Glide); the bend, wheel, slide (CC74)
     // and pressure are sources too: they move what the matrix routes them to.
-    void noteOn(int midiNote) noexcept DP_NONBLOCKING;
-    void noteOff(int midiNote) noexcept DP_NONBLOCKING;
-    void pitchBend(float semitones) noexcept DP_NONBLOCKING;
-    void setModWheel(float norm01) noexcept DP_NONBLOCKING;
-    void setTimbre(float norm01) noexcept DP_NONBLOCKING;
-    void setAftertouch(float norm01) noexcept DP_NONBLOCKING;
-    void allNotesOff() noexcept DP_NONBLOCKING;
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
+    void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
+    void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Processes `numSamples` of stereo audio in place, with an optional stereo sidechain.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept DP_NONBLOCKING;
+                 const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
     // The oversamplers' round trip and the limiter's look-ahead, in samples (the filters add none).
-    int latencySamples() const noexcept DP_NONBLOCKING;
-    int oversamplingFactor() const noexcept DP_NONBLOCKING;
-    double sampleRate() const noexcept DP_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
 
     // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings and as
     // far as the routes can move them. Infinite where a filter in the circuit sounds on its own: a ladder (it seeds
     // its loop with noise, and sings from resonance 0.9) or any model whose resonance can reach the edge of singing.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     // What the last block played (dp/telemetry.h).
-    const TelemetrySnapshot& telemetry() const noexcept DP_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

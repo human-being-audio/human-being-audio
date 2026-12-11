@@ -270,7 +270,8 @@ void RollingBarCapture::beginBar(std::int64_t hostBar, double bpm, double beatsP
     s.fallbackBeatsPerBar = safeBeats;
     s.fallbackProcedure = procedure;
     s.fallbackSeed = seed;
-    s.currentPeaks.fill(0.0f);
+    for (auto& x : s.currentPeaks)
+        x = 0.0f;
     s.framesSincePublish = 0;
 }
 
@@ -314,7 +315,8 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup) noexc
         s.expectedBarFrames = std::max(1.0, s.barBeatsPerBar * 60.0 / s.barBpm * s.sampleRate);
         s.barProcedure = s.fallbackProcedure;
         s.barSeed = s.fallbackSeed;
-        s.currentPeaks.fill(0.0f);
+        for (auto& x : s.currentPeaks)
+            x = 0.0f;
         s.framesSincePublish = 0;
     }
     // Cap any single bar to half the ring capacity so one stuck transport never overwrites its own start.

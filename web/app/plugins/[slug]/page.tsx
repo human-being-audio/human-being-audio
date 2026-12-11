@@ -17,6 +17,7 @@ import {
 import { changelogPath } from "../../../lib/changelog.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
 import { readKnownIssues } from "../../../lib/known-issues.ts";
+import { INTRO_PRICE_NOTE } from "../../../lib/legal.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
@@ -161,6 +162,7 @@ const ProductHero = ({
                   ) : (
                     `${nameOf(BUNDLE)}, ${formatPrice(priceOf(BUNDLE))}`
                   )}
+                  , {INTRO_PRICE_NOTE}
                 </span>
               )}
             </dd>

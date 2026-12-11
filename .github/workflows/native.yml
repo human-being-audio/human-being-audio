@@ -3,17 +3,14 @@ on:
   pull_request:
   merge_group:
   # A pull request runs on Linux only unless it changes what the other platforms' jobs read (native.py
-  # PLATFORM_CI_INPUTS). The merge queue builds on Windows only what a change touches plus a tested sample (native.py
-  # BEFORE_MERGE_SAMPLE), and on macOS the same for a change only macOS can prove (MACOS_BEFORE_MERGE), since a macOS
-  # job that finds no runner is cancelled and takes its entry out of the queue. Main's build is on a timer, not on
-  # every merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs
-  # whose saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no
-  # later run, and on 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured
-  # the same day: started by the merge itself, main's build held 14 of the account's 20 runners while the next pull
-  # request's checks waited with 4. A timer run on an unchanged main plans nothing. GitHub never started this timer
-  # that day, so Queue watch starts main's build by workflow_dispatch when it is due (queue_status.py --build-main).
-  schedule:
-    - cron: "23 */2 * * *"
+  # PLATFORM_CI_INPUTS). The merge queue builds on Windows and macOS what a change touches plus a tested sample
+  # (native.py BEFORE_MERGE_SAMPLE), so nothing merges unbuilt on a platform. Main's build is not on every merge: it
+  # builds everything merged since main's last green build, on every platform, and reruns the jobs whose saved caches
+  # that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no later run, and on
+  # 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured the same day:
+  # started by the merge itself, main's build held 14 of the account's 20 runners while the next pull request's checks
+  # waited with 4. Only Queue watch starts it (queue_status.py --build-main), and only once the queue is empty or six
+  # hours have passed: a build GitHub's timer started took the account's macOS runners from the queue.
   workflow_dispatch:
 
 permissions:
@@ -35,7 +32,7 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       products: ${{ steps.plan.outputs.products }}
-      macos: ${{ steps.plan.outputs.macos }}
+      macos_batches: ${{ steps.plan.outputs.macos_batches }}
       macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
@@ -496,6 +493,7 @@ jobs:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
 
+  # Each job is a batch of products that one macOS runner builds in turn (native.py MACOS_BATCH).
   macos:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'macos')
@@ -505,11 +503,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(needs.plan.outputs.macos) }}
+        products: ${{ fromJSON(needs.plan.outputs.macos_batches) }}
     uses: ./.github/workflows/macos-product.yml
     with:
-      product: ${{ matrix.product }}
-      tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), matrix.product) }}
+      products: ${{ matrix.products }}
 
   livecut:
     needs: plan

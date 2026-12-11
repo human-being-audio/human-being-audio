@@ -28,8 +28,8 @@ void pumpMessageThread() {
 #if JUCE_MAC
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
 #else
-    const auto end = juce::Time::getMillisecondCounter() + 50;
-    while (juce::Time::getMillisecondCounter() < end)
+    const auto end = juce::Time::currentTimeMillis() + 50;
+    while (juce::Time::currentTimeMillis() < end)
         juce::detail::dispatchNextMessageOnSystemQueue(true);
 #endif
 }

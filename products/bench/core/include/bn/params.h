@@ -3,6 +3,7 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
@@ -431,29 +432,63 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
 }
 } // namespace detail
 
-#define BN_MOD_SPECS(n, defaultOn, defaultRate, defaultDepth, defaultShape, defaultHz)                                 \
-    detail::tog("mod" #n "On", "Mod " #n " On", defaultOn, false),                                                     \
-        detail::pick("mod" #n "Mode", "Mod " #n " Mode", kModModeChoices, 0, false),                                   \
-        detail::pick("mod" #n "Rate", "Mod " #n " Length", kModRateChoices, defaultRate, false),                       \
-        detail::pick("mod" #n "Feel", "Mod " #n " Feel", kModFeelChoices, 0, false),                                   \
-        detail::cont("mod" #n "Speed", "Mod " #n " Speed", hba::dsp::kLaneSpeedMin, hba::dsp::kLaneSpeedMax, 1.0f,     \
-                     0.0f, Unit::speed, false, ModScale::octaves, 2.0f),                                               \
-        detail::cont("mod" #n "Swing", "Mod " #n " Swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax, 0.50f,    \
-                     1.0f, Unit::percent, false, ModScale::linear, 0.25f),                                             \
-        detail::cont("mod" #n "Phase", "Mod " #n " Phase", 0.0f, 360.0f, 0.0f, 1.0f, Unit::degrees, false,             \
-                     ModScale::wrap, 180.0f),                                                                          \
-        detail::cont("mod" #n "Depth", "Mod " #n " Depth", 0.0f, 1.0f, defaultDepth, 1.0f, Unit::percent, false,       \
-                     ModScale::linear, 1.0f),                                                                          \
-        detail::pick("mod" #n "Shape", "Mod " #n " Shape", kModShapeChoices, defaultShape, false),                     \
-        detail::cont("mod" #n "Hz", "Mod " #n " Hz", hba::dsp::kLaneFloorHz, hba::dsp::kLaneMaxHz, defaultHz, 0.0f,    \
-                     Unit::hz, false, ModScale::octaves, 3.0f),                                                        \
-        detail::cont("mod" #n "Sustain", "Mod " #n " Sustain", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, false,           \
-                     ModScale::none, 0.0f),                                                                            \
-        detail::tog("mod" #n "Loop", "Mod " #n " Loop", false, false),                                                 \
-        detail::pick("mod" #n "Follow", "Mod " #n " Follow", kModFollowChoices, 0, false),                             \
-        detail::pick("mod" #n "Ratio", "Mod " #n " Ratio", kModRatioChoices, 3, false)
+namespace detail {
+inline constexpr hba::core::LaneDesign kLaneDesign{.words = {"On", "Length", "Phase", "Depth", "Shape", "Follow",
+                                                             "Ratio", "Mode", "Hz", "Sustain", "Loop", "Feel", "Speed",
+                                                             "Swing"},
+                                                   .hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
+inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
+    hba::core::LaneField::on,     hba::core::LaneField::mode,    hba::core::LaneField::rate,
+    hba::core::LaneField::feel,   hba::core::LaneField::speed,   hba::core::LaneField::swing,
+    hba::core::LaneField::phase,  hba::core::LaneField::depth,   hba::core::LaneField::shape,
+    hba::core::LaneField::hz,     hba::core::LaneField::sustain, hba::core::LaneField::loop,
+    hba::core::LaneField::follow, hba::core::LaneField::ratio};
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
+constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
+    using F = hba::core::LaneField;
+    const auto choice = static_cast<int>(row.def);
+    switch (row.field) {
+    case F::on:
+    case F::loop:
+        return tog(row.key, row.name, row.def != 0.0f, false);
+    case F::mode:
+        return pick(row.key, row.name, kModModeChoices, choice, false);
+    case F::rate:
+        return pick(row.key, row.name, kModRateChoices, choice, false);
+    case F::feel:
+        return pick(row.key, row.name, kModFeelChoices, choice, false);
+    case F::shape:
+        return pick(row.key, row.name, kModShapeChoices, choice, false);
+    case F::follow:
+        return pick(row.key, row.name, kModFollowChoices, choice, false);
+    case F::ratio:
+        return pick(row.key, row.name, kModRatioChoices, choice, false);
+    case F::speed:
+        return cont(row.key, row.name, row.min, row.max, row.def, 0.0f, Unit::speed, false, ModScale::octaves, 2.0f);
+    case F::swing:
+        return cont(row.key, row.name, row.min, row.max, row.def, 1.0f, Unit::percent, false, ModScale::linear,
+                    row.max - row.min);
+    case F::phase:
+        return cont(row.key, row.name, row.min, row.max, row.def, 1.0f, Unit::degrees, false, ModScale::wrap, 180.0f);
+    case F::depth:
+        return cont(row.key, row.name, row.min, row.max, row.def, 1.0f, Unit::percent, false, ModScale::linear, 1.0f);
+    case F::hz:
+        return cont(row.key, row.name, row.min, row.max, row.def, 0.0f, Unit::hz, false, ModScale::octaves, 3.0f);
+    case F::sustain:
+        return cont(row.key, row.name, row.min, row.max, row.def, 1.0f, Unit::percent, false, ModScale::none, 0.0f);
+    }
+    return {};
+}
+
+constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
+    return hba::core::writeLane<ParamSpec>(
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, kLaneOrder, defaults, kLaneDesign), laneSpec);
+}
+} // namespace detail
+
+namespace detail {
+inline constexpr ParamSpec kFixedRows[]{
     detail::cont("macro1", "Macro 1", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro2", "Macro 2", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro3", "Macro 3", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
@@ -528,16 +563,16 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
 
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionLoop", "Audition", kAuditionLoopChoices, 0, false),
+};
+} // namespace detail
 
-    BN_MOD_SPECS(1, true, 5, 0.45f, 0, 1.2f),
-    BN_MOD_SPECS(2, true, 6, 0.35f, 1, 2.4f),
-    BN_MOD_SPECS(3, false, 4, 0.50f, 3, 0.5f),
-    BN_MOD_SPECS(4, false, 7, 0.40f, 7, 3.0f),
-    BN_MOD_SPECS(5, false, 8, 0.50f, 0, 4.0f),
-    BN_MOD_SPECS(6, false, 3, 0.50f, 6, 0.25f),
-}};
-
-#undef BN_MOD_SPECS
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.45f, .hz = 1.2f}),
+    detail::lane(1, {.on = 1.0f, .rate = 6, .depth = 0.35f, .shape = 1, .hz = 2.4f}),
+    detail::lane(2, {.rate = 4, .depth = 0.50f, .shape = 3, .hz = 0.5f}),
+    detail::lane(3, {.rate = 7, .depth = 0.40f, .shape = 7, .hz = 3.0f}),
+    detail::lane(4, {.rate = 8, .depth = 0.50f, .hz = 4.0f}),
+    detail::lane(5, {.rate = 3, .depth = 0.50f, .shape = 6, .hz = 0.25f}));
 
 constexpr int countAutomatable() {
     int n = 0;
@@ -619,7 +654,7 @@ constexpr int oversampleFactorFor(const Params& params) noexcept {
 }
 
 std::optional<ParamId> findParam(std::string_view key);
-float clampToRange(const ParamSpec& s, float real);
+float clampValue(const ParamSpec& s, float real);
 float toNormalised(const ParamSpec& s, float real);
 float fromNormalised(const ParamSpec& s, float normalised);
 std::string formatValue(const ParamSpec& s, float real);

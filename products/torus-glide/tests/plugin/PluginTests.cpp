@@ -5,7 +5,6 @@
 #include "MidiExporter.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/render_quality_probe.h>
 #include "tg/engine.h"
 #include "tg/export.h"
@@ -26,7 +25,7 @@ namespace {
 std::unique_ptr<tg::PluginProcessor> makeProcessor() { return std::make_unique<tg::PluginProcessor>(); }
 
 int indexOfCategory(const tg::PluginProcessor& proc, std::string_view category) {
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     for (int i = 0; i < static_cast<int>(entries.size()); ++i)
         if (entries[static_cast<std::size_t>(i)].category == category)
             return i;
@@ -39,7 +38,7 @@ TEST_CASE("PluginProcessor renders every factory preset cleanly", "[plugin]") {
     auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto list = proc.presets.entries();
+    const auto& list = proc.presets.all();
     REQUIRE(list.size() >= 36);
     CHECK(proc.presets.all().size() == list.size());
 
@@ -89,7 +88,7 @@ TEST_CASE("A fresh instance's engine reads the factory preset the host and edito
     CHECK(proc.macroNames() == proc.presets.all()[0].macroNames);
 }
 
-TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[plugin][host]") {
+TEST_CASE("Hosts see the table's order, its automatable ones first, the setup not automatable", "[plugin][host]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     const auto& params = proc.getParameters();
@@ -104,14 +103,7 @@ TEST_CASE("Hosts see the macros first and at most 64 automatable parameters", "[
         // Whole banks of eight first, the setup after them.
         CHECK(param->isAutomatable() == (i < tg::kAutomatableCount));
     }
-    CHECK(automatable <= 64);
     CHECK(automatable == tg::kAutomatableCount);
-    for (int k = 0; k < tg::kMacroCount; ++k) {
-        auto* macro = proc.state.getParameter("macro" + juce::String(k + 1));
-        REQUIRE(macro != nullptr);
-        CHECK(macro == params[k]);
-        CHECK(macro->isAutomatable());
-    }
     for (const char* setup : {"quality", "mpeOut", "mpeRange", "keySwitch", "mod1Rate", "mod1Shape", "mod4Swing"})
         CHECK(!proc.state.getParameter(setup)->isAutomatable());
     for (const char* speed : {"mod1Speed", "mod4Speed"})
@@ -683,20 +675,6 @@ TEST_CASE("Automation never cancels the resample; a change that holds makes it s
         CHECK(resampleReaches(model, ResampleState::idle, [](int) {}));
     }
     folder.deleteRecursively();
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<tg::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<tg::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Torus Glide bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {

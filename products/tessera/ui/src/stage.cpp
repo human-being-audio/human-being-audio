@@ -661,8 +661,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::cursorX, ParamId::cursorY);
-            ctx_.model.set(ParamId::cursorX, specOf(ParamId::cursorX).def);
-            ctx_.model.set(ParamId::cursorY, specOf(ParamId::cursorY).def);
+            ctx_.model.set(ParamId::cursorX, spec(ParamId::cursorX).def);
+            ctx_.model.set(ParamId::cursorY, spec(ParamId::cursorY).def);
             ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
             redraw();
             return;
@@ -1140,8 +1140,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::grain);
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::grainSizeMs, ParamId::smoothness);
-            ctx_.model.set(ParamId::grainSizeMs, specOf(ParamId::grainSizeMs).def);
-            ctx_.model.set(ParamId::smoothness, specOf(ParamId::smoothness).def);
+            ctx_.model.set(ParamId::grainSizeMs, spec(ParamId::grainSizeMs).def);
+            ctx_.model.set(ParamId::smoothness, spec(ParamId::smoothness).def);
             ctx_.model.endPair(ParamId::grainSizeMs, ParamId::smoothness);
             redraw();
             return;

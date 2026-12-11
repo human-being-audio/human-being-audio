@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A model with Diptych's real engine behind it, for the off-screen harness and the UI tests: while it plays,
-// every frame passes a frame of the test material (tools/test_signal.h: a bass line and drums at 172 BPM, a MIDI
+// every frame passes a frame of the test material (hba/core/test_signals.h: a bass line and drums at 172 BPM, a MIDI
 // note held) through the engine, so the pictures show what it plays; stopped, it passes silence. It counts host
 // gestures (and open matrix edits), so a script can check none is left open.
 #pragma once

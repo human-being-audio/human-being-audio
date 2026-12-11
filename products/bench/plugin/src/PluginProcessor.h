@@ -3,18 +3,22 @@
 
 #include "Exporter.h"
 #include "Matrix.h"
-#include "Parameters.h"
+#include "bn/params.h"
 #include "Presets.h"
-#include "StudioHistory.h"
 #include "bn/engine.h"
 
+#include <hba/core/history.h>
 #include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
-#include <hba/host/midi_learn.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
+#include <hba/host/peak_meter.h>
 #include <hba/host/render_quality.h>
+#include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -24,8 +28,7 @@
 
 namespace bn {
 
-class PluginProcessor final : public juce::AudioProcessor,
-                              public hba::host::MidiLearnHost,
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
                               private juce::Timer {
   public:
@@ -33,24 +36,12 @@ class PluginProcessor final : public juce::AudioProcessor,
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
-
-    int getNumPrograms() override { return programs.count(); }
-    int getCurrentProgram() override { return programs.current(); }
-    void setCurrentProgram(int index) override { programs.select(index); }
-    const juce::String getProgramName(int index) override { return programs.name(index); }
-    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -62,9 +53,9 @@ class PluginProcessor final : public juce::AudioProcessor,
 
     EngineTelemetry readTelemetry() const { return telemetry_.read(); }
     void consumeMeterPeaks(float& peakL, float& peakR, float& grDb) noexcept {
-        peakL = std::max(peakL, meterPeakL_.exchange(0.0f, std::memory_order_acq_rel));
-        peakR = std::max(peakR, meterPeakR_.exchange(0.0f, std::memory_order_acq_rel));
-        grDb = std::max(grDb, meterGrDb_.exchange(0.0f, std::memory_order_acq_rel));
+        peakL = std::max(peakL, meterPeakL_.takePeak());
+        peakR = std::max(peakR, meterPeakR_.takePeak());
+        grDb = std::max(grDb, meterGrDb_.takePeak());
     }
     bool hasLiveTelemetry() const noexcept { return liveTelemetry_.load(std::memory_order_acquire); }
 
@@ -85,14 +76,12 @@ class PluginProcessor final : public juce::AudioProcessor,
     hba::host::CpuLoad cpuLoad;
 
   private:
-    ParameterValues values_;
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<double> lastBpm_{128.0};
     std::atomic<bool> liveTelemetry_{false};
-    std::atomic<float> meterPeakL_{0.0f};
-    std::atomic<float> meterPeakR_{0.0f};
-    std::atomic<float> meterGrDb_{0.0f};
+    hba::host::PeakSinceLastRead meterPeakL_, meterPeakR_, meterGrDb_;
     hba::host::TelemetryChannel<EngineTelemetry> telemetry_;
 
   public:
@@ -101,7 +90,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { exporter.invalidate(); }};
     Exporter exporter;
-    hba::studio::History<HistorySnapshot> history;
+    hba::core::History<HistorySnapshot> history;
 
     void servicePendingTasks();
 
@@ -113,7 +102,6 @@ class PluginProcessor final : public juce::AudioProcessor,
     void prepareEngine();
     TransportState readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
-    void advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed);
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
@@ -123,7 +111,7 @@ class PluginProcessor final : public juce::AudioProcessor,
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     MapCurve audioLutCurve_ = defaultLutCurve();
-    std::array<hba::dsp::DelayLine<float>, 2> dryDelay_{};
+    hba::host::StereoDryDelay dryDelay_;
     hba::host::MonoInputWidener widener_;
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};

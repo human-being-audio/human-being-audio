@@ -21,7 +21,7 @@ add_library(tg_ui STATIC
     src/world.h)
 target_include_directories(tg_ui PUBLIC include PRIVATE src)
 target_compile_features(tg_ui PUBLIC cxx_std_20)
-target_link_libraries(tg_ui PUBLIC tg_core tg_engine hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage tg_warnings)
+target_link_libraries(tg_ui PUBLIC tg_core tg_engine hba_studio_kit PRIVATE hba_dsp visage tg_warnings)
 
 # The off-screen harness: the real engine behind a model, shots and scripted sessions.
 add_executable(tg-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)

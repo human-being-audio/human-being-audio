@@ -8,13 +8,13 @@
 //   - SchroederAllpass: unit-magnitude delay allpass for silky DVN micro-diffusion
 #pragma once
 
-#include "ap/nonblocking.h"
 #include "ap/space.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
-#include <hba/dsp/svf_response.h>
+#include <hba/dsp/tilt.h>
 
 #include <algorithm>
 #include <array>
@@ -28,12 +28,12 @@ namespace ap::internal {
 // Wet Tone shaping stage: exact match to ap::wetToneResponse(hz, lowCut, highCut, tilt, sr).
 class ToneStage {
   public:
-    void prepare(double sampleRate) noexcept AP_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (std::size_t c = 0; c < 2; ++c) {
             lo_[c].reset();
             hi_[c].reset();
@@ -42,7 +42,7 @@ class ToneStage {
         hasCoefs_ = false;
     }
 
-    void update(double lowCutHz, double highCutHz, double tiltDb) noexcept AP_NONBLOCKING {
+    void update(double lowCutHz, double highCutHz, double tiltDb) noexcept HBA_NONBLOCKING {
         const double lo = std::clamp(lowCutHz, 20.0, 0.45 * sr_);
         const double hi = std::clamp(highCutHz, 200.0, 0.45 * sr_);
         const double ti = std::clamp(tiltDb, -12.0, 12.0);
@@ -50,14 +50,14 @@ class ToneStage {
             return;
         loC_ = hba::dsp::butterworth(lo, sr_);
         hiC_ = hba::dsp::butterworth(hi, sr_);
-        tiltC_ = hba::dsp::response::TiltCoefs::make(ti, sr_);
+        tiltC_ = hba::dsp::TiltCoefs::make(ti, sr_);
         lastLo_ = lo;
         lastHi_ = hi;
         lastTilt_ = ti;
         hasCoefs_ = true;
     }
 
-    double processChannel(std::size_t ch, double x) noexcept AP_NONBLOCKING {
+    double processChannel(std::size_t ch, double x) noexcept HBA_NONBLOCKING {
         const double a = lo_[ch].process(loC_, x);
         const double b = hi_[ch].lowpass(hiC_, a);
         return tilt_[ch].process(tiltC_, b);
@@ -69,19 +69,19 @@ class ToneStage {
     double lastLo_ = 0.0, lastHi_ = 0.0, lastTilt_ = 0.0;
     hba::dsp::SvfCoefs loC_{};
     hba::dsp::SvfCoefs hiC_{};
-    hba::dsp::response::TiltCoefs tiltC_{};
+    hba::dsp::TiltCoefs tiltC_{};
     std::array<hba::dsp::Lr4Highpass, 2> lo_{};
     std::array<hba::dsp::SvfState, 2> hi_{};
-    std::array<hba::dsp::response::TiltState, 2> tilt_{};
+    std::array<hba::dsp::TiltState, 2> tilt_{};
 };
 
 // Direct-Form II transposed 1st-order Jot absorption shelf: exact match to ap::JotShelfCoefs::magnitudeAt.
 struct JotShelfState {
     double s1 = 0.0;
 
-    void reset() noexcept AP_NONBLOCKING { s1 = 0.0; }
+    void reset() noexcept HBA_NONBLOCKING { s1 = 0.0; }
 
-    double process(const JotShelfCoefs& c, double x) noexcept AP_NONBLOCKING {
+    double process(const JotShelfCoefs& c, double x) noexcept HBA_NONBLOCKING {
         const double y = c.b0 * x + s1;
         s1 = c.b1 * x - c.a1 * y;
         return y;
@@ -105,13 +105,14 @@ class BoxcarDelayBuffer {
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
-        std::fill(ring_.begin(), ring_.end(), 0u);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : ring_)
+            x = 0u;
         acc_ = 0u;
         write_ = 0u;
     }
 
-    void push(double x) noexcept AP_NONBLOCKING {
+    void push(double x) noexcept HBA_NONBLOCKING {
         if (ring_.empty())
             return;
         const double clamped = std::isfinite(x) ? std::clamp(x, -16.0, 16.0) : 0.0;
@@ -122,7 +123,7 @@ class BoxcarDelayBuffer {
     }
 
     // Exact boxcar average of `widthInt` samples ending `delayInt` samples before the latest push.
-    double boxcarInt(std::size_t delayInt, std::size_t widthInt) const noexcept AP_NONBLOCKING {
+    double boxcarInt(std::size_t delayInt, std::size_t widthInt) const noexcept HBA_NONBLOCKING {
         const std::uint32_t hi = ring_[(write_ - delayInt) & mask_];
         const std::uint32_t lo = ring_[(write_ - delayInt - widthInt) & mask_];
         const auto diff = static_cast<std::int32_t>(hi - lo);
@@ -130,14 +131,14 @@ class BoxcarDelayBuffer {
     }
 
     // Fast pre-normalized boxcar sum using precomputed `invWidth = kInvScale / widthInt`.
-    double boxcarFast(std::size_t delayInt, std::size_t widthInt, double invScaleWidth) const noexcept AP_NONBLOCKING {
+    double boxcarFast(std::size_t delayInt, std::size_t widthInt, double invScaleWidth) const noexcept HBA_NONBLOCKING {
         const std::uint32_t hi = ring_[(write_ - delayInt) & mask_];
         const std::uint32_t lo = ring_[(write_ - delayInt - widthInt) & mask_];
         return static_cast<double>(static_cast<std::int32_t>(hi - lo)) * invScaleWidth;
     }
 
     // Continuously variable delay and boxcar pulse width (bilinear interpolation in d and W).
-    double readBoxcar(double delaySamples, double widthSamples) const noexcept AP_NONBLOCKING {
+    double readBoxcar(double delaySamples, double widthSamples) const noexcept HBA_NONBLOCKING {
         if (ring_.empty())
             return 0.0;
         const double d = std::max(0.0, delaySamples);
@@ -158,8 +159,8 @@ class BoxcarDelayBuffer {
         return a + fw * (b - a);
     }
 
-    std::size_t capacity() const noexcept AP_NONBLOCKING { return ring_.size(); }
-    std::size_t mask() const noexcept AP_NONBLOCKING { return mask_; }
+    std::size_t capacity() const noexcept HBA_NONBLOCKING { return ring_.size(); }
+    std::size_t mask() const noexcept HBA_NONBLOCKING { return mask_; }
 
   private:
     std::vector<std::uint32_t> ring_;
@@ -180,12 +181,13 @@ class CubicDelayLine {
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
-        std::fill(buf_.begin(), buf_.end(), 0.0);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : buf_)
+            x = 0.0;
         write_ = 0u;
     }
 
-    void push(double x) noexcept AP_NONBLOCKING {
+    void push(double x) noexcept HBA_NONBLOCKING {
         if (buf_.empty())
             return;
         buf_[write_] = std::isfinite(x) ? x : 0.0;
@@ -194,7 +196,7 @@ class CubicDelayLine {
 
     // Read after push(x): delaySamples == 0 returns the just-pushed sample; 0..1 blends smoothly
     // down to 0 ms without discontinuity; >= 1 uses 4-point Catmull-Rom cubic Hermite interpolation.
-    double read(double delaySamples) const noexcept AP_NONBLOCKING {
+    double read(double delaySamples) const noexcept HBA_NONBLOCKING {
         if (buf_.empty())
             return 0.0;
         const double maxD = static_cast<double>(mask_ - 4u);
@@ -220,7 +222,7 @@ class CubicDelayLine {
     }
 
     // Read before push(x) for FDN feedback lines: exact integer-sample delay (0-sample offset).
-    double readBeforePush(double delaySamples) const noexcept AP_NONBLOCKING {
+    double readBeforePush(double delaySamples) const noexcept HBA_NONBLOCKING {
         if (buf_.empty())
             return 0.0;
         const double maxD = static_cast<double>(mask_ - 4u);
@@ -258,12 +260,12 @@ class DualHannPitchShifter {
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         delay_.reset();
         phase_ = initPhase_;
     }
 
-    double process(double x, double ratio) noexcept AP_NONBLOCKING {
+    double process(double x, double ratio) noexcept HBA_NONBLOCKING {
         delay_.push(x);
         const double r = std::clamp(ratio, 0.25, 4.0);
         phase_ += (1.0 - r) / windowSamples_;
@@ -302,12 +304,13 @@ class SchroederAllpass {
         reset();
     }
 
-    void reset() noexcept AP_NONBLOCKING {
-        std::fill(buf_.begin(), buf_.end(), 0.0);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : buf_)
+            x = 0.0;
         write_ = 0u;
     }
 
-    double process(double x, double g) noexcept AP_NONBLOCKING {
+    double process(double x, double g) noexcept HBA_NONBLOCKING {
         if (buf_.empty())
             return x;
         const double coef = std::clamp(g, -0.75, 0.75);

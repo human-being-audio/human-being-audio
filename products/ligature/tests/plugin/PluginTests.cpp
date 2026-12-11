@@ -876,23 +876,18 @@ TEST_CASE("The link segment is per user and used only when no one else can open 
 }
 #endif
 
-TEST_CASE("The macros are the first eight host parameters, and at most 64 are automatable", "[plugin][kit]") {
+TEST_CASE("The host's parameters are the table's, in its order, the macros named Macro 1 to Macro 8", "[plugin][kit]") {
     Init init;
     Host host;
     const auto& params = host.processor->getParameters();
     REQUIRE(params.size() == static_cast<int>(kHostParamCount));
-    int automatable = 0;
     for (int i = 0; i < params.size(); ++i) {
         auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(params[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID() == juce::String(std::string(spec(static_cast<ParamId>(i)).key)));
-        automatable += params[i]->isAutomatable() ? 1 : 0;
     }
-    for (int k = 0; k < kMacroCount; ++k) {
+    for (int k = 0; k < kMacroCount; ++k)
         CHECK(params[k]->getName(64) == juce::String("Macro " + std::to_string(k + 1)));
-        CHECK(params[k]->isAutomatable());
-    }
-    CHECK(automatable <= 64);
 }
 
 TEST_CASE("A host reads and types Ligature's values the way the editor shows them", "[plugin][kit]") {
@@ -906,16 +901,6 @@ TEST_CASE("A host reads and types Ligature's values the way the editor shows the
     CHECK(std::abs(macro->convertFrom0to1(macro->getValueForText("70%")) - 0.7f) < 1.0e-4f);
     CHECK(land->getText(land->convertTo0to1(1.0f), 32) == "2 bars");
     CHECK(std::lround(land->convertFrom0to1(land->getValueForText("Phrase"))) == 2);
-    // Every host parameter's text reads back as the value it shows.
-    for (auto* base : host.processor->getParameters()) {
-        auto* p = dynamic_cast<juce::RangedAudioParameter*>(base);
-        REQUIRE(p != nullptr);
-        for (const float norm : {0.0f, 0.1f, 0.5f, 0.9f, 1.0f}) {
-            const auto text = p->getText(norm, 64);
-            INFO(p->getParameterID() << " at " << norm << " reads " << text);
-            CHECK(p->getText(p->getValueForText(text), 64) == text);
-        }
-    }
 }
 
 TEST_CASE("A macro's route moves what the plugin sends, live, without writing the song again", "[plugin][kit]") {

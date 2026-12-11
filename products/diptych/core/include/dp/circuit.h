@@ -12,13 +12,13 @@
 #pragma once
 
 #include "dp/modulation.h"
-#include "dp/nonblocking.h"
 #include "dp/params.h"
 
 #include <hba/dsp/filter.h>
 #include <hba/dsp/filter_response.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -37,13 +37,13 @@ inline constexpr double kDriveMakeupShare = 0.8;
 inline constexpr double kDriveKnee = 1.0;
 inline constexpr double kDriveBound = 2.0;
 
-inline double driveGain(double drive01) noexcept DP_NONBLOCKING {
+inline double driveGain(double drive01) noexcept HBA_NONBLOCKING {
     return hba::dsp::dbToGain(kDriveMaxDb * std::clamp(drive01, 0.0, 1.0));
 }
-inline double driveMakeup(double drive01) noexcept DP_NONBLOCKING {
+inline double driveMakeup(double drive01) noexcept HBA_NONBLOCKING {
     return hba::dsp::dbToGain(-kDriveMakeupShare * kDriveMaxDb * std::clamp(drive01, 0.0, 1.0));
 }
-inline double driveShape(double u) noexcept DP_NONBLOCKING { return hba::dsp::softClip(u, kDriveKnee, kDriveBound); }
+inline double driveShape(double u) noexcept HBA_NONBLOCKING { return hba::dsp::softClip(u, kDriveKnee, kDriveBound); }
 
 // Where both filters play in both channels (Serial, Parallel), Spread sets a filter's cutoff apart in the two:
 // at +100% the left is half an octave below and the right half an octave above (an octave apart). Where each
@@ -52,7 +52,7 @@ inline constexpr double kSpreadOctaves = 1.0;
 constexpr bool sharesChannels(Routing routing) noexcept {
     return routing == Routing::serial || routing == Routing::parallel;
 }
-inline double channelCutoff(double cutoffHz, double spread, Routing routing, int channel) noexcept DP_NONBLOCKING {
+inline double channelCutoff(double cutoffHz, double spread, Routing routing, int channel) noexcept HBA_NONBLOCKING {
     if (!sharesChannels(routing) || spread == 0.0)
         return cutoffHz;
     const double octaves = 0.5 * kSpreadOctaves * std::clamp(spread, -1.0, 1.0) * (channel == 0 ? -1.0 : 1.0);
@@ -62,13 +62,13 @@ inline double channelCutoff(double cutoffHz, double spread, Routing routing, int
 
 // Linked, Filter 2's cutoff moves by the interval Filter 1's has been moved from where it is set: a modulator, a
 // macro or the played note on Filter 1 carries Filter 2 with it, and the two keep the interval they were set at.
-inline double linkedCutoff(double own2Hz, double played1Hz, double set1Hz) noexcept DP_NONBLOCKING {
+inline double linkedCutoff(double own2Hz, double played1Hz, double set1Hz) noexcept HBA_NONBLOCKING {
     return std::clamp(own2Hz * played1Hz / std::max(set1Hz, 1.0), static_cast<double>(kCutoffMinHz),
                       static_cast<double>(kCutoffMaxHz));
 }
 
 // `set` as it plays: every destination moved by the routes' sums, then Link.
-inline Params playedParams(const Params& set, const Matrix::Sums& sums) noexcept DP_NONBLOCKING {
+inline Params playedParams(const Params& set, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     Params played = Matrix::apply(set, sums);
     if (set.on(ParamId::link))
         played[ParamId::f2Cutoff] = static_cast<float>(linkedCutoff(static_cast<double>(played[ParamId::f2Cutoff]),
@@ -118,11 +118,11 @@ struct FilterSetting {
     double on = 1.0;
 
     // The model's setting in a channel (0 left or mid, 1 right or side).
-    hba::dsp::FilterSpec spec(Routing routing, int channel) const noexcept DP_NONBLOCKING {
+    hba::dsp::FilterSpec spec(Routing routing, int channel) const noexcept HBA_NONBLOCKING {
         return {model, channelCutoff(cutoffHz, spread, routing, channel), res, shape, true};
     }
     // What a signal too quiet to clip is scaled by, apart from the model's own response.
-    double gain() const noexcept DP_NONBLOCKING { return pre * post; }
+    double gain() const noexcept HBA_NONBLOCKING { return pre * post; }
 };
 
 struct Circuit {
@@ -133,16 +133,16 @@ struct Circuit {
     double inputGain = 1.0;
     double outputGain = 1.0;
 
-    double in(int which) const noexcept DP_NONBLOCKING {
+    double in(int which) const noexcept HBA_NONBLOCKING {
         return filter[static_cast<std::size_t>(which)].on * (which == 0 ? lean.first : lean.second);
     }
 
     // From the parameters as played (playedParams: the routes and Link applied).
-    static Circuit of(const Params& played) noexcept DP_NONBLOCKING {
+    static Circuit of(const Params& played) noexcept HBA_NONBLOCKING {
         Circuit c;
         c.routing = static_cast<Routing>(played.choice(ParamId::routing));
         for (int f = 0; f < kFilterCount; ++f) {
-            const auto at = [&played, f](FilterField field) noexcept DP_NONBLOCKING {
+            const auto at = [&played, f](FilterField field) noexcept HBA_NONBLOCKING {
                 return static_cast<double>(played[filterParam(f, field)]);
             };
             FilterSetting& s = c.filter[static_cast<std::size_t>(f)];

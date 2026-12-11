@@ -6,16 +6,16 @@ Usage:
   python3 tools/assign_macros.py --check     # verify all 36 presets match canonical macros & leave >= 8 free slots
   python3 tools/assign_macros.py --rewrite   # rewrite macroNames + macro routes into presets
 """
-import json
 import pathlib
-import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import WORD, line_routes, main, names_of, own_routes, parse, set_macros  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
 SLOTS = 32
 FREE = 8
-NAME_RE = re.compile(r"^[A-Z][a-zA-Z0-9]{0,8}$")
 
 VALID_DESTS = {
     "cursorX", "cursorY", "radius", "orbitDepth", "orbitRate", "pitchLock",
@@ -398,75 +398,16 @@ TABLE = {
 }
 
 
-def parse_entry(line: str):
-    name, rhs = line.split(":", 1)
-    name = name.strip()
-    assert NAME_RE.match(name), f"Invalid macro name: {name!r}"
-    routes = []
-    for part in rhs.split(","):
-        toks = part.strip().split()
-        assert len(toks) == 2, f"Bad macro target: {part!r}"
-        dest, amt = toks[0], float(toks[1])
-        assert dest in VALID_DESTS, f"Unknown dest {dest!r}"
-        assert -1.0 <= amt <= 1.0 and abs(amt) >= 0.05, f"Out-of-range amount {amt}"
-        routes.append((dest, amt))
-    return name, routes
+def rewritten(stem, preset):
+    return set_macros(preset, names_of(TABLE[stem]), own_routes(preset) + line_routes(TABLE[stem]))
 
 
-def check_or_rewrite(rewrite: bool) -> int:
-    files = sorted(PRESETS.glob("*.json"))
-    stems = {f.stem for f in files}
-    missing = set(TABLE) - stems
-    extra = stems - set(TABLE)
-    errors = []
-    if missing:
-        errors.append(f"Missing preset files: {sorted(missing)}")
-    if extra:
-        errors.append(f"Presets missing from TABLE: {sorted(extra)}")
-
-    for path in files:
-        if path.stem not in TABLE:
-            continue
-        data = json.loads(path.read_text())
-        entries = TABLE[path.stem]
-        if len(entries) != 8:
-            errors.append(f"{path.name}: expected 8 macros, got {len(entries)}")
-            continue
-        want_names = []
-        want_routes = []
-        for idx, line in enumerate(entries, start=1):
-            name, targets = parse_entry(line)
-            want_names.append(name)
-            for dest, amt in targets:
-                want_routes.append({"source": f"Macro {idx}", "dest": dest, "amount": round(amt, 4)})
-
-        non_macro = [r for r in data.get("modMatrix", []) if not r.get("source", "").startswith("Macro ")]
-        combined = non_macro + want_routes
-        if len(combined) > SLOTS - FREE:
-            errors.append(f"{path.name}: {len(combined)} routes exceeds {SLOTS - FREE} budget (leaves < {FREE} free)")
-
-        if rewrite:
-            data["macroNames"] = want_names
-            data["modMatrix"] = combined
-            path.write_text(json.dumps(data, indent=4) + "\n")
-        else:
-            if data.get("macroNames") != want_names:
-                errors.append(f"{path.name}: macroNames mismatch")
-            cur_macros = [r for r in data.get("modMatrix", []) if r.get("source", "").startswith("Macro ")]
-            if cur_macros != want_routes:
-                errors.append(f"{path.name}: macro routes mismatch")
-
-    if errors:
-        for e in errors:
-            print("ERROR:", e, file=sys.stderr)
-        return 1
-    print(f"OK: {len(TABLE)}/{len(TABLE)} Tessera presets verified ({len(TABLE)*8} macros, >= {FREE} free slots each).")
-    return 0
+def problems(stem, _):
+    return [f"macro {k} ({name}): amount {amount} for {dest} is under 0.05"
+            for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1)
+            for dest, amount, _ in routes if abs(amount) < 0.05]
 
 
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "--check"
-    if mode not in ("--check", "--rewrite"):
-        print("usage: assign_macros.py [--check | --rewrite]", file=sys.stderr)
-        sys.exit(2)
-    sys.exit(check_or_rewrite(mode == "--rewrite"))
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, problems=problems, name=WORD,
+                  dests=VALID_DESTS, ascii=True))

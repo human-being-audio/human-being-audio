@@ -17,7 +17,7 @@ namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
 
-int sanitizeOversamplingFactor(int factor) noexcept PV_NONBLOCKING {
+int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
     return (factor == 1 || factor == 2 || factor == 4) ? factor : 2;
 }
 
@@ -26,12 +26,12 @@ constexpr std::array<Shaper, 11> kGritModels{Shaper::tube, Shaper::sine,      Sh
                                              Shaper::clip, Shaper::parabolic, Shaper::asymSoft, Shaper::asymTube,
                                              Shaper::wrap, Shaper::rectifier, Shaper::bounce};
 
-hba::dsp::ShaperModel mapGritType(int choice) noexcept PV_NONBLOCKING {
+hba::dsp::ShaperModel mapGritType(int choice) noexcept HBA_NONBLOCKING {
     return kGritModels[static_cast<std::size_t>(std::clamp(choice, 0, 10))];
 }
 
 // A bin's last frame turned by its centre frequency's advance over one hop (a quarter of the frame): k * pi / 2.
-void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexcept PV_NONBLOCKING {
+void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexcept HBA_NONBLOCKING {
     switch (k & 3) {
     case 1:
         outRe = -im;
@@ -52,7 +52,7 @@ void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexce
     }
 }
 
-double dbFs(float magnitude) noexcept PV_NONBLOCKING {
+double dbFs(float magnitude) noexcept HBA_NONBLOCKING {
     return 20.0 * std::log10(std::max(static_cast<double>(magnitude), 1.0e-6));
 }
 
@@ -146,29 +146,38 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     reset();
 }
 
-void Engine::reset() noexcept PV_NONBLOCKING {
+void Engine::reset() noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     b.lattice.reset();
     b.combs.reset();
     b.modes = {};
     b.combTable = {};
-    b.modeTame.fill(1.0);
-    b.latticeTameDb.fill(0.0f);
+    for (auto& x : b.modeTame)
+        x = 1.0;
+    for (auto& x : b.latticeTameDb)
+        x = 0.0f;
     b.stft.reset();
     for (auto* a :
          {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR, &b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
-        a->fill(0.0f);
-    b.tameSmooth.fill(1.0f);
-    b.retention.fill(0.0f);
-    b.stftTameDb.fill(0.0f);
+        for (auto& x : *a)
+            x = 0.0f;
+    for (auto& x : b.tameSmooth)
+        x = 1.0f;
+    for (auto& x : b.retention)
+        x = 0.0f;
+    for (auto& x : b.stftTameDb)
+        x = 0.0f;
     for (auto* a : {&b.prevCarrReL, &b.prevCarrImL, &b.prevCarrReR, &b.prevCarrImR})
-        a->fill(0.0f);
+        for (auto& x : *a)
+            x = 0.0f;
     for (std::size_t m = 0; m < b.partialPhase.size(); ++m) {
         b.partialPhase[m] = 2.399963229728653 * static_cast<double>(m); // golden-angle starts: no partials in phase
         b.octavePhase[m] = 1.1 * static_cast<double>(m);
     }
-    b.ringIn.fill(0.0f);
-    b.ringOut.fill(0.0f);
+    for (auto& x : b.ringIn)
+        x = 0.0f;
+    for (auto& x : b.ringOut)
+        x = 0.0f;
     analysePos_ = 0;
     analyseHop_ = 0;
 
@@ -230,7 +239,8 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     control_.played = params_;
     controlCountdown_ = 0;
     voices_ = {};
-    voiceLog2_.fill(0.0);
+    for (auto& x : voiceLog2_)
+        x = 0.0;
     noteCount_ = 0;
     lastStep_ = -1;
     lastSlot_ = -1;
@@ -245,8 +255,10 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     lastHitSample_ = -1;
     samples_ = 0;
     spinCycles_ = 0.0;
-    carrierPhase_.fill(0.0);
-    carrierOctavePhase_.fill(0.25);
+    for (auto& x : carrierPhase_)
+        x = 0.0;
+    for (auto& x : carrierOctavePhase_)
+        x = 0.25;
     noise_.seed(0x2468ACE1u);
     jitter_.seed(0x13579BDFu);
     shapePrimed_ = false;
@@ -264,17 +276,19 @@ void Engine::reset() noexcept PV_NONBLOCKING {
     telemetry_ = {};
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.latencySamples = latencySamples();
-    telemetry_.inSpectrum.fill(kSpectrumFloorDb);
-    telemetry_.outSpectrum.fill(kSpectrumFloorDb);
+    for (auto& x : telemetry_.inSpectrum)
+        x = kSpectrumFloorDb;
+    for (auto& x : telemetry_.outSpectrum)
+        x = kSpectrumFloorDb;
     telemetry_.played = params_.values;
 }
 
-void Engine::setChords(const Chords& chords) noexcept PV_NONBLOCKING {
+void Engine::setChords(const Chords& chords) noexcept HBA_NONBLOCKING {
     for (int s = 0; s < kChordSlots; ++s)
         chords_[static_cast<std::size_t>(s)] = sanitised(chords[static_cast<std::size_t>(s)]);
 }
 
-int Engine::latencySamples() const noexcept PV_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     const auto mode = static_cast<EngineMode>(params.choice(ParamId::engine));
@@ -319,13 +333,13 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return frameSeconds + ringSeconds + filterRing + kGuardSeconds;
 }
 
-EngineMode Engine::activeEngine() const noexcept PV_NONBLOCKING {
+EngineMode Engine::activeEngine() const noexcept HBA_NONBLOCKING {
     const auto mode = static_cast<EngineMode>(params_.choice(ParamId::engine));
     // Zero latency has no STFT: the spectral engines fall back to the Lattice.
     return zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze) ? EngineMode::lattice : mode;
 }
 
-void Engine::registerHit() noexcept PV_NONBLOCKING {
+void Engine::registerHit() noexcept HBA_NONBLOCKING {
     notePpq_ = 0.0;
     noteSec_ = 0.0;
     releasePpq_ = -1.0;
@@ -333,7 +347,7 @@ void Engine::registerHit() noexcept PV_NONBLOCKING {
     lastHitSample_ = samples_;
 }
 
-void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
+void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING {
     if (midiNote < 0 || midiNote >= 128)
         return;
     const auto idx = static_cast<std::size_t>(midiNote);
@@ -341,7 +355,8 @@ void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
     if (heldCount_ == 0) {
         registerHit();
         if (hold) {
-            latched_.fill(0);
+            for (auto& x : latched_)
+                x = 0;
             latchedCount_ = 0;
         }
     }
@@ -361,7 +376,7 @@ void Engine::noteOn(int midiNote, float velocity) noexcept PV_NONBLOCKING {
     controlCountdown_ = 0;
 }
 
-void Engine::noteOff(int midiNote) noexcept PV_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     if (midiNote < 0 || midiNote >= 128)
         return;
     const auto idx = static_cast<std::size_t>(midiNote);
@@ -378,10 +393,11 @@ void Engine::noteOff(int midiNote) noexcept PV_NONBLOCKING {
     controlCountdown_ = 0;
 }
 
-void Engine::setSustainPedal(bool down) noexcept PV_NONBLOCKING {
+void Engine::setSustainPedal(bool down) noexcept HBA_NONBLOCKING {
     sustainDown_ = down;
     if (!down && sustainedCount_ > 0) {
-        sustained_.fill(0);
+        for (auto& x : sustained_)
+            x = 0;
         sustainedCount_ = 0;
         if (heldCount_ == 0)
             releasePpq_ = notePpq_;
@@ -389,43 +405,48 @@ void Engine::setSustainPedal(bool down) noexcept PV_NONBLOCKING {
     controlCountdown_ = 0;
 }
 
-void Engine::setPitchBend(float semitones) noexcept PV_NONBLOCKING {
+void Engine::setPitchBend(float semitones) noexcept HBA_NONBLOCKING {
     bendSt_ = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
 }
 
-void Engine::setModWheel(float norm01) noexcept PV_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     wheel_ = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 
-void Engine::setPressure(float norm01) noexcept PV_NONBLOCKING {
+void Engine::setPressure(float norm01) noexcept HBA_NONBLOCKING {
     pressure_ = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 
-void Engine::resetControllers() noexcept PV_NONBLOCKING {
+void Engine::resetControllers() noexcept HBA_NONBLOCKING {
     setSustainPedal(false);
     bendSt_ = 0.0;
     wheel_ = 0.0;
     pressure_ = 0.0;
 }
 
-void Engine::allNotesOff() noexcept PV_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (heldCount_ + sustainedCount_ > 0)
         releasePpq_ = notePpq_; // the notes are let go: an Envelope modulator plays its release
-    held_.fill(0);
-    sustained_.fill(0);
-    latched_.fill(0);
+    for (auto& x : held_)
+        x = 0;
+    for (auto& x : sustained_)
+        x = 0;
+    for (auto& x : latched_)
+        x = 0;
     heldCount_ = sustainedCount_ = latchedCount_ = 0;
     sustainDown_ = false;
     controlCountdown_ = 0;
 }
 
-void Engine::updateChord(const Params& played, double bendSt) noexcept PV_NONBLOCKING {
+void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING {
     const bool hold = params_.flag(ParamId::hold);
     if (!hold && prevHold_) {
-        latched_.fill(0);
+        for (auto& x : latched_)
+            x = 0;
         latchedCount_ = 0;
     } else if (hold && !prevHold_ && (heldCount_ + sustainedCount_) > 0) {
-        latched_.fill(0);
+        for (auto& x : latched_)
+            x = 0;
         latchedCount_ = 0;
         for (std::size_t n = 0; n < 128; ++n)
             if (held_[n] != 0u || sustained_[n] != 0u) {
@@ -515,7 +536,7 @@ void Engine::updateChord(const Params& played, double bendSt) noexcept PV_NONBLO
     voices_.rootNote = target.rootNote;
 }
 
-void Engine::updateLatticeTame(const Params& played) noexcept PV_NONBLOCKING {
+void Engine::updateLatticeTame(const Params& played) noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     const double tame = static_cast<double>(played[ParamId::tame]);
     const double select = static_cast<double>(played[ParamId::tameSelect]);
@@ -568,10 +589,11 @@ void Engine::updateLatticeTame(const Params& played) noexcept PV_NONBLOCKING {
                                     : 0.0f;
 }
 
-void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
+void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
     auto& c = control_;
     auto& s = c.sources;
-    s.fill(0.0);
+    for (auto& x : s)
+        x = 0.0;
     s[static_cast<std::size_t>(ModSource::input)] = levelSource(inputRms_);
     s[static_cast<std::size_t>(ModSource::sidechain)] = hasSidechain ? levelSource(sidechainRms_) : 0.0;
     s[static_cast<std::size_t>(ModSource::transient)] = shield_.mask();
@@ -683,7 +705,7 @@ void Engine::updateControl(bool hasSidechain) noexcept PV_NONBLOCKING {
         spinCycles_ -= std::floor(spinCycles_);
 }
 
-void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept PV_NONBLOCKING {
+void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     const Params& p = control_.played;
     const int bins = fb.numBins;
@@ -703,7 +725,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     // Each bin's retention per hop for its T60 (Decay, shortened by Damp above 200 Hz; a minute when frozen).
     if (freezeToggle) {
         const float frozenRet = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / kFreezeT60Seconds));
-        std::fill_n(b.retention.begin(), static_cast<std::size_t>(bins), frozenRet);
+        for (int k = 0; k < bins; ++k)
+            b.retention[static_cast<std::size_t>(k)] = frozenRet;
     } else {
         for (int k = 0; k < bins; ++k) {
             const double t60 = modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
@@ -712,7 +735,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     }
 
     // The chord's partials as a mask: a narrow bell at every Lattice mode, as loud as the mode.
-    b.mask.fill(0.002f);
+    for (auto& x : b.mask)
+        x = 0.002f;
     double loudest = 1.0e-9;
     for (int i = 0; i < b.modes.count; ++i) {
         const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
@@ -795,8 +819,10 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
         }
         const auto carrier = static_cast<Carrier>(params_.choice(ParamId::carrier));
         const bool tuneNoise = carrier == Carrier::noise;
-        std::fill(b.envMain.begin(), b.envMain.end(), 0.0);
-        std::fill(b.envCarr.begin(), b.envCarr.end(), 0.0);
+        for (auto& x : b.envMain)
+            x = 0.0;
+        for (auto& x : b.envCarr)
+            x = 0.0;
         for (int k = 1; k < bins - 1; ++k) {
             const auto u = static_cast<std::size_t>(k);
             const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
@@ -1012,7 +1038,7 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
 
 // The Vocoder's carrier when it is not the sidechain: the chord's voices as band-limited saws or pulses, or noise
 // (which the frame tunes to the partials).
-double Engine::carrierSample(double& right) noexcept PV_NONBLOCKING {
+double Engine::carrierSample(double& right) noexcept HBA_NONBLOCKING {
     const auto carrier = static_cast<Carrier>(params_.choice(ParamId::carrier));
     if (carrier == Carrier::noise) {
         right = noise_.nextBipolar() * 0.25;
@@ -1044,7 +1070,7 @@ double Engine::carrierSample(double& right) noexcept PV_NONBLOCKING {
     return l;
 }
 
-void Engine::analyse(float inSample, float outSample) noexcept PV_NONBLOCKING {
+void Engine::analyse(float inSample, float outSample) noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     constexpr int kMask = kAnalysisSize - 1;
     b.ringIn[static_cast<std::size_t>(analysePos_)] = inSample;
@@ -1094,7 +1120,7 @@ void Engine::analyse(float inSample, float outSample) noexcept PV_NONBLOCKING {
     ++telemetry_.spectrumFrame;
 }
 
-void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLOCKING {
+void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept HBA_NONBLOCKING {
     const double bpm = std::clamp(transport_.bpm, 60.0, 220.0);
     demoStepPhase_ += (bpm / 60.0) * 4.0 * invSr_;
     if (demoStepPhase_ >= 1.0) {
@@ -1145,7 +1171,7 @@ void Engine::synthesizeDemoSample(double& outL, double& outR) noexcept PV_NONBLO
 }
 
 void Engine::process(const float* inL, const float* inR, const float* sidechainL, const float* sidechainR, float* outL,
-                     float* outR, int numSamples) noexcept PV_NONBLOCKING {
+                     float* outR, int numSamples) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flush;
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
@@ -1315,10 +1341,14 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             if (runStft && !stftRunning_) {
                 // Back from the time-domain engines: the STFT's buffers and tails are stale.
                 b.stft.reset();
-                b.tailReL.fill(0.0f);
-                b.tailImL.fill(0.0f);
-                b.tailReR.fill(0.0f);
-                b.tailImR.fill(0.0f);
+                for (auto& z : b.tailReL)
+                    z = 0.0f;
+                for (auto& z : b.tailImL)
+                    z = 0.0f;
+                for (auto& z : b.tailReR)
+                    z = 0.0f;
+                for (auto& z : b.tailImR)
+                    z = 0.0f;
                 if (!ctl.frozen)
                     freezeCaptured_ = false;
                 freezeFade_ = (active == EngineMode::freeze || ctl.frozen) ? 1.0f : 0.0f;

@@ -2,11 +2,11 @@
 // Single source of truth for Conduit's analytical DSP laws, shared identically by the Engine and the UI.
 #pragma once
 
-#include "cd/nonblocking.h"
 #include "cd/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
 
@@ -20,7 +20,6 @@ namespace cd::law {
 
 inline constexpr double kPi = hba::dsp::kPi;
 inline constexpr double kTwoPi = hba::dsp::kTwoPi;
-inline constexpr double kTiltPivotHz = 1000.0;
 
 using hba::dsp::kBarkCentersHz;
 using hba::dsp::kBarkEdgesHz;
@@ -51,6 +50,8 @@ inline double filterQFromRes(double res01) noexcept HBA_NONBLOCKING {
     return 0.7071067811865475 + 9.0 * r * r;
 }
 
+using hba::dsp::TiltCoefs;
+using hba::dsp::TiltState;
 using hba::dsp::response::bilinearRatio;
 using hba::dsp::response::lr4Hp;
 using hba::dsp::response::lr4Lp;
@@ -58,9 +59,7 @@ using hba::dsp::response::svfBp;
 using hba::dsp::response::svfHp;
 using hba::dsp::response::svfLp;
 using hba::dsp::response::svfNotch;
-using hba::dsp::response::TiltCoefs;
 using hba::dsp::response::tiltResponse;
-using hba::dsp::response::TiltState;
 
 inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
     return std::abs(lr4Lp(hz, clampSubFreqHz(splitHz, sr), sr));

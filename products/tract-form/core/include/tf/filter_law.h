@@ -4,7 +4,7 @@
 //
 // Every type runs at the oversampled rate fo (the host's rate times Quality's factor) at the cutoff
 // fc = min(Reach x f0, 0.45 fo), and is a TPT (bilinear) filter: at a frequency f it plays its analogue
-// prototype read at W = tan(pi f / fo) / tan(pi fc / fo) (hba::dsp::probe::bilinearRatio), exactly, up to
+// prototype read at W = tan(pi f / fo) / tan(pi fc / fo) (hba::dsp::response::bilinearRatio), exactly, up to
 // Nyquist. The prototypes, small-signal (every saturator in a loop at its unit slope), s = jW:
 //   Clean     Butterworth 4 (two SVF sections), 1 / sqrt(1 + W^8) in level; ignores Resonance and Drive
 //   Ladder    drive (1 + 0.4 k) / ((1 + s)^4 + k),  k = 1.05 x 4 x res
@@ -23,7 +23,7 @@
 #include <hba/dsp/filter_response.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/nonblocking.h>
-#include <hba/dsp/probe.h>
+#include <hba/dsp/svf_response.h>
 #include <hba/dsp/va_filter.h>
 
 #include <algorithm>
@@ -258,7 +258,7 @@ class DualFilterLaw {
         const double f = std::max(hz, 0.0);
         if (isSharedFilter(typeA_))
             return driveA_ * respA_(f);
-        return filterPrototype(typeA_, hba::dsp::probe::bilinearRatio(f, cutA_, osRate_), resA_, driveA_);
+        return filterPrototype(typeA_, hba::dsp::response::bilinearRatio(f, cutA_, osRate_), resA_, driveA_);
     }
 
     std::complex<double> responseB(double hz) const noexcept {
@@ -322,7 +322,8 @@ inline std::complex<double> filterResponse(FilterType type, double hz, double cu
     if (hz >= 0.5 * hostRate)
         return {};
     if (!isSharedFilter(type))
-        return filterPrototype(type, hba::dsp::probe::bilinearRatio(std::max(hz, 0.0), cutoffHz, osRate), res, drive);
+        return filterPrototype(type, hba::dsp::response::bilinearRatio(std::max(hz, 0.0), cutoffHz, osRate), res,
+                               drive);
     DualFilterLaw law;
     law.set(FilterRouting::serial, type, cutoffHz, res, drive, Filter2Type::off, cutoffHz, 0.0, 0.0, osRate, hostRate);
     return law.responseA(hz);

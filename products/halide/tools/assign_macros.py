@@ -11,13 +11,13 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-PRESETS_DIR = ROOT / "presets"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, rest, set_macros  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
 
 CATEGORY_NAMES: dict[str, list[str]] = {
     "Init":      ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
@@ -281,50 +281,14 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
             add(8, "chorusMix", 0.62)
         add(8, "outputGain", -0.16)
 
-    existing_non_macro = [
-        r for r in preset.get("modMatrix", [])
-        if not str(r.get("source", "")).startswith("Macro ")
-    ]
-    combined = routes + existing_non_macro
-    if len(combined) > 28:
-        raise ValueError(f"{preset.get('name')}: {len(combined)} routes exceeds 28-slot budget")
-    return names, combined
+    return names, routes + own_routes(preset)
 
 
-def process_all(rewrite: bool) -> int:
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    diffs = 0
-    for f in files:
-        data = json.loads(f.read_text())
-        names, matrix = build_macro_routes(data)
-        updated = dict(data)
-        updated["macroNames"] = names
-        updated["modMatrix"] = matrix
-        for k in range(1, 9):
-            updated["params"][f"macro{k}"] = 0.0
-        new_text = json.dumps(updated, indent=4) + "\n"
-        if f.read_text() != new_text:
-            diffs += 1
-            if rewrite:
-                f.write_text(new_text)
-    if rewrite:
-        print(f"Updated macros in {diffs}/{len(files)} presets")
-        return 0
-    if diffs:
-        print(f"{diffs} preset(s) out of sync with assign_macros.py — run with --rewrite", file=sys.stderr)
-        return 1
-    print(f"All {len(files)} presets match assign_macros.py")
-    return 0
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--rewrite", action="store_true")
-    g.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-    return process_all(args.rewrite)
+def rewritten(_, preset: dict) -> dict:
+    names, matrix = build_macro_routes(preset)
+    rest(preset["params"])
+    return set_macros(preset, names, matrix)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=32, free=4, ascii=True, exact=True, default=None))

@@ -4,7 +4,6 @@ add_library(bn_core STATIC
     include/bn/lut_adaa.h
     include/bn/modulation.h
     include/bn/modulators.h
-    include/bn/nonblocking.h
     include/bn/params.h
     include/bn/preset.h
     src/modulation.cpp

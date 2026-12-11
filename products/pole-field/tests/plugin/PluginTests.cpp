@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
+#include <hba/core/wav.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -152,8 +153,6 @@ TEST_CASE("Host parameters: macros 0..7, 40 automatable in banks of eight, typed
         CHECK(p->isAutomatable() == (i < pf::kAutomatableCount));
     }
     CHECK(automatable == 40);
-    for (int k = 0; k < pf::kMacroCount; ++k)
-        CHECK(dynamic_cast<juce::RangedAudioParameter*>(all[k])->getParameterID() == "macro" + juce::String(k + 1));
     // What the host shows, typed back in the host.
     auto* split = proc->state.getParameter("subSplit");
     CHECK(split->convertFrom0to1(split->getValueForText("82 Hz")) == Catch::Approx(82.0f).margin(0.01f));
@@ -330,6 +329,46 @@ TEST_CASE("A preset with no imprint clears a stale one, and a capture imprints a
     model.undo();
     CHECK_FALSE(model.imprint().slotEnabled(1));
     CHECK(std::lround(model.get(pf::ParamId::cube)) != pf::kNumCubes - 1);
+}
+
+TEST_CASE("A dropped file imprints from the mean of its channels, its NaN silent, as one undo step", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    pf::PluginModel model(*proc);
+
+    // Three channels of tones and one NaN: what imprints is the folded mono with the NaN as silence.
+    constexpr int kFrames = 9600;
+    std::vector<float> interleaved(3u * kFrames), expected(kFrames);
+    for (int i = 0; i < kFrames; ++i) {
+        const double t = i / 48000.0;
+        for (int ch = 0; ch < 3; ++ch)
+            interleaved[static_cast<std::size_t>(3 * i + ch)] =
+                static_cast<float>(0.3 * std::sin(2.0 * 3.141592653589793 * (500.0 + 900.0 * ch) * t));
+    }
+    interleaved[3u * 4000u + 1u] = std::numeric_limits<float>::quiet_NaN();
+    for (int i = 0; i < kFrames; ++i) {
+        float sum = 0.0f;
+        for (int ch = 0; ch < 3; ++ch) {
+            const float v = interleaved[static_cast<std::size_t>(3 * i + ch)];
+            sum += std::isfinite(v) ? v : 0.0f;
+        }
+        expected[static_cast<std::size_t>(i)] = sum * (1.0f / 3.0f);
+    }
+    juce::TemporaryFile wav(".wav");
+    const auto file = wav.getFile().getSiblingFile("Three Tones.wav");
+    REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 3, 48000));
+
+    REQUIRE(model.imprintFileToSlot(file, 0));
+    CHECK(model.imprint().slotEnabled(0));
+    CHECK(model.imprintSlotLabel(0) == "Three Tones");
+    CHECK(model.imprint().slotCorner(0) == pf::imprintFromAudio(expected, 48000.0));
+    model.undo();
+    CHECK_FALSE(model.imprint().slotEnabled(0));
+
+    CHECK_FALSE(model.imprintFileToSlot(file.getSiblingFile("Not There.wav"), 0));
+    CHECK_FALSE(model.imprintFileToSlot(file, pf::kNumImprintSlots));
+    file.deleteFile();
 }
 
 TEST_CASE("A mono track with a stereo sidechain renders only the main bus", "[plugin]") {
@@ -568,20 +607,6 @@ TEST_CASE("Pole Field tells the host the engine's tail at its current settings",
     // Poles at Q 45 down at 30 Hz ring for seconds, far past the quarter second this once reported.
     CHECK(proc->getTailLengthSeconds() > 2.0);
     CHECK(proc->getTailLengthSeconds() > broad);
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<pf::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<pf::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

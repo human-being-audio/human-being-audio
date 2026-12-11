@@ -3,6 +3,8 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -15,13 +17,13 @@ const juce::String kLatencyId{"latencyMode"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PrismVein", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "PrismVein", hba::host::makeParameterLayout(kParamSpecs)),
       curves(state, defaultModCurves(), juce::Identifier("PrismVeinModCurves"), true), chords(state), modulation(state),
-      presets(state, curves, chords, modulation), values_(state) {
+      presets(state, curves, chords, modulation), values_(state, kParamSpecs) {
     state.state.setProperty(kStateVersionId, kStateVersion, nullptr);
     state.addParameterListener(kQualityId, this);
     state.addParameterListener(kLatencyId, this);
@@ -47,8 +49,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    for (auto& delay : dryDelay_)
-        delay.clear();
+    dryDelay_.reset();
 }
 
 void PluginProcessor::prepareEngine() {
@@ -63,8 +64,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.setChords(audioChords_);
-    for (auto& delay : dryDelay_)
-        delay.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples());
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -99,14 +99,8 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -134,23 +128,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-// Keeps a latency-aligned dry copy so the host's bypass stays in time with the processed path.
-void PluginProcessor::advanceDryDelay(juce::AudioBuffer<float>& buffer, int channels, bool bypassed) {
-    for (int ch = 0; ch < std::min(channels, static_cast<int>(dryDelay_.size())); ++ch) {
-        auto& delay = dryDelay_[static_cast<std::size_t>(ch)];
-        auto* data = buffer.getWritePointer(ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i) {
-            const float dry = delay.process(data[i]);
-            if (bypassed)
-                data[i] = dry;
-        }
-    }
-}
-
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    advanceDryDelay(buffer, widener_.widen(*this, buffer), true);
+    const int channels = widener_.widen(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     bypassed_ = true;
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -174,7 +156,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const float* scBusR = nullptr;
     const int mainCh = std::clamp(widener_.widen(*this, buffer, scBusL, scBusR), 1, 2);
     const bool hasSc = scBusL != nullptr;
-    advanceDryDelay(buffer, mainCh, false);
+    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
         engine_.reset();
         bypassed_ = false;
@@ -254,33 +236,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
     // 1.0 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
     // (Decay, Tilt, Grit's shaper) no longer means what it meant.
-    auto session = juce::ValueTree::fromXml(*xml);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)
         session = juce::ValueTree(state.state.getType());
     session.setProperty(kStateVersionId, kStateVersion, nullptr);
-    for (const auto& spec : kParamSpecs) {
-        const juce::String id(std::string(spec.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", spec.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

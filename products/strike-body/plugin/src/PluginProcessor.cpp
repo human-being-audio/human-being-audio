@@ -6,6 +6,7 @@
 #include "sb/preset.h"
 
 #include <hba/core/preset_json.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -54,9 +55,9 @@ void migrateLegacySession(juce::ValueTree& session) {
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "StrikeBody", makeParameterLayout()), curves(state, defaultModCurves()), matrix(state),
-      presets(state, curves, matrix), values_(state) {
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "StrikeBody", hba::host::makeParameterLayout(kParams)), curves(state, defaultModCurves()),
+      matrix(state), presets(state, curves, matrix), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -118,13 +119,7 @@ void PluginProcessor::triggerAudition(Articulation art, float velocity) noexcept
 
 Transport PluginProcessor::readTransport() const {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-        }
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 
@@ -209,34 +204,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto tree = state.copyState();
-    learn_.save(tree);
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
-        return;
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve) reads as a new instance has it, not as this instance last held it. A 1.x session is converted first.
-    auto session = juce::ValueTree::fromXml(*xml);
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
     migrateLegacySession(session);
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
-    presets.reloadFromState();
     bouncer.invalidate();
     history = {};
 }

@@ -3,7 +3,7 @@
 // never copies: publishing swaps an index. Allocates its three buffers once, at construction.
 #pragma once
 
-#include "lg/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <atomic>
 #include <cstdint>
@@ -20,13 +20,13 @@ template <typename T> class TripleBuffer {
     void publish() noexcept { back_ = middle_.exchange(static_cast<std::uint8_t>(back_ | kDirty)) & kIndex; }
 
     // Reader (audio thread): take the newest published buffer, if any. Returns true when it changed.
-    bool acquire() noexcept LG_NONBLOCKING {
+    bool acquire() noexcept HBA_NONBLOCKING {
         if ((middle_.load(std::memory_order_acquire) & kDirty) == 0)
             return false;
         front_ = middle_.exchange(front_, std::memory_order_acq_rel) & kIndex;
         return true;
     }
-    const T& read() const noexcept LG_NONBLOCKING { return buffers_[front_]; }
+    const T& read() const noexcept HBA_NONBLOCKING { return buffers_[front_]; }
 
   private:
     static constexpr std::uint8_t kDirty = 0x4;

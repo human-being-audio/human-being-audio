@@ -26,14 +26,15 @@ if(NOT TARGET hba_visage_ui)
     target_link_libraries(hba_visage_ui PUBLIC hba_dsp visage hba_inter_fonts)
 endif()
 
-# The studio kit: the controls, modulation gestures, macros, libraries and text field every flagship
-# editor shares (see include/hba/kit/model.h). Only products that use it link it.
+# The studio kit: the controls, modulation gestures, macros, libraries and text field every editor is built from (see
+# include/hba/kit/model.h). The plug-in host's headers link it, as StudioPluginEditor hosts a kit editor.
 if(NOT TARGET hba_studio_kit)
     add_library(hba_studio_kit STATIC
         include/hba/kit/anim.h
         include/hba/kit/context.h
         include/hba/kit/controls.h
         include/hba/kit/deck.h
+        include/hba/kit/deck_editor.h
         include/hba/kit/editor.h
         include/hba/kit/field.h
         include/hba/kit/graph.h
@@ -51,8 +52,11 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/play.h
         include/hba/kit/script.h
         include/hba/kit/shell.h
+        include/hba/kit/snapshot_main.h
+        include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h
+        include/hba/kit/typed_model.h
         include/hba/kit/top_bar.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp

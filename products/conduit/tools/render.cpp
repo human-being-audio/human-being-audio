@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const double num = std::strtod(v.c_str(), &end);
             if (end != v.c_str() && std::isfinite(num))
-                preset.params[*id] = cd::clampToRange(cd::spec(*id), static_cast<float>(num));
+                preset.params[*id] = cd::clampValue(cd::spec(*id), static_cast<float>(num));
             else {
                 std::fprintf(stderr, "Bad value for %s: %s\n", k.c_str(), v.c_str());
                 return 1;

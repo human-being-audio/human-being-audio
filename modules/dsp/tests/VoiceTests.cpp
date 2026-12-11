@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
 #include <hba/dsp/va_filter.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -11,6 +13,8 @@
 #include <array>
 #include <cmath>
 #include <set>
+#include <span>
+#include <tuple>
 
 namespace {
 
@@ -156,4 +160,193 @@ TEST_CASE("NoteStack holds every MIDI note at once and ignores notes outside the
     CHECK(s.top() == 64);
     s.clear();
     CHECK(s.empty());
+}
+
+namespace {
+
+using hba::dsp::Adsr;
+using hba::dsp::AdsrRates;
+using hba::dsp::AdsrShape;
+
+// One-pole rates for stage times in seconds: attack from silence to full, decay and release 60 dB along.
+AdsrRates ratesFor(double rate, double attack, double decay, double release, const AdsrShape& shape) {
+    const double dt = 1.0 / rate;
+    const double attackSpan = std::log(shape.attackAim / (shape.attackAim - 1.0));
+    const double stageSpan = std::log(1000.0);
+    return {hba::dsp::onePoleCoef(attack / attackSpan, dt), hba::dsp::onePoleCoef(decay / stageSpan, dt),
+            hba::dsp::onePoleCoef(0.015, dt), hba::dsp::onePoleCoef(release / stageSpan, dt)};
+}
+
+// Samples the attack takes from silence to full.
+long attackSamples(double rate, double attack) {
+    const AdsrShape shape{};
+    const AdsrRates r = ratesFor(rate, attack, 0.1, 0.1, shape);
+    Adsr env{shape};
+    env.trigger();
+    long n = 0;
+    while (env.stage() == Adsr::Stage::attack) {
+        env.tick(r, 0.5);
+        ++n;
+    }
+    return n;
+}
+
+} // namespace
+
+TEST_CASE("Adsr: attack rises to full on its curve, decay settles on the sustain level and release frees it",
+          "[dsp][voice][adsr]") {
+    constexpr double rate = 48000.0;
+    const AdsrShape shape{.attackAim = 1.2, .snapToSustain = true, .freeLevel = 1.0e-5};
+    const AdsrRates r = ratesFor(rate, 0.01, 0.2, 0.3, shape);
+    Adsr env{shape};
+    CHECK_FALSE(env.active());
+    CHECK(env.tick(r, 0.6) == 0.0);
+
+    env.trigger();
+    double prev = 0.0;
+    double worst = 0.0;
+    long n = 0;
+    while (env.stage() == Adsr::Stage::attack) {
+        const double level = env.tick(r, 0.6);
+        ++n;
+        CHECK(level > prev);
+        if (level < 1.0) {
+            const double curve = shape.attackAim * (1.0 - std::pow(1.0 - r.attack, static_cast<double>(n)));
+            worst = std::max(worst, std::abs(level - curve));
+        }
+        prev = level;
+    }
+    CHECK(worst < 1.0e-12);
+    CHECK(env.level() == 1.0);
+    CHECK(static_cast<double>(n) / rate == Catch::Approx(0.01).margin(1.0 / rate));
+
+    while (env.stage() == Adsr::Stage::decay) {
+        const double level = env.tick(r, 0.6);
+        CHECK(level <= prev);
+        CHECK(level >= 0.6);
+        prev = level;
+    }
+    CHECK(env.stage() == Adsr::Stage::sustain);
+    CHECK(env.level() == 0.6);
+    for (int i = 0; i < 4800; ++i)
+        env.tick(r, 0.6);
+    CHECK(env.level() == 0.6);
+
+    env.release();
+    CHECK(env.releasing());
+    long released = 0;
+    while (env.active()) {
+        env.tick(r, 0.6);
+        ++released;
+    }
+    CHECK(env.level() == 0.0);
+    // 60 dB per release time, so 0.6 falls past -100 dB in a little under two of them.
+    const double expected = 0.3 * (std::log(0.6 / 1.0e-5) / std::log(1000.0));
+    CHECK(static_cast<double>(released) / rate == Catch::Approx(expected).margin(2.0 / rate));
+}
+
+TEST_CASE("Adsr: without the snap the sustain stage closes the last of the decay at the follow rate",
+          "[dsp][voice][adsr]") {
+    const AdsrRates r{.attack = 1.0, .decay = 0.01, .follow = 0.5, .release = 0.01};
+    Adsr snapping{AdsrShape{.attackAim = 1.2, .snapToSustain = true, .freeLevel = 1.0e-5}};
+    Adsr following{AdsrShape{.attackAim = 1.2, .snapToSustain = false, .freeLevel = 1.0e-5}};
+    snapping.trigger();
+    following.trigger();
+    while (following.stage() != Adsr::Stage::sustain) {
+        snapping.tick(r, 0.25);
+        following.tick(r, 0.25);
+    }
+    CHECK(snapping.level() == 0.25);
+    const double gap = following.level() - 0.25;
+    CHECK(gap > 0.0);
+    CHECK(gap < Adsr::kSettle);
+    following.tick(r, 0.25);
+    CHECK(following.level() - 0.25 == Catch::Approx(0.5 * gap));
+
+    // A sustain level that moves is followed, never stepped to.
+    snapping.tick(r, 0.75);
+    CHECK(snapping.level() == Catch::Approx(0.5));
+}
+
+TEST_CASE("Adsr: a retrigger climbs from where the note is, never from zero", "[dsp][voice][adsr]") {
+    const AdsrShape shape{.attackAim = 1.25, .snapToSustain = true, .freeLevel = 1.0e-4};
+    const AdsrRates r = ratesFor(48000.0, 0.005, 0.1, 0.5, shape);
+    Adsr env{shape};
+    env.trigger();
+    for (int i = 0; i < 4800; ++i)
+        env.tick(r, 0.8);
+    env.release();
+    for (int i = 0; i < 2400; ++i)
+        env.tick(r, 0.8);
+    const double before = env.level();
+    REQUIRE(before > 0.1);
+    env.trigger();
+    const double after = env.tick(r, 0.8);
+    CHECK(after > before);
+    CHECK(after - before < 0.02);
+
+    // Instant rates jump straight to full and the sustain level: the stage order is kept, not skipped.
+    Adsr instant{shape};
+    const AdsrRates now{};
+    instant.trigger();
+    CHECK(instant.tick(now, 0.3) == 1.0);
+    CHECK(instant.stage() == Adsr::Stage::decay);
+    CHECK(instant.tick(now, 0.3) == 0.3);
+    CHECK(instant.stage() == Adsr::Stage::sustain);
+
+    Adsr idle{shape};
+    idle.release();
+    CHECK_FALSE(idle.active());
+}
+
+TEST_CASE("Adsr: an attack takes the same time at any sample rate", "[dsp][voice][adsr]") {
+    for (double attack : {0.002, 0.02, 0.4}) {
+        CAPTURE(attack);
+        CHECK(static_cast<double>(attackSamples(44100.0, attack)) / 44100.0 ==
+              Catch::Approx(attack).margin(1.0 / 44100.0));
+        CHECK(static_cast<double>(attackSamples(192000.0, attack)) / 192000.0 ==
+              Catch::Approx(attack).margin(1.0 / 192000.0));
+    }
+}
+
+TEST_CASE("chooseVoice: the voice playing the note, else the first free one, else the cheapest to steal",
+          "[dsp][voice][allocator]") {
+    struct Slot {
+        bool on = false;
+        int note = -1;
+        double cost = 0.0;
+    };
+    const auto plays = [](int note) { return [note](const Slot& s) { return s.on && s.note == note; }; };
+    const auto isFree = [](const Slot& s) { return !s.on; };
+    const auto cost = [](const Slot& s) { return s.cost; };
+
+    std::array<Slot, 4> voices{Slot{true, 60, 3.0}, Slot{false, 62, 0.0}, Slot{true, 64, 1.0}, Slot{false, -1, 0.0}};
+    CHECK(hba::dsp::chooseVoice(voices, plays(64), isFree, cost) == 2);
+    // A free voice that last played the note is free, not the same note.
+    CHECK(hba::dsp::chooseVoice(voices, plays(62), isFree, cost) == 1);
+    CHECK(hba::dsp::chooseVoice(voices, plays(67), isFree, cost) == 1);
+
+    voices = {Slot{true, 60, 3.0}, Slot{true, 62, 1.0}, Slot{true, 64, 2.0}, Slot{true, 65, 1.0}};
+    CHECK(hba::dsp::chooseVoice(voices, plays(67), isFree, cost) == 1);
+    CHECK(hba::dsp::chooseVoice(voices, isFree, cost) == 1);
+    // A part of the voices, as a span.
+    CHECK(hba::dsp::chooseVoice(std::span(voices).first(1), isFree, cost) == 0);
+    CHECK(hba::dsp::chooseVoice(std::span(voices).subspan(2), isFree, cost) == 1);
+}
+
+TEST_CASE("chooseVoice: a tuple cost ranks by its first element, then the next", "[dsp][voice][allocator]") {
+    struct Slot {
+        bool releasing = false;
+        double level = 0.0;
+        int age = 0;
+    };
+    // Releasing voices first, the quietest of them; else the oldest. Equal ranks go to the first.
+    const auto cost = [](const Slot& s) {
+        return std::tuple{!s.releasing, s.releasing ? s.level : 0.0, s.releasing ? 0 : s.age};
+    };
+    const auto never = [](const Slot&) { return false; };
+    std::array<Slot, 4> voices{Slot{false, 1.0, 3}, Slot{true, 0.4, 9}, Slot{true, 0.2, 7}, Slot{true, 0.2, 1}};
+    CHECK(hba::dsp::chooseVoice(voices, never, cost) == 2);
+    voices = {Slot{false, 1.0, 5}, Slot{false, 0.4, 2}, Slot{false, 0.2, 2}, Slot{false, 0.2, 8}};
+    CHECK(hba::dsp::chooseVoice(voices, never, cost) == 1);
 }

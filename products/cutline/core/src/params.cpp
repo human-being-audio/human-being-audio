@@ -32,14 +32,14 @@ std::optional<ParamId> findParam(std::string_view key) {
     return std::nullopt;
 }
 
-float clampToRange(const ParamSpec& spec, float real) {
+float clampValue(const ParamSpec& spec, float real) {
     if (spec.kind == ParamKind::toggle && std::isfinite(real))
         return real >= 0.5f ? 1.0f : 0.0f;
     return hba::core::clampParam(real, spec.min, spec.max, spec.def, spec.kind == ParamKind::continuous);
 }
 
 float toNormalised(const ParamSpec& spec, float real) {
-    const float clamped = clampToRange(spec, real);
+    const float clamped = clampValue(spec, real);
     return hba::core::toNormalisedLogSkew(clamped, spec.min, spec.max, spec.def, spec.skew,
                                           spec.kind == ParamKind::continuous);
 }
@@ -53,7 +53,7 @@ float fromNormalised(const ParamSpec& spec, float normalised) {
 }
 
 std::string formatValue(const ParamSpec& spec, float real) {
-    const float v = clampToRange(spec, real);
+    const float v = clampValue(spec, real);
     if (spec.kind != ParamKind::continuous && !spec.choices.empty()) {
         const auto idx = static_cast<std::size_t>(
             std::clamp(static_cast<int>(v + 0.5f), 0, static_cast<int>(spec.choices.size()) - 1));
@@ -62,7 +62,10 @@ std::string formatValue(const ParamSpec& spec, float real) {
     // A Motion speed plays the nearest musical step, and reads as it.
     if (speedOf(spec))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
-    return hba::core::formatValueText(static_cast<double>(v), spec.style());
+    return hba::core::formatValueText(hba::core::withoutRoundTripNoise(static_cast<double>(v),
+                                                                       static_cast<double>(spec.min),
+                                                                       static_cast<double>(spec.max)),
+                                      spec.style());
 }
 
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
@@ -83,7 +86,25 @@ std::optional<float> parseValue(const ParamSpec& spec, std::string_view text) {
         speedOf(spec) ? hba::dsp::parseLaneSpeed(text) : hba::core::parseValueText(text, spec.style());
     if (!value || !std::isfinite(*value))
         return std::nullopt;
-    return clampToRange(spec, static_cast<float>(*value));
+    return clampValue(spec, static_cast<float>(*value));
+}
+
+void writeVoice(Params& p, int lane, const kit::Voice& v) {
+    const auto put = [&p, lane](kit::Field f, double value) {
+        const ParamId id = voiceParam(lane, f);
+        p[id] = clampValue(spec(id), static_cast<float>(value));
+    };
+    put(kit::Field::engine, static_cast<double>(v.engine));
+    put(kit::Field::pitch, v.pitchHz);
+    put(kit::Field::decay, v.decayMs);
+    put(kit::Field::level, v.levelDb);
+    put(kit::Field::character, v.character);
+    put(kit::Field::toneA, v.toneA);
+    put(kit::Field::toneB, v.toneB);
+    put(kit::Field::sweep, v.sweepSt);
+    put(kit::Field::sweepTime, v.sweepMs);
+    put(kit::Field::pan, v.pan);
+    put(kit::Field::filter, v.filter ? 1.0 : 0.0);
 }
 
 } // namespace cl

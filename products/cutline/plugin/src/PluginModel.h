@@ -2,14 +2,11 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "StudioHistory.h"
 #include "cl/phrase.h"
 #include "cl/renamed.h"
 #include "cl/ui/model.h"
 
-#include <hba/host/preset_save_dialog.h>
-#include <hba/host/user_library.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <hba/host/studio_plugin_model.h>
 
 #include <array>
 #include <cstdint>
@@ -17,20 +14,12 @@
 
 namespace cl {
 
-class PluginModel final : public ui::Model {
+class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginProcessor, ParamId> {
   public:
     explicit PluginModel(PluginProcessor& processor);
     ~PluginModel() override;
     PluginModel(const PluginModel&) = delete;
     PluginModel& operator=(const PluginModel&) = delete;
-
-    float get(ParamId id) const override;
-    void begin(ParamId id) override;
-    void beginNudge(ParamId id) override;
-    // A second parameter's gesture inside an edit already begun: no undo step of its own.
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     // The matrix (a matrix edit is one undo step: begin, set slots, end; a route set outside one is its own step), the
     // macros' names (a rename is one step) and the Motion curves (begin a curve edit, then set as the hand moves).
@@ -42,12 +31,10 @@ class PluginModel final : public ui::Model {
     ModRoutes routes() const override;          // one copy of the matrix, not one per slot
     MotionCurves motionCurves() const override; // one copy of the curves
     void setMotionCurve(int motion, const Curve& curve) override;
-    void beginCurveEdit() override { recordUndoBoundary(); }
     MacroNames macroNames() const override { return processor_.matrix.macroNames(); }
     void setMacroNames(const MacroNames& names) override;
 
     void refreshVisuals() override;
-    hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
     const ui::Visuals& visuals() const override { return visuals_; }
 
     const GrooveState& groove() const override;
@@ -65,41 +52,22 @@ class PluginModel final : public ui::Model {
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
-    std::string presetName() const override { return processor_.presets.currentName(); }
-    std::vector<hba::kit::PresetInfo> presets() const override;
-    void loadPreset(int index) override;
-    void stepPreset(int delta) override;
-    void savePreset() override;
-    std::vector<std::string> favourites() const override {
-        return library_.favourites(kRenamedFavourites, processor_.presets.all());
-    }
-    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
-    hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
-    bool setShapeLibrary(const hba::kit::ShapeLibrary& lib) override { return library_.setShapeLibrary(lib); }
+    // Mutate's level: the edited scene as the kit plays it, up to two bars, with the values a variation draws.
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
 
-    bool canUndo() const override { return processor_.history.canUndo(); }
-    bool canRedo() const override { return processor_.history.canRedo(); }
+    // A grid gesture still open is finished first, so it is a step of its own.
     void undo() override;
     void redo() override;
-    bool isSlotB() const override { return processor_.history.isSlotB(); }
-    void toggleAB() override;
-    void copyAB() override;
-
-    void setDragSource(juce::Component* source) { dragSource_ = source; }
 
   private:
-    using Snapshot = PluginProcessor::HistorySnapshot;
-
-    Snapshot captureSnapshot() const;
-    void applySnapshot(const Snapshot& snapshot);
-    void recordUndoBoundary();
+    // The grid's patterns are part of the sound Undo and A/B take back.
+    Snapshot captureSnapshot() const override;
+    void applySnapshot(const Snapshot& snapshot) override;
     RenderRequest renderRequest() const;
+    double sampleRate() const override;
     int exportScene() const;
 
-    PluginProcessor& processor_;
-    std::array<juce::RangedAudioParameter*, kParamCount> parameters_{};
     ui::Visuals visuals_{};
-    bool applyingSnapshot_ = false;
     int matrixEditDepth_ = 0;         // open beginMatrixEdit calls
     bool inGrooveEdit_ = false;       // between beginGrooveEdit and endGrooveEdit
     bool grooveEditSnapshot_ = false; // this gesture has taken its undo snapshot
@@ -111,9 +79,6 @@ class PluginModel final : public ui::Model {
     std::uint32_t previewSerial_ = 0;                    // bumps on every preview compile (tags visuals_.slicerPlan)
     std::array<juce::File, 2> exported_{};               // the last MIDI and WAV written
     std::array<bool, 2> exportFailed_{};
-    hba::host::UserLibrary library_{"Cutline"};
-    hba::host::PresetSaveDialog saveDialog_;
-    juce::Component* dragSource_ = nullptr;
 };
 
 } // namespace cl

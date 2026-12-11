@@ -106,7 +106,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept CR_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         chirp.reset();
         ott.reset();
         clip.reset();
@@ -142,15 +142,19 @@ struct Engine::Impl {
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.latencySamples = latencySamples;
-        telemetry.barkBandDb.fill(-120.0f);
-        telemetry.barkMaskDb.fill(-120.0f);
-        telemetry.barkHeadroomDb.fill(24.0f);
-        telemetry.horizonLufs.fill(-60.0f);
+        for (auto& x : telemetry.barkBandDb)
+            x = -120.0f;
+        for (auto& x : telemetry.barkMaskDb)
+            x = -120.0f;
+        for (auto& x : telemetry.barkHeadroomDb)
+            x = 24.0f;
+        for (auto& x : telemetry.horizonLufs)
+            x = -60.0f;
         for (int i = 0; i < kParamCount; ++i)
             telemetry.played[static_cast<std::size_t>(i)] = kParams[static_cast<std::size_t>(i)].def;
     }
 
-    void syncLatencyMode(const Params& params) noexcept CR_NONBLOCKING {
+    void syncLatencyMode(const Params& params) noexcept HBA_NONBLOCKING {
         const int target = Engine::latencySamplesFor(params);
         if (target != latencySamples) {
             latencySamples = target;
@@ -162,7 +166,7 @@ struct Engine::Impl {
         }
     }
 
-    void advanceDryDelay(float* left, float* right, int numSamples) noexcept CR_NONBLOCKING {
+    void advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flushDenormals;
         if (left == nullptr || numSamples <= 0)
             return;
@@ -178,7 +182,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft, const float* scRight) noexcept CR_NONBLOCKING {
+                 const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flushDenormals;
         if (left == nullptr || numSamples <= 0)
             return;
@@ -229,7 +233,7 @@ struct Engine::Impl {
         double modEnvSensLin = lastEnvSensLin;
         Params played = params;
 
-        const auto updateControl = [&](int sampleOffset) noexcept CR_NONBLOCKING {
+        const auto updateControl = [&](int sampleOffset) noexcept HBA_NONBLOCKING {
             if (!keyGlidePrimed) {
                 keyGlideValue = keyGlideTarget;
                 keyGlidePrimed = true;
@@ -248,7 +252,7 @@ struct Engine::Impl {
             modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale);
             const auto sums = modSums(routes, sources, sends);
 
-            const auto evalParam = [&](ParamId id) noexcept CR_NONBLOCKING -> double {
+            const auto evalParam = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
                 const auto& s = spec(id);
                 const auto dest = modDestFor(id);
                 double v = static_cast<double>(params[id]);
@@ -540,11 +544,11 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize) { impl_->prepare(sampleRate, maxBlockSize); }
-void Engine::reset() noexcept CR_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept CR_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept CR_NONBLOCKING { impl_->curves = curves; }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept CR_NONBLOCKING {
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->activeNote = std::clamp(midiNote, 0, 127);
     impl_->noteHeld = true;
     impl_->noteAgeSeconds = 0.0;
@@ -558,26 +562,26 @@ void Engine::noteOn(int midiNote) noexcept CR_NONBLOCKING {
     }
     impl_->heldMidi[static_cast<std::size_t>(ModSource::key)] = impl_->keyGlideValue;
 }
-void Engine::noteOff(int midiNote) noexcept CR_NONBLOCKING {
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     if (midiNote == impl_->activeNote) {
         impl_->noteHeld = false;
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
     }
 }
-void Engine::pitchBend(float semitones) noexcept CR_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::bend)] = bendSourceValue(static_cast<double>(semitones));
 }
-void Engine::setModWheel(float norm01) noexcept CR_NONBLOCKING {
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::wheel)] = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::setTimbre(float norm01) noexcept CR_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::slide)] =
         std::clamp(static_cast<double>(norm01) * 2.0 - 1.0, -1.0, 1.0);
 }
-void Engine::setAftertouch(float norm01) noexcept CR_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::pressure)] = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::allNotesOff() noexcept CR_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteHeld)
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
     impl_->noteHeld = false;
@@ -585,16 +589,16 @@ void Engine::allNotesOff() noexcept CR_NONBLOCKING {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept CR_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples, scLeft, scRight);
 }
 
-void Engine::advanceDryDelay(float* left, float* right, int numSamples) noexcept CR_NONBLOCKING {
+void Engine::advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING {
     impl_->advanceDryDelay(left, right, numSamples);
 }
 
-int Engine::latencySamples() const noexcept CR_NONBLOCKING { return impl_->latencySamples; }
-double Engine::sampleRate() const noexcept CR_NONBLOCKING { return impl_->sampleRate; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latencySamples; }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sampleRate; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     // Covers exact latency + worst-case Chirp allpass decay (up to 16 sections @ 75 Hz) +
@@ -628,6 +632,6 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return std::clamp(latSec + chirpRingSec + xoverRingSec + dynRingSec + 0.05, 0.12, 2.5);
 }
 
-const TelemetrySnapshot& Engine::telemetry() const noexcept CR_NONBLOCKING { return impl_->telemetry; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 } // namespace cr

@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -10,15 +11,15 @@
 namespace rc {
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Recoil", makeParameterLayout()),
+    : StudioProcessor(BusesProperties()
+                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
+      state(*this, nullptr, "Recoil", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("RecoilModCurves"), true), modulation(state),
       presets(state, curves, modulation),
       samples([this](const UserSample& s) { engine_.setUserSample(s); }, [this] { engine_.clearUserSample(); }),
-      values_(state) {}
+      values_(state, kParams) {}
 
 PluginProcessor::~PluginProcessor() = default;
 
@@ -63,13 +64,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport() const {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-        }
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 
@@ -162,7 +157,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 for (int i = 0; i < count; ++i)
                     left[i] = right[i] = 0.5f * (left[i] + right[i]);
             }
-            analysis.push(left, right, count);
+            analysis.push(nullptr, nullptr, left, right, count);
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
     midi.clear();
@@ -177,7 +172,6 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto tree = state.copyState();
-    learn_.save(tree);
     samples.appendState(tree);
     if (currentParams().flag(ParamId::freeze)) {
         UserSample frozen;
@@ -189,29 +183,18 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
                 SampleStore::appendSampleNode(tree, "RecoilFrozenLive", pendingFrozenLive_);
         }
     }
-    if (const auto xml = tree.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(tree), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     UserSample restoredSample;
     const bool sampleOk = SampleStore::decodeState(session, restoredSample);
     UserSample restoredFrozen;
     const bool frozenOk = SampleStore::decodeSampleNode(session, "RecoilFrozenLive", restoredFrozen);
 
-    for (const auto& s : kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

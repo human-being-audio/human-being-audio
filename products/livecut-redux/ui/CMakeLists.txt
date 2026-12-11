@@ -16,4 +16,4 @@ add_library(lc_ui STATIC
     src/theme.h)
 target_include_directories(lc_ui PUBLIC include PRIVATE src)
 target_compile_features(lc_ui PUBLIC cxx_std_20)
-target_link_libraries(lc_ui PUBLIC lc_core LivecutEngine hba_visage_ui hba_studio_kit PRIVATE hba_dsp visage lc_warnings)
+target_link_libraries(lc_ui PUBLIC lc_core LivecutEngine hba_studio_kit PRIVATE hba_dsp visage lc_warnings)

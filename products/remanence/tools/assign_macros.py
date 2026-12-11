@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Remanence's 36 factory presets.
+"""Canonical macro & route author for Remanence's factory presets.
 
-Reads each preset's resting parameter state, preserves non-macro expressive routes
-(Mod 1..4, Env, Key, Bend, Wheel, Slide, Pressure), and writes 8 bespoke, distinct,
-single-word capitalised macros (<= 9 chars), leaving >= 4 free matrix slots out of 32.
+Each preset's eight macros are chosen by name in DESIGN from the moves below, written for that sound: the tone move
+first, width or space last, and between them what is most characterful about it (its spring, smear, loop pitch,
+motor, wow, wear or duck). Non-macro expressive routes (Mod 1..4, Env, Key, Bend, Wheel, Slide, Pressure) are kept,
+and at least 4 of the 32 matrix slots stay free.
 
 Usage:
   python3 products/remanence/tools/assign_macros.py --rewrite
@@ -11,297 +12,217 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
 
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
-MACRO_SOURCES = {f"Macro {i}" for i in range(1, 9)}
-MAX_SLOTS = 32
-MIN_FREE_SLOTS = 4
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parent.parent / "presets"
+SLOTS = 32
+FREE = 4
+
+# The eight moves of every factory preset, by file stem. Tape Bus presets (dry, mix near 0) use DRY_BUS.
+DRY_BUS = ["tone", "throw", "body", "air", "age", "colour", "slap", "cloud"]
+DESIGN: dict[str, list[str]] = {
+    "init": ["oxide", "dub", "darken", "shimmer", "drift", "spring", "haze", "echo"],
+    "berlin-chord-echo": ["oxide", "dub", "haze", "shimmer", "drift", "wear", "duck", "wide"],
+    "broken-dictaphone": ["clean", "stretch", "open", "steady", "fresh", "dive", "duck", "echo"],
+    "cassette-75-print": DRY_BUS,
+    "choke-gate-echo": ["oxide", "tame", "haze", "spiral", "drift", "bump", "duck", "echo"],
+    "chrome-drum-crush": DRY_BUS,
+    "dark-analog-hall-dub": ["open", "dub", "wear", "splash", "drift", "dive", "duck", "echo"],
+    "dotted-synth-ribbon": ["oxide", "dub", "darken", "fifth", "drift", "haze", "duck", "wide"],
+    "dusty-reel-pad": ["oxide", "tame", "darken", "shimmer", "drift", "wear", "haze", "echo"],
+    "ferric-bus-glue": DRY_BUS,
+    "flutter-chorus-tape": ["oxide", "dub", "darken", "drift", "stretch", "wear", "duck", "wide"],
+    "golden-ratio-cascade": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
+    "guitar-studio-slap": ["oxide", "dub", "darken", "stretch", "spring", "bump", "duck", "echo"],
+    "halftime-sub-step": ["oxide", "dub", "darken", "dive", "drift", "bump", "duck", "echo"],
+    "hot-bias-bass-sat": DRY_BUS,
+    "kingston-space-dub": ["oxide", "tame", "siren", "splash", "drift", "dive", "duck", "echo"],
+    "kronecker-dub-cloud": ["oxide", "tame", "darken", "shimmer", "drift", "haze", "duck", "echo"],
+    "kronecker-shimmer-bed": ["oxide", "tame", "darken", "octave", "drift", "haze", "duck", "echo"],
+    "midi-dub-throw": ["oxide", "tame", "darken", "spring", "drift", "dive", "duck", "echo"],
+    "mono-booth-echo": ["darken", "dub", "wear", "stretch", "splash", "bump", "duck", "wide"],
+    "polyrhythmic-triplets": ["oxide", "dub", "darken", "fifth", "drift", "haze", "duck", "wide"],
+    "quarter-note-dub-send": ["oxide", "dub", "darken", "spring", "drift", "sink", "duck", "stage"],
+    "re201-four-head-wash": ["oxide", "dub", "darken", "spring", "drift", "wear", "duck", "echo"],
+    "resonant-oxide-comb": ["darken", "tame", "tune", "shimmer", "drift", "wear", "duck", "echo"],
+    "seasick-capstan": ["oxide", "dub", "open", "steady", "haze", "stretch", "duck", "echo"],
+    "snare-plate-smear": ["darken", "dub", "stretch", "splash", "haze", "bump", "duck", "wide"],
+    "sound-on-sound-loop": ["oxide", "tame", "darken", "octave", "drift", "haze", "duck", "echo"],
+    "studio-master-30": DRY_BUS,
+    "sub-safe-dub-siren": ["open", "tame", "siren", "spring", "drift", "dive", "duck", "echo"],
+    "sub-safe-oxide-warmth": DRY_BUS,
+    "sun-tape-slap": ["oxide", "dub", "darken", "stretch", "drift", "spring", "duck", "wide"],
+    "supercritical-runaway": ["open", "tame", "siren", "sink", "drift", "haze", "duck", "echo"],
+    "tight-16th-perc-slap": ["oxide", "dub", "darken", "haze", "drift", "spring", "duck", "wide"],
+    "vocal-doubler-30ips": ["oxide", "stretch", "darken", "drift", "wear", "spring", "duck", "echo"],
+    "wide-stereo-arpeggio": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
+    "worn-375-memory": ["clean", "dub", "open", "steady", "fresh", "dive", "duck", "echo"],
+    "spring-dub-chamber": ["oxide", "dub", "siren", "splash", "drift", "sink", "duck", "echo"],
+    "spring-kick-throw": ["oxide", "dub", "darken", "splash", "drift", "dive", "duck", "echo"],
+    "fourth-below-dub": ["oxide", "dub", "darken", "interval", "spring", "bump", "duck", "echo"],
+    "octave-cascade": ["oxide", "tame", "darken", "interval", "drift", "haze", "duck", "wide"],
+    "abyss-fall": ["oxide", "dub", "darken", "interval", "drift", "haze", "duck", "wide"],
+    "fifth-ladder": ["oxide", "dub", "darken", "interval", "drift", "haze", "duck", "wide"],
+    "falling-repeats": ["oxide", "tame", "darken", "spiral", "drift", "haze", "duck", "wide"],
+    "tape-hall-smear": ["oxide", "tame", "darken", "shimmer", "drift", "size", "duck", "wide"],
+    "reverse-ghosts": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
+    "reverse-spring-swell": ["open", "dub", "darken", "splash", "drift", "haze", "duck", "echo"],
+    "motor-dive-echo": ["oxide", "dub", "darken", "dive", "rise", "drift", "duck", "echo"],
+    "spring-snare-splash": ["oxide", "dub", "darken", "splash", "haze", "bump", "duck", "wide"],
+}
+
+# Loop Shift moves 12 semitones per unit of route; where a preset already shifts its loop, Interval sweeps it to the
+# next interval that sounds like a move: an octave up from a fifth, a fifth up from an octave, and so on.
+INTERVAL_TARGET = {12.0: 5.0, -12.0: -5.0, 7.0: 12.0, -5.0: -12.0}
 
 
-def route(src: str, dst: str, amt: float) -> dict:
-    return {"source": src, "dest": dst, "amount": round(float(amt), 3)}
+def wet(p: dict) -> bool:
+    return float(p["mix"]) >= 0.85
 
 
-def pick(name: str, used: set[str], alts: list[str]) -> str:
-    for cand in [name, *alts]:
-        if cand not in used and len(cand) <= 9:
-            used.add(cand)
-            return cand
-    raise ValueError(f"exhausted unique names for {name}")
+# Feedback is the loop's strongest mode in every routing (rm/tape.h's loopMode), so 100% is where the loop grows. A
+# macro that adds repeats takes the loop to just under that edge; a preset already past it is left to run.
+LOOP_EDGE = 0.97
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def more_feedback(p: dict, amount: float) -> float:
+    fb = float(p["feedback"])
+    if fb >= 1.0:
+        return amount
+    return round(max(0.04, min(amount, LOOP_EDGE - fb)), 2)
+
+
+def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
+    """A macro's name and its routes (destination, amount) for one preset's values."""
+    fb = float(p["feedback"])
+    mix_trim = -0.24 if wet(p) else -0.05
+    width = float(p["width"])
+    shield = float(p["shield"])
+    if key == "oxide":
+        return "Oxide", [("drive", 0.72), ("tilt", -0.92), ("outputGain", mix_trim)]
+    if key == "clean":
+        return "Clean", [("drive", -0.72), ("tilt", 0.58), ("outputGain", -0.06)]
+    if key == "darken":
+        return "Darken", [("dubCutoff", -0.9), ("tilt", -0.95), ("outputGain", -0.18 if wet(p) else -0.04)]
+    if key == "open":
+        return "Open", [("dubCutoff", 0.32), ("tilt", 0.35), ("outputGain", -0.26)]
+    if key == "dub":
+        if wet(p):
+            return "Dub", [("feedback", more_feedback(p, 0.30)), ("dubCutoff", -0.65), ("head2Level", 0.65)]
+        return "Dub", [("feedback", more_feedback(p, min(0.42, max(0.30, 0.88 - fb)))), ("mix", 0.42),
+                       ("dubCutoff", -0.52)]
+    if key == "tame":
+        return "Tame", [("feedback", -0.65), ("mix", -0.36), ("dubHpf", 0.58)]
+    if key == "siren":
+        return "Siren", [("dubRes", 0.9), ("dubCutoff", -0.55), ("outputGain", -0.2)]
+    if key == "spring":
+        return "Spring", [("spring", 1.0), ("springDecay", 0.4), ("mix", 0.12), ("outputGain", -0.06)]
+    if key == "splash":
+        return "Splash", [("spring", 1.0), ("springDecay", 0.7), ("mix", 0.2), ("tilt", 0.3), ("outputGain", -0.08)]
+    if key == "haze":
+        # Smear blurs each pass of the loop, so it is heard as the repeats it thickens.
+        return "Haze", [("smear", 1.0), ("feedback", more_feedback(p, 0.22)), ("mix", 0.25), ("width", 0.3), ("outputGain", -0.06)]
+    if key in ("shimmer", "octave"):
+        return key.capitalize(), [("shift", 1.0), ("dubHpf", 0.5), ("outputGain", -0.08)]
+    if key == "sink":
+        # Loop Shift pitches what returns into the loop: the first repeat plays as recorded, the next ones fall.
+        return "Sink", [("shift", -1.0), ("feedback", more_feedback(p, 0.2)), ("mix", 0.12), ("dubCutoff", -0.3)]
+    if key == "fifth":
+        return "Fifth", [("shift", round(7.0 / 12.0, 3)), ("feedback", more_feedback(p, 0.2)), ("mix", 0.12)]
+    if key == "spiral":
+        return "Spiral", [("shift", -0.5), ("feedback", more_feedback(p, 0.15)), ("mix", 0.1)]
+    if key == "interval":
+        now = float(p["shift"])
+        return "Interval", [("shift", round((INTERVAL_TARGET[now] - now) / 12.0, 3)), ("feedback", more_feedback(p, 0.28)),
+                            ("mix", 0.22)]
+    if key == "dive":
+        return "Dive", [("varispeed", -1.0)]
+    if key == "rise":
+        return "Rise", [("varispeed", round(7.0 / 12.0, 3))]
+    if key == "drift":
+        return "Drift", [("wow", 0.96), ("tilt", -0.85), ("outputGain", -0.28 if wet(p) else -0.15)]
+    if key == "steady":
+        return "Steady", [("wow", -0.92), ("flutter", -0.88), ("tilt", 0.82)]
+    if key == "wear":
+        return "Wear", [("wear", 0.95), ("gapLoss", max(0.32, round(1.0 - float(p["gapLoss"]), 2))), ("tilt", -0.88)]
+    if key == "fresh":
+        return "Fresh", [("wear", -0.65), ("tilt", 0.48), ("outputGain", -0.16)]
+    if key == "bump":
+        return "Bump", [("headBump", 0.76), ("tilt", -0.58), ("outputGain", -0.28 if wet(p) else -0.20)]
+    if key == "duck":
+        return "Duck", [("duck", 0.52 if wet(p) else 0.88), ("envSens", 0.35 if wet(p) else 0.58),
+                        ("shield", 0.55 if shield < 0.55 else -0.45)]
+    if key == "shield":
+        return "Shield", [("duck", -0.58), ("shield", 0.65 if shield < 0.55 else -0.55), ("dubHpf", 0.45)]
+    if key == "echo":
+        return "Echo", [("mix", 0.42), ("width", 0.62 if width < 1.35 else -0.62), ("outputGain", -0.10)]
+    if key == "wide":
+        return "Wide", [("width", 0.85 if width < 1.2 else 0.5), ("crossFeed", 0.6), ("mix", 0.2), ("outputGain", -0.06)]
+    if key == "stage":
+        return "Stage", [("width", -0.75 if width > 1.0 else 0.75), ("dubHpf", 0.55), ("tilt", 0.45)]
+    if key in ("stretch", "size", "tune"):
+        assert not p["headSync"], f"{key} moves Tap Time, which plays only with Sync off"
+        if key == "stretch":
+            return "Stretch", [("head1Time", 1.0), ("outputGain", -0.04)]
+        if key == "size":
+            return "Size", [("head1Time", 0.6), ("smear", -0.3)]
+        return "Tune", [("head1Time", 0.5)]
+    raise KeyError(key)
+
+
+def dry_move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
+    """The Tape Bus moves: every macro sculpts the dry tape path or opens a distinct echo onto it."""
+    if key == "tone":
+        if float(p["drive"]) >= 0.65:
+            return "Clean", [("drive", -0.82), ("tilt", 0.55), ("bias", -0.40)]
+        return "Oxide", [("drive", 0.85), ("tilt", -0.55), ("bias", 0.45)]
+    if key == "throw":
+        return "Throw", [("mix", 0.42), ("feedback", more_feedback(p, 0.45)), ("dubCutoff", -0.35)]
+    if key == "body":
+        if float(p["headBump"]) >= 0.52:
+            return "Tight", [("headBump", -0.78), ("tilt", 0.68)]
+        return "Bump", [("headBump", 0.88), ("tilt", -0.68), ("outputGain", -0.24)]
+    if key == "air":
+        if float(p["gapLoss"]) >= 0.45:
+            return "Air", [("gapLoss", -0.48), ("tilt", 0.48), ("outputGain", -0.18)]
+        return "Warmth", [("gapLoss", 0.82), ("tilt", -0.72), ("outputGain", -0.12)]
+    if key == "age":
+        if float(p["wear"]) >= 0.40:
+            return "Fresh", [("wear", -0.68), ("gapLoss", -0.42), ("tilt", 0.42), ("outputGain", -0.18)]
+        return "Wear", [("wear", 0.85), ("gapLoss", 0.78), ("tilt", -0.65), ("outputGain", -0.12)]
+    if key == "colour":
+        if float(p["tilt"]) <= -1.0:
+            return "Bright", [("tilt", 0.72), ("headBump", -0.45), ("outputGain", -0.10)]
+        return "Darken", [("tilt", -0.85), ("gapLoss", 0.55), ("outputGain", -0.14)]
+    if key == "slap":
+        return "Slap", [("mix", 0.34), ("wow", 0.55), ("width", 0.45)]
+    if key == "cloud":
+        return "Cloud", [("mix", 0.52), ("smear", 1.0), ("width", 0.55)]
+    raise KeyError(key)
+
+
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
     p = preset["params"]
-    drive = float(p.get("drive", 0.38))
-    bias = float(p.get("bias", 0.0))
-    head_bump = float(p.get("headBump", 0.32))
-    gap_loss = float(p.get("gapLoss", 0.24))
-    wow = float(p.get("wow", 0.18))
-    feedback = float(p.get("feedback", 0.48))
-    dub_cut = float(p.get("dubCutoff", 4200.0))
-    tilt = float(p.get("tilt", 0.0))
-    width = float(p.get("width", 1.15))
-    wear = float(p.get("wear", 0.15))
-    duck = float(p.get("duck", 0.20))
-    shield = float(p.get("shield", 0.25))
-    mix = float(p.get("mix", 0.36))
-    tape_bus = bool(p.get("tapeInDry", False))
-    dry_bus = tape_bus and mix < 0.15
-
-    used: set[str] = set()
+    moves = DESIGN[stem]
+    pick = dry_move if moves is DRY_BUS else move
     names: list[str] = []
     routes: list[dict] = []
-
-    if dry_bus:
-        # Tape Bus presets: every macro sculpts the dry WDF tape path or introduces a distinct echo throw.
-        if drive >= 0.65:
-            names.append(pick("Clean", used, ["Ease", "Polish"]))
-            routes += [route("Macro 1", "drive", -0.82), route("Macro 1", "tilt", 0.55), route("Macro 1", "bias", -0.40)]
-        else:
-            names.append(pick("Oxide", used, ["Flux", "Drive"]))
-            routes += [route("Macro 1", "drive", 0.85), route("Macro 1", "tilt", -0.55), route("Macro 1", "bias", 0.45)]
-
-        names.append(pick("Throw", used, ["Dub", "Send"]))
-        routes += [route("Macro 2", "mix", 0.42), route("Macro 2", "feedback", 0.45), route("Macro 2", "dubCutoff", -0.35)]
-
-        if head_bump >= 0.52:
-            names.append(pick("Tight", used, ["Trim", "Focus"]))
-            routes += [route("Macro 3", "headBump", -0.78), route("Macro 3", "tilt", 0.68)]
-        else:
-            names.append(pick("Bump", used, ["Weight", "Body"]))
-            routes += [route("Macro 3", "headBump", 0.88), route("Macro 3", "tilt", -0.68), route("Macro 3", "outputGain", -0.14)]
-
-        if gap_loss >= 0.45:
-            names.append(pick("Air", used, ["Open", "Crisp"]))
-            routes += [route("Macro 4", "gapLoss", -0.48), route("Macro 4", "tilt", 0.48), route("Macro 4", "outputGain", -0.18)]
-        else:
-            names.append(pick("Warmth", used, ["Shade", "Soft"]))
-            routes += [route("Macro 4", "gapLoss", 0.82), route("Macro 4", "tilt", -0.72), route("Macro 4", "outputGain", -0.12)]
-
-        if wear >= 0.40:
-            names.append(pick("Fresh", used, ["Mint", "New"]))
-            routes += [route("Macro 5", "wear", -0.68), route("Macro 5", "gapLoss", -0.42), route("Macro 5", "tilt", 0.42), route("Macro 5", "outputGain", -0.18)]
-        else:
-            names.append(pick("Wear", used, ["Age", "Dust"]))
-            routes += [route("Macro 5", "wear", 0.85), route("Macro 5", "gapLoss", 0.78), route("Macro 5", "tilt", -0.65), route("Macro 5", "outputGain", -0.12)]
-
-        if tilt <= -1.0:
-            names.append(pick("Bright", used, ["Sheen", "Lift"]))
-            routes += [route("Macro 6", "tilt", 0.72), route("Macro 6", "headBump", -0.45), route("Macro 6", "outputGain", -0.10)]
-        else:
-            names.append(pick("Darken", used, ["Tilt", "Dusk"]))
-            routes += [route("Macro 6", "tilt", -0.85), route("Macro 6", "gapLoss", 0.55), route("Macro 6", "outputGain", -0.14)]
-
-        names.append(pick("Slap", used, ["Room", "Double"]))
-        routes += [route("Macro 7", "mix", 0.34), route("Macro 7", "wow", 0.55), route("Macro 7", "width", 0.45)]
-
-        names.append(pick("Cloud", used, ["Space", "Echo"]))
-        routes += [route("Macro 8", "mix", 0.52), route("Macro 8", "crossFeed", 0.55), route("Macro 8", "width", 0.55)]
-        return names, routes
-
-    # Echo / Dub / Multi-Tap / Lo-Fi / Experimental presets
-    # M1: Oxide Drive + Bias + Tilt (gain-compensated so peak stays steady)
-    if drive >= 0.65:
-        names.append(pick("Clean", used, ["Ease", "Polish"]))
-        routes += [
-            route("Macro 1", "drive", -0.72),
-            route("Macro 1", "tilt", 0.58),
-            route("Macro 1", "outputGain", -0.06),
-        ]
-    else:
-        names.append(pick("Oxide", used, ["Flux", "Drive"]))
-        routes += [
-            route("Macro 1", "drive", 0.72),
-            route("Macro 1", "tilt", -0.92),
-            route("Macro 1", "outputGain", -0.24 if mix >= 0.85 else -0.05),
-        ]
-
-    # M2: Dub Regeneration / Feedback + Multi-Head swell
-    if feedback >= 0.72:
-        names.append(pick("Tame", used, ["Tight", "Dry"]))
-        routes += [
-            route("Macro 2", "feedback", -0.65),
-            route("Macro 2", "mix", -0.36),
-            route("Macro 2", "dubHpf", 0.58),
-        ]
-    elif mix >= 0.85:
-        names.append(pick("Dub", used, ["Regen", "Swell"]))
-        routes += [
-            route("Macro 2", "feedback", 0.30),
-            route("Macro 2", "dubCutoff", -0.65),
-            route("Macro 2", "head2Level", 0.65),
-        ]
-    else:
-        names.append(pick("Dub", used, ["Regen", "Swell"]))
-        fb_amt = min(0.42, max(0.30, 0.88 - feedback))
-        routes += [
-            route("Macro 2", "feedback", fb_amt),
-            route("Macro 2", "mix", 0.42),
-            route("Macro 2", "dubCutoff", -0.52),
-        ]
-
-    # M3: Dub Filter + Tilt + Gap Loss (gain-compensated on Open to prevent peak jump)
-    if dub_cut < 2400.0:
-        names.append(pick("Open", used, ["Bright", "Air"]))
-        routes += [
-            route("Macro 3", "dubCutoff", 0.32),
-            route("Macro 3", "tilt", 0.35),
-            route("Macro 3", "outputGain", -0.26),
-        ]
-    elif feedback >= 0.88:
-        names.append(pick("Darken", used, ["Filter", "Shade"]))
-        routes += [
-            route("Macro 3", "dubCutoff", -0.72),
-            route("Macro 3", "tilt", -0.72),
-            route("Macro 3", "outputGain", -0.10),
-        ]
-    else:
-        names.append(pick("Darken", used, ["Filter", "Shade"]))
-        routes += [
-            route("Macro 3", "dubCutoff", -0.90),
-            route("Macro 3", "tilt", -0.95),
-            route("Macro 3", "outputGain", -0.18 if mix >= 0.85 else (-0.12 if tape_bus else -0.04)),
-        ]
-
-    # M4: Capstan Drift (Wow + Flutter + warm tone shift)
-    if wow >= 0.50:
-        names.append(pick("Steady", used, ["Lock", "True"]))
-        routes += [
-            route("Macro 4", "wow", -0.92),
-            route("Macro 4", "flutter", -0.88),
-            route("Macro 4", "tilt", 0.82),
-        ]
-    else:
-        names.append(pick("Drift", used, ["Warble", "Tape"]))
-        routes += [
-            route("Macro 4", "wow", 0.96),
-            route("Macro 4", "tilt", -0.85),
-            route("Macro 4", "outputGain", -0.28 if mix >= 0.85 else -0.15),
-        ]
-
-    # M5: Oxide Wear + Gap Loss + Tone darkening
-    if wear >= 0.45:
-        names.append(pick("Fresh", used, ["Mint", "Crisp"]))
-        routes += [
-            route("Macro 5", "wear", -0.65),
-            route("Macro 5", "tilt", 0.48),
-            route("Macro 5", "outputGain", -0.16),
-        ]
-    elif mix >= 0.85:
-        names.append(pick("Wear", used, ["Age", "Dust"]))
-        routes += [
-            route("Macro 5", "wear", 0.95),
-            route("Macro 5", "tilt", -0.85),
-            route("Macro 5", "outputGain", -0.26),
-        ]
-    elif tape_bus:
-        names.append(pick("Wear", used, ["Age", "Dust"]))
-        routes += [
-            route("Macro 5", "wear", 0.92),
-            route("Macro 5", "tilt", -0.82),
-            route("Macro 5", "outputGain", -0.14),
-        ]
-    else:
-        names.append(pick("Wear", used, ["Age", "Dust"]))
-        gap_room = max(0.32, round(1.0 - gap_loss, 2))
-        routes += [
-            route("Macro 5", "wear", 0.95),
-            route("Macro 5", "gapLoss", gap_room),
-            route("Macro 5", "tilt", -0.88),
-        ]
-
-    # M6: Head Bump + Tilt + Sub Anchor
-    if head_bump >= 0.60:
-        names.append(pick("Tilt", used, ["Crisp", "Lift"]))
-        routes += [
-            route("Macro 6", "headBump", -0.68),
-            route("Macro 6", "tilt", 0.65),
-            route("Macro 6", "dubHpf", 0.52),
-        ]
-    else:
-        names.append(pick("Bump", used, ["Warmth", "Body"]))
-        routes += [
-            route("Macro 6", "headBump", 0.76),
-            route("Macro 6", "tilt", -0.58),
-            route("Macro 6", "outputGain", -0.28 if mix >= 0.85 else -0.20),
-        ]
-
-    # M7: Groove Duck + Transient Shield
-    if duck >= 0.50:
-        names.append(pick("Shield", used, ["Punch", "Focus"]))
-        routes += [
-            route("Macro 7", "duck", -0.58),
-            route("Macro 7", "shield", 0.65 if shield < 0.55 else -0.55),
-            route("Macro 7", "dubHpf", 0.45),
-        ]
-    else:
-        names.append(pick("Duck", used, ["Pocket", "Groove"]))
-        routes += [
-            route("Macro 7", "duck", 0.52 if mix >= 0.85 else 0.88),
-            route("Macro 7", "envSens", 0.35 if mix >= 0.85 else 0.58),
-            route("Macro 7", "shield", 0.55 if shield < 0.55 else -0.45),
-        ]
-
-    # M8: Echo Mix + Stereo Width (on 100%-wet Send preset, narrow stereo + filter without killing level)
-    if mix >= 0.72:
-        names.append(pick("Stage", used, ["Focus", "Tight"]))
-        routes += [
-            route("Macro 8", "width", -0.75 if width > 1.0 else 0.75),
-            route("Macro 8", "dubHpf", 0.55),
-            route("Macro 8", "tilt", 0.45),
-        ]
-    else:
-        names.append(pick("Echo", used, ["Space", "Wet"]))
-        routes += [
-            route("Macro 8", "mix", 0.42),
-            route("Macro 8", "width", 0.62 if width < 1.35 else -0.62),
-            route("Macro 8", "outputGain", -0.10),
-        ]
-
+    for slot, key in enumerate(moves, start=1):
+        name, sends = pick(key, p)
+        names.append(name)
+        routes += [route(f"Macro {slot}", dest, amount) for dest, amount in sends]
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> bool:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    existing = data.get("modMatrix", [])
-    kept = [r for r in existing if r.get("source") not in MACRO_SOURCES]
-    names, macro_routes = build_macros(data)
-    budget = MAX_SLOTS - MIN_FREE_SLOTS - len(kept)
-    combined = kept + macro_routes[: max(0, budget)]
-
-    changed = data.get("macroNames") != names or data.get("modMatrix") != combined
-    if rewrite and changed:
-        data["macroNames"] = names
-        data["modMatrix"] = combined
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return not changed
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--rewrite", action="store_true")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-
-    files = sorted(PRESETS_DIR.glob("*.json"))
-    if not files:
-        print("No presets found", file=sys.stderr)
-        return 1
-    bad = 0
-    for f in files:
-        ok = process_preset(f, rewrite=args.rewrite)
-        if not ok and args.check:
-            print(f"OUT OF SYNC: {f.name}")
-            bad += 1
-    if args.check and bad:
-        return 1
-    print(f"{'Rewrote' if args.rewrite else 'Checked'} {len(files)} presets.")
-    return 0
+def rewritten(stem: str, preset: dict) -> dict:
+    kept = own_routes(preset)
+    names, macro_routes = build_macros(stem, preset)
+    return set_macros(preset, names, kept + macro_routes[: max(0, SLOTS - FREE - len(kept))])
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=DESIGN))

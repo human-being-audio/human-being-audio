@@ -8,7 +8,7 @@
 #include "cl/ui/model.h"
 
 #include <hba/kit/anim.h>
-#include <hba/kit/context.h>
+#include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 
 #include <algorithm>
@@ -30,24 +30,19 @@ using hba::kit::Weight;
 inline constexpr float kHue = 262.0f;
 
 // The deck's pages: the stations along the stage's foot, then Motion and the library.
-enum class Focus { groove, fill, lanes, play, slicer, output, motion, library };
-inline constexpr int kStationCount = 6; // groove .. output
+enum class Focus { groove, fill, lanes, kit, play, slicer, output, motion, library };
+inline constexpr int kStationCount = 7; // groove .. output
 // The Motion tabs: the two modulators, the matrix, the responses.
 inline constexpr int kMatrixTab = kMotionCount;
 inline constexpr int kResponsesTab = kMotionCount + 1;
 // The Groove page's tabs.
 enum class GrooveTab { density, swing, dynamics };
 
-struct Context : hba::kit::Context {
-    explicit Context(Model& m) : hba::kit::Context(m), model(m) {
-        theme.accent = hba::kit::oklchArgb(kHue);
+struct Context : hba::kit::StudioContext<Model, Focus> {
+    explicit Context(Model& m) : StudioContext(m, kHue, {.home = Focus::groove, .matrixTab = kMatrixTab}) {
         selectedSource = static_cast<int>(ModSource::macro1); // what Alt-drag sets until another is picked
     }
 
-    Model& model;
-    Focus focus = Focus::groove;
-    Focus beforeLibrary = Focus::groove;
-    int motionTab = 0;
     GrooveTab grooveTab = GrooveTab::density;
 
     // The grid's own state (the editor's, not saved): the layer a new step takes, whether the grid shows the fill
@@ -55,26 +50,10 @@ struct Context : hba::kit::Context {
     Layer brush = Layer::groove;
     bool fillView = false;
     int lane = 0;
+    bool kitBus = false; // the Kit station shows the bus, not the lane's voice
 
-    void setFocus(Focus f) {
-        if (f == focus)
-            return;
-        focus = f;
-    }
-    void toggleLibrary() {
-        if (focus == Focus::library) {
-            setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(Focus::library);
-        }
-    }
-    void setMotion(int tab) {
-        if (focus == Focus::motion && tab == motionTab)
-            return;
-        motionTab = tab;
-        focus = Focus::motion;
-    }
+    int sourcePage(int source) const override;
+
     void selectLane(int l) { lane = std::clamp(l, 0, kDrumLaneCount - 1); }
 
     // The scene the grid edits: the Scene parameter's (it is the one that plays once a switch lands).

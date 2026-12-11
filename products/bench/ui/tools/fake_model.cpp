@@ -71,7 +71,7 @@ void FakeModel::note(bool on) {
 }
 
 void FakeModel::setParamLive(ParamId id, float real) {
-    params_[id] = clampToRange(spec(id), real);
+    params_[id] = clampValue(spec(id), real);
     compute();
 }
 
@@ -91,7 +91,7 @@ void FakeModel::begin(ParamId) {
 void FakeModel::beginJoined(ParamId) { ++openGestures_; }
 
 void FakeModel::set(ParamId id, float real) {
-    params_[id] = clampToRange(spec(id), real);
+    params_[id] = clampValue(spec(id), real);
     compute();
 }
 

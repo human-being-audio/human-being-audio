@@ -3,9 +3,9 @@
 // Shared between UI filter response graphs and PictureTruthTests (measured against hba::dsp::probe to <= 0.05 dB).
 #pragma once
 
-#include "hl/nonblocking.h"
 #include "hl/params.h"
 
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/probe.h>
 
 #include <algorithm>
@@ -27,14 +27,14 @@ struct FilterSpec {
 };
 
 // Shared bilinear TPT coefficient g = tan(pi * fc / fs), safely capped below Nyquist.
-inline double filterTptG(double cutoffHz, double sampleRate) noexcept HL_NONBLOCKING {
+inline double filterTptG(double cutoffHz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double fc = std::clamp(cutoffHz, 15.0, 0.45 * fs);
     return std::tan(kPi * fc / fs);
 }
 
 // 4-pole ladder feedback k in [0, 3.85] with smooth musical taper.
-inline double ladderFeedbackK(FilterModel model, double res) noexcept HL_NONBLOCKING {
+inline double ladderFeedbackK(FilterModel model, double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
     const double shaped = r * (0.42 + 0.58 * r);
     if (model == FilterModel::edgeLp24)
@@ -43,7 +43,7 @@ inline double ladderFeedbackK(FilterModel model, double res) noexcept HL_NONBLOC
 }
 
 // Quadratic bass-preservation compensation for 4-pole ladders.
-inline double ladderInputComp(FilterModel model, double k, bool gainComp) noexcept HL_NONBLOCKING {
+inline double ladderInputComp(FilterModel model, double k, bool gainComp) noexcept HBA_NONBLOCKING {
     if (!gainComp)
         return 1.0;
     if (model == FilterModel::compLp24)
@@ -52,32 +52,32 @@ inline double ladderInputComp(FilterModel model, double k, bool gainComp) noexce
 }
 
 // 3-pole Diode 18 dB feedback k in [0, 7.2] (3-pole self-oscillates at k = 8).
-inline double diode18FeedbackK(double res) noexcept HL_NONBLOCKING {
+inline double diode18FeedbackK(double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
     return 7.1 * r * (0.45 + 0.55 * r);
 }
 
 // 2-pole SVF damping R = 1 / Q (self-oscillation threshold at R = 0).
-inline double svfDampingR(double res) noexcept HL_NONBLOCKING {
+inline double svfDampingR(double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
     // Smooth curve from Butterworth (R = sqrt(2)) down to near-self-oscillation (R = 0.035).
     return 0.035 + 1.37921356 * (1.0 - r) * (1.0 - 0.35 * r);
 }
 
 // Comb delay in samples and in-loop 1-pole LP damping coefficient a in [0, 0.85].
-inline double combDelaySamples(double cutoffHz, double sampleRate) noexcept HL_NONBLOCKING {
+inline double combDelaySamples(double cutoffHz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double hz = std::clamp(cutoffHz, 24.0, 0.25 * fs);
     return std::clamp(fs / hz, 4.0, static_cast<double>(kCombMaxDelay - 4));
 }
 
-inline double combFeedbackG(FilterModel model, double res) noexcept HL_NONBLOCKING {
+inline double combFeedbackG(FilterModel model, double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
     const double mag = 0.94 * (1.0 - (1.0 - r) * (1.0 - r));
     return (model == FilterModel::combNeg) ? -mag : mag;
 }
 
-inline double combDampPole(double shape, double sampleRate = 48000.0) noexcept HL_NONBLOCKING {
+inline double combDampPole(double shape, double sampleRate = 48000.0) noexcept HBA_NONBLOCKING {
     const double a48 = 0.82 * std::clamp(shape, 0.0, 1.0);
     if (a48 <= 1.0e-6)
         return 0.0;
@@ -86,7 +86,7 @@ inline double combDampPole(double shape, double sampleRate = 48000.0) noexcept H
 
 // Exact small-signal complex transfer function H(e^{j*w}) of a single Halide filter at freqHz.
 inline std::complex<double> filterComplex(const FilterSpec& spec, double freqHz,
-                                          double sampleRate) noexcept HL_NONBLOCKING {
+                                          double sampleRate) noexcept HBA_NONBLOCKING {
     using C = std::complex<double>;
     const double fs = std::max(8000.0, sampleRate);
     if (spec.model == FilterModel::bypass)
@@ -198,7 +198,7 @@ inline std::complex<double> filterComplex(const FilterSpec& spec, double freqHz,
 // Exact composite response of Filter 1 + Filter 2 for the active routing (small-signal linear regime).
 inline std::complex<double> dualFilterComplex(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing,
                                               double balance, double freqHz,
-                                              double sampleRate) noexcept HL_NONBLOCKING {
+                                              double sampleRate) noexcept HBA_NONBLOCKING {
     const auto h1 = filterComplex(f1, freqHz, sampleRate);
     if (f2.model == FilterModel::bypass)
         return h1;
@@ -227,17 +227,17 @@ inline std::complex<double> dualFilterComplex(const FilterSpec& f1, const Filter
     }
 }
 
-inline double complexToDb(std::complex<double> h) noexcept HL_NONBLOCKING {
+inline double complexToDb(std::complex<double> h) noexcept HBA_NONBLOCKING {
     const double mag = std::abs(h);
     return 20.0 * std::log10(std::max(1.0e-6, mag));
 }
 
-inline double filterMagnitudeDb(const FilterSpec& spec, double freqHz, double sampleRate) noexcept HL_NONBLOCKING {
+inline double filterMagnitudeDb(const FilterSpec& spec, double freqHz, double sampleRate) noexcept HBA_NONBLOCKING {
     return complexToDb(filterComplex(spec, freqHz, sampleRate));
 }
 
 inline double dualFilterMagnitudeDb(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
-                                    double freqHz, double sampleRate) noexcept HL_NONBLOCKING {
+                                    double freqHz, double sampleRate) noexcept HBA_NONBLOCKING {
     return complexToDb(dualFilterComplex(f1, f2, routing, balance, freqHz, sampleRate));
 }
 

@@ -4,7 +4,7 @@
 #pragma once
 
 #include "ct/formant_law.h"
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@ struct TptSvf {
     double ic1eq = 0.0;
     double ic2eq = 0.0;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         ic1eq = 0.0;
         ic2eq = 0.0;
     }
@@ -30,7 +30,7 @@ struct TptSvf {
         double notch = 0.0;
     };
 
-    inline Outputs process(double v0, double g, double k) noexcept CT_NONBLOCKING {
+    inline Outputs process(double v0, double g, double k) noexcept HBA_NONBLOCKING {
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
         const double a3 = g * a2;
@@ -52,13 +52,13 @@ struct FormantCavity {
     std::array<TptSvf, 3> bands{};
     bool active_ = false;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < 3; ++i)
             bands[static_cast<std::size_t>(i)].reset();
         active_ = false;
     }
 
-    double process(double x, const ResolvedFormants& rf, double sampleRate) noexcept CT_NONBLOCKING {
+    double process(double x, const ResolvedFormants& rf, double sampleRate) noexcept HBA_NONBLOCKING {
         if (rf.wetGain <= 1.0e-7) {
             if (active_)
                 reset();
@@ -90,7 +90,7 @@ struct Adaa2StageShaper {
     double f2_2 = 0.0;
     int primedCount = 0;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         x1 = 0.0;
         u1 = u2 = 0.0;
         f1_1 = f2_1 = f2_2 = 0.0;
@@ -98,11 +98,11 @@ struct Adaa2StageShaper {
     }
 
     static inline double evalNormTanh(double x, double g, double b, double y0,
-                                      double invSlope0) noexcept CT_NONBLOCKING {
+                                      double invSlope0) noexcept HBA_NONBLOCKING {
         return (std::tanh(g * (x + b)) - y0) * invSlope0;
     }
 
-    double process(double x, double drive01) noexcept CT_NONBLOCKING {
+    double process(double x, double drive01) noexcept HBA_NONBLOCKING {
         const double d = std::clamp(drive01, 0.0, 1.0);
         if (d <= 1.0e-5) {
             if (primedCount != 0)
@@ -168,7 +168,7 @@ struct PostFilter {
     Adaa2StageShaper shaper;
     FilterModel lastModel = FilterModel::warmLp24;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < 4; ++i)
             s[static_cast<std::size_t>(i)] = 0.0;
         svf1.reset();
@@ -178,7 +178,7 @@ struct PostFilter {
 
     // Soft-saturating scalar that is strictly linear (y = x) for small signals |x| <= 0.15 so TruthTests match <= 0.05
     // dB!
-    static inline double softLadderSat(double x, double knee) noexcept CT_NONBLOCKING {
+    static inline double softLadderSat(double x, double knee) noexcept HBA_NONBLOCKING {
         const double ax = std::abs(x);
         if (ax <= knee)
             return x;
@@ -187,7 +187,7 @@ struct PostFilter {
         return (x < 0.0) ? -sat : sat;
     }
 
-    double process(double x, const PostFilterSpec& spec, double sampleRate) noexcept CT_NONBLOCKING {
+    double process(double x, const PostFilterSpec& spec, double sampleRate) noexcept HBA_NONBLOCKING {
         if (spec.model != lastModel) {
             // Flush filter and shaper states cleanly on live model switch to avoid pops or stale resonance!
             for (int i = 0; i < 4; ++i)

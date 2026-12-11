@@ -27,8 +27,6 @@ target_sources(TorusGlide PRIVATE
     src/MatrixStore.h
     src/MidiExporter.cpp
     src/MidiExporter.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -58,7 +56,6 @@ target_link_libraries(TorusGlide
         TorusGlidePresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         tg_core
         tg_engine

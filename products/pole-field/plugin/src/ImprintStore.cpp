@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ImprintStore.h"
 
-#include "Parameters.h"
+#include <hba/host/parameters.h>
 #include "pf/preset.h"
 
 #include <algorithm>
@@ -43,9 +43,9 @@ std::array<std::string, kNumImprintSlots> ImprintStore::slotLabels() const {
 }
 
 void ImprintStore::writeToState(const ImprintData& imprint, const std::array<std::string, kNumImprintSlots>& labels) {
-    state_.state.setProperty(kImprintProp, toJuce(serialiseImprint(imprint)), nullptr);
+    state_.state.setProperty(kImprintProp, hba::host::toJuce(serialiseImprint(imprint)), nullptr);
     for (int i = 0; i < kNumImprintSlots; ++i)
-        state_.state.setProperty(slotLabelProp(i), toJuce(labels[static_cast<std::size_t>(i)]), nullptr);
+        state_.state.setProperty(slotLabelProp(i), hba::host::toJuce(labels[static_cast<std::size_t>(i)]), nullptr);
 }
 
 void ImprintStore::setAll(const ImprintData& imprint, const std::array<std::string, kNumImprintSlots>& labels) {

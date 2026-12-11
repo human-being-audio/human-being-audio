@@ -2,7 +2,6 @@
 #include "Logotype.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -192,10 +191,10 @@ TEST_CASE("Bench host parameter text parsing, quality latency switching, and 36-
     REQUIRE(impulseAt == lat1x);
 
     // 3. All 36 factory presets exist, rest with all 8 macros at 0, and leave >= 4 free modulation slots.
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() >= 36u);
     for (int i = 0; i < 36; ++i) {
-        const auto* p = proc.presets.at(i);
+        const auto* p = &entries[static_cast<std::size_t>(i)];
         REQUIRE(p != nullptr);
         for (int m = 0; m < bn::kMacroCount; ++m)
             REQUIRE(p->params[bn::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
@@ -250,20 +249,6 @@ TEST_CASE("Bench tells the host the engine's tail at its current settings and ro
     CHECK(std::isinf(proc.getTailLengthSeconds()));
 }
 
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<bn::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<bn::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
-}
-
 TEST_CASE("Bench on a mono track outputs stereo", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     bn::PluginProcessor proc;
@@ -280,7 +265,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
           "[plugin][presets]") {
     const auto proc = std::make_unique<bn::PluginProcessor>();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
-    const auto shipped = proc->presets.entries();
+    const auto& shipped = proc->presets.all();
     for (const auto& renamed : bn::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));

@@ -19,8 +19,8 @@ const juce::String kPadHoldId{"padHold"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Lineage", makeParameterLayout()), values_(state),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Lineage", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
       curves(state, defaultModCurves(), juce::Identifier("LineageCurves"), true), matrix(state),
       printStore([this](PrintHandle print) { engine_.publishPrint(std::move(print)); }),
       presets(
@@ -264,16 +264,13 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto session = state.copyState();
     printStore.appendState(session);
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(session), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     PrintStore::Snapshot print;
     if (!PrintStore::decodeState(session, print))
         return;
@@ -282,7 +279,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
-    presets.reloadFromState();
     printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), currentSampleRate());
     resampler.invalidate();
     resetMidiParser_.store(true, std::memory_order_release);

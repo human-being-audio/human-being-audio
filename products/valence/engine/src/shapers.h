@@ -7,12 +7,12 @@
 //   - Constant-perceived-loudness reciprocal exponential drive/makeup + 14 Hz DC blocker
 #pragma once
 
-#include "vl/nonblocking.h"
 #include "vl/params.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/spice_drive.h>
 
 #include <algorithm>
@@ -27,7 +27,7 @@ inline constexpr double kReferenceEngineRate = 96000.0;
 
 class ChannelSaturator {
   public:
-    void prepare(double sampleRate) noexcept VL_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::max(sampleRate, 8000.0);
         dcCoef_ = std::exp(-hba::dsp::kTwoPi * 14.0 / sr_);
         holdScale_ = sr_ / kReferenceEngineRate;
@@ -36,12 +36,12 @@ class ChannelSaturator {
     }
 
     // Bit/Rate's sample-and-hold rate in Hz at a drive (0..1): the same at every engine rate.
-    static double bitRateHoldHz(double drive01) noexcept VL_NONBLOCKING {
+    static double bitRateHoldHz(double drive01) noexcept HBA_NONBLOCKING {
         const double d = std::clamp(drive01, 0.0, 1.0);
         return kReferenceEngineRate / (1.0 + d * d * 24.0);
     }
 
-    void reset() noexcept VL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         asymLight_.reset();
         asymSoft_.reset();
         asymTube_.reset();
@@ -59,7 +59,7 @@ class ChannelSaturator {
         srHeld_ = 0.0;
     }
 
-    double process(double x, SatType type, double drive01, double voiceFreqHz = 110.0) noexcept VL_NONBLOCKING {
+    double process(double x, SatType type, double drive01, double voiceFreqHz = 110.0) noexcept HBA_NONBLOCKING {
         if (!std::isfinite(x))
             return 0.0;
         if (type == SatType::off || drive01 <= 0.001)

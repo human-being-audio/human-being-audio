@@ -128,6 +128,13 @@ void Document::beginGroup() noexcept {
     gesture_ = -1;
 }
 
+bool Document::closeGesture() {
+    if (groupOpen_ || !history_.dropIfUnchanged(song_))
+        return false;
+    gesture_ = -1;
+    return true;
+}
+
 void Document::endGroup() noexcept {
     groupOpen_ = false;
     groupStepTaken_ = false;

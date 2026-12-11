@@ -1,59 +1,94 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "StudioHistory.h"
+#include <hba/core/history.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace hba::host {
 
-// Each axis needs its own host gesture. The editor records one sound snapshot for the whole edit.
+// A plug-in model's host parameters, with gestures and undo. Each parameter moved is one host gesture. A whole edit
+// (a drag, two axes moved together, a burst of nudges, a matrix edit and the depths dragged inside it) is one undo
+// step: its outermost part records the sound from before it, and a step that ends where it began goes. Undo, Redo and
+// A/B move only the parameters the history records, and tell the host only of those that move.
+//
+// The product's namespace names spec(id) and clampValue(spec, real), as its parameter table does; set() finds them by
+// argument-dependent lookup.
 template <class Model, class Id, class Snapshot, std::size_t Count> class ParameterGestureModel : public Model {
   public:
     void begin(Id id) override {
-        if (records(id)) {
+        if (opens(id))
             history_.push(captureSnapshot());
-            pushed_ = true;
-        }
         beginJoined(id);
     }
 
     void beginNudge(Id id) override {
-        if (records(id)) {
-            history_.pushCoalesced(captureSnapshot(), studio::parameterTag(id), juce::Time::currentTimeMillis());
-            pushed_ = true;
-        }
+        if (opens(id))
+            history_.pushCoalesced(captureSnapshot(), core::parameterTag(id), juce::Time::currentTimeMillis());
         beginJoined(id);
     }
 
     void beginJoined(Id id) override {
         ++depth_;
-        if (auto* p = params_[static_cast<std::size_t>(id)])
+        if (auto* p = hostParameter(id))
             p->beginChangeGesture();
     }
 
     void set(Id id, float real) override {
-        if (auto* p = params_[static_cast<std::size_t>(id)])
+        if (auto* p = hostParameter(id))
             p->setValueNotifyingHost(p->convertTo0to1(clampValue(spec(id), real)));
     }
 
     void end(Id id) override {
-        if (auto* p = params_[static_cast<std::size_t>(id)])
+        if (auto* p = hostParameter(id))
             p->endChangeGesture();
-        if (depth_ > 0)
-            --depth_;
-        if (depth_ == 0 && pushed_) {
-            pushed_ = false;
-            dropIfUnchanged();
-        }
+        close();
     }
 
   protected:
-    ParameterGestureModel(studio::History<Snapshot>& history, bool (*inHistory)(Id))
+    ParameterGestureModel(core::History<Snapshot>& history, bool (*inHistory)(Id))
         : history_(history), inHistory_(inHistory) {}
+
+    // An edit that is no parameter's (the matrix, a curve) opens and closes its step as a gesture does, so a parameter
+    // moved inside it joins its step.
+    void beginEdit() {
+        if (depth_++ == 0 && !applyingSnapshot_) {
+            history_.push(captureSnapshot());
+            pushed_ = true;
+        }
+    }
+
+    void endEdit() { close(); }
+
+    bool editing() const noexcept { return depth_ > 0; }
+
+    // The real values of the parameters the history records; the rest of `values` stays as it is.
+    void captureParams(std::array<float, Count>& values) const {
+        for (std::size_t i = 0; i < Count; ++i)
+            if (const auto* p = params_[i]; p != nullptr && inHistory_(static_cast<Id>(i)))
+                values[i] = p->convertFrom0to1(p->getValue());
+    }
+
+    // Moves the parameters the history records to `values`. A host hears one edit for each parameter that moves, not
+    // one for every parameter, and each inside its own gesture: JUCE's setValueNotifyingHost asks for one so a host
+    // handles the automation, and its VST3 wrapper's performEdit opens none.
+    void restoreParams(const std::array<float, Count>& values) {
+        for (std::size_t i = 0; i < Count; ++i) {
+            auto* p = params_[i];
+            if (p == nullptr || !inHistory_(static_cast<Id>(i)))
+                continue;
+            const float next = p->convertTo0to1(values[i]);
+            if (std::abs(p->getValue() - next) <= 1.0e-6f)
+                continue;
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(next);
+            p->endChangeGesture();
+        }
+    }
 
     void dropIfUnchanged() {
         if (!applyingSnapshot_)
@@ -65,9 +100,27 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
   private:
     virtual Snapshot captureSnapshot() const = 0;
-    bool records(Id id) const { return !applyingSnapshot_ && inHistory_(id); }
 
-    studio::History<Snapshot>& history_;
+    // Only the outermost part of an edit records: the step an open edit recorded already holds the sound before it.
+    bool opens(Id id) {
+        if (applyingSnapshot_ || depth_ > 0 || !inHistory_(id))
+            return false;
+        pushed_ = true;
+        return true;
+    }
+
+    void close() {
+        if (depth_ > 0)
+            --depth_;
+        if (depth_ == 0 && pushed_) {
+            pushed_ = false;
+            dropIfUnchanged();
+        }
+    }
+
+    juce::RangedAudioParameter* hostParameter(Id id) const { return params_[static_cast<std::size_t>(id)]; }
+
+    core::History<Snapshot>& history_;
     bool (*inHistory_)(Id);
     int depth_ = 0;
     bool pushed_ = false;

@@ -28,7 +28,7 @@
         "head3Level": 0.68,
         "head4Level": 0.52,
         "routing": "Kronecker",
-        "feedback": 0.44,
+        "feedback": 0.86,
         "crossFeed": 0.82,
         "dubCutoff": 4800.0,
         "dubRes": 0.18,
@@ -49,9 +49,17 @@
         "mod2Speed": 1.0,
         "mod3Speed": 1.0,
         "mod4Speed": 1.0,
-        "midiMode": "Off",
         "tapeInDry": false,
         "brake": false,
+        "varispeed": 0.0,
+        "shift": 0.0,
+        "reverse": false,
+        "smear": 0.45,
+        "spring": 0.15,
+        "springDecay": 1400.0,
+        "kick": false,
+        "dubThrow": false,
+        "midiMode": "Off",
         "subLock": true,
         "envSource": "Input",
         "envAttack": 6.0,
@@ -60,6 +68,7 @@
         "limit": true,
         "ceiling": -0.5,
         "glide": 20.0,
+        "inertia": 220.0,
         "mod1On": true,
         "mod1Rate": "8 bars",
         "mod1Phase": 0.0,
@@ -114,35 +123,35 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Oxide",
-        "Dub",
         "Darken",
-        "Drift",
-        "Wear",
+        "Dub",
+        "Stretch",
+        "Splash",
+        "Haze",
         "Bump",
         "Duck",
-        "Echo"
+        "Wide"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "drive",
-            "amount": 0.72
+            "dest": "dubCutoff",
+            "amount": -0.9
         },
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": -0.92
+            "amount": -0.95
         },
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.05
+            "amount": -0.04
         },
         {
             "source": "Macro 2",
             "dest": "feedback",
-            "amount": 0.42
+            "amount": 0.11
         },
         {
             "source": "Macro 2",
@@ -156,13 +165,8 @@
         },
         {
             "source": "Macro 3",
-            "dest": "dubCutoff",
-            "amount": -0.9
-        },
-        {
-            "source": "Macro 3",
-            "dest": "tilt",
-            "amount": -0.95
+            "dest": "head1Time",
+            "amount": 1.0
         },
         {
             "source": "Macro 3",
@@ -171,33 +175,53 @@
         },
         {
             "source": "Macro 4",
-            "dest": "wow",
-            "amount": 0.96
+            "dest": "spring",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "springDecay",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mix",
+            "amount": 0.2
         },
         {
             "source": "Macro 4",
             "dest": "tilt",
-            "amount": -0.85
+            "amount": 0.3
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.15
+            "amount": -0.08
         },
         {
             "source": "Macro 5",
-            "dest": "wear",
-            "amount": 0.95
+            "dest": "smear",
+            "amount": 1.0
         },
         {
             "source": "Macro 5",
-            "dest": "gapLoss",
-            "amount": 0.7
+            "dest": "feedback",
+            "amount": 0.11
         },
         {
             "source": "Macro 5",
-            "dest": "tilt",
-            "amount": -0.88
+            "dest": "mix",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.06
         },
         {
             "source": "Macro 6",
@@ -231,18 +255,23 @@
         },
         {
             "source": "Macro 8",
-            "dest": "mix",
-            "amount": 0.42
+            "dest": "width",
+            "amount": 0.5
         },
         {
             "source": "Macro 8",
-            "dest": "width",
-            "amount": -0.62
+            "dest": "crossFeed",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": 0.2
         },
         {
             "source": "Macro 8",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.06
         }
     ]
 }

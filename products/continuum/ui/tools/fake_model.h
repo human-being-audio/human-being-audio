@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Deterministic off-screen UI model for Continuum snapshots, scripted UI tests, and headless verification.
 #pragma once
 
+#include "cn/engine.h"
 #include "cn/preset.h"
 #include "cn/ui/model.h"
 
+#include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -12,36 +14,37 @@ namespace cn::ui {
 
 class FakeModel final : public Model {
   public:
-    explicit FakeModel(double time = 0.65);
-
-    bool loadFile(const std::string& path);
-    void loadBank(const std::string& samplePresetPath);
-    void note(bool on);
-    void setParamLive(ParamId id, float real);
-    int openGestures() const noexcept { return std::abs(openGestures_) + std::abs(matrixEdits_); }
+    FakeModel();
 
     float get(ParamId id) const override { return params_[id]; }
-    void begin(ParamId id) override;
-    void beginJoined(ParamId id) override;
-    void set(ParamId id, float real) override;
-    void end(ParamId id) override;
-
-    ModRoute modRoute(int slot) const override;
-    void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    Curve modCurve(int mod) const override;
-    void setModCurve(int mod, const Curve& curve) override;
-    void beginCurveEdit() override { pushUndo(); }
-
-    const Visuals& visuals() override { return visuals_; }
-    void refreshVisuals() override {
-        time_ += 1.0 / 60.0;
-        compute();
+    void begin(ParamId id) override {
+        auto& n = open_[static_cast<std::size_t>(id)];
+        faults_ += n > 0 ? 1 : 0;
+        ++n;
+    }
+    void set(ParamId id, float real) override { params_[id] = clampParam(spec(id), real); }
+    void end(ParamId id) override {
+        auto& n = open_[static_cast<std::size_t>(id)];
+        faults_ += n <= 0 ? 1 : 0;
+        n = n > 0 ? n - 1 : 0;
     }
 
-    std::string macroName(int k) const override;
-    void setMacroName(int k, const std::string& name) override;
+    ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
+    void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
+    hba::dsp::Curve modCurve(int mod) const override { return curves_[static_cast<std::size_t>(mod)]; }
+    void setModCurve(int mod, const hba::dsp::Curve& curve) override { curves_[static_cast<std::size_t>(mod)] = curve; }
+    std::string macroName(int k) const override { return names_[static_cast<std::size_t>(k)]; }
+    void setMacroName(int k, const std::string& name) override { names_[static_cast<std::size_t>(k)] = name; }
+
+    const Visuals& visuals() const override { return visuals_; }
+    void refreshVisuals() override;
+
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
+    std::string presetName() const override { return name_; }
+    std::vector<PresetInfo> presets() const override;
+    void loadPreset(int index) override;
+    void stepPreset(int delta) override;
+    void savePreset() override {}
     std::vector<std::string> favourites() const override { return favourites_; }
     bool setFavourites(const std::vector<std::string>& keys) override {
         favourites_ = keys;
@@ -57,82 +60,44 @@ class FakeModel final : public Model {
         shapes_ = library;
         return true;
     }
+    void beginCurveEdit() override {}
 
-    std::string presetName() const override { return presetName_; }
-    std::vector<PresetInfo> presets() const override;
-    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
-    void loadPreset(int index) override;
-    void stepPreset(int delta) override;
-    void savePreset() override {}
-
-    bool isSlotB() const override { return activeSlot_ == 1; }
-    void toggleAB() override;
-    void copyAB() override;
-    bool canUndo() const override { return !undoStack_.empty(); }
-    bool canRedo() const override { return !redoStack_.empty(); }
-    void undo() override;
-    void redo() override;
-
-    SculptState sculptState() const override { return sculptState_; }
-    std::uint64_t sculptRevision() const override { return sculptRevision_; }
-    std::string sculptLabel() const override { return sculptLabel_; }
-    std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> sculptHeatmap() const override { return heatmap_; }
-    std::array<SculptBuffer::PeakShift, 16> sculptShifts() const override { return shifts_; }
-    int sculptShiftCount() const override { return shiftCount_; }
-    bool hasUserCorpus() const override { return hasUserCorpus_; }
-    std::string corpusLabel() const override;
-
-    void triggerCaptureSculpt() override;
-    void triggerCaptureB() override;
-    void clearUserCorpus() override;
-    void browseAudioFile() override {}
-    ExportState exportState() const override { return exportState_; }
-    void bounceExport() override { exportState_ = ExportState::ready; }
-    void dragExportedFile() override {}
+    bool loadFile(const std::string& path);
+    void loadBank(const std::string& presetPath);
+    // The player's presets, listed after the factory bank as the plug-in lists them.
+    void setUserPresets(const std::vector<Preset>& presets);
+    int factoryCount() const { return factoryCount_; }
+    void play(bool on);
+    void setParamLive(ParamId id, float real) { set(id, real); }
+    void beginMatrixEdit() override { ++matrixEdits_; }
+    void endMatrixEdit() override { --matrixEdits_; }
+    int openGestures() const {
+        int n = std::abs(matrixEdits_) + faults_;
+        for (int o : open_)
+            n += o;
+        return n;
+    }
 
   private:
-    struct Snapshot {
-        Params params;
-        ModRoutes routes;
-        ModCurves curves;
-        MacroNames macroNames;
-        std::string name;
-    };
+    void load(const Preset& preset);
 
-    void pushUndo();
-    void compute();
-    void synthSculptVisuals();
-
-    double time_ = 0.65;
-    bool sounding_ = true;
-    int openGestures_ = 0;
-    int matrixEdits_ = 0;
+    std::unique_ptr<Engine> engine_;
     Params params_ = Params::defaults();
     ModRoutes routes_ = defaultRoutes();
     ModCurves curves_ = defaultModCurves();
-    MacroNames macroNames_ = defaultMacroNames();
+    MacroNames names_ = defaultMacroNames();
     std::vector<std::string> favourites_;
     hba::kit::ShapeLibrary shapes_;
-    std::string presetName_{"Geodesic Choir"};
-
-    int activeSlot_ = 0;
-    Snapshot otherSlot_{Params::defaults(), defaultRoutes(), defaultModCurves(), defaultMacroNames(), "Init"};
-    std::vector<Snapshot> undoStack_;
-    std::vector<Snapshot> redoStack_;
-
     std::vector<Preset> bank_;
-    int currentPreset_ = -1;
-
-    SculptState sculptState_ = SculptState::ready;
-    std::uint64_t sculptRevision_ = 1;
-    std::string sculptLabel_{"2b \xc2\xb7 262k FFT"};
-    std::array<std::uint8_t, kSculptHeatCols * kSculptHeatRows> heatmap_{};
-    std::array<SculptBuffer::PeakShift, 16> shifts_{};
-    int shiftCount_ = 0;
-    bool hasUserCorpus_ = false;
-    ExportState exportState_ = ExportState::ready;
-
+    int factoryCount_ = 0;
+    std::string name_ = "Init";
     Visuals visuals_{};
+    std::vector<float> left_, right_;
+    std::size_t cursor_ = 0;
+    double ppq_ = 0.0;
+    bool playing_ = false;
+    std::array<int, kParamCount> open_{};
+    int faults_ = 0, matrixEdits_ = 0;
 };
 
 } // namespace cn::ui

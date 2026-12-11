@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <hba/host/render_quality_probe.h>
 #include <memory>
 #include "dt/kick.h"
@@ -15,7 +14,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
+#include <vector>
 
 using Catch::Approx;
 
@@ -23,7 +24,7 @@ TEST_CASE("Datum plugin exposes canonical parameter count, sidechain bus, and fa
     dt::PluginProcessor proc;
 
     CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount));
-    CHECK(proc.presets.count() == 36);
+    CHECK(proc.presets.all().size() == 36);
 
     auto* vst3Ext = proc.getVST3ClientExtensions();
     REQUIRE(vst3Ext != nullptr);
@@ -56,7 +57,7 @@ TEST_CASE("Datum plugin loads all 36 presets and recalls full state including sp
     dt::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    const int nPresets = proc.presets.count();
+    const int nPresets = static_cast<int>(proc.presets.all().size());
     REQUIRE(nPresets == 36);
 
     for (int i = 0; i < nPresets; ++i) {
@@ -161,6 +162,29 @@ TEST_CASE("Datum session recalls the imported click after its source is removed"
 
     source.setStateInformation(empty.getData(), static_cast<int>(empty.getSize()));
     CHECK_FALSE(source.clickStore.hasSample());
+}
+
+TEST_CASE("datum loads a dropped click folded to mono, normalised, its NaN silent", "[plugin][click]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor proc;
+
+    // Stereo: the left side a hit at 0.5, the right silent but for one NaN.
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> interleaved(2u * 2000u, 0.0f);
+    interleaved[2u * 100u] = 0.5f;
+    interleaved[2u * 300u + 1u] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), interleaved, 2, 48000));
+    REQUIRE(proc.clickStore.loadAudioFile(wav.getFile(), proc.currentParams(), proc.stateStore.all()));
+    const auto click = proc.clickStore.copySample();
+    CHECK(click.sampleRate == 48000.0);
+    REQUIRE(click.mono.size() > 300u);
+    CHECK(click.mono[100] == Catch::Approx(0.95f)); // the mean of 0.5 and silence, normalised to 0.95
+    CHECK(click.mono[300] == 0.0f);
+
+    juce::TemporaryFile slow(".wav");
+    REQUIRE(hba::core::writeWavFloat(slow.getFile().getFullPathName().toStdString(), std::vector<float>(256, 0.5f), 1,
+                                     4000));
+    CHECK_FALSE(proc.clickStore.loadAudioFile(slow.getFile(), proc.currentParams(), proc.stateStore.all()));
 }
 
 TEST_CASE("datum renders a mono host block beyond the prepared size", "[plugin][oversized]") {
@@ -427,20 +451,6 @@ TEST_CASE("Datum PluginModel::end on non-history parameters does not drop prior 
         model.end(id);
         CHECK(model.canUndo());
     }
-}
-
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<dt::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<dt::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
 }
 
 TEST_CASE("Datum bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {

@@ -3,11 +3,13 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/core/wav.h>
 #include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -26,7 +28,6 @@ TEST_CASE("Tessera exposes <= 64 automatable parameters, 0 latency, and stereo/m
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable <= 64);
     REQUIRE(automatable == static_cast<int>(ts::kAutomatableCount));
     REQUIRE(p.getLatencySamples() == 0);
     REQUIRE(p.acceptsMidi());
@@ -90,6 +91,43 @@ TEST_CASE("Tessera state recalls parameters, routes, curves, MPE, renderQuality,
     const auto snap = p2->samples.uiTerrainSnapshot();
     REQUIRE(snap != nullptr);
     REQUIRE(snap->cellCount >= 16);
+}
+
+TEST_CASE("Tessera imports a dropped file's first 16 s at its own rate, finite, and refuses rates it cannot play",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("tessera-sample-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+
+    // 20 s of a stereo tone at 48 kHz with an infinite sample in it: longer than the 768,000 frames a session keeps.
+    std::vector<float> interleaved(2u * 48000u * 20u);
+    for (std::size_t i = 0u; i < interleaved.size() / 2u; ++i) {
+        const double ph = 2.0 * 3.141592653589793 * 110.0 * static_cast<double>(i) / 48000.0;
+        interleaved[2u * i] = static_cast<float>(0.3 * std::sin(ph));
+        interleaved[2u * i + 1u] = static_cast<float>(0.3 * std::cos(ph));
+    }
+    interleaved[1001] = std::numeric_limits<float>::infinity();
+    const auto file = dir.getChildFile("Long Drone.wav");
+    REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), interleaved, 2, 48000));
+
+    REQUIRE(proc.samples.importFile(file));
+    CHECK(proc.samples.name() == "Long Drone");
+    const auto terrain = proc.samples.uiTerrainSnapshot();
+    REQUIRE(terrain != nullptr);
+    CHECK(terrain->sampleRate == 48000.0);
+    CHECK(terrain->left.size() == 768000u);
+    CHECK(terrain->right.size() == 768000u);
+    CHECK(terrain->right[500] == 0.0f);
+    for (const float v : terrain->right)
+        REQUIRE(std::isfinite(v));
+
+    const auto fast = dir.getChildFile("Too Fast.wav");
+    REQUIRE(hba::core::writeWavFloat(fast.getFullPathName().toStdString(), std::vector<float>(4096, 0.5f), 1, 768000));
+    CHECK_FALSE(proc.samples.importFile(fast));
+    CHECK(proc.samples.name() == "Long Drone");
+    dir.deleteRecursively();
 }
 
 TEST_CASE("Tessera MIDI Learn refuses CC1, CC64, CC74 and learns musical controls cleanly", "[plugin]") {

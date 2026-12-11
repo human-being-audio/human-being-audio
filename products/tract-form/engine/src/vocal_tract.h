@@ -30,10 +30,13 @@ class KellyLochbaumTube {
 
     void reset() noexcept TF_NONBLOCKING {
         for (auto& b : fwd_)
-            b.fill(0.0);
+            for (auto& x : b)
+                x = 0.0;
         for (auto& b : bwd_)
-            b.fill(0.0);
-        wallLp_.fill(0.0);
+            for (auto& x : b)
+                x = 0.0;
+        for (auto& x : wallLp_)
+            x = 0.0;
         lipState_ = 0.0;
         wp_ = 0;
     }

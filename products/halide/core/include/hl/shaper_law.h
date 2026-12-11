@@ -2,8 +2,9 @@
 // Exact nonlinear inter-stage shaper laws and their first antiderivatives (ADAA1) shared by Engine and UI.
 #pragma once
 
-#include "hl/nonblocking.h"
 #include "hl/params.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@ inline constexpr double kHalfPi = 1.57079632679489661923;
 inline constexpr double kInvHalfPi = 0.63661977236758134308;
 
 // Pre-gain mapping for a given DriveMode and normalized drive (0..1).
-inline double shaperPreGain(DriveMode mode, double drive) noexcept HL_NONBLOCKING {
+inline double shaperPreGain(DriveMode mode, double drive) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive, 0.0, 1.0);
     switch (mode) {
     case DriveMode::clean:
@@ -34,7 +35,7 @@ inline double shaperPreGain(DriveMode mode, double drive) noexcept HL_NONBLOCKIN
 }
 
 // Level-preserving post-compensation so pushing Drive adds harmonic density without blasting headroom.
-inline double shaperPostComp(DriveMode mode, double drive) noexcept HL_NONBLOCKING {
+inline double shaperPostComp(DriveMode mode, double drive) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive, 0.0, 1.0);
     switch (mode) {
     case DriveMode::clean:
@@ -54,7 +55,7 @@ inline double shaperPostComp(DriveMode mode, double drive) noexcept HL_NONBLOCKI
 }
 
 // Raw unit nonlinearity f(u) with exact C1 continuity across domain boundaries.
-inline double shaperRaw(DriveMode mode, double u) noexcept HL_NONBLOCKING {
+inline double shaperRaw(DriveMode mode, double u) noexcept HBA_NONBLOCKING {
     switch (mode) {
     case DriveMode::clean:
         return u;
@@ -90,7 +91,7 @@ inline double shaperRaw(DriveMode mode, double u) noexcept HL_NONBLOCKING {
 }
 
 // Exact first antiderivative F1(u) = integral_0^u f(t) dt for alias-suppressed ADAA1 evaluation.
-inline double shaperF1(DriveMode mode, double u) noexcept HL_NONBLOCKING {
+inline double shaperF1(DriveMode mode, double u) noexcept HBA_NONBLOCKING {
     switch (mode) {
     case DriveMode::clean:
         return 0.5 * u * u;
@@ -133,7 +134,7 @@ inline double shaperF1(DriveMode mode, double u) noexcept HL_NONBLOCKING {
 }
 
 // Exact static transfer curve y(x) at low frequency (drawn on the Filter/Shaper page & verified by truth tests).
-inline double evalShaperTransfer(DriveMode mode, double drive, double x) noexcept HL_NONBLOCKING {
+inline double evalShaperTransfer(DriveMode mode, double drive, double x) noexcept HBA_NONBLOCKING {
     if (mode == DriveMode::clean || drive <= 1.0e-5)
         return x;
     const double d = std::clamp(drive, 0.0, 1.0);
@@ -152,14 +153,14 @@ struct AdaaShaper {
     DriveMode lastMode = DriveMode::clean;
     bool primed = false;
 
-    void reset() noexcept HL_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         prevU = 0.0;
         prevF1 = 0.0;
         lastMode = DriveMode::clean;
         primed = false;
     }
 
-    double process(DriveMode mode, double drive, double x) noexcept HL_NONBLOCKING {
+    double process(DriveMode mode, double drive, double x) noexcept HBA_NONBLOCKING {
         if (!std::isfinite(x)) {
             primed = false;
             return 0.0;

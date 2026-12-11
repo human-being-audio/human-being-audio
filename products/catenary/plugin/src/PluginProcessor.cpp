@@ -3,17 +3,33 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
-#include <hba/host/session_parameters.h>
 
 #include <algorithm>
 #include <cmath>
 
 namespace ct {
 
+namespace {
+
+juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
+    return hba::host::makeParameterLayout(
+        kParams,
+        [](const ParamSpec& s) {
+            return juce::NormalisableRange<float>(
+                s.min, s.max, [s](float, float, float norm) { return fromNormalized(s, std::clamp(norm, 0.0f, 1.0f)); },
+                [s](float, float, float val) { return toNormalized(s, val); });
+        },
+        [](const ParamSpec& s, float v) { return formatValue(s, v); },
+        [](const ParamSpec& s, std::string_view text) { return parseValue(s, text); });
+}
+
+} // namespace
+
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Catenary", makeParameterLayout()), values_(state),
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Catenary", parameterLayout()), values_(state, kParams),
       curves(state, defaultModCurves(), "CatenaryCurves", false),
       freeCurves(state, defaultFreeCurves(), "CatenaryFreeCurves", false), modulation(state),
       presets(state, curves, freeCurves, modulation) {
@@ -86,19 +102,16 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr{};
-    const double sr = sampleRate_.load(std::memory_order_relaxed);
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
-            const double rawBpm = pos->getBpm().orFallback(128.0);
-            tr.bpm = (std::isfinite(rawBpm) && rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 128.0;
-            const double rawPpq = pos->getPpqPosition().orFallback(0.0);
-            tr.ppq = std::isfinite(rawPpq) ? rawPpq : 0.0;
-            tr.playing = pos->getIsPlaying();
-            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-            return tr;
-        }
+    if (hba::host::readHostTransport(getPlayHead(), tr)) {
+        if (!(std::isfinite(tr.bpm) && tr.bpm > 20.0 && tr.bpm < 400.0))
+            tr.bpm = 128.0;
+        if (!std::isfinite(tr.ppq))
+            tr.ppq = 0.0;
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+        return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
+        const double sr = sampleRate_.load(std::memory_order_relaxed);
         tr.bpm = 128.0;
         tr.ppq = standalonePpq_;
         tr.playing = true;
@@ -239,22 +252,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (data == nullptr || size <= 0)
-        return;
-    const auto xml = getXmlFromBinary(data, size);
-    if (!xml || !xml->hasTagName(state.state.getType()))
-        return;
-    auto tree = juce::ValueTree::fromXml(*xml);
+    auto tree = readSession(data, size);
     if (!tree.isValid())
         return;
-    hba::host::fillMissingParameters(tree, kParams);
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();

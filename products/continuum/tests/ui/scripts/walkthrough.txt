@@ -1,46 +1,76 @@
-# Continuum UI interaction walkthrough — verifies every station, hero drag, typing, and zero leaked gestures.
+# Continuum's four pages: each station opens its page, and each picture's handles move what they draw.
 note on
-tick 10
+tick 20
 
-# 1. Transport view + hero drag (Morph x Pitch Shift)
+# Glide: Reach's handle three semitones up, then Shift's an octave up (one octave is 53 px on the map).
 focus 0 0
 tick 10
-drag 400 220 680 180 10
+down 832 603
+drag 832 596
+drag 832 590
+up 832 590
+expect reach 4.5 0.4
+down 427 610
+drag 427 584
+drag 427 557
+up 427 557
+expect shift 12 0.5
 tick 8
 
-# 2. Corpus view + 2D corpus map drag (Brightness x Roughness)
-focus 1 0
-tick 10
-drag 320 260 520 180 10
+# The stations under the Field open their pages.
+down 408 429
+up 408 429
 tick 8
-
-# 3. Sculpt view + Giant-FFT warp drag
-focus 2 0
-tick 10
-drag 500 220 760 190 10
+expect focus 1
+down 640 429
+up 640 429
 tick 8
+expect focus 2
+down 872 429
+up 872 429
+tick 8
+expect focus 3
+down 1104 429
+up 1104 429
+tick 8
+expect focus 4
+down 176 429
+up 176 429
+tick 8
+expect focus 0
 
-# 4. Guardrails view (LR4 Mono Sub Shield)
+# Echo: with the echo off its repeats are drawn as at full send. On the picture's scale (0 dB at y 517, 4.17 px a
+# dB) the second repeat's handle sets the feedback, then the first's raises the send without moving its time. Init's
+# Ping-Pong (50%) plays the first repeat's louder side at 1.207 times the send, the bar the handle sits on.
 focus 3 0
 tick 10
+down 488 546
+drag 488 560
+drag 488 570
+up 488 570
+expect feedback 0.234 0.02
+down 450 717
+drag 450 640
+drag 450 560
+up 450 560
+expect echo 0.255 0.02
+expect echoTime 4
+tick 8
 
-# 5. Post Filter & Tilt view
+# Output: the tilt's handle sits on the drawn response near 10 kHz, where a first-order tilt plays about half its
+# value: 6 dB up there is a tilt of about 11 dB. The guard's handle goes up to 200 Hz.
 focus 4 0
 tick 10
-
-# 6. Motion views: Mod 1, Matrix, Responses
-focus 5 0
+down 821 604
+drag 821 580
+drag 821 558
+up 821 558
+expect tilt 11.3 0.6
+down 500 604
+drag 520 604
+drag 541 604
+up 541 604
+expect guardHz 200 15
 tick 8
-focus 5 6
-tick 8
-focus 5 7
-tick 8
-
-# 7. Preset Library overlay
-focus 6 0
-tick 8
-
-# Return cleanly to Transport and test idle repaint discipline
-focus 0 0
 note off
-tick 20
+tick 30

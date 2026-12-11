@@ -1,6 +1,5 @@
 add_library(ts_core STATIC
     include/ts/modulation.h
-    include/ts/nonblocking.h
     include/ts/param_help.h
     include/ts/params.h
     include/ts/preset.h

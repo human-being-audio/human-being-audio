@@ -4,7 +4,7 @@
 #pragma once
 
 #include "ct/formant_law.h"
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/resonator_law.h"
 #include "ct/telemetry.h"
 
@@ -20,12 +20,12 @@ struct Allpass1 {
     double xPrev = 0.0;
     double yPrev = 0.0;
 
-    void reset() noexcept CT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         xPrev = 0.0;
         yPrev = 0.0;
     }
 
-    double process(double x, double c) noexcept CT_NONBLOCKING {
+    double process(double x, double c) noexcept HBA_NONBLOCKING {
         const double y = c * (x - yPrev) + xPrev;
         xPrev = x;
         yPrev = y;
@@ -36,9 +36,9 @@ struct Allpass1 {
 // Zero-phase passive soft clipper inside the oversampled waveguide loop: |f(x)| <= |x|, zero group delay -> zero pitch
 // drift!
 struct PassiveLoopClipper {
-    void reset() noexcept CT_NONBLOCKING {}
+    void reset() noexcept HBA_NONBLOCKING {}
 
-    double process(double x, double drive) const noexcept CT_NONBLOCKING {
+    double process(double x, double drive) const noexcept HBA_NONBLOCKING {
         if (drive <= 1.0e-5)
             return x;
         // Strictly passive (|f(x)| <= |x| everywhere, zero group delay) with gentle ceiling so raising Drive stays
@@ -82,7 +82,7 @@ struct DispersiveWaveguide {
     double energyEnv = 0.0;
     WaveguideModel lastModel = WaveguideModel::pluckString;
 
-    void attachPool(float* mainBuf, int mainSizePow2, float* combBuf, int combSizePow2) noexcept CT_NONBLOCKING {
+    void attachPool(float* mainBuf, int mainSizePow2, float* combBuf, int combSizePow2) noexcept HBA_NONBLOCKING {
         ring = mainBuf;
         ringSize = mainSizePow2;
         ringMask = mainSizePow2 - 1;
@@ -91,7 +91,7 @@ struct DispersiveWaveguide {
         clearAll();
     }
 
-    void clearAll() noexcept CT_NONBLOCKING {
+    void clearAll() noexcept HBA_NONBLOCKING {
         if (ring != nullptr) {
             for (int i = 0; i < ringSize; ++i)
                 ring[i] = 0.0f;
@@ -103,7 +103,7 @@ struct DispersiveWaveguide {
         resetStates();
     }
 
-    void resetStates() noexcept CT_NONBLOCKING {
+    void resetStates() noexcept HBA_NONBLOCKING {
         writeIdx = 0;
         validSamples = 0;
         combWrite = 0;
@@ -124,7 +124,7 @@ struct DispersiveWaveguide {
 
     // O(1) validity-counter clear on noteOn / OS switch: zero audio-thread loops and zero stale audio reads
     // regardless of octave shift, pitch bend, glide, or sample rate!
-    void clearFast() noexcept CT_NONBLOCKING {
+    void clearFast() noexcept HBA_NONBLOCKING {
         validSamples = 0;
         combValid = 0;
         thiran.reset();
@@ -142,7 +142,7 @@ struct DispersiveWaveguide {
     }
 
     // Read delayed sample from ring buffer (integer tap, >= 1); returns 0.0 beyond validSamples.
-    inline double readTap(int delaySamples) const noexcept CT_NONBLOCKING {
+    inline double readTap(int delaySamples) const noexcept HBA_NONBLOCKING {
         if (ring == nullptr || ringSize <= 0)
             return 0.0;
         const int d = std::clamp(delaySamples, 1, ringSize - 2);
@@ -152,7 +152,7 @@ struct DispersiveWaveguide {
     }
 
     // Apply physical strike-position feedforward comb (1 - 0.82 * z^{-pos * P}) to excitation signal.
-    inline double applyPositionComb(double exc, double pos01, int periodSamples) noexcept CT_NONBLOCKING {
+    inline double applyPositionComb(double exc, double pos01, int periodSamples) noexcept HBA_NONBLOCKING {
         if (combRing == nullptr || combMask <= 0)
             return exc;
         combRing[combWrite & combMask] = static_cast<float>(exc);
@@ -173,7 +173,7 @@ struct DispersiveWaveguide {
 
     double processSample(double excSignal, double continuousDrive, double bodyScatter, const WaveguideTuning& t,
                          WaveguideModel model, double nonlin01, double pos01,
-                         double sampleRate) noexcept CT_NONBLOCKING {
+                         double sampleRate) noexcept HBA_NONBLOCKING {
         if (ring == nullptr || ringSize <= 0)
             return 0.0;
 
@@ -315,7 +315,7 @@ struct DispersiveWaveguide {
 
     // Snapshot 64 points along one active waveguide period for the live 3D Catenary string visualizer.
     void sampleStandingWave(std::array<float, kTelemetryStringPts>& dst,
-                            int periodSamples) const noexcept CT_NONBLOCKING {
+                            int periodSamples) const noexcept HBA_NONBLOCKING {
         if (ring == nullptr || ringSize <= 0 || validSamples <= 0) {
             for (int i = 0; i < kTelemetryStringPts; ++i)
                 dst[static_cast<std::size_t>(i)] = 0.0f;

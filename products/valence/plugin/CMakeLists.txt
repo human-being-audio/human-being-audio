@@ -23,8 +23,6 @@ juce_add_binary_data(ValencePresets HEADER_NAME ValencePresetsData.h NAMESPACE V
     SOURCES ${VL_PRESET_FILES})
 
 target_sources(Valence PRIVATE
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -51,9 +49,7 @@ target_link_libraries(Valence
         ValencePresets
         juce::juce_audio_formats
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         vl_core
         vl_engine

@@ -29,8 +29,6 @@ target_sources(Bench PRIVATE
     src/Logotype.h
     src/Matrix.cpp
     src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -56,7 +54,6 @@ target_link_libraries(Bench
         BenchPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         bn_core
         bn_engine

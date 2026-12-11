@@ -7,12 +7,12 @@
 #pragma once
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -46,12 +46,9 @@ inline std::vector<float> testSignal(Source source, int frames, double sampleRat
         return out;
     const double sr = std::max(sampleRate, 8000.0);
     const double beatSec = 60.0 / std::clamp(bpm, 40.0, 260.0);
-    std::uint32_t rng = 0x243f6a88u;
+    hba::dsp::XorShift32 rng(0x243f6a88u);
     const auto noise = [&rng]() noexcept -> double {
-        rng ^= rng << 13u;
-        rng ^= rng >> 17u;
-        rng ^= rng << 5u;
-        return (static_cast<double>(rng & 0x00ffffffu) / static_cast<double>(0x00800000u)) - 1.0;
+        return (static_cast<double>(rng.nextU32() & 0x00ffffffu) / static_cast<double>(0x00800000u)) - 1.0;
     };
 
     constexpr std::array<double, 5> kMin9Hz{174.614, 207.652, 261.626, 311.127, 391.995}; // F min9

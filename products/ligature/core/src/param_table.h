@@ -4,21 +4,21 @@
 // to be initialised.
 #pragma once
 
-#include "lg/nonblocking.h"
 #include "lg/params.h"
 
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstddef>
 
 namespace lg::detail {
 
-constexpr int index(ParamId id) noexcept LG_NONBLOCKING { return static_cast<int>(id); }
+constexpr int index(ParamId id) noexcept HBA_NONBLOCKING { return static_cast<int>(id); }
 
 // The four per-part runs (velocity, length, octave; then style, density, register, rate) each hold the parts in
 // lg::Role order, and the Motion runs hold each modulator's four values in a row.
-constexpr ParamId partParamOf(int part, PartField field) noexcept LG_NONBLOCKING {
+constexpr ParamId partParamOf(int part, PartField field) noexcept HBA_NONBLOCKING {
     constexpr std::array<ParamId, 7> kFirst{ParamId::chordsVelocity, ParamId::chordsLength,  ParamId::chordsOctave,
                                             ParamId::chordsStyle,    ParamId::chordsDensity, ParamId::chordsRegister,
                                             ParamId::chordsRate};
@@ -26,7 +26,7 @@ constexpr ParamId partParamOf(int part, PartField field) noexcept LG_NONBLOCKING
     return static_cast<ParamId>(index(kFirst[static_cast<std::size_t>(field)]) + p);
 }
 
-constexpr ParamId motionParamOf(int motion, MotionField field) noexcept LG_NONBLOCKING {
+constexpr ParamId motionParamOf(int motion, MotionField field) noexcept HBA_NONBLOCKING {
     const int m = motion < 0 ? 0 : (motion >= kMotionCount ? kMotionCount - 1 : motion);
     const int f = static_cast<int>(field);
     if (f < 4)
@@ -34,7 +34,7 @@ constexpr ParamId motionParamOf(int motion, MotionField field) noexcept LG_NONBL
     return static_cast<ParamId>(index(ParamId::motion1Shape) + m * 4 + (f - 4));
 }
 
-constexpr int partOfParam(ParamId id) noexcept LG_NONBLOCKING {
+constexpr int partOfParam(ParamId id) noexcept HBA_NONBLOCKING {
     const int i = index(id);
     if (i >= index(ParamId::chordsVelocity) && i <= index(ParamId::arpOctave))
         return (i - index(ParamId::chordsVelocity)) % kPartCount;
@@ -43,7 +43,7 @@ constexpr int partOfParam(ParamId id) noexcept LG_NONBLOCKING {
     return -1;
 }
 
-constexpr int motionOfParam(ParamId id) noexcept LG_NONBLOCKING {
+constexpr int motionOfParam(ParamId id) noexcept HBA_NONBLOCKING {
     const int i = index(id);
     if (i >= index(ParamId::motion1Speed) && i <= index(ParamId::motion2Depth))
         return (i - index(ParamId::motion1Speed)) / 4;
@@ -53,7 +53,7 @@ constexpr int motionOfParam(ParamId id) noexcept LG_NONBLOCKING {
 }
 
 // Play holds everything from the parts' velocities to the second modulator's feel.
-constexpr bool isPlayIndex(int i) noexcept LG_NONBLOCKING {
+constexpr bool isPlayIndex(int i) noexcept HBA_NONBLOCKING {
     return i >= index(ParamId::chordsVelocity) && i <= index(ParamId::motion2Feel);
 }
 
@@ -212,7 +212,7 @@ inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = [] {
     return t;
 }();
 
-constexpr const ParamSpec& specOf(ParamId id) noexcept LG_NONBLOCKING {
+constexpr const ParamSpec& specOf(ParamId id) noexcept HBA_NONBLOCKING {
     const int i = index(id);
     return kParamSpecs[static_cast<std::size_t>(i < 0 ? 0 : (i >= kParamCount ? kParamCount - 1 : i))];
 }

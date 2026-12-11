@@ -4,12 +4,12 @@
 //
 //   pf-render --preset P.json --out W.wav [--seconds 4] [--bpm 172] [--source mix|bass|drums|noise] [--note N]
 //             [--os 4]
-//       The preset (macro1..8 read from it) played over the built-in test material (tools/test_signal.h), the
+//       The preset (macro1..8 read from it) played over the built-in test material (hba/core/test_signals.h), the
 //       transport playing from bar 1, the level exactly as the engine plays it. --note holds a MIDI note
 //       throughout (for presets that track the played note).
 #include "pf/engine.h"
 #include "pf/preset.h"
-#include "test_signal.h"
+#include <hba/core/test_signals.h>
 
 #include <hba/core/wav.h>
 
@@ -49,8 +49,8 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    pf::tools::Source source{};
-    if (presetPath.empty() || outPath.empty() || !pf::tools::parseSource(sourceName, source)) {
+    hba::core::TestSource source{};
+    if (presetPath.empty() || outPath.empty() || !hba::core::parseTestSource(sourceName, source)) {
         std::cerr << "usage: pf-render --preset P.json --out W.wav [--seconds 4] [--bpm 172] "
                      "[--source mix|bass|drums|noise] [--note N] [--os 4]\n";
         return 2;
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     constexpr double kRate = 48000.0;
     constexpr int kBlock = 64;
     const int frames = static_cast<int>(seconds * kRate);
-    auto audio = pf::tools::testSignal(source, frames, kRate, bpm);
+    auto audio = hba::core::testSignal(source, frames, kRate, bpm);
     auto engine = std::make_unique<pf::Engine>();
     engine->prepare(kRate, kBlock, os);
     engine->setRoutes(preset->routes);

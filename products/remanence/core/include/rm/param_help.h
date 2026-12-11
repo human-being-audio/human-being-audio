@@ -11,7 +11,7 @@
 
 namespace rm {
 
-inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"formulation",
      "Picks the oxide whose magnetic curve the tape follows, changing how soon and how hard it saturates."},
@@ -58,11 +58,23 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"motion", "Scales how far all four modulators move their destinations, from still to their full depth."},
     {"envSens", "Sets how hard the follower hears its signal, so Env rises further for the same level."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
-    {"midiMode",
-     "Lets held MIDI notes throw sound into the echo, freeze the loop, choke the echoes or brake the tape."},
+    {"midiMode", "Lets held notes throw into the echo, freeze or choke the loop, brake the tape, kick the spring or "
+                 "reverse."},
     {"tapeInDry", "Runs the dry signal through the tape and its tone as well; off, the dry passes clean."},
     {"brake",
      "Spins the tape motor down while on, dragging the echoes' pitch down into silence; off, it spins back up."},
+    {"varispeed",
+     "Runs the tape up to an octave faster or slower, shortening or stretching every echo and bending their pitch."},
+    {"shift",
+     "Pitches the feedback inside the loop, so every repeat climbs or falls by this many semitones from the last."},
+    {"reverse", "Plays every head backwards, a head's own echo time at a time, so the echoes swell in reversed."},
+    {"smear", "Diffuses the feedback inside the loop, so each repeat blurs further toward reverb, never louder."},
+    {"spring", "Sends the echoes through a spring tank and mixes its return in beside them, outside the tape loop."},
+    {"springDecay",
+     "Sets how long the spring rings: the time its reverb takes to fall 60 dB in the mids; highs die sooner."},
+    {"kick", "Knocks the spring tank as it turns on, a crash that rings out through the spring beside the echoes."},
+    {"dubThrow",
+     "Opens the echo input while on if Send Throw is on; otherwise pushes 6 dB more of the input into the echoes."},
     {"subLock",
      "Keeps everything below Sub Anchor out of the echoes and, with Tape Bus on, mono and off the tape in the dry."},
     {"envSource", "Chooses what the follower hears: the input after Input, or the host's sidechain."},
@@ -75,6 +87,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"ceiling", "Sets the highest peak the limiter lets out."},
     {"glide", "Sets how long the Key source takes to slide 90% of the way to a new note."},
     {"mixLock", "Keeps Mix where it is when a preset loads, so a fully wet send stays fully wet."},
+    {"inertia", "Sets how long the tape motor takes to reach a new echo time, so changes glide in pitch: short snaps, "
+                "long drifts."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
     {"mod{n}Rate",
      "Sets one cycle's length in note values, from 32 bars to a 1/32, in every mode but Free and Free R."},

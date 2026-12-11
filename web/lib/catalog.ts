@@ -25,6 +25,7 @@ export type SculptureFormId =
   | "voronoi"
   | "octahedron"
   | "vortex"
+  | "caliper"
   | "chladni";
 
 export type ProductSlug = keyof typeof studio.products;
@@ -214,29 +215,29 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
-    kind: "Drum sequencer & MIDI slicer",
+    kind: "Drum machine, sequencer & MIDI slicer",
     hue: 262,
     bpm: 172,
     form: "tube",
-    tagline: "An eight-lane drum sequencer whose grid is exactly what plays.",
+    tagline: "An eight-lane drum machine whose grid is exactly what plays.",
     alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
-    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
+    body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Each lane plays a drum Cutline synthesises itself, and the same beat goes out as MIDI to any drum instrument. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
       [
         "The grid is what plays",
         "Core, Groove and Detail hits drawn at their real time and velocity, with Swing, nudges, pockets, ratchets and flams. Density brings the layers in, nothing is random, and fills are drawn and off by default.",
       ],
       [
-        "Six PLAY programs",
-        "Hold Repeat, Roll, Density, Rate, Drop or Fill. Each engages on the next sixteenth and returns to the pattern in phase when you let go.",
+        "A drum synth on every lane",
+        "Five engines (Oscillator, Resonator, Noise, Metal and Clap) through a bus with a filter, Drive, Glue and Pump. Each hit is drawn as it sounds, and New kit draws a fresh kit at the same level.",
       ],
       [
-        "Macros, Motion and MIDI Slicer",
-        "Eight macros per preset, two tempo-locked Motion shapes and a 16-route matrix move Density, Swing, Dynamics and more. Audition pads strike each drum, and the clip drags out as MIDI or WAV.",
+        "PLAY, macros and Motion",
+        "Hold Repeat, Roll, Density, Rate, Drop or Fill, locked to the grid, from the mouse, the keyboard or MIDI. Eight macros per preset, two Motion shapes and a 32-route matrix reach the groove and the kit, and the clip drags out as MIDI or WAV.",
       ],
     ],
     credits:
-      "Includes 79 patterns, 17 fills and 50 factory presets with eight macros each.",
+      "Includes 88 patterns, 17 fills and 56 factory presets with eight macros each.",
   },
 
   "torus-glide": {
@@ -420,30 +421,34 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
       "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
   continuum: {
-    kind: "Optimal-transport, corpus & time-sculpture FX",
+    kind: "Phase-locked partial mover & resolving echo FX",
     hue: 82,
     bpm: 172,
     form: "geodesic",
     tagline:
-      "Morphs spectra along pitch, convolves with a corpus and reorders time.",
-    alt: "Continuum’s citrine-gold Optimal Transport chamber with live source-to-target geodesic arcs over an LR4 Mono Sub Shield, six live routing station plates, W1 Geodesic interactive graph, compact engraved tapes, six unified Motion modulators and eight bespoke macros",
-    body: "Morph partials continuously along pitch instead of fading amplitudes, convolve live audio through a feature-tracked 6×6 minimum-phase corpus, or reorder an entire 4-bar phrase in a single Giant FFT—while an exact bilinear LR4 Mono Sub Shield and unity-sum transient bypass keep drums and sub-bass club-ready.",
+      "Glides every partial into the harmony you choose, without smearing the sound.",
+    alt: "Continuum’s citrine-gold Field: the spectrum coming in and going out on one frequency axis, the target’s tones as blue lines and every moved partial drawn as an arc to the tone it heads for, over a keyboard of the target’s notes, with the Glide, Target, Echo and Output stations below and eight macros along the bottom",
+    body: "Retune a chord, a vocal, a pad or a whole mix by moving its partials instead of its waveform. Continuum finds every peak in an 85 ms window, pairs it with the nearest tones of a target by 1-D optimal transport and moves its main lobe whole, phases and all, so notes glide into a chord, a scale, a harmonic series or another track’s notes while breath, noise and drum hits stay exactly where they were.",
     features: [
       [
-        "Reassigned 1D Optimal Transport & MIDI/Sidechain morphing",
-        "Glide harmonic mass continuously in log-frequency space via O(N) two-pointer Wasserstein transport with frequency reassignment, two-sided Laroche–Dolson peak phase locking, stereo IPD preservation, formant control, ten dynamic MIDI-pitchable target banks, live stereo Sidechain, Capture B, and Sculpt self-targeting.",
+        "Phase-locked partial mover",
+        "Peaks picked above the local spectrum (Focus), paired to the target by the monotone 1-D optimal-transport coupling, and moved as whole main lobes with Laroche–Dolson phase rotation, so onsets land within a millisecond and nothing goes phasey. Morph, Glide, Reach, Shift, Stretch, Formant and Detune shape the move; Hold freezes the partials while the rest plays on.",
       ],
       [
-        "Concatenative 6×6 Minimum-Phase Corpus & Giant-FFT Time Sculpture",
-        "Navigate 36 cepstrum-converted minimum-phase kernels across eight built-in worlds or drag-and-drop User WAVs with a real-time 12-partition UPOLS convolver and live centroid/roughness tracking—or freeze 1–4 bars into a single Giant FFT for continuous Group-Delay peak reordering, zero-phase Palindromes, Jacobi–Anger Spectral Echoes, and Phase Clouds.",
+        "Targets you choose, play or borrow",
+        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
       ],
       [
-        "Cascade fusion, Producer Guardrails & 32-slot Modulation",
-        "Chain Optimal Transport directly into the UPOLS Corpus at a constant latency across all four modes, protect the low end with an exact bilinear LR4 Mono Sub Shield, preserve drum snap with unity-sum transient bypass, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ and 4× true-peak limiter, and patch six Motion shapes, three live audio followers (Env, Centroid, Flux) and eight macros across 32 MapCurve slots.",
+        "Stack: one line becomes a chord",
+        "Every partial is sung again at the target’s tones a voicing names, a triad, an open fifth, a seventh, octaves, a sus or a wide spread, the partial and its voices sharing its energy so the level holds. Spread pans the voices apart, Bloom glides each one up out of the partial, Strum brings them in one after another, Drift lets each wander a few cents and Shade darkens them by their interval.",
+      ],
+      [
+        "An echo that resolves, and 32-slot modulation",
+        "Every repeat goes back through the mover: Resolve pulls it further into the harmony, Climb steps it by an interval, Echo Tilt darkens or thins it without a pass ever getting louder, with Ping-Pong and Duck. Four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros patch any continuous value through a 32-slot matrix with a response curve and a Via source on every route.",
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight bespoke macros per preset, drag-and-drop WAV Corpus/Sculpt import, WAV drag-out export, Undo/Redo and A/B compare.",
+      "Includes 45 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   bench: {
     kind: "3-way STN & multiband modular FX workstation",
@@ -555,7 +560,7 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     bpm: 128,
     form: "spools",
     tagline:
-      "Jiles–Atherton ferromagnetic WDF tape physics meets a 4-head sub-safe dub echo matrix.",
+      "A tape echo you play: time and feedback in one handle, a spring, a reel under your thumb.",
     alt: "Remanence Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
     body: "A physical magnetic tape machine and four-head nonlinear dub echo built from a zero-allocation Wave Digital Filter head network coupled to a Jiles–Atherton ferromagnetic hysteresis core. Switch across Ferric, Chrome, Metal and Worn oxide formulations and four tape speeds (3.75 to 30 IPS), use Tape Bus mode for sub-safe dry saturation, or push four fractional Hermite playback heads through Kronecker 4×4 scattering bounded by a passive energy tank.",
     features: [
@@ -568,12 +573,20 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
         "Six rhythmic multi-head patterns (1/4, Dotted, Triplet, Golden, Cascade, Wide) with capstan inertia Doppler glide, quadrature wow, flutter and scrape-flutter, in-loop resonant SVF dub filtering, and Single, Ping-Pong, Multi-Tap or orthogonal Kronecker 4×4 feedback stabilized up to 115% and Sound-on-Sound Freeze.",
       ],
       [
+        "Echo Field, tape loop & perform pads",
+        "Drag one handle through time and Feedback, snapping to note values or free, with ring times drawn behind it and the bloom above 100%; brake the tape loop under your thumb, bend Varispeed with the wheel, and latch or hold Throw, Kick, Reverse, Freeze and Brake.",
+      ],
+      [
+        "Spring, Smear, Loop Shift & Varispeed",
+        "A dispersive spring tank you can kick, Smear that blurs each repeat further toward reverb, Loop Shift that climbs or falls each repeat by an interval, Varispeed through an inertial motor, and reversed heads, all playable from macros and MIDI Door.",
+      ],
+      [
         "Tape Bus mode, Sub Anchor & playable MIDI Door",
-        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze or Choke from MIDI clips.",
+        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from MIDI clips.",
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 48 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   crestline: {
     kind: "Dispersive OTT, Bark clipper & safety limiter",
@@ -705,6 +718,32 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 36 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
+  vernier: {
+    kind: "Sampler with converter grit & morphing z-plane filter",
+    hue: 250,
+    bpm: 172,
+    form: "caliper",
+    tagline:
+      "Loop any sample through a 4–48 kHz converter and a sixteen-model z-plane filter.",
+    alt: "Vernier sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
+    body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped WAV, AIFF or FLAC in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
+    features: [
+      [
+        "24 built-in sources, your own sample, four play modes & three ways to play time",
+        "Scan 64-frame tables smooth or stepped, map up to 16 transient slices from C4 up, or drop your own sample of up to 30 s with its pitch detected and kept inside your session, then play the loop window forward, reversed, ping-pong, stepped or once, as tape, stretched at the key's pitch or hit by hit in Beats, from standstill to four times as fast or fitted to bars of your tempo.",
+      ],
+      [
+        "Sample-and-hold converter & 6- or 12-pole z-plane filter",
+        "Hold each voice at a 4–48 kHz clock with 6- to 24-bit quantisation, optional µ-law, Hold, Linear, Cubic or Sinc reading, a Butterworth, Warm 12 dB or Raw output filter and a soft preamp, then morph between two pole-zero shapes in sixteen z-plane models with Transform, Drive, key tracking and a filter envelope.",
+      ],
+      [
+        "Playable caliper stage, dub delay & shimmer room",
+        "Drag the caliper's jaws over the whole waveform to set the loop window, drag up and down to sweep the converter clock, watch per-voice playheads cross the crossfaded seam, drag a rendered WAV into your DAW, and finish with bus drive, ensemble, a tempo-synced ping-pong dub delay and an octave-up shimmer room.",
+      ],
+    ],
+    credits:
+      "Includes 60 factory presets with eight level-compensated macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+  },
   catenary: {
     kind: "Physical-modeling, VPM & formant-exciter synthesizer",
     hue: 334,
@@ -815,6 +854,7 @@ export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
   "torus-glide": buildProduct("torus-glide"),
   "tract-form": buildProduct("tract-form"),
   valence: buildProduct("valence"),
+  vernier: buildProduct("vernier"),
 };
 
 export const PRODUCTS: Product[] = PRODUCT_SLUGS.map(
@@ -846,6 +886,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   voronoi: "Voronoi",
   octahedron: "Octahedron",
   vortex: "Vortex",
+  caliper: "Caliper",
   chladni: "Chladni",
 };
 
@@ -1065,15 +1106,15 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     live: false,
     hue: PRODUCTS_BY_SLUG.continuum.hue,
     title:
-      "Spectral Geodesics & Giant-FFT Time Sculpture: Wasserstein Transport, Minimum-Phase Corpora & Group Delay",
+      "Moving Partials, Not Waveforms: Peak Picking, 1-D Optimal Transport & Phase-Locked Lobe Shifting",
     summary:
-      "Derive O(N) 1D Wasserstein optimal transport over log-frequency reassignment with two-sided peak phase locking, build a zero-allocation 12-partition UPOLS minimum-phase concatenative convolver, and reorder full phrases in time with continuous phase integration inside a single Giant FFT.",
+      "Pick a frame's partials against the local spectral floor, pair them with a target's tones by the monotone 1-D optimal-transport coupling, move each main lobe whole with Laroche–Dolson phase rotation, and send an echo back round the same mover so each repeat resolves further.",
     topics: [
-      "1D Wasserstein Optimal Transport",
-      "Minimum-Phase Cepstrum UPOLS Corpus",
-      "Giant-FFT Continuous Group Delay",
-      "Jacobi–Anger Spectral Echo & Palindrome",
-      "Exact Bilinear LR4 Sub Shield & Tilt",
+      "Peak Picking Against the Local Floor",
+      "Monotone 1-D Optimal Transport",
+      "Laroche–Dolson Lobe Shifting",
+      "Energy-Preserving Share-Out",
+      "A Resolving Echo Inside the STFT",
     ],
   },
   {
@@ -1268,6 +1309,25 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
   },
   {
     num: "Chapter 23",
+    slug: "vernier",
+    href: null,
+    status: "Planned",
+    live: false,
+    hue: PRODUCTS_BY_SLUG.vernier.hue,
+    title:
+      "Sampling Through a Vintage Converter: Loop Windows, Sample-and-Hold Clocks & Morphing Z-Plane Filters",
+    summary:
+      "Loop any source through a crossfaded, zero-locked window, read it at a 4–48 kHz sample-and-hold clock with bit-depth and µ-law quantisation, see where the reconstruction filter lets the images through, and morph a 6- or 12-pole z-plane filter between two pole-zero shapes.",
+    topics: [
+      "Crossfaded, Zero-Locked Loop Windows",
+      "YIN Pitch Detection & Transient Slicing",
+      "Sample-and-Hold Clocks, Bit Depth & µ-Law",
+      "Reconstruction Filters & Their Image Bands",
+      "Morphing 6- & 12-Pole Z-Plane Filters",
+    ],
+  },
+  {
+    num: "Chapter 24",
     slug: "catenary",
     href: null,
     status: "Planned",

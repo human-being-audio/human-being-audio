@@ -20,6 +20,7 @@
 #include <hba/dsp/random.h>
 #include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
 #include <array>
@@ -67,7 +68,7 @@ struct ClickView {
     int length = 0;
     float polarity = 1.0f;
 
-    static ClickView of(const ClickSlot& slot) noexcept DT_NONBLOCKING {
+    static ClickView of(const ClickSlot& slot) noexcept HBA_NONBLOCKING {
         return {slot.mono.data(), slot.length, slot.polarity};
     }
 };
@@ -87,8 +88,8 @@ struct Modulation {
         int routeCount = 0;
         int destCount = 0;
 
-        void clear() noexcept DT_NONBLOCKING { routeCount = destCount = 0; }
-        void add(std::uint8_t slot, std::uint8_t source, std::uint8_t dest) noexcept DT_NONBLOCKING {
+        void clear() noexcept HBA_NONBLOCKING { routeCount = destCount = 0; }
+        void add(std::uint8_t slot, std::uint8_t source, std::uint8_t dest) noexcept HBA_NONBLOCKING {
             int local = 0;
             while (local < destCount && dests[static_cast<std::size_t>(local)] != dest)
                 ++local;
@@ -106,7 +107,7 @@ struct Modulation {
     bool usesEnv1 = false, usesEnv2 = false, usesLfo = false;
     bool routesDisperserTune = false, routesRotate = false;
 
-    void set(const ModRoutes& r) noexcept DT_NONBLOCKING {
+    void set(const ModRoutes& r) noexcept HBA_NONBLOCKING {
         routes = r;
         tables.build(routes, kModSources);
         all.clear();
@@ -136,7 +137,7 @@ struct Modulation {
     }
 
     // `out` (a copy of `base`) with every routed destination moved, the sends exact: for the hit.
-    void applyAll(Params& out, const Params& base, const ModSourceValues& src) const noexcept DT_NONBLOCKING {
+    void applyAll(Params& out, const Params& base, const ModSourceValues& src) const noexcept HBA_NONBLOCKING {
         if (all.routeCount == 0)
             return;
         std::array<double, kModSlotCount> sums{};
@@ -149,7 +150,7 @@ struct Modulation {
 
     // `out`'s destinations of `group` moved from `base`, the sends through the map tables: per sample.
     void apply(const Group& group, Params& out, const Params& base,
-               const ModSourceValues& src) const noexcept DT_NONBLOCKING {
+               const ModSourceValues& src) const noexcept HBA_NONBLOCKING {
         if (group.routeCount == 0)
             return;
         std::array<double, kModSlotCount> sums{};
@@ -162,7 +163,7 @@ struct Modulation {
 
   private:
     static void write(Params& out, const Params& base, const Group& group,
-                      const std::array<double, kModSlotCount>& sums) noexcept DT_NONBLOCKING {
+                      const std::array<double, kModSlotCount>& sums) noexcept HBA_NONBLOCKING {
         for (int d = 0; d < group.destCount; ++d) {
             const auto& info = kModDests[group.dests[static_cast<std::size_t>(d)]];
             const double moved = hba::core::applyModulation(info, static_cast<double>(base[info.param]),
@@ -255,9 +256,9 @@ struct Voice {
         reset(fs);
     }
 
-    int cavitySize() const noexcept DT_NONBLOCKING { return static_cast<int>(cavityDelay.size()); }
+    int cavitySize() const noexcept HBA_NONBLOCKING { return static_cast<int>(cavityDelay.size()); }
 
-    void reset(double fs) noexcept DT_NONBLOCKING {
+    void reset(double fs) noexcept HBA_NONBLOCKING {
         active = false;
         subActive = false;
         choking = false;
@@ -269,8 +270,10 @@ struct Voice {
         phaseRad = 0.0;
         fmCarrierPhase = 0.0;
         fmModPhase = 0.0;
-        modePhases.fill(0.0);
-        std::fill(cavityDelay.begin(), cavityDelay.end(), 0.0);
+        for (auto& x : modePhases)
+            x = 0.0;
+        for (auto& x : cavityDelay)
+            x = 0.0;
         cavityPos = 0;
         twinT.prepare(fs);
         beaterFilter.reset();
@@ -284,7 +287,7 @@ struct Voice {
         cachedNoiseHz = cachedNoiseQ = -1.0;
     }
 
-    void beginChoke(double fs, double ms = 1.2) noexcept DT_NONBLOCKING {
+    void beginChoke(double fs, double ms = 1.2) noexcept HBA_NONBLOCKING {
         if (!active || choking)
             return;
         choking = true;
@@ -292,7 +295,7 @@ struct Voice {
         chokeStep = chokeGain / samples;
     }
 
-    void beginSubFade(double fs, double ms = 1.2) noexcept DT_NONBLOCKING {
+    void beginSubFade(double fs, double ms = 1.2) noexcept HBA_NONBLOCKING {
         if (!active || !subActive || subFading)
             return;
         subFading = true;
@@ -300,7 +303,7 @@ struct Voice {
     }
 
     // The envelopes' sends at the voice's time.
-    void updateEnvelopes(const Params& p, const ModCurves& curves, bool env1, bool env2) noexcept DT_NONBLOCKING {
+    void updateEnvelopes(const Params& p, const ModCurves& curves, bool env1, bool env2) noexcept HBA_NONBLOCKING {
         if (env1)
             src[static_cast<std::size_t>(ModSource::env1)] = envSend(p, curves, 0, timeSec);
         if (env2)
@@ -308,7 +311,7 @@ struct Voice {
     }
 
     void trigger(double fs, const Params& p, const HitContext& ctx, int note, int slot, float vel,
-                 std::uint64_t triggerId, std::uint32_t randSeed) noexcept DT_NONBLOCKING {
+                 std::uint64_t triggerId, std::uint32_t randSeed) noexcept HBA_NONBLOCKING {
         reset(fs);
         active = true;
         subActive = true;
@@ -392,7 +395,8 @@ struct Voice {
         } else if (hMode == static_cast<int>(HeadroomMode::peakMin)) {
             harmPhases = hba::dsp::optimizeCrestPhases(hAmps, startPhaseRad);
         } else {
-            harmPhases.fill(startPhaseRad);
+            for (auto& x : harmPhases)
+                x = startPhaseRad;
         }
 
         twinT.prepare(fs);
@@ -411,7 +415,7 @@ struct Voice {
     // `noiseScale` holds the noise's level at the host rate (kick::noiseRateScale).
     Bands renderSample(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve,
                        const hba::dsp::PreparedEnvelope& ampCurve, const ClickView& clickSlot,
-                       double noiseScale) noexcept DT_NONBLOCKING {
+                       double noiseScale) noexcept HBA_NONBLOCKING {
         Bands out{};
         if (!active)
             return out;
@@ -811,7 +815,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept DT_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& v : voices)
             v.reset(fs);
         shaper.reset();
@@ -823,10 +827,12 @@ struct Engine::Impl {
             ap.reset();
         dispSetHz = -1.0;
         truePeak.reset();
-        scLowRing.fill(0.0f);
+        for (auto& x : scLowRing)
+            x = 0.0f;
         scRingPos = 0;
         scDecimationPhase = 0;
-        scAlignDelay.fill(0.0);
+        for (auto& x : scAlignDelay)
+            x = 0.0;
         scAlignPos = 0;
         snapControls = true;
         scRootCountdown = 0;
@@ -850,7 +856,7 @@ struct Engine::Impl {
         tel = {};
     }
 
-    hba::dsp::LaneClock clockAt(double hostPpq, double ppqPerSample) const noexcept DT_NONBLOCKING {
+    hba::dsp::LaneClock clockAt(double hostPpq, double ppqPerSample) const noexcept HBA_NONBLOCKING {
         hba::dsp::LaneClock clock;
         clock.hostPpq = hostPpq;
         clock.notePpq = static_cast<double>(samplesSinceHit) * ppqPerSample;
@@ -863,9 +869,8 @@ struct Engine::Impl {
     void startVoice(const Params& p, int midiNote, int slotIndex, float velocity,
                     const std::array<hba::dsp::LaneConfig, 1>& lfoLanes,
                     const std::array<hba::dsp::Curve, 1>& lfoCurves, double hostPpq,
-                    double ppqPerSample) noexcept DT_NONBLOCKING {
+                    double ppqPerSample) noexcept HBA_NONBLOCKING {
         const int choke = p.choice(ParamId::chokeMode);
-        int chosen = 0;
 
         if (choke == static_cast<int>(ChokeMode::mono)) {
             // Choke all sounding voices over 1.2 ms, then take the first free voice (else the oldest)
@@ -878,18 +883,8 @@ struct Engine::Impl {
             for (auto& v : voices)
                 v.beginSubFade(fs, 1.2);
         }
-        std::uint64_t oldest = UINT64_MAX;
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
-            if (!v.active) {
-                chosen = i;
-                break;
-            }
-            if (v.age < oldest) {
-                oldest = v.age;
-                chosen = i;
-            }
-        }
+        const std::size_t chosen = hba::dsp::chooseVoice(
+            voices, [](const Voice& v) { return !v.active; }, [](const Voice& v) { return v.age; });
 
         ++triggerCounter;
         randSeed = randSeed * 1664525u + 1013904223u;
@@ -903,15 +898,17 @@ struct Engine::Impl {
         ctx.curves = &modCurves;
         ctx.lfo = lfoNow;
         ctx.macros = &macros;
-        auto& voice = voices[static_cast<std::size_t>(chosen)];
+        auto& voice = voices[chosen];
         voice.trigger(fs, p, ctx, midiNote, slotIndex, velocity, triggerCounter, randSeed);
-        newestVoice = chosen;
+        newestVoice = static_cast<int>(chosen);
 
         // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
         scopeCapturing = true;
         scopeSampleIdx = -shaper.latencySamples();
-        capKick.fill(0.0f);
-        capSc.fill(0.0f);
+        for (auto& x : capKick)
+            x = 0.0f;
+        for (auto& x : capSc)
+            x = 0.0f;
         capPeakKick = 0.0;
         capPeakSum = 0.0;
         capDot = 0.0;
@@ -936,7 +933,7 @@ struct Engine::Impl {
 
     // Lightweight YIN fundamental detector over scLowRing (30..140 Hz) at the ring's rate, strictly
     // [[clang::nonblocking]]
-    float estimateSidechainRootHz() const noexcept DT_NONBLOCKING {
+    float estimateSidechainRootHz() const noexcept HBA_NONBLOCKING {
         constexpr int kWin = 1024;
         const double ringFs = fs / static_cast<double>(scDecimation);
         const int minLag = std::max(8, static_cast<int>(ringFs / 140.0));
@@ -998,13 +995,13 @@ struct Engine::Impl {
     std::array<PendingTrig, 8> pendingTrigs{};
     int pendingCount = 0;
 
-    void enqueueTrigger(int note, int slot, float vel) noexcept DT_NONBLOCKING {
+    void enqueueTrigger(int note, int slot, float vel) noexcept HBA_NONBLOCKING {
         if (pendingCount < static_cast<int>(pendingTrigs.size()))
             pendingTrigs[static_cast<std::size_t>(pendingCount++)] = {note, slot, vel};
     }
 
     // The newest voice's index among the sounding ones, or -1.
-    int newestActive() const noexcept DT_NONBLOCKING {
+    int newestActive() const noexcept HBA_NONBLOCKING {
         int best = -1;
         std::uint64_t age = 0;
         for (int i = 0; i < kMaxVoices; ++i) {
@@ -1018,7 +1015,7 @@ struct Engine::Impl {
     }
 
     // Every parameter as played, the sources' and routes' levels and the modulators' phases, for the editor.
-    void report(const Params& p) noexcept DT_NONBLOCKING {
+    void report(const Params& p) noexcept HBA_NONBLOCKING {
         // The newest sounding voice (the one the bus follows), else the last hit.
         const int sounding = newestActive();
         const int newest = sounding >= 0 ? sounding : newestVoice;
@@ -1056,7 +1053,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& p, const Transport& tr, float* left, float* right, int numSamples, const float* scL,
-                 const float* scR) noexcept DT_NONBLOCKING {
+                 const float* scR) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals noDenormals;
 
         const bool seqOn = p.flag(ParamId::seqRun);
@@ -1372,7 +1369,7 @@ struct Engine::Impl {
         report(p);
     }
 
-    void setDisperser(double hz) noexcept DT_NONBLOCKING {
+    void setDisperser(double hz) noexcept HBA_NONBLOCKING {
         if (hz == dispSetHz)
             return;
         dispSetHz = hz;
@@ -1383,7 +1380,7 @@ struct Engine::Impl {
         }
     }
 
-    void captureScope(double kickMono, double scSample) noexcept DT_NONBLOCKING {
+    void captureScope(double kickMono, double scSample) noexcept HBA_NONBLOCKING {
         const double sumMono = kickMono + scSample;
         const int bin = std::min(kScopePoints - 1, (scopeSampleIdx * kScopePoints) / std::max(1, scopeWindowSamples));
         // Keep signed peak sample per bin for crisp waveform rendering
@@ -1426,28 +1423,28 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
         impl_->publishClickLocked();
 }
 
-void Engine::reset() noexcept DT_NONBLOCKING { impl_->reset(); }
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
-void Engine::triggerMidi(int midiNote, float velocity) noexcept DT_NONBLOCKING {
+void Engine::triggerMidi(int midiNote, float velocity) noexcept HBA_NONBLOCKING {
     impl_->enqueueTrigger(std::clamp(midiNote, 0, 127), -1, velocity);
 }
 
 // A slot is struck on MIDI note 36 + its index (a pad, Strike, the sequencer, or its key in Kit mode).
-void Engine::triggerSlot(int slotIndex, float velocity) noexcept DT_NONBLOCKING {
+void Engine::triggerSlot(int slotIndex, float velocity) noexcept HBA_NONBLOCKING {
     const int slot = std::clamp(slotIndex, 0, kKitSlots - 1);
     impl_->enqueueTrigger(36 + slot, slot, velocity);
 }
 
-void Engine::noteOff(int) noexcept DT_NONBLOCKING {
+void Engine::noteOff(int) noexcept HBA_NONBLOCKING {
     // Kicks complete their natural analytical zero-crossing envelope cleanly.
 }
 
-void Engine::allNotesOff() noexcept DT_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     for (auto& v : impl_->voices)
         v.beginChoke(impl_->fs, 2.0);
 }
 
-void Engine::setPatch(const Patch& patch) noexcept DT_NONBLOCKING {
+void Engine::setPatch(const Patch& patch) noexcept HBA_NONBLOCKING {
     setCurves(patch.pitchCurve, patch.ampCurve);
     setPattern(patch.pattern);
     setRoutes(patch.routes);
@@ -1455,21 +1452,21 @@ void Engine::setPatch(const Patch& patch) noexcept DT_NONBLOCKING {
 }
 
 void Engine::setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
-                       const hba::dsp::EnvelopeCurve& ampCurve) noexcept DT_NONBLOCKING {
+                       const hba::dsp::EnvelopeCurve& ampCurve) noexcept HBA_NONBLOCKING {
     if (!(impl_->pitchCurve.curve() == pitchCurve))
         impl_->pitchCurve.prepare(pitchCurve);
     if (!(impl_->ampCurve.curve() == ampCurve))
         impl_->ampCurve.prepare(ampCurve);
 }
 
-void Engine::setPattern(const ComposePattern& pattern) noexcept DT_NONBLOCKING { impl_->pattern = pattern; }
+void Engine::setPattern(const ComposePattern& pattern) noexcept HBA_NONBLOCKING { impl_->pattern = pattern; }
 
-void Engine::setRoutes(const ModRoutes& routes) noexcept DT_NONBLOCKING {
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
     if (!(impl_->mod.routes == routes))
         impl_->mod.set(routes);
 }
 
-void Engine::setModCurves(const ModCurves& curves) noexcept DT_NONBLOCKING { impl_->modCurves = curves; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
 
 void Engine::publishClickSample(const ClickSample& sample) {
     if (!sample.valid()) {
@@ -1491,14 +1488,14 @@ void Engine::clearClickSample() {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* sidechainL, const float* sidechainR) noexcept DT_NONBLOCKING {
+                     const float* sidechainL, const float* sidechainR) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples, sidechainL, sidechainR);
 }
 
-int Engine::latencySamples() const noexcept DT_NONBLOCKING { return impl_->shaper.latencySamples(); }
-double Engine::latencyExact() const noexcept DT_NONBLOCKING { return impl_->shaper.os.latencyExact(); }
-int Engine::oversamplingFactor() const noexcept DT_NONBLOCKING { return impl_->osFactor; }
-const TelemetrySnapshot& Engine::telemetry() const noexcept DT_NONBLOCKING { return impl_->tel; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->shaper.latencySamples(); }
+double Engine::latencyExact() const noexcept HBA_NONBLOCKING { return impl_->shaper.os.latencyExact(); }
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->tel; }
 
 int ClickSample::maxDelaySamples() const noexcept {
     return static_cast<int>(std::floor(effectiveRate() * kMaxDelaySeconds));

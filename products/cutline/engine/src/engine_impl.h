@@ -2,12 +2,15 @@
 // Engine::Impl, shared by engine.cpp (transport, scheduling, emitting) and pad_programs.cpp (the pads).
 #pragma once
 
+#include "cl/drum_kit.h"
 #include "cl/engine.h"
 #include "cl/hits.h"
 #include "cl/midi_event.h"
 #include "cl/phrase.h"
 
-#include "audition.h"
+#include "stab_synth.h"
+
+#include <hba/dsp/svf.h>
 
 #include <array>
 #include <cstdint>
@@ -21,6 +24,9 @@ inline constexpr int kMaxCapturedEvents = 128;
 inline constexpr int kMaxBlockHits = kMaxMidiEventsPerBlock;
 // Bars one block can reach into (the bars resolved per block, and the fillNow latches kept).
 inline constexpr int kMaxBarsPerBlock = 4;
+inline constexpr int kMaxKitHits = 128;  // onboard hits waiting for their sample, this block's and a flam's next
+inline constexpr int kMaxKeyEvents = 64; // notes played in during one block
+inline constexpr int kMaxRollKeys = 4;   // Roll keys held at once
 inline constexpr double kBeatEps = 1.0e-9;
 // Beat 0 on the window clock, where the pattern's bar 0 starts. The engine is silent before it (host pre-roll and
 // count-in): no hit of a bar before bar 0, no slicer, clip, pad or CC. Only bar 0's own early hits (a flam's grace,
@@ -54,7 +60,30 @@ struct Engine::Impl {
         std::int8_t lane = 0; // drum lane, or the chord voice in MIDI Slicer mode
         std::uint8_t velocity = 0;
         bool drum = true;
-        bool padOn = false; // played while the pad is engaged (its Y can bias velocity)
+        bool padOn = false;     // played while the pad is engaged (its Y can bias velocity)
+        float semitones = 0.0f; // the onboard kit plays it this far from the lane's pitch (Repeat's Fall and Rise)
+    };
+
+    // An onboard hit waiting for its sample: `delay` samples from the start of the block being rendered.
+    struct KitHit {
+        int delay = 0;
+        int lane = 0;
+        double velocity = 0.0;
+        kit::Voice voice{};
+    };
+
+    // A note played in: velocity 0 is its note-off.
+    struct KeyEvent {
+        int note = 0;
+        int velocity = 0;
+        int offset = 0;
+    };
+
+    // A Roll key held: its next hit, in samples from the start of the next block.
+    struct RollKey {
+        int note = -1;
+        int velocity = 0;
+        double next = 0.0;
     };
 
     // The fill decision as latched for one bar.
@@ -170,7 +199,7 @@ struct Engine::Impl {
     double slicerBpm = 172.0;
     std::int64_t slicerCycle = std::numeric_limits<std::int64_t>::min();
     std::uint32_t slicerPlanRevision = 1; // 1..2^31-1, bumped whenever slicerPlanData changes
-    void bumpSlicerPlanRevision() noexcept CL_NONBLOCKING {
+    void bumpSlicerPlanRevision() noexcept HBA_NONBLOCKING {
         slicerPlanRevision = slicerPlanRevision % 0x7fffffffu + 1u;
     }
 
@@ -195,55 +224,77 @@ struct Engine::Impl {
     bool playingState = false;
     bool auditionEnabled = false;
 
-    AuditionSynth audition{};
+    StabSynth stabs{};
+    DrumKit kit{};
+    std::array<KitHit, kMaxKitHits> kitHits{};
+    int kitHitCount = 0;
+    std::array<KeyEvent, kMaxKeyEvents> keyEvents{};
+    int keyEventCount = 0;
+    std::array<RollKey, kMaxRollKeys> rollKeys{};
+    KeysMode lastKeysMode = KeysMode::off;
+    // Drop's DJ filter on the onboard kit: where it is (pads::dropFilterPosition), gliding to where Y is.
+    hba::dsp::SvfState djLeft{}, djRight{};
+    double djPosition = 0.0;
+    double djGlide = 0.0;
+    // The block's parameters as set, before any route: a hit's voice is read from these with the hit's own sources.
+    Params asSet{};
+    PlayedControls controls{};
+    std::uint32_t hitRandom = 0x9E3779B9u;
 
-    void prepare(double sr) noexcept CL_NONBLOCKING;
-    void clearDedupe() noexcept CL_NONBLOCKING;
-    void reset() noexcept CL_NONBLOCKING;
-    const HeldNotes& effectiveHeld(const Params& params) const noexcept CL_NONBLOCKING;
-    const Pattern& pattern() const noexcept CL_NONBLOCKING;
-    const DensityMap& densityMap() const noexcept CL_NONBLOCKING;
-    void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept CL_NONBLOCKING;
+    void prepare(double sr); // allocates (the bus filter's comb)
+    // Sounds `lane`'s voice as this hit plays it (its velocity and a random value of its own as sources), `offset`
+    // samples into the block, `semitones` from the lane's pitch.
+    void strikeKit(int lane, int velocity, int offset = 0, double semitones = 0.0) noexcept HBA_NONBLOCKING;
+    // Queues an onboard hit of `voice` `delay` samples into the block.
+    void queueKit(int lane, const kit::Voice& voice, double velocity, int delay) noexcept HBA_NONBLOCKING;
+    // The block's notes played in, as the Keys mode plays them, and the Roll keys held.
+    void playKeys(const Params& params, const Transport& transport, int numSamples) noexcept HBA_NONBLOCKING;
+    void clearDedupe() noexcept HBA_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
+    const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;
+    const Pattern& pattern() const noexcept HBA_NONBLOCKING;
+    const DensityMap& densityMap() const noexcept HBA_NONBLOCKING;
+    void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept HBA_NONBLOCKING;
     bool triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                     MidiEventBuffer& outMidi, bool isDrum) noexcept CL_NONBLOCKING;
-    void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept CL_NONBLOCKING;
-    void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept CL_NONBLOCKING;
-    void recordClipNoteOff(int midiNote, double ppq) noexcept CL_NONBLOCKING;
+                     MidiEventBuffer& outMidi, bool isDrum, double semitones = 0.0) noexcept HBA_NONBLOCKING;
+    void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept HBA_NONBLOCKING;
+    void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING;
+    void recordClipNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING;
     void emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi, bool padOn,
-                          float padX, float padY) noexcept CL_NONBLOCKING;
-    int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept CL_NONBLOCKING;
+                          float padX, float padY) noexcept HBA_NONBLOCKING;
+    int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept HBA_NONBLOCKING;
     bool fillActiveFor(const Pattern& pat, std::int64_t absBar, bool fillNow, int everyBars, double scaledEnd,
-                       double beatsPerMs) noexcept CL_NONBLOCKING;
+                       double beatsPerMs) noexcept HBA_NONBLOCKING;
     double swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs,
-                    double rate) noexcept CL_NONBLOCKING;
+                    double rate) noexcept HBA_NONBLOCKING;
     // Struck lanes: their note-ons at the block's start, and their note-offs after the block's hits (endStrikes), so a
     // hit of the sequencer's on a struck pitch ends the strike there (endStrikesOn) instead of being cut by it.
-    void playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    int sceneAtGrid(double gridBeat) const noexcept CL_NONBLOCKING;
-    void pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur,
-                     int velocity) noexcept CL_NONBLOCKING;
-    void playPattern(const Block& b) noexcept CL_NONBLOCKING;
+    void playStrikes(const Params& params, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void endStrikes(int numSamples, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void endStrikesOn(std::int8_t note, int offset, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    int sceneAtGrid(double gridBeat) const noexcept HBA_NONBLOCKING;
+    void pushDrumHit(const Block& b, const Pattern& pat, int lane, double hostBeat, double hostDur, int velocity,
+                     double semitones = 0.0) noexcept HBA_NONBLOCKING;
+    void playPattern(const Block& b) noexcept HBA_NONBLOCKING;
     void pushNoteHit(const Block& b, int note, int voice, double hostBeat, double hostDur,
-                     int velocity) noexcept CL_NONBLOCKING;
-    void ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept CL_NONBLOCKING;
-    void playSlicer(const Block& b) noexcept CL_NONBLOCKING;
-    void playClip(const Block& b) noexcept CL_NONBLOCKING;
-    void playBlock(const Block& b) noexcept CL_NONBLOCKING;
-    void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+                     int velocity) noexcept HBA_NONBLOCKING;
+    void ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept HBA_NONBLOCKING;
+    void playSlicer(const Block& b) noexcept HBA_NONBLOCKING;
+    void playClip(const Block& b) noexcept HBA_NONBLOCKING;
+    void playBlock(const Block& b) noexcept HBA_NONBLOCKING;
+    void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
-                 int numSamples) noexcept CL_NONBLOCKING;
-    void releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
-    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept CL_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
+    void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
 
-    void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept CL_NONBLOCKING;
-    void playRepeat(const Block& b) noexcept CL_NONBLOCKING;
-    void playRoll(const Block& b) noexcept CL_NONBLOCKING;
+    void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING;
+    void playRepeat(const Block& b) noexcept HBA_NONBLOCKING;
+    void playRoll(const Block& b) noexcept HBA_NONBLOCKING;
 };
 
 // Mathematical modulo: the result is in 0..n-1 for negative `a` too.
-constexpr int floorMod(std::int64_t a, int n) noexcept CL_NONBLOCKING { return static_cast<int>(((a % n) + n) % n); }
+constexpr int floorMod(std::int64_t a, int n) noexcept HBA_NONBLOCKING { return static_cast<int>(((a % n) + n) % n); }
 
 } // namespace cl

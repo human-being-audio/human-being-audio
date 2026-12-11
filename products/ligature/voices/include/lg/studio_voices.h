@@ -26,23 +26,23 @@ class StudioVoices final : public VoiceRenderer {
 
     // Message thread, before playback: builds every instrument from its embedded factory preset.
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept LG_NONBLOCKING override;
+    void reset() noexcept HBA_NONBLOCKING override;
 
     // Samples the studio voices sound behind the notes that trigger them: the instruments' look-ahead limiters,
     // aligned to the slowest so the parts stay together. Deliberately not reported to the host as plugin latency:
     // Ligature's main output is MIDI for other instruments, and host delay compensation would shift that MIDI too.
-    int latencySamples() const noexcept LG_NONBLOCKING;
+    int latencySamples() const noexcept HBA_NONBLOCKING;
     // Seconds the voices sound on after their last note-off or hit, behind latencySamples(). Zero until prepare().
     double tailSeconds() const noexcept;
     // False until prepare() has loaded every embedded preset; the voices stay silent until then.
-    bool presetsLoaded() const noexcept LG_NONBLOCKING;
+    bool presetsLoaded() const noexcept HBA_NONBLOCKING;
 
-    void noteOn(int role, int pitch, float velocity) noexcept LG_NONBLOCKING override;
-    void noteOff(int role, int pitch) noexcept LG_NONBLOCKING override;
-    void drum(int kind, float velocity) noexcept LG_NONBLOCKING override;
-    void releaseAll() noexcept LG_NONBLOCKING override;
+    void noteOn(int role, int pitch, float velocity) noexcept HBA_NONBLOCKING override;
+    void noteOff(int role, int pitch) noexcept HBA_NONBLOCKING override;
+    void drum(int kind, float velocity) noexcept HBA_NONBLOCKING override;
+    void releaseAll() noexcept HBA_NONBLOCKING override;
     void render(float* left, float* right, int count, float gain, double bpm, double beat,
-                bool playing) noexcept LG_NONBLOCKING override;
+                bool playing) noexcept HBA_NONBLOCKING override;
 
   private:
     struct Impl;

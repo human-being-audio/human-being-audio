@@ -47,7 +47,7 @@ std::string serializePreset(const Preset& preset) {
             continue;
         Json slot;
         slot["source"] = std::string(modSourceInfo(r.source).name);
-        slot["dest"] = std::string(specOf(Matrix::destInfo(r.dest).param).key);
+        slot["dest"] = std::string(spec(Matrix::destInfo(r.dest).param).key);
         slot["amount"] = std::round(static_cast<double>(r.amount) * 10000.0) / 10000.0;
         if (r.via != ModSource::off)
             slot["via"] = std::string(modSourceInfo(r.via).name);
@@ -104,14 +104,14 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error)
             const auto id = findParam(k);
             if (!id || !presetCarries(*id))
                 continue;
-            const auto& spec = specOf(*id);
-            if (spec.kind == ParamKind::toggle && val.is_boolean()) {
+            const auto& info = spec(*id);
+            if (info.kind == ParamKind::toggle && val.is_boolean()) {
                 out.params[*id] = val.get<bool>() ? 1.0f : 0.0f;
             } else if (val.is_string()) {
-                if (auto parsed = parseValue(spec, val.get<std::string>()))
+                if (auto parsed = parseValue(info, val.get<std::string>()))
                     out.params[*id] = *parsed;
             } else if (val.is_number()) {
-                out.params[*id] = clampValue(spec, val.get<float>());
+                out.params[*id] = clampValue(info, val.get<float>());
             }
         }
     }
@@ -176,7 +176,7 @@ std::string serialiseRoutes(const ModRoutes& routes) {
         }
         Json slot;
         slot["source"] = std::string(modSourceInfo(r.source).name);
-        slot["dest"] = std::string(specOf(Matrix::destInfo(r.dest).param).key);
+        slot["dest"] = std::string(spec(Matrix::destInfo(r.dest).param).key);
         slot["amount"] = std::round(static_cast<double>(r.amount) * 10000.0) / 10000.0;
         if (r.via != ModSource::off)
             slot["via"] = std::string(modSourceInfo(r.via).name);

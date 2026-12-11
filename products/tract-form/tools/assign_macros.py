@@ -11,13 +11,15 @@ Usage: tools/assign_macros.py [--check | --rewrite]   (from products/tract-form)
   --check    fail unless every preset has its eight named, routed macros as MACROS has them
 """
 
-import json
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import keep_drawn, main, own_routes, route, set_macros  # noqa: E402
+
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 48
-NAME_LENGTH = 9
+FREE = 4
 
 # Preset file -> its eight macros, each (name, [route_spec, ...]).
 # route_spec is (dest, amount) or (dest, amount, map_curve) or (dest, amount, map_curve, via).
@@ -606,91 +608,16 @@ MACROS = {
 
 DRIFT = {}
 
-def own_routes(preset):
-    """The preset's own routes: not the macros', nor those of a silent Modulator 6 (the Drift macro's)."""
-    return [
-        e for e in preset["modMatrix"]
-        if not e["source"].startswith("Macro ") and not (e["source"] == "Mod 6" and preset["mod6Depth"] == 0)
-    ]
 
-
-def _make_route(source, entry, drawn, drawn_via):
-    dest = entry[0]
-    amount = entry[1]
-    mcurve = entry[2] if len(entry) > 2 else None
-    via = entry[3] if len(entry) > 3 else None
-    r = {"source": source, "dest": dest, "amount": amount}
-    if mcurve is not None:
-        r["map"] = mcurve
-    elif (source, dest) in drawn:
-        r["map"] = drawn[(source, dest)]
-    if via is not None:
-        r["via"] = via
-    elif (source, dest) in drawn_via:
-        r["via"] = drawn_via[(source, dest)]
-    return r
-
-
-def macro_routes(name, preset=None):
-    """The routes the design adds to a preset: its Modulator 6 drift, then each macro's."""
-    drawn = {(e["source"], e["dest"]): e["map"] for e in (preset or {}).get("modMatrix", []) if "map" in e}
-    drawn_via = {(e["source"], e["dest"]): e["via"] for e in (preset or {}).get("modMatrix", []) if "via" in e}
-    routes = [_make_route("Mod 6", (dest, amount), drawn, drawn_via) for dest, amount in DRIFT.get(name, [])]
+def rewritten(name, preset):
+    """The preset's own routes (not those of a silent Modulator 6, the Drift macro's), its Modulator 6 drift, then
+    each macro's."""
+    own = [e for e in own_routes(preset) if not (e["source"] == "Mod 6" and preset["mod6Depth"] == 0)]
+    designed = [route("Mod 6", dest, amount) for dest, amount in DRIFT.get(name, [])]
     for k, (_, entries) in enumerate(MACROS[name], start=1):
-        routes += [_make_route(f"Macro {k}", entry, drawn, drawn_via) for entry in entries]
-    return routes
-
-
-def problems(name, preset):
-    if name not in MACROS:
-        return "no macros designed for it"
-    names = preset.get("macroNames", [])
-    if len(names) != 8:
-        return "not eight macros"
-    for n in names:
-        if not n or len(n) > NAME_LENGTH or not n.isalpha() or n != n[0].upper() + n[1:].lower():
-            return f'"{n}" is not one title-case word of at most {NAME_LENGTH} letters'
-    used = {e["source"] for e in preset["modMatrix"] if e.get("amount", 0) != 0}
-    missing = [str(k) for k in range(1, 9) if f"Macro {k}" not in used]
-    if missing:
-        return f"macros {', '.join(missing)} move nothing"
-    if len(preset["modMatrix"]) > SLOTS:
-        return f"{len(preset['modMatrix'])} routes do not fit {SLOTS} slots"
-    if names != [n for n, _ in MACROS[name]] or preset["modMatrix"] != own_routes(preset) + macro_routes(name, preset):
-        return "its macros are not the ones designed for it (run --rewrite)"
-    return None
-
-
-def assign(path, mode):
-    preset = json.loads(path.read_text(encoding="utf-8"))
-    if mode == "check":
-        return problems(path.name, preset)
-    if "macroNames" in preset and mode != "rewrite":
-        return None
-    if path.name not in MACROS:
-        raise SystemExit(f"{path.name}: no macros designed for it")
-    matrix = own_routes(preset) + macro_routes(path.name, preset)
-    if len(matrix) > SLOTS:
-        raise SystemExit(f"{path.name}: {len(matrix)} routes do not fit {SLOTS} slots")
-    preset.pop("modMatrix")
-    preset.pop("macroNames", None)
-    preset["macroNames"] = [n for n, _ in MACROS[path.name]]
-    preset["modMatrix"] = matrix
-    path.write_text(json.dumps(preset, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
-    return path.name
-
-
-def main():
-    mode = "check" if "--check" in sys.argv else "rewrite" if "--rewrite" in sys.argv else "assign"
-    results = [(p.name, assign(p, mode)) for p in sorted(PRESETS.glob("*.json"))]
-    if mode == "check":
-        bad = [f"{name}: {why}" for name, why in results if why]
-        if bad:
-            raise SystemExit("presets without their macros:\n  " + "\n  ".join(bad))
-        print(f"{len(results)} presets have their eight macros named and routed")
-    else:
-        print(f"{sum(1 for _, done in results if done)} presets given macros")
+        designed += [route(f"Macro {k}", *entry) for entry in entries]
+    return set_macros(preset, [n for n, _ in MACROS[name]], own + keep_drawn(designed, preset))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", default="new"))

@@ -27,8 +27,6 @@ target_sources(StrikeBody PRIVATE
     src/Bouncer.h
     src/Matrix.cpp
     src/Matrix.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -55,7 +53,6 @@ target_link_libraries(StrikeBody
         StrikeBodyPresets
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         sb_core
         sb_engine

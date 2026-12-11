@@ -25,8 +25,6 @@ juce_add_binary_data(CatenaryPresets HEADER_NAME CatenaryPresetsData.h NAMESPACE
 target_sources(Catenary PRIVATE
     src/Bouncer.cpp
     src/Bouncer.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -55,7 +53,6 @@ target_link_libraries(Catenary
         juce::juce_audio_formats
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         ct_core
         ct_engine

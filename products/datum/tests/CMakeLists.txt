@@ -3,7 +3,7 @@ add_executable(dt_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp
 target_compile_definitions(dt_core_tests PRIVATE DT_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     DT_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 hba_build_for_host_only(dt_core_tests)
-target_link_libraries(dt_core_tests PRIVATE dt_core Catch2::Catch2WithMain dt_warnings)
+target_link_libraries(dt_core_tests PRIVATE dt_core hba_core_testing Catch2::Catch2WithMain dt_warnings)
 catch_discover_tests(dt_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(dt_engine_tests engine/EngineTests.cpp engine/HitTests.cpp engine/ImpactTests.cpp
@@ -29,7 +29,7 @@ if(DT_BUILD_PLUGIN)
     elseif(WIN32)
         target_sources(dt_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/WindowsEditorSizeTests.cpp")
     endif()
-    target_link_libraries(dt_plugin_tests PRIVATE Datum Catch2::Catch2WithMain dt_warnings)
+    target_link_libraries(dt_plugin_tests PRIVATE Datum hba_plugin_host_testing Catch2::Catch2WithMain dt_warnings)
     catch_discover_tests(dt_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 

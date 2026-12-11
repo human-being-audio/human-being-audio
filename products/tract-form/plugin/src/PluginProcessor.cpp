@@ -2,6 +2,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -18,9 +19,9 @@ int noteForHz(float hz) {
 }
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TractForm", makeParameterLayout()), curves(state, defaultModCurves()), matrix(state),
-      presets(state, curves, matrix), values_(state) {
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "TractForm", hba::host::makeParameterLayout(kParams)), curves(state, defaultModCurves()),
+      matrix(state), presets(state, curves, matrix), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -79,13 +80,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport() const {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-        }
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 
@@ -264,10 +259,7 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
-    auto session = state.copyState();
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(state.copyState(), destination);
 }
 
 namespace {
@@ -303,17 +295,16 @@ void migrateLegacy214Session(juce::ValueTree& session) {
 } // namespace
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    if (const auto xml = getXmlFromBinary(data, size))
-        if (xml->hasTagName(state.state.getType())) {
-            auto session = juce::ValueTree::fromXml(*xml);
-            migrateLegacy214Session(session);
-            state.replaceState(session);
-            learn_.restore(session);
-            curves.reloadFromState();
-            matrix.reloadFromState();
-            resampler.invalidate();
-            history = {}; // undo and A/B belong to the session that was replaced
-        }
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return;
+    migrateLegacy214Session(session);
+    state.replaceState(session);
+    learn_.restore(session);
+    curves.reloadFromState();
+    matrix.reloadFromState();
+    resampler.invalidate();
+    history = {}; // undo and A/B belong to the session that was replaced
 }
 
 }

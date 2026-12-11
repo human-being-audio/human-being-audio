@@ -7,11 +7,12 @@
 #include "cl/held_notes.h"
 #include "cl/modulation.h"
 #include "cl/midi_event.h"
-#include "cl/nonblocking.h"
 #include "cl/params.h"
 #include "cl/pattern.h"
 #include "cl/phrase.h"
 #include "cl/sent_notes.h"
+
+#include <hba/dsp/nonblocking.h>
 
 #include <array>
 #include <cstdint>
@@ -40,6 +41,9 @@ struct PlayPosition {
     float swing = 0.0f;     // the Swing the playing bar plays with (latched at the bar's first hit)
     float rate = 1.0f;      // pattern beats per host beat: Rate, times the Rate pad while it is engaged
     float beatInBar = 0.0f; // 0..4 on the pattern's clock, at the start of the last block
+    // The Fill pad while it is held: its X and Y shape the live fill's hits (pads::shapeFill), as the grid draws them.
+    bool fillPad = false;
+    float padX = 0.5f, padY = 0.5f;
 };
 
 class Engine {
@@ -50,73 +54,77 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept CL_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
     // The Motion modulators' drawn curves, and the modulation matrix.
-    void setMotionCurves(const MotionCurves& curves) noexcept CL_NONBLOCKING;
-    void setRoutes(const ModRoutes& routes) noexcept CL_NONBLOCKING;
-    void setGroove(const GrooveState& groove) noexcept CL_NONBLOCKING;
+    void setMotionCurves(const MotionCurves& curves) noexcept HBA_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setGroove(const GrooveState& groove) noexcept HBA_NONBLOCKING;
     // setGroove without the intermediate copy: `pull(GrooveState&)` (a mailbox pull) writes straight into the
     // engine's groove and returns whether it did.
-    template <typename Pull> bool pullGroove(Pull&& pull) noexcept CL_NONBLOCKING {
+    template <typename Pull> bool pullGroove(Pull&& pull) noexcept HBA_NONBLOCKING {
         if (!pull(grooveStorage()))
             return false;
         grooveChanged();
         return true;
     }
 
-    // Live MIDI input: C4-F4 (60-65) engage the six pad programs when Pad MIDI is on (drum mode); in MIDI Slicer
-    // mode the notes are the chord to slice, or the clip to capture.
-    void inputNoteOn(int midiNote, int velocity, double ppq = -1.0) noexcept CL_NONBLOCKING;
-    void inputNoteOff(int midiNote, double ppq = -1.0) noexcept CL_NONBLOCKING;
-    void inputSustain(bool down) noexcept CL_NONBLOCKING;
-    void inputAllNotesOff() noexcept CL_NONBLOCKING;
+    // Live MIDI input, at sample `offset` of the next block process() renders: C4-F4 (60-65) engage the six pad
+    // programs when Pad MIDI is on (drum mode), and every other note plays the kit as the Keys mode says; in MIDI
+    // Slicer mode the notes are the chord to slice, or the clip to capture.
+    void inputNoteOn(int midiNote, int velocity, double ppq = -1.0, int offset = 0) noexcept HBA_NONBLOCKING;
+    void inputNoteOff(int midiNote, double ppq = -1.0, int offset = 0) noexcept HBA_NONBLOCKING;
+    void inputSustain(bool down) noexcept HBA_NONBLOCKING;
+    void inputAllNotesOff() noexcept HBA_NONBLOCKING;
+    // The mod wheel (CC 1, 0..127) and pitch bend (0..16383) played in: the matrix's Mod wheel and Pitch bend sources.
+    void inputModWheel(int value) noexcept HBA_NONBLOCKING;
+    void inputPitchBend(int value14) noexcept HBA_NONBLOCKING;
 
     // A lane's drum struck from the editor (an audition pad): its note goes out at the start of the next block, at
     // `velocity` (1..127), with a short note-off after it, and sounds the audition kit when it is on.
-    void strikeLane(int lane, int velocity) noexcept CL_NONBLOCKING;
+    void strikeLane(int lane, int velocity) noexcept HBA_NONBLOCKING;
 
     // Writes sample-accurate MIDI into `outMidi` and, when `left` and `right` are not null, the audition kit. Every
     // block reads the routes at its start: the drums, the pads and the slicer play the parameters as the routes move
     // them.
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
-                 int numSamples) noexcept CL_NONBLOCKING;
+                 int numSamples) noexcept HBA_NONBLOCKING;
 
-    // How long the audition kit sounds after the last strike or note-off.
-    static double auditionTailSeconds() noexcept;
+    // How long the kit (and the slicer's stabs) sound after the last strike or note-off, with the kit as set.
+    static double auditionTailSeconds(const Params& params) noexcept;
 
     // Bypass: writes a note-off for every note Cutline has sounding into `outMidi` (cleared first), at sample 0, and
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
-    void releaseAll(MidiEventBuffer& outMidi) noexcept CL_NONBLOCKING;
+    void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
 
     // Telemetry for the 60 Hz UI.
     // The note-ons the last process() call sent, drum and slicer alike, in time order.
-    std::span<const SentNote> sentNotes() const noexcept CL_NONBLOCKING;
-    PlayPosition position() const noexcept CL_NONBLOCKING;
-    const SlicerPlan& slicerPlan() const noexcept CL_NONBLOCKING;
+    std::span<const SentNote> sentNotes() const noexcept HBA_NONBLOCKING;
+    PlayPosition position() const noexcept HBA_NONBLOCKING;
+    const SlicerPlan& slicerPlan() const noexcept HBA_NONBLOCKING;
     // Changes whenever slicerPlan() does (always in 1..2^31-1), so telemetry copies the ~18 KB plan only then.
-    std::uint32_t slicerPlanRevision() const noexcept CL_NONBLOCKING;
-    HeldNotes activeHeldNotes() const noexcept CL_NONBLOCKING;
-    int activeScene() const noexcept CL_NONBLOCKING;
-    int pendingScene() const noexcept CL_NONBLOCKING;
-    int activePadProgram() const noexcept CL_NONBLOCKING;
-    int pendingPadProgram() const noexcept CL_NONBLOCKING;
-    bool padEngaged() const noexcept CL_NONBLOCKING;
-    std::uint8_t midiPadMask() const noexcept CL_NONBLOCKING;
-    int capturedClipCount() const noexcept CL_NONBLOCKING;
+    std::uint32_t slicerPlanRevision() const noexcept HBA_NONBLOCKING;
+    HeldNotes activeHeldNotes() const noexcept HBA_NONBLOCKING;
+    int activeScene() const noexcept HBA_NONBLOCKING;
+    int pendingScene() const noexcept HBA_NONBLOCKING;
+    int activePadProgram() const noexcept HBA_NONBLOCKING;
+    int pendingPadProgram() const noexcept HBA_NONBLOCKING;
+    bool padEngaged() const noexcept HBA_NONBLOCKING;
+    std::uint8_t midiPadMask() const noexcept HBA_NONBLOCKING;
+    int capturedClipCount() const noexcept HBA_NONBLOCKING;
     // The host position the last block started at (quarter notes, before Shift): the Motion modulators' clock.
-    double hostPpq() const noexcept CL_NONBLOCKING;
+    double hostPpq() const noexcept HBA_NONBLOCKING;
     // What the routes made of the parameters in the last block: every value as played, each source, each route's
     // send, and the Motion modulators' time and value.
-    const ModReading& modulation() const noexcept CL_NONBLOCKING;
-    std::array<float, kDrumLaneCount> laneHitFlashes() const noexcept CL_NONBLOCKING;
-    std::uint64_t activeNotesLowMask() const noexcept CL_NONBLOCKING;
-    std::uint64_t activeNotesHighMask() const noexcept CL_NONBLOCKING;
-    bool isPlaying() const noexcept CL_NONBLOCKING;
+    const ModReading& modulation() const noexcept HBA_NONBLOCKING;
+    std::array<float, kDrumLaneCount> laneHitFlashes() const noexcept HBA_NONBLOCKING;
+    std::uint64_t activeNotesLowMask() const noexcept HBA_NONBLOCKING;
+    std::uint64_t activeNotesHighMask() const noexcept HBA_NONBLOCKING;
+    bool isPlaying() const noexcept HBA_NONBLOCKING;
 
   private:
-    GrooveState& grooveStorage() noexcept CL_NONBLOCKING;
-    void grooveChanged() noexcept CL_NONBLOCKING;
+    GrooveState& grooveStorage() noexcept HBA_NONBLOCKING;
+    void grooveChanged() noexcept HBA_NONBLOCKING;
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

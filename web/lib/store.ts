@@ -12,6 +12,7 @@ export interface DownloadOfferAsset {
 
 export interface BundleSummary {
   readonly count: number;
+  readonly perPlugin: number;
   readonly price: number;
   readonly savings: number;
   readonly separateTotal: number;
@@ -71,6 +72,7 @@ export const bundleSummary = (): BundleSummary => {
   const price = priceOf(BUNDLE);
   return {
     count: EDITION_SLUGS.length,
+    perPlugin: price / Math.max(1, EDITION_SLUGS.length),
     price,
     savings: Math.max(0, separateTotal - price),
     separateTotal,
@@ -105,6 +107,20 @@ export const formatPrice = (amount: number): string =>
     maximumFractionDigits: 0,
     style: "currency",
   }).format(amount);
+
+export const formatCents = (amount: number): string =>
+  new Intl.NumberFormat("en-US", {
+    currency: STORE.currency,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
+    style: "currency",
+  }).format(amount);
+
+// What the bundle is worth against its plug-ins bought one by one, as every offer of it says.
+export const bundleValue = (): string => {
+  const { count, perPlugin, price, separateTotal } = bundleSummary();
+  return `${count} paid plugins for ${formatPrice(price)}, about ${formatCents(perPlugin)} each, against ${formatPrice(separateTotal)} bought one by one`;
+};
 
 const PAID_SLUG_SET = new Set<string>(PAID_SLUGS);
 

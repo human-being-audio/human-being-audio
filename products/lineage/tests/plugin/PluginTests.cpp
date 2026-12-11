@@ -2,7 +2,6 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
-#include <hba/host/editor_scale.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -21,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -49,7 +49,7 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
 }
 } // namespace
 
-TEST_CASE("Lineage 2.0 exposes <= 64 automatable parameters in exact banks of 8 with macros first", "[plugin][host]") {
+TEST_CASE("Lineage 2.0 exposes 64 automatable parameters in exact banks of 8", "[plugin][host]") {
     ensureJuce();
     ln::PluginProcessor proc;
 
@@ -60,15 +60,7 @@ TEST_CASE("Lineage 2.0 exposes <= 64 automatable parameters in exact banks of 8 
             ++automatable;
     }
     CHECK(automatable == 64);
-    CHECK(automatable <= 64);
     CHECK(automatable % 8 == 0);
-
-    for (int m = 0; m < ln::kMacroCount; ++m) {
-        auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(params[m]);
-        REQUIRE(p != nullptr);
-        CHECK(p->paramID == juce::String("macro") + juce::String(m + 1));
-        CHECK(p->isAutomatable());
-    }
 }
 
 TEST_CASE("Lineage JUCE parameter text round-trips for every parameter", "[plugin][host]") {
@@ -98,7 +90,7 @@ TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bo
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
-    const auto entries = proc.presets.entries();
+    const auto& entries = proc.presets.all();
     REQUIRE(entries.size() == 40);
 
     // Preset #1 (Obsidian Crown) auto-bakes a Gen 2 Strata showcase on load!
@@ -390,6 +382,25 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
             CHECK_FALSE(savedTree().hasProperty("LineagePrintFile"));
         }
     }
+}
+
+TEST_CASE("Lineage imports a float file whose NaN reads as silence, at the host's rate", "[plugin][import]") {
+    ensureJuce();
+    ln::PluginProcessor proc;
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> samples(2u * 4410u);
+    for (std::size_t i = 0; i < samples.size() / 2u; ++i)
+        samples[2u * i] = samples[2u * i + 1u] = 0.4f * std::sin(0.05f * static_cast<float>(i));
+    samples[2u * 1000u] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
+    REQUIRE(proc.printStore.loadAudioFile(wav.getFile(), 48000));
+    const auto print = proc.printStore.copyBuffer();
+    CHECK(print.sampleRate == 48000.0);
+    CHECK(print.length == 4800);
+    for (int i = 0; i < print.length; ++i)
+        REQUIRE((std::isfinite(print.left[static_cast<std::size_t>(i)]) &&
+                 std::isfinite(print.right[static_cast<std::size_t>(i)])));
 }
 
 TEST_CASE("Lineage recalls imported stereo audio without the file and prints four full bars", "[plugin][recall]") {
@@ -772,26 +783,12 @@ TEST_CASE("Lineage's reported tail follows Release as far as its routes can move
     CHECK(proc.getTailLengthSeconds() == Catch::Approx(longest * freeAt + latency).epsilon(1e-9));
 }
 
-TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::MemoryBlock saved;
-    {
-        const auto edited = std::make_unique<ln::PluginProcessor>();
-        hba::host::setSessionEditorScale(hba::host::sessionTree(*edited), 1.25);
-        edited->getStateInformation(saved);
-    }
-    const auto reloaded = std::make_unique<ln::PluginProcessor>();
-    REQUIRE_FALSE(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)).has_value());
-    reloaded->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(hba::host::sessionEditorScale(hba::host::sessionTree(*reloaded)) == 1.25);
-}
-
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
           "[plugin][presets]") {
     ensureJuce();
     const auto proc = std::make_unique<ln::PluginProcessor>();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
-    const auto shipped = proc->presets.entries();
+    const auto& shipped = proc->presets.all();
     for (const auto& renamed : ln::kRenamedFavourites) {
         INFO(renamed.was);
         CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));

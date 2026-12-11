@@ -1,7 +1,6 @@
 add_library(ct_core STATIC
     include/ct/formant_law.h
     include/ct/modulation.h
-    include/ct/nonblocking.h
     include/ct/param_help.h
     include/ct/params.h
     include/ct/preset.h

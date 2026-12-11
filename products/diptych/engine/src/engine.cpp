@@ -59,19 +59,19 @@ struct Path {
                 f.prepare(rate);
     }
 
-    void resetFilter(std::size_t f) noexcept DP_NONBLOCKING {
+    void resetFilter(std::size_t f) noexcept HBA_NONBLOCKING {
         // Different seeds: the ladders' noise floors are not the same in the two channels or the two filters.
         filter[f][0].reset(0x23456789u + static_cast<std::uint32_t>(f) * 0x9e3779b9u);
         filter[f][1].reset(0x6c8e9cf5u + static_cast<std::uint32_t>(f) * 0x85ebca6bu);
     }
-    void reset() noexcept DP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (std::size_t f = 0; f < kFilterCount; ++f)
             resetFilter(f);
         awake = {true, true};
     }
 
     // A filter that is off and faded out stops running; it starts again from rest.
-    void wake(const Frame& k, const std::array<double, kFilterCount>& onTarget) noexcept DP_NONBLOCKING {
+    void wake(const Frame& k, const std::array<double, kFilterCount>& onTarget) noexcept HBA_NONBLOCKING {
         for (std::size_t f = 0; f < kFilterCount; ++f) {
             const bool wanted = onTarget[f] > 0.5 || k.on[f] > kAsleep;
             if (wanted && !awake[f])
@@ -80,12 +80,12 @@ struct Path {
         }
     }
 
-    void setCoefs(const Frame& k, const hba::dsp::FilterRate& rate) noexcept DP_NONBLOCKING {
+    void setCoefs(const Frame& k, const hba::dsp::FilterRate& rate) noexcept HBA_NONBLOCKING {
         const bool shared = sharesChannels(wiring.routing);
         for (std::size_t f = 0; f < kFilterCount; ++f) {
             if (!awake[f])
                 continue;
-            const auto specFor = [&k, f, this](int channel) noexcept DP_NONBLOCKING {
+            const auto specFor = [&k, f, this](int channel) noexcept HBA_NONBLOCKING {
                 return hba::dsp::FilterSpec{wiring.model[f],
                                             channelCutoff(k.cutoffHz[f], k.spread[f], wiring.routing, channel),
                                             k.res[f], k.shape[f], true};
@@ -106,13 +106,13 @@ struct Path {
         }
     }
 
-    double stage(std::size_t f, std::size_t channel, double x, const Frame& k, double side) noexcept DP_NONBLOCKING {
+    double stage(std::size_t f, std::size_t channel, double x, const Frame& k, double side) noexcept HBA_NONBLOCKING {
         if (!awake[f])
             return x;
         return filter[f][channel].process(coefs[f][channel], driveShape(k.pre[f] * x), side) * k.post[f];
     }
 
-    void process(const Frame& k, double xL, double xR, double& outL, double& outR) noexcept DP_NONBLOCKING {
+    void process(const Frame& k, double xL, double xR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
         const double in1 = k.on[0] * k.lean.first, in2 = k.on[1] * k.lean.second;
         switch (wiring.routing) {
         case Routing::serial: {
@@ -167,7 +167,7 @@ struct Engine::Impl {
 
     struct FilterSmoothers {
         hba::dsp::Smoother octave{}, res{}, shape{}, spread{}, pre{}, post{}, on{};
-        void reset() noexcept DP_NONBLOCKING {
+        void reset() noexcept HBA_NONBLOCKING {
             for (auto* s : {&octave, &res, &shape, &spread, &pre, &post, &on})
                 s->reset();
         }
@@ -234,7 +234,7 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept DP_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& os : wetOs)
             os.reset();
         for (auto& os : dryOs)
@@ -271,7 +271,7 @@ struct Engine::Impl {
         telemetry = {};
     }
 
-    void noteOn(int note) noexcept DP_NONBLOCKING {
+    void noteOn(int note) noexcept HBA_NONBLOCKING {
         removeNote(note);
         if (noteCount < kMaxHeldNotes)
             noteStack[static_cast<std::size_t>(noteCount++)] = note;
@@ -283,7 +283,7 @@ struct Engine::Impl {
         ++noteSeed;
     }
 
-    void removeNote(int note) noexcept DP_NONBLOCKING {
+    void removeNote(int note) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
             if (noteStack[static_cast<std::size_t>(i)] == note) {
                 for (int j = i; j < noteCount - 1; ++j)
@@ -294,7 +294,7 @@ struct Engine::Impl {
         }
     }
 
-    void noteOff(int note, double notePpqNow) noexcept DP_NONBLOCKING {
+    void noteOff(int note, double notePpqNow) noexcept HBA_NONBLOCKING {
         const int before = noteCount;
         removeNote(note);
         if (noteCount > 0)
@@ -305,8 +305,8 @@ struct Engine::Impl {
 
     // The control tick: every source's value now, the modulators run, the routes summed, every destination as it
     // plays and the circuit that makes. The engine's targets until the next tick.
-    void controlTick(const Params& params, const hba::dsp::LaneClock& clock) noexcept DP_NONBLOCKING {
-        auto at = [this](ModSource s) noexcept DP_NONBLOCKING -> double& {
+    void controlTick(const Params& params, const hba::dsp::LaneClock& clock) noexcept HBA_NONBLOCKING {
+        auto at = [this](ModSource s) noexcept HBA_NONBLOCKING -> double& {
             return sources[static_cast<std::size_t>(s)];
         };
         at(ModSource::env) = std::clamp(envState, 0.0, 1.0);
@@ -337,7 +337,7 @@ struct Engine::Impl {
 
     // A new model or routing: the path that was fading out (silent by now) starts from rest as the new one, and
     // the path that played fades out under it. One switch at a time: a second waits for the first to finish.
-    void rewire(const Wiring& wanted) noexcept DP_NONBLOCKING {
+    void rewire(const Wiring& wanted) noexcept HBA_NONBLOCKING {
         if (!wired) {
             path[live].wiring = wanted;
             wired = true;
@@ -353,7 +353,7 @@ struct Engine::Impl {
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                 const float* scLeft, const float* scRight) noexcept DP_NONBLOCKING {
+                 const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
         hba::dsp::ScopedFlushDenormals flush;
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
@@ -512,7 +512,7 @@ struct Engine::Impl {
 
     // What the block played, at its last sample: the targets of the last control tick, with the smoothed value
     // where the engine smooths one.
-    void report(const Frame& k, double sMix) noexcept DP_NONBLOCKING {
+    void report(const Frame& k, double sMix) noexcept HBA_NONBLOCKING {
         auto& t = telemetry;
         t.sampleRate = static_cast<float>(sampleRate);
         t.oversampling = osFactor;
@@ -526,7 +526,7 @@ struct Engine::Impl {
             const double value = static_cast<double>(played[id]);
             t.played[i] = static_cast<float>(dest ? hba::core::displayValue(modDestInfo(*dest), value) : value);
         }
-        const auto put = [&t](ParamId id, double v) noexcept DP_NONBLOCKING {
+        const auto put = [&t](ParamId id, double v) noexcept HBA_NONBLOCKING {
             t.played[static_cast<std::size_t>(id)] = static_cast<float>(v);
         };
         for (int f = 0; f < kFilterCount; ++f) {
@@ -563,24 +563,24 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
 }
 
-void Engine::reset() noexcept DP_NONBLOCKING { impl_->reset(); }
-void Engine::setRoutes(const ModRoutes& routes) noexcept DP_NONBLOCKING { impl_->routes = routes; }
-void Engine::setModCurves(const ModCurves& curves) noexcept DP_NONBLOCKING { impl_->curves = curves; }
-void Engine::noteOn(int midiNote) noexcept DP_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept DP_NONBLOCKING {
+void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
+void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
+void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->noteOff(midiNote, static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample);
 }
-void Engine::pitchBend(float semitones) noexcept DP_NONBLOCKING { impl_->pitchBendSt = semitones; }
-void Engine::setModWheel(float norm01) noexcept DP_NONBLOCKING {
+void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
+void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::setTimbre(float norm01) noexcept DP_NONBLOCKING {
+void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
     impl_->slide = std::clamp(2.0 * static_cast<double>(norm01) - 1.0, -1.0, 1.0);
 }
-void Engine::setAftertouch(float norm01) noexcept DP_NONBLOCKING {
+void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->pressure = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
-void Engine::allNotesOff() noexcept DP_NONBLOCKING {
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteCount > 0)
         impl_->releaseNotePpq = static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample;
     impl_->noteCount = 0;
@@ -589,17 +589,17 @@ void Engine::allNotesOff() noexcept DP_NONBLOCKING {
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
-                     const float* scLeft, const float* scRight) noexcept DP_NONBLOCKING {
+                     const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples, scLeft, scRight);
 }
 
-int Engine::latencySamples() const noexcept DP_NONBLOCKING {
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
     // The limiter's look-ahead and the HIIR up/down round trip, which the dry signal takes too.
     return impl_->limiter.latency() + static_cast<int>(std::lround(impl_->wetOs[0].latencyExact()));
 }
-int Engine::oversamplingFactor() const noexcept DP_NONBLOCKING { return impl_->osFactor; }
-double Engine::sampleRate() const noexcept DP_NONBLOCKING { return impl_->sampleRate; }
-const TelemetrySnapshot& Engine::telemetry() const noexcept DP_NONBLOCKING { return impl_->telemetry; }
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
+double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sampleRate; }
+const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
 namespace {
 

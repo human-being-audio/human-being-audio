@@ -547,7 +547,7 @@ inline constexpr double kBandpassGain = 1.45;
 // The filter's response at `hz` as the engine runs it at `sampleRate`, small-signal (its saturating stages read at
 // their unity slope: what a quiet signal hears; a loud one drives the ladder, Stagger 5 and VariSlope into their
 // limiters). Exact for the bilinear (TPT) stages: each is its analogue prototype read at
-// probe::bilinearRatio(hz, cutoff, sampleRate). Two modes ring on their own at high Resonance, where their loops'
+// response::bilinearRatio(hz, cutoff, sampleRate). Two modes ring on their own at high Resonance, where their loops'
 // gain passes 1: VariSlope from about 72%, the Post-P1 ladder from 88%; there the response's peak marks where they
 // ring, not how loud. FreqShift is not a filter (it moves every frequency by filterShiftHz, up on the left, down on
 // the right): its response reads 1.

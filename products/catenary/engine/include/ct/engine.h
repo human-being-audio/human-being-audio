@@ -5,7 +5,7 @@
 
 #include "ct/formant_law.h"
 #include "ct/modulation.h"
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/params.h"
 #include "ct/resonator_law.h"
 #include "ct/telemetry.h"
@@ -40,37 +40,37 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     void prepare(double sampleRate, int maxBlockSize);
-    void reset() noexcept CT_NONBLOCKING;
+    void reset() noexcept HBA_NONBLOCKING;
 
-    void setOversamplingOverride(int factor) noexcept CT_NONBLOCKING;
-    static int latencyForOversampling(int factor) noexcept CT_NONBLOCKING;
+    void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
+    static int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING;
 
-    void setRoutes(const ModRoutes& routes) noexcept CT_NONBLOCKING;
-    void setModCurves(const ModCurves& curves) noexcept CT_NONBLOCKING;
-    void setFreeCurves(const FreeCurves& curves) noexcept CT_NONBLOCKING;
-    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept CT_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setFreeCurves(const FreeCurves& curves) noexcept HBA_NONBLOCKING;
+    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING;
 
-    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept CT_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept CT_NONBLOCKING;
-    void allNotesOff() noexcept CT_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Per-MPE-member-channel pitch bend in semitones, pressure in [0, 1], slide in [-1, 1], and poly aftertouch.
-    void setMemberBendRange(float semitones) noexcept CT_NONBLOCKING;
-    void setChannelPitchBend(int channel, float semitones) noexcept CT_NONBLOCKING;
-    void setChannelPressure(int channel, float norm01) noexcept CT_NONBLOCKING;
-    void setChannelSlide(int channel, float normMinus1To1) noexcept CT_NONBLOCKING;
-    void setNotePressure(int midiNote, float norm01) noexcept CT_NONBLOCKING;
-    void clearNotePressures() noexcept CT_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
+    void clearNotePressures() noexcept HBA_NONBLOCKING;
 
     // Low-friction mouse audition directly from the 3D Acoustic Resonance Chamber.
-    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept CT_NONBLOCKING;
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
-                 float* outR, int numSamples) noexcept CT_NONBLOCKING;
+                 float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
-    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept CT_NONBLOCKING;
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING;
 
-    const TelemetrySnapshot& telemetry() const noexcept CT_NONBLOCKING;
+    const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
     // Direct DSP test hooks for PictureTruthTests (measures exact voice DSP instances; offline only).
     static double measureFormantFilterBlock(const FormantSpec& form, const PostFilterSpec& filt, double sampleRate,
@@ -78,7 +78,7 @@ class Engine {
     static double measureModalBlock(const ModalSpec& spec, double sampleRate, const double* in, double* out,
                                     int numSamples);
     static double measureStageShaperBlock(double drive01, const double* in, double* out,
-                                          int numSamples) noexcept CT_NONBLOCKING;
+                                          int numSamples) noexcept HBA_NONBLOCKING;
     static double measureWaveguideFundamentalHz(WaveguideModel model, double targetHz, double sampleRate,
                                                 double decaySec, double damp01, double disp01);
 

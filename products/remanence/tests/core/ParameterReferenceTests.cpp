@@ -2,9 +2,7 @@
 #include "rm/param_help.h"
 #include "rm/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <cstddef>
 #include <string>
@@ -27,6 +25,8 @@ std::string sectionOf(const rm::ParamSpec& spec, std::size_t) {
         return "Tone";
     case Section::output:
         return "Output";
+    case Section::space:
+        return "Space";
     case Section::motion:
         if (spec.id == ParamId::motion)
             return "Matrix";
@@ -39,27 +39,18 @@ std::string sectionOf(const rm::ParamSpec& spec, std::size_t) {
     return {};
 }
 
+const hba::core::test::ParameterTable<rm::ParamSpec> kTable{
+    .slug = "remanence",
+    .reference = RM_PARAMETER_REFERENCE,
+    .specs = rm::kParams,
+    .help = rm::kParamHelp,
+    .format = rm::formatValue,
+    .parse = rm::parseValueText,
+    .toNormalised = rm::toNormalised,
+    .fromNormalised = rm::fromNormalised,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "remanence", rm::kParams, [](const rm::ParamSpec& spec, float value) { return rm::formatValue(spec, value); },
-        sectionOf, [](const rm::ParamSpec& spec) { return hba::core::describe(rm::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(RM_PARAMETER_REFERENCE, "remanence", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             rm::kParams, [](const rm::ParamSpec& s, float v) { return rm::toNormalised(s, v); },
-             [](const rm::ParamSpec& s, float n) { return rm::fromNormalised(s, n); },
-             [](const rm::ParamSpec& s, float v) { return rm::formatValue(s, v); },
-             [](const rm::ParamSpec& s, const std::string& text) { return rm::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(rm::kParams, rm::kParamHelp))
-        FAIL_CHECK("rm/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)

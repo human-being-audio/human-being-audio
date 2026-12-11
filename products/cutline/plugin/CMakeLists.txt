@@ -33,8 +33,6 @@ target_sources(Cutline PRIVATE
     src/Matrix.h
     src/MidiExporter.cpp
     src/MidiExporter.h
-    src/Parameters.cpp
-    src/Parameters.h
     src/PatternStore.cpp
     src/PatternStore.h
     src/PluginEditor.cpp
@@ -63,7 +61,6 @@ target_link_libraries(Cutline
         CutlineLibrary
         juce::juce_audio_utils
     PUBLIC
-        hba_studio_ui
         hba_plugin_host_headers
         cl_core
         cl_engine

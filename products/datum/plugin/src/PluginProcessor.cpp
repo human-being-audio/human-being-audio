@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -17,10 +18,10 @@ const juce::String kQualityId{"quality"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : AudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
-      state(*this, nullptr, "Datum", makeParameterLayout()), values_(state), stateStore(state),
-      clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
-                 [this] { engine_.clearClickSample(); }),
+    : StudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
+      state(*this, nullptr, "Datum", hba::host::makeParameterLayout(kParamSpecs)), values_(state, kParamSpecs),
+      stateStore(state), clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
+                                    [this] { engine_.clearClickSample(); }),
       presets(state, stateStore) {
     state.addParameterListener(kQualityId, this);
 }
@@ -82,14 +83,8 @@ void PluginProcessor::requestAudition(int slotIndex, float velocity) noexcept {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            transport.bpm = position->getBpm().orFallback(transport.bpm);
-            transport.ppq = position->getPpqPosition().orFallback(0.0);
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
+    if (hba::host::readHostTransport(getPlayHead(), transport))
+        return transport;
     if (wrapperType == wrapperType_Standalone) {
         transport.bpm = 172.0;
         transport.ppq = standalonePpq_;
@@ -177,31 +172,16 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto session = state.copyState();
     clickStore.appendState(session);
-    learn_.save(session);
-    if (const auto xml = session.createXml())
-        copyXmlToBinary(*xml, destination);
+    writeSession(std::move(session), destination);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state.state.getType()))
+    auto session = readSession(data, size);
+    if (!session.isValid())
         return;
-    auto session = juce::ValueTree::fromXml(*xml);
     // A Datum 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
     // does not have starts from its default (not from what this instance had).
     StateStore::migrateLegacySession(session);
-    for (const auto& s : kParamSpecs) {
-        const juce::String key(std::string(s.key));
-        bool found = false;
-        for (int i = 0; i < session.getNumChildren() && !found; ++i)
-            found = session.getChild(i).hasType("PARAM") && session.getChild(i).getProperty("id").toString() == key;
-        if (!found) {
-            juce::ValueTree node("PARAM");
-            node.setProperty("id", key, nullptr);
-            node.setProperty("value", s.def, nullptr);
-            session.appendChild(node, nullptr);
-        }
-    }
     ClickSample sample;
     // A malformed click child only loses the click: the parameters, curves and pattern still restore.
     ClickStore::decodeState(session, sample);
@@ -209,7 +189,6 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     learn_.restore(session);
     clickStore.replace(std::move(sample));
     stateStore.reloadFromState();
-    presets.reloadFromState();
     resampler.invalidate();
     history = {};
 }

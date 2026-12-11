@@ -252,16 +252,23 @@ class ManualTests(unittest.TestCase):
                 "products/b/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
                 "products/b/tests/CMakeLists.txt": "add_executable(b_tests core/Other.cpp)",
                 "products/c/tests/CMakeLists.txt": "",
+                "products/d/docs/parameters.json": '{"product": "d", "parameters": [{"id": "x"}]}',
+                "products/d/tests/core/Ref.cpp": "HBA_PARAMETER_REFERENCE_TESTS(kTable)\n",
+                "products/d/tests/CMakeLists.txt": "add_executable(d_tests core/Ref.cpp)",
+                "products/e/docs/parameters.json": '{"product": "e", "parameters": [{"id": "x"}]}',
+                "products/e/tests/core/Ref.cpp": "// HBA_PARAMETER_REFERENCE_TESTS(kTable)\n",
+                "products/e/tests/CMakeLists.txt": "add_executable(e_tests core/Ref.cpp)",
             }
             for name, text in files.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
-            gaps = repo_rules.parameter_reference_gaps(["a", "b", "c"], set(files), root)
+            gaps = repo_rules.parameter_reference_gaps(["a", "b", "c", "d", "e"], set(files), root)
         self.assertEqual(gaps, [
             "b: products/b/docs/parameters.json names another product or lists no parameters",
             "b: no CMakeLists.txt builds products/b/tests/core/Ref.cpp",
             "c: no products/c/docs/parameters.json",
             "c: no test under products/c/tests compares products/c/docs/parameters.json with the table",
+            "e: no test under products/e/tests compares products/e/docs/parameters.json with the table",
         ])
 
     def test_described_products_keep_a_sentence_for_every_parameter(self):
@@ -399,7 +406,7 @@ class CatalogueNameTests(unittest.TestCase):
                 "products/ab/patterns/akai-swing.json": "{}\n",
                 "products/ab/presets/Rhodes Keys/01-warm.json": '{"name": "Warm"}\n',
                 "products/ab/packaging/macos/scripts/preinstall": 'echo "Kemper"\n',
-                "modules/studio-ui/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
+                "cmake/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
                 "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
                 "factory/release/test_release.py": '"Nord"\n',
                 "products/ab/presets/03-red-chili.json": '{"name": "Red Chili", "drive": "Chili", "m": "Curry Drive"}\n',
@@ -411,8 +418,8 @@ class CatalogueNameTests(unittest.TestCase):
                 files, allow=(("*", "products/*/core/include/*/renamed.h"), ("Buchla", "products/xy/legacy.cpp")),
                 root=root)
             self.assertEqual(hits, [
+                "cmake/Product.h.in:2: Serum",
                 "factory/release/windows.nsi:1: Nord",
-                "modules/studio-ui/Product.h.in:2: Serum",
                 "products/ab/README.md:1: MS-20",
                 "products/ab/README.md:2: Moog",
                 "products/ab/brand/logo/ab-logotype.svg:1: Korg",
@@ -592,9 +599,11 @@ CPMAddPackage(
 
 WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
          '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
-         'permissions:\n  actions: write\n\n'
+         'permissions:\n  actions: write\n  pull-requests: write\n\n'
          'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
-         '        run: python3 factory/release/queue_status.py --issue --build-main\n')
+         '      - uses: actions/checkout@v7\n        with:\n'
+         '          sparse-checkout: /factory/release/queue_status.py\n'
+         '        run: python3 factory/release/queue_status.py --issue --build-main --comment-conflicts\n')
 
 
 class QueueWatchTests(unittest.TestCase):
@@ -644,6 +653,12 @@ class QueueWatchTests(unittest.TestCase):
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
             "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on push"),
             "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
+            "conflicts found when the first lands": (WATCH.replace(" --comment-conflicts", ""),
+                                                     "--comment-conflicts"),
+            "a token that can't comment": (WATCH.replace("pull-requests: write", "pull-requests: read"),
+                                           "pull-requests: write"),
+            "every file checked out": (WATCH.replace("          sparse-checkout: /factory/release/queue_status.py\n",
+                                                     ""), "sparse-checkout"),
         }
         for case, (text, says) in cases.items():
             with self.subTest(case):
@@ -712,6 +727,60 @@ class EmailListTests(unittest.TestCase):
                              ["web/app/c.ts", "web/lib/a.ts", "web/lib/b.ts", "web/lib/d.ts"])
 
 
+PROMISE = "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off."
+STORE_PY = f'NEXT_EDITION_PROMISE = "{PROMISE}"\n'
+LEGAL_TS = f'export const NEXT_EDITION_PROMISE =\n  "{PROMISE}";\n'
+
+
+class PromiseTests(unittest.TestCase):
+    def test_store_py_holds_codes_to_the_promise_the_site_makes(self):
+        gaps = repo_rules.promise_gaps()
+        if gaps:
+            self.fail("`store.py loyalty` holds its codes to factory/release/store.py NEXT_EDITION_PROMISE, and the "
+                      "site makes the promise as web/lib/legal.ts NEXT_EDITION_PROMISE: change both, word for word, "
+                      "and keep the site's one string literal, not a template, so this rule can read it:\n"
+                      + "\n".join(gaps))
+
+    def test_promise_gaps_precision(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        cases = {
+            LEGAL_TS: [],
+            "const OFFER = \"All Plugins 2028 for at least 50% off\";\n"
+            "export const NEXT_EDITION_PROMISE = `Owners of All Plugins 2027 get ${OFFER}.`;\n":
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            f'// "{PROMISE}"\nexport const NEXT_EDITION_PROMISE = OFFER;\n':
+                [f"{legal}: NEXT_EDITION_PROMISE is not one string literal"],
+            LEGAL_TS.replace("50%", "40%"):
+                [f'{legal}: NEXT_EDITION_PROMISE is "{PROMISE.replace("50%", "40%")}", and {store} '
+                 f'NEXT_EDITION_PROMISE is "{PROMISE}"'],
+        }
+        for site, gaps in cases.items():
+            with self.subTest(site=site), tempfile.TemporaryDirectory() as tmp:
+                _write_tree(Path(tmp), {store: STORE_PY, legal: site})
+                self.assertEqual(repo_rules.promise_gaps(Path(tmp)), gaps)
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: f'NEXT_EDITION_PROMISE = f"{{OFFER}}."\n', legal: LEGAL_TS})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{store}: NEXT_EDITION_PROMISE is not one string"])
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_tree(Path(tmp), {store: STORE_PY})
+            self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{legal}: cannot be read"])
+
+    def test_the_promise_is_read_from_git_where_the_checkout_leaves_web_out(self):
+        legal, store = repo_rules.SITE_PROMISE[0], repo_rules.STORE_PROMISE[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            git(["git", "init", "-q"])
+            _write_tree(root, {store: STORE_PY, legal: LEGAL_TS.replace("50%", "40%")})
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(len(repo_rules.promise_gaps(root)), 1)
+            (root / legal).write_text(LEGAL_TS, encoding="utf-8")
+            git(["git", "add", "."])
+            (root / legal).unlink()
+            self.assertEqual(repo_rules.promise_gaps(root), [])
+
+
 class StudioEngineeringRuleTests(unittest.TestCase):
     def test_product_targets_link_studio_warnings(self):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
@@ -725,6 +794,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
                       "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps))
 
+    def test_no_wrapping_millisecond_counter(self):
+        hits = repo_rules.wrapping_millisecond_counter_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Use `juce::Time::currentTimeMillis()` (64-bit) or `getMillisecondCounterHiRes()`, not "
+                      "`juce::Time::getMillisecondCounter()`: its 32-bit count wraps after 49.7 days of uptime, and "
+                      "a time taken across the wrap reads as far in the past (an undo burst never coalesces, a "
+                      "deadline never comes):\n" + "\n".join(hits))
+
     def test_engine_compare_exchange_names_one_memory_order(self):
         hits = repo_rules.two_order_compare_exchange_hits(repo_rules.tracked_files())
         if hits:
@@ -732,6 +809,17 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "module code (the failure order follows from it). Microsoft's two-order overload calls a "
                       "helper with a static table, which `-Werror=function-effects` rejects in non-blocking code, "
                       "so the Windows build fails while macOS and Linux pass:\n" + "\n".join(hits))
+
+    def test_nonblocking_code_fills_with_loops(self):
+        hits = repo_rules.realtime_stl_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("In a function or lambda marked `HBA_NONBLOCKING`, `<NS>_NONBLOCKING` or "
+                      "`[[clang::nonblocking]]`, write the loop, not the algorithm: `for (auto& x : arr) x = v;` "
+                      "for `arr.fill(v)` or `std::fill(arr.begin(), arr.end(), v)`, `for (int i = 0; i < n; ++i) "
+                      "p[i] = v;` for `std::fill_n(p, n, v)`, and `std::max(a, std::max(b, c))` for "
+                      "`std::max({a, b, c})` (likewise `std::min`). Microsoft's STL implements these through "
+                      "helpers that `-Werror=function-effects` rejects, so the Windows build fails while macOS and "
+                      "Linux pass:\n" + "\n".join(hits))
 
     def test_every_reported_tail_is_measured(self):
         gaps = repo_rules.tail_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
@@ -847,7 +935,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
-                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N) is one MIDI learn "
+                      "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N, "
+                      "isControllerOfType(N)) is one MIDI learn "
                       "must refuse, and one it refuses must be one the product plays. List exactly those in the "
                       "`learn_` member of its PluginProcessor.h, with the constants of "
                       f"{repo_rules.MIDI_LEARN_CORE} (add one there for a new controller), then match "
@@ -879,8 +968,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "products/e/tests/T.cpp": "if (msg.getControllerNumber() == 7) {}",
                 "products/f/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
                 "products/f/core/src/Midi.cpp": "void onSustain(bool on) override { held = on; }",
+                "products/g/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                "products/g/plugin/src/PluginProcessor.cpp": "else if (msg.isControllerOfType(1)) wheel(v);",
             })
-            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f"], set(files), root)
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f", "g"], set(files), root)
         self.assertEqual(gaps, [
             "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
             "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
@@ -888,6 +979,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
             f"{repo_rules.MIDI_LEARN_CORE}",
             "f: plays CC 64 (products/f/core/src/Midi.cpp onSustain) but learn_ does not reserve it",
+            "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
+            "reserve it",
         ])
 
     def test_every_product_runs_the_shared_processor_tests(self):
@@ -978,7 +1071,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "    add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/ProgramListTests.cpp\"\n"
                     "        # \"${R}/modules/plugin-host/tests/AboutTests.cpp\"\n"
                     "        \"${R}/modules/plugin-host/tests/MidiLearnTests.cpp\"\n"
-                    "        \"${R}/modules/plugin-host/tests/HostFormatTests.cpp\")\n"
+                    "        \"${R}/modules/plugin-host/tests/HostFormatTests.cpp\"\n"
+                    "        \"${R}/modules/plugin-host/tests/UndoTests.cpp\")\n"
                     "endmacro()\n"
                     "# modules/plugin-host/tests/AboutTests.cpp\n",
                 "products/a/CMakeLists.txt": "hba_product_plugin(A)\nhba_product_tests(A)\n",
@@ -993,13 +1087,75 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
             "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
             "b: no test target builds modules/plugin-host/tests/HostFormatTests.cpp",
+            "b: no test target builds modules/plugin-host/tests/UndoTests.cpp",
+        ])
+
+    def test_modules_that_list_their_headers_list_every_one(self):
+        gaps = repo_rules.unlisted_module_headers(set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("A module whose CMakeLists.txt names its headers in target_sources names every header it ships "
+                      "under include/, so an IDE's project shows it. Add each one:\n" + "\n".join(gaps))
+
+    def test_unlisted_module_headers_skip_modules_that_list_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "modules/a/CMakeLists.txt": "target_sources(a INTERFACE \"${D}/include/hba/a/one.h\")\n"
+                                            "# include/hba/a/two.h\n",
+                "modules/a/include/hba/a/one.h": "",
+                "modules/a/include/hba/a/two.h": "",
+                "modules/a/include/hba/a/third_party/x.h": "",
+                "modules/b/CMakeLists.txt": "add_library(b INTERFACE)\n",
+                "modules/b/include/hba/b/one.h": "",
+            })
+            gaps = repo_rules.unlisted_module_headers(set(files), root)
+        self.assertEqual(gaps, ["modules/a/include/hba/a/two.h: not in modules/a/CMakeLists.txt"])
+
+    def test_test_probes_stay_off_the_shipped_include_path(self):
+        hits = repo_rules.shipped_probe_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A test probe belongs in modules/plugin-host/testing/include/hba/host/, which only tests reach "
+                      "(they link hba_plugin_host_testing), not on a module's shipped include path:\n" + "\n".join(hits))
+
+    def test_shipped_probe_hits_find_probes_under_include(self):
+        self.assertEqual(repo_rules.shipped_probe_hits([
+            "modules/plugin-host/include/hba/host/mutate_probe.h",
+            "modules/plugin-host/core/include/hba/host/latency_probe.h",
+            "modules/plugin-host/testing/include/hba/host/mutate_probe.h",
+            "modules/dsp/include/hba/dsp/probe.h",
+        ]), ["modules/plugin-host/core/include/hba/host/latency_probe.h",
+             "modules/plugin-host/include/hba/host/mutate_probe.h"])
+
+    def test_products_link_no_shared_target_twice(self):
+        hits = repo_rules.redundant_link_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Drop the second name: hba_studio_kit links hba_visage_ui, and hba_plugin_host_headers links "
+                      "hba_studio_ui (products/cutline/ui/CMakeLists.txt links the kit alone):\n" + "\n".join(hits))
+
+    def test_redundant_link_hits_read_one_link_at_a_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/ui/CMakeLists.txt": "target_link_libraries(a_ui PUBLIC a_core hba_visage_ui\n"
+                                                "    hba_studio_kit PRIVATE visage)\n",
+                "products/a/plugin/CMakeLists.txt": "target_link_libraries(A PRIVATE hba_plugin_host PUBLIC\n"
+                                                    "    hba_studio_ui hba_plugin_host_headers)\n"
+                                                    "target_link_libraries(B PUBLIC hba_studio_ui)\n"
+                                                    "# target_link_libraries(C hba_studio_kit hba_visage_ui)\n",
+                "products/b/ui/CMakeLists.txt": "target_link_libraries(b_ui PUBLIC hba_studio_kit)\n"
+                                                "target_link_libraries(b_x PUBLIC hba_visage_ui)\n",
+            })
+            hits = repo_rules.redundant_link_hits(files, root)
+        self.assertEqual(hits, [
+            "products/a/plugin/CMakeLists.txt: A links hba_studio_ui beside hba_plugin_host_headers, which brings it in",
+            "products/a/ui/CMakeLists.txt: a_ui links hba_visage_ui beside hba_studio_kit, which brings it in",
         ])
 
     def test_editors_do_not_own_history(self):
         hits = repo_rules.editor_history_hits(repo_rules.tracked_files())
         if hits:
-            self.fail("The processor owns `hba::studio::History` so undo/redo and A/B survive closing the editor; "
-                      "do not put `StudioHistory.h` or `studio::History` in UI or editor sources:\n" + "\n".join(hits))
+            self.fail("The processor owns `hba::core::History` so undo/redo and A/B survive closing the editor; "
+                      "do not put `hba/core/history.h` or `core::History` in UI or editor sources:\n" + "\n".join(hits))
 
     def test_host_parameter_layout_and_parsers(self):
         gaps = repo_rules.host_parameter_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
@@ -1007,6 +1163,54 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Every product must put automatable `macro1`..`macro8` first, pass `parseValue` to "
                       "`hba::host::makeParameterLayout`, and test `isAutomatable()` + `getValueForText()`:\n"
                       + "\n".join(gaps))
+
+    def test_host_parameter_gaps_read_every_layout_call(self):
+        tests = "CHECK(p->isAutomatable()); CHECK(p->getValueForText(\"1\") > 0.0f);"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.cpp":
+                    'state(*this, nullptr, "A", hba::host::makeParameterLayout(kParams))',
+                "products/a/tests/plugin/PluginTests.cpp": tests,
+                "products/b/plugin/src/PluginProcessor.cpp":
+                    "hba::host::makeParameterLayout(kParams, range, [](auto& s, float v) { return format(s, v); })",
+                "products/b/tests/plugin/PluginTests.cpp": tests,
+                "products/c/src/Parameters.cpp": "hba::host::makeParameterLayout(kParams, range, format, nullptr)",
+                "products/c/tests/PluginTests.cpp": tests,
+                "products/d/plugin/src/PluginProcessor.cpp": "// the layout is not here",
+                "products/d/tests/plugin/PluginTests.cpp": tests + " hba::host::makeParameterLayout(kParams)",
+                "products/e/src/Parameters.cpp": "hba::host::makeParameterLayout(kParams, range, format, parse)",
+                "products/e/tests/PluginTests.cpp": tests,
+            })
+            gaps = repo_rules.host_parameter_gaps(["a", "b", "c", "d", "e"], set(files), root)
+        self.assertEqual(gaps, [
+            "products/b/plugin/src/PluginProcessor.cpp: makeParameterLayout must pass a parseValue function for "
+            "host-typed values",
+            "products/c/src/Parameters.cpp: makeParameterLayout must pass a parseValue function for host-typed values",
+            "d: no plug-in source calls hba::host::makeParameterLayout",
+        ])
+
+    def test_host_parameter_gaps_count_the_shared_suite_only_where_a_product_builds_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {
+                "cmake/StudioProject.cmake": "add_executable(hba_program_tests \"${R}/modules/plugin-host/tests/"
+                                             "HostFormatTests.cpp\")",
+                "modules/plugin-host/tests/HostFormatTests.cpp": "p->isAutomatable(); p->getValueForText(t);",
+                "products/a/CMakeLists.txt": "hba_product_tests(A)",
+                "products/a/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
+                "products/b/CMakeLists.txt": "add_subdirectory(tests)  # not hba_product_tests(B)\n"
+                                             "# hba_product_tests(B)",
+                "products/b/plugin/src/Parameters.cpp": "hba::host::makeParameterLayout(a, b, c, parse);",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            gaps = repo_rules.host_parameter_gaps(["a", "b"], set(files), root)
+        self.assertEqual(gaps, [
+            "b: no plugin test checks isAutomatable() (Live's 64-parameter limit)",
+            "b: no plugin test checks getValueForText() (host-typed values)",
+        ])
 
     def test_every_product_has_at_least_16_mod_slots_and_valid_factory_macros(self):
         slugs = repo_rules.studio_products()
@@ -1046,7 +1250,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
                       "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
                       "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
-                      "do (`modules/studio-ui/StudioAbout.h`):\n" + "\n".join(hits))
+                      "do (`modules/plugin-host/include/hba/host/plugin_editor.h`):\n" + "\n".join(hits))
 
     def test_no_visage_on_resize_overwrite(self):
         hits = repo_rules.visage_on_resize_hits(repo_rules.tracked_files())
@@ -1077,11 +1281,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_every_product_saves_presets_the_shared_way(self):
         gaps = repo_rules.preset_save_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
-            self.fail("Save presets the one shared way: `Presets::save(name, replace)` returns "
-                      "`hba::host::writeUserPreset(userDirectory(), ...)`, and `PluginModel::savePreset()` calls "
-                      "`saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` member "
-                      "(`modules/plugin-host/include/hba/host/preset_save.h`); no FileChooser, no replaceWithText:\n"
-                      + "\n".join(gaps))
+            self.fail("Save presets the one shared way: `Presets` is `hba::host::StudioPresetBank<PresetTraits>` "
+                      "(`modules/plugin-host/include/hba/host/studio_preset_bank.h`) and `PluginModel` derives from "
+                      "`hba::host::StudioPluginModel` (`studio_plugin_model.h`), or, for a bank not yet on them, "
+                      "`Presets::save(name, replace)` returns `hba::host::writeUserPreset(userDirectory(), ...)` and "
+                      "`PluginModel::savePreset()` calls `saveDialog_.open(...)` on an `hba::host::PresetSaveDialog` "
+                      "member (`preset_save.h`); no FileChooser, no replaceWithText:\n" + "\n".join(gaps))
 
     def test_every_product_lists_its_factory_presets_as_programs(self):
         slugs = repo_rules.studio_products()
@@ -1239,12 +1444,63 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(repo_rules.visage_on_resize_hits(files, root)), 1)
             self.assertEqual(len(repo_rules.focus_in_mouse_down_hits(files, root)), 1)
 
+    def test_realtime_stl_hits_only_nonblocking_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/engine/src/engine.cpp": (
+                    "void Engine::prepare(int n) {\n"                                   # 1
+                    "    ring.fill(0.0f);\n"                                            # 2 offline
+                    "    const auto run = [&]() noexcept AB_NONBLOCKING { buf.fill(0.0f); };\n"  # 3 hit
+                    "}\n"
+                    "void Engine::reset() noexcept AB_NONBLOCKING {\n"                  # 5
+                    "    // ring.fill(0.0f);\n"                                         # 6 comment
+                    "    for (int i = 0; i < n; ++i) {\n"
+                    "        if (i > 2) {\n"
+                    "            std::fill(a.begin(), a.end(), 0.0f);\n"                # 9 hit
+                    "        }\n"
+                    "    }\n"
+                    "    const auto f = [&](int k) { slots[k]->fill(1); };\n"          # 12 hit
+                    "    const float m = std::max({x, y, z});\n"                        # 13 hit
+                    "    const float lo = std::min<float>( {x, y});\n"                  # 14 hit
+                    "    const float ok = std::max(x, std::max(y, z));\n"
+                    "    std::fill_n(p, n, 0.0f);\n"                                    # 16 hit
+                    "    if constexpr (kStereo) { right.fill(0.0f); }\n"                  # 17 hit
+                    "}\n"
+                    "struct Ring {\n"
+                    "    void clear() noexcept HBA_NONBLOCKING { std::ranges::fill(data, 0); }\n"  # 20 hit
+                    "    void load() { data.fill(0); }\n"                               # 21 offline
+                    "    void tick() [[clang::nonblocking]] { if (on) { data.fill(0); } }\n"  # 22 hit
+                    "};\n"
+                ),
+                "products/a/core/src/tables.cpp": "void build() { table.fill(0); }\n",
+                "products/a/core/include/a/marks.h": ("#define AB_NONBLOCKING HBA_NONBLOCKING\n"
+                                                      "namespace a {\n"
+                                                      "inline const auto zero = [](auto& t) { t.fill(0); };\n"
+                                                      "}\n"),
+            })
+            self.assertEqual([":".join(hit.split(":")[:2]) for hit in repo_rules.realtime_stl_hits(files, root)],
+                             [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22)])
+
+    def test_wrapping_millisecond_counter_hits_spare_the_wide_clocks_and_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginModel.cpp": "auto t = juce::Time::getMillisecondCounter();\n",
+                "products/a/plugin/src/Clock.cpp": ("// getMillisecondCounter() wraps\n"
+                                                    "auto a = juce::Time::getMillisecondCounterHiRes();\n"
+                                                    "auto b = juce::Time::currentTimeMillis();\n"),
+                "modules/m/tests/Wait.cpp": "\nwhile (juce::Time::getMillisecondCounter () < end) {}\n",
+            })
+            hits = repo_rules.wrapping_millisecond_counter_hits(files, root)
+            self.assertEqual(hits, ["modules/m/tests/Wait.cpp:2", "products/a/plugin/src/PluginModel.cpp:1"])
+
     def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = _write_tree(root, {
                 "products/a/ui/src/stage.cpp": "struct History { float bins[16]; };\n",
-                "products/a/plugin/src/PluginEditor.h": "#include <StudioHistory.h>\nhba::studio::History h_;\n",
+                "products/a/plugin/src/PluginEditor.h": "#include <hba/core/history.h>\nhba::core::History h_;\n",
             })
             hits = repo_rules.editor_history_hits(files, root)
             self.assertEqual(len(hits), 2)
@@ -1257,10 +1513,15 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 "products/a/plugin/src/Presets.cpp": "auto r = hba::host::writeUserPreset(dir, n, t, false);\n",
                 "products/a/plugin/src/PluginModel.h": "hba::host::PresetSaveDialog saveDialog_;\n",
                 "products/a/tests/plugin/Presets.cpp": "file.replaceWithText(text);\n",
+                "products/s/plugin/src/Presets.h": "using Presets = hba::host::StudioPresetBank<PresetTraits>;\n",
+                "products/s/plugin/src/Presets.cpp": "Preset PresetTraits::capture(const Stores& stores) {}\n",
+                "products/s/plugin/src/PluginModel.h":
+                    "class PluginModel final : public hba::host::StudioPluginModel<ui::Model, P, ParamId> {};\n",
+                "products/b/src/Presets.h": "// StudioPresetBank<PresetTraits>\n",
                 "products/b/src/Presets.cpp": "// writeUserPreset(\nfile.replaceWithText(text);\n",
-                "products/b/src/PluginModel.h": "std::unique_ptr<juce::FileChooser> chooser_;\n",
+                "products/b/src/PluginModel.h": "// StudioPluginModel<\nstd::unique_ptr<juce::FileChooser> chooser_;\n",
             })
-            self.assertEqual(repo_rules.preset_save_gaps(["a"], files, root), [])
+            self.assertEqual(repo_rules.preset_save_gaps(["a", "s"], files, root), [])
             gaps = repo_rules.preset_save_gaps(["b", "c"], files, root)
             self.assertEqual(len(gaps), 5)
             self.assertTrue(any("does not save through" in g for g in gaps))
@@ -1499,6 +1760,26 @@ class CacheSaveTests(unittest.TestCase):
                 ".github/workflows/a.yml:14: this save is not limited to main",
             ])
 
+    def test_cache_save_rule_reads_the_local_actions_a_workflow_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                ".github/workflows/a.yml": ("jobs:\n  a:\n    steps:\n"
+                                            "      - uses: ./.github/actions/build\n"
+                                            "      - uses: ./.github/actions/unused/  # not an action\n"),
+                ".github/actions/build/action.yml": ("runs:\n  using: composite\n  steps:\n"
+                                                     "    - uses: actions/cache/restore@v6\n      id: ccache\n"
+                                                     "    - uses: actions/cache/save@v6\n"),
+                ".github/actions/other/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: actions/cache@v6\n",
+            })
+            self.assertEqual(repo_rules.local_actions(root, (".github/workflows/a.yml",)),
+                             [".github/actions/build/action.yml"])
+            self.assertEqual(repo_rules.cache_save_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/actions/build/action.yml:6: this save is not limited to main",
+            ])
+        self.assertIn(".github/actions/macos-plugin/action.yml",
+                      repo_rules.local_actions(repo_rules.ROOT, repo_rules.BEFORE_MERGE_WORKFLOWS))
+
 
 class QueueGuardTests(unittest.TestCase):
     def test_a_queue_build_the_queue_dropped_ends_itself(self):
@@ -1544,8 +1825,9 @@ class AptStepTests(unittest.TestCase):
         if gaps:
             self.fail("A step that installs with apt-get takes half a minute, and one that hung on a mirror held a "
                       "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
-                      "`timeout-minutes`, and in native.yml install with `bash cmake/apt-install.sh <packages>`, "
-                      "which cuts a hung apt-get off and tries again:\n" + "\n".join(gaps))
+                      "`timeout-minutes`, and install with `bash cmake/apt-install.sh <packages>` (or "
+                      "`xargs -a <list> bash cmake/apt-install.sh`), never apt-get itself: the script cuts a hung "
+                      "download off, and starts again from fresh package lists when an update leaves none:\n" + "\n".join(gaps))
 
     def test_apt_step_timeout_gaps_name_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1571,13 +1853,57 @@ class AptStepTests(unittest.TestCase):
                                            "      - timeout-minutes: 5\n"
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
-                                           "      - run: cmake --preset ci\n",
-                ".github/workflows/release.yml": "    steps:\n      - run: sudo apt-get update\n",
+                                           "      - run: cmake --preset ci\n"
+                                           "      - run: bash scripts/playwright-deps.sh chromium\n",
+                ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
+                                                 "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
             })
             self.assertEqual(repo_rules.apt_step_timeout_gaps(files, root), [
                 ".github/workflows/a.yml:10: - name: Install",
+                ".github/workflows/a.yml:10: - name: Install calls apt-get itself",
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
+                ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
+                ".github/workflows/a.yml:22: - run: bash scripts/playwright-deps.sh chromium",
+            ])
+
+    def test_no_workflow_has_playwright_install_its_own_ubuntu_packages(self):
+        hits = repo_rules.playwright_apt_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Playwright's `install --with-deps` and `install-deps` run a bare `apt-get update && apt-get "
+                      "install`, which put a website pull request out of the merge queue when a runner's update "
+                      "returned no Ubuntu package lists (2026-12-10, https://github.com/human-being-audio/"
+                      "human-being-audio/actions/runs/48562187747). Install the browser with `npx playwright install "
+                      "--only-shell chromium`, and its packages, from web/ in a step with its own `timeout-minutes`, "
+                      "with `bash scripts/playwright-deps.sh chromium`: it reads Playwright's own list and installs "
+                      "it through cmake/apt-install.sh:\n" + "\n".join(hits))
+
+    def test_playwright_apt_hits_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                ".github/workflows/a.yml": "jobs:\n"
+                                           "  e2e:\n"
+                                           "    steps:\n"
+                                           "      - run: npx playwright install --with-deps --only-shell chromium\n"
+                                           "      - name: Deps on a cache hit\n"
+                                           "        run: |\n"
+                                           "          npx playwright install-deps chromium\n"
+                                           "      - run: |\n"
+                                           "          npx playwright install \\\n"
+                                           "            --with-deps chromium\n"
+                                           "      - run: npx playwright install --only-shell chromium\n"
+                                           "      - timeout-minutes: 15\n"
+                                           "        run: bash scripts/playwright-deps.sh chromium\n"
+                                           "      # npx playwright install-deps chromium is not run here\n"
+                                           "      - run: npx playwright install chromium && apt-get --with-deps x\n"
+                                           "      - run: npm run test:e2e\n",
+                "web/scripts/a.sh": "npx playwright install-deps chromium\n",
+            })
+            self.assertEqual(repo_rules.playwright_apt_hits(files, root), [
+                ".github/workflows/a.yml:4: - run: npx playwright install --with-deps --only-shell chromium",
+                ".github/workflows/a.yml:5: - name: Deps on a cache hit",
+                ".github/workflows/a.yml:8: - run: |",
             ])
 
 

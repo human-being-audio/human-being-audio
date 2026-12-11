@@ -11,11 +11,12 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
-import json
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
+from macros_lib import main as run_macros_main, own_routes, rest, rounded_route, set_macros  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
@@ -488,18 +489,16 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
     for m in range(1, 9):
         for dest, amt in slot_routes[m]:
             if abs(amt) >= 0.01:
-                routes.append({"source": f"Macro {m}", "dest": dest, "amount": round(max(-1.0, min(1.0, amt)), 3)})
+                routes.append(rounded_route(f"Macro {m}", dest, max(-1.0, min(1.0, amt))))
 
     return names, routes
 
 
-def process_preset(path: Path, rewrite: bool) -> list[str]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data_with_fn = dict(data)
-    data_with_fn["filename"] = path.name
+def rewritten(filename: str, preset: dict) -> dict:
+    data_with_fn = dict(preset)
+    data_with_fn["filename"] = filename
 
-    existing = data.get("modMatrix", [])
-    non_macro = [rt for rt in existing if not str(rt.get("source", "")).startswith("Macro ")]
+    non_macro = own_routes(preset)
     names, macro_routes = build_macro_routes(data_with_fn)
     # Preserve all expressive non-macro routes; if non_macro + macro > 28, trim an optional 3rd macro route from M8/M4.
     combined = non_macro + macro_routes
@@ -518,53 +517,10 @@ def process_preset(path: Path, rewrite: bool) -> list[str]:
         trimmed.reverse()
         combined = non_macro + trimmed
 
-    expected = dict(data)
-    expected["macroNames"] = names
-    expected["modMatrix"] = combined
-    for i in range(1, 9):
-        if "params" in expected and isinstance(expected["params"], dict):
-            expected["params"][f"macro{i}"] = 0.0
-
-    formatted = json.dumps(expected, indent=4, sort_keys=True) + "\n"
-    if rewrite:
-        path.write_text(formatted, encoding="utf-8")
-        return []
-
-    problems: list[str] = []
-    if data.get("macroNames") != names:
-        problems.append(f"{path.name}: macroNames out of sync")
-    if data.get("modMatrix") != combined:
-        problems.append(f"{path.name}: modMatrix out of sync")
-    if len(combined) > 28:
-        problems.append(f"{path.name}: {len(combined)} routes leaves < 4 free slots")
-    return problems
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rewrite", action="store_true")
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-
-    paths = sorted(PRESETS_DIR.glob("*.json"))
-    if not paths:
-        print("No preset files found", file=sys.stderr)
-        return 1
-
-    all_problems: list[str] = []
-    for p in paths:
-        all_problems.extend(process_preset(p, rewrite=args.rewrite))
-
-    if args.check:
-        if all_problems:
-            for prob in all_problems:
-                print(prob, file=sys.stderr)
-            return 1
-        print(f"OK: {len(paths)} presets match assign_macros.py")
-    elif args.rewrite:
-        print(f"Rewrote macros for {len(paths)} presets")
-    return 0
+    if isinstance(preset.get("params"), dict):
+        rest(preset["params"])
+    return set_macros(preset, names, combined)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=32, free=4, key="name", default=None))

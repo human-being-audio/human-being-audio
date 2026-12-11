@@ -2,16 +2,17 @@
 #pragma once
 
 #include "Matrix.h"
-#include "Parameters.h"
+#include "tf/params.h"
 #include "tf/preset.h"
+#include "tf/renamed.h"
 
 #include <hba/host/curve_store.h>
-#include <hba/host/preset_save.h>
+#include <hba/host/studio_preset_bank.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace tf {
 
@@ -19,32 +20,29 @@ namespace tf {
 // edited on the message thread, and reach the audio thread through the store's mailbox.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-class Presets {
-  public:
-    Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, Matrix& matrix);
+struct PresetTraits {
+    using Preset = tf::Preset;
+    struct Stores {
+        juce::AudioProcessorValueTreeState& state;
+        CurveStore& curves;
+        Matrix& matrix;
+    };
+    static constexpr const char* nameProperty = "presetName";
+    // The factory preset the parameters' defaults already are.
+    static constexpr std::string_view opening = "Coupled Reese";
+    static constexpr bool loadsOpening = false;
+    static constexpr auto order = hba::host::PresetOrder::byName;
+    static constexpr auto& renamed = kRenamedPresets;
 
-    const std::vector<Preset>& all() const { return presets_; }
-    std::string currentName() const;
-    void setCurrentName(const std::string& name);
-
-    void load(int index);
-    void step(int delta);
-    // Writes the current parameters, curves, routes and macro names as a user preset and selects it.
-    hba::host::PresetSaveResult save(const std::string& name, bool replace = false);
-
-    static juce::File userDirectory();
-    // How the player's presets are read: the scan lists a file only when this reads it, and the library
-    // imports one only then (HostPrograms::readerOf).
-    static std::optional<Preset> parseUser(std::string_view json);
-    void scan();
-
-  private:
-    int currentIndex() const;
-
-    juce::AudioProcessorValueTreeState& state_;
-    CurveStore& curves_;
-    Matrix& matrix_;
-    std::vector<Preset> presets_;
+    static hba::host::FactoryPresets factory();
+    static std::ptrdiff_t categoryRank(const std::string& category);
+    static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
+    static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
+    // Its parameters (not Quality, a machine setting), curves, routes and macro names.
+    static void apply(Stores& stores, const Preset& preset);
+    static Preset capture(const Stores& stores);
 };
+
+using Presets = hba::host::StudioPresetBank<PresetTraits>;
 
 } // namespace tf

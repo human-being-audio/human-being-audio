@@ -4,13 +4,13 @@
 // extraction, Freeze snapshot, and cubic Catmull-Rom Hermite sub-sample reader.
 #pragma once
 
-#include "rc/nonblocking.h"
 #include "rc/params.h"
 #include "rc/sample.h"
 #include "rc/telemetry.h"
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
@@ -63,13 +63,18 @@ class CaptureRing {
         reset();
     }
 
-    void reset() noexcept RC_NONBLOCKING {
-        std::fill(ringL_.begin(), ringL_.end(), 0.0f);
-        std::fill(ringR_.begin(), ringR_.end(), 0.0f);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : ringL_)
+            x = 0.0f;
+        for (auto& x : ringR_)
+            x = 0.0f;
         for (auto& s : slots_) {
-            std::fill(s.left.begin(), s.left.end(), 0.0f);
-            std::fill(s.right.begin(), s.right.end(), 0.0f);
-            s.wave.fill(0.0f);
+            for (auto& x : s.left)
+                x = 0.0f;
+            for (auto& x : s.right)
+                x = 0.0f;
+            for (auto& x : s.wave)
+                x = 0.0f;
             s.imprint = {0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
             s.rms = 0.20;
             s.peak = 0.0f;
@@ -100,7 +105,7 @@ class CaptureRing {
         snapshotDirty_ = false;
     }
 
-    void setLockedSlot(int slot) noexcept RC_NONBLOCKING {
+    void setLockedSlot(int slot) noexcept HBA_NONBLOCKING {
         if (slot < 0 || slot >= kHistorySlots) {
             lockedSlot_ = -1;
             return;
@@ -111,17 +116,17 @@ class CaptureRing {
         }
     }
 
-    int lockedSlot() const noexcept RC_NONBLOCKING { return lockedSlot_; }
+    int lockedSlot() const noexcept HBA_NONBLOCKING { return lockedSlot_; }
 
-    int activeSlot() const noexcept RC_NONBLOCKING {
+    int activeSlot() const noexcept HBA_NONBLOCKING {
         if (lockedSlot_ >= 0 && lockedSlot_ < kHistorySlots && slots_[static_cast<std::size_t>(lockedSlot_)].valid)
             return lockedSlot_;
         return newestSlot_;
     }
 
-    int validSlotCount() const noexcept RC_NONBLOCKING { return validSlotCount_; }
+    int validSlotCount() const noexcept HBA_NONBLOCKING { return validSlotCount_; }
 
-    std::array<float, kHistorySlots> slotPeaks() const noexcept RC_NONBLOCKING {
+    std::array<float, kHistorySlots> slotPeaks() const noexcept HBA_NONBLOCKING {
         std::array<float, kHistorySlots> out{};
         for (int i = 0; i < kHistorySlots; ++i)
             out[static_cast<std::size_t>(i)] =
@@ -129,7 +134,7 @@ class CaptureRing {
         return out;
     }
 
-    bool consumeSnapshotDirty() noexcept RC_NONBLOCKING {
+    bool consumeSnapshotDirty() noexcept HBA_NONBLOCKING {
         const bool d = snapshotDirty_;
         snapshotDirty_ = false;
         return d;
@@ -137,7 +142,7 @@ class CaptureRing {
 
     // Ingest one stereo sample from live input; returns true on a sharp onset crossing audioThreshLin.
     bool push(float l, float r, double audioThreshLin, bool freeze,
-              CaptureBand band = CaptureBand::full) noexcept RC_NONBLOCKING {
+              CaptureBand band = CaptureBand::full) noexcept HBA_NONBLOCKING {
         if (ringSize_ <= 0)
             return false;
 
@@ -230,7 +235,7 @@ class CaptureRing {
     }
 
     // Snapshots the most recent crisp onset (or recent audio window if continuous pad/synth) into latched slot.
-    void latchCurrent() noexcept RC_NONBLOCKING {
+    void latchCurrent() noexcept HBA_NONBLOCKING {
         if ((frozen_ || lockedSlot_ >= 0) && hasLatchedHit_)
             return;
         if (writePos_ < 64)
@@ -245,7 +250,7 @@ class CaptureRing {
     }
 
     // Restores a frozen live hit on the audio thread from a pre-resampled UserSample (zero allocation).
-    void restoreFrozenSample(const UserSample& sample) noexcept RC_NONBLOCKING {
+    void restoreFrozenSample(const UserSample& sample) noexcept HBA_NONBLOCKING {
         if (!sample.valid() || hitLen_ < 64)
             return;
         auto& dst = slots_[0];
@@ -272,21 +277,21 @@ class CaptureRing {
         finaliseSlotMetadata(0);
     }
 
-    bool hasLiveHit() const noexcept RC_NONBLOCKING { return hasLatchedHit_ && hasLiveSignal_; }
-    int hitLength() const noexcept RC_NONBLOCKING { return hitLen_; }
-    double latchedRms() const noexcept RC_NONBLOCKING { return slots_[static_cast<std::size_t>(activeSlot())].rms; }
-    const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview() const noexcept RC_NONBLOCKING {
+    bool hasLiveHit() const noexcept HBA_NONBLOCKING { return hasLatchedHit_ && hasLiveSignal_; }
+    int hitLength() const noexcept HBA_NONBLOCKING { return hitLen_; }
+    double latchedRms() const noexcept HBA_NONBLOCKING { return slots_[static_cast<std::size_t>(activeSlot())].rms; }
+    const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview() const noexcept HBA_NONBLOCKING {
         return slots_[static_cast<std::size_t>(activeSlot())].wave;
     }
-    const std::array<float, 8>& imprint() const noexcept RC_NONBLOCKING {
+    const std::array<float, 8>& imprint() const noexcept HBA_NONBLOCKING {
         return slots_[static_cast<std::size_t>(activeSlot())].imprint;
     }
-    float detectorEnvDb() const noexcept RC_NONBLOCKING {
+    float detectorEnvDb() const noexcept HBA_NONBLOCKING {
         return static_cast<float>(std::clamp(hba::dsp::gainToDb(std::max(detectorPeakEnv_, 1.0e-4)), -60.0, 6.0));
     }
 
-    // Copies the active latched transient into a pre-allocated UserSample slot (zero allocation, RC_NONBLOCKING).
-    bool copyActiveTo(UserSample& dst) const noexcept RC_NONBLOCKING {
+    // Copies the active latched transient into a pre-allocated UserSample slot (zero allocation, HBA_NONBLOCKING).
+    bool copyActiveTo(UserSample& dst) const noexcept HBA_NONBLOCKING {
         if (!hasLiveHit() || hitLen_ < 64)
             return false;
         const auto& src = slots_[static_cast<std::size_t>(activeSlot())];
@@ -306,7 +311,7 @@ class CaptureRing {
         return true;
     }
 
-    void readHermite(double pos, double& outL, double& outR) const noexcept RC_NONBLOCKING {
+    void readHermite(double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
         if (!hasLatchedHit_ || hitLen_ < 4 || pos < 0.0 || pos >= static_cast<double>(hitLen_ - 1)) {
             outL = 0.0;
             outR = 0.0;
@@ -319,7 +324,7 @@ class CaptureRing {
         const int i2 = std::min(hitLen_ - 1, i1 + 1);
         const int i3 = std::min(hitLen_ - 1, i1 + 2);
 
-        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept RC_NONBLOCKING {
+        const auto hermite = [t](double y0, double y1, double y2, double y3) noexcept HBA_NONBLOCKING {
             const double c0 = y1;
             const double c1 = 0.5 * (y2 - y0);
             const double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
@@ -344,7 +349,7 @@ class CaptureRing {
         bool valid = false;
     };
 
-    int allocateNextSlot() noexcept RC_NONBLOCKING {
+    int allocateNextSlot() noexcept HBA_NONBLOCKING {
         int pick = nextRoundRobin_ % kHistorySlots;
         if (pick == lockedSlot_)
             pick = (pick + 1) % kHistorySlots;
@@ -352,7 +357,7 @@ class CaptureRing {
         return pick;
     }
 
-    void beginStreamingCapture(int startWritePos) noexcept RC_NONBLOCKING {
+    void beginStreamingCapture(int startWritePos) noexcept HBA_NONBLOCKING {
         if (captureActive_ && captureWriteIdx_ >= 64) {
             captureActive_ = false;
             finaliseSlotMetadata(captureSlot_);
@@ -360,7 +365,8 @@ class CaptureRing {
         const int slotIdx = allocateNextSlot();
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
         dst.peak = 0.0f;
-        dst.wave.fill(0.0f);
+        for (auto& x : dst.wave)
+            x = 0.0f;
         const int pre = std::clamp(writePos_ - startWritePos, 0, hitLen_);
         for (int i = 0; i < pre; ++i) {
             const int idx = (startWritePos + i) & ringMask_;
@@ -382,7 +388,7 @@ class CaptureRing {
             finaliseSlotMetadata(slotIdx);
     }
 
-    void recountValidSlots() noexcept RC_NONBLOCKING {
+    void recountValidSlots() noexcept HBA_NONBLOCKING {
         int c = 0;
         for (const auto& s : slots_)
             if (s.valid)
@@ -390,7 +396,7 @@ class CaptureRing {
         validSlotCount_ = c;
     }
 
-    void finaliseSlotMetadata(int slotIdx) noexcept RC_NONBLOCKING {
+    void finaliseSlotMetadata(int slotIdx) noexcept HBA_NONBLOCKING {
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
         const int refN = std::min(hitLen_, std::max(64, static_cast<int>(0.060 * sampleRate_)));
         double sumSq = 0.0;
@@ -428,7 +434,7 @@ class CaptureRing {
             snapshotDirty_ = true;
     }
 
-    void latchFromRing(int startWritePos) noexcept RC_NONBLOCKING {
+    void latchFromRing(int startWritePos) noexcept HBA_NONBLOCKING {
         const int available = std::clamp(writePos_ - startWritePos, 0, hitLen_);
         if (available < 32)
             return;

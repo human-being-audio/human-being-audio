@@ -1,0 +1,40 @@
+# The Field: every handle on it moves what it is drawn as. On its axis a semitone is 10 px (C5 at x 594); the plot
+# runs from y 128 (three seconds ago) to y 300 (now).
+note on
+tick 120
+
+# A click on the loom only reads it.
+down 400 250
+up 400 250
+expect morph 1
+
+# Root rides its lane in the C5 octave: five semitones up is F.
+down 594 145
+drag 619 145
+drag 644 145
+up 644 145
+expect root 5
+tick 4
+
+# Reach is the edge of the root's glow, 1.5 semitones out (x 659 for F): out to 4.5.
+down 659 169
+drag 674 169
+drag 689 169
+up 689 169
+expect reach 4.5 0.2
+tick 4
+
+# A drag up or down anywhere on the loom moves Morph by how far it goes: half the plot down is half way.
+down 400 200
+drag 400 243
+drag 400 286
+up 400 286
+expect morph 0.5 0.02
+
+# The Low Guard's split, as before.
+down 324 283
+drag 344 283
+drag 364 283
+up 364 283
+expect guardHz 138 4
+still 1

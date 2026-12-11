@@ -5,9 +5,8 @@
 // Zero-allocation and [[clang::nonblocking]] clean.
 #pragma once
 
-#include "ts/nonblocking.h"
-
 #include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/scattering.h>
 
 #include <algorithm>
@@ -18,7 +17,7 @@
 
 namespace ts::detail {
 
-inline double readCircularCatmullRom(const float* buf, std::size_t mask, double pos) noexcept TS_NONBLOCKING {
+inline double readCircularCatmullRom(const float* buf, std::size_t mask, double pos) noexcept HBA_NONBLOCKING {
     const double base = std::floor(pos);
     const double t = pos - base;
     const auto i1 = static_cast<std::size_t>(static_cast<std::int64_t>(base)) & mask;
@@ -46,18 +45,19 @@ struct HaloAllpass {
     std::size_t writePos = 0u;
     std::size_t delaySamples = 240u;
 
-    void prepare(double delayMs, double sr) noexcept TS_NONBLOCKING {
+    void prepare(double delayMs, double sr) noexcept HBA_NONBLOCKING {
         delaySamples = static_cast<std::size_t>(
             std::clamp(std::llround(delayMs * 0.001 * sr), 16ll, static_cast<long long>(kCap - 8u)));
         reset();
     }
 
-    void reset() noexcept TS_NONBLOCKING {
-        buf.fill(0.0f);
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : buf)
+            x = 0.0f;
         writePos = 0u;
     }
 
-    double process(double x, double g = 0.52) noexcept TS_NONBLOCKING {
+    double process(double x, double g = 0.52) noexcept HBA_NONBLOCKING {
         const std::size_t rPos = (writePos - delaySamples) & kMask;
         const double d = static_cast<double>(buf[rPos]);
         const double v = x + g * d;
@@ -76,7 +76,7 @@ class KroneckerHalo {
     static constexpr std::size_t kShimCap = 4096u;
     static constexpr std::size_t kShimMask = kShimCap - 1u;
 
-    void prepare(double sampleRate) noexcept TS_NONBLOCKING {
+    void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 192000.0);
         // Mutually prime architectural reflection times (23.7 .. 67.3 ms) for zero metallic periodicity.
         constexpr std::array<double, kLines> kBaseMs{23.71, 29.17, 34.93, 41.29, 47.83, 53.47, 60.11, 67.33};
@@ -107,19 +107,26 @@ class KroneckerHalo {
         reset();
     }
 
-    void reset() noexcept TS_NONBLOCKING {
+    void reset() noexcept HBA_NONBLOCKING {
         for (auto& buf : lines_)
-            buf.fill(0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& ap : diffL_)
             ap.reset();
         for (auto& ap : diffR_)
             ap.reset();
-        writePos_.fill(0u);
-        dampState_.fill(0.0);
-        dcX_.fill(0.0);
-        dcY_.fill(0.0);
-        shimBufL_.fill(0.0f);
-        shimBufR_.fill(0.0f);
+        for (auto& x : writePos_)
+            x = 0u;
+        for (auto& x : dampState_)
+            x = 0.0;
+        for (auto& x : dcX_)
+            x = 0.0;
+        for (auto& x : dcY_)
+            x = 0.0;
+        for (auto& x : shimBufL_)
+            x = 0.0f;
+        for (auto& x : shimBufR_)
+            x = 0.0f;
         shimHpL_ = 0.0;
         shimHpR_ = 0.0;
         shimLpL_ = 0.0;
@@ -137,7 +144,7 @@ class KroneckerHalo {
         tank_.reset();
     }
 
-    void updateBlock(double decayMs, double dampHz) noexcept TS_NONBLOCKING {
+    void updateBlock(double decayMs, double dampHz) noexcept HBA_NONBLOCKING {
         const double clampedDecay = std::clamp(decayMs, 100.0, 10000.0);
         if (clampedDecay != lastDecayMs_) {
             lastDecayMs_ = clampedDecay;
@@ -154,9 +161,9 @@ class KroneckerHalo {
         }
     }
 
-    bool isQuiet() const noexcept TS_NONBLOCKING { return energy_ < 1.0e-12; }
+    bool isQuiet() const noexcept HBA_NONBLOCKING { return energy_ < 1.0e-12; }
 
-    void process(double inL, double inR, double shimmerAmt, double& wetL, double& wetR) noexcept TS_NONBLOCKING {
+    void process(double inL, double inR, double shimmerAmt, double& wetL, double& wetR) noexcept HBA_NONBLOCKING {
         const double shim = std::clamp(shimmerAmt, 0.0, 1.0);
 
         // 2-stage unity-magnitude stereo allpass input pre-diffusion removes early-echo slap on plucks.

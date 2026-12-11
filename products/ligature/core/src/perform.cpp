@@ -30,15 +30,15 @@ constexpr std::array<ModSourceInfo, kModSourceCount> kSources{{
     {"Random", "RND", true},
 }};
 
-constexpr std::size_t at(ParamId id) noexcept LG_NONBLOCKING { return static_cast<std::size_t>(index(id)); }
-constexpr std::size_t at(ModSource s) noexcept LG_NONBLOCKING { return static_cast<std::size_t>(s); }
+constexpr std::size_t at(ParamId id) noexcept HBA_NONBLOCKING { return static_cast<std::size_t>(index(id)); }
+constexpr std::size_t at(ModSource s) noexcept HBA_NONBLOCKING { return static_cast<std::size_t>(s); }
 
-constexpr bool isMotionSource(ModSource s) noexcept LG_NONBLOCKING {
+constexpr bool isMotionSource(ModSource s) noexcept HBA_NONBLOCKING {
     return s == ModSource::motion1 || s == ModSource::motion2;
 }
 
 // The float a Play parameter is held in, or null (the modulators' choices are ints).
-template <typename P> auto floatField(P& p, ParamId id) noexcept LG_NONBLOCKING -> decltype(&p.strum) {
+template <typename P> auto floatField(P& p, ParamId id) noexcept HBA_NONBLOCKING -> decltype(&p.strum) {
     const int i = index(id);
     if (i >= index(ParamId::chordsVelocity) && i <= index(ParamId::arpVelocity))
         return &p.velocity[static_cast<std::size_t>(i - index(ParamId::chordsVelocity))];
@@ -66,7 +66,7 @@ template <typename P> auto floatField(P& p, ParamId id) noexcept LG_NONBLOCKING 
     return nullptr;
 }
 
-template <typename P> auto intField(P& p, ParamId id) noexcept LG_NONBLOCKING -> decltype(&p.motion[0].shape) {
+template <typename P> auto intField(P& p, ParamId id) noexcept HBA_NONBLOCKING -> decltype(&p.motion[0].shape) {
     const int i = index(id);
     if (i < index(ParamId::motion1Shape) || i > index(ParamId::motion2Feel))
         return nullptr;
@@ -84,7 +84,7 @@ template <typename P> auto intField(P& p, ParamId id) noexcept LG_NONBLOCKING ->
 }
 
 // A destination as its routes leave it: `sum` is the routes' sends added up.
-double moved(const ParamSpec& s, double base, double sum) noexcept LG_NONBLOCKING {
+double moved(const ParamSpec& s, double base, double sum) noexcept HBA_NONBLOCKING {
     const double lo = s.min, hi = s.max;
     switch (s.mod) {
     case ModScale::linear:
@@ -110,7 +110,7 @@ using Sources = std::array<double, kModSourceCount>;
 
 // Each route's send: its source through its map, times its amount. `withMotion` false leaves the routes from the
 // Motion modulators out (the first pass, before they have a value).
-void computeSends(const Play& play, const Sources& source, bool withMotion, Sends& send) noexcept LG_NONBLOCKING {
+void computeSends(const Play& play, const Sources& source, bool withMotion, Sends& send) noexcept HBA_NONBLOCKING {
     for (std::size_t slot = 0; slot < send.size(); ++slot) {
         const auto& r = play.matrix[slot];
         send[slot] = 0.0;
@@ -124,7 +124,7 @@ void computeSends(const Play& play, const Sources& source, bool withMotion, Send
     }
 }
 
-double sumFor(const Play& play, const Sends& send, ParamId id) noexcept LG_NONBLOCKING {
+double sumFor(const Play& play, const Sends& send, ParamId id) noexcept HBA_NONBLOCKING {
     double sum = 0.0;
     for (std::size_t slot = 0; slot < send.size(); ++slot)
         if (play.matrix[slot].dest == id)
@@ -132,7 +132,7 @@ double sumFor(const Play& play, const Sends& send, ParamId id) noexcept LG_NONBL
     return sum;
 }
 
-double movedValue(const Play& play, const Sends& send, ParamId id) noexcept LG_NONBLOCKING {
+double movedValue(const Play& play, const Sends& send, ParamId id) noexcept HBA_NONBLOCKING {
     return moved(detail::specOf(id), static_cast<double>(playValue(play, id)), sumFor(play, send, id));
 }
 
@@ -141,14 +141,14 @@ struct MotionValues {
     double speed = 1.0, phase = 0.0, swing = 0.5, depth = 1.0;
 };
 
-MotionValues motionValues(const Play& play, int m, const Sends& send) noexcept LG_NONBLOCKING {
+MotionValues motionValues(const Play& play, int m, const Sends& send) noexcept HBA_NONBLOCKING {
     return {movedValue(play, send, detail::motionParamOf(m, MotionField::speed)),
             movedValue(play, send, detail::motionParamOf(m, MotionField::phase)),
             movedValue(play, send, detail::motionParamOf(m, MotionField::swing)),
             movedValue(play, send, detail::motionParamOf(m, MotionField::depth))};
 }
 
-hba::dsp::LaneTime laneTime(const Motion& motion, double speed, double phase, double swing) noexcept LG_NONBLOCKING {
+hba::dsp::LaneTime laneTime(const Motion& motion, double speed, double phase, double swing) noexcept HBA_NONBLOCKING {
     std::array<hba::dsp::LaneConfig, 1> lanes{};
     auto& c = lanes[0];
     c.on = true;
@@ -166,7 +166,7 @@ hba::dsp::LaneTime laneTime(const Motion& motion, double speed, double phase, do
 
 // The modulator's value at `beat` with these values: its shape where its clock has it, times its depth.
 double motionValue(const Play& play, int m, const MotionValues& v, const PlayContext& context,
-                   double beat) noexcept LG_NONBLOCKING {
+                   double beat) noexcept HBA_NONBLOCKING {
     const auto& motion = play.motion[static_cast<std::size_t>(m)];
     const auto time = laneTime(motion, v.speed, v.phase, v.swing);
     const double clock = motionClock(play, m, context, beat);
@@ -181,7 +181,7 @@ double motionValue(const Play& play, int m, const MotionValues& v, const PlayCon
     return motionShapeValue(play, m, position) * v.depth;
 }
 
-double randomValue(std::uint32_t seed) noexcept LG_NONBLOCKING {
+double randomValue(std::uint32_t seed) noexcept HBA_NONBLOCKING {
     // 24 bits: exact in a float, so the reading's -1..1 never rounds up to 1.
     return static_cast<double>(hba::dsp::laneHash(seed) >> 8u) / 8388608.0 - 1.0;
 }
@@ -200,9 +200,9 @@ std::optional<ModSource> modSourceFromName(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-bool isPlayParam(ParamId id) noexcept LG_NONBLOCKING { return detail::isPlayIndex(index(id)); }
+bool isPlayParam(ParamId id) noexcept HBA_NONBLOCKING { return detail::isPlayIndex(index(id)); }
 
-float playValue(const Play& play, ParamId id) noexcept LG_NONBLOCKING {
+float playValue(const Play& play, ParamId id) noexcept HBA_NONBLOCKING {
     if (const auto* f = floatField(play, id))
         return *f;
     if (const auto* i = intField(play, id))
@@ -210,7 +210,7 @@ float playValue(const Play& play, ParamId id) noexcept LG_NONBLOCKING {
     return detail::specOf(id).def;
 }
 
-void setPlayValue(Play& play, ParamId id, float value) noexcept LG_NONBLOCKING {
+void setPlayValue(Play& play, ParamId id, float value) noexcept HBA_NONBLOCKING {
     if (!isPlayParam(id))
         return;
     const auto& s = detail::specOf(id);
@@ -221,7 +221,7 @@ void setPlayValue(Play& play, ParamId id, float value) noexcept LG_NONBLOCKING {
         *i = static_cast<int>(std::lround(v));
 }
 
-std::uint32_t noteSeed(double onset, int pitch, int part) noexcept LG_NONBLOCKING {
+std::uint32_t noteSeed(double onset, int pitch, int part) noexcept HBA_NONBLOCKING {
     // The onset to 1/3840 of a beat, so the same written note draws the same whatever arithmetic placed it.
     const double q = std::isfinite(onset) ? std::clamp(std::round(onset * 3840.0), -4.0e15, 4.0e15) : 0.0;
     const auto bits = static_cast<std::uint64_t>(static_cast<std::int64_t>(q));
@@ -232,7 +232,7 @@ std::uint32_t noteSeed(double onset, int pitch, int part) noexcept LG_NONBLOCKIN
 }
 
 PlayReading readAt(const Play& play, const PlayContext& context, double beat,
-                   std::uint32_t randomSeed) noexcept LG_NONBLOCKING {
+                   std::uint32_t randomSeed) noexcept HBA_NONBLOCKING {
     PlayReading r{};
     Sources source{};
     for (int k = 0; k < kMacroCount; ++k) {
@@ -286,11 +286,11 @@ PlayReading readAt(const Play& play, const PlayContext& context, double beat,
 }
 
 PlayedNote playNote(const Play& play, const WrittenNote& note, const PlayContext& context,
-                    PlayReading* reading) noexcept LG_NONBLOCKING {
+                    PlayReading* reading) noexcept HBA_NONBLOCKING {
     PlayedNote out;
     const int part = std::clamp(note.part, 0, kPartCount - 1);
     const PlayReading r = readAt(play, context, note.onset, noteSeed(note.onset, note.pitch, note.part));
-    const auto played = [&r](ParamId id) noexcept LG_NONBLOCKING { return static_cast<double>(r.played[at(id)]); };
+    const auto played = [&r](ParamId id) noexcept HBA_NONBLOCKING { return static_cast<double>(r.played[at(id)]); };
 
     // Swing moves the written grid (absolute beats): an off-sixteenth plays at `swing` of its pair.
     const double swing = played(ParamId::swing);
@@ -334,9 +334,9 @@ PlayedNote playNote(const Play& play, const WrittenNote& note, const PlayContext
     return out;
 }
 
-hba::dsp::LaneTime motionTime(const Play& play, int motion, const PlayReading* reading) noexcept LG_NONBLOCKING {
+hba::dsp::LaneTime motionTime(const Play& play, int motion, const PlayReading* reading) noexcept HBA_NONBLOCKING {
     const int m = std::clamp(motion, 0, kMotionCount - 1);
-    const auto value = [&](MotionField f) noexcept LG_NONBLOCKING {
+    const auto value = [&](MotionField f) noexcept HBA_NONBLOCKING {
         const auto id = detail::motionParamOf(m, f);
         return static_cast<double>(reading != nullptr ? reading->played[at(id)] : playValue(play, id));
     };
@@ -344,12 +344,12 @@ hba::dsp::LaneTime motionTime(const Play& play, int motion, const PlayReading* r
                     value(MotionField::swing));
 }
 
-double motionClock(const Play& play, int motion, const PlayContext& context, double beat) noexcept LG_NONBLOCKING {
+double motionClock(const Play& play, int motion, const PlayContext& context, double beat) noexcept HBA_NONBLOCKING {
     const int m = std::clamp(motion, 0, kMotionCount - 1);
     return play.motion[static_cast<std::size_t>(m)].mode == 1 ? beat - context.passStart : beat;
 }
 
-double motionShapeValue(const Play& play, int motion, double position) noexcept LG_NONBLOCKING {
+double motionShapeValue(const Play& play, int motion, double position) noexcept HBA_NONBLOCKING {
     const int m = std::clamp(motion, 0, kMotionCount - 1);
     const auto& mo = play.motion[static_cast<std::size_t>(m)];
     const auto shape =

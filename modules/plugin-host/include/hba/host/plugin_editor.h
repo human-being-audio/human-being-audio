@@ -2,19 +2,24 @@
 // Shared JUCE AudioProcessorEditor + About overlay hosting an embedded VisageSurface.
 #pragma once
 
-#include <StudioAbout.h>
+#include <HbaStudioArt.h>
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_scale.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/visage_surface.h>
+#include <hba/kit/model.h>
 #include <hba/ui/editor_size.h>
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <studio/Product.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <type_traits>
 
 namespace hba::host {
 
@@ -63,9 +68,32 @@ inline StudioAboutConfig kitAboutConfig(float wordmarkAspect) {
     return cfg;
 }
 
-class StudioAboutPage : public hba::StudioAbout {
+// The About page every editor shows: the studio's masthead (its mark, the publisher, the product's name, version and
+// license, and links to what's new, the manual and the source) above the product's own page, which the config draws.
+class StudioAboutPage : public juce::Component {
   public:
     explicit StudioAboutPage(const StudioAboutConfig& config) : config_(config) {
+        setComponentID("aboutSheet");
+        setTitle(juce::String("About ") + product::name);
+        setDescription(juce::String(product::publisher) + " / " + product::name + " " + product::version + " / " +
+                       product::license);
+        setWantsKeyboardFocus(true);
+        setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+        source_.setComponentID("aboutSource");
+        source_.setTitle(juce::String(product::name) + " source code on GitHub");
+        manual_.setComponentID("aboutManual");
+        manual_.setTitle(juce::String(product::name) + " user manual");
+        whatsNew_.setComponentID("aboutChangelog");
+        whatsNew_.setTitle("What's new in " + juce::String(product::name) + ": every version's changes");
+        close_.setComponentID("closeAbout");
+        close_.setTitle("Close");
+        close_.setTooltip("Close About (Escape)");
+        close_.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        close_.onClick = [this] { close(); };
+        addAndMakeVisible(whatsNew_);
+        addAndMakeVisible(manual_);
+        addAndMakeVisible(source_);
+        addAndMakeVisible(close_);
         if (config_.wordmarkData != nullptr && config_.wordmarkSize > 0u)
             wordmark_ = juce::Drawable::createFromImageData(config_.wordmarkData, config_.wordmarkSize);
         if (config_.monogramData != nullptr && config_.monogramSize > 0u)
@@ -74,9 +102,46 @@ class StudioAboutPage : public hba::StudioAbout {
             setDescription(getDescription() + juce::String::fromUTF8(config_.accessibilitySuffix));
     }
 
+    void open() {
+        setVisible(true);
+        toFront(false);
+        if (isShowing())
+            grabKeyboardFocus();
+    }
+
+    void close() {
+        setVisible(false);
+        if (onClosed)
+            onClosed();
+    }
+
+    bool keyPressed(const juce::KeyPress& key) override {
+        if (key != juce::KeyPress::escapeKey)
+            return false;
+        close();
+        return true;
+    }
+
+    void resized() override {
+        // A narrow editor (Ligature Link's at its smallest) shortens "Source code" rather than cover the mark.
+        for (const char* sourceLabel : {"Source code", "Source"}) {
+            source_.setButtonText(sourceLabel);
+            auto row = getLocalBounds().removeFromTop(kMasthead).reduced(16, 10);
+            close_.setBounds(row.removeFromRight(44));
+            row.removeFromRight(8);
+            for (Link* link : {&source_, &manual_, &whatsNew_}) {
+                link->setBounds(row.removeFromRight(link->naturalWidth()));
+                row.removeFromRight(4);
+            }
+            if (whatsNew_.getX() >= kTitleLeft)
+                break;
+        }
+    }
+
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colour(config_.backgroundArgb));
-        StudioAbout::paint(g);
+        g.setColour(juce::Colours::white.withAlpha(0.16f));
+        g.fillRect(20, 63, getWidth() - 40, 1);
         auto body = getLocalBounds()
                         .toFloat()
                         .withTrimmedTop(static_cast<float>(pageTop()))
@@ -107,33 +172,120 @@ class StudioAboutPage : public hba::StudioAbout {
                          juce::Justification::topLeft, config_.bodyMaxLines);
     }
 
+    void paintOverChildren(juce::Graphics& g) override {
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(mark_, {23.0f, 15.0f, 34.0f, 34.0f});
+        const auto version = juce::String(product::name) + "  /  " + product::version + "  /  " + product::license;
+        auto title = titleArea();
+        if (title.getWidth() < kTitleMin) {
+            // No room beside the links: the version goes under the masthead, where pageTop() leaves its line.
+            g.setColour(juce::Colour(0xffa8afb8));
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(version, juce::Rectangle<int>(23, kMasthead, getWidth() - 46, kVersionLine),
+                       juce::Justification::centredLeft);
+            return;
+        }
+        g.setColour(juce::Colour(0xfff3f4f6));
+        g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+        g.drawText(product::publisher, title.removeFromTop(35), juce::Justification::bottomLeft);
+        g.setColour(juce::Colour(0xffa8afb8));
+        g.setFont(juce::FontOptions(13.0f));
+        g.drawText(version, title.removeFromTop(21), juce::Justification::centredLeft);
+    }
+
+    // Where the page below the masthead starts: under the version line when the masthead has no room for it.
+    int pageTop() const { return titleArea().getWidth() < kTitleMin ? kMasthead + kVersionLine : kMasthead; }
+
+    std::function<void()> onClosed;
+
   private:
+    static constexpr int kTitleLeft = 68, kTitleMin = 96, kMasthead = 64, kVersionLine = 22;
+
+    juce::Rectangle<int> titleArea() const {
+        return getLocalBounds().removeFromTop(kMasthead).withLeft(kTitleLeft).withRight(whatsNew_.getX() - 12);
+    }
+
+    static juce::FontOptions linkFont() { return juce::FontOptions(14.0f); }
+
+    static void paintFocus(juce::Graphics& g, const juce::Button& button) {
+        if (!button.hasKeyboardFocus(true))
+            return;
+        g.setColour(juce::Colour(0xff86cce9));
+        g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(2), 4, 1);
+    }
+
+    struct Close : juce::Button {
+        Close() : juce::Button("Close") {}
+        void paintButton(juce::Graphics& g, bool hover, bool down) override {
+            const auto c = getLocalBounds().toFloat().getCentre();
+            g.setColour(hover || down ? juce::Colours::white : juce::Colour(0xffb6bec8));
+            g.drawLine(c.x - 6, c.y - 6, c.x + 6, c.y + 6, 1.7f);
+            g.drawLine(c.x + 6, c.y - 6, c.x - 6, c.y + 6, 1.7f);
+            paintFocus(g, *this);
+        }
+    };
+
+    struct Link : juce::HyperlinkButton {
+        Link(const char* label, const char* url) : HyperlinkButton(label, juce::URL(url)) {}
+        // The label, a gap, the arrow, and the padding either side.
+        int naturalWidth() const {
+            const auto label = juce::GlyphArrangement::getStringWidth(juce::Font(linkFont()), getButtonText());
+            return static_cast<int>(std::ceil(label)) + 6 + kArrow + 2 * kPad;
+        }
+        void paintButton(juce::Graphics& g, bool hover, bool down) override {
+            g.setColour(hover || down ? juce::Colours::white : juce::Colour(0xffbac3cf));
+            g.setFont(linkFont());
+            auto area = getLocalBounds().toFloat().reduced(kPad, 0);
+            auto arrow = area.removeFromRight(kArrow).getCentre();
+            g.drawText(getButtonText(), area, juce::Justification::centredLeft);
+            g.drawLine(arrow.x - 3, arrow.y + 3, arrow.x + 3, arrow.y - 3, 1.3f);
+            g.drawLine(arrow.x - 3, arrow.y - 3, arrow.x + 3, arrow.y - 3, 1.3f);
+            g.drawLine(arrow.x + 3, arrow.y - 3, arrow.x + 3, arrow.y + 3, 1.3f);
+            paintFocus(g, *this);
+        }
+        static constexpr int kPad = 6, kArrow = 12;
+    };
+
     StudioAboutConfig config_;
+    Close close_;
+    Link whatsNew_{"What's new", product::changelog};
+    Link manual_{"Manual", product::manual};
+    Link source_{"Source code", product::source};
+    const juce::Image mark_ = juce::ImageCache::getFromMemory(HbaStudioArt::mark_png, HbaStudioArt::mark_pngSize);
     std::unique_ptr<juce::Drawable> wordmark_;
     std::unique_ptr<juce::Drawable> monogram_;
 };
 
-// Message thread only. ModelT is built from the processor and supplies openHostPresetMenu, presets(),
-// isSlotB(), savePreset(), copyAB() and loadPreset(index); a kit model also takes the size hooks (editorScale,
-// openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model, showAbout
-// callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width, height),
-// plus eventFd() and dispatchEvents() on Linux; it forwards them to the hba::ui::StudioEditorWindow it hosts (a
-// kit editor's Shell::host()), which implements every one.
+// The kit model an open editor draws, or null for an editor drawn from another model. The tests every product runs
+// (modules/plugin-host/tests) reach it through this and edit as a player does.
+class KitModelHost {
+  public:
+    virtual hba::kit::Model* kitModel() = 0;
+
+  protected:
+    ~KitModelHost() = default;
+};
+
+// Message thread only. ModelT is built from the processor, supplies presets(), isSlotB(), savePreset(), copyAB()
+// and loadPreset(index), and takes the host's preset menu (openHostPresetMenu); a kit model also takes the size
+// hooks (editorScale, openEditorSizeMenu) its top bar offers. ViewT, the product's ui::Editor, is built from (model,
+// showAbout callback) and supplies rootFrame(), attach(nativeHandle, width, height), detach() and setSize(width,
+// height), plus eventFd() and dispatchEvents() on Linux; it forwards them to the hba::ui::StudioEditorWindow it hosts
+// (a kit editor's Shell::host()), which implements every one.
 //
 // The editor is drawn at `design` and shown at a scale (hba/ui/editor_size.h). It opens at the scale the session
 // saved, else at the product's size for new instances, else at the largest step up to 100 % that fits the screen;
 // whichever it is, never larger than that screen holds. A size the player picks from the menu goes into the session
 // and becomes the product's size for new instances; one they drag the corner to goes into the session.
-template <typename ProcessorT, typename ModelT, typename ViewT, typename AboutPageT = StudioAboutPage>
-class StudioPluginEditor : public juce::AudioProcessorEditor {
+template <typename ProcessorT, typename ModelT, typename ViewT>
+class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHost {
   public:
-    template <typename... AboutArgs>
     StudioPluginEditor(ProcessorT& owner, hba::ui::EditorDesign design, std::uint32_t backgroundArgb,
-                       AboutArgs&&... aboutArgs)
+                       const StudioAboutConfig& about)
         : AudioProcessorEditor(owner), model_(owner), sessionHooked_(hookSession(model_, owner)),
-          view_(model_, [this] { showAbout(); }), controls_(view_.rootFrame(), owner),
-          about_(std::forward<AboutArgs>(aboutArgs)...), backgroundArgb_(backgroundArgb), session_(sessionTree(owner)),
-          design_(design.extent), scaleDefault_(owner.getName()) {
+          view_(model_, [this] { showAbout(); }), controls_(view_.rootFrame(), owner), about_(about),
+          backgroundArgb_(backgroundArgb), session_(sessionTree(owner)), design_(design.extent),
+          scaleDefault_(owner.getName()) {
 #if JUCE_WINDOWS
         nativeHost_.onNativeResize = [this](int width, int height) {
             if (width <= 0 || height <= 0)
@@ -193,6 +345,13 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
         presetLibrary_.reset();
         programRoute_.reset();
         detachView();
+    }
+
+    hba::kit::Model* kitModel() override {
+        if constexpr (std::is_base_of_v<hba::kit::Model, ModelT>)
+            return &model_;
+        else
+            return nullptr;
     }
 
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }
@@ -405,7 +564,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor {
     VisageSurface nativeHost_; // The embedded renderer must be destroyed before its native parent.
     ViewT view_;
     AccessibleControls controls_;
-    AboutPageT about_;
+    StudioAboutPage about_;
     void* attachedTo_ = nullptr;
     std::uint32_t backgroundArgb_ = 0xff0b0e13u;
     juce::ValueTree& session_; // the processor's own tree, which a reloaded session replaces in place

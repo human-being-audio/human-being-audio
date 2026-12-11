@@ -5,7 +5,6 @@
 
 #include "bn/dsp_law.h"
 #include "bn/lut_adaa.h"
-#include "bn/nonblocking.h"
 #include "bn/params.h"
 
 #include <hba/dsp/adaa.h>
@@ -14,6 +13,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/freq_shift.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/spice_drive.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
@@ -115,8 +115,10 @@ struct LoopbackFmModule {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        ringL.fill(0.0);
-        ringR.fill(0.0);
+        for (auto& x : ringL)
+            x = 0.0;
+        for (auto& x : ringR)
+            x = 0.0;
         writePos = 0;
         fbL = fbR = lpL = lpR = 0.0;
         dcL.reset();
@@ -597,8 +599,10 @@ struct SpiceAdaaModule {
         spiceR.reset();
         foldL.reset();
         foldR.reset();
-        dryHistL.fill(0.0);
-        dryHistR.fill(0.0);
+        for (auto& x : dryHistL)
+            x = 0.0;
+        for (auto& x : dryHistR)
+            x = 0.0;
         prevYL = prevYR = 0.0;
         histPos = 0;
     }
@@ -849,8 +853,10 @@ struct Phaser12Module {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        sL.fill(0.0);
-        sR.fill(0.0);
+        for (auto& x : sL)
+            x = 0.0;
+        for (auto& x : sR)
+            x = 0.0;
         fbL = fbR = 0.0;
         dcL.reset();
         dcR.reset();

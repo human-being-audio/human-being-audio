@@ -3,7 +3,7 @@
 // Both ct_engine and ct_ui read this header so displays match the DSP to <= 0.05 dB and <= 1 cent.
 #pragma once
 
-#include "ct/nonblocking.h"
+#include <hba/dsp/nonblocking.h>
 #include "ct/params.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ inline constexpr double kTwoPi = 6.28318530717958647692;
 inline constexpr int kDispersionStages = 4;
 
 // Exact phase delay (in samples) of first-order allpass H(z) = (c + z^-1) / (1 + c z^-1) at angular frequency w.
-inline double allpassPhaseDelay(double c, double w) noexcept CT_NONBLOCKING {
+inline double allpassPhaseDelay(double c, double w) noexcept HBA_NONBLOCKING {
     if (w < 1.0e-7)
         return (1.0 - c) / std::max(1.0e-6, 1.0 + c);
     const double sw = std::sin(w);
@@ -36,7 +36,7 @@ inline double allpassPhaseDelay(double c, double w) noexcept CT_NONBLOCKING {
 }
 
 // Exact phase delay (in samples) of one-pole lowpass H(z) = (1 - a) / (1 - a z^-1) at angular frequency w.
-inline double onePolePhaseDelay(double a, double w) noexcept CT_NONBLOCKING {
+inline double onePolePhaseDelay(double a, double w) noexcept HBA_NONBLOCKING {
     if (w < 1.0e-7)
         return a / std::max(1.0e-6, 1.0 - a);
     const double sw = std::sin(w);
@@ -47,7 +47,7 @@ inline double onePolePhaseDelay(double a, double w) noexcept CT_NONBLOCKING {
 
 // Exact phase delay (in samples, typically slightly negative = phase lead) of DC blocker H(z) = (1 - z^-1) / (1 - r
 // z^-1).
-inline double dcBlockerPhaseDelay(double r, double w) noexcept CT_NONBLOCKING {
+inline double dcBlockerPhaseDelay(double r, double w) noexcept HBA_NONBLOCKING {
     if (w < 1.0e-7)
         return 0.0;
     const double sw = std::sin(w);
@@ -57,7 +57,7 @@ inline double dcBlockerPhaseDelay(double r, double w) noexcept CT_NONBLOCKING {
     return -(phiNum - phiDen) / w;
 }
 
-inline double waveguideLoopFilterPole(double damp01, double sampleRate) noexcept CT_NONBLOCKING {
+inline double waveguideLoopFilterPole(double damp01, double sampleRate) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(damp01, 0.0, 1.0);
     // Map damp 0..1 to a 1-pole loop damping cutoff from 22 kHz down to 650 Hz (rate-independent in Hz!).
     const double fc = 22000.0 * std::pow(650.0 / 22000.0, d * d);
@@ -65,14 +65,14 @@ inline double waveguideLoopFilterPole(double damp01, double sampleRate) noexcept
     return std::clamp(std::exp(-kTwoPi * std::min(fc, 0.45 * fs) / fs), 0.0, 0.999);
 }
 
-inline double waveguideDispersionCoef(double disp01, WaveguideModel model) noexcept CT_NONBLOCKING {
+inline double waveguideDispersionCoef(double disp01, WaveguideModel model) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(disp01, 0.0, 1.0);
     const double scale = (model == WaveguideModel::metalTube) ? 0.70 : 0.58;
     // Negative coefficient shortens high-frequency phase delay -> physically stiff sharp upper partials!
     return -scale * d * d;
 }
 
-inline bool waveguideInvertsLoop(WaveguideModel model) noexcept CT_NONBLOCKING {
+inline bool waveguideInvertsLoop(WaveguideModel model) noexcept HBA_NONBLOCKING {
     return model == WaveguideModel::openBore || model == WaveguideModel::singleReed;
 }
 
@@ -90,7 +90,7 @@ struct WaveguideTuning {
 // Computes exact phase-delay-compensated waveguide coefficients so fundamental f0 tracks within < 0.2 cents across
 // C1..C6.
 inline WaveguideTuning computeWaveguideTuning(double freqHz, double sampleRate, double decaySec, double damp01,
-                                              double disp01, WaveguideModel model) noexcept CT_NONBLOCKING {
+                                              double disp01, WaveguideModel model) noexcept HBA_NONBLOCKING {
     WaveguideTuning t{};
     const double fs = std::max(8000.0, sampleRate);
     const double f0 = std::clamp(freqHz, 16.0, 0.22 * fs);
@@ -263,7 +263,7 @@ struct ModalModeCoefs {
 
 using ModalBankCoefs = std::array<ModalModeCoefs, kModalCount>;
 
-inline ModalBankCoefs resolveModalBank(const ModalSpec& spec, double sampleRate) noexcept CT_NONBLOCKING {
+inline ModalBankCoefs resolveModalBank(const ModalSpec& spec, double sampleRate) noexcept HBA_NONBLOCKING {
     ModalBankCoefs out{};
     const double fs = std::max(8000.0, sampleRate);
     const std::size_t matA = static_cast<std::size_t>(
@@ -335,7 +335,7 @@ inline ModalBankCoefs resolveModalBank(const ModalSpec& spec, double sampleRate)
 // Exact analytical frequency response of the 16-mode complex-phasor modal resonator bank (mono sum).
 // Matches engine ModalBody::processMono() to <= 0.01 dB!
 inline std::complex<double> modalBankResponse(const ModalBankCoefs& bank, double freqHz,
-                                              double sampleRate) noexcept CT_NONBLOCKING {
+                                              double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double w = kTwoPi * std::clamp(freqHz, 1.0, 0.499 * fs) / fs;
     const std::complex<double> ejw(std::cos(w), std::sin(w));
@@ -358,7 +358,7 @@ inline std::complex<double> modalBankResponse(const ModalBankCoefs& bank, double
 }
 
 inline double modalBankMagnitudeDb(const ModalBankCoefs& bank, double freqHz,
-                                   double sampleRate) noexcept CT_NONBLOCKING {
+                                   double sampleRate) noexcept HBA_NONBLOCKING {
     const double mag = std::abs(modalBankResponse(bank, freqHz, sampleRate));
     return 20.0 * std::log10(std::max(1.0e-7, mag));
 }
@@ -388,7 +388,7 @@ inline float chladniField(float nx, float ny, BodyMaterial material, float morph
 
 // Shared 4-mode VPM / Feedback / Ring-Sync / Cross-Phase oscillator kernel used by both Engine and Exciter UI display.
 inline double evalVpmSample(VpmMode mode, double carPhase01, double modPhase01, double idx01, double fb01,
-                            double shape01, double fbAvg) noexcept CT_NONBLOCKING {
+                            double shape01, double fbAvg) noexcept HBA_NONBLOCKING {
     const double idx = std::clamp(idx01, 0.0, 1.0);
     const double fb = std::clamp(fb01, 0.0, 1.0);
     const double shp = std::clamp(shape01, 0.0, 1.0);

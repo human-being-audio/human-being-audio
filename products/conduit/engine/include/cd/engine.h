@@ -7,12 +7,12 @@
 #include "cd/field_bus.h"
 #include "cd/modulation.h"
 #include "cd/modulators.h"
-#include "cd/nonblocking.h"
 #include "cd/params.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>

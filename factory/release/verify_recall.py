@@ -22,7 +22,8 @@ from release import plugin_named, product
 # Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
 # Pole Field's reference session came from its first 0.1.0 candidate (5833dfc); Ligature Link's from its first, 2.1.2.
 # earlier.json names sessions the releases before a change of format saved (Livecut Redux 2.0.4, Pole Field 1.1.3,
-# each recorded by that release's own code), which a release must still open as they played.
+# each recorded by that release's own code), which a release must still open as they played. Continuum 1.0.0's is
+# the exception: 2.0 replaced the engines it set, and opens it with the parameters it kept.
 FIXTURES = Path(__file__).with_name("fixtures")
 COMPONENTS = Path("/Library/Audio/Plug-Ins/Components")
 # MemoryBlock::toBase64Encoding's alphabet: JUCE's VST3 host writes each state as "<size>.<six bits a character>".
