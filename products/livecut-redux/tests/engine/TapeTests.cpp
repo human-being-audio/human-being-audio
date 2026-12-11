@@ -4,6 +4,7 @@
 #include "engine/Cutter.h"
 #include "engine/Fracture.h"
 #include "engine/LivePlayer.h"
+#include "Material.h"
 #include "TestPrograms.h"
 
 #include <hba/core/test/sweep.h>
@@ -24,6 +25,7 @@ using namespace livecut::engine;
 using Catch::Matchers::WithinAbs;
 using hba::core::test::sweep;
 using hba::core::test::sweepStep;
+using testing::tone;
 
 namespace
 {
@@ -80,12 +82,6 @@ struct Rig
     }
 };
 
-StereoFrame tone (std::int64_t frame)
-{
-    const auto t = static_cast<double> (frame);
-    return { static_cast<float> (.6 * std::sin (.031 * t) + .2 * std::sin (.0047 * t)),
-             static_cast<float> (.5 * std::cos (.023 * t)) };
-}
 } // namespace
 
 TEST_CASE ("A play motion is the input, with no fade", "[tape][motion]")
