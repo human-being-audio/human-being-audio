@@ -103,10 +103,10 @@
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
     },
     "continuum": {
-      "vst3": "Continuum", "root": "Continuum", "nameAttr": "ContinuumPresetName", "laneOffset": 4,
-      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
-                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
-      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "vst3": "Continuum", "root": "Continuum", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["ContinuumModCurves", "lane1Curve", "lane1Curve"], ["ContinuumModCurves", "lane2Curve", "lane2Curve"],
+                         ["ContinuumModCurves", "lane3Curve", "lane3Curve"], ["ContinuumModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
     },
     "crestline": {

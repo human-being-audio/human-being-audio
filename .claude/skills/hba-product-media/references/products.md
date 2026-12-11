@@ -643,40 +643,33 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Close-shot lower captions: `width` 520 (ends at x 584, clear of the deck pictures that start near x 598; at 480,
   "Ladder 12" and the Matrix description peeked out beside the box).
 
-## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
-- Continuum 2.0 replaced this engine, editor and bank: the notes below are 1.x's, kept for the capture method. Re-measure
-  the stations (Glide, Target, Echo, Output), the source strip and the takes before the next treatment.
-- Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
-  #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
-  Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
-- Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
-  (Bright `macro1`, Body `macro3`), `sculpt` chords + 27 Slow Gravity Melt (Group Delay, Capture Len 4 bars; Filter `macro5`,
-  Tilt `macro7`). Sculpt set: `set-sculpt.json` in the work dir (the track's audio is stem-chords-loop4.wav, bars 1-4 of
-  the chords stem (Fm9, Dbmaj7) four times; `ContinuumUserAudioPath` is stem-chords-4bars.wav, exactly 5.581 s); the
-  first Sculpt take (24 Endless Phase Cloud, Cloud and Scrub automated) was noise and is `set-sculpt-v1.json`. Macros are
-  host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
-  pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
-- Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
-  the chords about +6.5, -10.6 and +9.8 semitones). Macros on bake parameters (Warp, Cloud, Peaks, Echo:
-  `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) re-render the sculpture, which fades in over 40 ms
-  (PR #156; before it the plug-in baked from base values and these macros did nothing in Live). A re-render takes a
-  moment, so under a fast sweep the sound moves in steps; Filter, Tilt and Narrow move per sample. A WAV loaded through
-  `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
-  whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
-  phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
-  cutting: the good take read 0.001, 47.7 dB, 0.95; the noise one 0.073, 25.4, 0.28.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
-  `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
-  `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
-- Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
-  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS-4BARS",
-  phrase 5.58 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.001 s: find bar 1
-  by cross-correlating the take against cn-render's output on the same loop (`cn-render --preset <p.json> --in <loop.wav>
-  --bpm 172 --bars 8 --out <o.wav>`; r = 0.974 here; cn-render treats any bare argument as the output path, so `--help`
-  writes a file named "--help") and give the take `onset` (1.582 s). Its window sat at (1188, 510), not (1240, 540): the
-  cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
-- Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
-  Details at (640, 520) cut the left text column at the edge, as for Livecut.
+## Continuum 2.0 (2026-12-11, HBA-287) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- One phase-locked partial mover: Glide (Morph moves every partial toward the target's nearest tones), Target (root and
+  notes), Stack (each partial also sung at a voicing's tones), Echo (repeats that go back through the mover, Resolve
+  settling them into the target), Output (Low Guard, tilt, width, mix, limit). Latency 4195 samples at 48 kHz (87 ms).
+  1.x's Corpus, Sculpt, Cascade, Freeze, user audio and banks are gone, and its presets do not load.
+- 1280x800 kit editor (window 1280x819), accent #d29a0f (sampled). Stage: the Field (every partial as a thread over the
+  last 3 s, target lanes glowing by Morph) with its keyboard, then five stations; station columns are 232 pt from x 60:
+  Glide 176, Target 408, Stack 640, Echo 872, Output 1104, clickable at editor y 356-458 (window y 439 used). The editor
+  always opens on Glide; the page is not saved.
+- Nothing sounds while the transport is stopped, so bar 1 is the first sound and no onset is needed.
+- Sets ask for the window at (1114, 610); macOS holds it above the Dock at (1114, 559), so the pointer parked at
+  screen (1514, 662) rests at editor (400, 84), blank stage between the summary line (to x 302) and the source
+  strip (from x 560). At x 1240 it would sit on the summary line's text.
+- profiles.json: root `Continuum`, `nameAttr` `presetName`, lane offset 4 (sidechain bus), `metaAttrs` `modMatrix` and
+  `macroNames` (a JSON array, as the session keeps it), `metaChildAttrs` `lane1Curve..lane4Curve` under the
+  `ContinuumModCurves` child. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve` and every
+  parameter; Root is a choice index (C 0 .. B 11), Notes an index into the note sets (Min9 9, Minor Scale 12), so a set's
+  `state` can retarget a preset to the stem's key (F minor) without a new preset file.
+- Takes (work dir `continuum/v2`, TAKES.md there): `glide` chords + Chord Snap (Morph 0 -> 100 % over bars 3-5, Slide
+  `macro2`), `echo` stabs + Chord Echo set to F Min9 (Repeats `macro2`, Bounce `macro6`), `stack` lead + Strummed Glass set
+  to F Minor Scale (Stack, Strum `macro2`). Click Echo or Stack before Play.
+- Pick by measuring the share of tonal energy on the target's pitch classes, the mean cents off 12-TET and the level
+  against the dry stem; on stabs measure the gaps between hits, where the echoes are. A preset whose Mod 1 sways Stretch
+  or Morph sits 14-22 cents off throughout; Bloom over 100 ms on a fast lead glides voices through off-scale pitches.
+- `cn-render` plays a preset over a WAV without automation; for automated candidates write a small renderer on
+  `cn::Engine` that sets parameters per block. cn-render treats any bare argument as the output path.
+
 ## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
 - A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
   and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
