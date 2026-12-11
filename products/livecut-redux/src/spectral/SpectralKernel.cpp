@@ -13,7 +13,6 @@ namespace
 {
 constexpr auto pi = std::numbers::pi;
 constexpr auto infinityFrame = std::numeric_limits<std::int64_t>::max ();
-double wrap(double phase) noexcept HBA_NONBLOCKING { return std::remainder(phase, 2 * pi); }
 } // namespace
 Configuration Configuration::prepare (double rate, int reference)
 {
@@ -198,7 +197,7 @@ bool Wola::windowSlice(const Job& job) noexcept HBA_NONBLOCKING {
                 b.primed = true;
             }
             if (magnitude > 1e-8 && b.previousMagnitude > 1e-8)
-                b.advance = expected + wrap (phase - b.previousPhase - expected);
+                b.advance = expected + wrapPhase(phase - b.previousPhase - expected);
             b.previousPhase = phase;
             b.previousMagnitude = magnitude;
             b.magnitude = magnitude;
@@ -245,12 +244,12 @@ bool Wola::windowSlice(const Job& job) noexcept HBA_NONBLOCKING {
             if (state.frozen)
             {
                 if (!p.capture)
-                    b.phase = wrap (b.phase + b.frozenAdvance);
+                    b.phase = wrapPhase(b.phase + b.frozenAdvance);
                 magnitude = b.frozenMagnitude;
             }
             else if (controls.smearMs > 0)
             {
-                b.phase = wrap (b.phase + b.advance);
+                b.phase = wrapPhase(b.phase + b.advance);
             }
             else
                 b.phase = b.previousPhase;
