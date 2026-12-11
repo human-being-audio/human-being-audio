@@ -527,7 +527,8 @@ TEST_CASE("A quiet repeat comes back at exactly Feedback, at every drive and for
     }
 }
 
-TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and blooms only above 100%",
+TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and without resonance blooms only above "
+          "100%",
           "[engine][space]") {
     struct Case {
         rm::DubRouting routing;
@@ -577,7 +578,7 @@ TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and
                         << mode.gain);
         CHECK(measured == Catch::Approx(drawn).epsilon(0.15));
 
-        // Just under unity the strongest mode still falls: nothing blooms below 100%.
+        // Just under unity the strongest mode still falls: with no Dub Resonance nothing blooms below 100%.
         const auto edge = measure(c, 0.97f, 30000.0);
         CHECK(level(edge, 26000.0, 28000.0) < level(edge, 2000.0, 4000.0) - 6.0);
     }

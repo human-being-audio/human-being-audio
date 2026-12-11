@@ -34,12 +34,13 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"head{n}Level", "Sets how loud this head's echo is in the output; it does not change what feeds back."},
     {"routing",
      "Picks what feeds back: head 1 alone, head 1 crossing sides, all four heads, or all four mixed across sides."},
-    {"feedback",
-     "Sets how much of the echo goes back on tape: higher repeats longer, and above 100% it builds on itself."},
+    {"feedback", "Sets how much echo goes back on tape: higher repeats longer, and past 100% it can build, sooner with "
+                 "Dub Resonance up."},
     {"crossFeed",
      "Sets how much the repeats cross between left and right, or Kronecker mixes the heads; Multi-Tap ignores it."},
     {"dubCutoff", "Low-passes the feedback inside the loop, so each repeat comes back darker than the last."},
-    {"dubRes", "Adds a resonant peak at Dub Cutoff inside the loop, which every repeat passes through again."},
+    {"dubRes", "Adds a resonant peak at Dub Cutoff inside the loop; the higher it is, the lower the Feedback at which "
+               "the loop builds."},
     {"dubHpf", "High-passes the feedback inside the loop at 12 dB per octave, so each repeat comes back thinner."},
     {"sendThrow",
      "Closes the echo input except while a MIDI note is held, so only what you play is thrown to the tape."},

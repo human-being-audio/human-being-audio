@@ -379,7 +379,7 @@ std::unique_ptr<Page> dubPage(Context& ctx, std::shared_ptr<Pictured> pictured) 
              visage::Font::kRight, graph.px(32.0f));
         canvas.setColor(t.inkA(0.10f));
         canvas.rectangle(barX, barY, barW, graph.px(4.0f));
-        canvas.setColor(now.feedback > 0.99 ? fluxColour() : dubColour());
+        canvas.setColor(now.feedback * now.dubPeak > 0.99 ? fluxColour() : dubColour());
         canvas.rectangle(barX, barY, barW * tank, graph.px(4.0f));
     };
     g.describe = [pictured](visage::Point u) {
