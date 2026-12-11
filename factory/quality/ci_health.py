@@ -87,16 +87,19 @@ def macos_product(job_name):
     return job_name.split(" · ")[0].split(" / ")[-1]
 
 
-MACOS_STEP = " · macOS"  # macos-product.yml's step for each product of a batch
+# The step a lane's batch job runs for each of its products: "<product> · <suffix>".
+PRODUCT_STEP = {"macos": " · macOS", "ubuntu": " · Ubuntu x64", "rtsan": " · RealtimeSanitizer",
+                "windows": " · Windows x64"}
 
 
-def macos_builds(job):
-    """(product, minutes) for each product a macOS job built: each product's own step of a batch, or the whole job
-    when it built one product."""
-    steps = [step for step in job.get("steps") or [] if step.get("name", "").endswith(MACOS_STEP)
+def builds(job):
+    """(product, minutes) for each product a job built: each product's own step of a batch, or else the whole job, as
+    a lane's job was when it built one product."""
+    suffix = PRODUCT_STEP.get(lane(job["name"]))
+    steps = [step for step in job.get("steps") or [] if suffix and step.get("name", "").endswith(suffix)
              and step.get("conclusion") in ("success", "failure") and step.get("started_at") and step.get("completed_at")]
     if steps:
-        return [(step["name"].removesuffix(MACOS_STEP),
+        return [(step["name"].removesuffix(suffix),
                  minutes(parse_time(step["started_at"]), parse_time(step["completed_at"]))) for step in steps]
     return [(macos_product(job["name"]), minutes(parse_time(job["started_at"]), parse_time(job["completed_at"])))]
 
@@ -108,17 +111,19 @@ def summarize_runs(runs, products):
         jobs = [j for j in run["jobs"] if j.get("started_at") and j.get("completed_at") and j["conclusion"] != "skipped"]
         if not jobs:
             continue
+        built = {name: [build for j in jobs if lane(j["name"]) == name for build in builds(j)]
+                 for name in ("ubuntu", "macos")}
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
-        full = sum(lane(j["name"]) == "ubuntu" for j in jobs) >= 0.8 * len(products)
+        full = len(built["ubuntu"]) >= 0.8 * len(products)
         # Before merge macOS builds a sample even where Linux builds everything, so only a run that builds (nearly)
         # every product on macOS (main's build) ranks the macOS order.
-        built = [build for j in jobs if lane(j["name"]) == "macos" for build in macos_builds(j)]
-        if len(built) >= 0.8 * len(products):
-            for product, took in built:
+        if len(built["macos"]) >= 0.8 * len(products):
+            for product, took in built["macos"]:
                 mac_minutes.setdefault(product, []).append(took)
         for job in jobs:
-            name, took = job["name"], minutes(parse_time(job["started_at"]), parse_time(job["completed_at"]))
-            lane_minutes.setdefault(lane(name), []).append(took)
+            name = job["name"]
+            # A lane's minutes are its products', so a batch of eight reads as eight builds, not one long one.
+            lane_minutes.setdefault(lane(name), []).extend(took for _, took in builds(job))
             if lane(name) in ("macos", "livecut-macos") and job.get("created_at"):
                 waits.append(minutes(parse_time(job["created_at"]), parse_time(job["started_at"])))
         start = min(parse_time(j["started_at"]) for j in jobs)
