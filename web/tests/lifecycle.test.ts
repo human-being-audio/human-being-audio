@@ -178,12 +178,15 @@ void test("the catalogue reads only listed products' releases, and the lab only 
 });
 
 void test("an archived product's installers are read from its free release, each verified", async () => {
-  const { record, row } = releaseOf(
+  const { record, row: built } = releaseOf(
     "retired-thing",
     "Retired Thing",
     "2.2.2",
     "archive/retired-thing/v2.2.2"
   );
+  // As GitHub lists a release archive.py free publishes: tagged on main, with the final
+  // release's record, whose source is that release's commit.
+  const row = { ...built, target_commitish: "main" };
   const asked: string[] = [];
   const readerFor =
     (rowAt: unknown): JsonReader =>

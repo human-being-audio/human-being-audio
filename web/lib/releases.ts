@@ -82,8 +82,9 @@ interface LatestEntry<Slug extends string> {
 interface ReleaseSubject {
   name: string;
   store: (os: Platform) => boolean;
-  // A retired product's installers keep the names its record gives them, whatever studio.json's
-  // platforms name a new installer today.
+  // A retired product's free release holds its final release's record. The installers keep the
+  // names it gives them, whatever studio.json's platforms name a new installer today, and its
+  // source is that release's commit, not the free release's own tag, which sits on main.
   recorded?: boolean;
 }
 
@@ -176,7 +177,7 @@ const publishedRelease = async <Slug extends string>(
     record.version !== version ||
     typeof record.source !== "string" ||
     !HEX40.test(record.source) ||
-    record.source !== row.target_commitish
+    (subject.recorded !== true && record.source !== row.target_commitish)
   ) {
     throw new Error(`Release record and source disagree for ${tagName}`);
   }
@@ -375,8 +376,8 @@ export const readExperiments = async (
 ): Promise<ReleaseCatalog<string>> => await readLatest(EXPERIMENTAL, read);
 
 // A published release can't take new files, so a retired product's free installers are a
-// release of their own, archive/<finalRelease>, at the final release's commit
-// (factory/release/archive.py free).
+// release of their own, archive/<finalRelease>, tagged on main (factory/release/archive.py
+// free).
 export const freeReleaseTag = (finalRelease: string): string =>
   `archive/${finalRelease}`;
 

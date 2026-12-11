@@ -91,6 +91,9 @@ class FakeGitHub:
             return (200, {}, json.dumps({"object": {"type": "commit", "sha": sha}}).encode()) if sha else (404, {}, b"{}")
         if method == "POST" and path == "/releases":
             payload = json.loads(body)
+            if self.repository == archive.PUBLIC and payload.get("target_commitish", "main") != "main":
+                # As GitHub answers a workflow's token that tags a commit whose workflow files are not main's.
+                return 403, {}, b'{"message": "Resource not accessible by integration"}'
             release_id = max([r["id"] for r in self.releases.values()] + [0]) + 1
             self.releases[payload["tag_name"]] = {"id": release_id, "assets": {}, "created": payload,
                                                   "draft": payload.get("draft", False),
@@ -103,7 +106,6 @@ class FakeGitHub:
             record["draft"] = record["published"]["draft"]
             if not record["draft"]:
                 record["immutable"] = True
-                self.commits.setdefault(tag, record["target"])
             return 200, {}, json.dumps(self.shown(tag)).encode()
         if method == "GET" and path.endswith("/assets"):
             assets = list(self.by_id(int(path.split("/")[2]))["assets"].values())
@@ -490,7 +492,7 @@ class FreeTests(unittest.TestCase):
         return {**{file: digest(data) for file, data in self.installers[name].items()},
                 **{file: original[file]["digest"] for file in ("SHA256SUMS", "release.json")}}
 
-    def test_the_final_release_is_given_away_as_a_release_of_its_own_at_the_same_commit(self):
+    def test_the_final_release_is_given_away_as_a_release_of_its_own_tagged_on_main(self):
         before = self.held("gone/v1.1.0")
         target, published, rows = self.free()
         self.assertEqual((target, published), ("archive/gone/v1.1.0", True))
@@ -498,13 +500,12 @@ class FreeTests(unittest.TestCase):
         self.assertEqual(self.held(target), self.expected("gone/v1.1.0"))
         self.assertEqual(self.held("gone/v1.1.0"), before)
         record = self.public.releases[target]
-        self.assertEqual({key: record["created"][key] for key in ("target_commitish", "draft", "prerelease", "name")},
-                         {"target_commitish": COMMITS["gone/v1.1.0"], "draft": True, "prerelease": False,
+        self.assertEqual({key: record["created"].get(key) for key in ("target_commitish", "draft", "prerelease", "name")},
+                         {"target_commitish": None, "draft": True, "prerelease": False,
                           "name": "Gone 1.1.0 (archived)"})
         self.assertIn("Gone is retired: 1.1.0 is its final version", record["created"]["body"])
         self.assertIn("/releases/tag/gone/v1.1.0", record["created"]["body"])
         self.assertEqual(record["published"], {"draft": False, "prerelease": False, "make_latest": "false"})
-        self.assertEqual(self.public.commits[target], COMMITS["gone/v1.1.0"])
         self.assertEqual(self.archived.methods(), [])
         self.public.requests.clear()
         self.assertEqual(self.free(), (target, False, [(file, "published earlier") for file, _ in rows]))
@@ -527,15 +528,14 @@ class FreeTests(unittest.TestCase):
     def test_a_draft_a_run_left_is_finished_and_a_different_file_on_it_refused(self):
         version_files = self.expected("gone/v1.1.0")
         pkg = "Gone-1.1.0.pkg"
-        self.public.add("archive/gone/v1.1.0", {pkg: self.installers["gone/v1.1.0"][pkg]}, draft=True,
-                        target=COMMITS["gone/v1.1.0"])
+        self.public.add("archive/gone/v1.1.0", {pkg: self.installers["gone/v1.1.0"][pkg]}, draft=True)
         target, published, rows = self.free()
         self.assertTrue(published)
         self.assertIn((pkg, "published, from an earlier run"), rows)
         self.assertEqual(self.held(target), version_files)
         self.assertEqual([method for method, _ in self.public.methods()].count("POST"), len(version_files) - 1)
-        del self.public.releases[target], self.public.commits[target]
-        self.public.add(target, {pkg: b"something else"}, draft=True, target=COMMITS["gone/v1.1.0"])
+        del self.public.releases[target]
+        self.public.add(target, {pkg: b"something else"}, draft=True)
         self.public.requests.clear()
         with self.assertRaisesRegex(RuntimeError, "already holds a different Gone-1.1.0.pkg.*delete the draft"):
             self.free()
@@ -558,16 +558,7 @@ class FreeTests(unittest.TestCase):
         self.assertEqual(self.public.methods(), [])
         self.assertNotIn("archive/gone/v1.1.0", self.public.releases)
 
-    def test_a_stray_draft_or_tag_or_a_record_naming_another_commit_publishes_nothing(self):
-        target = "archive/gone/v1.1.0"
-        self.public.add(target, {}, draft=True, target="c" * 40)
-        with self.assertRaisesRegex(RuntimeError, "not one at b{40}: delete them"):
-            self.free()
-        del self.public.releases[target]
-        self.public.commits[target] = "c" * 40
-        with self.assertRaisesRegex(RuntimeError, "tag archive/gone/v1.1.0 points at another commit"):
-            self.free()
-        del self.public.commits[target]
+    def test_a_record_naming_another_commit_than_its_release_publishes_nothing(self):
         self.public.commits["gone/v1.1.0"] = "d" * 40
         with self.assertRaisesRegex(RuntimeError, "release.json names another source"):
             self.free()

@@ -76,7 +76,7 @@ A retired product's code is deleted, and its final release is given away free to
    - Run both unit test suites and `npm test` in `web/`. Each failure names what is still left.
 2. After it merges and the website has deployed, run **Retire a product**: `gh workflow run retire.yml -R human-being-audio/human-being-audio --ref main -f product=<slug>`. It gives away the final release. Add `-f tag=<slug>/vX.Y.Z` to give away an earlier one too.
 
-   The free copy is a public release of its own, tagged `archive/<slug>/vX.Y.Z`, at the same commit as the original. The original release is immutable once published, so it can't take back the installers it left for the store. The workflow:
+   The free copy is a public release of its own, tagged `archive/<slug>/vX.Y.Z` on main: a workflow's token can't tag the original's commit, whose workflow files are no longer main's. Its notes link the original release and its source. The original release is immutable once published, so it can't take back the installers it left for the store. The workflow:
    - takes each installer from the original release where it is still there, and otherwise from the private installer archive
    - checks every file against the original's `SHA256SUMS`
    - uploads the files to a draft with that `SHA256SUMS` and `release.json`
