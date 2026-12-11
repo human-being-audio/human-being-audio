@@ -40,6 +40,9 @@ jobs:
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
+      # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
+      - name: Note when the build starts
+        run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         id: ccache
         with:

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import native
@@ -139,9 +140,69 @@ class NativeQualityTests(unittest.TestCase):
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
         self.assertEqual(native.lint_inputs("p", sources, ["products/p/src/a.cpp"]), {"products/p/src/a.cpp"})
+        # Without Ninja's record of what each unit read, a header checks every unit that could read it.
         self.assertEqual(native.lint_inputs("p", sources, ["products/p/src/a.h"]), sources)
         self.assertEqual(native.lint_inputs("p", sources, ["modules/dsp/include/gain.h"]), sources)
         self.assertEqual(native.lint_inputs("p", sources, ["products/other/src/a.h"]), set())
+
+    def test_before_merge_a_header_checks_only_the_units_that_read_it(self):
+        sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
+        depends = {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h", "modules/dsp/include/gain.h"},
+                   "products/p/src/b.cpp": {"products/p/src/b.cpp", "modules/dsp/third_party/hiir/x.h"},
+                   "modules/dsp/tests/Gain.cpp": {"modules/dsp/tests/Gain.cpp", "modules/dsp/include/gain.h"}}
+        def check(*changes):
+            return native.lint_inputs("p", sources, list(changes), depends)
+        self.assertEqual(check("products/p/src/a.h"), {"products/p/src/a.cpp"})
+        self.assertEqual(check("modules/dsp/include/gain.h"), {"products/p/src/a.cpp", "modules/dsp/tests/Gain.cpp"})
+        self.assertEqual(check("modules/dsp/third_party/hiir/x.h"), {"products/p/src/b.cpp"})
+        self.assertEqual(check("products/p/src/b.cpp", "web/a.ts", "studio.json", "products/p/presets/A.json"),
+                         {"products/p/src/b.cpp"})
+        # The lint driver's selection is native.py's own tests' to check, and main's build checks every unit.
+        self.assertEqual(check(".github/workflows/native.yml", "factory/quality/native.py"), set())
+        # What sets every unit's flags, or what every check reads, checks them all.
+        for path in ("products/p/CMakeLists.txt", "cmake/StudioProject.cmake", "cmake/Product.h.in",
+                     "cmake/native-presets.json", "modules/dsp/CMakeLists.txt", ".clang-tidy", "cmake/RunTidy.cmake"):
+            with self.subTest(path=path):
+                self.assertEqual(check(path), sources)
+        self.assertEqual(check("products/other/CMakeLists.txt"), set())
+        # A unit Ninja has no record of is checked when any header changes.
+        partial = {s: d for s, d in depends.items() if s != "products/p/src/b.cpp"}
+        self.assertEqual(native.lint_inputs("p", sources, ["products/p/src/a.h"], partial),
+                         {"products/p/src/a.cpp", "products/p/src/b.cpp"})
+
+    def test_build_depends_reads_ninjas_deps_log_into_repository_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            build = root / "products/p/build/ci"
+            build.mkdir(parents=True)
+            listing = ("src/CMakeFiles/a.dir/a.cpp.o: #deps 3, deps mtime 1 (VALID)\n"
+                       "    ../../src/a.cpp\n    ../../../../modules/dsp/include/gain.h\n    /usr/include/stdio.h\n\n"
+                       "src/CMakeFiles/t.dir/a.cpp.o: #deps 1, deps mtime 1 (VALID)\n    ../../src/a.h\n\n")
+            ran = []
+
+            def fake(command, **kwargs):
+                ran.append(command)
+                return subprocess.CompletedProcess(command, 0, listing, "")
+            outputs = {"products/p/src/a.cpp": {str(build / "src/CMakeFiles/a.dir/a.cpp.o"),
+                                                str(build / "src/CMakeFiles/t.dir/a.cpp.o")},
+                       "products/p/src/b.cpp": {str(build / "src/CMakeFiles/b.dir/b.cpp.o")}}
+            with unittest.mock.patch("subprocess.run", fake):
+                depends = native.build_depends(build, outputs, root=root, ninja="ninja")
+            self.assertEqual(ran, [["ninja", "-C", str(build), "-t", "deps"]])
+            self.assertEqual(depends, {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h",
+                                                                "modules/dsp/include/gain.h"}})
+            with unittest.mock.patch("subprocess.run", side_effect=OSError("no ninja")):
+                self.assertIsNone(native.build_depends(build, outputs, root=root, ninja="ninja"))
+
+    def test_main_checks_every_translation_unit_and_only_a_change_before_merge_its_own(self):
+        native_yml = (native.ROOT / ".github/workflows/native.yml").read_text()
+        self.assertIn('if [ "$EVENT" != main ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi', native_yml,
+                      "native.yml's plan step writes lint_base only for a pull request or the merge queue: main's "
+                      "build passes the Ubuntu jobs no base, so clang-tidy checks every translation unit there")
+        self.assertIn("      lint_base: ${{ steps.plan.outputs.lint_base }}\n", native_yml)
+        self.assertNotIn("quality-base: ${{ needs.plan.outputs.base }}", native_yml,
+                         "Pass the Ubuntu jobs `quality-base: ${{ needs.plan.outputs.lint_base }}`, which is empty "
+                         "on main, so main's clang-tidy check stays whole")
 
     def test_docs_only_and_web_changes_do_not_wait_for_an_unselected_plugin(self):
         self.assertEqual(native.plan_checks(self.products, ["README.md"])["jobs"], [])
@@ -654,7 +715,7 @@ class NativeQualityTests(unittest.TestCase):
                         "steps.batch.outputs.product{n} }} · Windows x64")
         lanes = {
             "ubuntu": (jobs["ubuntu"], "ubuntu-product", "${{ steps.batch.outputs.product{n} }} · Ubuntu x64",
-                       "          quality-base: ${{ needs.plan.outputs.base }}\n"),
+                       "          quality-base: ${{ needs.plan.outputs.lint_base }}\n"),
             "realtime": (jobs["realtime"], "realtime-product",
                          "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer", ""),
             "windows": (jobs["windows"], "windows-product", windows_name,
@@ -681,7 +742,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertRegex(job, r"(?m)^    timeout-minutes: 180$")
         actions = {
             "macos-plugin": ("ccache-mac-${{ inputs.product }}-plugin-", "ccache-mac-", "junit-macos",
-                             ("ctest --preset dev", "pluginval.sh", "clap-validator.sh")),
+                             ("ctest --preset ci", "pluginval.sh", "clap-validator.sh")),
             "ubuntu-product": ("ccache-ubuntu-${{ inputs.product }}-", "ccache-ubuntu-", "junit-ubuntu",
                                ("ctest --preset ci", "linux_runtime.py check", "linux-distros.sh", "studio-lint")),
             "realtime-product": ("ccache-rtsan-${{ inputs.product }}-", "ccache-rtsan-", "junit-rtsan",

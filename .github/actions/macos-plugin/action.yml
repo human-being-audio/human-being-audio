@@ -20,13 +20,15 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: bash cmake/queue-guard.sh
     # The products of a batch take turns in one ccache directory, so each starts from its own cache and reports its own
-    # hit rate under its own heading in the job's summary.
+    # hit rate under its own heading in the job's summary. HBA_CCACHE_SINCE is when this product's turn starts:
+    # the report keeps only the entries its build used, which is all main saves (ci_summary.py).
     - name: Clear the previous product's ccache
       shell: bash
       env:
         PRODUCT: ${{ inputs.product }}
       run: |
         rm -rf "$CCACHE_DIR" "$CCACHE_STATSLOG"
+        echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
         echo "## ${PRODUCT}" >> "$GITHUB_STEP_SUMMARY"
     - uses: actions/cache/restore@v6
       id: ccache
@@ -46,24 +48,26 @@ runs:
         python3 - <<'PY' >> "$GITHUB_OUTPUT"
         import json, os, re
         p = json.loads(open("studio.json").read())["products"][os.environ["PRODUCT"]]
-        art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+        art = "build/ci/" + p["artifacts"]
         setup = re.search(r"^hba_product_setup\((\w+)\)", open(f"products/{os.environ['PRODUCT']}/CMakeLists.txt").read(), re.M)
         print(f"name={p['name']}")
         print(f"artefacts={art}")
         print(f"namespace={setup.group(1)}")
         PY
-    # The dev build's CTest run covers the core, engine and offline tool tests too. Ubuntu's RealtimeSanitizer job
-    # covers the plugin-off engine configuration.
+    # The ci preset is Release without LTO or debug information, as on Ubuntu and Windows: the dev preset's debug
+    # information tripled each product's ccache, past what the repository's 10 GB of caches holds for every product.
+    # Its CTest run covers the core, engine and offline tool tests too. Ubuntu's RealtimeSanitizer job covers the
+    # plugin-off engine configuration.
     - name: Configure
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:
         NS: ${{ steps.meta.outputs.namespace }}
-      run: cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" "-D${NS}_BUILD_TESTS=ON"
+      run: cmake --preset ci -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" "-D${NS}_BUILD_TESTS=ON"
     - name: Build
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: cmake --build --preset dev
+      run: cmake --build --preset ci
     - name: Report the ccache hit rate
       if: ${{ !cancelled() }}
       shell: bash
@@ -73,17 +77,17 @@ runs:
       name: Run the tests
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: ctest --preset dev
+      run: ctest --preset ci
     - name: Name the failed tests
       if: failure() && steps.tests.outcome == 'failure'
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/dev/junit.xml
+      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/ci/junit.xml
     - if: failure() && steps.tests.outcome == 'failure'
       uses: actions/upload-artifact@v7
       with:
         name: junit-macos-${{ inputs.product }}
-        path: products/${{ inputs.product }}/build/dev/junit.xml
+        path: products/${{ inputs.product }}/build/ci/junit.xml
         if-no-files-found: ignore
         overwrite: true
 
@@ -102,7 +106,7 @@ runs:
         sys.path.insert(0, sys.argv[1])
         import release
         for p in release.plugins(release.product(sys.argv[2])):
-            art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+            art = "build/ci/" + p["artifacts"]
             print(p["name"], art, sep="\t")
         PY
         )
@@ -123,7 +127,7 @@ runs:
         sys.path.insert(0, sys.argv[1])
         import release
         for p in release.plugins(release.product(sys.argv[2])):
-            art = "build/dev/" + p["artifacts"].replace("/Release", "/RelWithDebInfo")
+            art = "build/ci/" + p["artifacts"]
             print(p["name"], art, ",".join(p["formats"]), sep="\t")
         PY
         )
@@ -142,7 +146,7 @@ runs:
         PRODUCT: ${{ inputs.product }}
       run: |
         echo "::error title=${PRODUCT} · macOS::${PRODUCT} failed on macOS: see its steps above. The batch builds its other products all the same."
-    # A batch builds its products on one runner's disk, and a dev build takes about 1.5 GB.
+    # A batch builds its products on one runner's disk.
     - name: Free the build tree for the batch's next product
       if: ${{ !cancelled() }}
       shell: bash

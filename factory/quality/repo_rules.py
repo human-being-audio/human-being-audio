@@ -6,6 +6,7 @@ import fnmatch
 import functools
 import io
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -2111,6 +2112,63 @@ def cache_save_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_W
                 last = next((i for i in range(at + 1, len(lines)) if _STEP_START.match(lines[i])), len(lines))
                 if not any(re.search(r"\bif: .*github\.ref == 'refs/heads/main'", step) for step in lines[first:last]):
                     gaps.append(f"{path}:{at + 1}: this save is not limited to main")
+    return gaps
+
+
+_CCACHE_PATH = re.compile(r"^\s*path: \.ccache\s*$")
+_CCACHE_REPORT = re.compile(r"ci_summary\.py\"? ccache\b")
+
+
+def ccache_trim_gaps(root: Path = ROOT, workflows: Iterable[str] = BEFORE_MERGE_WORKFLOWS) -> list[str]:
+    """Saves of a `.ccache` directory, in the workflows that run before merge and the local actions they run, that
+    would keep entries the build did not use: each job (or action) must write HBA_CCACHE_SINCE before restoring the
+    cache and run `ci_summary.py ccache`, which evicts the rest, between the restore and the save."""
+    workflows = list(workflows)
+    gaps: list[str] = []
+    for path in [*workflows, *local_actions(root, workflows)]:
+        text = (root / path).read_text(encoding="utf-8")
+        blocks = _workflow_jobs(text) if path in workflows else {"": text}
+        for job, block in blocks.items():
+            lines = block.splitlines()
+            starts = [i for i, line in enumerate(lines) if _STEP_START.match(line)] + [len(lines)]
+            steps = [lines[a:b] for a, b in zip(starts, starts[1:])]
+            restore = save = None
+            for index, step in enumerate(steps):
+                if any(_CCACHE_PATH.match(line) for line in step):
+                    if any("uses: actions/cache/restore@" in line for line in step) and restore is None:
+                        restore = index
+                    elif any("uses: actions/cache/save@" in line for line in step):
+                        save = index
+            if save is None:
+                continue
+            where = f"{path}" + (f" job `{job}`" if job else "")
+            if restore is None or not any("HBA_CCACHE_SINCE=" in line for step in steps[:restore] for line in step):
+                gaps.append(f"{where}: HBA_CCACHE_SINCE is not written to $GITHUB_ENV before the ccache is restored")
+            if restore is None or not any(_CCACHE_REPORT.search(line) for step in steps[restore:save] for line in step):
+                gaps.append(f"{where}: no `ci_summary.py ccache` step between the ccache's restore and its save")
+    return gaps
+
+
+_PRECOMPILED_HEADERS = re.compile(r"\btarget_precompile_headers\s*\(")
+
+
+def precompiled_header_gaps(root: Path = ROOT) -> list[str]:
+    """Studio CMake that makes a precompiled header, which ccache cannot cache, or a ccache setup that lets a
+    dependency make one."""
+    gaps: list[str] = []
+    helpers = (root / "cmake/StudioHelpers.cmake").read_text(encoding="utf-8")
+    setup = re.search(r"(?ms)^macro\(hba_enable_ccache\)\n(.*?)^endmacro\(\)", helpers)
+    if not setup or not re.search(r"(?m)^\s*set\(CMAKE_DISABLE_PRECOMPILE_HEADERS ON\)", setup.group(1)):
+        gaps.append("cmake/StudioHelpers.cmake: hba_enable_ccache does not set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)")
+    for top in ("cmake", "modules", "products", "research", "factory/showcase"):
+        for parent, dirs, files in os.walk(root / top):
+            dirs[:] = sorted(d for d in dirs if d not in {"third_party", "libs", "build", "_deps", ".cpm-cache"})
+            for name in sorted(files):
+                if name == "CMakeLists.txt" or name.endswith(".cmake"):
+                    file = Path(parent) / name
+                    for number, line in enumerate(file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                        if _PRECOMPILED_HEADERS.search(line) and not line.lstrip().startswith("#"):
+                            gaps.append(f"{file.relative_to(root).as_posix()}:{number}: {line.strip()}")
     return gaps
 
 
