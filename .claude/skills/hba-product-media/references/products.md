@@ -807,6 +807,51 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
 
+## Catenary — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
+- Captured 2026-12-11 (HBA-286, version 1.0.0) with the plug-in window at (1240, 559), Live's browser closed. Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
+  `vpm` 29 Glossy VPM Clav on the Exciter page (two-step chord stabs; VPM Index 15 → 85 % from bar 3 to bar 9, VPM
+  Fold 30 → 75 % from bar 9 to bar 12); `strings` 08 Steel Tension Arp on the Resonator page (eighth-note arpeggio;
+  Dispersion 30 → 90 % from bar 7 to bar 11, Waveguide Damp 15 → 50 % from bar 11 to bar 14); `formant` 41 Breath
+  Formant Choir on the Body·Form page (Fm9, Dbmaj7/F, Ebadd9, Cm7/Eb held two bars each; Formant Vowel 10 → 62 % from
+  bar 5 to bar 9, Formant Shift 0 → -5 st from bar 10 to bar 12). Nothing sounds while Live is stopped, so no gate.
+- What measures as audible: VPM Index on the Clav (centroid 0.65 → 1.6 kHz at -1.3 dB); Dispersion only above about 60 %
+  (fine-spectrum change 1.2 dB at 62 %, 3.4 dB at 90 %, level flat); Formant Vowel on the Choir (7-10 dB of spectral
+  change within 1.4 dB of level). Formant Shift, Skirt and Mix each cost 3-5 dB of level at their extremes, and the
+  sequence presets (58-73) measured dark and barely answered VPM. The work dir's `tools/ct_take` plays a set spec
+  through `ct::Engine`; `tools/measure.py` and `tools/ab.py` give per-bar and A/B numbers.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-43746E72`, root `Catenary`, `nameAttr`
+  `CatenaryPresetName`, lane offset 1. State: root attributes `modMatrix` and `macroNames`, a `CatenaryCurves` child
+  (the Motion lanes) and a `CatenaryFreeCurves` child (the Free EG lanes), both with `lane1Curve..lane4Curve`, plus 147
+  PARAMs (choices as indices). preset2state prints the Free EG lanes as `@free1Curve..@free4Curve`, which profiles.json
+  maps back to `lane<n>Curve` under `CatenaryFreeCurves`. Quality and Touch Play print at their defaults.
+- Editor 1280x800 pt (window 1280x819), background 0x09090b, accent OKLCH hue 334 (cerise #ef92dd for exciter and
+  waveguide), teal 192 (#41d3ce, body and formant), amber 52 (#ffa56c, Morph and Free EG). It opens on the Exciter
+  page every time its window opens. The station strip's tabs are hotspots ("Exciter deck" .. "Morph & Gestures
+  deck") at window y 460: Exciter 73, Resonator 174, Body·Form 276, Space 377, Voicing 478, Morph·EG 580. A press on
+  the chamber switches to Exciter and drags Strike Pos: change pages only from the strip.
+- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play` (dev build's `ui/`) draws any page at 2560x1600: focus 0
+  Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4, 4 Matrix, 5
+  Responses), 7 Library.
+- Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's
+  bottom), `[640, 520, 552, 312]` (the chamber card), `[640, 846, 10, 72]` (the Body·Form plate's edge), `[640, 1110,
+  30, 32]` (the description's first line) and `[640, 1500, 170, 92]` (macro slot 3). After them only the two
+  full-width rules cross the left edge; with the window at y 559 its rounded corner and 2-px border also reach the
+  crop's right and bottom edges: `[2516, 1556, 44, 44]`, `[2558, 520, 2, 1080]` and `[640, 1598, 1920, 2]`.
+- Crops: video `wide` [240, 60, 4800, 2700] and gallery `session` [240, 0, 4800, 2700] (the f- composites sit 60 px
+  higher than the mov); both end at the editor's right edge and take in the whole arrangement. The capture badge is
+  the same in all three takes: video [[2500, 1118, 102, 2, "0x383637"], [2494, 1120, 108, 36, "0x2a2829"]], gallery
+  [[2494, 1058, 136, 38, "0x2f2e2d"], [2494, 1096, 136, 1, "0x000000"], [2494, 1097, 136, 1, "0x070708"]], gallery
+  trim 2. Live's Pack Overview panel at the right edge: video [4352, 182, 752, 80, "0x303030"], gallery [4352, 122, 751,
+  80, "0x363636"]. Once Live scrolls the arrangement (the formant take by bar 12), the clip header's left edge shows
+  the tail of the clip name: video `takes.formant.mask` adds [240, 306, 100, 22, "0x4bb3a4"], gallery [240, 246, 100,
+  22, "0x56bcaf"].
+- The Breath exciter fades in: the formant take's first sample is 33 ms before check_takes' -45 dB onset, so its
+  `onset` is set by hand (2.1625 s). The Choir's Mod 1, a four-bar sine at 0.48, also moves Formant Vowel, so the drawn
+  peaks are not where the Vowel tape points: caption the automation, not a vowel. The Body·Form graph draws the
+  formant skirt, the filter and their sum; Glass Plate is only its caption. Close-shot captions cover the page title:
+  `alpha` 1. The Clav is a 20 dB crest-factor take: at `gainDb` -1.5 (Choir -1.5, Arp 0) its stabs see at most 2.5 dB
+  of limiting and it plays at -21.3 LUFS against the others' -14; every dB nearer costs about a dB more on each stab.
+
 ## Vernier — a sampler instrument; no QA set, the device is cloned from Tract Form
 - No sample to load. Every factory preset plays one of 24 built-in sources, chosen by the `source` choice: 12
   64-frame scan tables and 12 samples, which the engine builds itself. Only a player's own sample rides in the session,

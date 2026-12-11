@@ -781,6 +781,89 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
+  catenary: {
+    video: {
+      title: "Catenary in Ableton Live 12",
+      badge: "Watch it ring",
+      seconds: 39,
+      width: 1920,
+      height: 1080,
+      poster: "/media/catenary/catenary-demo-poster.webp",
+      sources: [
+        {
+          src: "/media/catenary/catenary-demo.webm",
+          type: 'video/webm; codecs="vp9, opus"',
+        },
+        {
+          src: "/media/catenary/catenary-demo.mp4",
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each factory preset into Catenary while arrangement automation moves two of its controls. Glossy VPM Clav's VPM Index and Fold on the Exciter page, Steel Tension Arp's Dispersion and Damp on the Resonator page, and Breath Formant Choir's Vowel and Formant Shift on the Body·Form page.",
+    },
+    gallery: [
+      {
+        src: "/media/catenary/gallery/01-live-session-vpm.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Clav",
+        alt: "Catenary in Ableton Live 12 playing Glossy VPM Clav: a MIDI clip of short chords with automation lanes for VPM Index and VPM Fold, beside the editor on the Exciter page",
+      },
+      {
+        src: "/media/catenary/gallery/02-glossy-vpm-clav-exciter.webp",
+        width: 2560,
+        height: 1598,
+        label: "Glossy VPM Clav",
+        alt: "Glossy VPM Clav on the Exciter page: the Click exciter in VPM Fold mode, its waveform at Index 100 % and Fold 81 %, under the string drawn over its nodal plate, the Hollow Wood body's sixteen modes and four of twelve voices sounding",
+      },
+      {
+        src: "/media/catenary/gallery/03-steel-tension-arp-waveguide.webp",
+        width: 2560,
+        height: 1598,
+        label: "Steel Tension Arp",
+        alt: "Steel Tension Arp on the Resonator page: the Pluck String waveguide in Series routing, its partials drawn as bars at Dispersion 100 % and Damp 41 %, beside the WG Decay, Dispersion, WG Damp and Loop Nonlin values",
+      },
+      {
+        src: "/media/catenary/gallery/04-breath-formant-choir-formant-skirt.webp",
+        width: 2560,
+        height: 1598,
+        label: "Breath Formant Choir",
+        alt: "Breath Formant Choir on the Body·Form page: the formant skirt's three peaks, the Warm LP 24 filter and their sum, with the Breath exciter driving an Open Bore into the Glass Plate body, Vowel at 62 % and Form Shift at −5.0 st",
+      },
+      {
+        src: "/media/catenary/gallery/05-vpm-index-and-fold.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "VPM Fold waveform",
+        alt: "The Exciter page up close: the VPM Fold waveform at VPM 6.00x, Index 100 % and Fold 81 %, over the Burst, Noise Hz, N Skirt, VPM FB and VPM Dir values, with VPM Index at 85 % beside Force, Hardness and VPM Ratio",
+      },
+      {
+        src: "/media/catenary/gallery/06-waveguide-dispersion.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Waveguide partials",
+        alt: "The Resonator page up close: the Pluck String's partials as bars at Dispersion 100 %, Damp 41 % and Nonlin 34 %, beside Dispersion at 90 %, WG Damp at 41 % and the Coupling, WG Level and Body values",
+      },
+      {
+        src: "/media/catenary/gallery/07-formant-vowel-and-shift.webp",
+        width: 1920,
+        height: 1080,
+        detail: true,
+        label: "Formant skirt",
+        alt: "The Body·Form page up close: the formant skirt's three peaks, the Warm LP 24 curve and their sum from 20 Hz to 20 kHz, beside Formant Mix 78 %, Vowel 62 %, Form Shift −5.0 st and Skirt 72 %",
+      },
+      {
+        src: "/media/catenary/gallery/08-live-session-formant.webp",
+        width: 2560,
+        height: 1440,
+        label: "In Live · Choir",
+        alt: "Catenary in Ableton Live 12 playing Breath Formant Choir: a MIDI clip of held chords with automation lanes for Formant Vowel and Formant Shift, beside the editor on the Body·Form page",
+      },
+    ],
+  },
   conduit: {
     video: {
       title: "Conduit in Ableton Live 12",

@@ -145,6 +145,15 @@
                          ["TesseraCurves", "lane3Curve", "lane3Curve"], ["TesseraCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-54737261"
     },
+    "catenary": {
+      "vst3": "Catenary", "root": "Catenary", "nameAttr": "CatenaryPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["CatenaryCurves", "lane1Curve", "lane1Curve"], ["CatenaryCurves", "lane2Curve", "lane2Curve"],
+                         ["CatenaryCurves", "lane3Curve", "lane3Curve"], ["CatenaryCurves", "lane4Curve", "lane4Curve"],
+                         ["CatenaryFreeCurves", "lane1Curve", "free1Curve"], ["CatenaryFreeCurves", "lane2Curve", "free2Curve"],
+                         ["CatenaryFreeCurves", "lane3Curve", "free3Curve"], ["CatenaryFreeCurves", "lane4Curve", "free4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-43746E72"
+    },
     "vernier": {
       "vst3": "Vernier", "root": "Vernier", "nameAttr": "VernierPresetName", "laneOffset": 1,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
