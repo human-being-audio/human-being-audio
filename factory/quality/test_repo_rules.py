@@ -599,9 +599,11 @@ CPMAddPackage(
 
 WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
          '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
-         'permissions:\n  actions: write\n\n'
+         'permissions:\n  actions: write\n  pull-requests: write\n\n'
          'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
-         '        run: python3 factory/release/queue_status.py --issue --build-main\n')
+         '      - uses: actions/checkout@v7\n        with:\n'
+         '          sparse-checkout: /factory/release/queue_status.py\n'
+         '        run: python3 factory/release/queue_status.py --issue --build-main --comment-conflicts\n')
 
 
 class QueueWatchTests(unittest.TestCase):
@@ -651,6 +653,12 @@ class QueueWatchTests(unittest.TestCase):
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
             "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on push"),
             "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
+            "conflicts found when the first lands": (WATCH.replace(" --comment-conflicts", ""),
+                                                     "--comment-conflicts"),
+            "a token that can't comment": (WATCH.replace("pull-requests: write", "pull-requests: read"),
+                                           "pull-requests: write"),
+            "every file checked out": (WATCH.replace("          sparse-checkout: /factory/release/queue_status.py\n",
+                                                     ""), "sparse-checkout"),
         }
         for case, (text, says) in cases.items():
             with self.subTest(case):

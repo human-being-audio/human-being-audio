@@ -872,6 +872,15 @@ def queue_watch_gaps(text: str) -> list[str]:
     elif not re.search(r"^\s+actions: write\b", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: without `permissions: actions: write` its token can't start main's build "
                     "(gh workflow run native.yml)")
+    if not re.search(r"queue_status\.py\b.*--comment-conflicts", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --comment-conflicts, so two open pull requests "
+                    "that conflict are found only when the first lands and the queue puts the second out")
+    elif not re.search(r"^\s+pull-requests: write\b", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: without `permissions: pull-requests: write` its token can't comment on a pull "
+                    "request that conflicts with another")
+    elif not re.search(r"^\s+(?:sparse-checkout|filter):", text, re.M):
+        gaps.append(f"{QUEUE_WATCH}: checks out every file, so pairing the pull requests fetches all of main's history "
+                    "with its files. Keep actions/checkout's sparse-checkout, which makes the clone blob-less")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
                     "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
