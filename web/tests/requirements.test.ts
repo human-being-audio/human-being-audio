@@ -157,7 +157,42 @@ void test("known issues are the plug-in's own and the studio-wide ones, never pu
     knownIssuesOf(PRODUCTS_BY_SLUG["pole-field"], rows).map((i) => i.url),
     ["https://x/1", "https://x/3"]
   );
-  assert.throws(() => knownIssuesOf(PRODUCTS_BY_SLUG["pole-field"], {}));
+});
+
+void test("archived names still count and Benchmark is distinct from Bench", () => {
+  const rows = [
+    { html_url: "https://x/1", title: "Ligature Link fails to pair" },
+    { html_url: "https://x/2", title: "Benchmark results fail to load" },
+    { html_url: "https://x/3", title: "Bench and Ligature: timing" },
+  ];
+  const urls = (name: string) =>
+    knownIssuesOf({ name }, rows).map((issue) => issue.url);
+  assert.deepEqual(urls("Bench"), ["https://x/2", "https://x/3"]);
+  assert.deepEqual(urls("Pole Field"), ["https://x/2"]);
+});
+
+void test("known issues continue after a full page even when every row was filtered out", async (t) => {
+  const product = PRODUCTS_BY_SLUG["pole-field"];
+  const full = Array.from({ length: 100 }, () => ({
+    html_url: "https://x/1",
+    title: "Cutline: notes",
+  }));
+  const issue = { html_url: "https://x/2", title: "Pole Field: clicks" };
+  const pages: string[] = [];
+  const issues = await readKnownIssues(product, async (url) => {
+    pages.push(new URL(url).searchParams.get("page") ?? "1");
+    return await Promise.resolve(pages.length === 1 ? full : [issue]);
+  });
+  assert.deepEqual(pages, ["1", "2"]);
+  assert.deepEqual(issues, [{ title: issue.title, url: issue.html_url }]);
+  const logged = t.mock.method(console, "error", noop);
+  let calls = 0;
+  const failed = await readKnownIssues(product, async () => {
+    calls += 1;
+    return await Promise.resolve(calls === 1 ? full : {});
+  });
+  assert.equal(failed, null);
+  assert.equal(logged.mock.callCount(), 1);
 });
 
 void test("macOS install notes explain format customization and how to uninstall bundles", () => {

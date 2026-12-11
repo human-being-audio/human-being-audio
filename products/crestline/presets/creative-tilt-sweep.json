@@ -60,7 +60,7 @@
         "latencyMode": 1,
         "oversample": 2,
         "mod2On": 1,
-        "mod2Rate": 11,
+        "mod2Rate": 10,
         "mod2Shape": 0,
         "mod2Depth": 0.9,
         "macro1": 0,

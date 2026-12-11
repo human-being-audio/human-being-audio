@@ -64,7 +64,8 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
   A header or build configuration change checks every studio translation unit for its consumers.
 - **Real-time audio** — on Ubuntu run `cmake --workflow --preset rtsan`
   inside a product. This instruments the engine and exercises its real render paths under LLVM's
-  RealtimeSanitizer. The checks run alongside ordinary PR builds. Signed release presets are independent.
+  RealtimeSanitizer. For ordinary product changes, CI runs this check in the merge queue. Pull requests that
+  change platform CI inputs also run it before queuing. Signed release presets are independent.
 - **New products** — register the slug in `studio.json` and include `cmake/native-test-presets.json`
   from the product presets; its tests then run four at a time, so a test that holds the engine to a wall-clock
   budget is discovered `RUN_SERIAL`, as Datum's is. Mark the real DSP render entry point `[[clang::nonblocking]]`.
