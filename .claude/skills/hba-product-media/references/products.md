@@ -807,3 +807,49 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   [[2498, 1080, 106, 2, "0x373536"], [2492, 1082, 112, 36, "0x2b2929"]], roller the same boxes in 0x454344 and
   0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
+
+## Vernier — a sampler instrument; no QA set, the device is cloned from Tract Form
+- No sample to load. Every factory preset plays one of 24 built-in sources, chosen by the `source` choice: 12
+  64-frame scan tables and 12 samples, which the engine builds itself. Only a player's own sample rides in the session,
+  as a `UserSample` child, and no factory preset uses one.
+- Takes (172 BPM, 16 bars, one MIDI clip each, the raw parameters automated). The specs and `gen_sets.py` are in the
+  work dir's `v1/cfg/`.
+  - `scan`: 26 Crystal Field on the Source page, playing Fm9, Dbmaj7, Ebadd9 and Cm7 for two bars each. Start goes
+    5 → 75 % from bar 3 to bar 9, and LFO 1 sways it.
+  - `zplane`: 03 Steel Snarl on the Filter page, a two-bar F minor bass at F1. Morph goes 0 → 100 % from bar 3 to
+    bar 9, and Frequency 45 → 75 % from bar 9 to bar 13.
+  - `converter`: 10 Twelve Bit Rollers on the Converter page, the Jungle Break's 16 slices from C4 as eighths. Clock
+    goes 26.0 → 6.0 kHz from bar 3 to bar 9, and Bits 12 → 8 from bar 9 to bar 12.
+
+  No gate is needed: nothing sounds while Live is stopped.
+- Picking presets by measurement (the work dir's `tools/vn_take` plays a set's clip and lanes through `vn::Engine`;
+  `tools/perbar.py` prints the spectrum per bar):
+  - The converter's clock and bits change a loud break less than the filter changes a bass. Twelve Bit Rollers
+    (Hold, Raw) keeps its grit as the clock falls: the share of energy above 3 kHz goes 2.9 → 0.7 %. Jungle Rinse's
+    Butterworth output filter moves the spectrum further, but it only dulls.
+  - Start above 75 % costs Crystal Field 2-4 dB.
+  - Morph on Halftime Vowel raises the level; Liquid LP-HP (Dark Writhe) loses 7 dB.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-56726E72`, root `Vernier`, `nameAttr`
+  `VernierPresetName`, lane offset 1 (no sidechain bus).
+  - State: root attributes `modMatrix` and `macroNames` (JSON), a `VernierCurves` child with
+    `lane1Curve..lane6Curve` (LFO 1-4, Func 1-2), and 165 PARAMs. Choices are indices.
+  - preset2state prints `@name`, `@modMatrix`, `@macroNames` and `@lane1Curve..@lane6Curve`. Quality and Touch Play
+    print at their defaults. Touch Play defaults to on, so a press on the caliper plays a note.
+- Editor 1280x800 pt (window 1280x819), title `Vernier/<track>`. Background 0x09090b; accent #40a9ff (OKLCH hue
+  250); converter VFD cyan #50ddd5 (hue 190); drive amber #fca953 (hue 64). It opens on the Source page.
+  - The stage (caliper, z-plane pole map and response, converter staircase, voices) is the same on every page.
+  - The stations are at window y 460: Source 65, Time 151, Converter 238, Filter 324, Envelopes 410, Space 497,
+    Voicing 583. The source strip's Matrix tab is at (1236, 459).
+  - The caliper is playable (a press plays a note; a drag moves the loop window or the clock), so click only the
+    station tabs.
+- `vn-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
+  2560x1600. Focus 0 Source .. 6 Voicing, 7 Motion (tab 0-5 lanes, 6 Matrix, 7 Responses).
+- Details. A 1920-wide crop cuts the caliper card's buttons and the selected station at x 640. Cover these:
+  - caliper buttons `[640, 750, 32, 60]` (in card colour)
+  - the station `[640, 845, 100, 80]`
+  - on the Converter page, the deck title's tail `[640, 1030, 70, 110]` and macro 3 `[640, 1500, 175, 100]`
+  - on the Filter page, the row under the tapes `[1840, 1180, 720, 30]`
+
+  The caliper detail at (0, 112) covers four things: the converter header's tail `[1886, 596, 34, 28]`, the source
+  strip's F2 `[1876, 860, 44, 44]`, the START tape `[1830, 960, 90, 232]` and the cut source row
+  `[100, 1170, 440, 22]`.
