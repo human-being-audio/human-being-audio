@@ -643,40 +643,33 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Close-shot lower captions: `width` 520 (ends at x 584, clear of the deck pictures that start near x 598; at 480,
   "Ladder 12" and the Matrix description peeked out beside the box).
 
-## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
-- Continuum 2.0 replaced this engine, editor and bank: the notes below are 1.x's, kept for the capture method. Re-measure
-  the stations (Glide, Target, Echo, Output), the source strip and the takes before the next treatment.
-- Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
-  #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
-  Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
-- Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
-  (Bright `macro1`, Body `macro3`), `sculpt` chords + 27 Slow Gravity Melt (Group Delay, Capture Len 4 bars; Filter `macro5`,
-  Tilt `macro7`). Sculpt set: `set-sculpt.json` in the work dir (the track's audio is stem-chords-loop4.wav, bars 1-4 of
-  the chords stem (Fm9, Dbmaj7) four times; `ContinuumUserAudioPath` is stem-chords-4bars.wav, exactly 5.581 s); the
-  first Sculpt take (24 Endless Phase Cloud, Cloud and Scrub automated) was noise and is `set-sculpt-v1.json`. Macros are
-  host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
-  pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
-- Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
-  the chords about +6.5, -10.6 and +9.8 semitones). Macros on bake parameters (Warp, Cloud, Peaks, Echo:
-  `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) re-render the sculpture, which fades in over 40 ms
-  (PR #156; before it the plug-in baked from base values and these macros did nothing in Live). A re-render takes a
-  moment, so under a fast sweep the sound moves in steps; Filter, Tilt and Narrow move per sample. A WAV loaded through
-  `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
-  whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
-  phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
-  cutting: the good take read 0.001, 47.7 dB, 0.95; the noise one 0.073, 25.4, 0.28.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
-  `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
-  `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
-- Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
-  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS-4BARS",
-  phrase 5.58 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.001 s: find bar 1
-  by cross-correlating the take against cn-render's output on the same loop (`cn-render --preset <p.json> --in <loop.wav>
-  --bpm 172 --bars 8 --out <o.wav>`; r = 0.974 here; cn-render treats any bare argument as the output path, so `--help`
-  writes a file named "--help") and give the take `onset` (1.582 s). Its window sat at (1188, 510), not (1240, 540): the
-  cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
-- Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
-  Details at (640, 520) cut the left text column at the edge, as for Livecut.
+## Continuum 2.0 (2026-12-11, HBA-287) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- One phase-locked partial mover: Glide (Morph moves every partial toward the target's nearest tones), Target (root and
+  notes), Stack (each partial also sung at a voicing's tones), Echo (repeats that go back through the mover, Resolve
+  settling them into the target), Output (Low Guard, tilt, width, mix, limit). Latency 4195 samples at 48 kHz (87 ms).
+  1.x's Corpus, Sculpt, Cascade, Freeze, user audio and banks are gone, and its presets do not load.
+- 1280x800 kit editor (window 1280x819), accent #d29a0f (sampled). Stage: the Field (every partial as a thread over the
+  last 3 s, target lanes glowing by Morph) with its keyboard, then five stations; station columns are 232 pt from x 60:
+  Glide 176, Target 408, Stack 640, Echo 872, Output 1104, clickable at editor y 356-458 (window y 439 used). The editor
+  always opens on Glide; the page is not saved.
+- Nothing sounds while the transport is stopped, so bar 1 is the first sound and no onset is needed.
+- Sets ask for the window at (1114, 610); macOS holds it above the Dock at (1114, 559), so the pointer parked at
+  screen (1514, 662) rests at editor (400, 84), blank stage between the summary line (to x 302) and the source
+  strip (from x 560). At x 1240 it would sit on the summary line's text.
+- profiles.json: root `Continuum`, `nameAttr` `presetName`, lane offset 4 (sidechain bus), `metaAttrs` `modMatrix` and
+  `macroNames` (a JSON array, as the session keeps it), `metaChildAttrs` `lane1Curve..lane4Curve` under the
+  `ContinuumModCurves` child. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve` and every
+  parameter; Root is a choice index (C 0 .. B 11), Notes an index into the note sets (Min9 9, Minor Scale 12), so a set's
+  `state` can retarget a preset to the stem's key (F minor) without a new preset file.
+- Takes (work dir `continuum/v2`, TAKES.md there): `glide` chords + Chord Snap (Morph 0 -> 100 % over bars 3-5, Slide
+  `macro2`), `echo` stabs + Chord Echo set to F Min9 (Repeats `macro2`, Bounce `macro6`), `stack` lead + Strummed Glass set
+  to F Minor Scale (Stack, Strum `macro2`). Click Echo or Stack before Play.
+- Pick by measuring the share of tonal energy on the target's pitch classes, the mean cents off 12-TET and the level
+  against the dry stem; on stabs measure the gaps between hits, where the echoes are. A preset whose Mod 1 sways Stretch
+  or Morph sits 14-22 cents off throughout; Bloom over 100 ms on a fast lead glides voices through off-scale pitches.
+- `cn-render` plays a preset over a WAV without automation; for automated candidates write a small renderer on
+  `cn::Engine` that sets parameters per block. cn-render treats any bare argument as the output path.
+
 ## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
 - A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
   and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
@@ -813,6 +806,51 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   [[2498, 1080, 106, 2, "0x373536"], [2492, 1082, 112, 36, "0x2b2929"]], roller the same boxes in 0x454344 and
   0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
+
+## Catenary — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
+- Captured 2026-12-11 (HBA-286, version 1.0.0) with the plug-in window at (1240, 559), Live's browser closed. Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
+  `vpm` 29 Glossy VPM Clav on the Exciter page (two-step chord stabs; VPM Index 15 → 85 % from bar 3 to bar 9, VPM
+  Fold 30 → 75 % from bar 9 to bar 12); `strings` 08 Steel Tension Arp on the Resonator page (eighth-note arpeggio;
+  Dispersion 30 → 90 % from bar 7 to bar 11, Waveguide Damp 15 → 50 % from bar 11 to bar 14); `formant` 41 Breath
+  Formant Choir on the Body·Form page (Fm9, Dbmaj7/F, Ebadd9, Cm7/Eb held two bars each; Formant Vowel 10 → 62 % from
+  bar 5 to bar 9, Formant Shift 0 → -5 st from bar 10 to bar 12). Nothing sounds while Live is stopped, so no gate.
+- What measures as audible: VPM Index on the Clav (centroid 0.65 → 1.6 kHz at -1.3 dB); Dispersion only above about 60 %
+  (fine-spectrum change 1.2 dB at 62 %, 3.4 dB at 90 %, level flat); Formant Vowel on the Choir (7-10 dB of spectral
+  change within 1.4 dB of level). Formant Shift, Skirt and Mix each cost 3-5 dB of level at their extremes, and the
+  sequence presets (58-73) measured dark and barely answered VPM. The work dir's `tools/ct_take` plays a set spec
+  through `ct::Engine`; `tools/measure.py` and `tools/ab.py` give per-bar and A/B numbers.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-43746E72`, root `Catenary`, `nameAttr`
+  `CatenaryPresetName`, lane offset 1. State: root attributes `modMatrix` and `macroNames`, a `CatenaryCurves` child
+  (the Motion lanes) and a `CatenaryFreeCurves` child (the Free EG lanes), both with `lane1Curve..lane4Curve`, plus 147
+  PARAMs (choices as indices). preset2state prints the Free EG lanes as `@free1Curve..@free4Curve`, which profiles.json
+  maps back to `lane<n>Curve` under `CatenaryFreeCurves`. Quality and Touch Play print at their defaults.
+- Editor 1280x800 pt (window 1280x819), background 0x09090b, accent OKLCH hue 334 (cerise #ef92dd for exciter and
+  waveguide), teal 192 (#41d3ce, body and formant), amber 52 (#ffa56c, Morph and Free EG). It opens on the Exciter
+  page every time its window opens. The station strip's tabs are hotspots ("Exciter deck" .. "Morph & Gestures
+  deck") at window y 460: Exciter 73, Resonator 174, Body·Form 276, Space 377, Voicing 478, Morph·EG 580. A press on
+  the chamber switches to Exciter and drags Strike Pos: change pages only from the strip.
+- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play` (dev build's `ui/`) draws any page at 2560x1600: focus 0
+  Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4, 4 Matrix, 5
+  Responses), 7 Library.
+- Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's
+  bottom), `[640, 520, 552, 312]` (the chamber card), `[640, 846, 10, 72]` (the Body·Form plate's edge), `[640, 1110,
+  30, 32]` (the description's first line) and `[640, 1500, 170, 92]` (macro slot 3). After them only the two
+  full-width rules cross the left edge; with the window at y 559 its rounded corner and 2-px border also reach the
+  crop's right and bottom edges: `[2516, 1556, 44, 44]`, `[2558, 520, 2, 1080]` and `[640, 1598, 1920, 2]`.
+- Crops: video `wide` [240, 60, 4800, 2700] and gallery `session` [240, 0, 4800, 2700] (the f- composites sit 60 px
+  higher than the mov); both end at the editor's right edge and take in the whole arrangement. The capture badge is
+  the same in all three takes: video [[2500, 1118, 102, 2, "0x383637"], [2494, 1120, 108, 36, "0x2a2829"]], gallery
+  [[2494, 1058, 136, 38, "0x2f2e2d"], [2494, 1096, 136, 1, "0x000000"], [2494, 1097, 136, 1, "0x070708"]], gallery
+  trim 2. Live's Pack Overview panel at the right edge: video [4352, 182, 752, 80, "0x303030"], gallery [4352, 122, 751,
+  80, "0x363636"]. Once Live scrolls the arrangement (the formant take by bar 12), the clip header's left edge shows
+  the tail of the clip name: video `takes.formant.mask` adds [240, 306, 100, 22, "0x4bb3a4"], gallery [240, 246, 100,
+  22, "0x56bcaf"].
+- The Breath exciter fades in: the formant take's first sample is 33 ms before check_takes' -45 dB onset, so its
+  `onset` is set by hand (2.1625 s). The Choir's Mod 1, a four-bar sine at 0.48, also moves Formant Vowel, so the drawn
+  peaks are not where the Vowel tape points: caption the automation, not a vowel. The Body·Form graph draws the
+  formant skirt, the filter and their sum; Glass Plate is only its caption. Close-shot captions cover the page title:
+  `alpha` 1. The Clav is a 20 dB crest-factor take: at `gainDb` -1.5 (Choir -1.5, Arp 0) its stabs see at most 2.5 dB
+  of limiting and it plays at -21.3 LUFS against the others' -14; every dB nearer costs about a dB more on each stab.
 
 ## Vernier — a sampler instrument; no QA set, the device is cloned from Tract Form
 - No sample to load. Every factory preset plays one of 24 built-in sources, chosen by the `source` choice: 12
