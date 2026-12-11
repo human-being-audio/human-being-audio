@@ -809,9 +809,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
 
 ## Catenary — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
-- Sets prepared 2026-12-11 (HBA-286, version 1.0.0), not yet captured: crops, badge masks and the gallery trim are still
-  Halide's, moved for the window at (1240, 610). That position puts the parked pointer (screen 1514, 662) on the
-  empty top bar at editor (274, 33). Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
+- Captured 2026-12-11 (HBA-286, version 1.0.0) with the plug-in window at (1240, 559), Live's browser closed. Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
   `vpm` 29 Glossy VPM Clav on the Exciter page (two-step chord stabs; VPM Index 15 → 85 % from bar 3 to bar 9, VPM
   Fold 30 → 75 % from bar 9 to bar 12); `strings` 08 Steel Tension Arp on the Resonator page (eighth-note arpeggio;
   Dispersion 30 → 90 % from bar 7 to bar 11, Waveguide Damp 15 → 50 % from bar 11 to bar 14); `formant` 41 Breath
@@ -838,4 +836,19 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's
   bottom), `[640, 520, 552, 312]` (the chamber card), `[640, 846, 10, 72]` (the Body·Form plate's edge), `[640, 1110,
   30, 32]` (the description's first line) and `[640, 1500, 170, 92]` (macro slot 3). After them only the two
-  full-width rules cross the left edge.
+  full-width rules cross the left edge; with the window at y 559 its rounded corner and 2-px border also reach the
+  crop's right and bottom edges: `[2516, 1556, 44, 44]`, `[2558, 520, 2, 1080]` and `[640, 1598, 1920, 2]`.
+- Crops: video `wide` [240, 60, 4800, 2700] and gallery `session` [240, 0, 4800, 2700] (the f- composites sit 60 px
+  higher than the mov); both end at the editor's right edge and take in the whole arrangement. The capture badge is
+  the same in all three takes: video [[2500, 1118, 102, 2, "0x383637"], [2494, 1120, 108, 36, "0x2a2829"]], gallery
+  [[2494, 1058, 136, 38, "0x2f2e2d"], [2494, 1096, 136, 1, "0x000000"], [2494, 1097, 136, 1, "0x070708"]], gallery
+  trim 2. Live's Pack Overview panel at the right edge: video [4352, 182, 752, 80, "0x303030"], gallery [4352, 122, 751,
+  80, "0x363636"]. Once Live scrolls the arrangement (the formant take by bar 12), the clip header's left edge shows
+  the tail of the clip name: video `takes.formant.mask` adds [240, 306, 100, 22, "0x4bb3a4"], gallery [240, 246, 100,
+  22, "0x56bcaf"].
+- The Breath exciter fades in: the formant take's first sample is 33 ms before check_takes' -45 dB onset, so its
+  `onset` is set by hand (2.1625 s). The Choir's Mod 1, a four-bar sine at 0.48, also moves Formant Vowel, so the drawn
+  peaks are not where the Vowel tape points: caption the automation, not a vowel. The Body·Form graph draws the
+  formant skirt, the filter and their sum; Glass Plate is only its caption. Close-shot captions cover the page title:
+  `alpha` 1. The Clav is a 20 dB crest-factor take: at `gainDb` -1.5 (Choir -1.5, Arp 0) its stabs see at most 2.5 dB
+  of limiting and it plays at -21.3 LUFS against the others' -14; every dB nearer costs about a dB more on each stab.
