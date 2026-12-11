@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+cmake_minimum_required(VERSION 3.25)
+project(SuiteScore LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+include("${STUDIO_ROOT}/cmake/StudioHelpers.cmake")
+hba_enable_ccache()
+
+foreach(product datum strike-body tract-form lineage valence aperture livecut-redux)
+    add_subdirectory("${STUDIO_ROOT}/products/${product}" ${product} EXCLUDE_FROM_ALL)
+endforeach()
+add_executable(perform perform.cpp)
+target_link_libraries(perform PRIVATE dt_engine sb_engine tf_engine ln_engine vl_engine ap_engine LivecutEngine nlohmann_json::nlohmann_json)
