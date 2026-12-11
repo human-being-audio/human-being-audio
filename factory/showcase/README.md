@@ -2,7 +2,7 @@
 
 The website plays 138 clips: six composed, automated musical examples for each of the 23 products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
 
-`build_showcase.py` regenerates the 54 clips of the nine products that have composition recipes here (`clips_*.cpp`):
+`build_showcase.py` regenerates the 60 clips of the ten products that have composition recipes here (`clips_*.cpp`):
 
 - `livecut-redux/` — 6 clips rendering factory presets through `LivecutEngine`, each moving its macros (`Break 172 Chopper`, `Rush Drop`, `Bounce Climb`, `Tape Stop`, `Filter Sing`, and `Loop Fold` into `Glitch Stutter`).
 - `tract-form/` — 6 clips rendered from `tf_engine` (`Dark Techstep Roller` and `Throat Wobble` over a stepper groove, `808 Sub Hammer`, `Talking Vowel Slap`, `West Fold Riff`, and one sustained `Cathedral Sub Drone`).
@@ -13,8 +13,9 @@ The website plays 138 clips: six composed, automated musical examples for each o
 - `prism-vein/` — 6 clips processed by `pv_engine` with real sources kept up front and no drums, one or two per engine (`Iridescent Reese` and `Chord Glue` through the Lattice, `Silk Strings` and `Growl Pit Roller` through the Comb, `Saw Choir` through the Vocoder, and `Glass Halo Pluck` through Freeze).
 - `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Formant Grain`, `Saw Stack Fuzz · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 - `diptych/` — 6 clips processed by `dp_engine`, a factory preset each with its own macros moving and the engine's latency taken off (`Slow Tide` over held fifths, `Jaw Talk` over a reese, `Sixteenth Gate` over chords, `Tuned Pipe` tracking MIDI notes over a jungle break, `Touch Acid` over a staccato bass, and `Split Decks` over a stepper break).
+- `remanence/` — 6 clips processed by `rm_engine` with the transport playing and the engine's latency taken off, each source stopping so the repeats ring out (`Spring Dub Chamber` stabs with Feedback past 100 %, `Spring Kick Throw` on a stepper break with Throw and Kick, `Motor Dive Echo` on a lead with Brake, `Reverse Spring Swell` on chords with Spring rising, `Fifth Ladder` plucks climbing the loop, and `Tape Hall Smear` on short stabs with Smear rising).
 
-The other 84 clips come from the remaining 14 products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
+The other 78 clips come from the remaining 13 products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
 
 - `datum/` — 6 clips rendered by `dt-render` from `dt_engine` (`Neuro Core 172 Stepper`, `Twin-T 808 Halftime`, `Membrane Warehouse Piston`, `UKG Skipper Swing`, `Analog 909 Club Drive`, and `Scalpel F1 Context Groove`).
 - `valence/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
@@ -22,7 +23,6 @@ The other 84 clips come from the remaining 14 products' own renderers. This tool
 - `bench/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).
 - `conduit/` — 6 clips rendered by `cd-render` from `cd_engine` (`Stereo Parting Halo`, `0° Kick–Sub Phase Lock`, `Sympathetic Harmonic Weld`, `Snare Transient Shield`, `DnB Reese Kick Anchor`, and `Master Self De-Mask`).
 - `aperture/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).
-- `remanence/` — 6 clips rendered by `rm-render` from `rm_engine` (`Kronecker Dub Cloud`, `Ferric Bus Glue`, `Kingston Space Dub`, `Worn 3.75 Memory`, `Golden Cascade`, and `Supercritical Runaway`).
 - `crestline/` — 6 clips rendered by `cr-render` from `cr_engine` (`Club Loudness`, `Neuro Snap`, `Sub-Locked OTT`, `Bark Destroyer`, `Laser Chirp`, and `Vocal Air OTT`).
 - `recoil/` — 6 clips rendered by `rc-render` from `rc_engine` (`Neuro F2 Drop`, `Bucephalus Ball`, `Cowbell Drop`, `Club Rim Build`, `Boom Bap Flip`, and `Glass Swell`).
 - `tessera/` — 6 clips rendered by `ts-render` from `ts_engine` (`Glacial Choir`, `Neuro Voronoi Reese`, `Micro Crystal Loom`, `UKG Velvet Chords`, `Neo-Soul Tines`, and `Dreamwave Cloud`).
@@ -43,7 +43,7 @@ Requires `cmake`, a C++20 compiler, and `ffmpeg` with `libmp3lame`. Dependencies
 
 The script configures and builds `studio-showcase` in `factory/showcase/build`, renders float WAVs and a `raw-manifest.json` to a temporary directory, encodes each clip with ffmpeg (`--jobs` sets the worker count, default up to 8), and rewrites the manifest in `studio.json` product order.
 
-- `--product <slug>` rebuilds one of the nine products above and leaves every other manifest entry alone. Any other slug is rejected.
+- `--product <slug>` rebuilds one of the ten products above and leaves every other manifest entry alone. Any other slug is rejected.
 - `--keep-wav <dir>` renders the WAVs into `<dir>` and keeps them for listening checks.
 
 Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterClip` in `showcase_sources.cpp`), and each encoded MP3 must measure at or below −1 dBTP after decoding or the run fails.
@@ -53,7 +53,7 @@ Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterCl
 | File | Purpose |
 | --- | --- |
 | `build_showcase.py` | Build, render, encode and manifest update. |
-| `CMakeLists.txt` | Engine-only build of the nine products (no JUCE, Visage or tests) into `studio-showcase`. |
+| `CMakeLists.txt` | Engine-only build of the ten products (no JUCE, Visage or tests) into `studio-showcase`. |
 | `render_showcase.cpp` | `studio-showcase <repo-root> <out-wav-dir> [product]`: runs the recipes and writes `raw-manifest.json`. |
 | `clips_<product>.cpp` | The six composition recipes for one product. |
 | `showcase_common.h`, `showcase_sources.cpp` | Shared sources (drum kit, synth voices), mastering and WAV output. |

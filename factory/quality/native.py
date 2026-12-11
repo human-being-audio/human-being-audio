@@ -48,7 +48,7 @@ MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/plugin-host/cor
                        "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/src/kit/model.cpp",
                        "modules/CMakeLists.txt", "cmake/")
 # Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase.
-SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage", "diptych")
+SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage", "diptych", "remanence")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
     "modules/core/",
