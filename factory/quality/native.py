@@ -49,7 +49,7 @@ MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/plugin-host/cor
                        "modules/CMakeLists.txt", "cmake/")
 # Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase.
 SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage", "diptych",
-                     "continuum")
+                     "continuum", "remanence")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
     "modules/core/",

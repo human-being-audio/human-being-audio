@@ -74,16 +74,17 @@ std::vector<float> renderChordStem(double bpm, int bars, const std::vector<std::
     return out;
 }
 
-// Long held notes for movement demos: each event sounds its note plus the given intervals above it.
+// Notes for movement demos, each sounding its note plus the given intervals above it: held by default.
 std::vector<float> renderHeldNotes(double bpm, int bars, const std::vector<NoteEvent>& notes,
-                                   const std::vector<int>& intervals, double cutoffHz, double roomWet) {
+                                   const std::vector<int>& intervals, double cutoffHz, double roomWet, double attackSec,
+                                   double releaseSec) {
     const int totalFrames = static_cast<int>(std::llround((4.0 * bars * 60.0 / bpm) * kSr));
     std::vector<float> out(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
     LushMpeSynth synth;
     synth.globalCutoffHz = cutoffHz;
     synth.resonance = 0.9;
-    synth.attackSec = 0.12;
-    synth.releaseSec = 0.6;
+    synth.attackSec = attackSec;
+    synth.releaseSec = releaseSec;
     const double samplesPerBeat = 60.0 / bpm * kSr;
     for (int i = 0; i < totalFrames; ++i) {
         for (const auto& n : notes) {

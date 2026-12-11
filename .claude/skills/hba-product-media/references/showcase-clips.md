@@ -27,6 +27,9 @@ every clip had a break and the lattice voices buried the instrument. The rework:
   that match the clip's harmony. The review caught a pluck whose halo ignored its chords, a "Bb 6/9" with no 9th, and a
   "16-voice" comb (the engine has 12).
 - 8 bars at 172 BPM, no gaps, the engine's latency compensated so clips stay on the grid.
+- Stabs and plucks need a short envelope. `renderHeldNotes` defaults to a 0.12 s attack and a 0.6 s release, so an
+  87 ms stab rings about 4 s and fills the gaps an echo or a hall should fill; pass a 3 ms attack and a 0.1 s release.
+  End a clip about a bar after its last tail falls below -80 dBFS, not on a fixed two-bar tail.
 
 `factory/showcase/clips_prism_vein.cpp` is the reference for an effect; `clips_pole_field.cpp` (held long notes)
 and `clips_tract_form.cpp` (`renderTractSequence`) for sources.
