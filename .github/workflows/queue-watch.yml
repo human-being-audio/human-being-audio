@@ -4,7 +4,8 @@ name: Queue watch
 # finished build, a run of native.yml on main, failed), or the queue is stalled (pull requests queued and nothing
 # merged for an hour) or failing (a queue entry's run failed, or a pull request was ejected with auto-merge off), it
 # keeps one "Merge queue:" issue open, comments when the verdict changes and closes it when main is green and the
-# queue moves again. It also starts main's build when main has moved and its newest build is two hours old.
+# queue moves again. It also starts main's build when main has moved and its newest build is two hours old, and
+# keeps a comment on each open pull request that conflicts with another landing first, until they merge cleanly.
 #
 # It runs after every Studio checks run ends, and on a timer. The timer alone is not enough: on 2026-12-07 GitHub
 # started this workflow once in 14 hours, never started main's two-hourly build, and started the daily ones 7 to 9
@@ -26,7 +27,8 @@ permissions:
   # Write, to start main's build (gh workflow run).
   actions: write
   contents: read
-  pull-requests: read
+  # Write, to comment on a pull request that conflicts with another.
+  pull-requests: write
   issues: write
 
 concurrency:
@@ -46,6 +48,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ inputs.after_run }}
         run: timeout 180 gh run watch "$RUN" --interval 5 > /dev/null || true
+      # Sparse, so blob-less: queue_status.py fetches main's history and the pull requests' heads without their
+      # files, and git merge-tree fetches only the few it compares.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -55,4 +59,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 factory/release/queue_status.py --issue --build-main
+        run: python3 factory/release/queue_status.py --issue --build-main --comment-conflicts

@@ -3,6 +3,9 @@ import contextlib
 import datetime
 import io
 import json
+import os
+import subprocess
+import tempfile
 import unittest
 
 import queue_status
@@ -32,8 +35,8 @@ def unstarted(name, label="macos-26"):
     return job(name, conclusion="cancelled", label=label, runner="")
 
 
-def pr(number, auto_merge=False, draft=False):
-    return {"number": number, "title": f"PR {number}", "branch": f"agent/pr-{number}", "draft": draft,
+def pr(number, auto_merge=False, draft=False, base="main"):
+    return {"number": number, "title": f"PR {number}", "branch": f"agent/pr-{number}", "base": base, "draft": draft,
             "auto_merge": auto_merge}
 
 
@@ -376,7 +379,7 @@ class BuildMainTests(unittest.TestCase):
 
 
 class ReadTests(unittest.TestCase):
-    def answers(self, failing=(), merged=(), main_runs=(), jobs=None):
+    def answers(self, failing=(), merged=(), main_runs=(), jobs=None, prs=()):
         queue = {"data": {"repository": {"mergeQueue": {"entries": {"nodes": [
             {"position": 1, "state": "AWAITING_CHECKS", "enqueuedAt": at(30),
              "pullRequest": {"number": 270, "title": "PR 270"}}]}}}}}
@@ -403,7 +406,7 @@ class ReadTests(unittest.TestCase):
                 if f"/actions/runs/{run_id}/jobs" in args[1]:
                     return "\n".join(json.dumps(row) for row in rows)
             if args[:2] == ("pr", "list"):
-                return "[]"
+                return json.dumps(list(prs))
             if "/actions/runs/1/jobs" in args[1]:
                 return "\n".join(json.dumps(j) for j in [
                     {"name": "plan", "status": "completed", "conclusion": "success", "labels": ["ubuntu-26.04"]},
@@ -457,6 +460,303 @@ class ReadTests(unittest.TestCase):
         self.assertIsNone(data["queue"])
         self.assertIn("the merge queue (gh api graphql: HTTP 502)", data["unread"])
         self.assertEqual(queue_status.assess(data).kind, "unreadable")
+
+    def test_an_open_pull_request_is_read_with_the_branch_it_merges_into(self):
+        listed = {"number": 402, "title": "Continuum 2", "headRefName": "agent/continuum", "baseRefName": "main",
+                  "isDraft": False, "autoMergeRequest": None}
+        data = queue_status.read("o/r", NOW, self.answers(prs=[listed]))
+        self.assertEqual(data["open_prs"], [{"number": 402, "title": "Continuum 2", "branch": "agent/continuum",
+                                             "base": "main", "draft": False, "auto_merge": False}])
+
+
+class FakeGit:
+    """git's answers to find_conflicts(): each head merged onto main is the tree "tree-<n>" unless it conflicts with
+    main, `changes` is what each tree changes, and `clashes` the paths where two trees conflict."""
+
+    def __init__(self, changes, clashes=None, with_main=(), shallow=False, fails=None):
+        self.changes, self.clashes, self.with_main = changes, clashes or {}, set(with_main)
+        self.shallow, self.fails, self.calls = shallow, fails, []
+
+    def __call__(self, *args, ok=(0,)):
+        self.calls.append(args)
+        if args[0] == self.fails:
+            raise queue_status.GitError(f"git {args[0]}: fatal: unable to access the remote")
+        if args[0] == "rev-parse":
+            return 0, "true\n" if self.shallow else "false\n"
+        if args[0] == "fetch":
+            return 0, ""
+        if args[0] == "diff-tree":
+            return 0, "".join(path + "\0" for path in sorted(self.changes[int(args[-1][5:])]))
+        ours, theirs = args[-2:]
+        if ours == "refs/queue-watch/main":
+            number = int(theirs.rsplit("/", 1)[1])
+            if number in self.with_main:
+                return 1, f"conflicted-{number}\0CMakeLists.txt\0"
+            return 0, f"tree-{number}\0"
+        paths = self.clashes.get((int(ours[5:]), int(theirs[5:])), ())
+        return int(bool(paths)), "".join(part + "\0" for part in [f"merged-{ours}-{theirs}", *paths])
+
+    def merges_between_pull_requests(self):
+        return [args[-2:] for args in self.calls if args[0] == "merge-tree" and "--merge-base=refs/queue-watch/main"
+                in args]
+
+
+MODULATION, ENGINE = "products/continuum/core/include/cn/modulation.h", "products/continuum/engine/src/engine.cpp"
+
+
+class FindConflictsTests(unittest.TestCase):
+    def test_ready_pull_requests_into_main_are_merged_onto_main_and_paired_where_they_share_a_path(self):
+        fake = FakeGit(changes={391: {MODULATION, ENGINE, "factory/quality/repo_rules.py"},
+                                402: {MODULATION, ENGINE, "products/continuum/README.md"},
+                                404: {"factory/release/queue_status.py"}},
+                       clashes={(391, 402): [MODULATION, ENGINE]}, with_main=[410], shallow=True)
+        open_prs = [pr(391, auto_merge=True), pr(402), pr(404), pr(384, draft=True), pr(56, base="feat/stage"),
+                    pr(410)]
+        found = queue_status.find_conflicts(snapshot(queue=[entry(391)], open_prs=open_prs), run=fake)
+        fetch = next(call for call in fake.calls if call[0] == "fetch")
+        self.assertIn("--unshallow", fetch)
+        self.assertEqual([part for part in fetch if part.startswith("+")], [
+            "+refs/heads/main:refs/queue-watch/main", "+refs/pull/391/head:refs/queue-watch/pull/391",
+            "+refs/pull/402/head:refs/queue-watch/pull/402", "+refs/pull/404/head:refs/queue-watch/pull/404",
+            "+refs/pull/410/head:refs/queue-watch/pull/410"])
+        self.assertEqual(fake.merges_between_pull_requests(), [("tree-391", "tree-402")])
+        self.assertIsNone(found["unread"])
+        self.assertEqual(found["with_main"], [410])
+        self.assertEqual(found["checked"], [391, 402, 404])
+        [pair] = found["pairs"]
+        self.assertEqual((pair.first["number"], pair.later["number"], pair.why, pair.files),
+                         (391, 402, "it is in the merge queue", (MODULATION, ENGINE)))
+
+    def test_pull_requests_that_share_a_path_and_merge_cleanly_are_no_pair(self):
+        fake = FakeGit(changes={404: {"factory/release/queue_status.py"}, 405: {"factory/release/queue_status.py"}})
+        found = queue_status.find_conflicts(snapshot(open_prs=[pr(404), pr(405)]), run=fake)
+        self.assertEqual(fake.merges_between_pull_requests(), [("tree-404", "tree-405")])
+        self.assertNotIn("--unshallow", next(call for call in fake.calls if call[0] == "fetch"))
+        self.assertEqual((found["pairs"], found["checked"]), ([], [404, 405]))
+
+    def test_what_git_or_gh_couldnt_read_leaves_the_pairs_unread(self):
+        found = queue_status.find_conflicts(snapshot(open_prs=[pr(402)]), run=FakeGit({}, fails="fetch"))
+        self.assertEqual((found["pairs"], found["checked"]), (None, []))
+        self.assertIn("unable to access the remote", found["unread"])
+        unread = queue_status.find_conflicts(snapshot(open_prs=None), run=FakeGit({}))
+        self.assertEqual(unread["unread"], "the open pull requests are unread")
+
+    def test_pairs_are_found_with_git_itself_and_a_branch_behind_main_is_not_blamed_for_mains_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clone = PullRequestRepository(folder).clone
+            found = queue_status.find_conflicts(
+                snapshot(open_prs=[pr(number, auto_merge=number == 12) for number in (11, 12, 13, 14, 15, 17)]),
+                run=lambda *args, ok=(0,): queue_status.git("-C", clone, *args, ok=ok))
+            # Merged head to head, #14 (behind main, against main's own change) would be blamed on #17.
+            naive = queue_status.merge_tree("refs/queue-watch/pull/14", "refs/queue-watch/pull/17",
+                                            run=lambda *args, ok=(0,): queue_status.git("-C", clone, *args, ok=ok))
+        self.assertEqual(naive[1], ["c.txt"])
+        self.assertIsNone(found["unread"])
+        self.assertEqual((found["with_main"], found["checked"]), ([14], [11, 12, 13, 15, 17]))
+        self.assertEqual([(pair.first["number"], pair.later["number"], pair.why, pair.files)
+                          for pair in found["pairs"]], [(12, 11, "auto-merge is on for it", ("a.txt",))])
+
+
+class PullRequestRepository:
+    """A shallow clone of a bare repository whose refs/pull/<n>/head are pull requests, like GitHub's: #12 and #14
+    branch from main before main changed c.txt's first line, the rest after it."""
+
+    def __init__(self, folder):
+        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test",
+                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test"}
+        origin, self.work, self.clone = (os.path.join(folder, name) for name in ("origin.git", "work", "clone"))
+        self.made = False
+        self.git(folder, "init", "--quiet", "--bare", origin)
+        self.git(folder, "init", "--quiet", "--initial-branch=main", self.work)
+        lines = [f"line {n}" for n in range(1, 11)]
+        self.commit("main", {"a.txt": lines, "c.txt": lines})
+        self.commit("12", {"a.txt": self.edit(lines, 2, "two by 12")}, start="main")
+        self.commit("14", {"c.txt": self.edit(lines, 1, "one by 14")}, start="main")
+        self.commit("main", {"c.txt": self.edit(lines, 1, "one on main")})
+        self.commit("11", {"a.txt": self.edit(lines, 2, "two by 11")}, start="main")
+        self.commit("13", {"b.txt": ["new"]}, start="main")
+        self.commit("15", {"a.txt": self.edit(lines, 9, "nine by 15")}, start="main")
+        self.commit("17", {"c.txt": self.edit(self.edit(lines, 1, "one on main"), 9, "nine by 17")}, start="main")
+        self.git(self.work, "push", "--quiet", origin, "main:refs/heads/main",
+                 *(f"{n}:refs/pull/{n}/head" for n in (11, 12, 13, 14, 15, 17)))
+        self.git(folder, "clone", "--quiet", "--depth=1", f"file://{origin}", self.clone)
+
+    @staticmethod
+    def edit(lines, number, text):
+        return lines[:number - 1] + [text] + lines[number:]
+
+    def commit(self, branch, files, start=None):
+        if start:
+            self.git(self.work, "checkout", "--quiet", "-b", branch, start)
+        elif self.made:
+            self.git(self.work, "checkout", "--quiet", branch)
+        self.made = True
+        for name, lines in files.items():
+            with open(os.path.join(self.work, name), "w") as stream:
+                stream.write("\n".join(lines) + "\n")
+        self.git(self.work, "add", "--all")
+        self.git(self.work, "commit", "--quiet", "--no-gpg-sign", "-m", branch)
+
+    def git(self, folder, *args):
+        subprocess.run(["git", "-C", folder, *args], check=True, env=self.env, capture_output=True)
+
+
+class GoesFirstTests(unittest.TestCase):
+    def first(self, a, b, queue=()):
+        positions = {number: position for position, number in enumerate(queue, 1)}
+        found = queue_status.goes_first(a, b, positions)
+        self.assertEqual(queue_status.goes_first(b, a, positions), found)
+        return found[0]["number"], found[1]["number"], found[2]
+
+    def test_one_in_the_merge_queue_lands_first_then_one_with_auto_merge_then_the_older(self):
+        self.assertEqual(self.first(pr(391, auto_merge=True), pr(402), queue=[402]),
+                         (402, 391, "it is in the merge queue"))
+        self.assertEqual(self.first(pr(391, auto_merge=True), pr(402, auto_merge=True), queue=[402, 391]),
+                         (402, 391, "it is ahead in the merge queue"))
+        self.assertEqual(self.first(pr(391), pr(402, auto_merge=True)), (402, 391, "auto-merge is on for it"))
+        self.assertEqual(self.first(pr(391, auto_merge=True), pr(402, auto_merge=True)),
+                         (391, 402, "auto-merge is on for both and it is older"))
+        self.assertEqual(self.first(pr(402), pr(391)), (391, 402, "it is older"))
+
+    def test_only_pull_requests_that_change_a_common_path_are_merged_with_each_other(self):
+        changes = {402: {MODULATION, ENGINE}, 391: {MODULATION}, 405: {"queue_status.py"},
+                   404: {"queue_status.py", "native.yml"}, 7: set()}
+        self.assertEqual(queue_status.overlapping(changes), [(391, 402), (404, 405)])
+
+
+def conflicts(*pairs, checked=None, with_main=(), unread=None):
+    """find_conflicts()'s answer: each pair (first, later, files), the first in the merge queue."""
+    made = [queue_status.Conflict(pr(first, auto_merge=True), pr(later), "it is in the merge queue", tuple(files))
+            for first, later, files in pairs]
+    numbers = sorted({number for first, later, _ in pairs for number in (first, later)})
+    return {"pairs": None if unread else made, "with_main": None if unread else list(with_main),
+            "checked": [] if unread else (numbers if checked is None else checked), "unread": unread}
+
+
+class ConflictCommentTests(unittest.TestCase):
+    def body(self, found, number):
+        return queue_status.comment_body(pr(number), [pair for pair in found["pairs"]
+                                                      if pair.later["number"] == number])
+
+    def test_the_later_pull_request_gets_one_comment_naming_the_earlier_the_files_and_what_to_do(self):
+        found = conflicts((391, 402, [MODULATION, ENGINE]))
+        [command] = queue_status.comment_commands(found, {}, "o/r")
+        self.assertEqual(command[:3], ("api", "repos/o/r/issues/402/comments", "-f"))
+        body = command[3][len("body="):]
+        self.assertEqual(body, self.body(found, 402))
+        self.assertTrue(body.startswith(queue_status.CONFLICT_MARKER))
+        for said in ("conflicts with #391**, which lands first: it is in the merge queue", f"- `{MODULATION}`",
+                     f"- `{ENGINE}`", "git worktree add --detach", "agent/pr-402",
+                     "git fetch origin pull/391/head && git -c rerere.enabled=true merge FETCH_HEAD",
+                     "Once #391 lands, run `git -c rerere.enabled=true merge origin/main`",
+                     "**Or wait** for #391 to land", "deletes it once these pull requests no longer conflict"):
+            self.assertIn(said, body)
+
+    def test_the_comment_is_updated_in_place_when_the_conflict_changes_and_left_alone_when_it_hasnt(self):
+        found = conflicts((391, 402, [MODULATION, ENGINE]))
+        earlier = self.body(conflicts((391, 402, [MODULATION])), 402)
+        self.assertEqual(queue_status.comment_commands(found, {402: [{"id": 9, "body": earlier}]}, "o/r"),
+                         [("api", "-X", "PATCH", "repos/o/r/issues/comments/9", "-f",
+                           "body=" + self.body(found, 402))])
+        same = self.body(found, 402).replace("\n", "\r\n").strip()
+        self.assertEqual(queue_status.comment_commands(found, {402: [{"id": 9, "body": same}]}, "o/r"), [])
+
+    def test_the_comment_is_deleted_once_the_pull_requests_no_longer_conflict(self):
+        stale = {402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]}
+        self.assertEqual(queue_status.comment_commands(conflicts(checked=[391, 402]), stale, "o/r"),
+                         [("api", "-X", "DELETE", "repos/o/r/issues/comments/9")])
+        found = conflicts((391, 402, [ENGINE]))
+        twice = {402: [{"id": 9, "body": self.body(found, 402)}, {"id": 10, "body": "duplicate"}]}
+        self.assertEqual(queue_status.comment_commands(found, twice, "o/r"),
+                         [("api", "-X", "DELETE", "repos/o/r/issues/comments/10")])
+
+    def test_a_pull_request_that_wasnt_checked_keeps_its_comment_and_unread_pairs_change_nothing(self):
+        kept = {402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]}
+        self.assertEqual(queue_status.comment_commands(conflicts(checked=[391], with_main=[402]), kept, "o/r"), [])
+        self.assertEqual(queue_status.comment_commands(conflicts(unread="git fetch: no remote"), kept, "o/r"), [])
+
+    def test_several_earlier_pull_requests_share_one_comment(self):
+        found = conflicts((391, 402, [MODULATION]), (399, 402, [ENGINE]))
+        [command] = queue_status.comment_commands(found, {}, "o/r")
+        body = command[3]
+        self.assertIn("conflicts with #391**", body)
+        self.assertIn("conflicts with #399**", body)
+        self.assertIn("git fetch origin pull/399/head", body)
+        self.assertIn("Once #391 and #399 land", body)
+
+    def test_keeping_the_comments_reads_the_checked_pull_requests_and_a_dry_run_changes_nothing(self):
+        found, calls = conflicts((391, 402, [MODULATION, ENGINE])), []
+
+        def gh(*args):
+            calls.append(args)
+            if args[1] == "repos/o/r/issues/402/comments":
+                return json.dumps({"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}) + "\n"
+            return ""
+
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertTrue(queue_status.keep_conflict_comments(found, "o/r", dry_run=True, run=gh))
+        self.assertEqual([call[1] for call in calls], ["repos/o/r/issues/391/comments",
+                                                       "repos/o/r/issues/402/comments"])
+        self.assertIn(f'select(.body | startswith("{queue_status.CONFLICT_MARKER}"))', calls[0][4])
+        self.assertTrue(printed.getvalue().startswith("Would run: gh api -X PATCH repos/o/r/issues/comments/9"))
+        calls.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(queue_status.keep_conflict_comments(found, "o/r", dry_run=False, run=gh))
+        self.assertEqual(calls[-1][:4], ("api", "-X", "PATCH", "repos/o/r/issues/comments/9"))
+
+    def test_unread_pairs_or_a_gh_failure_are_reported(self):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.assertFalse(queue_status.keep_conflict_comments(conflicts(unread="git fetch: no remote"), "o/r",
+                                                                 dry_run=False, run=None))
+
+            def refused(*args):
+                raise queue_status.GhError("gh api: HTTP 403")
+
+            self.assertFalse(queue_status.keep_conflict_comments(conflicts((391, 402, [ENGINE])), "o/r",
+                                                                 dry_run=False, run=refused))
+        self.assertIn("Couldn't pair the pull requests: git fetch: no remote", said.getvalue())
+        self.assertIn("Couldn't keep the conflict comments: gh api: HTTP 403", said.getvalue())
+
+
+class ConflictScreenTests(unittest.TestCase):
+    def test_the_screen_and_the_verdict_line_name_the_pairs_without_changing_the_verdict(self):
+        data = snapshot()
+        data["conflicts"] = conflicts((391, 402, [MODULATION, ENGINE]), (404, 405, ["queue_status.py"]),
+                                      with_main=[384])
+        verdict = queue_status.assess(data)
+        self.assertEqual(verdict.kind, "moving")
+        lines = queue_status.screen(data, verdict)
+        self.assertIn(f"  #402 PR 402: after #391 (it is in the merge queue), in {MODULATION}, {ENGINE}", lines)
+        self.assertIn("Conflicting with main (merge origin/main first): #384", lines)
+        self.assertRegex(lines[-1], r"^Verdict: moving: .+\. Next: .+\. Conflicts: #402 takes in #391 \(2 files\); "
+                                    r"#405 takes in #404 \(1 file\)\. .+\.$")
+        self.assertNotIn("Conflicts", queue_status.verdict_line(verdict))
+
+    def test_no_pairs_or_unread_pairs_are_said_on_the_screen(self):
+        data = snapshot()
+        data["conflicts"] = conflicts(checked=[391, 402])
+        self.assertIn("Conflicts between pull requests: none among 2 merged onto main",
+                      queue_status.screen(data, queue_status.assess(data)))
+        data["conflicts"] = conflicts(unread="git fetch: not a git repository")
+        lines = queue_status.screen(data, queue_status.assess(data))
+        self.assertIn("Conflicts between pull requests: unread (git fetch: not a git repository)", lines)
+        self.assertNotIn("Conflicts:", lines[-1])
+
+    def test_the_json_report_carries_the_verdict_and_the_pairs(self):
+        data = snapshot()
+        data["conflicts"] = conflicts((391, 402, [MODULATION]), with_main=[384])
+        verdict = queue_status.assess(data)
+        lines = queue_status.screen(data, verdict)
+        report = json.loads(json.dumps(queue_status.report(data, verdict, lines)))
+        self.assertEqual(report["verdict"]["kind"], "moving")
+        self.assertEqual(report["exit"], 0)
+        self.assertEqual(report["conflicts"], [{"first": 391, "later": 402, "why": "it is in the merge queue",
+                                                "files": [MODULATION]}])
+        self.assertEqual((report["conflicting_with_main"], report["conflicts_unread"]), ([384], None))
+        self.assertEqual(report["screen"], lines)
 
 
 if __name__ == "__main__":

@@ -57,6 +57,11 @@ When you queue several PRs, trial-merge them pairwise first with `git merge-tree
 neighbouring lines of one file, such as one of `AGENTS.md`'s long lines, conflict once the first is squashed. Stack
 them (each branch carries the one before it) and queue them one at a time.
 
+Queue watch trial-merges every open PR pairwise on main the same way. On the later of two that conflict (the earlier
+is the one in the queue, else the one with auto-merge on, else the older) it keeps a comment naming the earlier PR,
+the files and what to do, and deletes it once they merge cleanly. A PR with that comment takes the conflict in
+before it queues: resolve it now with rerere in a scratch worktree as the comment says, or wait for the earlier PR.
+
 ## Watching
 
 - While a PR of yours is open, keep a watcher armed: each PR's state and queue entry, entries put out, and the
