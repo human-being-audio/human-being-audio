@@ -142,6 +142,29 @@ TEST_CASE("Valence reads typed values the way it writes them", "[core]") {
     CHECK_FALSE(read(ParamId::res1, "3 dB").has_value());
 }
 
+TEST_CASE("Valence rejects an unreadable preset route instead of routing it to Cutoff 1", "[core][matrix]") {
+    const std::string route = R"({"source":"Velocity","dest":"Drive","amount":-1})";
+    const std::string first = R"({"modMatrix":[)" + route + ",";
+    for (const auto* invalid :
+         {R"({"source":"Velocity","dest":"Typo Drive","amount":-1})", R"({"source":"Velocity","amount":-1})",
+          R"({"source":"Unknown","dest":"Drive","amount":-1})",
+          R"({"source":"Velocity","dest":"Drive","amount":"loud"})",
+          R"({"source":"Velocity","dest":"Drive","amount":-1,"via":"LFO 1"})", "null"}) {
+        CAPTURE(invalid);
+        std::string error;
+        CHECK_FALSE(vl::parsePreset(first + invalid + "]}", &error).has_value());
+        CHECK(error.find("slot 2") != std::string::npos);
+    }
+
+    std::string full = R"({"modMatrix":[)" + route;
+    for (int i = 1; i < vl::kModSlotCount; ++i)
+        full += "," + route;
+    const auto preset = vl::parsePreset(full + "]}");
+    REQUIRE(preset.has_value());
+    CHECK(preset->modMatrix.back().dest == vl::ModDest::drive);
+    CHECK_FALSE(vl::parsePreset(full + "," + route + "]}").has_value());
+}
+
 TEST_CASE("Valence routes keep their response maps in presets and sessions", "[core][matrix]") {
     using hba::dsp::Segment;
     vl::Preset preset;

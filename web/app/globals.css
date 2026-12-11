@@ -1890,6 +1890,7 @@
   }
 
   .showcase__deck {
+    container-type: inline-size;
     position: relative;
     border-radius: var(--radius-3);
     background: linear-gradient(
@@ -1945,12 +1946,6 @@
     gap: 0.75rem;
   }
 
-  @media (width >= 36rem) {
-    .showcase__top {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-  }
-
   .showcase__play {
     display: grid;
     place-items: center;
@@ -2000,10 +1995,22 @@
     translate: 1px 0;
   }
 
+  /* Stack alternatives in the same cell so the tallest wrap sets the row height. */
+  .showcase__now,
+  .showcase__note,
+  .showcase__auto {
+    & > * {
+      grid-area: 1 / 1;
+    }
+    & > [aria-hidden="true"] {
+      visibility: hidden;
+    }
+  }
+
   .showcase__now {
     min-inline-size: 0;
     display: grid;
-    gap: 0.22rem;
+    align-items: center;
   }
 
   .showcase__title-row {
@@ -2035,10 +2042,11 @@
     color: color-mix(in oklab, var(--accent) 88%, white);
     background: color-mix(in oklab, var(--accent) 16%, oklch(0.18 0.02 275));
     border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .showcase__meta {
+    margin-block-start: 0.22rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2055,7 +2063,11 @@
     gap: 0.4rem;
   }
 
-  @media (width >= 36rem) {
+  @container (width >= 31rem) {
+    .showcase__top {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
     .showcase__transport {
       grid-column: auto;
       justify-content: flex-end;
@@ -2161,6 +2173,7 @@
   }
 
   .showcase__note {
+    display: grid;
     position: relative;
     z-index: 1;
     font-size: var(--step--2);

@@ -87,6 +87,39 @@ void append (Stereo& result, const juce::AudioBuffer<float>& buffer)
 }
 } // namespace
 
+TEST_CASE("Recent Bars names the procedure that starts on each bar line", "[fracture][processor][capture]") {
+    FractureHead head;
+    LivecutAudioProcessor processor;
+    useLayoutDefaults(processor);
+    configure(processor, false, 1.0f);
+    constexpr int block = 128;
+    static_assert(barFrames % block == 0);
+    processor.prepareToPlay(rate, block);
+    processor.setPlayHead(&head);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> buffer(2, block);
+    constexpr std::array modes{lc::Procedure::cutProc11, lc::Procedure::grain, lc::Procedure::tape,
+                               lc::Procedure::warpCut};
+    int frame = 0;
+    for (const auto mode : modes) {
+        set(processor, "procedure", static_cast<float>(mode));
+        for (int offset = 0; offset < barFrames; offset += block) {
+            head.at(frame);
+            fill(buffer, frame);
+            processor.processBlock(buffer, midi);
+            frame += block;
+        }
+    }
+
+    const auto bars = processor.getCaptureService().bars().snapshotBars();
+    REQUIRE(bars.size() == modes.size());
+    for (std::size_t i = 0; i < modes.size(); ++i) {
+        CAPTURE(i);
+        CHECK(bars[i].hostBar == static_cast<std::int64_t>(i));
+        CHECK(bars[i].procedure == static_cast<std::uint8_t>(modes[i]));
+    }
+}
+
 TEST_CASE ("Grain processor publishes actual source waiting instead of substituting Classic audio", "[fracture][processor][waiting]")
 {
     LivecutAudioProcessor live, studio;

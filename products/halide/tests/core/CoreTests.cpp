@@ -38,6 +38,33 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
     CHECK(automatable <= 64);
 }
 
+TEST_CASE("An unreadable via source cannot turn a preset route up to full strength", "[core][preset]") {
+    std::string error;
+    CHECK_FALSE(hl::parsePreset(
+        R"({"modMatrix":[{"source":"Velocity","dest":"filt1Cutoff","amount":-1,"via":"Unknown"}]})", &error));
+    CHECK(error.find("route 1") != std::string::npos);
+}
+
+TEST_CASE("Preset imports report the bad slot and reject an oversized matrix", "[core][preset]") {
+    const std::string route = R"({"source":"Velocity","dest":"filt1Cutoff","amount":-1})";
+    std::string list = R"({"modMatrix":[)" + route;
+    for (const auto* bad : {R"({"source":"Velocity","dest":"typo","amount":-1})",
+                            R"({"source":"Velocity","dest":"filt1Cutoff","amount":-1,"map":"invalid"})",
+                            R"({"source":"Velocity","dest":"filt1Cutoff"})", "null"}) {
+        CAPTURE(bad);
+        std::string error;
+        CHECK_FALSE(hl::parsePreset(list + "," + bad + "]}", &error));
+        CHECK(error.find("route 2") != std::string::npos);
+    }
+    for (int i = 1; i < hl::kModSlotCount; ++i)
+        list += "," + route;
+    const auto full = hl::parsePreset(list + "]}");
+    REQUIRE(full);
+    CHECK(full->routes.back().source == hl::ModSource::vel);
+    CHECK_FALSE(hl::parsePreset(list + "," + route + "]}"));
+    CHECK_FALSE(hl::parsePreset(R"({"modMatrix":{}})"));
+}
+
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
     hl::Preset p;
     p.name = "Silver Prism";

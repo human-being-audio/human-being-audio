@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import manifest from "../../app/audioManifest.json" with { type: "json" };
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
@@ -8,6 +9,7 @@ import {
   noSideScroll,
   onceThePageHasTheRelease,
   runSequentially,
+  waitForFonts,
 } from "./helpers.ts";
 
 // What the pages should show, read from GitHub the way the pages read it.
@@ -235,7 +237,9 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
   expect(duration).toBeLessThan(15);
 
   await deck.locator(".showcase__track").nth(1).click();
-  await expect(deck.locator(".showcase__title")).toHaveText("Throat Wobble");
+  await expect(deck.locator(".showcase__title:visible")).toHaveText(
+    "Throat Wobble"
+  );
   await expect(example).toHaveAttribute(
     "src",
     "/audio/tract-form/02-throat-wobble.mp3"
@@ -248,8 +252,50 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
 
   await page.goto("/plugins/pole-field");
   await expect(
-    page.locator('figure[data-showcase="pole-field"] .showcase__title')
+    page.locator('figure[data-showcase="pole-field"] .showcase__title:visible')
   ).toHaveText("Ocean Halo Long Notes");
+});
+
+test("changing clips and Auto keeps the player controls and Inside in place", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/plugins/cutline");
+  const deck = page.locator('.showcase[data-ready="true"]');
+  const next = deck.getByRole("button", { name: "Next Cutline clip" });
+  const auto = deck.getByRole("button", { name: "Auto-advance clips" });
+  const layout = async () =>
+    await page
+      .locator(
+        ".showcase, .showcase__play, .showcase__transport, .showcase__stage, .showcase__tracks, #inside-title"
+      )
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const { height, left, top, width } = element.getBoundingClientRect();
+          return { height, left, top: top + window.scrollY, width };
+        })
+      );
+
+  const widths = isMobile ? [320, 390, 1024] : [575, 576, 1280, 1440];
+  await runSequentially(widths, async (width) => {
+    await page.setViewportSize({ height: 900, width });
+    await next.scrollIntoViewIfNeeded();
+    await expect(next).toBeInViewport();
+    await waitForFonts(page);
+    const before = await layout();
+    await runSequentially(manifest.cutline, async ({ title, tag, note }) => {
+      await expect(deck.locator(".showcase__title:visible")).toHaveText(title);
+      await expect(deck.locator(".showcase__badge:visible")).toHaveText(tag);
+      await expect(deck.locator(".showcase__note")).toHaveText(note, {
+        useInnerText: true,
+      });
+      expect(await layout(), `${title} at ${width}px`).toEqual(before);
+      await next.click();
+    });
+    await auto.click();
+    expect(await layout(), `Auto off at ${width}px`).toEqual(before);
+    await auto.click();
+  });
 });
 
 test("the sculpture expander, vowel pad and keyboard controls work cleanly across navigation", async ({

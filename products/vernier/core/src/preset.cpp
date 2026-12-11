@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "vn/preset.h"
 
-#include <hba/core/preset_json.h>
+#include <hba/core/preset_codec.h>
 
 #include <nlohmann/json.hpp>
 
@@ -9,6 +9,15 @@
 #include <string>
 
 namespace vn {
+
+namespace {
+struct RouteFormat {
+    static constexpr auto kVia = hba::core::Via::read;
+    static constexpr auto findParam = vn::findParam;
+    static constexpr auto findSource = findModSource;
+    static constexpr auto findDest = findModDest;
+};
+} // namespace
 
 std::string serializePreset(const Preset& preset) {
     using hba::core::Json;
@@ -126,32 +135,9 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error)
         }
     }
 
-    if (const auto it = root.find("modMatrix"); it != root.end() && it->is_array()) {
-        std::size_t slotIdx = 0;
-        for (const auto& item : *it) {
-            if (slotIdx >= static_cast<std::size_t>(kModSlotCount))
-                break;
-            if (!item.is_object())
-                continue;
-            const auto src = findModSource(hba::core::jsonStringOr(item, "source"));
-            const auto dst = findModDest(hba::core::jsonStringOr(item, "dest"));
-            if (!src || !dst || *src == ModSource::off)
-                continue;
-            float amt = 0.0f;
-            if (const auto a = item.find("amount"); a != item.end() && a->is_number())
-                amt = std::clamp(a->get<float>(), -1.0f, 1.0f);
-            ModRoute r{*src, *dst, amt, {}};
-            if (const auto viaStr = hba::core::jsonStringOr(item, "via"); !viaStr.empty()) {
-                if (auto v = findModSource(viaStr))
-                    r.via = *v;
-            }
-            if (const auto m = item.find("map"); m != item.end()) {
-                if (auto mc = hba::core::readMapJson(*m))
-                    r.map = *mc;
-            }
-            out.routes[slotIdx++] = r;
-        }
-    }
+    if (const auto it = root.find("modMatrix");
+        it != root.end() && !hba::core::PresetCodec<RouteFormat>::readRoutes(*it, out.routes, error))
+        return std::nullopt;
 
     if (const auto it = root.find("curves"); it != root.end() && it->is_object()) {
         for (const auto& [k, val] : it->items()) {
