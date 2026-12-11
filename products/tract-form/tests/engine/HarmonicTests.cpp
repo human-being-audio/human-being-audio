@@ -6,6 +6,8 @@
 
 #include "tf/voice_pitch.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -329,7 +331,7 @@ TEST_CASE("feedback in cycles is click-free under glide, for every cycle choice"
 }
 
 TEST_CASE("fit 0 puts the sub at the output in phase with the master; fit rotates it", "[engine][harmonic]") {
-    const int note = GENERATE(28, 29, 33);
+    const int note = HBA_SWEEP(28, 29, 33);
     CAPTURE(note);
     Setup s;
     s.params = modulatorsOff(playedDefaults());
@@ -681,7 +683,7 @@ TEST_CASE("every voice model and stack size stays on the harmonics with detune r
     // off the harmonics is aliasing.
     const int model = GENERATE(0, 1, 2, 3, 5, 6, 7); // Saw, Glottal, Tri, Pulse, Sine, Soft PD, Formant
     const int stack = GENERATE(0, 6);                // one voice, seven
-    const int note = GENERATE(29, 69);               // F1, A4
+    const int note = HBA_SWEEP(29, 69);              // F1, A4
     CAPTURE(model, stack, note);
     Setup s;
     s.params = staticPatch();

@@ -6,6 +6,8 @@
 #include "engine/Cutter.h"
 #include "TestPrograms.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -21,6 +23,9 @@
 using namespace livecut::engine;
 using namespace livecut::engine::testing;
 using Catch::Matchers::WithinAbs;
+using hba::core::test::sweep;
+using hba::core::test::sweepLimit;
+using hba::core::test::sweepStep;
 
 namespace
 {
@@ -540,8 +545,7 @@ double samplesPerUnitOf (const LoopsHost& host)
 // length in turn at the top of Y, and the bar loop at the bottom.
 void checkEveryTempo (double rate)
 {
-    for (int bpm = 80; bpm <= 180; ++bpm)
-    {
+    for (int bpm = 80; bpm <= 180; bpm += sweepStep(11)) {
         constexpr double lengths[] { 1.0, .5, .25 };
         // Each tempo plays one loop length, at the top of Y or one step down.
         for (const auto& [bars, depth] : {std::pair{lengths[bpm % 3], bpm % 2 == 0 ? 3 : 1}}) {
@@ -607,8 +611,7 @@ int randomSize (std::int64_t frame)
 void checkTies (double meter)
 {
     int ties = 0;
-    for (int bpm = 80; bpm <= 180; ++bpm)
-    {
+    for (int bpm = 80; bpm <= 180 && ties < sweepLimit(1); ++bpm) {
         if (! halfSampleTie (44100.0, bpm, meter, 8))
             continue;
         ++ties;
@@ -649,8 +652,8 @@ TEST_CASE ("At every half-sample tie tempo, Loops' track pass is the input, for 
 TEST_CASE ("In 3/4, 5/4, 7/4, 5/8, 7/8 and 13/8, Loops' passes land", "[loops][cutter][meter]")
 {
     const auto meter = GENERATE (3.0, 5.0, 7.0, 2.5, 3.5, 6.5);
-    for (const auto rate : { 44100.0, 48000.0 })
-        for (const auto bpm : { 93.0, 120.0, 140.0 })
+    for (const auto rate : sweep({44100.0, 48000.0}))
+        for (const auto bpm : sweep({93.0, 120.0, 140.0}))
             for (const auto bars : { 1.0, .5, .25 })
             {
                 CAPTURE (meter, rate, bpm, bars);
@@ -665,7 +668,7 @@ TEST_CASE ("In 3/4, 5/4, 7/4, 5/8, 7/8 and 13/8, Loops' passes land", "[loops][c
 
 TEST_CASE ("Through tempo automation, Loops' passes land within 2 frames", "[loops][cutter][tempo]")
 {
-    for (const auto ramp : { .5, -.5, 3.0, -3.0 })
+    for (const auto ramp : sweep({.5, -.5, 3.0, -3.0}))
         for (int (*size) (std::int64_t) : { +[] (std::int64_t) { return 1; }, +[] (std::int64_t) { return 64; },
                                            +[] (std::int64_t) { return 512; }, +[] (std::int64_t) { return 2048; } })
             for (const auto bars : { 1.0, .25 })
@@ -702,8 +705,7 @@ TEST_CASE ("Engaged at any 16th, the capture is the pass pressed in, from its st
     {
         // A phrase starts in the bar pressed in, so a press is somewhere in its first bar.
         const auto pass = static_cast<int> (unitsPerBar * bars);
-        for (int engage = 0; engage < unitsPerBar; ++engage)
-        {
+        for (int engage = 0; engage < unitsPerBar; engage += sweepStep(5)) {
             CAPTURE (bars, engage);
             LoopsHost host (loops (bars, 3));
             host.cutter.setIdle (true);
@@ -997,16 +999,15 @@ TEST_CASE ("On drums and bass, Loops stays near the track's level and never peak
 {
     // Measured over 16 bars at 12 spots, against the input.
     // Without the hold, a one-beat loop at the top of Y lifts drums alone by 3.6 dB.
-    const auto [source, most, name] = GENERATE (table<StereoFrame (*) (std::int64_t), double, const char*> ({
-        { drums<0>, 1.5, "drums" },
-        { drums<55>, .6, "a 55 Hz sub" },
-        { drums<150>, .5, "a 150 Hz bass" },
-    }));
+    const auto [source, most, name] = GENERATE(sweep(table<StereoFrame (*)(std::int64_t), double, const char*>({
+        {drums<0>, 1.5, "drums"},
+        {drums<55>, .6, "a 55 Hz sub"},
+        {drums<150>, .5, "a 150 Hz bass"},
+    })));
     CAPTURE (name);
     const auto busiest = busiestCut (source);
-    for (const auto bars : { 1.0, .5, .25 })
-        for (int depth = 0; depth <= 3; ++depth)
-        {
+    for (const auto bars : sweep({1.0, .5, .25}))
+        for (int depth = 0; depth <= 3; depth += sweepStep(3)) {
             CAPTURE (bars, depth);
             LoopsHost host (loops (bars, depth), 48000.0, 120.0, 4.0, true);
             host.source = source;
@@ -1165,8 +1166,8 @@ float joinError (const LoopsHost& host, double samplesPerUnit, std::int64_t& joi
 
 TEST_CASE ("Every Loops join crossfades over 2 ms", "[loops][joins]")
 {
-    for (const auto rate : { 48000.0, 44100.0 })
-        for (const auto bars : { 1.0, .5, .25 })
+    for (const auto rate : sweep({48000.0, 44100.0}))
+        for (const auto bars : sweep({1.0, .5, .25}))
             for (int depth = 0; depth <= 3; ++depth)
             {
                 CAPTURE (rate, bars, depth);
@@ -1182,7 +1183,7 @@ TEST_CASE ("Every Loops join crossfades over 2 ms", "[loops][joins]")
 
 TEST_CASE("On a held bass, no Loops join steps more than 0.025", "[loops][joins]") {
     float worst = 0.f, material = 0.f;
-    for (const auto bars : { 1.0, .5, .25 })
+    for (const auto bars : sweep({1.0, .5, .25}))
         for (int depth = 0; depth <= 3; ++depth)
         {
             CAPTURE (bars, depth);
@@ -1412,8 +1413,8 @@ Wrapped wrapLoop (LoopMaterial material, int bars, double meter, double bpm, int
 TEST_CASE ("An arrangement loop that wraps on or off a pass boundary crossfades from the loop", "[loops][joins][loop]")
 {
     for (auto* material : { heldBass<57>, drums<0> })
-        for (const auto meter : { 4.0, 3.0 })
-            for (const auto bpm : { 93.0, 120.0 })
+        for (const auto meter : sweep({4.0, 3.0}))
+            for (const auto bpm : sweep({93.0, 120.0}))
                 for (const auto bars : { 2, 4 })
                     for (const auto early : { 0, 2 })
                     {
@@ -1608,7 +1609,7 @@ TEST_CASE ("A press on a half-sample 16th captures its pass from its start, for 
     // a sample between two frames. The earlier frame takes it, as Rush's tie rule
     // says; rounding the other way would start the capture a frame before the
     // epoch and refuse it, so the first repeat would come a bar late, by buffer size.
-    for (const auto bars : { 1.0, .5, .25 })
+    for (const auto bars : sweep({1.0, .5, .25}))
         for (const auto pressedBar : { 0, 3 })
         {
             const auto barFrames = 88200;

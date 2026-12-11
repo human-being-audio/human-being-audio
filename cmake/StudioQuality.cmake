@@ -8,7 +8,10 @@ add_custom_target(studio-lint
         "-DSCRIPT=${hba_quality_script}" -P "${CMAKE_CURRENT_LIST_DIR}/RunTidy.cmake"
     USES_TERMINAL VERBATIM)
 
+# The tests RealtimeSanitizer runs. HBA_RTSAN tells hba/core/test/sweep.h to sample their sweeps: the sanitizer
+# reports by the code a test reaches, so one tempo of a hundred finds what all of them would.
 function(hba_realtime_suite target filter)
+    target_compile_definitions(${target} PRIVATE HBA_RTSAN)
     catch_discover_tests(${target} TEST_SPEC "${filter}" DISCOVERY_MODE PRE_TEST PROPERTIES LABELS realtime)
     add_custom_target(realtime-engine DEPENDS ${target})
 endfunction()
