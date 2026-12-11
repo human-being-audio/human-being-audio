@@ -66,8 +66,10 @@ runs:
         path: products/${{ inputs.product }}/build/*/junit.xml
         if-no-files-found: ignore
         overwrite: true
-    # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
-    - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+    # Pull requests and the merge queue only restore: saving every run's ccache would evict main's. Torus Glide's
+    # shared-editor build compiles one target, so its trimmed cache would lose the rest of Torus Glide's objects.
+    - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true' &&
+        !(inputs.product == 'torus-glide' && inputs.editor-only == 'true')
       uses: actions/cache/save@v6
       with:
         path: .ccache

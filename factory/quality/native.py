@@ -415,6 +415,9 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
                          "research_gain": built["research_gain"], "jobs": jobs})
 
 
+# What every check reads beyond the units' own files: clang-tidy's settings, and the Ubuntu packages that pin clang,
+# clang-tidy and the system headers.
+LINT_SETTINGS = TIDY_SETTINGS | {"cmake/ubuntu-26.04-packages.txt"}
 # Files that set how a translation unit compiles (its flags, definitions and generated headers) or how clang-tidy runs,
 # not what it includes.
 COMPILE_SETTINGS = re.compile(r"(?:^|/)(?:CMakeLists\.txt|CMakePresets\.json|[^/]+\.cmake|[^/]+\.in)$|"
@@ -425,7 +428,7 @@ def lint_inputs(product, sources, changes, depends=None):
     """The studio translation units clang-tidy checks for `changes` (None: unknown, so all of them). `depends` maps a
     unit to the repository files its last compilation read, from Ninja's deps log: a unit is checked when it or one of
     those changed. A unit `depends` does not cover is checked when any header the product reads changed."""
-    if changes is None or TIDY_SETTINGS.intersection(changes):
+    if changes is None or LINT_SETTINGS.intersection(changes):
         return sources
     relevant = [p for p in changes if affected([product], [p])]
     if any(COMPILE_SETTINGS.search(p) for p in relevant):

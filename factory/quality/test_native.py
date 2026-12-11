@@ -161,7 +161,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(check(".github/workflows/native.yml", "factory/quality/native.py"), set())
         # What sets every unit's flags, or what every check reads, checks them all.
         for path in ("products/p/CMakeLists.txt", "cmake/StudioProject.cmake", "cmake/Product.h.in",
-                     "cmake/native-presets.json", "modules/dsp/CMakeLists.txt", ".clang-tidy", "cmake/RunTidy.cmake"):
+                     "cmake/native-presets.json", "modules/dsp/CMakeLists.txt", ".clang-tidy", "cmake/RunTidy.cmake",
+                     "cmake/ubuntu-26.04-packages.txt"):
             with self.subTest(path=path):
                 self.assertEqual(check(path), sources)
         self.assertEqual(check("products/other/CMakeLists.txt"), set())
