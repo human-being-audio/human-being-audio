@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <future>
+#include <limits>
 #include <mutex>
 #include <numbers>
 #include <random>
@@ -449,6 +450,59 @@ void transitionAudio ()
     require (!core.diagnostics ().frozen, "Freeze release returns to live analysis");
 }
 
+// Every phase the kernel wraps is a bin's expected advance, pi * k / 2 up to the Nyquist bin of the largest
+// transform, with a phase difference or an accumulated phase of at most a turn on it.
+void wrapIsRemainder() {
+    constexpr auto pi = std::numbers::pi, turn = 2 * pi;
+    const auto largest = Configuration::prepare(384000, 8192);
+    require(largest.size == 65536, "the largest transform the kernel prepares");
+    const auto bins = largest.size / 2;
+    const auto furthest = turn * bins * largest.hop / largest.size + turn;
+    std::int64_t wrapped = 0, failed = 0;
+    double firstFailure = 0;
+    const auto wrap = [&](double phase) {
+        const auto got = wrapPhase(phase);
+        const auto tolerance = std::abs(phase) * std::numeric_limits<double>::epsilon();
+        auto apart = std::abs(got - std::remainder(phase, turn));
+        apart = std::min(apart, std::abs(apart - turn)); // the same angle, where the two are the two of +-pi
+        ++wrapped;
+        if (std::abs(got) <= pi + tolerance && apart <= tolerance)
+            return;
+        if (failed++ == 0)
+            firstFailure = phase;
+    };
+    // A phase and the four doubles on each side of it, where a rounded quotient falls on the other side of a half.
+    const auto around = [&](double phase) {
+        wrap(phase);
+        auto below = phase, above = phase;
+        for (int i = 0; i < 4; ++i) {
+            wrap(below = std::nextafter(below, -furthest));
+            wrap(above = std::nextafter(above, furthest));
+        }
+    };
+    for (int k = 0; k <= bins; ++k) {
+        const auto expected = turn * k * largest.hop / largest.size;
+        for (const auto change : {-turn, -pi, -1.0, 0.0, 1.0, pi, turn}) {
+            around(change - expected); // analysis: this hop's phase less the last one's, less the expected advance
+            around(change + expected); // synthesis: a held phase and its advance
+        }
+        around((k + .5) * turn); // the wrap's own ties
+        around(-(k + .5) * turn);
+    }
+    std::mt19937_64 chance(292);
+    std::uniform_real_distribution<double> anywhere(-furthest, furthest);
+    for (int i = 0; i < 1'000'000; ++i)
+        wrap(anywhere(chance));
+    INFO("of " << wrapped << " phases, " << failed << " left the contract, the first " << firstFailure);
+    REQUIRE(failed == 0);
+    // Under half a turn there is nothing to take off, so the phase comes back as it was.
+    for (const auto phase : {0.0, 1e-300, 1.0, -3.0, 3.14})
+        REQUIRE(juce::exactlyEqual(wrapPhase(phase), phase));
+    // What is no number stays none, as std::remainder leaves it.
+    REQUIRE(std::isnan(wrapPhase(std::numeric_limits<double>::quiet_NaN())));
+    REQUIRE(std::isnan(wrapPhase(std::numeric_limits<double>::infinity())));
+}
+
 } // namespace
 TEST_CASE("Spectral preserves measured delay, unity, ordered events and exclusive end", "[spectral]") {
     identityAndEvents ();
@@ -480,6 +534,11 @@ TEST_CASE("Spectral paces a window's work over the hop, and its output is the ke
     pacedIsImmediate(rate, most);
 }
 TEST_CASE("Spectral's own-scratch transforms are JUCE's real-only ones", "[spectral][fft]") { ownScratchTransforms(); }
+TEST_CASE("Spectral's phase wrap gives std::remainder's angle to within the phase's own rounding, and no further than "
+          "that past half a turn",
+          "[spectral][wrap]") {
+    wrapIsRemainder();
+}
 TEST_CASE ("Spectral Freeze and Smear retain stereo phase and declared magnitude time", "[spectral]")
 {
     transitionAudio ();

@@ -3,10 +3,12 @@
 #include <hba/dsp/nonblocking.h>
 
 #include <array>
+#include <cmath>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <vector>
 
 namespace livecut::spectral
@@ -27,6 +29,14 @@ struct Frame
 {
     float left = 0, right = 0;
 };
+// A phase brought to within half a turn of zero: the angle std::remainder(phase, 2 * pi) gives, to within
+// |phase| * 2^-52 rad, the rounding the phase already carries. At an odd multiple of pi it may be the other of
+// +-pi, past it by as much. std::remainder is exact for any quotient, and Apple's costs 70 times this; the kernel
+// wraps three times a bin, every hop.
+inline double wrapPhase(double phase) noexcept HBA_NONBLOCKING {
+    constexpr auto turn = 2 * std::numbers::pi;
+    return phase - turn * std::rint(phase * (1 / turn));
+}
 struct FftPlan
 {
     virtual ~FftPlan () = default;
