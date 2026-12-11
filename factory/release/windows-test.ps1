@@ -1,7 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
-# Each of the product's plug-ins (release.py plugins, or for a bundle the PLUGIN_LIST its release built): its own,
-# then its companions, which have no app.
+# The product's plug-in (release.py plugins, or for a bundle the PLUGIN_LIST its release built).
 if ($env:PLUGIN_LIST) {
     $rows = @(Get-Content -LiteralPath $env:PLUGIN_LIST)
 } else {

@@ -1,0 +1,53 @@
+name: Retire a product
+run-name: Give away ${{ inputs.product }}'s installers
+
+# A retired product (studio.json's archive) is free: the installers of its final release, which the store sold,
+# are published from the private installer archive as their own public release, archive/<product>/v<version>, as
+# the original release is immutable. Run it once the pull request that retires the product has merged and the
+# website has deployed. factory/release/README.md ("Retire a product") lists what to do by hand afterwards.
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: The retired product's slug, as studio.json's archive names it
+        required: true
+        type: string
+      tag:
+        description: One earlier release to give away, such as ligature/v2.1.2 (empty for its final release)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  free:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: release
+    # One queue for every job that writes a Polar benefit or the installer archive: see publish.yml.
+    concurrency:
+      group: studio-polar-benefits
+      queue: max
+    permissions:
+      contents: write
+    env:
+      PRODUCT: ${{ inputs.product }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the archived installers as a free release
+        env:
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          TAG=${TAG:-$(jq -r --arg product "$PRODUCT" '.archive[$product].finalRelease // empty' studio.json)}
+          if [[ $TAG != "$PRODUCT"/v* ]]; then
+            echo "::error::$PRODUCT is not in studio.json's archive, or ${TAG:-the tag} is not one of its releases"
+            exit 1
+          fi
+          python3 -m unittest discover -s factory/release
+          python3 factory/release/archive.py free "$TAG" "$RUNNER_TEMP/free" >> "$GITHUB_STEP_SUMMARY"

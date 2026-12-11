@@ -20,7 +20,7 @@ import type { Browser, Page } from "@playwright/test";
 //   npm run build && npm run start -- --port 4371
 //   npm run bench:sculpture -- --url new=http://127.0.0.1:4371 [--url old=http://127.0.0.1:4372]
 //     [--path /plugins/datum] [--viewport 1512x982@2] [--frames 240] [--rounds 2]
-//     [--forms knot,tube] [--vsync] [--out bench.json] [--shots dir]
+//     [--forms helix,tube] [--vsync] [--out bench.json] [--shots dir]
 
 interface Sample {
   readonly cpu: number[];

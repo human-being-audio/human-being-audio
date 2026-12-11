@@ -13,7 +13,7 @@ export interface PickerGroup {
 }
 
 // Plain-English starting points for newcomers choosing among the studio's plug-ins.
-// web/tests/presets.test.ts verifies that every product in studio.json appears here.
+// web/tests/presets.test.ts verifies that every plug-in the site lists appears here.
 export const PICKER_GUIDE: readonly PickerGroup[] = [
   {
     id: "bass",
@@ -66,10 +66,6 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "chords",
     picks: [
       {
-        slug: "ligature",
-        why: "Generates chord progressions, basslines, arps and melodies when you want harmonic ideas fast.",
-      },
-      {
         slug: "torus-glide",
         why: "Endless rising or falling pitch illusions and smooth polyphonic chord bends.",
       },
@@ -90,7 +86,8 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Physical-modeling, VPM and formant-exciter poly synth coupling dispersive waveguides and 16-mode Chladni plates for elastic percussion, techno stabs, neuro bass, crystalline keys and bowed pads.",
       },
     ],
-    summary: "Progressions, voice-led harmonies, bends and polyphonic pads.",
+    summary:
+      "Chord bends, endless pitch illusions, and polyphonic pads and keys.",
     title: "For chords & harmony",
   },
   {

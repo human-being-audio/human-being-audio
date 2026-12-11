@@ -4,6 +4,8 @@ tables the products' own tests prove they read. The names are the fixtures' and,
 release tag newer than a product's fixture."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+import io
 import json
 import os
 import re
@@ -11,6 +13,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import released_names
 
@@ -97,6 +100,15 @@ class ReleasedNames(unittest.TestCase):
             self.fail(f"A name a release shipped no longer loads. {_HOW}. Refreshing the fixtures "
                       f"(python3 factory/release/released_names.py) is optional:\n" + "\n".join(problems))
 
+    def test_a_refresh_of_every_product_leaves_a_retired_one_out(self):
+        refreshed = []
+        with mock.patch.object(released_names, "release_tags", return_value={"demo": [], "gone": []}), \
+                mock.patch.object(released_names.catalog, "archive", return_value={"gone": {}}), \
+                mock.patch.object(released_names, "refresh", side_effect=lambda slug: refreshed.append(slug) or []), \
+                redirect_stdout(io.StringIO()):
+            released_names.main([])
+        self.assertEqual(refreshed, ["demo"])
+
     def test_renamed_tables_read_one_line_and_many_line_tables_and_escapes(self):
         self.assertEqual(_unescape(r"Neo-Soul — Warm"), "Neo-Soul — Warm")
         self.assertEqual(_unescape(r'A \"x\"'), 'A "x"')
@@ -150,6 +162,8 @@ class ReleasesInARepository(unittest.TestCase):
 
     def test_a_newer_release_than_the_fixture_is_read_from_its_tag(self):
         self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        self.git("tag", "archive/demo/v9.0.0")
+        self.assertEqual(released_names.release_tags(self.root), {"demo": ["demo/v1.0.0"]})
         self.assertEqual(released_names.refresh("demo", self.root, self.fixtures), ["demo/v1.0.0"])
         self.release("demo/v1.1.0", ["Saw"], ["Keep", "Old — Name"])
         self.release("", ["Saw"], ["Keep", "New — Name"])

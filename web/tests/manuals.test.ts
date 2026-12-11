@@ -187,14 +187,19 @@ void test("every plug-in's manual has a quick start and the kit's shared section
 });
 
 void test("the kit's sections say what the shared code does", () => {
-  // Undo depth: the shared history's default, and Ligature's own.
+  // Undo depth: the shared history's default, which every product keeps.
   assert.match(
     read("modules/core/include/hba/core/history.h"),
-    new RegExp(`std::size_t kMaxDepth = ${HISTORY_DEPTH.default}>`, "u")
+    new RegExp(`std::size_t kMaxDepth = ${HISTORY_DEPTH}>`, "u")
   );
-  assert.match(
-    read("products/ligature/core/include/lg/document.h"),
-    new RegExp(`History<Song, ${HISTORY_DEPTH.ligature}>`, "u")
+  assert.equal(
+    spawnSync(
+      "git",
+      ["grep", "-q", "-E", "History<[^<>]+, *[0-9]+>", "--", "products"],
+      { cwd: repo }
+    ).status,
+    1,
+    "a product sets its own undo depth: give HISTORY_DEPTH in web/lib/manuals/kit.ts a per-product value so its manual says so"
   );
   // MIDI learn refuses the controllers each product plays, as its processor tells the table.
   const PLAYED = new Map([

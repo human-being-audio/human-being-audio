@@ -13,6 +13,7 @@ import urllib.parse
 import archive
 import bundle
 import release
+import released_names
 import store
 from test_store import EDITION, FREE, PAID, YEAR, FakePolar
 
@@ -29,12 +30,27 @@ def digest(data):
 
 
 class FakeGitHub:
-    """Answers like GitHub's release endpoints for one repository. `releases` maps each tag to its
-    id and assets by name; an upload computes the asset's digest as GitHub does."""
+    """Answers like GitHub's release and git ref endpoints for one repository. `releases` maps each tag to its id,
+    assets by name, and whether it is a draft or immutable (which takes no new asset once published); `commits` maps
+    each tag to its commit, and publishing a draft tags its target. An upload computes the asset's digest as GitHub
+    does, and `blobs` holds each asset's bytes by id for open_url."""
 
-    def __init__(self, releases=None):
+    def __init__(self, releases=None, repository=archive.REPOSITORY, commits=None):
         self.releases = releases or {}
+        self.repository = repository
+        self.commits = commits or {}
+        self.blobs = {}
         self.requests = []
+
+    def add(self, tag, files, **fields):
+        """A release of `tag` holding `files` ({name: bytes})."""
+        record = self.releases.setdefault(tag, dict({"id": 100 + len(self.releases), "assets": {}}, **fields))
+        for name, data in files.items():
+            asset_id = 1_000_000 + len(self.blobs)
+            record["assets"][name] = {"id": asset_id, "name": name, "size": len(data), "state": "uploaded",
+                                      "digest": digest(data)}
+            self.blobs[asset_id] = data
+        return record
 
     def by_id(self, release_id):
         return next(r for r in self.releases.values() if r["id"] == release_id)
@@ -45,23 +61,50 @@ class FakeGitHub:
         self.requests.append((method, url, headers, body))
         parts = urllib.parse.urlsplit(url)
         query = urllib.parse.parse_qs(parts.query)
-        path = parts.path.removeprefix(f"/repos/{archive.REPOSITORY}")
+        if not parts.path.startswith(f"/repos/{self.repository}/"):
+            return 404, {}, b"{}"
+        path = parts.path.removeprefix(f"/repos/{self.repository}")
         if parts.netloc == "uploads.github.com":
-            assets = self.by_id(int(path.split("/")[2]))["assets"]
+            record = self.by_id(int(path.split("/")[2]))
+            if record.get("immutable") and not record.get("draft"):
+                return 422, {}, b'{"message": "Cannot upload assets to an immutable release."}'
+            assets = record["assets"]
             name = query["name"][0]
             assert int(headers["Content-Length"]) == len(body), headers
             if name in assets:
                 return 422, {}, b'{"message": "already_exists"}'
             assets[name] = {"id": 1000 + len(self.requests), "name": name, "size": len(body),
                             "state": "uploaded", "digest": digest(body)}
+            self.blobs[assets[name]["id"]] = body
             return 201, {}, json.dumps(assets[name]).encode()
+        if method == "GET" and path == "/releases":
+            listed = [self.shown(tag) for tag in self.releases]
+            page, size = int(query["page"][0]), int(query["per_page"][0])
+            return 200, {}, json.dumps(listed[(page - 1) * size:page * size]).encode()
         if method == "GET" and path.startswith("/releases/tags/"):
-            found = self.releases.get(urllib.parse.unquote(path.removeprefix("/releases/tags/")))
-            return (200, {}, json.dumps({"id": found["id"]}).encode()) if found else (404, {}, b"{}")
+            name = urllib.parse.unquote(path.removeprefix("/releases/tags/"))
+            found = self.releases.get(name)
+            return ((200, {}, json.dumps(self.shown(name)).encode())
+                    if found and not found.get("draft") else (404, {}, b"{}"))
+        if method == "GET" and path.startswith("/git/ref/tags/"):
+            sha = self.commits.get(urllib.parse.unquote(path.removeprefix("/git/ref/tags/")))
+            return (200, {}, json.dumps({"object": {"type": "commit", "sha": sha}}).encode()) if sha else (404, {}, b"{}")
         if method == "POST" and path == "/releases":
             payload = json.loads(body)
-            self.releases[payload["tag_name"]] = {"id": len(self.releases) + 1, "assets": {}, "created": payload}
-            return 201, {}, json.dumps({"id": len(self.releases)}).encode()
+            release_id = max([r["id"] for r in self.releases.values()] + [0]) + 1
+            self.releases[payload["tag_name"]] = {"id": release_id, "assets": {}, "created": payload,
+                                                  "draft": payload.get("draft", False),
+                                                  "target": payload.get("target_commitish")}
+            return 201, {}, json.dumps(self.shown(payload["tag_name"])).encode()
+        if method == "PATCH" and path.startswith("/releases/"):
+            record = self.by_id(int(path.rsplit("/", 1)[1]))
+            tag = next(t for t, r in self.releases.items() if r is record)
+            record["published"] = json.loads(body)
+            record["draft"] = record["published"]["draft"]
+            if not record["draft"]:
+                record["immutable"] = True
+                self.commits.setdefault(tag, record["target"])
+            return 200, {}, json.dumps(self.shown(tag)).encode()
         if method == "GET" and path.endswith("/assets"):
             assets = list(self.by_id(int(path.split("/")[2]))["assets"].values())
             page, size = int(query["page"][0]), int(query["per_page"][0])
@@ -73,9 +116,21 @@ class FakeGitHub:
             return 204, {}, b""
         return 404, {}, b"{}"
 
+    def shown(self, tag):
+        record = self.releases[tag]
+        return {"id": record["id"], "tag_name": tag, "draft": record.get("draft", False),
+                "immutable": record.get("immutable", False), "target_commitish": record.get("target", "main")}
+
     def methods(self):
         return [(method, urllib.parse.urlsplit(url).netloc) for method, url, *_ in self.requests
                 if method != "GET"]
+
+    def open_url(self, request):
+        """A release asset's download, which GitHub redirects to a signed address the token must never reach."""
+        assert request.full_url.startswith(f"{archive.API}/repos/{self.repository}/releases/assets/"), request.full_url
+        assert request.unredirected_hdrs["Authorization"] == "Bearer t"
+        assert "Authorization" not in request.headers
+        return io.BytesIO(self.blobs[int(request.full_url.rsplit("/", 1)[1])])
 
 
 class TagTests(unittest.TestCase):
@@ -91,6 +146,18 @@ class TagTests(unittest.TestCase):
     def test_each_archive_release_expects_its_three_installers(self):
         self.assertEqual(archive.installers(TAG), INSTALLERS)
         self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), BUNDLE)
+
+    def test_a_retired_products_installers_still_belong_in_its_releases(self):
+        retired = list(release.assets("Gone-1.1.0").values())
+        with mock.patch.object(release.catalog, "archive", return_value=GONE):
+            for name in retired:
+                self.assertEqual(archive.tag(name), "gone/v1.1.0")
+            self.assertEqual(archive.installers("gone/v1.1.0"), retired)
+            self.assertEqual(archive.release_tag(retired), "gone/v1.1.0")
+            for name in ("Gone - read me.txt", "Gone-Link-1.1.0.pkg", "Gone-1.1.0.dmg"):
+                self.assertIsNone(archive.tag(name), name)
+        for name in retired:
+            self.assertIsNone(archive.tag(name), name)
 
     def test_both_paths_write_a_bundles_sha256sums_alike(self):
         # The backfill keeps bundles bundle.yml already archived, so both must write the same bytes.
@@ -204,6 +271,8 @@ class KeepTests(unittest.TestCase):
     def test_a_missing_token_stops_before_anything_is_delivered(self):
         with self.assertRaisesRegex(ValueError, "INSTALLER_ARCHIVE_TOKEN"):
             archive.GitHub("")
+        with self.assertRaisesRegex(ValueError, f"GH_TOKEN is not set: it is the token for {archive.PUBLIC}"):
+            archive.GitHub(None, archive.PUBLIC, variable="GH_TOKEN")
 
 
 class FakeStore(FakePolar):
@@ -283,6 +352,17 @@ class FetchTests(unittest.TestCase):
             item = dict(release.PRODUCTS[PAID], slug=PAID, version="1.2.3", assets=release.assets(f"{NAME}-1.2.3"))
             release.record(item, Path(tmp), "0" * 40)
             self.assertEqual((folders[TAG] / "SHA256SUMS").read_text(), (Path(tmp) / "SHA256SUMS").read_text())
+
+    def test_copies_a_retired_products_installers_that_only_the_store_holds(self):
+        retired = list(release.assets("Gone-1.1.0").values())
+        for index, name in enumerate(retired):
+            self.add(f"g{index}", name, f"{name} bytes".encode())
+        self.benefits["benefit-edition"] += ["g0", "g1", "g2"]
+        with mock.patch.object(release.catalog, "archive", return_value=GONE):
+            folders, problems = self.fetch()
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(path.name for path in folders["gone/v1.1.0"].iterdir()),
+                         sorted([*retired, "SHA256SUMS"]))
 
     def test_reports_each_installer_it_could_not_copy_and_copies_the_rest(self):
         self.records["f1"]["flagged_malicious_at"] = "2026-12-05T10:00:00Z"
@@ -366,6 +446,149 @@ def jobs(workflow):
     return {match[1]: match[2] for match in re.finditer(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", body, re.S)}
 
 
+GONE = {"gone": {"name": "Gone", "bundle": "com.humanbeingmusic.gone", "finalRelease": "gone/v1.1.0"}}
+COMMITS = {"gone/v1.0.0": "a" * 40, "gone/v1.1.0": "b" * 40}
+
+
+class FreeTests(unittest.TestCase):
+    """A retired product, Gone, whose two releases' installers the private archive holds and whose immutable public
+    releases hold their records alone, as every paid release's does once the store has its installers."""
+
+    def setUp(self):
+        quiet = redirect_stderr(io.StringIO())  # enterContext needs Python 3.11; the macOS system Python is 3.9
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.archived = FakeGitHub()
+        self.public = FakeGitHub(repository=archive.PUBLIC, commits=dict(COMMITS))
+        self.installers = {}
+        for name, commit in COMMITS.items():
+            version = name.rsplit("/v", 1)[1]
+            files = {file: f"{file} as built".encode() for file in release.assets(f"Gone-{version}").values()}
+            records = {"SHA256SUMS": "".join(f"{hashlib.sha256(data).hexdigest()}  {file}\n"
+                                             for file, data in files.items()).encode(),
+                       "release.json": json.dumps({"product": "gone", "version": version, "source": commit}).encode()}
+            self.installers[name] = files
+            self.archived.add(name, {**files, **records})
+            self.public.add(name, records, immutable=True, target=commit)
+
+    def free(self, name="gone/v1.1.0", archived=GONE):
+        def open_url(request):
+            fake = self.public if f"/repos/{archive.PUBLIC}/" in request.full_url else self.archived
+            return fake.open_url(request)
+        with mock.patch.object(release.catalog, "archive", return_value=archived), \
+                mock.patch.object(archive, "open_url", open_url):
+            return archive.free(name, archive.GitHub("t", send=self.archived),
+                                archive.GitHub("t", archive.PUBLIC, send=self.public), Path(self.tmp.name))
+
+    def held(self, tag):
+        return {file: asset["digest"] for file, asset in self.public.releases[tag]["assets"].items()}
+
+    def expected(self, name):
+        original = self.public.releases[name]["assets"]
+        return {**{file: digest(data) for file, data in self.installers[name].items()},
+                **{file: original[file]["digest"] for file in ("SHA256SUMS", "release.json")}}
+
+    def test_the_final_release_is_given_away_as_a_release_of_its_own_at_the_same_commit(self):
+        before = self.held("gone/v1.1.0")
+        target, published, rows = self.free()
+        self.assertEqual((target, published), ("archive/gone/v1.1.0", True))
+        self.assertEqual(rows, [(file, "published") for file in sorted(self.expected("gone/v1.1.0"))])
+        self.assertEqual(self.held(target), self.expected("gone/v1.1.0"))
+        self.assertEqual(self.held("gone/v1.1.0"), before)
+        record = self.public.releases[target]
+        self.assertEqual({key: record["created"][key] for key in ("target_commitish", "draft", "prerelease", "name")},
+                         {"target_commitish": COMMITS["gone/v1.1.0"], "draft": True, "prerelease": False,
+                          "name": "Gone 1.1.0 (archived)"})
+        self.assertIn("Gone is retired: 1.1.0 is its final version", record["created"]["body"])
+        self.assertIn("/releases/tag/gone/v1.1.0", record["created"]["body"])
+        self.assertEqual(record["published"], {"draft": False, "prerelease": False, "make_latest": "false"})
+        self.assertEqual(self.public.commits[target], COMMITS["gone/v1.1.0"])
+        self.assertEqual(self.archived.methods(), [])
+        self.public.requests.clear()
+        self.assertEqual(self.free(), (target, False, [(file, "published earlier") for file, _ in rows]))
+        self.assertEqual(self.public.methods(), [])
+
+    def test_an_earlier_release_is_given_away_on_its_own_and_none_newer_than_the_final_one(self):
+        target, _, _ = self.free("gone/v1.0.0")
+        self.assertEqual(self.held(target), self.expected("gone/v1.0.0"))
+        self.assertNotIn("archive/gone/v1.1.0", self.public.releases)
+        self.assertIn("1.1.0 is its final version", self.public.releases[target]["created"]["body"])
+        self.public.requests.clear()
+        for name, message in (("gone/v1.2.0", "newer than gone/v1.1.0"),
+                              (f"{PAID}/v1.2.3", "not a release of a product in studio.json's archive"),
+                              ("archive/gone/v1.1.0", "not a release of a product"),
+                              ("gone/v0.9.0", "has no published release gone/v0.9.0")):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
+                self.free(name)
+        self.assertEqual(self.public.methods(), [])
+
+    def test_a_draft_a_run_left_is_finished_and_a_different_file_on_it_refused(self):
+        version_files = self.expected("gone/v1.1.0")
+        pkg = "Gone-1.1.0.pkg"
+        self.public.add("archive/gone/v1.1.0", {pkg: self.installers["gone/v1.1.0"][pkg]}, draft=True,
+                        target=COMMITS["gone/v1.1.0"])
+        target, published, rows = self.free()
+        self.assertTrue(published)
+        self.assertIn((pkg, "published, from an earlier run"), rows)
+        self.assertEqual(self.held(target), version_files)
+        self.assertEqual([method for method, _ in self.public.methods()].count("POST"), len(version_files) - 1)
+        del self.public.releases[target], self.public.commits[target]
+        self.public.add(target, {pkg: b"something else"}, draft=True, target=COMMITS["gone/v1.1.0"])
+        self.public.requests.clear()
+        with self.assertRaisesRegex(RuntimeError, "already holds a different Gone-1.1.0.pkg.*delete the draft"):
+            self.free()
+        self.assertNotIn(("PATCH", "api.github.com"), self.public.methods())
+
+    def test_an_installer_still_on_its_public_release_is_taken_from_there(self):
+        exe = "Gone-1.1.0-windows-x64.exe"
+        self.public.add("gone/v1.1.0", {exe: self.installers["gone/v1.1.0"][exe]})
+        del self.archived.releases["gone/v1.1.0"]["assets"][exe]
+        target, _, _ = self.free()
+        self.assertEqual(self.held(target), self.expected("gone/v1.1.0"))
+
+    def test_an_installer_its_sha256sums_does_not_list_or_none_at_all_publishes_nothing(self):
+        stored = self.archived.releases["gone/v1.1.0"]["assets"]
+        self.archived.blobs[stored["Gone-1.1.0.pkg"]["id"]] = b"rebuilt"
+        del stored["Gone-1.1.0-ubuntu-26.04-x86_64.tar.gz"]
+        with self.assertRaisesRegex(RuntimeError, r"(?s)Nothing was published.*Gone-1\.1\.0\.pkg .*is not the one "
+                                                  r"its SHA256SUMS lists.*copy it into the archive"):
+            self.free()
+        self.assertEqual(self.public.methods(), [])
+        self.assertNotIn("archive/gone/v1.1.0", self.public.releases)
+
+    def test_a_stray_draft_or_tag_or_a_record_naming_another_commit_publishes_nothing(self):
+        target = "archive/gone/v1.1.0"
+        self.public.add(target, {}, draft=True, target="c" * 40)
+        with self.assertRaisesRegex(RuntimeError, "not one at b{40}: delete them"):
+            self.free()
+        del self.public.releases[target]
+        self.public.commits[target] = "c" * 40
+        with self.assertRaisesRegex(RuntimeError, "tag archive/gone/v1.1.0 points at another commit"):
+            self.free()
+        del self.public.commits[target]
+        self.public.commits["gone/v1.1.0"] = "d" * 40
+        with self.assertRaisesRegex(RuntimeError, "release.json names another source"):
+            self.free()
+        self.assertEqual(self.public.methods(), [])
+
+    def test_the_summary_says_how_anyone_checks_each_installer(self):
+        text = archive.summary(*self.free())
+        for file in self.installers["gone/v1.1.0"]:
+            self.assertIn(f"gh attestation verify {file} --repo {archive.PUBLIC} --signer-workflow "
+                          f"{archive.PUBLIC}/.github/workflows/release.yml", text)
+        self.assertNotIn("gh attestation verify SHA256SUMS", text)
+        self.assertIn(f"gh release verify archive/gone/v1.1.0 --repo {archive.PUBLIC}", text)
+        self.assertIn("| Gone-1.1.0.pkg | published |", text)
+
+    def test_no_reader_of_release_tags_takes_a_free_release_for_a_product_release(self):
+        free = archive.FREE_PREFIX + TAG
+        self.assertIsNone(bundle.TAG.fullmatch(free))
+        with self.assertRaises(ValueError):
+            released_names.version(free)
+
+
 class WorkflowTests(unittest.TestCase):
     def test_every_installer_a_job_deletes_after_a_store_delivery_was_archived_first(self):
         checked = set()
@@ -422,6 +645,21 @@ class WorkflowTests(unittest.TestCase):
                         self.assertIn("queue: max", header)
         self.assertEqual(sorted(found), [("archive-backfill.yml", "backfill"), ("bundle.yml", "deliver"),
                                          ("publish.yml", "publish")])
+
+    def test_a_retirement_runs_on_main_by_dispatch_and_only_adds_files_to_public_releases(self):
+        text = (WORKFLOWS / "retire.yml").read_text()
+        trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
+        self.assertIn('test "$GITHUB_REF" = refs/heads/main', text)
+        self.assertIn("environment: release", text)
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertRegex(text, r"(?m)^    permissions:\n      contents: write\n    env:")
+        self.assertIn("INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}", text)
+        self.assertIn('python3 factory/release/archive.py free "$TAG"', text)
+        self.assertNotRegex(text, r"store\.py|archive\.py keep|gh release (delete|edit|create)")
+        # The inputs reach the shell through the environment alone, never pasted into a script.
+        self.assertEqual([line.strip() for line in text.splitlines() if "${{ inputs." in line][1:],
+                         ["PRODUCT: ${{ inputs.product }}", "TAG: ${{ inputs.tag }}"])
 
     def test_the_backfill_runs_on_main_by_dispatch_and_copies_only_when_asked(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()

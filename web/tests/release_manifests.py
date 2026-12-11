@@ -1,4 +1,4 @@
-"""Write the factory's manifests for small test packages to stdout."""
+"""Write the factory's manifests for small test packages of every released product to stdout."""
 import json
 from pathlib import Path
 import sys
@@ -11,7 +11,9 @@ import release
 def manifests():
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
-        for slug in release.PRODUCTS:
+        for slug, settings in release.PRODUCTS.items():
+            if "stage" in settings:
+                continue
             item = release.product(slug)
             for filename in item["assets"].values():
                 (directory / filename).write_bytes(filename.encode())

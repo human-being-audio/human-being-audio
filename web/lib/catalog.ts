@@ -12,7 +12,6 @@ export type SculptureFormId =
   | "strata"
   | "piston"
   | "lattice"
-  | "knot"
   | "wavetable"
   | "geodesic"
   | "triad"
@@ -28,7 +27,12 @@ export type SculptureFormId =
   | "caliper"
   | "chladni";
 
-export type ProductSlug = keyof typeof studio.products;
+type CatalogSlug = keyof typeof studio.products;
+
+// A product the site lists: a page, a card, a manual, a changelog and a place in the store. It is
+// every product in studio.json without a "stage", and PRODUCT_DETAILS below is what makes it one, so
+// a product in development or an experiment needs nothing keyed by it anywhere under web/.
+export type ProductSlug = keyof typeof PRODUCT_DETAILS;
 
 export interface StudioProductMeta {
   name: string;
@@ -40,6 +44,17 @@ export interface StudioProductMeta {
   tier: string;
   price?: number;
   firstEdition?: number;
+  // "development": merged, never released, nowhere on the site. "experiment": only on /lab.
+  stage?: string;
+}
+
+// studio.json's archive: a product retired from the catalogue, its final release kept free.
+interface StudioArchiveMeta {
+  name: string;
+  license: string;
+  companions?: Record<string, { name: string }>;
+  finalRelease: string;
+  retired: string;
 }
 
 export interface ProductDetail {
@@ -134,7 +149,7 @@ export const PLATFORMS: Record<Platform, string> = {
   linux: `${linux.runsOn.map((d) => d.name.replace(/ LTS$/u, "")).join(", ")} ${linux.architectures.join("/")}`,
 };
 
-const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
+const PRODUCT_DETAILS = {
   "livecut-redux": {
     kind: "Beat slicer",
     hue: 43,
@@ -367,32 +382,6 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     ],
     credits:
       "Includes 50 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
-  },
-  ligature: {
-    kind: "MIDI chord & bridge generator",
-    hue: 295,
-    bpm: 122,
-    form: "knot",
-    tagline:
-      "Writes chords, bass, melody and arps, with bridges that change key.",
-    alt: "Ligature playing its Verse: the song strip of a Verse and a Chorus joined by a backdoor bridge, over the Verse’s harmony lane (chord names, Roman numerals, function words and the tension line) and piano rolls for melody, chords, arp and bass drawn as the MIDI they send, with the Lift and Bounce macros raising the melody and chords an octave and shortening the bass, the chord’s neighbourhood of in-key, borrowed and outside chords below, and eight macros along the bottom",
-    body: "Write up to four sections, each with its own key, length and chord progression, joined in a ring by short bridges that modulate between their keys. Ligature generates chords, bass, melody and arp parts, then lets you launch sections and fire bridges like clips, locked to your DAW’s transport and timed backwards so the next section lands on the grid.",
-    features: [
-      [
-        "Eight bridge routes & a theory lens",
-        "Modulate through common-tone, pivot-chord, backdoor, ii-V, Neapolitan, diminished-pivot, hexatonic-pole or stutter-slam bridges, and read every chord by its Roman numeral, a Home/Away/Pull/Colour function word, the tension line and a neighbourhood ring of in-key, borrowed and outside substitutes.",
-      ],
-      [
-        "Four generated parts you see and play",
-        "Shape chords, bass, a melody motif and an arp by style, density, register and rate, then Nudge, Twist or Rewrite them, pin notes or draw the melody’s contour. Every note on screen is the MIDI it sends, moved live by velocity, length, octave, strum and swing, eight macros, two Motion shapes and a sixteen-route matrix.",
-      ],
-      [
-        "Live launching, followers & Drag MIDI",
-        "Launch sections onto a Bar, 2-bar or Phrase grid (a late launch squeezes the bridge to fit) or Hold a bridge’s first bar to build, play the section key’s own chords on white keys C4–B5, give each part its own track with follower instances, and drag a section, the whole song or your last performance out as MIDI.",
-      ],
-    ],
-    credits:
-      "Includes 44 factory songs from pop and garage to DnB and ambient, each with its own eight macros, a Studio audition sound built on Torus Glide, Lineage, Strike Body and Datum, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
@@ -770,13 +759,56 @@ const PRODUCT_DETAILS: Record<ProductSlug, ProductDetail> = {
     credits:
       "Includes 74 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
-};
+} satisfies Partial<Record<CatalogSlug, ProductDetail>>;
 
 export const isProductSlug = (value: string): value is ProductSlug =>
-  Object.hasOwn(studio.products, value);
+  Object.hasOwn(PRODUCT_DETAILS, value);
 
+// In studio.json's order.
 export const PRODUCT_SLUGS: ProductSlug[] = Object.keys(studio.products).filter(
   isProductSlug
+);
+
+const CATALOG: Record<string, StudioProductMeta> = studio.products;
+
+// studio.json's products and their stage, none for a released one: tests/lifecycle.test.ts holds
+// PRODUCT_SLUGS to the released ones.
+export const STAGES: ReadonlyMap<string, string | undefined> = new Map(
+  Object.entries(CATALOG).map(([slug, { stage }]) => [slug, stage])
+);
+
+export interface Experiment {
+  slug: string;
+  name: string;
+  license: string;
+}
+
+// Products on /lab: free, unfinished and unlisted everywhere else.
+export const EXPERIMENTS: Experiment[] = Object.entries(CATALOG)
+  .filter(([, { stage }]) => stage === "experiment")
+  .map(([slug, { name, license }]) => ({ license, name, slug }));
+
+export interface ArchivedProduct {
+  slug: string;
+  name: string;
+  license: string;
+  companions: string[];
+  finalRelease: string;
+  retired: string;
+}
+
+const ARCHIVE_META: Record<string, StudioArchiveMeta> = studio.archive;
+
+// Products on /archive: retired from the catalogue, their final release free with no updates.
+export const ARCHIVE: ArchivedProduct[] = Object.entries(ARCHIVE_META).map(
+  ([slug, { companions = {}, finalRelease, license, name, retired }]) => ({
+    companions: Object.values(companions).map((companion) => companion.name),
+    finalRelease,
+    license,
+    name,
+    retired,
+    slug,
+  })
 );
 
 // What a host loads each plug-in as: an instrument, an audio effect (Audio Unit Music Effect on
@@ -796,7 +828,6 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   recoil: "effect",
   coriolis: "effect",
   cutline: "midi",
-  ligature: "midi",
 };
 
 export const FAMILIES: readonly { id: ProductFamily; label: string }[] = [
@@ -830,32 +861,19 @@ const buildProduct = (slug: ProductSlug): Product => {
   return { ...base, tier: "free" };
 };
 
-export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = {
-  aperture: buildProduct("aperture"),
-  bench: buildProduct("bench"),
-  catenary: buildProduct("catenary"),
-  conduit: buildProduct("conduit"),
-  continuum: buildProduct("continuum"),
-  coriolis: buildProduct("coriolis"),
-  crestline: buildProduct("crestline"),
-  cutline: buildProduct("cutline"),
-  datum: buildProduct("datum"),
-  diptych: buildProduct("diptych"),
-  halide: buildProduct("halide"),
-  ligature: buildProduct("ligature"),
-  lineage: buildProduct("lineage"),
-  "livecut-redux": buildProduct("livecut-redux"),
-  "pole-field": buildProduct("pole-field"),
-  "prism-vein": buildProduct("prism-vein"),
-  recoil: buildProduct("recoil"),
-  remanence: buildProduct("remanence"),
-  "strike-body": buildProduct("strike-body"),
-  tessera: buildProduct("tessera"),
-  "torus-glide": buildProduct("torus-glide"),
-  "tract-form": buildProduct("tract-form"),
-  valence: buildProduct("valence"),
-  vernier: buildProduct("vernier"),
-};
+const BUILT: Partial<Record<ProductSlug, Product>> = Object.fromEntries(
+  PRODUCT_SLUGS.map((slug) => [slug, buildProduct(slug)])
+);
+const isWhole = (
+  built: Partial<Record<ProductSlug, Product>>
+): built is Record<ProductSlug, Product> =>
+  Object.keys(PRODUCT_DETAILS).every((slug) => slug in built);
+if (!isWhole(BUILT)) {
+  throw new Error(
+    "A product in PRODUCT_DETAILS is missing from studio.json's products: add it there, or remove its entry"
+  );
+}
+export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = BUILT;
 
 export const PRODUCTS: Product[] = PRODUCT_SLUGS.map(
   (slug) => PRODUCTS_BY_SLUG[slug]
@@ -873,7 +891,6 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   strata: "Strata",
   piston: "Piston",
   lattice: "Lattice",
-  knot: "Knot",
   wavetable: "Wavetable",
   geodesic: "Geodesics",
   triad: "Triad",
@@ -1064,24 +1081,6 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
   },
   {
     num: "Chapter 10",
-    slug: "ligature",
-    href: null,
-    status: "Planned",
-    live: false,
-    hue: PRODUCTS_BY_SLUG.ligature.hue,
-    title:
-      "Voice-Led Modulation: Eight Bridge Routes & Backtimed Launch Scheduling",
-    summary:
-      "Voice each chord nearest to the one before so the voices barely move across a key change, compare eight modulation routes from common-tone pedals and pivot chords to Neapolitan, diminished and hexatonic-pole bridges, and schedule every bridge backwards from its landing so a late launch still lands on the phrase.",
-    topics: [
-      "Minimal-Motion Voice-Leading",
-      "Eight Modulation Route Families",
-      "Pivot Chords & Hexatonic Poles",
-      "Backtimed, Squeezable Bridge Scheduling",
-    ],
-  },
-  {
-    num: "Chapter 11",
     slug: "valence",
     href: null,
     status: "Planned",
@@ -1099,7 +1098,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 12",
+    num: "Chapter 11",
     slug: "continuum",
     href: null,
     status: "Planned",
@@ -1118,7 +1117,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 13",
+    num: "Chapter 12",
     slug: "bench",
     href: null,
     status: "Planned",
@@ -1137,7 +1136,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 14",
+    num: "Chapter 13",
     slug: "conduit",
     href: null,
     status: "Planned",
@@ -1156,7 +1155,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 15",
+    num: "Chapter 14",
     slug: "diptych",
     href: null,
     status: "Planned",
@@ -1175,7 +1174,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 16",
+    num: "Chapter 15",
     slug: "aperture",
     href: null,
     status: "Planned",
@@ -1194,7 +1193,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 17",
+    num: "Chapter 16",
     slug: "remanence",
     href: null,
     status: "Planned",
@@ -1213,7 +1212,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 18",
+    num: "Chapter 17",
     slug: "crestline",
     href: null,
     status: "Planned",
@@ -1232,7 +1231,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 19",
+    num: "Chapter 18",
     slug: "recoil",
     href: null,
     status: "Planned",
@@ -1251,7 +1250,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 20",
+    num: "Chapter 19",
     slug: "tessera",
     href: null,
     status: "Planned",
@@ -1270,7 +1269,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 21",
+    num: "Chapter 20",
     slug: "halide",
     href: null,
     status: "Planned",
@@ -1289,7 +1288,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 22",
+    num: "Chapter 21",
     slug: "coriolis",
     href: null,
     status: "Planned",
@@ -1308,7 +1307,7 @@ export const FIELD_GUIDE_CHAPTERS: FieldGuideChapter[] = [
     ],
   },
   {
-    num: "Chapter 23",
+    num: "Chapter 22",
     slug: "vernier",
     href: null,
     status: "Planned",

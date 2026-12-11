@@ -175,7 +175,9 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
                 changed.append(f"{name} {now} is new")
             elif held[slug]["tag"] != tag:
                 changed.append(f"{name} {held[slug]['version']} is now {now}")
-        changed += [f"{held[slug]['name']} has no published release now" for slug in held if slug not in chosen]
+        retired = release.catalog.archive()
+        changed += [f"{held[slug]['name']} is retired" if slug in retired else
+                    f"{held[slug]['name']} has no published release now" for slug in held if slug not in chosen]
         if delivered_version not in taken:
             changed.insert(0, f"{title(edition)} {delivered_version} is archived but not in the store")
     newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
@@ -199,8 +201,8 @@ def rows(manifest):
 
 
 def plugins(manifest):
-    """One tab-separated line per plug-in, each product's own first, for the shell scripts: slug, product name,
-    version, plug-in key, plug-in name and its formats, comma-separated."""
+    """One tab-separated line per plug-in for the shell scripts: slug, product name, version, plug-in key, plug-in
+    name and its formats, comma-separated."""
     return "".join(f"{p['slug']}\t{p['name']}\t{p['version']}\t{plugin['key']}\t{plugin['name']}\t"
                    f"{','.join(plugin['formats'])}\n" for p in manifest["products"] for plugin in p["plugins"])
 
@@ -254,15 +256,13 @@ def distribution(manifest):
         for component, _, _, _ in release.mac_format_groups(p["plugins"]):
             ET.SubElement(parent, "line", choice=f"{p['slug']}-{component}")
     for p in manifest["products"]:
-        description = release.with_companions(f"{p['name']} {p['version']}: "
-                                              + release.installs(p["plugins"][0], "macos"), p["plugins"]) + "."
+        description = f"{p['name']} {p['version']}: " + release.installs(p["plugins"][0], "macos") + "."
         choice = ET.SubElement(root, "choice", {
             "id": p["slug"], "visible": "true", "start_selected": "true", "title": p["name"],
             "description": description})
         ET.SubElement(choice, "pkg-ref", id=f"{p['bundle']}.notices")
         for component, title, noun, ids in release.mac_format_groups(p["plugins"]):
-            base = f"{p['name']} {p['version']} {noun}"
-            fmt_desc = (release.with_companions(base, p["plugins"]) if len(ids) > 1 else base) + "."
+            fmt_desc = f"{p['name']} {p['version']} {noun}."
             sub = ET.SubElement(root, "choice", {
                 "id": f"{p['slug']}-{component}", "visible": "true", "start_selected": "true",
                 "title": title, "description": fmt_desc})
@@ -349,8 +349,6 @@ def nsis(manifest):
     for p in products:
         out += [f"Section {q(p['name'])} {_section(p['slug'])}",
                 f"  !insertmacro InstallProduct {q(p['slug'])} {q(p['name'])} {q(p['version'])}",
-                *(f"  !insertmacro InstallCompanion {q(p['slug'])} {q(plugin['name'])}"
-                  for plugin in p["plugins"][1:]),
                 *(f"  !insertmacro InstallClap {q(p['slug'])} {q(plugin['name'])}"
                   for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
                 "SectionEnd", ""]
@@ -372,15 +370,13 @@ def nsis(manifest):
             "Function un.RemoveFolder", '  ${un.GetFileName} "$INSTDIR" $R0']
     for index, p in enumerate(products):
         out += [f"  ${{{'If' if index == 0 else 'ElseIf'}}} $R0 == {q(p['name'])}",
-                *(f"    !insertmacro RemoveCompanion {q(plugin['name'])}" for plugin in p["plugins"][1:]),
                 *(f"    !insertmacro RemoveClap {q(plugin['name'])}"
                   for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
                 f"    !insertmacro RemoveProduct {q(p['slug'])} {q(p['name'])}"]
     out += ["  ${Else}", "    SetErrorLevel 2", '    Abort "$INSTDIR is not a plug-in folder of this bundle."',
             "  ${EndIf}", "FunctionEnd", "", "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN"]
     for p in products:
-        description = release.with_companions(f"{p['name']} {p['version']}: "
-                                              + release.installs(p["plugins"][0], "windows"), p["plugins"]) + "."
+        description = f"{p['name']} {p['version']}: " + release.installs(p["plugins"][0], "windows") + "."
         out.append(f"  !insertmacro MUI_DESCRIPTION_TEXT ${{{_section(p['slug'])}}} {q(description)}")
     out += ["!insertmacro MUI_FUNCTION_DESCRIPTION_END", ""]
     return "\n".join(out)
@@ -392,7 +388,7 @@ def sign_list(manifest, payloads):
 
 
 def install_txt(manifest):
-    names = "\n".join(f"  {release.with_companions(p['name'] + ' ' + p['version'], p['plugins'])}  "
+    names = "\n".join(f"  {p['name']} {p['version']}  "
                       f"{manifest['repository']}/tree/{p['source']}/products/{p['slug']}" for p in manifest["products"])
     if any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"]):
         holds = "its VST3 plug-in, its CLAP plug-in where its release has one, its standalone app"
@@ -429,7 +425,7 @@ def install_list(manifest):
 def note(manifest, template):
     """The edition's read-me note: its committed text, then the plug-ins and versions the newest
     bundle holds, since the installers' names carry only the bundle's version."""
-    lines = [f"  {release.with_companions(p['name'] + ' ' + p['version'], p['plugins'])}" for p in manifest["products"]]
+    lines = [f"  {p['name']} {p['version']}" for p in manifest["products"]]
     return (template.rstrip() + f"\n\n\nThe {manifest['name']} installers, {manifest['version']}\n\n"
             f"The installers with {manifest['version']} at the end of their names hold:\n\n" + "\n".join(lines) +
             "\n\nA plug-in's own installers listed here may be newer.\n")

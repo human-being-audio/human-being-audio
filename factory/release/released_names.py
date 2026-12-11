@@ -8,6 +8,8 @@ the release tags and reads fewer tags in one with them. A refresh only adds: a n
 for good, and the fixture's tag becomes the newest release folded in.
 
     python3 factory/release/released_names.py [slug ...]
+
+A retired product (studio.json's archive) keeps its tags but no fixture: nothing loads its sessions any more.
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "factory"))
+import catalog  # noqa: E402
 FIXTURES = Path(__file__).with_name("fixtures") / "released-names"
 _TAG = re.compile(r"([a-z0-9-]+)/v(\d+)\.(\d+)\.(\d+)")
 
@@ -123,7 +127,7 @@ def refresh(slug: str, root: Path = ROOT, fixtures: Path = FIXTURES) -> list[str
 
 
 def main(argv: list[str]) -> int:
-    for slug in argv or list(release_tags()):
+    for slug in argv or [slug for slug in release_tags() if slug not in catalog.archive()]:
         tags = refresh(slug)
         print(f"{slug}: {', '.join(tags) if tags else 'up to date'}")
     return 0

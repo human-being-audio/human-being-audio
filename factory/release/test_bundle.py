@@ -57,6 +57,7 @@ class LatestTests(unittest.TestCase):
             published(slug, "1.10.0"), published(slug, "1.9.0"),
             published(slug, "2.0.0", draft=True), published(slug, "3.0.0", prerelease=True),
             dict(tag_name=f"archive/{slug}/tags/v9.0.0", draft=False, prerelease=False),
+            dict(tag_name=f"archive/{slug}/v9.0.0", draft=False, prerelease=False),
             published(FREE[0], "9.0.0")]
         chosen, missing = bundle.latest(releases)
         self.assertEqual(chosen[slug], f"{slug}/v1.10.0")
@@ -187,8 +188,6 @@ class MacInstallerTests(Planned):
             self.assertEqual((choice.get("visible"), choice.get("start_selected"), choice.get("title")),
                              ("true", "true", item["name"]))
             self.assertIn(item["version"], choice.get("description"))
-            for companion in item["plugins"][1:]:
-                self.assertIn(companion["name"], choice.get("description"))
             collected = [ref.get("id") for ref in choice.findall("pkg-ref")]
             for component, _, _, _ in release.mac_format_groups(item["plugins"]):
                 sub_id = f"{slug}-{component}"
@@ -305,9 +304,6 @@ class WindowsInstallerTests(Planned):
             self.assertIn(f'!insertmacro InstallProduct "{item["slug"]}" "{item["name"]}" "{item["version"]}"', script)
             self.assertIn(f'!insertmacro RemoveProduct "{item["slug"]}" "{item["name"]}"', script)
             self.assertIn(f'",{item["slug"]},"', script)
-            for companion in item["plugins"][1:]:
-                self.assertIn(f'!insertmacro InstallCompanion "{item["slug"]}" "{companion["name"]}"', script)
-                self.assertIn(f'!insertmacro RemoveCompanion "{companion["name"]}"', script)
             # A CLAP only where the release built one.
             for plugin in item["plugins"]:
                 clap = "CLAP" in plugin["formats"]
@@ -373,8 +369,6 @@ class WindowsInstallerTests(Planned):
         self.assertIn('!include "$%BUNDLE_SECTIONS%"', nsi)
         self.assertLess(nsi.index("!macro InstallProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         self.assertLess(nsi.index("!macro RemoveProduct"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
-        self.assertLess(nsi.index("!macro InstallCompanion _SLUG _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
-        self.assertLess(nsi.index("!macro RemoveCompanion _NAME"), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         for macro in ("!macro InstallClap _SLUG _NAME", "!macro RemoveClap _NAME"):
             self.assertLess(nsi.index(macro), nsi.index('!include "$%BUNDLE_SECTIONS%"'))
         install_clap = nsi[nsi.index("!macro InstallClap _SLUG _NAME"):]
@@ -528,7 +522,7 @@ class CurrentTests(Planned):
         self.assertTrue(note.startswith(text.rstrip()))
         self.assertIn(f"{self.manifest['name']} installers, 2026.12.2", note)
         for item in self.manifest["products"]:
-            self.assertIn(f"  {release.with_companions(item['name'] + ' ' + item['version'], item['plugins'])}\n", note)
+            self.assertIn(f"  {item['name']} {item['version']}\n", note)
 
 
 class LinuxArchiveTests(Planned):
@@ -544,8 +538,8 @@ class LinuxArchiveTests(Planned):
         older = dict(self.manifest, products=[p for p in self.manifest["products"] if p["slug"] not in self.with_clap])
         self.assertNotIn("CLAP", bundle.install_txt(older), "a bundle of releases from before CLAP holds none")
         for item in self.manifest["products"]:
-            listed = release.with_companions(f"{item['name']} {item['version']}", item["plugins"])
-            self.assertIn(f"{listed}  {release.STUDIO['repository']}/tree/{SHA}/products/{item['slug']}", text)
+            self.assertIn(f"{item['name']} {item['version']}  {release.STUDIO['repository']}/tree/{SHA}/products/"
+                          f"{item['slug']}", text)
 
 
 class VerifyVersionTests(unittest.TestCase):

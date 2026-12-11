@@ -4,12 +4,20 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 import release
+import test_bundle
 import verify_product
+
+# The products release.yml releases: a product in development needs none of what a release reads
+# (factory/release/README.md, "A product's stage").
+RELEASABLE = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_releasable(settings)]
 
 
 class ReleaseRecordTests(unittest.TestCase):
@@ -110,14 +118,14 @@ class StoreTierTests(unittest.TestCase):
 
 class ProductNotesTests(unittest.TestCase):
     def test_every_installer_has_its_product_notices(self):
-        for slug in release.PRODUCTS:
+        for slug in RELEASABLE:
             with self.subTest(product=slug):
                 notice = release.ROOT / "products" / slug / "LICENSE"
                 self.assertTrue(notice.read_text(encoding="utf-8").strip())
 
     def test_notes_bind_current_product_to_exact_source(self):
         sha = "f" * 40
-        for slug in release.PRODUCTS:
+        for slug in RELEASABLE:
             item = release.product(slug)
             text = release.notes(item, sha)
             self.assertIn(item["name"], text)
@@ -127,11 +135,44 @@ class ProductNotesTests(unittest.TestCase):
 
 
 class ReleaseSelectorTests(unittest.TestCase):
-    def test_release_dispatch_offers_every_catalogue_product_in_order(self):
+    def test_release_dispatch_offers_every_releasable_product_in_order(self):
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
         options = re.search(r"^\s+options:\s*\[([^\]]*)\]", workflow, re.M)
         self.assertIsNotNone(options, "release.yml product choice must stay a one-line options list")
-        self.assertEqual([slug.strip() for slug in options.group(1).split(",")], list(release.PRODUCTS))
+        self.assertEqual([slug.strip() for slug in options.group(1).split(",")], RELEASABLE,
+                         "release.yml's product options are studio.json's products in order, less those in "
+                         "development: add or remove the slug there")
+
+    def test_live_downloads_are_checked_only_for_a_product_with_a_plug_in_page(self):
+        workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
+        self.assertIn("    if: needs.publish.outputs.listed == 'true'\n", workflow.split("  verify-downloads:\n", 1)[1],
+                      "publish.yml's verify-downloads job runs only when the publish job says the product is listed")
+        if shutil.which("jq") is None:
+            self.skipTest("jq is not installed")
+        script = "\n".join(line.strip() for line in test_bundle.steps("publish.yml", "publish")[
+            "Check the draft and read its record"].splitlines() if line.strip().startswith(("[[ $TAG =~", "jq -r")))
+        studio = {"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd", "stage": "experiment"}}}
+        for tag, listed in (("ab/v1.0.0", "true"), ("cd/v0.1.0", "false")):
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "studio.json").write_text(json.dumps(studio))
+                output = Path(tmp) / "output"
+                subprocess.run(["bash", "-euc", script], cwd=tmp, check=True,
+                               env=dict(os.environ, TAG=tag, GITHUB_OUTPUT=str(output)))
+                self.assertEqual(output.read_text(), f"listed={listed}\n")
+
+    def test_a_product_in_development_or_retired_is_refused_before_anything_is_built(self):
+        development = dict(release.PRODUCTS["diptych"], stage="development")
+        with mock.patch.dict(release.PRODUCTS, {"diptych": development}):
+            self.assertRegex(release.unreleasable("diptych"), "in development.*set its stage in studio.json")
+            with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                release.main(["env", "diptych"])
+            self.assertIn("in development", err.getvalue())
+        with mock.patch.dict(release.PRODUCTS, {"diptych": dict(development, stage="experiment")}):
+            self.assertIsNone(release.unreleasable("diptych"))
+        with mock.patch.object(release.catalog, "archive", return_value={"gone": {"finalRelease": "gone/v1.0.0"}}):
+            self.assertRegex(release.unreleasable("gone"), "is retired.*gone/v1.0.0.*Retire")
+        self.assertRegex(release.unreleasable("nothing"), "not in studio.json's products")
+        self.assertIsNone(release.unreleasable("tract-form"))
 
 
 class ProductIdentityTests(unittest.TestCase):
@@ -146,7 +187,6 @@ class ProductIdentityTests(unittest.TestCase):
             "lineage": ("ABCDEF019182FAEB48626D754C6E6731", "ABCDEF011234ABCD48626D754C6E6731"),
             "datum": ("ABCDEF019182FAEB48626D7544746D31", "ABCDEF011234ABCD48626D7544746D31"),
             "prism-vein": ("ABCDEF019182FAEB48626D755072766E", "ABCDEF011234ABCD48626D755072766E"),
-            "ligature": ("ABCDEF019182FAEB48626D754C677472", "ABCDEF011234ABCD48626D754C677472"),
             "valence": ("ABCDEF019182FAEB48626D75566C6E63", "ABCDEF011234ABCD48626D75566C6E63"),
             "continuum": ("ABCDEF019182FAEB48626D75436E746D", "ABCDEF011234ABCD48626D75436E746D"),
             "bench": ("ABCDEF019182FAEB48626D75426E6368", "ABCDEF011234ABCD48626D75426E6368"),
@@ -165,31 +205,28 @@ class ProductIdentityTests(unittest.TestCase):
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
             self.assertEqual(verify_product.class_ids(slug), pair)
-        self.assertEqual(verify_product.class_ids("ligature", "Lglk"),
-                         ("ABCDEF019182FAEB48626D754C676C6B", "ABCDEF011234ABCD48626D754C676C6B"))
 
     def test_an_installed_bundle_is_checked_as_the_plug_in_its_file_name_names(self):
-        item = release.product("ligature")
         publisher = release.STUDIO["publisher"]
+
+        def bundle(tmp, slug, name):
+            item = release.product(slug)
+            path = Path(tmp) / f"{name}.vst3"
+            (path / "Contents/Resources").mkdir(parents=True, exist_ok=True)
+            processor, controller = verify_product.class_ids(slug)
+            (path / "Contents/Resources/moduleinfo.json").write_text(json.dumps({
+                "Name": item["name"], "Version": item["version"],
+                "Factory Info": {"Vendor": publisher, "URL": release.STUDIO["website"]},
+                "Classes": [{"Category": "Audio Module Class", "CID": processor, "Vendor": publisher, "Name": item["name"]},
+                            {"Category": "Component Controller Class", "CID": controller, "Vendor": publisher,
+                             "Name": item["name"]}]}))
+            return path
         with tempfile.TemporaryDirectory() as tmp:
-            for plugin in release.plugins(item):
-                bundle = Path(tmp) / f"{plugin['name']}.vst3"
-                (bundle / "Contents/Resources").mkdir(parents=True)
-                processor, controller = verify_product.class_ids("ligature", plugin["pluginCode"])
-                (bundle / "Contents/Resources/moduleinfo.json").write_text(json.dumps({
-                    "Name": plugin["name"], "Version": item["version"],
-                    "Factory Info": {"Vendor": publisher, "URL": release.STUDIO["website"]},
-                    "Classes": [{"Category": "Audio Module Class", "CID": processor, "Vendor": publisher, "Name": plugin["name"]},
-                                {"Category": "Component Controller Class", "CID": controller, "Vendor": publisher,
-                                 "Name": plugin["name"]}]}))
-                with redirect_stdout(io.StringIO()):
-                    verify_product.verify("ligature", bundle)
-            own, link = (Path(tmp) / f"{plugin['name']}.vst3" for plugin in release.plugins(item))
-            (own / "Contents/Resources/moduleinfo.json").write_text((link / "Contents/Resources/moduleinfo.json").read_text())
-            with self.assertRaises(ValueError):
-                verify_product.verify("ligature", own)
-            with self.assertRaises(ValueError):
-                verify_product.verify("ligature", Path(tmp) / "Unknown.vst3")
+            with redirect_stdout(io.StringIO()):
+                verify_product.verify("tract-form", bundle(tmp, "tract-form", "Tract Form"))
+            for slug, name in (("pole-field", "Tract Form"), ("tract-form", "Unknown")):
+                with self.subTest(slug=slug, name=name), self.assertRaises(ValueError):
+                    verify_product.verify("tract-form", bundle(tmp, slug, name))
 
 
 # Directories under products/ that hold no CMakeLists.txt of the product's own.
@@ -230,20 +267,17 @@ class InstallerPluginTests(unittest.TestCase):
                 with self.subTest(product=slug, target=target):
                     plugin = listed.get(artifacts)
                     if plugin is None:
-                        self.fail(f"{where} builds {target}, which no {item['name']} installer holds. Add it to "
-                                  f"studio.json as products.{slug}.companions.{target} with its name, bundle "
-                                  f"({item['bundle']}.<suffix>) and pluginCode, read them with "
-                                  f"hba_companion({slug} {target}) before juce_add_plugin({target} ...) and build it "
-                                  "with FORMATS VST3 AU. Every packager installs each plug-in release.py plugins lists.")
+                        self.fail(f"{where} builds {target}, which no {item['name']} installer holds: a product's "
+                                  f"installers hold its one plug-in, built from studio.json's products.{slug}. Make "
+                                  f"{target} a product of its own, or build it as a test target only.")
                     # JUCE builds no CLAP: hba_product's directory wraps each of its plug-ins in one (hba_clap_plugins).
                     self.assertRegex(text, r"(?m)^[ \t]*hba_product\(",
                                      f"{where}: {target} is in {item['name']}'s installers as a CLAP too, which only "
                                      "the directory that calls hba_product builds (hba_clap_plugins in "
                                      "cmake/StudioProduct.cmake): add the plug-in beside the product's own")
-                    variable = "HBA_" if plugin["key"] == slug else "HBA_companion_"
                     for keyword, field in (("PRODUCT_NAME", "name"), ("BUNDLE_ID", "bundle"), ("PLUGIN_CODE", "pluginCode")):
-                        self.assertRegex(arguments, rf'\b{keyword}\s+"\$\{{{variable}{field}\}}"',
-                                         f"{where}: {target} takes its {keyword} from studio.json, ${{{variable}{field}}}, "
+                        self.assertRegex(arguments, rf'\b{keyword}\s+"\$\{{HBA_{field}\}}"',
+                                         f"{where}: {target} takes its {keyword} from studio.json, ${{HBA_{field}}}, "
                                          "the identity its installers and checks expect")
                     formats = FORMATS.search(arguments)
                     juce = [fmt for fmt in plugin["formats"] if fmt != "CLAP"]
@@ -251,14 +285,11 @@ class InstallerPluginTests(unittest.TestCase):
                                      f"{where}: {item['name']}'s installers hold {target} as "
                                      f"{' '.join(plugin['formats'])}; build exactly FORMATS {' '.join(juce)} "
                                      "(hba_clap_plugins makes the CLAP)")
-                    if variable == "HBA_companion_":
-                        self.assertIn(f"hba_companion({slug} {target})", text[:text.index(f"juce_add_plugin({target}")],
-                                      f"{where}: call hba_companion({slug} {target}) before juce_add_plugin({target} ...)")
             for artifacts, plugin in listed.items():
                 with self.subTest(product=slug, plugin=plugin["name"]):
                     self.assertIn(artifacts, built, f"studio.json gives {item['name']} the plug-in {plugin['name']}, but "
                                                     f"nothing under products/{slug} builds {artifacts}. Build it, or "
-                                                    f"remove it from products.{slug}.companions.")
+                                                    f"correct products.{slug}.artifacts.")
 
     def test_plug_in_codes_follow_the_audio_unit_rules_and_no_two_plug_ins_share_an_identity(self):
         everything = []
@@ -282,126 +313,97 @@ class InstallerPluginTests(unittest.TestCase):
             values = [package[index] for package in packages]
             self.assertEqual(len(values), len(set(values)), f"two macOS component packages share a {what}")
 
-    def test_a_companion_has_its_products_bundle_id_and_no_app(self):
-        item = release.product("ligature")
-        own, link = release.plugins(item)
-        self.assertEqual((own["key"], own["formats"]), ("ligature", ["VST3", "AU", "CLAP", "Standalone"]))
-        self.assertEqual((link["key"], link["name"], link["formats"], link["artifacts"]),
-                         ("ligature-link", "Ligature Link", ["VST3", "AU", "CLAP"], "plugin/LigatureLink_artefacts/Release"))
-        self.assertEqual([file for _, file in release.mac_packages("ligature", item["bundle"], [own, link])],
-                         ["ligature-vst3.pkg", "ligature-au.pkg", "ligature-clap.pkg", "ligature-app.pkg",
-                          "ligature-link-vst3.pkg", "ligature-link-au.pkg", "ligature-link-clap.pkg",
-                          "ligature-notices.pkg"])
-        for bundle in ("com.humanbeingmusic.link", "com.humanbeingmusic.ligature.Link", "com.humanbeingmusic.ligature"):
-            broken = dict(item, companions={"LigatureLink": dict(item["companions"]["LigatureLink"], bundle=bundle)})
-            with self.subTest(bundle=bundle), self.assertRaises(ValueError):
-                release.plugins(broken)
+    def test_a_products_installers_hold_its_one_plug_in_in_every_format(self):
+        item = release.product("tract-form")
+        found = release.plugins(item)
+        self.assertEqual([(plugin["key"], plugin["name"], plugin["formats"]) for plugin in found],
+                         [("tract-form", "Tract Form", list(release.FORMATS))])
+        self.assertEqual([file for _, file in release.mac_packages("tract-form", item["bundle"], found)],
+                         ["tract-form-vst3.pkg", "tract-form-au.pkg", "tract-form-clap.pkg", "tract-form-app.pkg",
+                          "tract-form-notices.pkg"])
         self.assertEqual(release.plugins(release.product("livecut-redux"))[0]["artifacts"], "Livecut_artefacts/Release")
-
-    def test_a_release_holds_only_the_plug_ins_its_record_lists(self):
-        # The bundle rebuilds a release from its own source: one made before Link shipped built no Link to hold.
-        item = release.product("ligature")
-        downloads = {"linux": {"file": "Ligature-2.1.1.tar.gz"}}
-        old = release.from_record(item, dict(product="ligature", version="2.1.1", downloads=downloads))
-        self.assertEqual([plugin["key"] for plugin in release.plugins(old)], ["ligature"])
-        new = release.from_record(item, dict(product="ligature", version="2.1.2", downloads=downloads,
-                                             plugins=["ligature", "ligature-link"]))
-        self.assertEqual([plugin["key"] for plugin in release.plugins(new)], ["ligature", "ligature-link"])
+        self.assertEqual(release.plugin_named(item, "Tract Form"), found[0])
+        with self.assertRaisesRegex(ValueError, "pass the product's own bundle, Tract Form.vst3"):
+            release.plugin_named(item, "Pole Field")
 
     def test_a_release_holds_only_the_formats_its_record_lists(self):
         # A release from before CLAP built none, and its record names no formats; release.record names them since.
-        item = release.product("ligature")
-        downloads = {"linux": {"file": "Ligature-2.1.1.tar.gz"}}
-        keys = ["ligature", "ligature-link"]
-        old = release.from_record(item, dict(product="ligature", version="2.1.1", downloads=downloads, plugins=keys))
-        self.assertEqual([plugin["formats"] for plugin in release.plugins(old)],
-                         [["VST3", "AU", "Standalone"], ["VST3", "AU"]])
+        item = release.product("tract-form")
+        downloads = {"linux": {"file": "Tract-Form-2.1.1.tar.gz"}}
+        old = release.from_record(item, dict(product="tract-form", version="2.1.1", downloads=downloads))
+        self.assertEqual([plugin["formats"] for plugin in release.plugins(old)], [["VST3", "AU", "Standalone"]])
         self.assertEqual(release.installs(release.plugins(old)[0], "windows"), "the VST3 plug-in and the standalone app")
-        new = release.from_record(item, dict(product="ligature", version="2.2.0", downloads=downloads, plugins=keys,
+        new = release.from_record(item, dict(product="tract-form", version="2.2.0", downloads=downloads,
                                              formats=list(release.FORMATS)))
-        self.assertEqual([plugin["formats"] for plugin in release.plugins(new)],
-                         [["VST3", "AU", "CLAP", "Standalone"], ["VST3", "AU", "CLAP"]])
+        self.assertEqual([plugin["formats"] for plugin in release.plugins(new)], [list(release.FORMATS)])
         with self.assertRaises(ValueError):
-            release.from_record(item, dict(product="ligature", version="2.2.0", downloads=downloads, formats=["AAX"]))
+            release.from_record(item, dict(product="tract-form", version="2.2.0", downloads=downloads, formats=["AAX"]))
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
-            current = dict(item, assets={"linux": "Ligature.tar.gz"})
-            (dist / "Ligature.tar.gz").write_bytes(b"archive")
+            current = dict(item, assets={"linux": "Tract-Form.tar.gz"})
+            (dist / "Tract-Form.tar.gz").write_bytes(b"archive")
             release.record(current, dist, "c" * 40)
             recorded = json.loads((dist / "release.json").read_text())
-            self.assertEqual(recorded["formats"], list(release.FORMATS))
+            self.assertEqual((recorded["plugins"], recorded["formats"]), (["tract-form"], list(release.FORMATS)))
             self.assertEqual(release.plugins(release.from_record(item, recorded)), release.plugins(item))
 
     def test_installs_names_what_each_platforms_installer_puts_in_place(self):
-        own = release.plugins(release.product("ligature"))[0]
+        own = release.plugins(release.product("tract-form"))[0]
         self.assertEqual(release.installs(own, "macos"), "the Audio Unit, VST3 and CLAP plug-ins and the standalone app")
         self.assertEqual(release.installs(own, "windows"), "the VST3 and CLAP plug-ins and the standalone app")
         self.assertEqual(release.installs(dict(own, formats=["VST3"]), "linux"), "the VST3 plug-in")
 
-    def test_stage_lays_out_every_plug_in_for_each_platforms_installer(self):
-        item = release.product("ligature")
-        names = {"macos": ("Ligature.app", "Ligature"), "windows": ("Ligature.exe",), "linux": ("Ligature",)}
+    def test_stage_lays_out_the_plug_in_for_each_platforms_installer(self):
+        item = release.product("tract-form")
+        apps = {"macos": "Tract Form.app", "windows": "Tract Form.exe", "linux": "Tract Form"}
         for platform in ("macos", "windows", "linux"):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
                 build, payload = Path(tmp) / "build", Path(tmp) / "payload"
-                for plugin in release.plugins(item):
-                    for fmt in release.FORMATS:
-                        folder = build / plugin["artifacts"] / fmt
-                        (folder / f"{plugin['name']}.vst3/Contents").mkdir(parents=True)
-                        (folder / f"{plugin['name']}.component/Contents").mkdir(parents=True)
-                        (folder / f"{plugin['name']}.app/Contents").mkdir(parents=True)
-                        for file in (f"{plugin['name']}.exe", plugin["name"]):
-                            (folder / file).write_text(file)
-                        # A bundle on macOS, one library file elsewhere.
-                        if platform == "macos":
-                            (folder / f"{plugin['name']}.clap/Contents").mkdir(parents=True)
-                        else:
-                            (folder / f"{plugin['name']}.clap").write_text("clap")
+                for fmt in release.FORMATS:
+                    folder = build / item["artifacts"] / fmt
+                    for bundle in ("Tract Form.vst3", "Tract Form.component", "Tract Form.app"):
+                        (folder / bundle / "Contents").mkdir(parents=True)
+                    for file in ("Tract Form.exe", "Tract Form"):
+                        (folder / file).write_text(file)
+                    # A bundle on macOS, one library file elsewhere.
+                    if platform == "macos":
+                        (folder / "Tract Form.clap/Contents").mkdir(parents=True)
+                    else:
+                        (folder / "Tract Form.clap").write_text("clap")
                 (payload / "stale").mkdir(parents=True)
                 release.stage(item, platform, build, payload)
                 staged = sorted(str(path.relative_to(payload)) for path in payload.glob("*/*"))
-                expected = ["VST3/Ligature Link.vst3", "VST3/Ligature.vst3", "CLAP/Ligature Link.clap",
-                            "CLAP/Ligature.clap", f"Standalone/{names[platform][0]}"]
+                expected = ["VST3/Tract Form.vst3", "CLAP/Tract Form.clap", f"Standalone/{apps[platform]}"]
                 if platform == "macos":
-                    expected += ["AU/Ligature Link.component", "AU/Ligature.component"]
+                    expected.append("AU/Tract Form.component")
                 self.assertEqual(staged, sorted(expected))
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
             release.stage(item, "linux", Path(tmp) / "build", Path(tmp) / "payload")
 
-    def test_windows_installer_installs_and_removes_each_companion(self):
-        ligature = release.nsis(release.plugins(release.product("ligature")), "Ligature manual.html")
-        self.assertIn('!define INSTALLS "the VST3 and CLAP plug-ins and the standalone app, with Ligature Link"',
-                      ligature)
-        install = ligature[ligature.index("!macro InstallCompanions"):ligature.index("!macro RemoveCompanions")]
-        self.assertIn('!insertmacro InstallCompanion "Ligature Link"', install)
-        self.assertIn('!insertmacro RemoveCompanion "Ligature Link"', ligature[ligature.index("!macro RemoveCompanions"):])
-        self.assertNotIn("Companion ", release.nsis(release.plugins(release.product("tract-form")),
-                                                    "Tract Form manual.html").replace("Companions", ""))
+    def test_windows_installer_installs_and_removes_the_plug_in_and_any_manual(self):
+        plugin = release.plugins(release.product("tract-form"))[0]
+        self.assertEqual(release.nsis(plugin, "C:\\work\\Tract Form manual.html"),
+                         "; Generated by factory/release/release.py from studio.json. Do not edit.\n"
+                         '!define INSTALLS "the VST3 and CLAP plug-ins and the standalone app"\n'
+                         '!define MANUAL "C:\\work\\Tract Form manual.html"\n')
+        self.assertNotIn("MANUAL", release.nsis(plugin, None))
         nsi = (release.HERE / "windows.nsi").read_text(encoding="utf-8-sig")
-        self.assertLess(nsi.index("!macro InstallCompanion _NAME"), nsi.index('!include "$%PLUGIN_COMPANIONS%"'))
-        self.assertLess(nsi.index('!include "$%PLUGIN_COMPANIONS%"'), nsi.index("${INSTALLS}"))
+        self.assertLess(nsi.index('!include "$%PRODUCT_NSH%"'), nsi.index("${INSTALLS}"))
         install, uninstall = nsi.split('Section "Uninstall"')
-        self.assertIn("!insertmacro InstallCompanions", install)
-        self.assertIn("!insertmacro RemoveCompanions", uninstall)
-        # The CLAPs go into the system CLAP folder, the product's own and each companion's, and leave with them.
-        companion = nsi[nsi.index("!macro InstallCompanion _NAME"):nsi.index('!include "$%PLUGIN_COMPANIONS%"')]
-        for text in (install, companion):
-            self.assertIn('SetOutPath "$COMMONFILES64\\CLAP"', text)
+        self.assertRegex(install, r'!ifdef MANUAL\n\s+File "\$\{MANUAL\}"\n\s+!endif')
+        # The CLAP goes into the system CLAP folder and leaves with the product.
+        self.assertIn('SetOutPath "$COMMONFILES64\\CLAP"', install)
         self.assertIn(r'File "$%PAYLOAD%\CLAP\${NAME}.clap"', install)
-        self.assertIn(r'File "$%PAYLOAD%\CLAP\${_NAME}.clap"', companion)
         self.assertIn(r'Delete "$COMMONFILES64\CLAP\${NAME}.clap"', uninstall)
-        self.assertIn(r'Delete "$COMMONFILES64\CLAP\${_NAME}.clap"', companion)
-        files = release.sign_list(release.plugins(release.product("ligature")), "D:\\payload")
-        self.assertEqual(files, ["D:\\payload\\Standalone\\Ligature.exe",
-                                 "D:\\payload\\VST3\\Ligature.vst3\\Contents\\x86_64-win\\Ligature.vst3",
-                                 "D:\\payload\\CLAP\\Ligature.clap",
-                                 "D:\\payload\\VST3\\Ligature Link.vst3\\Contents\\x86_64-win\\Ligature Link.vst3",
-                                 "D:\\payload\\CLAP\\Ligature Link.clap"])
+        self.assertEqual(release.sign_list([plugin], "D:\\payload"),
+                         ["D:\\payload\\Standalone\\Tract Form.exe",
+                          "D:\\payload\\VST3\\Tract Form.vst3\\Contents\\x86_64-win\\Tract Form.vst3",
+                          "D:\\payload\\CLAP\\Tract Form.clap"])
 
     def test_mac_distribution_requires_macos_minimum_and_offers_selectable_formats(self):
         expected_min = release.macos_min_version()
         self.assertRegex(expected_min, r"^\d+\.\d+$")
-        for slug in ("tract-form", "ligature"):
+        for slug in ("tract-form", "pole-field"):
             item = release.product(slug)
             found = release.plugins(item)
             root = ET.fromstring(release.mac_distribution(item))
@@ -443,8 +445,7 @@ class InstallerPluginTests(unittest.TestCase):
         self.assertNotIn('vst3 "" ${scripts[@]+"${scripts[@]}"}', components)
 
     def test_every_packager_and_check_takes_the_plug_ins_from_release_py(self):
-        # Each holds or checks every plug-in only by reading the list; naming $NAME's bundle alone would leave out the
-        # companions.
+        # Each holds or checks the plug-in only as the list gives it, with the formats its release recorded.
         wiring = {
             "factory/release/macos-components.sh": ['python3 "$repo/factory/release/release.py" plugins "$PRODUCT"',
                                                     "done 3< <(plugin_list)"],

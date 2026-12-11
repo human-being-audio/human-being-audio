@@ -24,10 +24,9 @@ SHOWCASE_DIR = REPO_ROOT / "factory" / "showcase"
 BUILD_DIR = SHOWCASE_DIR / "build"
 WEB_AUDIO_DIR = REPO_ROOT / "web" / "public" / "audio"
 WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
-STUDIO_CATALOG = REPO_ROOT / "studio.json"
 # One list of the products with clips, shared with the CI planner.
 sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
-from native import SHOWCASE_PRODUCTS  # noqa: E402
+from native import SHOWCASE_PRODUCTS, catalog  # noqa: E402
 PEAK_BARS = 64
 
 
@@ -139,7 +138,7 @@ def encode_clip(item: dict) -> tuple[str, dict]:
 
 
 def main() -> int:
-    catalog_products = list(json.loads(STUDIO_CATALOG.read_text())["products"])
+    catalog_products = list(catalog.products())
     parser = argparse.ArgumentParser(description="Build the Human Being Audio web showcase clips.")
     parser.add_argument("--keep-wav", type=Path, default=None, help="Directory to keep rendered WAVs for ear checks")
     parser.add_argument(
@@ -203,10 +202,8 @@ def main() -> int:
         for product, entry in encoded:
             manifest.setdefault(product, []).append(entry)
 
+        # A retired product's clips leave with its code.
         ordered = {slug: manifest[slug] for slug in catalog_products if slug in manifest}
-        for slug, entries in manifest.items():
-            if slug not in ordered:
-                ordered[slug] = entries
 
         WEB_MANIFEST.write_text(json.dumps(ordered, indent=2) + "\n")
         total_kb = sum(p.stat().st_size for p in WEB_AUDIO_DIR.rglob("*.mp3")) / 1024.0

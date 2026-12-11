@@ -1,6 +1,6 @@
 # Showcase Audio Clips
 
-The website plays 144 clips: six composed, automated musical examples for each of the 24 products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
+The website plays 138 clips: six composed, automated musical examples for each of the 23 products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope in `web/app/audioManifest.json`.
 
 `build_showcase.py` regenerates the 54 clips of the nine products that have composition recipes here (`clips_*.cpp`):
 
@@ -14,10 +14,9 @@ The website plays 144 clips: six composed, automated musical examples for each o
 - `lineage/` — 6 clips rendered from `ln_engine` (`Obsidian Crown · Gen-3 Strata`, `Poly Strata Choir`, `Glass Freeze · Formant Grain`, `Saw Stack Fuzz · Post-P1`, `Bode Strata Warp · Gen-3`, and `Halftime Strata Ghost`).
 - `diptych/` — 6 clips processed by `dp_engine`, a factory preset each with its own macros moving and the engine's latency taken off (`Slow Tide` over held fifths, `Jaw Talk` over a reese, `Sixteenth Gate` over chords, `Tuned Pipe` tracking MIDI notes over a jungle break, `Touch Acid` over a staccato bass, and `Split Decks` over a stepper break).
 
-The other 90 clips come from the remaining 15 products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
+The other 84 clips come from the remaining 14 products' own renderers. This tool does not rebuild them and keeps their MP3s and manifest entries as they are:
 
 - `datum/` — 6 clips rendered by `dt-render` from `dt_engine` (`Neuro Core 172 Stepper`, `Twin-T 808 Halftime`, `Membrane Warehouse Piston`, `UKG Skipper Swing`, `Analog 909 Club Drive`, and `Scalpel F1 Context Groove`).
-- `ligature/` — 6 clips rendered by `lg-render` from `lg_engine` through the Studio sound (Torus Glide, Lineage, Strike Body and Datum voices), five of them launching or holding a bridge into a new key (`Neon Pivot · Backdoor`, `Sunday Hands · Common Tone`, `Pole Star · Hexatonic Pole`, `Obsidian Drop · Neapolitan`, `Dub Pressure · Held Slam`, and `Honey Turnaround · Verse`).
 - `valence/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
 - `continuum/` — 6 clips rendered by `cn-render` from `cn_engine` (`Geodesic Choir`, `Metallic Plate Tracker`, `Palindromic Break Mirror`, `Spectral Echo Chamber`, `Self Ghost Cathedral`, and `Crystal Grain Hyperdrive`).
 - `bench/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).

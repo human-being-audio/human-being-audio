@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Qualifies the notarized All Plugins PKG on a clean Mac, from the repository root:
 #   macos-bundle-test.sh MANIFEST PKG
-# Installer must list one visible, preselected choice per plug-in; choosing one installs only it and its
-# companions; the full install puts every plug-in's VST3, AU, CLAP (where its release built one) and app (a
-# companion has none) in place, signed by MACOS_APPLICATION_IDENTITY (when set) with the catalogue's identities;
+# Installer must list one visible, preselected choice per plug-in; choosing one installs only it; the full install
+# puts every plug-in's VST3, AU, CLAP (where its release built one) and app in place, signed by MACOS_APPLICATION_IDENTITY (when set) with the catalogue's identities;
 # and the first plug-in runs through auval, the standalone check, pluginval and clap-validator as release.yml runs
 # each product.
 set -euo pipefail

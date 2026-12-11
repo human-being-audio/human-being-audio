@@ -4,8 +4,7 @@
 #   validate-installed.sh NAME VST3 [STANDALONE [CLAP]]
 # macOS: auval on the Audio Unit installed as NAME, the standalone check, pluginval (VST3 and AU) and clap-validator.
 # Linux: the standalone check, pluginval and clap-validator, each under Xvfb with a window manager.
-# A plug-in without an app (a companion, release.py plugins) skips the standalone check, and one without a CLAP (from
-# a release that predates CLAP) clap-validator.
+# Without STANDALONE it skips the standalone check, and without CLAP (a release that predates CLAP) clap-validator.
 set -euo pipefail
 name=$1
 vst3=$2

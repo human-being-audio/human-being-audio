@@ -150,7 +150,7 @@ function(hba_clap_plugins manual support)
     endforeach()
 endfunction()
 
-# The product's own plug-in, not a companion: its shared code, which hba_product_tests builds the program-list test
+# The product's plug-in: its shared code, which hba_product_tests builds the program-list test
 # (modules/plugin-host/tests/ProgramListTests.cpp) against.
 function(hba_note_plugin name)
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
@@ -199,17 +199,5 @@ function(hba_seal_plugins)
                 COMMAND "${CMAKE_COMMAND}" -E copy_directory "$<TARGET_BUNDLE_DIR:${clap}>" "${installed}"
                 VERBATIM)
         endif()
-    endforeach()
-endfunction()
-
-# hba_companion(<slug> <target>) reads a second plug-in the product's installers hold, studio.json's
-# products.<slug>.companions.<target>, into HBA_companion_name, HBA_companion_bundle and HBA_companion_pluginCode.
-# The installers hold a companion's VST3, Audio Unit and CLAP, so build it with FORMATS VST3 AU (hba_clap_plugins makes
-# the CLAP).
-function(hba_companion slug target)
-    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../studio.json" studio)
-    foreach(key name bundle pluginCode)
-        string(JSON value GET "${studio}" products "${slug}" companions "${target}" ${key})
-        set(HBA_companion_${key} "${value}" PARENT_SCOPE)
     endforeach()
 endfunction()

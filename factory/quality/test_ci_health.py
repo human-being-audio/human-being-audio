@@ -1,7 +1,13 @@
 """Tests for ci_health.py's pure parts: no network, no gh."""
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import ci_health
+import native
 
 SHA_A, SHA_B = "a" * 40, "b" * 40
 HASH_A, HASH_B = "a" * 64, "b" * 64  # hashFiles' SHA-256
@@ -25,6 +31,27 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(ci_health.lane("livecut / Windows (x64)"), "livecut-windows")
         self.assertEqual(ci_health.lane("datum · RealtimeSanitizer"), "rtsan")
         self.assertEqual(ci_health.macos_product("macos (tract-form) / tract-form · macOS plugin"), "tract-form")
+
+    def test_the_cache_sweep_runs_from_the_files_its_job_checks_out(self):
+        # The sweep job checks out a few paths, not the repository: a module ci_health imports from outside them
+        # stops the sweep on main, and the cache quota fills.
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text(encoding="utf-8")
+        step = workflow[:workflow.index("ci_health.py --repo")]
+        listed = step[step.rindex("sparse-checkout: |"):step.rindex("sparse-checkout-cone-mode")].splitlines()[1:]
+        paths = [line.strip().lstrip("/") for line in listed if line.strip()]
+        with tempfile.TemporaryDirectory() as checkout:
+            for path in paths:
+                source, target = native.ROOT / path, Path(checkout) / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if source.is_dir():
+                    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+                else:
+                    shutil.copy(source, target)
+            run = subprocess.run([sys.executable, "factory/quality/ci_health.py", "--help"], cwd=checkout,
+                                 capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, "ci_health.py doesn't start from the cache sweep job's checkout: add "
+                         "the file it is missing to that job's sparse-checkout in .github/workflows/native.yml\n"
+                         + run.stderr[-600:])
 
     def test_percentile_returns_an_observed_value(self):
         self.assertEqual(ci_health.percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), 9)

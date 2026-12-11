@@ -159,15 +159,15 @@ class LinuxInstallTests(unittest.TestCase):
 
     def test_an_upgrade_removes_obsolete_files_after_placing_the_new_ones(self):
         with_old = archive(self.work / "with-old", [(".", "Tract Form", "1.1.0")])
-        stage_plugin(with_old, "Tract Form", ["Tract Form", "Old Companion"])
+        stage_plugin(with_old, "Tract Form", ["Tract Form", "Tract Form Old"])
         self.run_script(with_old)
-        self.assertTrue((self.home / ".vst3/Old Companion.vst3").is_dir())
+        self.assertTrue((self.home / ".vst3/Tract Form Old.vst3").is_dir())
         out = self.run_script(self.product).stdout
         self.assertNotIn("which install.sh did not install", out)
-        self.assertFalse((self.home / ".vst3/Old Companion.vst3").exists())
+        self.assertFalse((self.home / ".vst3/Tract Form Old.vst3").exists())
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
         receipt = self.home / ".local/share/Human Being Audio/installed/Tract Form.txt"
-        self.assertNotIn("Old Companion", receipt.read_text())
+        self.assertNotIn("Tract Form Old", receipt.read_text())
 
     def test_a_release_is_newer_than_its_pre_release(self):
         beta = archive(self.work / "beta", [(".", "Tract Form", "1.2.0-beta")])
@@ -178,18 +178,18 @@ class LinuxInstallTests(unittest.TestCase):
 
     def test_the_bundle_installs_and_removes_the_plug_ins_named(self):
         bundle = archive(self.work / "All Plugins", [("Tract Form", "Tract Form", "1.2.0"),
-                                                     ("Ligature", "Ligature", "3.0.0")])
+                                                     ("Pole Field", "Pole Field", "3.0.0")])
         stage_plugin(bundle / "Tract Form", "Tract Form", ["Tract Form"])
-        stage_plugin(bundle / "Ligature", "Ligature", ["Ligature", "Ligature Link"])
-        self.run_script(bundle, "Ligature")
-        self.assertTrue((self.home / ".vst3/Ligature Link.vst3").is_dir())
-        self.assertTrue((self.home / ".clap/Ligature Link.clap").is_file())
+        stage_plugin(bundle / "Pole Field", "Pole Field", ["Pole Field"])
+        self.run_script(bundle, "Pole Field")
+        self.assertTrue((self.home / ".vst3/Pole Field.vst3").is_dir())
+        self.assertTrue((self.home / ".clap/Pole Field.clap").is_file())
         self.assertFalse((self.home / ".vst3/Tract Form.vst3").exists())
         self.run_script(bundle)
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
-        self.run_script(bundle, "--uninstall", "Ligature")
-        self.assertFalse((self.home / ".vst3/Ligature.vst3").exists())
-        self.assertFalse((self.home / ".clap/Ligature Link.clap").exists())
+        self.run_script(bundle, "--uninstall", "Pole Field")
+        self.assertFalse((self.home / ".vst3/Pole Field.vst3").exists())
+        self.assertFalse((self.home / ".clap/Pole Field.clap").exists())
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
         self.run_script(bundle, "--uninstall")
         self.assertFalse((self.home / ".vst3/Tract Form.vst3").exists())
