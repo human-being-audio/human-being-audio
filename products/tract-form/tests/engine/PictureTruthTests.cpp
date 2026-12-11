@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Truth tests for the deck's pictures. Each picture draws a law in core (tf/*_law.h); here the engine's own
-// classes play sines and are measured (hba/dsp/probe.h) against what the picture draws, over the settings
-// and the frequencies it shows, at 48 kHz x 2 and x 4 and at 96 kHz x 2. The pictures are small-signal
-// responses, so the filters are driven quietly enough that every saturator in them sits at its unit slope.
-// Each case prints its worst error.
+// classes are measured (hba/dsp/probe.h) against what the picture draws, over the settings and the
+// frequencies it shows, at 48 kHz x 2 and x 4 and at 96 kHz x 2: the Filter and Sculpt pages from one impulse
+// response a setting, the rest from a sine a point. The pictures are small-signal responses, so the filters
+// are driven quietly enough that every saturator in them sits at its unit slope. Each case prints its worst
+// error.
 #include "helpers.h"
 
 #include "fold.h"
@@ -51,6 +52,40 @@ template <class Process> double measuredDb(Process&& process, double hz, double 
     return probe::toDb(std::abs(probe::responseAt(process, hz, fs, settle, 16)));
 }
 
+// What a stage plays of one sample at 1, until it has died away. A linear stage's response at any frequency is
+// this record's spectrum there, so one run measures every point a setting is checked at, where a sine apiece
+// settles and measures once for each.
+struct Impulse {
+    std::vector<double> samples;
+    double fs = 0.0;
+    // False when the stage was still ringing at the limit: the record is cut short and its spectrum is not the
+    // stage's response.
+    bool diedAway = false;
+
+    double seconds() const { return static_cast<double>(samples.size()) / fs; }
+    double dbAt(double hz) const {
+        return probe::toDb(std::abs(probe::spectrumAt(samples.data(), samples.size(), hz, fs)));
+    }
+};
+
+// Died away is 50 ms in a row under 1e-14 of the peak: a comb at 20 Hz is silent that long between two echoes.
+template <class Process> Impulse impulseResponse(Process&& process, double fs, double limitSeconds) {
+    Impulse out;
+    out.fs = fs;
+    const auto quietFor = static_cast<std::size_t>(0.05 * fs);
+    const auto most = static_cast<std::size_t>(limitSeconds * fs);
+    double peak = 0.0;
+    std::size_t quiet = 0;
+    while (out.samples.size() < most && quiet < quietFor) {
+        const double y = process(out.samples.empty() ? 1.0 : 0.0);
+        peak = std::max(peak, std::abs(y));
+        quiet = std::abs(y) > 1.0e-14 * peak ? 0 : quiet + 1;
+        out.samples.push_back(y);
+    }
+    out.diedAway = quiet >= quietFor;
+    return out;
+}
+
 // The harmonics of f0 a deck picture spans (`lo` to `hi`), log-spaced, `n` of them.
 std::vector<double> harmonicsAcross(double lo, double hi, int n) {
     std::vector<double> out;
@@ -79,6 +114,8 @@ struct Worst {
 TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
     Worst worst;
     int checked = 0;
+    constexpr double kImpulseLimit = 30.0;
+    double longest = 0.0;
     for (const Rate rate : kRates) {
         const double fo = rate.os();
         const auto filterRate = hba::dsp::FilterRate::make(fo);
@@ -103,7 +140,26 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
                                 rate.host);
                         // Quiet enough that every saturator sits at its unit slope, even on a +30 dB peak.
                         constexpr double kLevel = 1.0e-5;
-                        const double settle = res > 0.6 ? 1.0 : 0.2;
+                        // Post-P1 seeds its loop with -84 dBFS of noise: a twin playing silence takes it out.
+                        dsp::VoiceFilter played, silent;
+                        if (isSharedFilter(type))
+                            played.prepare(fo);
+                        const auto impulse = impulseResponse(
+                            [&](double x) {
+                                const double y = played.process(type, type, 1.0, fc, kLevel * x);
+                                const double n =
+                                    type == FilterType::postPole1 ? silent.process(type, type, 1.0, fc, 0.0) : 0.0;
+                                return (y - n) / kLevel;
+                            },
+                            fo, kImpulseLimit);
+                        {
+                            INFO(choices::filterType[static_cast<std::size_t>(t)]
+                                 << " fs " << rate.host << " x" << rate.factor << " cutoff " << cutoff << " Hz res "
+                                 << res << " still rings after " << kImpulseLimit
+                                 << " s: raise kImpulseLimit, or measure this setting with sines");
+                            REQUIRE(impulse.diedAway);
+                        }
+                        longest = std::max(longest, impulse.seconds());
                         std::vector<double> points;
                         for (const double h : harmonicsAcross(2.0, 256.0, 11))
                             points.push_back(h * kF1);
@@ -115,18 +171,7 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
                             const double drawn = law.responseADb(hz);
                             if (drawn < -100.0)
                                 continue; // a notch's null, or a far stopband the picture floors
-                            // Post-P1 seeds its loop with -84 dBFS of noise: a twin playing silence takes it out.
-                            dsp::VoiceFilter played, silent;
-                            if (isSharedFilter(type))
-                                played.prepare(fo);
-                            const double measured = measuredDb(
-                                [&](double x) {
-                                    const double y = played.process(type, type, 1.0, fc, kLevel * x);
-                                    const double n =
-                                        type == FilterType::postPole1 ? silent.process(type, type, 1.0, fc, 0.0) : 0.0;
-                                    return (y - n) / kLevel;
-                                },
-                                hz, fo, settle);
+                            const double measured = impulse.dbAt(hz);
                             char at[160];
                             std::snprintf(at, sizeof at,
                                           "%s fs %.0f x%d cutoff %.1f Hz res %.2f drive %.0f dB at %.1f Hz",
@@ -142,8 +187,8 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
             }
         }
     }
-    std::printf("[truth] Filter RESPONSE: worst %+.4f dB over %d points (%s)\n", worst.db, checked,
-                worst.where.c_str());
+    std::printf("[truth] Filter RESPONSE: worst %+.4f dB over %d points (%s); longest impulse %.2f s\n", worst.db,
+                checked, worst.where.c_str(), longest);
 }
 
 // In the Pre position a Clean low-pass at 4 x Reach runs after the fold; the page draws it as a ghost.
@@ -295,6 +340,8 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
     Worst worst;
     int checked = 0;
     constexpr std::array<SculptCase, 3> kCases{{{3.0, 3, 2.0, 0.64}, {12.0, 6, 1.5, 1.0}, {40.0, 4, 4.0, 0.3}}};
+    constexpr double kImpulseLimit = 60.0;
+    double longest = 0.0;
     for (const Rate rate : kRates) {
         const double fo = rate.os();
         for (int m = 0; m < static_cast<int>(choices::sculptMode.size()); ++m) {
@@ -313,19 +360,26 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
                             for (const double off : {-0.5, 0.0, 0.5})
                                 points.push_back(centre * (1.0 + off * law.k));
                         }
+                        // The comb and the phaser saturate in their loops: drive them quietly. At full resonance the
+                        // phaser's loop rings longest, about 12 s before it has died away.
+                        constexpr double kLevel = 1.0e-4;
+                        dsp::SculptChannel channel;
+                        channel.prepare(fo);
+                        const auto impulse =
+                            impulseResponse([&](double x) { return channel.process(coefs, kLevel * x, mode) / kLevel; },
+                                            fo, kImpulseLimit);
+                        {
+                            INFO(choices::sculptMode[static_cast<std::size_t>(m)]
+                                 << " fs " << rate.host << " x" << rate.factor << " first " << sc.first << " bands "
+                                 << sc.count << " depth " << depth << " res " << res << " still rings after "
+                                 << kImpulseLimit << " s: raise kImpulseLimit, or measure this setting with sines");
+                            REQUIRE(impulse.diedAway);
+                        }
+                        longest = std::max(longest, impulse.seconds());
                         for (const double hz : points) {
                             if (hz >= 0.49 * rate.host)
                                 continue;
-                            // The comb and the phaser saturate in their loops: drive them quietly. At full
-                            // resonance the phaser's loop rings for about 0.6 s at an all-pass's centre (its
-                            // group delay there, 4 Q / w, over 1 - 0.8): let it settle for 5 s.
-                            constexpr double kLevel = 1.0e-4;
-                            const double settle = res > 0.5 ? (mode == SculptMode::phaser ? 5.0 : 0.6) : 0.15;
-                            dsp::SculptChannel channel;
-                            channel.prepare(fo);
-                            const double measured =
-                                measuredDb([&](double x) { return channel.process(coefs, kLevel * x, mode) / kLevel; },
-                                           hz, fo, settle);
+                            const double measured = impulse.dbAt(hz);
                             const double drawn = law.responseDbAt(hz);
                             char at[160];
                             std::snprintf(at, sizeof at,
@@ -342,7 +396,8 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
             }
         }
     }
-    std::printf("[truth] Sculpt BANDS: worst %+.4f dB over %d points (%s)\n", worst.db, checked, worst.where.c_str());
+    std::printf("[truth] Sculpt BANDS: worst %+.4f dB over %d points (%s); longest impulse %.2f s\n", worst.db, checked,
+                worst.where.c_str(), longest);
 }
 
 TEST_CASE("the Comb picture is finite at every depth", "[truth][sculpt]") {
