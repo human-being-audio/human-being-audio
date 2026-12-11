@@ -531,8 +531,19 @@ TEST_CASE("Valence renders finite bounded stereo audio across all osc, filter, r
     }
 }
 
-TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite Comb pitch & Custom LFO curves",
-          "[engine][metrology]") {
+TEST_CASE("The wavetable bank is shared, so an engine after the first prepares in under 15 ms", "[engine][benchmark]") {
+    vl::Engine first;
+    first.prepare(48000.0, 256, 2);
+    const auto t0 = std::chrono::steady_clock::now();
+    vl::Engine second;
+    second.prepare(48000.0, 256, 2);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double initMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    INFO("Engine init + prepare ms = " << initMs);
+    CHECK(initMs < 15.0);
+}
+
+TEST_CASE("Metrology: PDC latency, Poly16 glide, Hermite Comb pitch & Custom LFO curves", "[engine][metrology]") {
     // 1. Exact PDC latency includes HIIR decimator + limiter
     vl::Engine e1, e2, e4;
     e1.prepare(48000.0, 256, 1);
@@ -542,16 +553,7 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
     CHECK(e2.latencySamples() > e1.latencySamples());
     CHECK(e4.latencySamples() >= e2.latencySamples());
 
-    // 2. Shared Radix-2 IFFT WavetableBank makes subsequent Engine instantiation instant (< 15 ms)
-    const auto t0 = std::chrono::steady_clock::now();
-    vl::Engine fastInst;
-    fastInst.prepare(48000.0, 256, 2);
-    const auto t1 = std::chrono::steady_clock::now();
-    const double initMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    INFO("Engine cold init + prepare ms = " << initMs);
-    CHECK(initMs < 15.0);
-
-    // 3. Poly 16 glide actually glides smoothly from previous note -> new note
+    // 2. Poly 16 glide actually glides smoothly from previous note -> new note
     {
         vl::Params p = dryCleanBase();
         p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
@@ -592,7 +594,7 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
         CHECK(fLate > 245.0);
     }
 
-    // 4. Hermite delay-compensated Comb+ resonates on pitch in a played voice (< ±3 cents, Welch PSD): quiet
+    // 3. Hermite delay-compensated Comb+ resonates on pitch in a played voice (< ±3 cents, Welch PSD): quiet
     //    noise, so the comb stays in its linear range (driven into its guard a comb's peak smears and moves).
     {
         vl::Params p = dryCleanBase();
@@ -633,7 +635,7 @@ TEST_CASE("Metrology: PDC latency, Poly16 glide, <15ms shared IFFT init, Hermite
         CHECK(std::abs(cents) < 3.0);
     }
 
-    // 5. Custom Drawable LFO Curve & live Osc 1 waveform preview populate cleanly
+    // 4. Custom Drawable LFO Curve & live Osc 1 waveform preview populate cleanly
     {
         vl::LfoCurves curves = vl::defaultLfoCurves();
         curves[0] = {};

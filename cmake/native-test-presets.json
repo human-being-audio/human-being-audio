@@ -3,10 +3,10 @@
   "include": ["native-presets.json"],
   "testPresets": [
     { "name": "rtsan", "inherits": "tests-rtsan" },
-    { "name": "engine", "inherits": "tests-engine", "execution": { "jobs": 1 } },
-    { "name": "dev", "inherits": "tests-dev", "execution": { "jobs": 1 } },
-    { "name": "release", "inherits": "tests-release", "execution": { "jobs": 1 } },
-    { "name": "ci", "inherits": "tests-ci", "execution": { "jobs": 1 } }
+    { "name": "engine", "inherits": "tests-engine", "execution": { "jobs": 4 } },
+    { "name": "dev", "inherits": "tests-dev", "execution": { "jobs": 4 } },
+    { "name": "release", "inherits": "tests-release", "execution": { "jobs": 4 } },
+    { "name": "ci", "inherits": "tests-ci", "execution": { "jobs": 4 } }
   ],
   "workflowPresets": [
     {
