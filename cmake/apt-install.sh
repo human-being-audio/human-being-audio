@@ -6,8 +6,9 @@
 #
 # A runner's `apt-get update` can succeed with no package lists, and trying again at once only reads the same empty
 # lists, so a failed attempt waits, deletes them and fetches again, and the last adds archive.ubuntu.com beside the
-# runner's own mirror. The update is not made to fail on an index it could not fetch: one unrelated repository of the
-# image being down would then fail every job.
+# runner's own mirror. The update's exit status is ignored and the download decides: apt-get update fails when any one
+# repository of the image refuses its index (packages.microsoft.com answered 403 on 2026-12-10), though every package
+# a job installs comes from Ubuntu's own archive.
 set -u
 get=(env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 fetched=
@@ -24,8 +25,8 @@ for attempt in 1 2 3; do
                 "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/hba-archive.sources >/dev/null
         fi
     fi
-    if sudo timeout 90 "${get[@]}" update -q &&
-        sudo timeout 300 "${get[@]}" install -y --no-install-recommends --download-only "$@"; then
+    sudo timeout 90 "${get[@]}" update -q || echo "apt-get update reported an error; the download decides" >&2
+    if sudo timeout 300 "${get[@]}" install -y --no-install-recommends --download-only "$@"; then
         fetched=1
         break
     fi
