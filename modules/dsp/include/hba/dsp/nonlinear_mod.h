@@ -181,7 +181,8 @@ class PhaserBank12 {
     };
 
     void reset() noexcept HBA_NONBLOCKING {
-        state_.fill(0.0);
+        for (auto& x : state_)
+            x = 0.0;
         lastStages_ = 0;
     }
 

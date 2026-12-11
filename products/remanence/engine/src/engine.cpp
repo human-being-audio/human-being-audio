@@ -317,8 +317,10 @@ struct Engine::Impl {
         smChokeGate = 1.0;
         activeHold = 0.0;
         controlCountdown = 0;
-        sources.fill(0.0);
-        sends.fill(0.0);
+        for (auto& x : sources)
+            x = 0.0;
+        for (auto& x : sends)
+            x = 0.0;
         for (double& h : headRms)
             h = 0.0;
         for (auto& r : reverseHeads)
@@ -333,7 +335,8 @@ struct Engine::Impl {
         kickReturn = 0.0;
         kickWasOn = false;
         kickSeed = noteSeed;
-        tapeHistory.fill(0.0f);
+        for (auto& x : tapeHistory)
+            x = 0.0f;
         tapeHistoryHead = 0;
         historyCount = 0;
         historyPeak = 0.0;

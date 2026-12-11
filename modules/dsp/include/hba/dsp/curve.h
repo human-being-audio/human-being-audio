@@ -266,7 +266,8 @@ class MapTable {
             return;
         for (int i = 0; i <= kSteps; ++i)
             table_[static_cast<std::size_t>(i)] = static_cast<float>(at(static_cast<double>(i) / kSteps));
-        exact_.fill(0);
+        for (auto& v : exact_)
+            v = 0;
         // Every step within half a step of a breakpoint (its own and the nearer neighbour: a breakpoint on an
         // edge marks both).
         const int count = std::min(map.count, kMaxMapPoints);

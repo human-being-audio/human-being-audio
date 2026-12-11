@@ -111,7 +111,10 @@ public:
         buffer_.assign(static_cast<std::size_t>(delay_ + 1), T {});
         pos_ = 0;
     }
-    void clear() noexcept HBA_NONBLOCKING { std::fill(buffer_.begin(), buffer_.end(), T {}); }
+    void clear() noexcept HBA_NONBLOCKING {
+        for (auto& x : buffer_)
+            x = T{};
+    }
     int delay() const noexcept HBA_NONBLOCKING { return delay_; }
     // Writes x and returns the sample written `delay` calls ago.
     T process(T x) noexcept HBA_NONBLOCKING {

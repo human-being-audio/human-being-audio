@@ -1024,6 +1024,47 @@ def two_order_compare_exchange_hits(files: Iterable[str], root: Path = ROOT) -> 
     return hits
 
 
+_REALTIME_STL_CALL = re.compile(
+    r"\bstd::(?:ranges::)?fill(?:_n)?\s*\(|(?:\.|->)\s*fill\s*\("
+    r"|\bstd::(?:ranges::)?(?:max|min|minmax)\s*(?:<[^<>(){};]*>)?\s*\(\s*\{")
+_NONBLOCKING_MARK = re.compile(r"\b[A-Z]+_NONBLOCKING\b|\bclang::nonblocking\b")
+_SCOPE_HEAD = re.compile(r"\b(?:namespace|class|struct|union|enum)\b[^;{}()]*$")
+_DIRECTIVE = re.compile(r"^[ \t]*#.*$", re.M)
+
+
+def _in_nonblocking_function(code: str, pos: int) -> bool:
+    """Whether a block around pos, out to the nearest namespace, class or struct, has a nonblocking mark in its head:
+    a marked function or lambda, or an unmarked lambda or statement inside one."""
+    while (block := _enclosing_block(code, pos)) is not None:
+        open_brace = block[0]
+        head = code[max(code.rfind(";", 0, open_brace), code.rfind("{", 0, open_brace),
+                        code.rfind("}", 0, open_brace)) + 1:open_brace]
+        head = _DIRECTIVE.sub("", head)
+        if _NONBLOCKING_MARK.search(head):
+            return True
+        if _SCOPE_HEAD.search(head):
+            return False
+        pos = open_brace
+    return False
+
+
+def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if not _NONBLOCKING_MARK.search(raw):
+            continue
+        code = strip_c(raw)
+        lines = code.split("\n")
+        for match in _REALTIME_STL_CALL.finditer(code):
+            if _in_nonblocking_function(code, match.start()):
+                line = code.count("\n", 0, match.start())
+                hits.append(f"{path}:{line + 1}: {lines[line].strip()}")
+    return hits
+
+
 _WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
 
 

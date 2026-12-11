@@ -78,8 +78,10 @@ struct Source {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(lineL.begin(), lineL.end(), 0.0f);
-        std::fill(lineR.begin(), lineR.end(), 0.0f);
+        for (auto& x : lineL)
+            x = 0.0f;
+        for (auto& x : lineR)
+            x = 0.0f;
         hpL_.reset();
         hpR_.reset();
         lpL_.reset();
@@ -446,10 +448,12 @@ struct StudioVoices::Impl {
 
     void renderChunk(float* left, float* right, int n, float gain, double bpm, double beat,
                      bool playing) noexcept HBA_NONBLOCKING {
-        std::fill(mixL.begin(), mixL.begin() + n, 0.0f);
-        std::fill(mixR.begin(), mixR.begin() + n, 0.0f);
         float* ml = mixL.data();
         float* mr = mixR.data();
+        for (int i = 0; i < n; ++i) {
+            ml[i] = 0.0f;
+            mr[i] = 0.0f;
+        }
         const tg::Transport tgClock{bpm, beat, playing};
         GlidePart* const parts[] = {&chords, &melody};
         for (GlidePart* part : parts) {

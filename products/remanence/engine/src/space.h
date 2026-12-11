@@ -151,7 +151,8 @@ class Diffuser {
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& line : lines_)
             line.reset();
-        thiran_.fill(0.0);
+        for (auto& x : thiran_)
+            x = 0.0;
         length_ = 0.0;
     }
     // Jumps the stages' length to `amount`, as if it had been there all along.
@@ -219,7 +220,8 @@ class SpringTank {
         for (auto& c : ch_) {
             c.transit.reset();
             for (auto& ap : c.allpass)
-                std::fill(ap.begin(), ap.end(), 0.0);
+                for (auto& x : ap)
+                    x = 0.0;
             c.apPos = 0;
             c.lp1 = c.lp2 = c.lp3 = c.damp = 0.0;
             c.hpIn = c.hpOut = 0.0;

@@ -212,8 +212,10 @@ class NodeProcessor {
             haloDiff2R_.clear();
             for (auto& d : haloFdn_)
                 d.clear();
-            haloHp_.fill(0.0);
-            haloDamp_.fill(0.0);
+            for (auto& x : haloHp_)
+                x = 0.0;
+            for (auto& x : haloDamp_)
+                x = 0.0;
             haloWinMsSmooth_.reset();
             haloCachedActiveTaps_ = -1;
             haloCachedContour_ = -2.0;
@@ -1037,9 +1039,12 @@ struct Engine::Impl {
             s.reset();
         wetDriveL.reset();
         wetDriveR.reset();
-        fbHp.fill(0.0);
-        fbLp.fill(0.0);
-        prevModOut.fill(0.0);
+        for (auto& x : fbHp)
+            x = 0.0;
+        for (auto& x : fbLp)
+            x = 0.0;
+        for (auto& x : prevModOut)
+            x = 0.0;
         energyTank.reset();
         subSplitL.reset();
         subSplitR.reset();
@@ -1051,7 +1056,8 @@ struct Engine::Impl {
 
         keySmooth.reset();
         noteStack.clear();
-        heldSources.fill(0.0);
+        for (auto& x : heldSources)
+            x = 0.0;
         activeNote = -1;
         noteHeld = false;
         targetKeyValue = 0.0;
@@ -1492,8 +1498,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             if (d.crossFbActive) {
                 for (auto& s : d.fbSat)
                     s.reset();
-                d.fbHp.fill(0.0);
-                d.fbLp.fill(0.0);
+                for (auto& x : d.fbHp)
+                    x = 0.0;
+                for (auto& x : d.fbLp)
+                    x = 0.0;
                 d.energyTank.reset();
                 d.crossFbActive = false;
             }

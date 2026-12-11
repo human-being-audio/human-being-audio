@@ -70,7 +70,8 @@ void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    keysDown_.fill(false);
+    for (auto& x : keysDown_)
+        x = false;
     heldNotes_.clear();
     sustainDown_ = false;
     gateOpen_ = false;

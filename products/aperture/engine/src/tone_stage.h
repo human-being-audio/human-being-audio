@@ -106,7 +106,8 @@ class BoxcarDelayBuffer {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(ring_.begin(), ring_.end(), 0u);
+        for (auto& x : ring_)
+            x = 0u;
         acc_ = 0u;
         write_ = 0u;
     }
@@ -181,7 +182,8 @@ class CubicDelayLine {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(buf_.begin(), buf_.end(), 0.0);
+        for (auto& x : buf_)
+            x = 0.0;
         write_ = 0u;
     }
 
@@ -303,7 +305,8 @@ class SchroederAllpass {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(buf_.begin(), buf_.end(), 0.0);
+        for (auto& x : buf_)
+            x = 0.0;
         write_ = 0u;
     }
 

@@ -280,7 +280,8 @@ struct Voice {
         voiceRnd = static_cast<float>(2.0 * g - 1.0);
         targetPitch = 60.0;
         currentPitch = 60.0;
-        phaseA.fill(0.0);
+        for (auto& x : phaseA)
+            x = 0.0;
         phaseB = 0.0;
         phaseSub = 0.0;
         oscBPrev1 = 0.0;
@@ -325,8 +326,10 @@ struct LogSpectrum {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        ring.fill(0.0f);
-        smoothed.fill(0.0f);
+        for (auto& x : ring)
+            x = 0.0f;
+        for (auto& x : smoothed)
+            x = 0.0f;
         writePos = 0;
         sinceUpdate = 0;
         curHopPeak = 0.0f;
@@ -354,7 +357,8 @@ struct LogSpectrum {
                     maxBin = std::max(maxBin, cur);
                 }
                 if (maxBin < 1.0e-4f) {
-                    smoothed.fill(0.0f);
+                    for (auto& x : smoothed)
+                        x = 0.0f;
                     settled = true;
                 }
             }
@@ -506,15 +510,20 @@ struct Engine::Impl {
         noteCounter = 0;
         hasLastNote = false;
         sustainDown = false;
-        chBendSt.fill(0.0f);
-        chPress.fill(0.0f);
-        chSlide.fill(0.0f);
+        for (auto& x : chBendSt)
+            x = 0.0f;
+        for (auto& x : chPress)
+            x = 0.0f;
+        for (auto& x : chSlide)
+            x = 0.0f;
         touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;
-        touchNotes.fill(-1);
-        modSources.fill(0.0);
+        for (auto& x : touchNotes)
+            x = -1;
+        for (auto& x : modSources)
+            x = 0.0;
         laneClock = {};
         internalPpq = 0.0;
         freeClockSec = 0.0;
@@ -531,8 +540,10 @@ struct Engine::Impl {
         smoothEchoMix = 0.0;
         spaceSmoothInit = false;
         spectrum.reset();
-        waveRingL.fill(0.0f);
-        waveRingR.fill(0.0f);
+        for (auto& x : waveRingL)
+            x = 0.0f;
+        for (auto& x : waveRingR)
+            x = 0.0f;
         waveWrite = 0;
         waveDecim = 0;
         telemetry = {};
@@ -686,7 +697,8 @@ struct Engine::Impl {
                     noteOff(touchNotes[static_cast<std::size_t>(i)], 1, vMode);
             }
             touchNoteCount = 0;
-            touchNotes.fill(-1);
+            for (auto& x : touchNotes)
+                x = -1;
         };
 
         if (touchActive && (!touchWasActive || touchChordMode != lastTouchChordMode)) {

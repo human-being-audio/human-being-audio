@@ -165,7 +165,8 @@ bool Wola::windowSlice(const Job& job) noexcept HBA_NONBLOCKING {
         p.phase = Phase::transform;
         return false;
     case Phase::transform:
-        std::fill (c.spectrum.begin (), c.spectrum.end (), 0);
+        for (auto& x : c.spectrum)
+            x = 0;
         for (int n = 0; n < config.size; ++n)
         {
             const auto source = start + n;

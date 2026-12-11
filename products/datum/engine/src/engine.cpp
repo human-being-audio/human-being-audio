@@ -270,8 +270,10 @@ struct Voice {
         phaseRad = 0.0;
         fmCarrierPhase = 0.0;
         fmModPhase = 0.0;
-        modePhases.fill(0.0);
-        std::fill(cavityDelay.begin(), cavityDelay.end(), 0.0);
+        for (auto& x : modePhases)
+            x = 0.0;
+        for (auto& x : cavityDelay)
+            x = 0.0;
         cavityPos = 0;
         twinT.prepare(fs);
         beaterFilter.reset();
@@ -393,7 +395,8 @@ struct Voice {
         } else if (hMode == static_cast<int>(HeadroomMode::peakMin)) {
             harmPhases = hba::dsp::optimizeCrestPhases(hAmps, startPhaseRad);
         } else {
-            harmPhases.fill(startPhaseRad);
+            for (auto& x : harmPhases)
+                x = startPhaseRad;
         }
 
         twinT.prepare(fs);
@@ -824,10 +827,12 @@ struct Engine::Impl {
             ap.reset();
         dispSetHz = -1.0;
         truePeak.reset();
-        scLowRing.fill(0.0f);
+        for (auto& x : scLowRing)
+            x = 0.0f;
         scRingPos = 0;
         scDecimationPhase = 0;
-        scAlignDelay.fill(0.0);
+        for (auto& x : scAlignDelay)
+            x = 0.0;
         scAlignPos = 0;
         snapControls = true;
         scRootCountdown = 0;
@@ -900,8 +905,10 @@ struct Engine::Impl {
         // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
         scopeCapturing = true;
         scopeSampleIdx = -shaper.latencySamples();
-        capKick.fill(0.0f);
-        capSc.fill(0.0f);
+        for (auto& x : capKick)
+            x = 0.0f;
+        for (auto& x : capSc)
+            x = 0.0f;
         capPeakKick = 0.0;
         capPeakSum = 0.0;
         capDot = 0.0;

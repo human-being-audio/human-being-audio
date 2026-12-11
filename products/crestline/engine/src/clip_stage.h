@@ -172,7 +172,8 @@ template <int MaxD> class FixedDelay {
         reset();
     }
     void reset() noexcept HBA_NONBLOCKING {
-        buf_.fill(0.0);
+        for (auto& x : buf_)
+            x = 0.0;
         pos_ = 0;
     }
     double process(double x) noexcept HBA_NONBLOCKING {
@@ -249,8 +250,10 @@ class ClipStage {
     void reset() noexcept HBA_NONBLOCKING {
         barkIn_.reset();
         barkErr_.reset();
-        firRingL_.fill(0.0);
-        firRingR_.fill(0.0);
+        for (auto& x : firRingL_)
+            x = 0.0;
+        for (auto& x : firRingR_)
+            x = 0.0;
         firPos_ = 0;
 
         for (auto& s : lr4L_)
@@ -295,17 +298,21 @@ class ClipStage {
             bandDelayL_[ur].reset();
             bandDelayR_[ur].reset();
             bandMin_[ur].reset();
-            bandBox_[ur].fill(1.0);
+            for (auto& x : bandBox_[ur])
+                x = 1.0;
             bandBoxSum_[ur] = static_cast<double>(kLaWindow);
             bandBoxPos_[ur] = 0;
             bandRel_[ur] = 1.0;
             bandPrevReq_[ur] = 1.0;
             directEnv_[ur] = 1.0;
         }
-        regionMask_.fill(1.0e-6);
-        regionMaskPow_.fill(1.0);
+        for (auto& x : regionMask_)
+            x = 1.0e-6;
+        for (auto& x : regionMaskPow_)
+            x = 1.0;
         cachedMaskExpo_ = -1.0;
-        barkHeadroomDb_.fill(24.0f);
+        for (auto& x : barkHeadroomDb_)
+            x = 24.0f;
         shaveDb_ = 0.0;
         shaveInEnv_ = 0.0;
         shaveOutEnv_ = 0.0;
@@ -339,7 +346,8 @@ class ClipStage {
         if (bypassed) {
             if (!wasBypassed_) {
                 resetShaperState();
-                barkHeadroomDb_.fill(36.0f);
+                for (auto& x : barkHeadroomDb_)
+                    x = 36.0f;
                 wasBypassed_ = true;
             }
             // Keep alignment lines synchronized when toggled off.
@@ -349,7 +357,8 @@ class ClipStage {
                 pushFirRing(rawL, rawR);
             }
             if (barkErr_.processSample(0.0f, 0.0f))
-                barkHeadroomDb_.fill(36.0f);
+                for (auto& x : barkHeadroomDb_)
+                    x = 36.0f;
             shaveInEnv_ *= (1.0 - shaveEnvRelCoef_);
             shaveOutEnv_ *= (1.0 - shaveEnvRelCoef_);
             shaveDb_ *= (1.0 - shaveRelCoef_);
@@ -786,7 +795,8 @@ class ClipStage {
             bandDelayL_[ur].reset();
             bandDelayR_[ur].reset();
             bandMin_[ur].reset();
-            bandBox_[ur].fill(1.0);
+            for (auto& x : bandBox_[ur])
+                x = 1.0;
             bandBoxSum_[ur] = static_cast<double>(kLaWindow);
             bandBoxPos_[ur] = 0;
             bandRel_[ur] = 1.0;

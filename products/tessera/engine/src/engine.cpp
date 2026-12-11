@@ -297,9 +297,12 @@ struct Engine::Impl {
         for (auto& v : voices)
             v.reset();
         monoStack.clear();
-        chanBend.fill(0.0);
-        chanSlide.fill(0.0);
-        chanPressure.fill(0.0);
+        for (auto& x : chanBend)
+            x = 0.0;
+        for (auto& x : chanSlide)
+            x = 0.0;
+        for (auto& x : chanPressure)
+            x = 0.0;
         memberBendRangeSt = 48.0;
         splitL.reset();
         splitR.reset();
@@ -311,16 +314,20 @@ struct Engine::Impl {
         warmOs2R.reset();
         warmOs4L.reset();
         warmOs4R.reset();
-        lowDelayL.fill(0.0);
-        lowDelayR.fill(0.0);
-        subDelay.fill(0.0);
+        for (auto& x : lowDelayL)
+            x = 0.0;
+        for (auto& x : lowDelayR)
+            x = 0.0;
+        for (auto& x : subDelay)
+            x = 0.0;
         lowDelayPos = 0u;
         halo.reset();
         subProbeL.reset();
         subProbeR.reset();
         for (auto& s : specStates)
             s.reset();
-        specEnv.fill(0.0);
+        for (auto& x : specEnv)
+            x = 0.0;
         specActive = false;
         subPhase = 0.0;
         subEnv = 0.0;
@@ -350,8 +357,10 @@ struct Engine::Impl {
         hasPlayedNote = false;
         voiceCounter = 0u;
         rng = RtRng{};
-        modSources.fill(0.0);
-        lastSends.fill(0.0f);
+        for (auto& x : modSources)
+            x = 0.0;
+        for (auto& x : lastSends)
+            x = 0.0f;
     }
 
     int allocateVoice(int midiNote, int channel, VoiceMode mode, bool isTouch,
@@ -1123,9 +1132,12 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         impl_->warmOs2R.reset();
         impl_->warmOs4L.reset();
         impl_->warmOs4R.reset();
-        impl_->lowDelayL.fill(0.0);
-        impl_->lowDelayR.fill(0.0);
-        impl_->subDelay.fill(0.0);
+        for (auto& z : impl_->lowDelayL)
+            z = 0.0;
+        for (auto& z : impl_->lowDelayR)
+            z = 0.0;
+        for (auto& z : impl_->subDelay)
+            z = 0.0;
     }
     const hba::dsp::FilterRate& activeRate =
         (osFactor >= 4) ? impl_->filtRate4x : (osFactor == 2 ? impl_->filtRate2x : impl_->filtRate);

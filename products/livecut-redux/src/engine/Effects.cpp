@@ -77,8 +77,10 @@ void Comb::prepare (double newSampleRate)
 }
 
 void Comb::clear() noexcept HBA_NONBLOCKING {
-    std::fill(lineLeft.begin(), lineLeft.end(), 0.0f);
-    std::fill(lineRight.begin(), lineRight.end(), 0.0f);
+    for (auto& x : lineLeft)
+        x = 0.0f;
+    for (auto& x : lineRight)
+        x = 0.0f;
     write = 0;
     smootherPrimed = false;
 }

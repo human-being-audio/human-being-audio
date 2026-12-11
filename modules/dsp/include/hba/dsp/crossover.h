@@ -132,8 +132,10 @@ public:
   }
 
   void reset() noexcept HBA_NONBLOCKING {
-      sI_.fill(0.0);
-      sQ_.fill(0.0);
+      for (auto& x : sI_)
+          x = 0.0;
+      for (auto& x : sQ_)
+          x = 0.0;
   }
 
     double process(double x, double degrees) noexcept HBA_NONBLOCKING {
