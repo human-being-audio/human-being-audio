@@ -50,6 +50,13 @@ TEST_CASE("Format and parse round-trip across every parameter and special unit f
     CHECK(ct::parseValue(bend, "12 st").value_or(-1.0f) == Catch::Approx(2.0f));
 }
 
+TEST_CASE("An unreadable via source cannot turn a preset route up to full strength", "[core][preset]") {
+    std::string error;
+    CHECK_FALSE(ct::parsePreset(R"({"modMatrix":[{"source":"Velocity","dest":"excPos","amount":-1,"via":"Unknown"}]})",
+                                &error));
+    CHECK(error.find("route 1") != std::string::npos);
+}
+
 TEST_CASE("Preset JSON round-trips params, via-scaled routes, response maps, curves, and Free EG lanes", "[core]") {
     ct::Preset orig;
     orig.name = "Chladni Wire";
