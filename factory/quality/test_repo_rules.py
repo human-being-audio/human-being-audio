@@ -368,8 +368,8 @@ class CatalogueNameTests(unittest.TestCase):
         gaps = repo_rules.trademark_gaps()
         if gaps:
             self.fail(f"{repo_rules.TRADEMARKS} claims each product's name as a mark, so every product in "
-                      "studio.json, and every companion plug-in under a product's 'companions', must be named in "
-                      "its '## The marks' section. Add these names to the list of product names there, in "
+                      "studio.json, and every retired one in its archive with its companion plug-ins, must be named "
+                      "in its '## The marks' section. Add these names to the list of product names there, in "
                       "studio.json's order:\n" + "\n".join(gaps))
 
     def test_agents_guide_lists_every_product(self):
@@ -394,10 +394,9 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
 
     def test_catalogue_name_gaps_name_each_product_left_out(self):
-        studio = json.dumps({"products": {"ab": {"name": "Ab", "tier": "paid",
-                                                 "companions": {"AbLink": {"name": "Ab Link"},
-                                                                "AbStage": {"name": "Ab Stage"}}},
-                                          "cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}}})
+        studio = json.dumps({"products": {"cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}},
+                             "archive": {"ab": {"name": "Ab", "companions": {"AbLink": {"name": "Ab Link"},
+                                                                             "AbStage": {"name": "Ab Stage"}}}}})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_tree(root, {
@@ -406,9 +405,91 @@ class CatalogueNameTests(unittest.TestCase):
                                        "Cd-Ef.\n\n## Other\n\nCd Ef, Ab Stage and Gh.\n",
             })
             self.assertEqual(repo_rules.trademark_gaps(root),
-                             ["Ab Stage (ab/AbStage)", "Cd Ef (cd)", "Gh (gh)"])
+                             ["Cd Ef (cd)", "Gh (gh)", "Ab Stage (ab/AbStage)"])
             (root / repo_rules.TRADEMARKS).write_text("Ab, Cd Ef and Gh.\n", encoding="utf-8")
             self.assertEqual(repo_rules.trademark_gaps(root), ["TRADEMARKS.md: no '## The marks' section"])
+
+    def test_every_products_stage_fits_its_fields(self):
+        gaps = repo_rules.stage_gaps()
+        if gaps:
+            self.fail(f"A product's stage in studio.json decides what releases, sells and shows it "
+                      f"({repo_rules.STAGES_README}):\n" + "\n".join(gaps))
+
+    def test_stage_gaps_name_each_product_whose_fields_dont_fit_its_stage(self):
+        studio = {"products": {
+            "ab": {"name": "Ab", "tier": "paid", "price": 19, "firstEdition": 2027},
+            "cd": {"name": "Cd", "tier": "free", "stage": "experiment"},
+            "ef": {"name": "Ef", "tier": "paid", "stage": "experiment"},
+            "gh": {"name": "Gh", "tier": "paid", "price": 9, "stage": "development"},
+            "ij": {"name": "Ij", "tier": "free", "stage": "beta"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": json.dumps(studio)})
+            self.assertEqual(repo_rules.stage_gaps(root), [
+                "ef is an experiment, which is always free: set its tier to free",
+                "gh is in development: remove its price and firstEdition, which only a released product has; set "
+                "them in the pull request that removes its stage",
+                "Ij's stage is 'beta': set it to development or experiment, or remove it for a released product"])
+
+    def test_the_archive_keeps_each_retired_product_whole_and_its_identifiers_unused(self):
+        gaps = repo_rules.archive_gaps(set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail(f"studio.json's archive lists the retired products ({repo_rules.STAGES_README}, \"Retire a "
+                      "product\"):\n" + "\n".join(gaps))
+
+    def test_archive_gaps_name_each_field_leftover_and_reused_identifier(self):
+        gone = {"name": "Gone", "bundle": "com.example.gone", "manufacturerCode": "Hbmu", "pluginCode": "Gone",
+                "license": "AGPL-3.0-or-later", "finalRelease": "gone/v1.2.3", "retired": "2026-12-10",
+                "companions": {"GoneLink": {"name": "Gone Link", "bundle": "com.example.gone.link",
+                                            "pluginCode": "Gnlk"}}}
+        studio = {"products": {"ab": {"name": "gone link", "bundle": "com.example.ab", "pluginCode": "GONE"},
+                               "cd": {"name": "Cd", "bundle": "COM.EXAMPLE.GONE", "pluginCode": "Gnlk"}},
+                  "archive": {"gone": gone, "old": {"name": "Old", "finalRelease": "old/2.0", "retired": "soon"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {"studio.json": json.dumps(studio), "products/old/CMakeLists.txt": ""})
+            self.assertEqual(repo_rules.archive_gaps(files, root), [
+                "cd takes the bundle ID com.example.gone, which retired gone used: an identifier is retired for good, "
+                "so hosts never load a new plug-in as the old one; choose another",
+                "ab takes the name Gone Link, which retired gone used: an identifier is retired for good, so hosts "
+                "never load a new plug-in as the old one; choose another",
+                "cd takes the plug-in code Gnlk, which retired gone used: an identifier is retired for good, so hosts "
+                "never load a new plug-in as the old one; choose another",
+                "archive.old has no bundle, manufacturerCode, pluginCode, license: copy each from the product's entry "
+                f"as it last released ({repo_rules.STAGES_README})",
+                "archive.old.finalRelease is 'old/2.0': name its last release's tag, old/vX.Y.Z",
+                "archive.old.retired is 'soon': give the date it was retired, YYYY-MM-DD",
+                "products/old/ is still here, but old is retired: delete it; its final release's tag, old/2.0, keeps "
+                "the code"])
+
+    def test_a_product_in_development_needs_only_its_code(self):
+        # What a release, the store and the site read, a product in development goes without: no price, release
+        # note or 1.0 version. The rules on code still hold for it (studio_products).
+        studio = {"products": {
+            "ab": {"name": "Ab", "bundle": "com.example.ab", "pluginCode": "Abab", "tier": "free"},
+            "cd": {"name": "Cd", "bundle": "com.example.cd", "pluginCode": "Cdcd", "tier": "paid",
+                   "stage": "development"}}}
+        tree = {
+            "studio.json": json.dumps(studio),
+            repo_rules.AGENTS_GUIDE: "- `products/`:\n  - `ab` — An effect\n  - `cd` — An instrument\n",
+            repo_rules.TRADEMARKS: "## The marks\n\nAb and Cd.\n",
+            "products/cd/CMakeLists.txt": "project(Cd VERSION 0.1.0 LANGUAGES CXX)\n",
+            "products/cd/core/include/cd/engine.h": "#pragma once\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, tree)
+            self.assertEqual(repo_rules.studio_products(root), ["ab", "cd"])
+            self.assertEqual(repo_rules.paid_products(root), {})
+            for gaps in (repo_rules.stage_gaps(root), repo_rules.archive_gaps(files, root),
+                         repo_rules.product_list_gaps(root), repo_rules.trademark_gaps(root),
+                         repo_rules.paid_version_gaps(repo_rules.paid_products(root), root),
+                         repo_rules.release_note_gaps(repo_rules.paid_products(root), set(files), root)):
+                self.assertEqual(gaps, [])
+            # Released, the same product owes a buyer a 1.0 version and its release note.
+            del studio["products"]["cd"]["stage"]
+            (root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
+            self.assertEqual(repo_rules.paid_products(root), {"cd": "Cd"})
+            self.assertTrue(repo_rules.paid_version_gaps(repo_rules.paid_products(root), root))
 
     def test_no_other_companys_product_or_artist_describes_ours(self):
         hits, stale = repo_rules.other_name_hits(repo_rules.tracked_files())
@@ -1100,9 +1181,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                                                 "read = hba::host::ParameterReadout(state, \"gain\");",
                 "products/a/tests/T.cpp": "CHECK(state.getRawParameterValue(\"gain\")->load() == 1.0f);",
                 "modules/m/src/Bound.cpp": "auto v = state.getParameterAsValue (\"mix\");",
-                "products/ligature/plugin/src/LinkProcessor.cpp": "\n".join(
-                    f"p{i} = state.getRawParameterValue(k{i});" for i in range(6)),
-                "products/livecut-redux/src/PluginProcessor.cpp": "// nothing here",
+                "products/livecut-redux/src/PluginProcessor.cpp": "\n".join(
+                    f"p{i} = state.getRawParameterValue(k{i});" for i in range(2)),
             })
             gaps = repo_rules.apvts_copy_read_gaps(set(files), root)
         self.assertEqual(gaps, [
@@ -1110,10 +1190,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             "modules/plugin-host/include/hba/host/parameters.h: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has "
             "0; lower the count, or drop the entry",
             "products/a/plugin/src/Engine.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
-            "products/ligature/plugin/src/LinkProcessor.cpp: 6 read(s) of APVTS's copy (getRawParameterValue, "
-            "getParameterAsValue), 5 allowed",
-            "products/livecut-redux/src/PluginProcessor.cpp: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has 0; "
-            "lower the count, or drop the entry",
+            "products/livecut-redux/src/PluginProcessor.cpp: 2 read(s) of APVTS's copy (getRawParameterValue, "
+            "getParameterAsValue), 1 allowed",
         ])
 
     def test_shared_processor_test_gaps_name_each_file_left_out(self):

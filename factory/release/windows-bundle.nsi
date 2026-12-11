@@ -100,15 +100,6 @@ UninstallCaption "$UninstProduct · ${PUBLISHER}"
   DeleteRegKey HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}"
 !macroend
 
-; A companion plug-in (studio.json's companions) installs its VST3 beside its product's, and goes with it.
-!macro InstallCompanion _SLUG _NAME
-  SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
-  File /r "$%PAYLOADS%\${_SLUG}\VST3\${_NAME}.vst3\*"
-!macroend
-!macro RemoveCompanion _NAME
-  RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
-!macroend
-
 ; A plug-in's CLAP, for each plug-in whose release built one (bundle.py nsis reads that from the manifest).
 !macro InstallClap _SLUG _NAME
   SetOutPath "$COMMONFILES64\CLAP"

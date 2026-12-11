@@ -179,13 +179,13 @@ const PrivacyPage = () => {
               internet: they don’t sign in, check a license, look for updates or
               report how you use them. They keep presets, favorites and settings
               on your own computer, in the {STUDIO.publisher} folder of your
-              Music folder, and in your projects. Ligature’s leaders and
-              followers, and Conduit and Crestline’s Peer Bus, find each other
-              through memory on your computer, never the network. The What’s
-              new, Manual and Source code links on a plugin’s About screen open
-              your browser only when you click them; What’s new includes the
-              installed version in the page’s URL fragment so the changelog
-              highlights what is new since it.
+              Music folder, and in your projects. Conduit and Crestline
+              instances on a Peer Bus find each other through memory on your
+              computer, never the network. The What’s new, Manual and Source
+              code links on a plugin’s About screen open your browser only when
+              you click them; What’s new includes the installed version in the
+              page’s URL fragment so the changelog highlights what is new since
+              it.
             </p>
             <p>
               Every line is <a href={STUDIO.repository}>open on GitHub ↗</a>, so

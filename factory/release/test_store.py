@@ -201,6 +201,10 @@ class DeliverTests(unittest.TestCase):
             store.deliver(FREE, self.files, polar, self.mapping)
         with self.assertRaises(ValueError):
             store.deliver(PAID, self.files, polar, {PAID: "only-product"})
+        # An experiment is free whatever its tier says: the store never sells one.
+        with mock.patch.dict(release.PRODUCTS, {PAID: dict(release.PRODUCTS[PAID], stage="experiment")}), \
+                self.assertRaisesRegex(ValueError, "not sold in the store"):
+            store.deliver(PAID, self.files, polar, self.mapping)
         self.assertEqual(fake.requests, [])
 
     def test_a_failed_part_stops_before_the_file_is_completed(self):

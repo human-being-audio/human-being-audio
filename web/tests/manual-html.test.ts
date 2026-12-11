@@ -6,11 +6,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import studio from "../../studio.json" with { type: "json" };
 import {
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
+  STAGES,
   STUDIO,
 } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
@@ -56,9 +56,10 @@ const words = (value: unknown, key = ""): string[] => {
   return [];
 };
 
-void test("every plug-in in studio.json has what its manual is written from", () => {
-  for (const slug of Object.keys(studio.products)) {
-    const todo = `${slug} ships a manual in every installer: give it products/${slug}/docs/parameters.json (its parameter test writes it), web/lib/manuals/${slug}.ts, both registered in web/lib/manuals.ts (PARAMETER_REFERENCES and MANUALS), and its entry in web/lib/catalog.ts`;
+void test("every released plug-in in studio.json has what its manual is written from", () => {
+  const released = [...STAGES].filter(([, stage]) => stage === undefined);
+  for (const [slug] of released) {
+    const todo = `${slug} is released, so it ships a manual in every installer: give it products/${slug}/docs/parameters.json (its parameter test writes it), web/lib/manuals/${slug}.ts, both registered in web/lib/manuals.ts (PARAMETER_REFERENCES and MANUALS), and its entry in web/lib/catalog.ts`;
     assert.ok(isProductSlug(slug), todo);
     assert.ok(
       existsSync(path.join(repo, "products", slug, "docs/parameters.json")),

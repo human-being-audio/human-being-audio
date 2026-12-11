@@ -19,6 +19,75 @@ gh workflow run verify-downloads.yml --ref main -f tag=pole-field/v0.1.0
 
 Each release contains a universal macOS PKG, a Windows x64 installer, an Ubuntu 26.04 x86_64 archive, SHA256SUMS and release.json. Verify a downloaded file with `gh attestation verify FILE -R human-being-audio/human-being-audio`. The repository moved from `seandearnaley/human-being-audio` to the organization on December 4, 2026, and GitHub keeps attestations made before then with the former owner: for an older file, use `gh attestation verify FILE --owner seandearnaley --signer-repo seandearnaley/human-being-audio`. `publish.yml` falls back the same way for drafts built before the move (`formerRepository` in studio.json). Clone the source at the commit recorded in release.json as described in the repository README.
 
+## A product's stage
+
+Each product in `studio.json` has an optional `stage`. It decides what releases the product, what sells it and where the website shows it. `factory/catalog.py` reads it for every factory script, and the repo rules hold each product's fields to its stage.
+
+| Stage | Built and tested in CI | Released | In the store | On the website |
+| --- | --- | --- | --- | --- |
+| `development` | yes | no: `release.yml` refuses it | no | no |
+| `experiment` | yes | free, on GitHub | no | on the unlisted `/lab` page |
+| none (released) | yes | yes | when its `tier` is `paid` | its page, manual and changelog |
+| retired (in `studio.json`'s `archive`) | no: its code is deleted | no | no: archived in Polar | on `/archive` |
+
+An experiment is always `tier: free`. Only a released product has a `price` and a `firstEdition`. A retired product's slug, name, bundle ID and plug-in codes, and its companions' too, are never used again. A host keys a plug-in's saved state to those identifiers, so a new plug-in using one would open in old sessions in the retired plug-in's place.
+
+### Add a product in development
+
+1. Add the product to `studio.json`'s `products` with `"stage": "development"` and the tier it will have. Leave out `price` and `firstEdition`. Pick a slug, name, bundle ID and plug-in code that no product has used, retired ones included.
+2. Add its bullet to the `products/` list in `AGENTS.md`, its name to the marks in `TRADEMARKS.md`, and its two VST3 class IDs to `ProductIdentityTests` in `test_release.py`.
+3. Run `python3 -m unittest discover -s factory/quality` and `python3 -m unittest discover -s factory/release`. Each failure says what is still missing.
+
+CI builds and tests the product on every platform. It needs no release note, recall fixture or store setup until it is released.
+
+### Open an experiment
+
+1. Set its `stage` to `experiment` and its `tier` to `free`.
+2. Add what a release reads:
+   - its release note, `products/<slug>/docs/releases/<version>.md`
+   - `fixtures/<slug>.vststate`, with its values in `fixtures/parameters.json`
+   - its slug in `release.yml`'s `product` options, in `studio.json`'s order
+   - a line in `LAB_NOTES` in `web/lib/lab.ts`, which its `/lab` entry shows
+3. After it merges, release it as at the top of this guide. A free release publishes all three installers. The publish workflow skips **Verify live downloads**: that check reads a product's `/plugins` page, and an experiment has only its `/lab` entry.
+
+### Release a product
+
+1. For a paid product, set up the store before merging. Once it is released, the daily **Store watch** expects its benefit, and `store.py deliver` stops if the benefit is missing.
+   - In Polar, create the product at its price with a File Downloads benefit, started with a note on the plug-in's licence and source.
+   - Add `"<slug>": "<benefit id>"` to the **release** environment's `POLAR_BENEFITS`.
+   - Add `"<slug>": "<product id>"` to the website's `POLAR_PRODUCT_IDS` in Vercel.
+2. In one pull request:
+   - Remove the product's `stage`.
+   - For a paid product, add `price` and `firstEdition`, and make its version at least 1.0.0.
+   - Add the release note, recall fixture and `release.yml` option if it has none yet, and remove its `LAB_NOTES` line if it was an experiment.
+   - Run both unit test suites, and run `npm test` in `web/`, which lists anything the product's page still needs.
+3. After it merges, release it as at the top of this guide. A paid product joins the next nightly All Plugins bundle on its own.
+
+### Retire a product
+
+A retired product's code is deleted, and its final release is given away free to everyone. Earlier buyers keep what they bought.
+
+1. In one pull request:
+   - Move the product's entry from `studio.json`'s `products` to its `archive`. Keep `name`, `bundle`, `manufacturerCode`, `pluginCode`, `license` and any `companions` (each with its `name`, `bundle` and `pluginCode`). Add `finalRelease`, the tag of its last published release (`<slug>/vX.Y.Z`), and `retired`, the date (`YYYY-MM-DD`).
+   - Delete `products/<slug>/`.
+   - Remove it from `release.yml`'s `product` options, `fixtures/` and `fixtures/parameters.json`, `ProductIdentityTests` and the `products/` list in `AGENTS.md`.
+   - Keep its names in `TRADEMARKS.md`: the marks outlive the product.
+   - Remove it from each edition's read-me note under `notes/edition-<year>/`.
+   - Run both unit test suites and `npm test` in `web/`. Each failure names what is still left.
+2. After it merges and the website has deployed, run **Retire a product**: `gh workflow run retire.yml -R human-being-audio/human-being-audio --ref main -f product=<slug>`. It gives away the final release. Add `-f tag=<slug>/vX.Y.Z` to give away an earlier one too.
+
+   The free copy is a public release of its own, tagged `archive/<slug>/vX.Y.Z`, at the same commit as the original. The original release is immutable once published, so it can't take back the installers it left for the store. The workflow:
+   - takes each installer from the original release where it is still there, and otherwise from the private installer archive
+   - checks every file against the original's `SHA256SUMS`
+   - uploads the files to a draft with that `SHA256SUMS` and `release.json`
+   - publishes the draft, never as the latest release
+
+   Attestations are keyed to a file's digest, so the original release's attestations still verify each file. The run summary lists the files and the `gh attestation verify` lines. A rerun finishes a draft that stopped part way, and does nothing once the release is published. The `/archive` page links the installers from this release.
+3. In Polar, open the product's menu under **Products** and choose **Archive**. It disappears from new checkouts, and its buyers keep their downloads. Don't edit its benefit: Polar's Update Benefit form drops all but the first 10 files.
+4. Remove the product's key from Vercel's `POLAR_PRODUCT_IDS` and from the **release** environment's `POLAR_BENEFITS`. Until then, **Store watch** leaves that benefit alone and notes the key. With the key gone, `store.py credit` no longer counts the product's past single orders.
+5. Run **Replace a store read-me note** for each edition whose note named the product.
+6. Check that the next nightly **All Plugins bundle** run delivers a bundle without the product. Its summary says the product is retired.
+
 ## Build the All Plugins bundle
 
 The bundle sells in yearly editions, paid once: **All Plugins 2027** holds every paid product whose `firstEdition` in `studio.json` is 2027 or earlier, which is every paid plug-in released so far and every one released during 2027. A product stays in every edition from its `firstEdition` on, so an edition's owners get each later version of its plug-ins. A plug-in first released in 2028 has `"firstEdition": 2028` and comes with All Plugins 2028 onwards. `store.bundle.edition` in `studio.json` names the edition on sale; the website sells it, and `bundle.py` and `store.py` default to it. Each edition is its own Polar product with its own downloadables benefit, keyed `edition-<year>` in `POLAR_BENEFITS` and in the website's `POLAR_PRODUCT_IDS`.
@@ -139,9 +208,9 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | Script | Purpose |
 | --- | --- |
 | `release.py env\|notes\|record <product>` | Reads the version from the product's `CMakeLists.txt` and the identity from `studio.json`. `env` exports the variables above to `$GITHUB_ENV`, `notes` prints the release notes, `record` writes `dist/release.json` and `dist/SHA256SUMS`. |
-| `release.py plugins\|mac-distribution\|stage\|sign-list\|nsis <product>` | The plug-ins a product's installers hold: its own and each of `studio.json`'s `companions` (Ligature Link with Ligature). `plugins` lists them, `stage` copies each one's built bundles into `PAYLOAD`, the one directory every packager reads, and the rest write what macOS, signing and NSIS need for each. |
+| `release.py plugins\|mac-distribution\|stage\|sign-list\|nsis <product>` | The one plug-in a product's installers hold. `plugins` lists it, `stage` copies its built bundles into `PAYLOAD`, the one directory every packager reads, and the rest write what macOS, signing and NSIS need. |
 | `release.py manual <product> DIR [--version VERSION]` | Writes `DIR/<Name> manual.html`, the manual every installer carries so a player has it offline: one HTML file naming the version it came with and linking its newest copy on the website, rendered by `web/scripts/manual.ts` from the same document as the website's manual page. Needs Node 22.18 or newer on `PATH` (each job that runs it sets up Node 26). `release.yml`'s prepare job runs it first, so a manual that fails to render stops the release before any build; then `macos-components.sh`, `linux.sh` and `release.py nsis` write the product's, and `bundle.yml`'s payload job writes each bundled release's from its own tag. |
-| `release.py store-files <product> [--record release.json]` | Prints the installers a paid product sells through the store (none for a free product), named from the draft's record when given. |
+| `release.py store-files <product> [--record release.json]` | Prints the installers a paid product sells through the store (none for a free product or an experiment), named from the draft's record when given. |
 | `store.py deliver <product> FILE...` | Uploads the files to Polar and adds them to the product's downloadables benefit and to each edition's that holds the product, keeping earlier versions listed. A file one of those benefits already lists under the same name and SHA-256 is reused rather than uploaded again, so a rerun after a delivery that stopped part way lists each installer once (`deliver-bundle` does the same). Stops before uploading if a benefit from the product's `firstEdition` through the edition on sale is missing, and fails if a benefit does not list the new files once updated. Polar replaces a benefit's whole file list on each write, so `publish.yml`, `bundle.yml`'s deliver job, `edition.yml` and `note.yml` wait in one concurrency queue, `studio-polar-benefits` (`test_store.py` checks every job that runs `store.py`). |
 | `store.py deliver-bundle [--edition YEAR] FILE...` | Uploads one edition's All Plugins installers and adds them to that edition's benefit only. Refuses any other file, including another edition's installers, and a file name the benefit already lists with other bytes. |
 | `store.py open-edition YEAR` | Adds every installer the edition's products' buyers can download to the edition's benefit (`edition.yml`): each product's macOS, Windows and Linux installers, not the read-me note its benefit was started with. |
@@ -149,6 +218,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `store.py credit EMAIL [--dry-run]` | Creates the one-use code that credits what EMAIL paid for single plug-ins towards the All Plugins edition on sale. See [Credit single plug-ins towards All Plugins](#credit-single-plug-ins-towards-all-plugins). |
 | `store.py loyalty OLD NEW --ends YYYY-MM-DD [--percent N] [--dry-run]` | Creates one single-use code per owner of edition OLD, N percent (at least 50) off edition NEW, skipping owners an earlier run gave one, and prints each email and code. See [Open a new edition](#open-a-new-edition). |
 | `archive.py keep [--notes TEXT] FILE...` | Copies one delivery's installers, with its `SHA256SUMS`, `release.json` or `bundle.json`, into the private installer archive's release for their tag, and checks GitHub's SHA-256 of each. See [Keep a private copy of every delivered installer](#keep-a-private-copy-of-every-delivered-installer). |
+| `archive.py free TAG DIR` | Gives away a retired product's release: publishes its installers, checked against its `SHA256SUMS`, as the public release `archive/TAG` (`retire.yml`). See [Retire a product](#retire-a-product). |
 | `archive.py fetch --customer ID DIR` | Downloads every installer the store's benefits list through that customer's session, checked against Polar's SHA-256, into `DIR/<tag>/` (`archive-backfill.yml`). |
 | `store_watch.py [--issue]` | The daily store check (`store-watch.yml`): reads the site's `/api/store` and every benefit in `POLAR_BENEFITS`, prints what needs attention and exits 1 if anything does. `--issue` keeps the store-watch issue. See [Watch the store](#watch-the-store). Its tests replay Polar answers in `fixtures/store/`, which the website's tests share. |
 | `queue_status.py [--issue] [--build-main] [--comment-conflicts] [--json] [--dry-run]` | Reads the merge queue into `main` in one screen: minutes since the last merge, whether main's head is built, each entry's merge-group jobs per platform and any that failed, pull requests the queue ejected, who holds the runners, and GitHub's own word on Actions during an outage, ending with the verdict (main is red when `native.yml`'s newest finished push run on `main` failed, failing, stalled, unreadable, waiting on runners or moving) and the next action. Exits 1 when main is red or the queue is stalled or failing, 2 when gh can't read it. A job GitHub cancelled before any runner took it is no answer: such a build doesn't turn main red. `--issue` keeps the one `Merge queue:` issue and `--build-main` starts main's build when its head is unbuilt and the newest build is two hours old (`queue-watch.yml`, after every Studio checks run and on a timer, since GitHub's timers ran hours late or never on 2026-12-07). It also pairs the open pull requests into `main`: git fetches their heads, merges each onto main with `git merge-tree` and two that change a common path with each other, and the screen and verdict line name those that conflict. Of two, one in the queue lands first, then one with auto-merge on, then the older; `--comment-conflicts` keeps one comment on the later, naming the earlier, the files and how to take the conflict in with rerere, and deletes it once they merge cleanly. `--json` prints the verdict, the pairs and the screen as JSON. `--dry-run` prints the issue, build and comment commands instead. |
@@ -180,7 +250,7 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `clap-validator.sh PLUGIN...` | The one pinned, checksum-verified clap-validator: fails if any test fails, and skips `param-default-values`, since a plug-in may open on a factory preset. `CLAP_VALIDATOR_CACHE=DIR` keeps the archive in a CI cache. Needs `RUNNER_OS`. |
 | `test_*.py` (`test_release.py`, `test_store.py`, `test_store_watch.py`, `test_archive.py`, `test_bundle.py`, `test_recall.py`, `test_manual.py`, `test_linux_install.py`, `test_linux_runtime.py`, `test_linux_window.py`, `test_queue_status.py`, `test_released_names.py`) | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. It is a partial capture: 9 plug-ins, without Bench. Its test checks the listing against the fixture's own choices, not the catalogue, so it still passes as products are added. |
 
-A new product needs `fixtures/<product>.vststate` with its expected values in `fixtures/parameters.json`, an entry in the `product` options of `release.yml`, and its two VST3 class IDs in the table in `test_release.py` (`ProductIdentityTests`); the unit tests fail without them. A second plug-in a product builds goes in its installers as a companion: `products.<slug>.companions.<Target>` in `studio.json` (name, bundle ID under the product's, plug-in code), read with `hba_companion(<slug> <Target>)` and built as VST3 and AU (`hba_clap_plugins` adds its CLAP), with its own recall fixture keyed `<slug>-<suffix>`.
+A product's installers hold its one plug-in. A second plug-in is a product of its own. [A product's stage](#a-products-stage) lists what each stage needs.
 
 ## Investigating a slow or failed qualification
 

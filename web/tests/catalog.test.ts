@@ -99,8 +99,7 @@ const readFactoryManifests = (): ReleaseManifestFixture[] => {
   });
 };
 
-void test("catalog SSOT stays in strict parity with studio.json, sculpture forms, field guides, and audioManifest", () => {
-  assert.deepEqual(PRODUCT_SLUGS, Object.keys(STUDIO.products));
+void test("every listed product has its sculpture form, field guide chapter and audioManifest clips", () => {
   assert.equal(PRODUCTS.length, PRODUCT_SLUGS.length);
   const validForms = new Set(SCULPTURE_FORMS.map((form) => form.id));
   for (const product of PRODUCTS) {
@@ -555,8 +554,7 @@ void test("every product’s catalog credits match the factory bank shipped in p
         name.endsWith(".json")
       ).length;
       assert.ok(
-        product.credits.includes(`${presetCount} factory presets`) ||
-          product.credits.includes(`${presetCount} factory songs`),
+        product.credits.includes(`${presetCount} factory presets`),
         `Preset count mismatch for ${product.slug}: disk has ${presetCount}, credits say "${product.credits}"`
       );
     })

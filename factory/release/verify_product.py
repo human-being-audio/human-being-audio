@@ -1,5 +1,4 @@
-"""Check an installed VST3's factory and class identities against the studio catalog. The bundle's file name
-says which of the product's plug-ins (release.py plugins) it is."""
+"""Check an installed VST3's factory and class identities against the studio catalog."""
 import argparse
 import json
 from pathlib import Path
@@ -12,11 +11,11 @@ PROCESSOR_PREFIX = "ABCDEF019182FAEB"
 CONTROLLER_PREFIX = "ABCDEF011234ABCD"
 
 
-def class_ids(slug, plugin_code=None):
-    """The classes of the product's own plug-in, or of its companion with `plugin_code`."""
+def class_ids(slug):
+    """The classes of the product's plug-in."""
     config = product(slug)
     mfr = config["manufacturerCode"].encode("ascii")
-    code = (plugin_code or config["pluginCode"]).encode("ascii")
+    code = config["pluginCode"].encode("ascii")
     if len(mfr) != 4 or len(code) != 4:
         raise ValueError(f"Expected 4-character codes for {slug}: {config['manufacturerCode']}/{code.decode()}")
     suffix = (mfr + code).hex().upper()
@@ -38,7 +37,7 @@ def verify(slug, bundle, version=None):
     if (info["Factory Info"]["Vendor"], info["Factory Info"]["URL"]) != (STUDIO["publisher"], STUDIO["website"]):
         raise ValueError(f"Unexpected VST3 publisher or URL for {plugin['name']}")
     classes = {item["Category"]: item for item in info["Classes"]}
-    for category, cid in zip(("Audio Module Class", "Component Controller Class"), class_ids(slug, plugin["pluginCode"])):
+    for category, cid in zip(("Audio Module Class", "Component Controller Class"), class_ids(slug)):
         entry = classes[category]
         if (entry["CID"], entry["Vendor"], entry["Name"]) != (cid, STUDIO["publisher"], plugin["name"]):
             raise ValueError(f"Unexpected {category} identity: {entry}")

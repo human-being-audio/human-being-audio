@@ -40,13 +40,13 @@ const PressPage = () => (
           <h2 id="studio-title">The studio</h2>
           <p>
             {STUDIO.publisher} makes open-source audio plugins for macOS,
-            Windows and Ubuntu: bass synths, drum and kick synths, a break
-            slicer, chord and spectral effects and MIDI writers, made for bass
-            music, breaks and sound design. Every line of source is open, and{" "}
-            {spell(free.length)} of the plugins are free to download. Like much
-            modern software, they are written with AI assistance, then tested
-            and maintained by people. The founder, a software engineer who used
-            to produce electronic music as Human Being, explains why in{" "}
+            Windows and Ubuntu: bass synths, drum and kick synths, a drum
+            machine, a break slicer, and chord and spectral effects, made for
+            bass music, breaks and sound design. Every line of source is open,
+            and {spell(free.length)} of the plugins are free to download. Like
+            much modern software, they are written with AI assistance, then
+            tested and maintained by people. The founder, a software engineer
+            who used to produce electronic music as Human Being, explains why in{" "}
             <Link href="/about">a note on the About page</Link>.
           </p>
         </section>

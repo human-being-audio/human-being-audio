@@ -28,7 +28,7 @@ export const NEXT_EDITION_PROMISE =
   "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
 export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, updates to all of them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
 
-export const UPDATED = { privacy: "2026-12-09", terms: "2026-12-10" } as const;
+export const UPDATED = { privacy: "2026-12-10", terms: "2026-12-10" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";

@@ -190,36 +190,6 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
 - The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
-## Ligature (2026-12-08) — a MIDI generator that plays its own song; no QA set, the device is cloned from Datum
-- The track's clip stays empty: Ligature plays its factory song through its built-in sound (Sound = Studio, the
-  default; Click off). Sections are launched by automating **Scene** (a choice -, A-D; lane values 0, 0.29, 0.5, 0.71,
-  1.0, steps 0.01 beat long), which launches only while the host plays: Land = Phrase times each bridge to land on a
-  4-bar boundary. Nothing sounds while Live is stopped, so no gate is needed, but never click a chord (it auditions),
-  a strip launch/fire button or the editor's play before a take: each starts its own preview clock.
-- Takes (172 BPM, 16 bars, Scene + two macros; set specs and `gen_sets.py` in the work dir's `cfg/`):
-  `roller` 16 Quartz Roller on the Chords page (B at beat 17: a one-bar Stutter slam at bar 8, Bb minor Switch at 9,
-  two-bar Hexatonic pole at 11, G minor Roller at 13; Stab `macro2`, Build `macro6`); `rain` 17 Rain on Glass on the
-  Section page (B at 17, C at 33: Eb major, Pivot chord, F major at 9, Backdoor, Ab major Lift at 13; Rain `macro1`,
-  Lift `macro2`); `liquid` 38 "DnB — Liquid Sunrise" on the Bridge page (B at beat 6: E minor 1-4, the eight-bar
-  Breakdown → Build 5-12, G major at 13; Sparkle `macro7`, Lift `macro1`). The work dir's `tools/lg-take` renders a
-  take offline with the same launches and macro lanes and prints each bar's item, key and level.
-- profiles.json: `cloneFrom` Datum (stereo out plus a disabled sidechain input, so lane offset 4; confirmed in Live:
-  the lanes read Scene, Macro N), `cid` `ABCDEF01-9182FAEB-48626D75-4C677472`, root `Ligature`, `nameAttr`
-  `presetName`, `setAttrs` format 2 (without it the default song loads). The song JSON rides in the root's `song`
-  attribute; preset2state prints it on one line as `@song`.
-- Editor 1280x800 pt (window 1280x819 at (1240, 540), stills 2560x1638), title `Ligature/<song>`; background 0x09090b,
-  accent #ad8dfe (OKLCH hue 295). It opens on Harmony with no tab row. Pages open from the stage (window points): a
-  part's lane header (Chords at (45, 329)); the score header (60, 191) for Section, which turns Follow off, so click
-  Follow (725, 92) after it and the deck follows into the Bridge page while each bridge plays. The top bar shows the
-  host program number (Quartz Roller 030, Rain on Glass 031, Liquid Sunrise 014), not the file number.
-- Live's browser was open, so the crops are Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session`
-  [1136, 419, 3984, 2241]. Badge masks sampled on these takes: video [[2492, 1080, 116, 38, "0x363334"]] (the badge
-  is grey there, x 2496-2599); gallery [[2492, 1018, 140, 38, "0x3d3b3b"], [2492, 1056, 140, 1, "0x000000"], [2492,
-  1057, 140, 1, "0x070708"]] (purple, down to y 1057). Full views trim 4.
-- Details at (580, 520): the deck's graph and values, macro cells 3-8 and the right-hand chord/LAND readout whole; the
-  deck's left title and text are cut at the left edge (no 1920-wide crop of a 2560-wide deck avoids that).
-- The takes came in at -34.8 LUFS raw; finish_video.sh's +19.3 dB brought them to -15.5 with peaks at -2.9 dBFS.
-
 ## Cutline (PR #105; re-shot 2026-12-08 on main cebd13f9, HBA-208) — examples/cutline
 - MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
   Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on

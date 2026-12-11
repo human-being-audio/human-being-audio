@@ -41,6 +41,8 @@ jobs:
     permissions:
       contents: write
       attestations: read
+    outputs:
+      listed: ${{ steps.draft.outputs.listed }}
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
@@ -49,9 +51,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the draft and read its record
+        id: draft
         run: |
           [[ $TAG =~ ^([a-z0-9][a-z0-9-]*)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::Expected a product tag such as pole-field/v0.1.0"; exit 1; }
           echo "PRODUCT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          # Verify live downloads reads the product's /plugins page, which an experiment, shown on the lab page only, lacks.
+          jq -r --arg product "${BASH_REMATCH[1]}" '"listed=\(.products[$product] | has("stage") | not)"' studio.json >> "$GITHUB_OUTPUT"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft | jq -e '.isDraft'
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist -p release.json -p SHA256SUMS
           jq -e --arg product "${BASH_REMATCH[1]}" --arg version "${BASH_REMATCH[2]}" \
@@ -110,6 +115,7 @@ jobs:
 
   verify-downloads:
     needs: publish
+    if: needs.publish.outputs.listed == 'true'
     permissions:
       contents: read
       attestations: read

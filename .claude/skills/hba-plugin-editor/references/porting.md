@@ -8,7 +8,7 @@ tier, as the founder set them on 2026-11-30:
 
 | Tier | Products | Editor work |
 |---|---|---|
-| Flagship | Valence, Tract Form, Strike Body, Ligature, Cutline | full design time, one at a time, in Live |
+| Flagship | Valence, Tract Form, Strike Body, Cutline | full design time, one at a time, in Live |
 | Catalogue | Torus Glide, Pole Field, Datum, Prism Vein, Livecut Redux | the frame and a restyle pass |
 | Lab | Lineage | the port, and no design time |
 
@@ -142,9 +142,9 @@ right. For each station:
 - The freeze check (hold a note, shoot twice, the curves must differ) and the idle check (`time N` silent).
 - pluginval at strictness 10 and auval; install and ask the founder to restart Live.
 
-## 4b. A generator on the kit (Ligature)
+## 4b. A generator on the kit
 
-A MIDI generator writes its notes on the message thread, so its kit parameters split in two, in one core table
+Retired Ligature was built this way; its code is at the `ligature/v2.2.2` tag. A MIDI generator writes its notes on the message thread, so its kit parameters split in two, in one core table
 (`lg/params.h`): values that change **what is written** (style, density, energy) regenerate the song and are not
 modulation destinations; values that change **how it is played** (velocity, length, octave, strum, swing, the Motion
 modulators) are applied by the engine to each note at its onset and are the destinations. One core function
@@ -171,8 +171,8 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
 - `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter
-  by its key, never by the spec's address in your table (Ligature's host-typed values read the wrong parameter until
-  a test typed one through `getValueForText`).
+  by its key, never by the spec's address in your table; a test that types a value through `getValueForText`
+  catches it.
 - An Audio Unit MIDI FX (`aumi`) with an audio input bus it cannot be given fails auval's channel check: leave the
   sidechain off the AU (`juce::PluginHostType::getPluginLoadedAs()` in the buses).
 - Geometry a picture works out while drawing (a keyboard's range, a pin's rectangle) must also be worked out when

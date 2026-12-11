@@ -4,16 +4,19 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-STUDIO = json.loads((ROOT / "studio.json").read_text())
+STUDIO = catalog.studio()
 PRODUCTS = STUDIO["products"]
 # A paid product's installers for these platforms are sold through the store and never
 # published on GitHub; its release record (release.json, SHA256SUMS) stays public.
@@ -22,10 +25,8 @@ STORE_PLATFORMS = tuple(STUDIO["store"]["storePlatforms"])
 # firstEdition on, so an edition holds the catalogue up to the end of its year and its buyers keep
 # getting updates to those products afterwards. EDITION is the one on sale.
 EDITION = STUDIO["store"]["bundle"]["edition"]
-# The formats a product's installers hold of its own plug-in, and of each companion: a second plug-in the
-# product builds (studio.json's products.<slug>.companions, keyed by its CMake target) that has no app.
+# The formats a product's installers hold of its plug-in.
 FORMATS = ("VST3", "AU", "CLAP", "Standalone")
-COMPANION_FORMATS = ("VST3", "AU", "CLAP")
 # What a release holds whose release.json lists no formats: it predates CLAP.
 UNRECORDED_FORMATS = ("VST3", "AU", "Standalone")
 # Each platform's installer holds these of a plug-in's formats.
@@ -43,9 +44,9 @@ def edition_key(year):
 
 
 def edition_products(year):
-    """The paid products in the edition of `year`, in catalogue order."""
+    """The products the store sells in the edition of `year`, in catalogue order."""
     return [slug for slug, settings in PRODUCTS.items()
-            if settings["tier"] == "paid" and settings["firstEdition"] <= year]
+            if catalog.is_sold(settings) and settings["firstEdition"] <= year]
 
 
 def assets(stem):
@@ -64,37 +65,19 @@ def product(slug):
 
 
 def plugins(item):
-    """Every plug-in in a product's installers, its own first. Each has a key (the name of its macOS packages
-    and recall fixture), name, bundle id, pluginCode, artifacts (its JUCE output under build/release) and formats:
-    FORMATS, or those a published release recorded (from_record), and a companion the same but the app."""
-    formats = list(item.get("formats", FORMATS))
-    found = [dict(key=item["slug"], name=item["name"], bundle=item["bundle"], pluginCode=item["pluginCode"],
-                  artifacts=item["artifacts"], formats=formats)]
-    folder = PurePosixPath(item["artifacts"]).parent.parent
-    for target, companion in item.get("companions", {}).items():
-        suffix = companion["bundle"].removeprefix(item["bundle"] + ".")
-        if not re.fullmatch(r"[a-z0-9]+", suffix):
-            raise ValueError(f"{companion['name']}'s bundle id must be {item['bundle']}.<lower-case suffix>, "
-                             f"not {companion['bundle']}")
-        found.append(dict(key=f"{item['slug']}-{suffix}", name=companion["name"], bundle=companion["bundle"],
-                          pluginCode=companion["pluginCode"], artifacts=str(folder / f"{target}_artefacts/Release"),
-                          formats=[fmt for fmt in formats if fmt in COMPANION_FORMATS]))
-    return found
+    """The plug-ins in a product's installers, listed as release.json and the All Plugins bundle's manifest list
+    them: the product's one. It has a key (the name of its macOS packages and recall fixture), name, bundle id,
+    pluginCode, artifacts (its JUCE output under build/release) and formats: FORMATS, or those a published release
+    recorded (from_record)."""
+    return [dict(key=item["slug"], name=item["name"], bundle=item["bundle"], pluginCode=item["pluginCode"],
+                 artifacts=item["artifacts"], formats=list(item.get("formats", FORMATS)))]
 
 
 def plugin_named(item, name):
-    """The product's plug-in called `name`, as an installed bundle's file name gives it."""
-    found = plugins(item)
-    for plugin in found:
-        if plugin["name"] == name:
-            return plugin
-    raise ValueError(f"{name} is none of {item['name']}'s plug-ins: " + ", ".join(p["name"] for p in found))
-
-
-def with_companions(text, found):
-    """`text`, then the companions an installer holds beside the product's own plug-in."""
-    names = [plugin["name"] for plugin in found[1:]]
-    return text + (", with " + " and ".join(names) if names else "")
+    """The product's plug-in, checked against the name an installed bundle's file name gives it."""
+    if name != item["name"]:
+        raise ValueError(f"{name} is not {item['name']}: pass the product's own bundle, {item['name']}.vst3")
+    return plugins(item)[0]
 
 
 def bundle_files(plugin, platform):
@@ -183,10 +166,7 @@ def mac_distribution(item):
         ET.SubElement(outline, "line", choice=component)
     ET.SubElement(outline, "line", choice="notices")
     for component, title, noun, ids in groups:
-        companions_in_format = [p for p in found if component == MAC_COMPONENTS.get("Standalone") or p is found[0]
-                                or any(MAC_COMPONENTS[f] == component for f in p["formats"])]
-        base = f"{item['name']} {item['version']} {noun}"
-        description = (with_companions(base, companions_in_format) if len(ids) > 1 else base) + "."
+        description = f"{item['name']} {item['version']} {noun}."
         choice = ET.SubElement(root, "choice", {
             "id": component, "visible": "true", "start_selected": "true",
             "title": title, "description": description})
@@ -221,17 +201,14 @@ def nsis_string(text):
     return '"' + text.replace("$", "$$").replace('"', '$\\"') + '"'
 
 
-def nsis(found, manual_path):
-    """windows.nsi's generated part: what the welcome page says it installs, the manual it installs, and the
-    macros that install and remove the product's companions."""
-    quoted = [nsis_string(plugin["name"]) for plugin in found[1:]]
-    text = nsis_string(with_companions(installs(found[0], "windows"), found))
-    return "\n".join(["; Generated by factory/release/release.py from studio.json. Do not edit.",
-                      f"!define INSTALLS {text}", f"!define MANUAL {nsis_string(str(manual_path))}",
-                      "!macro InstallCompanions",
-                      *(f"  !insertmacro InstallCompanion {name}" for name in quoted), "!macroend",
-                      "!macro RemoveCompanions", *(f"  !insertmacro RemoveCompanion {name}" for name in quoted),
-                      "!macroend", ""])
+def nsis(plugin, manual_path):
+    """windows.nsi's generated part: what the welcome page says it installs, and the manual it installs, if the
+    product has one."""
+    lines = ["; Generated by factory/release/release.py from studio.json. Do not edit.",
+             f"!define INSTALLS {nsis_string(installs(plugin, 'windows'))}"]
+    if manual_path:
+        lines.append(f"!define MANUAL {nsis_string(str(manual_path))}")
+    return "\n".join([*lines, ""])
 
 
 # Every installer carries the plug-in's manual, so a player has it offline and for the version installed.
@@ -254,9 +231,18 @@ def runs_typescript(version):
     return (major, minor) >= (22, 18) and not (major == 23 and minor < 6)
 
 
+def has_manual(slug):
+    """Whether the product's installers carry a manual: a released product's do, and an experiment's do not, as the
+    website writes no manual for one."""
+    return catalog.stage(PRODUCTS[slug]) == catalog.RELEASED
+
+
 def manual(slug, directory, version, newest=False):
-    """Writes the product's manual for `version` into `directory` and returns its path. `newest` writes it from this
-    checkout for an older `version`, as a copy that says it may describe a newer version than it installs."""
+    """Writes the product's manual for `version` into `directory` and returns its path, or None for a product without
+    one (has_manual). `newest` writes it from this checkout for an older `version`, as a copy that says it may
+    describe a newer version than it installs."""
+    if not has_manual(slug):
+        return None
     node = shutil.which("node")
     found = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip() if node else ""
     if not runs_typescript(found):
@@ -270,12 +256,10 @@ def manual(slug, directory, version, newest=False):
 
 
 def store_files(item):
-    """The installers a paid product sells through the store instead of the public release."""
-    if item["tier"] == "free":
-        return []
-    if item["tier"] != "paid":
+    """The installers a product the store sells (catalog.is_sold) sells there instead of on the public release."""
+    if item["tier"] not in ("free", "paid"):
         raise ValueError(f"Unknown tier {item['tier']!r} for {item['slug']}")
-    return [item["assets"][platform] for platform in STORE_PLATFORMS]
+    return [item["assets"][platform] for platform in STORE_PLATFORMS] if catalog.is_sold(item) else []
 
 
 def is_store_file(slug, name):
@@ -293,17 +277,12 @@ def from_record(item, metadata):
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:
         raise ValueError(f"release.json is for {metadata.get('product')!r}, not {item['slug']!r}")
-    # A release holds the plug-ins its record lists; a record without the list predates companions.
-    keys = {plugin["name"]: plugin["key"] for plugin in plugins(item)}
-    shipped = set(metadata.get("plugins") or [item["slug"]])
-    companions = {target: companion for target, companion in item.get("companions", {}).items()
-                  if keys[companion["name"]] in shipped}
-    # And the formats it records, so the All Plugins bundle packs only what that release built.
+    # The formats it records, so the All Plugins bundle packs only what that release built.
     formats = tuple(metadata.get("formats") or UNRECORDED_FORMATS)
     unknown = sorted(set(formats) - set(FORMATS))
     if unknown:
         raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
-    return dict(item, version=metadata["version"], companions=companions, formats=formats,
+    return dict(item, version=metadata["version"], formats=formats,
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
@@ -335,6 +314,22 @@ def notes(item, sha):
 
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(sys.platform)
+STAGES_README = "factory/release/README.md, \"A product's stage\""
+
+
+def unreleasable(slug):
+    """Why release.yml may not release `slug`, or None when it may."""
+    retired = catalog.archive().get(slug)
+    if retired:
+        return (f"{slug} is retired (studio.json's archive): its last release is {retired['finalRelease']}, and its "
+                f"identifiers are never reused. To give its installers to everyone, run the Retire workflow "
+                f"({STAGES_README}, \"Retire a product\")")
+    if slug not in PRODUCTS:
+        return f"{slug} is not in studio.json's products: name one of {', '.join(PRODUCTS)}"
+    if not catalog.is_releasable(PRODUCTS[slug]):
+        return (f"{slug} is in development, which release.yml never releases: to release it, set its stage in "
+                f"studio.json to experiment, or remove the stage ({STAGES_README})")
+    return None
 
 
 def payload(slug):
@@ -346,7 +341,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("env", "record", "notes", "store-files", "plugins",
                                             "mac-distribution", "stage", "sign-list", "nsis", "manual"))
-    parser.add_argument("slug", choices=PRODUCTS)
+    parser.add_argument("slug", help="a product in studio.json that release.yml may release")
     parser.add_argument("path", nargs="?", type=Path,
                         help="nsis: the include file to write, with the manual beside it; manual: its directory")
     parser.add_argument("--record", type=Path,
@@ -359,6 +354,9 @@ def main(argv=None):
         parser.error("--version applies to manual only")
     if (args.path is None) == (args.command in ("nsis", "manual")):
         parser.error("nsis and manual, and only they, take the file or directory to write")
+    refusal = unreleasable(args.slug)
+    if refusal:
+        parser.error(refusal)
     # LF on every OS: Windows text mode would end lines in CR LF, and the signing action splits the
     # sign-list's GITHUB_OUTPUT value on LF alone, leaving a CR on every path but the last.
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -394,7 +392,7 @@ def main(argv=None):
     if args.command == "nsis":
         written = manual(args.slug, args.path.parent, item["version"])
         # NSIS reads an include without a byte order mark in the system code page.
-        args.path.write_text(nsis(plugins(item), written), encoding="utf-8-sig")
+        args.path.write_text(nsis(plugins(item)[0], written), encoding="utf-8-sig")
         return
     artifact_dir = ROOT / "products" / args.slug / "build/release" / item["artifacts"]
     values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"],

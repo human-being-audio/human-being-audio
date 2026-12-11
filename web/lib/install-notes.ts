@@ -1,6 +1,6 @@
 import type { Product, ProductFamily } from "./catalog.ts";
 import { PRODUCTS, STUDIO } from "./catalog.ts";
-import type { Inline, Paragraph } from "./inline.ts";
+import type { Paragraph } from "./inline.ts";
 import { LINUX_DISTRIBUTION } from "./requirements.ts";
 
 // What each installer puts where and how to take it out again: the notes on the home page and under every
@@ -52,14 +52,6 @@ const AU_TYPE: Record<ProductFamily, string> = {
   midi: "Audio Unit MIDI FX",
 };
 
-const companionNames = (slug: Product["slug"]): string[] => {
-  const entry = STUDIO.products[slug];
-  if (!("companions" in entry)) {
-    return [];
-  }
-  return Object.values(entry.companions).map((companion) => companion.name);
-};
-
 const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
   if (product === undefined) {
     return [
@@ -76,24 +68,18 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
       ".",
     ];
   }
-  const bundles = [product.name, ...companionNames(product.slug)];
+  const { name } = product;
   return [
     "To uninstall, quit your host and move ",
-    ...bundles.flatMap((name): Inline[] => [
-      { code: `/Library/Audio/Plug-Ins/Components/${name}.component` },
-      ", ",
-    ]),
-    ...bundles.flatMap((name): Inline[] => [
-      { code: `/Library/Audio/Plug-Ins/VST3/${name}.vst3` },
-      ", ",
-    ]),
-    ...bundles.flatMap((name): Inline[] => [
-      { code: `/Library/Audio/Plug-Ins/CLAP/${name}.clap` },
-      ", ",
-    ]),
-    { code: `/Applications/${product.name}.app` },
+    { code: `/Library/Audio/Plug-Ins/Components/${name}.component` },
+    ", ",
+    { code: `/Library/Audio/Plug-Ins/VST3/${name}.vst3` },
+    ", ",
+    { code: `/Library/Audio/Plug-Ins/CLAP/${name}.clap` },
+    ", ",
+    { code: `/Applications/${name}.app` },
     " and ",
-    { code: `${SUPPORT}/${product.name}` },
+    { code: `${SUPPORT}/${name}` },
     " to the Trash.",
   ];
 };

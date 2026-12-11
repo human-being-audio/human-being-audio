@@ -123,7 +123,7 @@ class StudioAboutPage : public juce::Component {
     }
 
     void resized() override {
-        // A narrow editor (Ligature Link's at its smallest) shortens "Source code" rather than cover the mark.
+        // A narrow editor shortens "Source code" rather than cover the mark.
         for (const char* sourceLabel : {"Source code", "Source"}) {
             source_.setButtonText(sourceLabel);
             auto row = getLocalBounds().removeFromTop(kMasthead).reduced(16, 10);

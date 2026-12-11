@@ -11,20 +11,18 @@ changed: each is a full engine build, run one at a time on two cores by default 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 TEST = "parameter reference"
 WRITE = "HBA_WRITE_PARAMETER_REFERENCE"
-
-
-def products() -> list[str]:
-    return list(json.loads((ROOT / "studio.json").read_text(encoding="utf-8"))["products"])
 
 
 def commands(cpm_cache: str, jobs: int) -> list[tuple[list[str], bool]]:
@@ -55,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cpm-cache", default=os.environ.get("CPM_SOURCE_CACHE", str(Path.home() / ".cache/CPM")))
     parser.add_argument("--jobs", type=int, default=2, help="parallel compile jobs per build (default: 2)")
     args = parser.parse_args(argv)
-    known = products()
+    known = list(catalog.products())
     unknown = [slug for slug in args.products if slug not in known]
     if unknown:
         parser.error(f"not in studio.json: {', '.join(unknown)}")

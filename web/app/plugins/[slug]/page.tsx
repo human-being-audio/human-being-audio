@@ -70,14 +70,11 @@ export const generateStaticParams = () =>
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
-const PRESET_COUNT = /(?<count>\d+) factory (?<kind>presets|songs)/u;
+const PRESET_COUNT = /(?<count>\d+) factory presets/u;
 
 const presetCount = (product: Product): string | undefined => {
-  const groups = PRESET_COUNT.exec(product.credits)?.groups;
-  if (groups?.count === undefined || groups.kind === undefined) {
-    return undefined;
-  }
-  return `${groups.count} factory ${groups.kind}`;
+  const count = PRESET_COUNT.exec(product.credits)?.groups?.count;
+  return count === undefined ? undefined : `${count} factory presets`;
 };
 
 interface PluginPageProps {
@@ -274,11 +271,9 @@ const ProductPresetsSection = ({
     id="presets"
   >
     <div className="section__head">
-      <h2 id="presets-title">
-        Factory {bank.kind} in {product.name}
-      </h2>
+      <h2 id="presets-title">Factory presets in {product.name}</h2>
       <p className="mono muted">
-        {bank.total} {bank.kind} · {bank.categories.length} categories
+        {bank.total} presets · {bank.categories.length} categories
       </p>
     </div>
     <div className="preset-grid">

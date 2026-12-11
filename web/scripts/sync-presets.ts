@@ -50,11 +50,7 @@ const readBank = (slug: ProductSlug): ProductPresetBank => {
       category,
       presets: presets.toSorted(sortNames),
     }));
-  return {
-    categories,
-    kind: slug === "ligature" ? "songs" : "presets",
-    total: files.length,
-  };
+  return { categories, total: files.length };
 };
 
 const banks = Object.fromEntries(

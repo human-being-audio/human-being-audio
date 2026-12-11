@@ -2,8 +2,7 @@
 
     verify_recall.py PRODUCT BUNDLE [--au COMPONENT]
 
-The VST3 bundle's file name says which of the product's plug-ins it is; fixtures/<key>.vststate is its old session
-and parameters.json[<key>] what that session restores, keyed as release.py plugins keys the plug-in.
+fixtures/<product>.vststate is the plug-in's old session and parameters.json[<product>] what that session restores.
 
 On macOS the Audio Unit is checked too, by default the one installed as /Library/Audio/Plug-Ins/Components/<name>.component:
 au-session.swift opens each old session as an Audio Unit host saves it, then saves it and opens that in a new instance."""
@@ -20,7 +19,7 @@ from pathlib import Path
 from release import plugin_named, product
 
 # Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
-# Pole Field's reference session came from its first 0.1.0 candidate (5833dfc); Ligature Link's from its first, 2.1.2.
+# Pole Field's reference session came from its first 0.1.0 candidate (5833dfc).
 # earlier.json names sessions the releases before a change of format saved (Livecut Redux 2.0.4, Pole Field 1.1.3,
 # each recorded by that release's own code), which a release must still open as they played. Continuum 1.0.0's is
 # the exception: 2.0 replaced the engines it set, and opens it with the parameters it kept.

@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Callable, Collection, Iterable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "factory"))
+import catalog  # noqa: E402
 
 COMMENT_SCOPE = ("products/", "modules/", "research/", "factory/", "cmake/", "design/", ".github/")
 _VENDORED_SEGMENTS = {"third_party", "libs"}
@@ -205,7 +207,8 @@ def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
 
 
 def studio_products(root: Path = ROOT) -> list[str]:
-    return list(json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"])
+    """Every product, whatever its stage: the rules on code hold for all of them."""
+    return list(catalog.products(root))
 
 
 AGENTS_GUIDE = "AGENTS.md"
@@ -234,10 +237,10 @@ def _names(name: str, text: str) -> bool:
 
 
 def _product_names(root: Path) -> dict[str, str]:
-    """Each product's name and each companion plug-in's, a companion keyed `<slug>/<target>`."""
-    products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
-    names: dict[str, str] = {}
-    for slug, item in products.items():
+    """Each product's name, and each retired one's and its companion plug-ins' (a companion keyed
+    `<slug>/<target>`): a mark outlives the product."""
+    names = {slug: item["name"] for slug, item in catalog.products(root).items()}
+    for slug, item in catalog.archive(root).items():
         names[slug] = item["name"]
         for target, companion in item.get("companions", {}).items():
             names[f"{slug}/{target}"] = companion["name"]
@@ -245,12 +248,80 @@ def _product_names(root: Path) -> dict[str, str]:
 
 
 def trademark_gaps(root: Path = ROOT) -> list[str]:
-    """Products and companion plug-ins in studio.json whose names TRADEMARKS.md's "The marks" section does not
-    claim."""
+    """Products, retired products and their companion plug-ins in studio.json whose names TRADEMARKS.md's "The
+    marks" section does not claim."""
     marks = _MARKS_SECTION.search((root / TRADEMARKS).read_text(encoding="utf-8"))
     if marks is None:
         return [f"{TRADEMARKS}: no '## The marks' section"]
     return [f"{name} ({slug})" for slug, name in _product_names(root).items() if not _names(name, marks.group(1))]
+
+
+STAGES_README = "factory/release/README.md, \"A product's stage\""
+
+
+def stage_gaps(root: Path = ROOT) -> list[str]:
+    """Products whose stage in studio.json is unknown, or whose fields don't fit it: an experiment is free, and only
+    a released product has a price or a first edition."""
+    gaps: list[str] = []
+    for slug, item in catalog.products(root).items():
+        try:
+            stage = catalog.stage(item)
+        except ValueError as error:
+            gaps.append(str(error))
+            continue
+        if stage == catalog.EXPERIMENT and item.get("tier") != "free":
+            gaps.append(f"{slug} is an experiment, which is always free: set its tier to free")
+        if stage != catalog.RELEASED and ({"price", "firstEdition"} & set(item)):
+            gaps.append(f"{slug} is in {stage}: remove its price and firstEdition, which only a released product "
+                        "has; set them in the pull request that removes its stage")
+    return gaps
+
+
+_ARCHIVE_FIELDS = ("name", "bundle", "manufacturerCode", "pluginCode", "license", "finalRelease", "retired")
+_COMPANION_FIELDS = ("name", "bundle", "pluginCode")
+
+
+def archive_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """What is wrong with studio.json's archive of retired products: a field missing, a final release that is not
+    one of the product's tags, its code still here, or one of its identifiers (slug, name, bundle ID, plug-in code,
+    its companions' included) taken by a product."""
+    products, retired = catalog.products(root), catalog.archive(root)
+
+    def key(kind: str, value: str) -> tuple[str, str]:
+        # A plug-in code is a four-character code, whose case counts; the rest a host or a person reads as one.
+        return kind, value if kind == "plug-in code" else value.casefold()
+    gaps: list[str] = []
+    taken: dict[tuple[str, str], str] = {}
+    for slug, item in products.items():
+        for kind, value in (("slug", slug), ("name", item.get("name", "")), ("bundle ID", item.get("bundle", "")),
+                            ("plug-in code", item.get("pluginCode", ""))):
+            taken[key(kind, value)] = slug
+    for slug, item in retired.items():
+        companions = item.get("companions", {})
+        missing = [field for field in _ARCHIVE_FIELDS if field not in item] + [
+            f"companions.{target}.{field}" for target, companion in companions.items()
+            for field in _COMPANION_FIELDS if field not in companion]
+        if missing:
+            gaps.append(f"archive.{slug} has no {', '.join(missing)}: copy each from the product's entry as it last "
+                        f"released ({STAGES_README})")
+        if not re.fullmatch(rf"{re.escape(slug)}/v\d+\.\d+\.\d+", item.get("finalRelease", "")):
+            gaps.append(f"archive.{slug}.finalRelease is {item.get('finalRelease')!r}: name its last release's tag, "
+                        f"{slug}/vX.Y.Z")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item.get("retired", "")):
+            gaps.append(f"archive.{slug}.retired is {item.get('retired')!r}: give the date it was retired, YYYY-MM-DD")
+        if any(path.startswith(f"products/{slug}/") for path in files):
+            gaps.append(f"products/{slug}/ is still here, but {slug} is retired: delete it; its final release's tag, "
+                        f"{item.get('finalRelease')}, keeps the code")
+        identities = [("slug", slug), ("name", item.get("name", "")), ("bundle ID", item.get("bundle", "")),
+                      ("plug-in code", item.get("pluginCode", ""))]
+        for companion in companions.values():
+            identities += [("name", companion.get("name", "")), ("bundle ID", companion.get("bundle", "")),
+                           ("plug-in code", companion.get("pluginCode", ""))]
+        for kind, value in identities:
+            if value and (holder := taken.get(key(kind, value))):
+                gaps.append(f"{holder} takes the {kind} {value}, which retired {slug} used: an identifier is retired "
+                            "for good, so hosts never load a new plug-in as the old one; choose another")
+    return gaps
 
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
@@ -265,7 +336,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     than what the build makes and the release workflow tests: the macOS deployment target and architectures,
     the oldest Windows the pinned JUCE runs on, the runner each package is built and tested on, the Linux
     archive's name, and the plug-in formats."""
-    studio = json.loads((root / "studio.json").read_text(encoding="utf-8"))
+    studio = catalog.studio(root)
     platforms = studio["platforms"]
     macos, linux = platforms["macos"], platforms["linux"]
     gaps: list[str] = []
@@ -365,9 +436,8 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # first list keeps every sentence; every other product is on the second, still to do, so a new product joins one of
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "catenary", "conduit", "continuum", "coriolis", "crestline", "cutline",
-                      "datum", "diptych", "halide", "ligature", "lineage", "livecut-redux", "pole-field", "prism-vein",
-                      "recoil", "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence",
-                      "vernier")
+                      "datum", "diptych", "halide", "lineage", "livecut-redux", "pole-field", "prism-vein", "recoil",
+                      "remanence", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "vernier")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
@@ -639,9 +709,6 @@ _APVTS_COPY_READ = re.compile(r"\b(?:getRawParameterValue|getParameterAsValue)\s
 APVTS_COPY_READS_ALLOWED: dict[str, tuple[int, str]] = {
     "modules/plugin-host/include/hba/host/parameters.h": (
         1, "ParameterReadout itself: APVTS's copy is its read for a parameter of a kind JUCE does not ship"),
-    "products/ligature/plugin/src/LinkProcessor.cpp": (
-        5, "Ligature Link has no MIDI learn, so host automation is all that moves its settings, and the wrappers "
-           "run APVTS's listener in the same call"),
     "products/livecut-redux/src/PluginProcessor.cpp": (
         1, "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
            "replaceState skipped it: that copy is what it repairs to"),
@@ -676,8 +743,8 @@ _SLOT_CLAIM = re.compile(r"\b(\d+)[- ](?:slot|route)\b|\bmatrix (?:with|of) (\d+
 
 
 def paid_products(root: Path = ROOT) -> dict[str, str]:
-    products = json.loads((root / "studio.json").read_text(encoding="utf-8"))["products"]
-    return {slug: item["name"] for slug, item in products.items() if item.get("tier") == "paid"}
+    """The products the store sells (released and paid), whose release notes and versions a buyer reads."""
+    return {slug: item["name"] for slug, item in catalog.products(root).items() if catalog.is_sold(item)}
 
 
 PAID_MINIMUM_VERSION = (1, 0, 0)

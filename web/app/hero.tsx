@@ -40,8 +40,8 @@ const Hero = () => {
           <span>Human Being Audio.</span>
         </h1>
         <p className="hero__lede">
-          Bass synths, drum and kick synths, a break slicer, chord and spectral
-          effects and MIDI writers, made for bass music, breaks and sound
+          Bass synths, drum and kick synths, a drum machine, a break slicer, and
+          chord and spectral effects, made for bass music, breaks and sound
           design. Every line of source is open, and {spell(free.length)} are
           free to download.
         </p>

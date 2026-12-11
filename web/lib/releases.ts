@@ -1,10 +1,11 @@
 import {
+  EXPERIMENTS,
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
   STUDIO,
 } from "./catalog.ts";
-import type { Platform, ProductSlug } from "./catalog.ts";
+import type { ArchivedProduct, Platform, ProductSlug } from "./catalog.ts";
 import { isStoreDownload } from "./store.ts";
 
 export interface ReleaseDownload {
@@ -16,8 +17,9 @@ export interface ReleaseDownload {
   store?: boolean;
 }
 
-export interface ProductRelease {
-  product: ProductSlug;
+// A release of a product the site lists, or of an experiment or an archived product (slug: string).
+export interface Release<Slug extends string = ProductSlug> {
+  product: Slug;
   version: string;
   date: string;
   firstDate: string;
@@ -25,12 +27,16 @@ export interface ProductRelease {
   downloads: ReleaseDownload[];
 }
 
-export interface ReleaseCatalog {
-  releases: ProductRelease[];
-  errors: Map<ProductSlug, Error>;
+export type ProductRelease = Release;
+
+export interface ReleaseCatalog<Slug extends string = ProductSlug> {
+  releases: Release<Slug>[];
+  errors: Map<Slug, Error>;
 }
 
-export interface PageReleases extends ReleaseCatalog {
+export interface PageReleases<
+  Slug extends string = ProductSlug,
+> extends ReleaseCatalog<Slug> {
   unavailable: boolean;
 }
 
@@ -65,10 +71,27 @@ interface ReleaseManifest {
   downloads?: Partial<Record<Platform, ManifestDownload>>;
 }
 
-interface LatestEntry {
+interface LatestEntry<Slug extends string> {
   row: GithubReleaseRow;
-  slug: ProductSlug;
+  slug: Slug;
   version: string;
+}
+
+// What a release's installers are named after, and which of them the store sells instead of
+// the release holding them; every other installer must be on it.
+interface ReleaseSubject {
+  name: string;
+  store: (os: Platform) => boolean;
+  // A retired product's installers keep the names its record gives them, whatever studio.json's
+  // platforms name a new installer today.
+  recorded?: boolean;
+}
+
+// Whose releases readLatest resolves, and the order a page lists them in.
+interface ReleaseSet<Slug extends string> {
+  has: (slug: string) => slug is Slug;
+  order: readonly Slug[];
+  subject: (slug: Slug) => ReleaseSubject;
 }
 
 const prefix = `${STUDIO.repository}/releases/`;
@@ -136,11 +159,12 @@ const assetFor = (
   return { ...asset, browser_download_url: asset.browser_download_url };
 };
 
-const publishedRelease = async (
-  { row, slug, version }: LatestEntry,
+const publishedRelease = async <Slug extends string>(
+  { row, slug, version }: LatestEntry<Slug>,
+  subject: ReleaseSubject,
   firstDate: string | undefined,
   read: JsonReader
-): Promise<ProductRelease> => {
+): Promise<Release<Slug>> => {
   const tagName = typeof row.tag_name === "string" ? row.tag_name : "";
   const rawRecord = await read(
     assetFor(row, "release.json").browser_download_url
@@ -156,11 +180,17 @@ const publishedRelease = async (
   ) {
     throw new Error(`Release record and source disagree for ${tagName}`);
   }
-  const stem = `${PRODUCTS_BY_SLUG[slug].name.replaceAll(" ", "-")}-${version}`;
+  const stem = `${subject.name.replaceAll(" ", "-")}-${version}`;
   const assets = getAssets(row);
   const downloads: ReleaseDownload[] = SUFFIXES.map(([os, ext]) => {
-    const file = `${stem}${ext}`;
     const info = record.downloads?.[os];
+    const recorded = info?.file;
+    const file =
+      subject.recorded === true &&
+      typeof recorded === "string" &&
+      recorded.startsWith(stem)
+        ? recorded
+        : `${stem}${ext}`;
     if (
       info === undefined ||
       file !== info.file ||
@@ -176,7 +206,7 @@ const publishedRelease = async (
     // published before the store sold a platform, or while the store was the Polar sandbox,
     // still carries its installer: they keep a verified url, which the page links only where
     // this deployment doesn't sell the product.
-    const store = isStoreDownload(slug, os);
+    const store = subject.store(os);
     if (store && !assets.some((value) => value.name === file)) {
       return { bytes: info.bytes, file, os, sha256: info.sha256, store };
     }
@@ -208,10 +238,11 @@ const publishedRelease = async (
   };
 };
 
-const recordReleaseRow = (
+const recordReleaseRow = <Slug extends string>(
   rawRow: unknown,
-  latest: Map<ProductSlug, LatestEntry>,
-  firstDates: Map<ProductSlug, string>
+  set: ReleaseSet<Slug>,
+  latest: Map<Slug, LatestEntry<Slug>>,
+  firstDates: Map<Slug, string>
 ): void => {
   if (!isRecord(rawRow)) {
     return;
@@ -224,7 +255,7 @@ const recordReleaseRow = (
   if (
     slug === undefined ||
     version === undefined ||
-    !isProductSlug(slug) ||
+    !set.has(slug) ||
     row.draft === true ||
     row.prerelease === true
   ) {
@@ -246,10 +277,11 @@ const recordReleaseRow = (
   }
 };
 
-const collectPages = async (
+const collectPages = async <Slug extends string>(
   page: number,
-  latest: Map<ProductSlug, LatestEntry>,
-  firstDates: Map<ProductSlug, string>,
+  set: ReleaseSet<Slug>,
+  latest: Map<Slug, LatestEntry<Slug>>,
+  firstDates: Map<Slug, string>,
   read: JsonReader
 ): Promise<void> => {
   if (page > 20) {
@@ -260,31 +292,59 @@ const collectPages = async (
     throw new TypeError("Expected a GitHub release list");
   }
   for (const rawRow of rows) {
-    recordReleaseRow(rawRow, latest, firstDates);
+    recordReleaseRow(rawRow, set, latest, firstDates);
   }
   if (rows.length < 100) {
     return;
   }
-  await collectPages(page + 1, latest, firstDates, read);
+  await collectPages(page + 1, set, latest, firstDates, read);
 };
 
-export const readCatalog = async (
-  read: JsonReader = readJson
-): Promise<ReleaseCatalog> => {
-  const latest = new Map<ProductSlug, LatestEntry>();
-  const firstDates = new Map<ProductSlug, string>();
-  await collectPages(1, latest, firstDates, read);
+const LISTED: ReleaseSet<ProductSlug> = {
+  has: isProductSlug,
+  order: PRODUCT_SLUGS,
+  subject: (slug) => ({
+    name: PRODUCTS_BY_SLUG[slug].name,
+    store: (os) => isStoreDownload(slug, os),
+  }),
+};
+
+const EXPERIMENT_SLUGS = EXPERIMENTS.map(({ slug }) => slug);
+
+// Experiments are never sold: every installer is on the release.
+const EXPERIMENTAL: ReleaseSet<string> = {
+  has: (slug): slug is string => EXPERIMENT_SLUGS.includes(slug),
+  order: EXPERIMENT_SLUGS,
+  subject: (slug) => ({
+    name:
+      EXPERIMENTS.find((experiment) => experiment.slug === slug)?.name ?? "",
+    store: () => false,
+  }),
+};
+
+const readLatest = async <Slug extends string>(
+  set: ReleaseSet<Slug>,
+  read: JsonReader
+): Promise<ReleaseCatalog<Slug>> => {
+  const latest = new Map<Slug, LatestEntry<Slug>>();
+  const firstDates = new Map<Slug, string>();
+  await collectPages(1, set, latest, firstDates, read);
   const sorted = [...latest.values()].toSorted(
-    (a, b) => PRODUCT_SLUGS.indexOf(a.slug) - PRODUCT_SLUGS.indexOf(b.slug)
+    (a, b) => set.order.indexOf(a.slug) - set.order.indexOf(b.slug)
   );
   const results = await Promise.allSettled(
     sorted.map(
       async (entry) =>
-        await publishedRelease(entry, firstDates.get(entry.slug), read)
+        await publishedRelease(
+          entry,
+          set.subject(entry.slug),
+          firstDates.get(entry.slug),
+          read
+        )
     )
   );
-  const releases: ProductRelease[] = [];
-  const errors = new Map<ProductSlug, Error>();
+  const releases: Release<Slug>[] = [];
+  const errors = new Map<Slug, Error>();
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") {
       releases.push(result.value);
@@ -303,14 +363,53 @@ export const readCatalog = async (
   return { errors, releases };
 };
 
-// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
-// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
-// GitHub outage degrades the download buttons and nothing else.
-export const readReleasesForPage = async (
-  read?: JsonReader
-): Promise<PageReleases> => {
+// The newest public release of every product the site lists; releases of anything else (an
+// experiment, a product in development, an archived one) are not the catalogue's.
+export const readCatalog = async (
+  read: JsonReader = readJson
+): Promise<ReleaseCatalog> => await readLatest(LISTED, read);
+
+// The newest public release of every experiment, for /lab.
+export const readExperiments = async (
+  read: JsonReader = readJson
+): Promise<ReleaseCatalog<string>> => await readLatest(EXPERIMENTAL, read);
+
+// A published release can't take new files, so a retired product's free installers are a
+// release of their own, archive/<finalRelease>, at the final release's commit
+// (factory/release/archive.py free).
+export const freeReleaseTag = (finalRelease: string): string =>
+  `archive/${finalRelease}`;
+
+// An archived product's free release, for /archive: every installer of its final version. It
+// exists once the Retire workflow has run for the product.
+export const readFinalRelease = async (
+  { finalRelease, name, slug }: ArchivedProduct,
+  read: JsonReader = readJson
+): Promise<Release<string>> => {
+  const version = RELEASE_TAG.exec(finalRelease)?.groups?.version;
+  const tag = freeReleaseTag(finalRelease);
+  const row = await read(`${api}/releases/tags/${tag}`);
+  if (
+    version === undefined ||
+    !isRecord(row) ||
+    row.tag_name !== tag ||
+    row.draft === true
+  ) {
+    throw new Error(`No published release ${tag}`);
+  }
+  return await publishedRelease(
+    { row, slug, version },
+    { name, recorded: true, store: () => false },
+    undefined,
+    read
+  );
+};
+
+const forPage = async <Slug extends string>(
+  catalog: Promise<ReleaseCatalog<Slug>>
+): Promise<PageReleases<Slug>> => {
   try {
-    const { releases, errors } = await readCatalog(read);
+    const { releases, errors } = await catalog;
     for (const error of errors.values()) {
       console.error(error);
     }
@@ -320,3 +419,31 @@ export const readReleasesForPage = async (
     return { errors: new Map(), releases: [], unavailable: true };
   }
 };
+
+// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
+// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
+// GitHub outage degrades the download buttons and nothing else.
+export const readReleasesForPage = async (
+  read?: JsonReader
+): Promise<PageReleases> => await forPage(readCatalog(read));
+
+export const readExperimentsForPage = async (
+  read?: JsonReader
+): Promise<PageReleases<string>> => await forPage(readExperiments(read));
+
+// Each archived product's free release as /archive renders it: null where there is none yet or
+// it could not be read, logged, and answered on the page with the final release's link.
+export const readFinalReleasesForPage = async (
+  products: readonly ArchivedProduct[],
+  read?: JsonReader
+): Promise<(Release<string> | null)[]> =>
+  await Promise.all(
+    products.map(async (product) => {
+      try {
+        return await readFinalRelease(product, read);
+      } catch (error) {
+        console.error(error);
+        return null;
+      }
+    })
+  );

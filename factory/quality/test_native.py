@@ -11,7 +11,7 @@ from pathlib import Path
 
 import native
 
-CATALOGUE = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
+CATALOGUE = list(native.catalog.products())
 
 
 def without_macos(plan):
@@ -48,13 +48,6 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(combined["products"], self.products)
         self.assertEqual((combined["macos"], combined["windows"]), (["tract-form"], ["tract-form"]))
         self.assertIn("format", combined["jobs"])
-
-    def test_a_product_built_from_another_products_engine_rebuilds_with_it(self):
-        products = ["torus-glide", "lineage", "ligature"]
-        self.assertEqual(native.affected(products, ["products/lineage/engine/src/engine.cpp"]), ["lineage", "ligature"])
-        self.assertEqual(native.affected(products, ["products/torus-glide/presets/01 Init.json"]),
-                         ["torus-glide", "ligature"])
-        self.assertEqual(native.affected(products, ["products/lineage/ui/src/editor.cpp"]), ["lineage"])
 
     def test_editor_probe_and_research_formats_trigger_their_consumers(self):
         probe = native.plan_checks(self.products, ["factory/release/standalone-linux.py"])
@@ -217,7 +210,7 @@ class NativeQualityTests(unittest.TestCase):
                      "products/datum/ui/src/theme.h", "products/datum/LICENSE", "factory/release/store.py",
                      "factory/release/linux.sh", "factory/release/linux-bundle.sh",
                      "factory/release/fixtures/store/answer.json", "modules/core/include/hba/core/history.h",
-                     "cmake/Product.h.in", "products/ligature/core/include/lg/document.h",
+                     "cmake/Product.h.in", "factory/catalog.py",
                      "modules/core/include/hba/core/mutate.h", "products/datum/plugin/src/PluginProcessor.h",
                      "products/datum/plugin/src/Presets.cpp", "products/datum/core/include/dt/params.h"):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
@@ -273,7 +266,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("realtime", combined["jobs"])
 
     def test_windows_editor_target_is_selected_without_replacing_product_coverage(self):
-        products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
+        products = CATALOGUE
         directory = "modules/plugin-host/tests/windows/"
         for name in ("WindowsEditorLifetimeTests.cpp", "WindowsGlyphLifetimeTests.cpp", "CMakeLists.txt"):
             with self.subTest(name=name):
@@ -357,8 +350,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(full["livecut_windows_only"])
         self.assertTrue(pull_request["livecut_windows_only"])
         self.assertIn("livecut", pull_request["jobs"])
-        self.assert_pull_request_plan([*shared, "products/cutline/ui/src/Grid.cpp"],
-                                      ["cutline", *native.BEFORE_MERGE_SAMPLE])
+        self.assert_pull_request_plan([*shared, "products/datum/ui/src/deck.cpp"],
+                                      ["datum", *native.BEFORE_MERGE_SAMPLE])
         # A change that selects only one of the sample tops it up from what it selects, longest first.
         products = ["livecut-redux", "tract-form", "pole-field", "future-instrument", "prism-vein", "datum"]
         self.assert_pull_request_plan(shared, ["pole-field", "future-instrument", "tract-form"], products)
@@ -371,8 +364,7 @@ class NativeQualityTests(unittest.TestCase):
     def test_a_change_to_a_few_products_builds_them_before_merge(self):
         self.assert_pull_request_plan(["products/tract-form/engine/a.cpp"], ["tract-form"])
         self.assert_pull_request_plan(["products/datum/plugin/src/PluginEditor.cpp"], ["datum"])
-        # Ligature compiles Torus Glide's engine, so it builds alongside it.
-        self.assert_pull_request_plan(["products/torus-glide/engine/a.cpp"], ["torus-glide", "ligature"])
+        self.assert_pull_request_plan(["products/torus-glide/engine/a.cpp"], ["torus-glide"])
         own = ["continuum", "bench", "tract-form", "cutline"]
         self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own)
         # Livecut's own change runs both legs of livecut.yml before merge.
@@ -490,8 +482,7 @@ class NativeQualityTests(unittest.TestCase):
         sample = [p for p in CATALOGUE if p in native.BEFORE_MERGE_SAMPLE]
         for changes, every, before_merge in ((["modules/dsp/include/hba/dsp/svf.h"], plugins, sample),
                                              (["products/datum/plugin/src/PluginEditor.cpp"], ["datum"], ["datum"]),
-                                             (["products/datum/engine/src/engine.cpp"], ["datum", "ligature"],
-                                              ["datum", "ligature"]),
+                                             (["products/datum/engine/src/engine.cpp"], ["datum"], ["datum"]),
                                              # Each product's own file: macOS and Windows build them all before merge.
                                              ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
                                               plugins, plugins),
@@ -906,14 +897,16 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_store_workflows_run_the_release_tests_that_read_them(self):
         for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml", ".github/workflows/note.yml",
-                         ".github/workflows/archive-backfill.yml", ".github/workflows/store-watch.yml"):
+                         ".github/workflows/archive-backfill.yml", ".github/workflows/store-watch.yml",
+                         ".github/workflows/retire.yml"):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
 
     def test_files_no_build_reads_select_no_jobs(self):
         for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
                      "factory/quality/test_ci_summary.py",
-                     "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"):
+                     "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py",
+                     "factory/quality/test_catalog.py"):
             with self.subTest(path=path):
                 self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])

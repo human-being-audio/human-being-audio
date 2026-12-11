@@ -3,6 +3,7 @@ import datetime
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 import urllib.parse
 
 import release
@@ -471,6 +472,15 @@ class WatchTests(unittest.TestCase):
         problems, _ = store_watch.watch(env, patient(FakeStore(self.site)), TODAY)
         self.assertIn("POLAR_BENEFITS in the release environment can't be read: not a JSON object", problems)
         self.assertTrue(problems[-1].startswith("The release environment has no POLAR_ACCESS_TOKEN."))
+
+    def test_a_retired_products_benefit_is_a_note_and_left_alone(self):
+        env = dict(self.env, POLAR_BENEFITS=json.dumps(dict(self.mapping, gone="b-gone")))
+        fake = FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})
+        with mock.patch.object(store_watch.release.catalog, "archive", return_value={"gone": {}}):
+            problems, (note,) = store_watch.watch(env, patient(fake), TODAY)
+        self.assertEqual(problems, [])
+        self.assertIn("POLAR_BENEFITS still names `gone`, which is retired", note)
+        self.assertNotIn("b-gone", json.dumps(fake.requests))
 
     def test_unrecorded_expiry_is_a_note_not_a_failure(self):
         env = dict(self.env, POLAR_TOKEN_EXPIRY="")
