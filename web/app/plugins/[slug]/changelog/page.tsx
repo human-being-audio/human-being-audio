@@ -23,7 +23,7 @@ import {
 } from "../../../../lib/changelog.ts";
 import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
-import { readReleasesForPage } from "../../../../lib/releases.ts";
+import { readProductReleaseForPage } from "../../../../lib/releases.ts";
 import { PORTAL } from "../../../../lib/store.ts";
 import { pluginPath } from "../../../../lib/structured-data.ts";
 
@@ -133,10 +133,8 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
   const entries = readProductChangelog(slug);
   const knownVersions = new Set(entries.map((entry) => entry.version));
   // A product whose release couldn't be read has no entry here: the note then says nothing.
-  const { releases } = await readReleasesForPage();
-  const published = releases.find(
-    (release) => release.product === slug
-  )?.version;
+  const { release } = await readProductReleaseForPage(slug);
+  const published = release?.version;
   const releaseLabel = entries.length === 1 ? "release" : "releases";
 
   return (
