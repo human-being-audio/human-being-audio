@@ -10,7 +10,9 @@ target_link_libraries(ct_engine_tests PRIVATE ct_engine Catch2::Catch2WithMain c
 if(HBA_RTSAN)
     hba_realtime_suite(ct_engine_tests "[engine]")
 else()
-    catch_discover_tests(ct_engine_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(ct_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+    # A wall-clock budget needs the machine to itself.
+    catch_discover_tests(ct_engine_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(CT_BUILD_PLUGIN)
