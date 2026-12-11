@@ -52,40 +52,6 @@ template <class Process> double measuredDb(Process&& process, double hz, double 
     return probe::toDb(std::abs(probe::responseAt(process, hz, fs, settle, 16)));
 }
 
-// What a stage plays of one sample at 1, until it has died away. A linear stage's response at any frequency is
-// this record's spectrum there, so one run measures every point a setting is checked at, where a sine apiece
-// settles and measures once for each.
-struct Impulse {
-    std::vector<double> samples;
-    double fs = 0.0;
-    // False when the stage was still ringing at the limit: the record is cut short and its spectrum is not the
-    // stage's response.
-    bool diedAway = false;
-
-    double seconds() const { return static_cast<double>(samples.size()) / fs; }
-    double dbAt(double hz) const {
-        return probe::toDb(std::abs(probe::spectrumAt(samples.data(), samples.size(), hz, fs)));
-    }
-};
-
-// Died away is 50 ms in a row under 1e-14 of the peak: a comb at 20 Hz is silent that long between two echoes.
-template <class Process> Impulse impulseResponse(Process&& process, double fs, double limitSeconds) {
-    Impulse out;
-    out.fs = fs;
-    const auto quietFor = static_cast<std::size_t>(0.05 * fs);
-    const auto most = static_cast<std::size_t>(limitSeconds * fs);
-    double peak = 0.0;
-    std::size_t quiet = 0;
-    while (out.samples.size() < most && quiet < quietFor) {
-        const double y = process(out.samples.empty() ? 1.0 : 0.0);
-        peak = std::max(peak, std::abs(y));
-        quiet = std::abs(y) > 1.0e-14 * peak ? 0 : quiet + 1;
-        out.samples.push_back(y);
-    }
-    out.diedAway = quiet >= quietFor;
-    return out;
-}
-
 // The harmonics of f0 a deck picture spans (`lo` to `hi`), log-spaced, `n` of them.
 std::vector<double> harmonicsAcross(double lo, double hi, int n) {
     std::vector<double> out;
@@ -144,7 +110,7 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
                         dsp::VoiceFilter played, silent;
                         if (isSharedFilter(type))
                             played.prepare(fo);
-                        const auto impulse = impulseResponse(
+                        const auto impulse = probe::impulseResponse(
                             [&](double x) {
                                 const double y = played.process(type, type, 1.0, fc, kLevel * x);
                                 const double n =
@@ -171,7 +137,7 @@ TEST_CASE("the Filter page draws what each type plays", "[truth][filter]") {
                             const double drawn = law.responseADb(hz);
                             if (drawn < -100.0)
                                 continue; // a notch's null, or a far stopband the picture floors
-                            const double measured = impulse.dbAt(hz);
+                            const double measured = impulse.gainDbAt(hz);
                             char at[160];
                             std::snprintf(at, sizeof at,
                                           "%s fs %.0f x%d cutoff %.1f Hz res %.2f drive %.0f dB at %.1f Hz",
@@ -365,9 +331,9 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
                         constexpr double kLevel = 1.0e-4;
                         dsp::SculptChannel channel;
                         channel.prepare(fo);
-                        const auto impulse =
-                            impulseResponse([&](double x) { return channel.process(coefs, kLevel * x, mode) / kLevel; },
-                                            fo, kImpulseLimit);
+                        const auto impulse = probe::impulseResponse(
+                            [&](double x) { return channel.process(coefs, kLevel * x, mode) / kLevel; }, fo,
+                            kImpulseLimit);
                         {
                             INFO(choices::sculptMode[static_cast<std::size_t>(m)]
                                  << " fs " << rate.host << " x" << rate.factor << " first " << sc.first << " bands "
@@ -379,7 +345,7 @@ TEST_CASE("the Sculpt page draws what the bank plays", "[truth][sculpt]") {
                         for (const double hz : points) {
                             if (hz >= 0.49 * rate.host)
                                 continue;
-                            const double measured = impulse.dbAt(hz);
+                            const double measured = impulse.gainDbAt(hz);
                             const double drawn = law.responseDbAt(hz);
                             char at[160];
                             std::snprintf(at, sizeof at,
