@@ -415,9 +415,10 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
                          "research_gain": built["research_gain"], "jobs": jobs})
 
 
-# What every check reads beyond the units' own files: clang-tidy's settings, and the Ubuntu packages that pin clang,
-# clang-tidy and the system headers.
-LINT_SETTINGS = TIDY_SETTINGS | {"cmake/ubuntu-26.04-packages.txt"}
+# What every check reads beyond the units' own files: clang-tidy's settings, the Ubuntu packages that pin the system
+# headers, and native.yml and the Ubuntu action, which name the clang and clang-tidy that compile and check every unit.
+LINT_SETTINGS = TIDY_SETTINGS | {"cmake/ubuntu-26.04-packages.txt", ".github/workflows/native.yml",
+                                 ".github/actions/ubuntu-product/action.yml"}
 # Files that set how a translation unit compiles (its flags, definitions and generated headers) or how clang-tidy runs,
 # not what it includes.
 COMPILE_SETTINGS = re.compile(r"(?:^|/)(?:CMakeLists\.txt|CMakePresets\.json|[^/]+\.cmake|[^/]+\.in)$|"

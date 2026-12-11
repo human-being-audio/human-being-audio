@@ -157,12 +157,14 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(check("modules/dsp/third_party/hiir/x.h"), {"products/p/src/b.cpp"})
         self.assertEqual(check("products/p/src/b.cpp", "web/a.ts", "studio.json", "products/p/presets/A.json"),
                          {"products/p/src/b.cpp"})
-        # The lint driver's selection is native.py's own tests' to check, and main's build checks every unit.
-        self.assertEqual(check(".github/workflows/native.yml", "factory/quality/native.py"), set())
-        # What sets every unit's flags, or what every check reads, checks them all.
+        # The lint driver's selection is native.py's own tests' to check.
+        self.assertEqual(check("factory/quality/native.py"), set())
+        # What sets every unit's flags, or what every check reads, checks them all: native.yml names the clang and
+        # clang-tidy, so a version bump is checked before it reaches main.
         for path in ("products/p/CMakeLists.txt", "cmake/StudioProject.cmake", "cmake/Product.h.in",
                      "cmake/native-presets.json", "modules/dsp/CMakeLists.txt", ".clang-tidy", "cmake/RunTidy.cmake",
-                     "cmake/ubuntu-26.04-packages.txt"):
+                     "cmake/ubuntu-26.04-packages.txt", ".github/workflows/native.yml",
+                     ".github/actions/ubuntu-product/action.yml"):
             with self.subTest(path=path):
                 self.assertEqual(check(path), sources)
         self.assertEqual(check("products/other/CMakeLists.txt"), set())
