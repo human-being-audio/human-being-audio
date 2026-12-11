@@ -29,9 +29,9 @@ main is red or the queue is stalled or failing (queue-watch.yml): opens it, comm
 verdict changes, closes it when main is green and the queue moves again, and then exits 0, so the
 alarm is the issue rather than a failed run every quarter hour. --build-main starts main's build
 (gh workflow run native.yml --ref main) when main's head has no finished build, none is building or
-waiting, and the newest started BUILD_EVERY_MINUTES ago or more: GitHub's own timers ran 7 to 12 hours
-late on this repository, or never (measured 2026-12-06 and 12-07). --dry-run prints the issue and
-build commands instead of running them.
+waiting, and the newest started BUILD_EVERY_MINUTES ago or more (MAIN_YIELDS_MINUTES while pull requests
+wait in the queue): GitHub's own timers ran 7 to 12 hours late on this repository, or never (measured
+2026-12-06 and 12-07). --dry-run prints the issue and build commands instead of running them.
 
 Every read goes through gh (GH_REPO, else studio.json's repository). Python 3.9, standard library.
 """
@@ -51,6 +51,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 STALL_MINUTES = 60
 BUILD_EVERY_MINUTES = 120
+# Main's build plans every product on macOS and the account gets about two macOS runners: started while the
+# queue waits, it holds them until GitHub cancels the queue's own macOS jobs, which puts those pull requests
+# out. So it waits for an empty queue, up to this long.
+MAIN_YIELDS_MINUTES = 360
 STATUS_URL = "https://www.githubstatus.com/api/v2/components.json"
 # A queue entry's run is created after the entry; an older run on its branch is an earlier attempt.
 RUN_SLACK = datetime.timedelta(minutes=1)
@@ -211,15 +215,17 @@ def red_run(main_runs, jobs):
 
 def main_build_due(snapshot):
     """Whether to start main's build now: no finished build answers for main's head, none is building or waiting,
-    and the newest started BUILD_EVERY_MINUTES ago or more. Unread, with no build to date from, or while GitHub
-    reports Actions down (a build started then may appear late, after the next has been started too), it isn't."""
+    and the newest started BUILD_EVERY_MINUTES ago or more, or MAIN_YIELDS_MINUTES while the queue holds pull
+    requests or couldn't be read. Unread, with no build to date from, or while GitHub reports Actions down (a build
+    started then may appear late, after the next has been started too), it isn't."""
     runs, head = snapshot["main_runs"], snapshot.get("main_sha")
     if not runs or not head or outage(snapshot) or any(run["status"] != "completed" for run in runs):
         return False
     if any(run["sha"] == head for run in answered(runs, snapshot["jobs"])):
         return False
     newest = max(runs, key=lambda run: run["created"])
-    return minutes_since(parse_time(newest["created"]), snapshot["now"]) >= BUILD_EVERY_MINUTES
+    every = BUILD_EVERY_MINUTES if snapshot["queue"] == [] else MAIN_YIELDS_MINUTES
+    return minutes_since(parse_time(newest["created"]), snapshot["now"]) >= every
 
 
 def outage(snapshot):

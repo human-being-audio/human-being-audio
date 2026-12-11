@@ -257,6 +257,14 @@ class VerdictTests(unittest.TestCase):
             main_runs=[build(9, "failure", created=150, sha=head)], main_sha=head,
             jobs={9: [unstarted("valence · macOS"), job("Studio PR checks", conclusion="failure")]})))
 
+    def test_mains_build_waits_for_an_empty_queue_up_to_six_hours(self):
+        head, old = "f" * 40, "c30858c9f27f"
+        due = queue_status.main_build_due
+        for queue in ([entry(397)], None):
+            self.assertFalse(due(snapshot(queue=queue, main_runs=[build(9, created=359, sha=old)], main_sha=head)))
+            self.assertTrue(due(snapshot(queue=queue, main_runs=[build(9, created=360, sha=old)], main_sha=head)))
+        self.assertTrue(due(snapshot(queue=[], main_runs=[build(9, created=120, sha=old)], main_sha=head)))
+
     def test_the_screen_says_when_mains_head_has_no_finished_build(self):
         case = snapshot(main_runs=[build(9, created=200)], main_sha="f" * 40)
         self.assertIn("  main's head ffffffff has no finished build; the newest started 200 minutes ago",
