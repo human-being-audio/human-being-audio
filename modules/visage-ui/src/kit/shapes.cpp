@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The shapes a modulator can play: the factory banks and the player's own, browsed over the page, stepped
 // through from the strip under the values, saved, renamed, starred and deleted. The player's shapes and
-// favourites live in the user library (one file per product), read fresh whenever they are shown, so two
-// instances never overwrite each other's additions.
+// favourites live in the user library (one file per product), edited against its latest contents.
 #include <hba/core/hash.h>
 #include <hba/kit/anim.h>
 #include <hba/kit/motion.h>
@@ -180,26 +179,20 @@ class ShapeState {
         return std::find(library_.favourites.begin(), library_.favourites.end(), key) != library_.favourites.end();
     }
 
-    // Stars or unstars a shape, on the latest library.
     void toggleFavourite(const std::string& key) {
-        auto lib = ctx_.model.shapeLibrary();
-        const auto it = std::find(lib.favourites.begin(), lib.favourites.end(), key);
-        if (it == lib.favourites.end())
-            lib.favourites.push_back(key);
-        else
-            lib.favourites.erase(it);
-        store(std::move(lib), "COULD NOT KEEP FAVOURITES");
+        store([&](ShapeLibrary& lib) {
+            if (std::erase(lib.favourites, key) == 0)
+                lib.favourites.push_back(key);
+            return true;
+        }, "COULD NOT KEEP FAVOURITES");
     }
 
-    bool store(ShapeLibrary lib, const char* failure = "COULD NOT SAVE SHAPES") {
-        if (!ctx_.model.setShapeLibrary(lib)) {
+    bool store(const Model::ShapeEdit& edit, const char* failure = "COULD NOT SAVE SHAPES") {
+        const bool saved = ctx_.model.editShapeLibrary(edit);
+        if (!saved)
             say(failure);
-            refresh();
-            return false;
-        }
-        library_ = std::move(lib);
-        rebuildFavourites();
-        return true;
+        refresh();
+        return saved;
     }
 
     // Where the shape the modulator plays sits: in the bank in view if it is there, else the first bank that
@@ -258,14 +251,14 @@ class ShapeState {
     }
 
     // "Shape 3", or `name` made unique among the player's shapes.
-    std::string freshName(std::string name) const {
-        const auto taken = [this](const std::string& n) {
-            return std::any_of(library_.shapes.begin(), library_.shapes.end(),
+    static std::string freshName(const ShapeLibrary& lib, std::string name) {
+        const auto taken = [&lib](const std::string& n) {
+            return std::any_of(lib.shapes.begin(), lib.shapes.end(),
                                [&n](const Shape& s) { return s.name == n; });
         };
         if (name.empty()) {
             int next = 1;
-            for (const auto& s : library_.shapes) {
+            for (const auto& s : lib.shapes) {
                 constexpr std::string_view kPrefix = "Shape ";
                 if (s.name.rfind(kPrefix, 0) != 0)
                     continue;
@@ -288,15 +281,16 @@ class ShapeState {
 
     // Saves the modulator's curve as one of the player's shapes, with its length. Returns the name, or empty.
     std::string save(std::string name) {
-        refresh();
-        auto lib = library_;
-        const std::string final = freshName(trim(std::move(name)));
+        std::string final;
         double quarters = 0.0;
         if (const auto t = ctx_.model.curveTime(lane_); t && t->tempo())
             quarters = t->gridQuarters * hba::dsp::laneFeelFactor(t->feel);
         const Curve curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
-        lib.shapes.push_back({final, curve, quarters});
-        if (!store(std::move(lib)))
+        if (!store([&](ShapeLibrary& lib) {
+                final = freshName(lib, trim(std::move(name)));
+                lib.shapes.push_back({final, curve, quarters});
+                return true;
+            }))
             return {};
         say("SAVED AS " + upper(final));
         return final;
@@ -306,8 +300,7 @@ class ShapeState {
         to = trim(std::move(to));
         if (to.empty() || to == from)
             return false;
-        refresh();
-        auto lib = library_;
+        return store([&](ShapeLibrary& lib) {
         const auto named = [&lib](const std::string& n, const std::string& except) {
             return std::any_of(lib.shapes.begin(), lib.shapes.end(),
                                [&](const Shape& s) { return s.name == n && s.name != except; });
@@ -327,30 +320,31 @@ class ShapeState {
             if (f == oldKey)
                 f = newKey;
         }
-        return store(std::move(lib));
+        return true;
+        });
     }
 
     bool replace(const std::string& name) {
-        refresh();
-        auto lib = library_;
+        return store([&](ShapeLibrary& lib) {
         for (auto& s : lib.shapes) {
             if (s.name == name) {
                 s.curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
-                return store(std::move(lib));
+                return true;
             }
         }
         return false;
+        });
     }
 
     bool remove(const std::string& name) {
-        refresh();
-        auto lib = library_;
+        return store([&](ShapeLibrary& lib) {
         const auto before = lib.shapes.size();
         std::erase_if(lib.shapes, [&name](const Shape& s) { return s.name == name; });
         if (lib.shapes.size() == before)
             return false;
         std::erase(lib.favourites, shapeKey(kUserBank, name));
-        return store(std::move(lib));
+        return true;
+        });
     }
 
     void say(std::string note) {
@@ -692,7 +686,7 @@ class ShapeBrowser final : public Panel {
     }
 
     void saveNew() {
-        const std::string suggestion = state_->freshName({});
+        const std::string suggestion = ShapeState::freshName(state_->library(), {});
         const auto commit = [this](const std::string& name) {
             const std::string saved = state_->save(name);
             if (saved.empty())
@@ -859,7 +853,7 @@ class ShapeStrip final : public Panel {
                     state_->toggleFavourite(entry.key);
             }
         } else if (z == kSave) {
-            const std::string suggestion = state_->freshName({});
+            const std::string suggestion = ShapeState::freshName(state_->library(), {});
             const auto commit = [this](const std::string& name) {
                 if (!state_->save(name).empty())
                     state_->bank = state_->userBank();

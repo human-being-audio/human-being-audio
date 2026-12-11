@@ -4,15 +4,19 @@
 // JUCE and the product's identity, not the product.
 #include <hba/host/host_programs.h>
 #include <hba/host/studio_preset_bank.h>
+#include <hba/host/user_library.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <array>
+#include <barrier>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -332,4 +336,75 @@ TEST_CASE("The host's program list and the library read the bank as they read ev
     CHECK_FALSE(programs.reads(R"({"name": "Broken"})"));
     programs.load(2);
     CHECK(programs.currentName() == "Alpha");
+}
+
+TEST_CASE("Two editors starring separate presets keep both additions", "[user-library]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session session;
+    const hba::host::UserLibrary a(scratchFolder().getFullPathName()), b(scratchFolder().getFullPathName());
+    REQUIRE(a.favouritesFile().isAChildOf(scratchFolder()));
+    REQUIRE(a.favourites().empty());
+    REQUIRE(b.favourites().empty());
+    std::barrier start(2);
+    bool saved = false;
+    std::thread writer([&] {
+        start.arrive_and_wait();
+        saved = a.editFavourites([](auto& keys) { keys.emplace_back("Bank/A"); });
+    });
+    start.arrive_and_wait();
+    const bool second = b.editFavourites([](auto& keys) { keys.emplace_back("Bank/B"); });
+    writer.join();
+    REQUIRE(saved);
+    REQUIRE(second);
+    auto keys = a.favourites();
+    std::sort(keys.begin(), keys.end());
+    CHECK(keys == std::vector<std::string>{"Bank/A", "Bank/B"});
+}
+
+TEST_CASE("A star cannot erase a damaged library", "[user-library]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session session;
+    const hba::host::UserLibrary library(scratchFolder().getFullPathName());
+    const auto file = library.shapesFile();
+    REQUIRE(file.isAChildOf(scratchFolder()));
+    REQUIRE(file.getParentDirectory().createDirectory());
+    const juce::String damaged = R"({"shapes":[{"name":"Saved","points":[[0,1,0,"hold"]]}])";
+    REQUIRE(file.replaceWithText(damaged));
+    CHECK_FALSE(library.editShapeLibrary([](auto& lib) {
+        lib.favourites.emplace_back("Gates/Trance");
+        return true;
+    }));
+    CHECK(file.loadFileAsString() == damaged);
+    const auto stars = library.favouritesFile();
+    REQUIRE(stars.getParentDirectory().createDirectory());
+    for (const auto& text : {juce::String("["), juce::String("{}"), juce::String(R"(["Bank/A",3])")}) {
+        REQUIRE(stars.replaceWithText(text));
+        CHECK_FALSE(library.editFavourites([](auto& keys) { keys.emplace_back("Bank/B"); }));
+        CHECK(stars.loadFileAsString() == text);
+    }
+}
+
+TEST_CASE("A library edit keeps legacy curves and changes written since the shelf opened", "[user-library]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session session;
+    const hba::host::UserLibrary a(scratchFolder().getFullPathName()), b(scratchFolder().getFullPathName());
+    const auto file = a.shapesFile();
+    REQUIRE(file.isAChildOf(scratchFolder()));
+    REQUIRE(file.getParentDirectory().createDirectory());
+    REQUIRE(file.replaceWithText(R"({"shapes":[{"name":"Saved","points":[[0,1,0,"hold"]]}]})"));
+    const auto original = a.shapeLibrary();
+    REQUIRE(original.shapes.size() == 1);
+    REQUIRE(b.editShapeLibrary([](auto& lib) {
+        lib.shapes.push_back({"Riser", hba::dsp::curves::rampUp(), 4.0});
+        return true;
+    }));
+    REQUIRE(a.editShapeLibrary([](auto& lib) {
+        lib.favourites.emplace_back("Yours/Saved");
+        return true;
+    }));
+    const auto result = b.shapeLibrary();
+    REQUIRE(result.shapes.size() == 2);
+    CHECK(result.shapes.front() == original.shapes.front());
+    CHECK(result.shapes.back().name == "Riser");
+    CHECK(result.favourites == std::vector<std::string>{"Yours/Saved"});
 }

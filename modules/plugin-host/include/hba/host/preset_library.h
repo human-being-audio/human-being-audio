@@ -40,6 +40,9 @@ class PresetLibrary {
         files.exportFile = [this](int index) { exportPreset(index); };
         files.import = [this] { import(); };
         files.showFolder = [this] { showFolder(); };
+        files.favouritesFailed = [this] {
+            tell("Favourites not saved", "Check that Favourites.json is readable and writable, then try again.");
+        };
     }
 
     ~PresetLibrary() {
@@ -156,8 +159,11 @@ class PresetLibrary {
 
     // Its star and, when it is the preset the session shows, the session's name go with it.
     void renamed(const Target& preset, const std::string& name) {
-        if (auto favourites = renamedFavourites(model_.favourites(), preset.category, preset.name, name))
-            model_.setFavourites(*favourites);
+        if (!model_.editFavourites([&](auto& keys) {
+                if (auto updated = renamedFavourites(keys, preset.category, preset.name, name))
+                    keys = std::move(*updated);
+            }))
+            model_.presetFiles.favouritesFailed();
         auto& bank = programs_.bank();
         if (bank.currentName() == preset.name && programs_.programOf(preset.name) < 0)
             bank.setCurrentName(name);

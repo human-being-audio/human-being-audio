@@ -98,11 +98,16 @@ class PluginModel final
     std::vector<std::string> favourites() const override {
         return library_.favourites(lc::kRenamedFavourites, presets());
     }
-    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
+    bool editFavourites(const hba::kit::Model::FavouriteEdit& edit) override {
+        return library_.editFavourites([&](auto& keys) {
+            if (!lc::kRenamedFavourites.empty())
+                keys = hba::core::favouritesNow(std::move(keys), lc::kRenamedFavourites, presets());
+            edit(keys);
+        });
+    }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
-    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
     hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
-    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
+    bool editShapeLibrary(const hba::kit::Model::ShapeEdit& edit) override { return library_.editShapeLibrary(edit); }
 
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }

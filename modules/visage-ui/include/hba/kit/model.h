@@ -184,6 +184,14 @@ class Model {
     virtual std::vector<std::string> favourites() const { return {}; }
     virtual bool setFavourites(const std::vector<std::string>& /*keys*/) { return false; }
 
+    // File-backed models run the edit under the same lock as the read and write.
+    using FavouriteEdit = std::function<void(std::vector<std::string>&)>;
+    virtual bool editFavourites(const FavouriteEdit& edit) {
+        auto keys = favourites();
+        edit(keys);
+        return setFavourites(keys);
+    }
+
     // The library's actions on preset files (indices as presets() lists them), set by the plug-in's editor
     // (hba::host::StudioPluginEditor) for every product; each asks and reports in its own dialogs. Unset where
     // nothing hosts the editor, the library offers none. Only the player's own presets (`owned`) can be renamed,
@@ -195,6 +203,7 @@ class Model {
         std::function<void(int index)> exportFile;
         std::function<void()> import;
         std::function<void()> showFolder;
+        std::function<void()> favouritesFailed;
     };
     PresetFiles presetFiles;
     // Counts the changes those actions made to the list of presets, so the library reads it again.
@@ -224,6 +233,12 @@ class Model {
     virtual ShapeLibrary shapeLibrary() const { return {userShapes(), {}}; }
     virtual bool setShapeLibrary(const ShapeLibrary& library) {
         return library.favourites.empty() && setUserShapes(library.shapes);
+    }
+
+    using ShapeEdit = std::function<bool(ShapeLibrary&)>;
+    virtual bool editShapeLibrary(const ShapeEdit& edit) {
+        auto library = shapeLibrary();
+        return edit(library) && setShapeLibrary(library);
     }
 
     // Optional: without these the editor draws one cycle in sixteenths.
