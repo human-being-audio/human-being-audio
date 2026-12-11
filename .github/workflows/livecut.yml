@@ -25,7 +25,9 @@ env:
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
-  CCACHE_MAXSIZE: 500M
+  # As native.yml's ubuntu job's.
+  CCACHE_MAXSIZE: 2G
+  CCACHE_SLOPPINESS: time_macros
   CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 defaults:
@@ -81,6 +83,9 @@ jobs:
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
 
+      # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
+      - name: Note when the build starts
+        run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         id: ccache
         with:

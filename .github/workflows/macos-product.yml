@@ -18,7 +18,9 @@ env:
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_NOHASHDIR: 'true'
   CCACHE_COMPRESS: 'true'
-  CCACHE_MAXSIZE: 500M
+  # As native.yml's ubuntu job's.
+  CCACHE_MAXSIZE: 2G
+  CCACHE_SLOPPINESS: time_macros
   CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
 
 jobs:

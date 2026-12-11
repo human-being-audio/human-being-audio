@@ -22,13 +22,15 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: bash cmake/queue-guard.sh
     # The products of a batch take turns in one ccache directory, so each starts from its own cache and reports its own
-    # hit rate under its own heading in the job's summary.
+    # hit rate under its own heading in the job's summary. HBA_CCACHE_SINCE is when this product's turn starts:
+    # the report keeps only the entries its build used, which is all main saves (ci_summary.py).
     - name: Clear the previous product's ccache
       shell: pwsh
       env:
         PRODUCT: ${{ inputs.product }}
       run: |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $env:CCACHE_DIR, $env:CCACHE_STATSLOG
+        Add-Content -LiteralPath $env:GITHUB_ENV -Value "HBA_CCACHE_SINCE=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
         Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "## $env:PRODUCT"
     - uses: actions/cache/restore@v6
       id: ccache
@@ -64,8 +66,10 @@ runs:
         path: products/${{ inputs.product }}/build/*/junit.xml
         if-no-files-found: ignore
         overwrite: true
-    # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
-    - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+    # Pull requests and the merge queue only restore: saving every run's ccache would evict main's. Torus Glide's
+    # shared-editor build compiles one target, so its trimmed cache would lose the rest of Torus Glide's objects.
+    - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true' &&
+        !(inputs.product == 'torus-glide' && inputs.editor-only == 'true')
       uses: actions/cache/save@v6
       with:
         path: .ccache
