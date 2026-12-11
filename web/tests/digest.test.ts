@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ProductSlug } from "../lib/catalog.ts";
-import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
+import {
+  ARCHIVE,
+  PRODUCT_SLUGS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import type { ReleaseNoteEntry } from "../lib/changelog.ts";
 import { parseReleaseNote } from "../lib/changelog.ts";
@@ -176,7 +181,7 @@ const row = (
   ...extra,
 });
 
-void test("the month's releases are read from GitHub: paid, published that month, not drafts or pre-releases", async () => {
+void test("the month's releases are read from GitHub: paid, listed, published that month, not drafts or pre-releases", async () => {
   const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
   const pages: unknown[][] = [
     [
@@ -191,6 +196,9 @@ void test("the month's releases are read from GitHub: paid, published that month
     [
       row(`${SECOND}/v0.2.0`, "2026-11-01T00:00:00Z"),
       row("nonsense", "2026-11-01T00:00:00Z"),
+      ...ARCHIVE.map(({ finalRelease }) =>
+        row(finalRelease, "2026-11-02T00:00:00Z")
+      ),
     ],
   ];
   const urls: string[] = [];

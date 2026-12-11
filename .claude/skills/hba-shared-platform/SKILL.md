@@ -59,7 +59,6 @@ or session bytes, host parameter order (saved automation), preset keys, its soun
 lacks. Leave these as they are unless the ticket is a format change the founder has decided:
 
 - Valence: its own modulation system, editor model, codec and editor frame.
-- Ligature: a song document drives it, so its own model and presets.
 - Livecut Redux: its own state reading (it checks a format attribute), parameter layout, plug-in model and
   preset bank.
 - Halide and Tessera: their own preset codecs (a schema version, 4-decimal rounding, a `curves` object).

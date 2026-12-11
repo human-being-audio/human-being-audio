@@ -297,13 +297,7 @@ jobs:
               install -m 755 "$artifacts/Standalone/$NAME" "$stage/Standalone/"
               platform=linux ;;
           esac
-          # A companion's VST3, and on macOS its AU, go beside the product's own (release.py plugins).
           PY=$(command -v python3 || command -v python)
-          while IFS=$'\t' read -r name built; do
-            built="products/$PRODUCT/build/release/$built"
-            cp -a "$built/VST3/$name.vst3" "$stage/VST3/"
-            if [[ $RUNNER_OS == macOS ]]; then cp -a "$built/AU/$name.component" "$stage/AU/"; fi
-          done < <("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"])[1:]]' | tr -d '\r')
           # Each plug-in's CLAP, where its release built one (its record's formats).
           while IFS=$'\t' read -r name built; do
             mkdir -p "$stage/CLAP"

@@ -9,6 +9,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = {"studio.json", ".github/workflows/native.yml"}
 # Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
@@ -19,7 +22,8 @@ TIDY_SETTINGS = {".clang-tidy"}
 # rules are run by hand, by the weekly task or by the plan job's unit tests on every change.
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
                    "factory/quality/test_ci_summary.py",
-                   "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py"}
+                   "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py",
+                   "factory/quality/test_catalog.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -40,10 +44,6 @@ MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
 MODULES_JOB_SOURCES = ("modules/dsp/", "modules/core/", "modules/plugin-host/core/",
                        "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/src/kit/model.cpp",
                        "modules/CMakeLists.txt", "cmake/")
-# Products whose build compiles another product's code: Ligature's studio voices build these instruments' core and
-# engine directories and embed their factory presets (products/ligature/voices/CMakeLists.txt).
-BUILDS_FROM = {"ligature": ("torus-glide", "lineage", "datum", "strike-body")}
-BORROWED_PARTS = ("core/", "engine/", "presets/")
 # Products whose engines factory/showcase/CMakeLists.txt compiles into studio-showcase.
 SHOWCASE_PRODUCTS = ("livecut-redux", "tract-form", "pole-field", "cutline", "torus-glide", "strike-body", "prism-vein", "lineage", "diptych")
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
@@ -70,7 +70,7 @@ RESEARCH_GAIN_SOURCES = (
 # drift). Dealt out in this order, the macOS batches take about as long as each other. A product missing here is dealt
 # first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
-                       "strike-body", "ligature", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
+                       "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
                        "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # One macOS job is a batch: its runner builds, tests and validates up to MACOS_BATCH products in turn, and
 # macos-product.yml has a step for each. GitHub gives this account at most five macOS runners at once; on 2026-12-10 it
@@ -90,13 +90,13 @@ MACOS_BATCH = 8
 # minutes, a macOS product job ran 3 to 10 minutes on 2026-12-09, and Queue watch raises "stalled" when nothing
 # merges for an hour. The sample:
 # Valence, an instrument; Pole Field, an effect with a sidechain bus, whose tests hold both shared macOS-only suites
-# (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Ligature, the largest editor, which also compiles
-# four other instruments' engines. A change that selects only some of these tops the sample up from what it selects,
+# (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Cutline, the MIDI effect, whose Audio Unit auval
+# checks as an aumi. A change that selects only some of these tops the sample up from what it selects,
 # longest first. The merge queue tests every product it builds. Windows also builds Torus Glide's shared editor
 # target when the sample leaves Torus Glide out, so the sample carries plugin-host's Windows editor suite too.
 # Livecut Redux is never in it: before merge livecut.yml's macOS leg runs for Livecut's own files, livecut.yml,
 # pluginval.sh or clap-validator.sh only.
-BEFORE_MERGE_SAMPLE = ("ligature", "valence", "pole-field")
+BEFORE_MERGE_SAMPLE = ("cutline", "valence", "pole-field")
 # What native.yml plans for: the two events that run before a change merges, and main's own build after it (on a
 # timer or by hand, never per merge: it would take the runners the next pull request is waiting for).
 BEFORE_MERGE = ("pull_request", "merge_group")
@@ -113,17 +113,18 @@ PLATFORM_CI_INPUTS = (".github/workflows/native.yml", *MACOS_WORKFLOW,
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
 PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
-# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py).
+# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py,
+# which reads release.py and the catalog it reads).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs), and each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
     r"products/[^/]+/docs/parameters\.json$|products/[^/]+/ui/src/theme\.h$|products/[^/]+/LICENSE$|"
     r"products/[^/]+/(?:plugin/)?src/(?:PluginProcessor\.(?:h|cpp)|Presets\.cpp)$|"
-    r"products/[^/]+/core/.*params\.(?:h|cpp)$|products/ligature/core/include/lg/document\.h$|"
+    r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
     r"modules/core/include/hba/core/history\.h$|cmake/Product\.h\.in$|"
-    r"factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|fixtures/store/)")
+    r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|fixtures/store/)")
 
 
 @functools.lru_cache(maxsize=None)
@@ -192,10 +193,8 @@ def affected(products, changes, root=ROOT):
                     or names_shared_test(cmake_text(root / "products" / name), p, "modules/"))
         if name == "livecut-redux" and p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
             return True
-        if p.startswith(f"products/{name}/"):
-            return (not p.endswith(".md") and not p.startswith(f"products/{name}/press/")
-                    and p != f"products/{name}/LICENSE")
-        return any(p.startswith(f"products/{dep}/{part}") for dep in BUILDS_FROM.get(name, ()) for part in BORROWED_PARTS)
+        return (p.startswith(f"products/{name}/") and not p.endswith(".md")
+                and not p.startswith(f"products/{name}/press/") and p != f"products/{name}/LICENSE")
 
     return [name for name in products if any(touches(name, p) for p in changes)]
 
@@ -293,7 +292,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml", ".github/workflows/bundle.yml",
                   ".github/workflows/publish.yml", ".github/workflows/edition.yml",
                   ".github/workflows/note.yml", ".github/workflows/archive-backfill.yml",
-                  ".github/workflows/store-watch.yml"} for p in paths) or any(
+                  ".github/workflows/store-watch.yml", ".github/workflows/retire.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
         jobs.append("factory")
     if event == "pull_request" and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
@@ -516,7 +515,7 @@ def main():
     editor.add_argument("--available", action="store_true", help="skip products without a database for the selected preset")
     editor.add_argument("products", nargs="*")
     args = parser.parse_args()
-    products = list(json.loads((ROOT / "studio.json").read_text())["products"])
+    products = list(catalog.products())
     if args.action == "plan":
         changes = changed_files(args.base)
         version_only = version_only_projects(products, changes, args.base)

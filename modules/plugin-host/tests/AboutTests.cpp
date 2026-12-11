@@ -44,8 +44,8 @@ TEST_CASE("About links to the product's changelog on the site, in reach of the k
     CHECK(whatsNew->getTitle().contains(hba::product::name));
 
     // In the masthead beside Manual, clear of the studio mark (x 23 to 57) and of every other control, each label
-    // whole: at the narrowest About any editor shows (Ligature Link's, 580 wide, at 70 %), at a 1280-wide editor's
-    // 70 % and at its 200 %.
+    // whole: at 406 wide, narrow enough that the version moves under the mark, at a 1280-wide editor's 70 % and at
+    // its 200 %.
     for (const int width : {406, 896, 2560}) {
         INFO("About " << width << " wide");
         sheet->setBounds(0, 0, width, 700);

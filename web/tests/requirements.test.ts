@@ -161,7 +161,7 @@ void test("known issues are the plug-in's own and the studio-wide ones, never pu
 });
 
 void test("macOS install notes explain format customization and how to uninstall bundles", () => {
-  for (const product of [undefined, PRODUCTS_BY_SLUG.ligature]) {
+  for (const product of [undefined, PRODUCTS_BY_SLUG.cutline]) {
     const macos = installNotes(product).find(({ id }) => id === "macos");
     assert.ok(macos !== undefined, "the install notes lost their macOS note");
     const text = macos.paragraphs.map(plainText).join("\n");
@@ -173,10 +173,14 @@ void test("macOS install notes explain format customization and how to uninstall
     assert.match(text, /\/Library\/Application Support\/Human Being Audio/u);
     assert.match(text, /uninstall/iu);
   }
-  const ligature = installNotes(PRODUCTS_BY_SLUG.ligature)
+  const cutline = installNotes(PRODUCTS_BY_SLUG.cutline)
     .flatMap(({ paragraphs }) => paragraphs.map(plainText))
     .join("\n");
-  assert.match(ligature, /Ligature Link\.component/u);
+  assert.match(cutline, /Audio Unit MIDI FX/u);
+  assert.match(
+    cutline,
+    /\/Library\/Audio\/Plug-Ins\/Components\/Cutline\.component/u
+  );
 });
 
 void test("the Ubuntu install note is the install.sh both Linux archives pack", () => {

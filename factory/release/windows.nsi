@@ -19,20 +19,9 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 !uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
 
-; A companion plug-in (studio.json's companions) installs its VST3 and CLAP beside the product's own. release.py
-; nsis writes $%PLUGIN_COMPANIONS%: INSTALLS, MANUAL (the product's manual, written beside it), and the macros that
-; install and remove each of the product's companions.
-!macro InstallCompanion _NAME
-  SetOutPath "$COMMONFILES64\VST3\${_NAME}.vst3"
-  File /r "$%PAYLOAD%\VST3\${_NAME}.vst3\*"
-  SetOutPath "$COMMONFILES64\CLAP"
-  File "$%PAYLOAD%\CLAP\${_NAME}.clap"
-!macroend
-!macro RemoveCompanion _NAME
-  RMDir /r "$COMMONFILES64\VST3\${_NAME}.vst3"
-  Delete "$COMMONFILES64\CLAP\${_NAME}.clap"
-!macroend
-!include "$%PLUGIN_COMPANIONS%"
+; release.py nsis writes $%PRODUCT_NSH%: INSTALLS, and MANUAL, the product's manual written beside it, unless the
+; product has none (an experiment).
+!include "$%PRODUCT_NSH%"
 
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
@@ -65,11 +54,12 @@ Section "Install"
   File /r "$%PAYLOAD%\VST3\${NAME}.vst3\*"
   SetOutPath "$COMMONFILES64\CLAP"
   File "$%PAYLOAD%\CLAP\${NAME}.clap"
-  !insertmacro InstallCompanions
   SetOutPath "$INSTDIR"
   File "$%PAYLOAD%\Standalone\${NAME}.exe"
   File "$%GITHUB_WORKSPACE%\products\$%PRODUCT%\LICENSE"
-  File "${MANUAL}"
+  !ifdef MANUAL
+    File "${MANUAL}"
+  !endif
   ; Earlier versions installed the developer README.md here, which the manual replaces.
   Delete "$INSTDIR\README.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -91,7 +81,6 @@ Section "Uninstall"
   SetShellVarContext all
   RMDir /r "$COMMONFILES64\VST3\${NAME}.vst3"
   Delete "$COMMONFILES64\CLAP\${NAME}.clap"
-  !insertmacro RemoveCompanions
   Delete "$INSTDIR\${NAME}.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\${NAME} manual.html"

@@ -6,7 +6,7 @@
 //
 // - Picking a program loads that factory preset exactly as picking it in the library does: while the editor is open
 //   it is one undo step on the slot (A or B) being edited; with the editor closed it is not on the undo list. A
-//   preset the product refuses (a Ligature follower) leaves the program where it was, and the host is told.
+//   preset the product refuses leaves the program where it was, and the host is told.
 // - The current program is the factory preset last loaded, by any route (the host, the library, the top bar's
 //   arrows). Loading one of the player's presets, or editing, leaves it where it was, so the host's list never jumps.
 //   It is kept in the session, so a reloaded session reports what it reported when it was saved.
@@ -216,7 +216,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     }
 
   private:
-    // False when nothing loaded: the product may refuse a preset (a Ligature follower plays its leader's song).
+    // False when nothing loaded: the product may refuse a preset.
     bool apply(int program) {
         const int index = presetIndex(program);
         if (index < 0)

@@ -46,8 +46,8 @@ RERUN = ("Run **Store watch** again once it is fixed (`gh workflow run store-wat
 
 
 def expected_keys():
-    """Every store key the site sells: each paid product's slug and the edition on sale."""
-    return [slug for slug, settings in release.PRODUCTS.items() if settings["tier"] == "paid"] + [
+    """Every store key the site sells: each sold product's slug and the edition on sale."""
+    return [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)] + [
         release.edition_key(release.EDITION)]
 
 
@@ -320,6 +320,11 @@ def watch(env, patience, today):
     except ValueError as error:
         problems.append(f"POLAR_BENEFITS in the release environment can't be read: {error}")
         mapping = {}
+    retired = sorted(set(mapping) & set(release.catalog.archive()))
+    notes += [f"POLAR_BENEFITS still names `{key}`, which is retired, so the watch leaves its benefit alone: remove "
+              "the key from the release environment's POLAR_BENEFITS (factory/release/README.md, \"Retire a "
+              "product\")." for key in retired]
+    mapping = {key: value for key, value in mapping.items() if key not in retired}
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
         # One retry loop covers network errors, 5xx site responses and Polar blips without nesting tries.

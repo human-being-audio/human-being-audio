@@ -32,7 +32,6 @@ import geodesic from "./geodesic.ts";
 import helix from "./helix.ts";
 import horizon from "./horizon.ts";
 import iris from "./iris.ts";
-import knot from "./knot.ts";
 import lattice from "./lattice.ts";
 import membrane from "./membrane.ts";
 import monoliths from "./monoliths.ts";
@@ -134,7 +133,6 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   helix,
   horizon,
   iris,
-  knot,
   lattice,
   pendulum,
   membrane,

@@ -333,7 +333,7 @@ def main():
         print(f"{len(dead)} dead entries, {round(sum(c['size_in_bytes'] for c, _ in dead) / 1024**2)} MB.")
         print(gone_line(summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))["queue_gone"]))
         return
-    products = list(json.loads((native.ROOT / "studio.json").read_text())["products"])
+    products = list(native.catalog.products())
     runs, flaky, compiled, caches, open_prs, queue_refs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),

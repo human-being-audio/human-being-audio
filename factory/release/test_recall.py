@@ -1,4 +1,4 @@
-"""Every plug-in the installers hold needs a saved VST3 session and independent parameter expectations, and its
+"""Every plug-in release.yml may release needs a saved VST3 session and independent parameter expectations, and its
 Audio Unit must open the same sessions."""
 from contextlib import redirect_stdout
 import io
@@ -10,14 +10,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import verify_recall
-from release import PRODUCTS, plugins, product
+from release import PRODUCTS, catalog, plugins, product
+
+# A product in development needs no session until it can be released (factory/release/README.md).
+RELEASABLE = [slug for slug, item in PRODUCTS.items() if catalog.is_releasable(item)]
 
 
 class RecallFixtures(unittest.TestCase):
     def test_every_plug_in_has_a_session_and_parameter_expectations(self):
         fixtures = Path(__file__).with_name("fixtures")
         parameters = json.loads((fixtures / "parameters.json").read_text())
-        keys = [plugin["key"] for slug in PRODUCTS for plugin in plugins(product(slug))]
+        keys = [plugin["key"] for slug in RELEASABLE for plugin in plugins(product(slug))]
         self.assertEqual(set(parameters), set(keys))
         for key in keys:
             with self.subTest(plugin=key):
@@ -32,7 +35,7 @@ class RecallFixtures(unittest.TestCase):
         # before saved. A release that changes a product's format adds its predecessor's session to earlier.json.
         fixtures = Path(__file__).with_name("fixtures")
         earlier = json.loads((fixtures / "earlier.json").read_text())
-        keys = [plugin["key"] for slug in PRODUCTS for plugin in plugins(product(slug))]
+        keys = [plugin["key"] for slug in RELEASABLE for plugin in plugins(product(slug))]
         self.assertLessEqual({"livecut-redux", "pole-field"}, set(earlier))
         self.assertLessEqual(set(earlier), set(keys))
         for key, versions in earlier.items():
@@ -142,11 +145,11 @@ class AudioUnitRecall(unittest.TestCase):
                 self.assertNotIn(verify_recall.PRIVATE_DATA, state)
 
     def test_macos_checks_the_installed_audio_unit_beside_the_vst3(self):
-        vst3 = "/Library/Audio/Plug-Ins/VST3/Ligature Link.vst3"
+        vst3 = "/Library/Audio/Plug-Ins/VST3/Pole Field.vst3"
         self.assertEqual(verify_recall.audio_unit(vst3, None, "darwin"),
-                         Path("/Library/Audio/Plug-Ins/Components/Ligature Link.component"))
-        self.assertEqual(verify_recall.audio_unit(vst3, "/tmp/Ligature Link.component", "darwin"),
-                         Path("/tmp/Ligature Link.component"))
+                         Path("/Library/Audio/Plug-Ins/Components/Pole Field.component"))
+        self.assertEqual(verify_recall.audio_unit(vst3, "/tmp/Pole Field.component", "darwin"),
+                         Path("/tmp/Pole Field.component"))
         self.assertIsNone(verify_recall.audio_unit(vst3, None, "linux"))
 
     def test_an_audio_unit_that_ignores_an_old_session_fails(self):

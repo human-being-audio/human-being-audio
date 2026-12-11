@@ -18,8 +18,8 @@ A new source file goes in `ui/CMakeLists.txt` (the build reconfigures itself); p
 `CONFIGURE_DEPENDS`, so a new or edited preset JSON is picked up by the next build. The realtime-sanitizer preset
 runs in CI only. Live keeps the plug-in binary it loaded — after an
 install, ask the founder to restart Live. Validators: `auval -strict -v <type> <pluginCode> <manufacturerCode>` (codes in
-`studio.json`; the type is `aumu` for an instrument, `aumf` for an effect and `aumi` for the MIDI
-effects Cutline and Ligature, or read it from the built component as `release.yml` does:
+`studio.json`; the type is `aumu` for an instrument, `aumf` for an effect and `aumi` for a MIDI
+effect such as Cutline, or read it from the built component as `release.yml` does:
 `plutil -extract AudioComponents.0.type raw -o - <component>/Contents/Info.plist`), and pluginval in CI.
 
 ## Drive the editor off-screen
@@ -35,7 +35,7 @@ line, coordinates in design pixels (1280×800):
 
 | command | does |
 |---|---|
-| `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. Ligature: 0 perform, 1 section, 2 bridge, 3 harmony, 4–7 chords/bass/melody/arp, 8 groove, 9 motion (tab 0–1 modulators, 2 matrix, 3 responses), 10 library |
+| `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. |
 | `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D`, `hover X Y [MS]` | pointer events and timed hover (tooltips) |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `key NAME` | key press (`F2`, `Delete`, `Backspace`, `Return`, `Escape`, `Tab`, `Space`, `Left`/`Right`/`Up`/`Down`) |
@@ -43,7 +43,7 @@ line, coordinates in design pixels (1280×800):
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
 | `cc CC VALUE` | deliver a MIDI CC message (MIDI learn testing) |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
-| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; `shapes.user`, `shapes.favourites`; `presets.*`, `tip.*`, `learn.*`, `render`, `mpe` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` (Ligature: `section.1.tonic`, `chord.1.2.beats`, `groove.1.6`, `part.2.mute`, `pins`, `undo`) |
+| `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; `shapes.user`, `shapes.favourites`; `presets.*`, `tip.*`, `learn.*`, `render`, `mpe` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` |
 | `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did) |
 | `size PERCENT` | show the editor at that size, as the size menu does (`size 80`: what a 1366×768 screen opens); coordinates stay in design pixels |
 | `shot FILE` | capture a 2560×1600 PNG (at 100 %) |

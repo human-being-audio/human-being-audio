@@ -8,7 +8,6 @@ import cutline from "../../products/cutline/docs/parameters.json" with { type: "
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
-import ligature from "../../products/ligature/docs/parameters.json" with { type: "json" };
 import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
@@ -33,7 +32,6 @@ import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
-import ligatureManual from "./manuals/ligature.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
@@ -170,7 +168,6 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   datum: normalizeReference(datum),
   diptych: normalizeReference(diptych),
   halide: normalizeReference(halide),
-  ligature: normalizeReference(ligature),
   lineage: normalizeReference(lineage),
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
@@ -197,7 +194,6 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   datum: datumManual,
   diptych: diptychManual,
   halide: halideManual,
-  ligature: ligatureManual,
   lineage: lineageManual,
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,

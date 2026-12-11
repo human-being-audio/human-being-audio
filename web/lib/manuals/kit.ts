@@ -9,13 +9,8 @@ export interface KitSection {
   body: readonly string[];
 }
 
-// Undo depth: modules/core/include/hba/core/history.h's default, which Ligature raises for its songs.
-export const HISTORY_DEPTH: { default: number } & Partial<
-  Record<ProductSlug, number>
-> = {
-  default: 64,
-  ligature: 96,
-};
+// Undo depth: modules/core/include/hba/core/history.h's default.
+export const HISTORY_DEPTH = 64;
 
 // The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
 // `learn_` member of the product's PluginProcessor.h.
@@ -30,7 +25,6 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   datum: [],
   diptych: [1, 74],
   halide: [1, 64, 74],
-  ligature: [],
   lineage: [1, 64, 74],
   "livecut-redux": [1, 74],
   "pole-field": [1, 74],
@@ -107,7 +101,6 @@ export const kitSections = (
   product: Pick<Product, "name" | "slug">
 ): KitSection[] => {
   const { name, slug } = product;
-  const depth = HISTORY_DEPTH[slug] ?? HISTORY_DEPTH.default;
   const mutates = MUTATES.includes(slug);
   return [
     {
@@ -146,7 +139,7 @@ export const kitSections = (
     },
     {
       body: [
-        `Undo and Redo are in the top bar, lit when there is something to undo or redo. ${MOD}Z undoes; ${MOD}⇧Z or ${MOD}Y redoes. ${name} keeps ${depth} steps. A burst of wheel notches or arrow keys on one control is one step, which ends after 450 ms of quiet. A drag, a click or a menu pick is always a step of its own, and a click that moved nothing leaves none. History belongs to the plug-in rather than the window, so it survives closing and reopening the editor.`,
+        `Undo and Redo are in the top bar, lit when there is something to undo or redo. ${MOD}Z undoes; ${MOD}⇧Z or ${MOD}Y redoes. ${name} keeps ${HISTORY_DEPTH} steps. A burst of wheel notches or arrow keys on one control is one step, which ends after 450 ms of quiet. A drag, a click or a menu pick is always a step of its own, and a click that moved nothing leaves none. History belongs to the plug-in rather than the window, so it survives closing and reopening the editor.`,
         "A and B hold two complete settings to compare. Click A or B to switch. The first switch to B starts it as a copy of A. Each slot keeps its own history, so Undo after a switch walks back only through the edits made in that slot. Right-click A or B to copy the slot you are on to the other; the copy is a step in the other slot’s history, so you can undo it there.",
       ],
       id: "history",

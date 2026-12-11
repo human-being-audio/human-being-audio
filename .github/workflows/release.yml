@@ -7,7 +7,7 @@ on:
       product:
         description: Product to package
         type: choice
-        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, ligature, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, tessera, halide, coriolis, vernier]
+        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, tessera, halide, coriolis, vernier]
         required: true
       publish:
         description: Publish the verified draft immediately
@@ -231,8 +231,8 @@ jobs:
           choco install nsis --version=3.13 --yes --no-progress
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory dist | Out-Null
-          $env:PLUGIN_COMPANIONS = "$env:RUNNER_TEMP\companions.nsh"
-          python factory/release/release.py nsis $env:PRODUCT $env:PLUGIN_COMPANIONS
+          $env:PRODUCT_NSH = "$env:RUNNER_TEMP\product.nsh"
+          python factory/release/release.py nsis $env:PRODUCT $env:PRODUCT_NSH
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 factory/release/windows.nsi
       - name: Sign the finished Windows installer

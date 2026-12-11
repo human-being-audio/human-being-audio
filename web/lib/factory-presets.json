@@ -59,7 +59,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 32
   },
   "tract-form": {
@@ -153,7 +152,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 58
   },
   "pole-field": {
@@ -244,7 +242,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 50
   },
   "cutline": {
@@ -329,7 +326,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 56
   },
   "torus-glide": {
@@ -386,7 +382,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "strike-body": {
@@ -467,7 +462,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 50
   },
   "lineage": {
@@ -543,7 +537,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 40
   },
   "datum": {
@@ -610,7 +603,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "prism-vein": {
@@ -692,100 +684,7 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 50
-  },
-  "ligature": {
-    "categories": [
-      {
-        "category": "Afro House",
-        "presets": ["Copper Sunrise", "Red Earth Ritual"]
-      },
-      {
-        "category": "Ambient",
-        "presets": ["Glacier Hymn"]
-      },
-      {
-        "category": "City Pop",
-        "presets": ["Harbor Lights"]
-      },
-      {
-        "category": "Deep House",
-        "presets": ["Basement Glow", "Indigo Hours"]
-      },
-      {
-        "category": "DnB",
-        "presets": ["Obsidian Drop", "Quartz Roller"]
-      },
-      {
-        "category": "Drill",
-        "presets": ["Concrete Minor"]
-      },
-      {
-        "category": "Essentials",
-        "presets": [
-          "Afro — Amapiano Log",
-          "Ambient — Warm Float",
-          "Boom-Bap — Dusty Keys",
-          "Deep House — Velvet Groove",
-          "DnB — Liquid Sunrise",
-          "Garage — UK 2-Step",
-          "House — Classic Piano",
-          "Indie — Broken Guitar",
-          "Lo-Fi — Cozy Sunday",
-          "Neo-Soul — Warm Tines",
-          "Nu-Disco — Funk Octave",
-          "Pop — Classic 4-Chord",
-          "Pop — Modern Dark",
-          "Synthwave — Retro Drive",
-          "Techno — Melodic Drive",
-          "Trap — Dark 808"
-        ]
-      },
-      {
-        "category": "Garage",
-        "presets": ["Neon Pivot", "Velvet Rewind"]
-      },
-      {
-        "category": "House",
-        "presets": ["Mirrorball Circle", "Sunday Hands"]
-      },
-      {
-        "category": "Liquid",
-        "presets": ["Rain on Glass", "Soft Focus"]
-      },
-      {
-        "category": "Lo-fi",
-        "presets": ["Dusty Ninths", "Tape Weather"]
-      },
-      {
-        "category": "Long Bridges",
-        "presets": [
-          "8-Bar Key Journey — Cinematic",
-          "8-Bar Line Cliché — Midnight Soul",
-          "8-Bar Middle-8 — Pop Anthem",
-          "16-Bar Breakdown — Club Build"
-        ]
-      },
-      {
-        "category": "Neo-soul",
-        "presets": ["Honey Turnaround", "Lavender Detour"]
-      },
-      {
-        "category": "Pop",
-        "presets": ["Glass Parade", "Golden Lift"]
-      },
-      {
-        "category": "Techno",
-        "presets": ["Dub Pressure"]
-      },
-      {
-        "category": "Trance",
-        "presets": ["Gated Horizon", "Pole Star"]
-      }
-    ],
-    "kind": "songs",
-    "total": 44
   },
   "valence": {
     "categories": [
@@ -903,7 +802,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 72
   },
   "continuum": {
@@ -989,7 +887,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 45
   },
   "bench": {
@@ -1061,7 +958,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "conduit": {
@@ -1133,7 +1029,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "diptych": {
@@ -1181,7 +1076,6 @@
         "presets": ["Jaw Talk", "Loud Mouth", "Sung Note", "Twin Choir"]
       }
     ],
-    "kind": "presets",
     "total": 33
   },
   "aperture": {
@@ -1251,7 +1145,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "remanence": {
@@ -1338,7 +1231,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 48
   },
   "crestline": {
@@ -1406,7 +1298,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 34
   },
   "recoil": {
@@ -1481,7 +1372,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "tessera": {
@@ -1556,7 +1446,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "halide": {
@@ -1657,7 +1546,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 57
   },
   "coriolis": {
@@ -1739,7 +1627,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 36
   },
   "vernier": {
@@ -1845,7 +1732,6 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 60
   }
 }

@@ -351,8 +351,9 @@ def upload_once(files, polar, targets, prepared_by_path=None):
 
 
 def deliver(slug, files, polar, mapping):
-    if release.PRODUCTS[slug]["tier"] != "paid":
-        raise ValueError(f"{slug} is free: its installers are published on GitHub")
+    if not release.catalog.is_sold(release.PRODUCTS[slug]):
+        raise ValueError(f"{slug} is not sold in the store (free, or an experiment): its installers are published "
+                         "on GitHub")
     targets = benefits_for(slug, mapping)
     file_ids = upload_once(files, polar, targets)
     for benefit_id in targets:
@@ -482,7 +483,7 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
     CREDIT_DAYS; whoever holds it can use it, so it goes only to the purchase email."""
     target_benefit, = require(mapping, [release.edition_key(edition)])
     singles = {mapping[slug]: slug for slug, settings in release.PRODUCTS.items()
-               if settings["tier"] == "paid" and mapping.get(slug)}
+               if release.catalog.is_sold(settings) and mapping.get(slug)}
     editions = {benefit_id for key, benefit_id in mapping.items() if EDITION_KEY.fullmatch(key)}
     target_product = edition_product(polar, mapping, edition)
     customers = all_items(polar, "/customers/", [("email", email)])

@@ -13,7 +13,7 @@ const Image = (): ImageResponse => {
   return shareImage({
     hue: PRODUCTS[0].hue,
     kicker: `${PRODUCTS.length} plugins · ${free} free`,
-    line: "Bass synths, drum and kick synths, a break slicer, chord and spectral effects and MIDI writers.",
+    line: "Bass synths, drum and kick synths, a drum machine, a break slicer, and chord and spectral effects.",
     tag: `All for ${formatPrice(priceOf(BUNDLE))}`,
     title: "Human Being Audio",
   });

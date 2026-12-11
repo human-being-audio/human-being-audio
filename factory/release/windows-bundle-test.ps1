@@ -1,8 +1,8 @@
 param([Parameter(Mandatory)][string]$Manifest)
 $ErrorActionPreference = 'Stop'
 # Qualifies the signed All Plugins installer, from the repository root with the bundle.py env variables.
-# Choosing the last plug-in installs only it and its companions, a rerun leaves it alone once a newer version is
-# registered, and its own uninstaller removes them. Then
+# Choosing the last plug-in installs only it, a rerun leaves it alone once a newer version is registered, and its
+# own uninstaller removes it. Then
 # windows-test.ps1, the product installer's test, installs everything silently and runs the first plug-in end
 # to end before uninstalling it. Every other plug-in gets the same signature, Installed apps and VST3 identity
 # checks, and its own uninstaller must remove it, leaving no Human Being Audio folder behind. A plug-in's CLAP is
@@ -12,7 +12,7 @@ $products = @($bundle.products)
 $installer = (Resolve-Path "dist/$env:WINDOWS_FILE").Path
 $root = Join-Path $env:ProgramFiles $bundle.publisher
 
-# Plugins and PEs: the product's own VST3 and each of its companions', and the binaries of those and of their CLAPs.
+# Plugins and PEs: the product's VST3, and its binary and its CLAP's.
 function Get-Installed($product) {
     $folder = Join-Path $root $product.name
     $names = @($product.plugins | ForEach-Object { $_.name })

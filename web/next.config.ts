@@ -2,6 +2,7 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import studio from "../studio.json" with { type: "json" };
 import { buildSecurityHeaders } from "./lib/security-headers.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -39,6 +40,14 @@ const nextConfig: NextConfig = {
         permanent: false,
         source,
       })),
+      // Permanent, unlike those: a retired product's pages never come back, so browsers may remember where they went.
+      ...Object.keys(studio.archive).flatMap((slug) =>
+        ["", "/manual", "/changelog"].map((page) => ({
+          destination: `/archive#${slug}`,
+          permanent: true,
+          source: `/plugins/${slug}${page}`,
+        }))
+      ),
     ];
   },
   turbopack: { root },

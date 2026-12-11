@@ -1,7 +1,8 @@
-"""Keep a private copy of every installer delivered to the Polar store.
+"""Keep a private copy of every installer delivered to the Polar store, and give a retired product's back.
 
     archive.py keep [--notes TEXT] FILE...
     archive.py fetch --customer ID DIR
+    archive.py free TAG DIR
 
 A paid release's installers leave GitHub once the store has them, and a rebuild gives new
 signatures and checksums, so the store would otherwise hold the only copy of the attested bytes.
@@ -23,6 +24,16 @@ DIR/<tag>/<name>, with a SHA256SUMS once every installer of the tag is there. It
 malware scan, not among the customer's downloads, a failed download or a second file of one name)
 and then exits 1. Reads POLAR_ACCESS_TOKEN (scopes benefits:read, files:read,
 customer_sessions:write), POLAR_SERVER and POLAR_BENEFITS as store.py does. archive-backfill.yml
+runs it.
+
+`free` gives away the installers of TAG, <product>/v<version>, a release of a retired product (studio.json's
+archive), as a new release of the public repository: archive/<product>/v<version>, at TAG's commit, never marked
+Latest. TAG's own release cannot take them back: it is immutable once published, as every release here is. Its
+SHA256SUMS and release.json go on the new release with the installers, each installer taken from TAG's release
+where it is still there and from the private archive otherwise, and each checked against that SHA256SUMS as
+downloaded into DIR/ and as GitHub records it once uploaded. The new release is a draft until every file is on
+it; a run that stopped resumes the draft, and a published one is reported, not touched. It prints a Markdown
+summary. Reads INSTALLER_ARCHIVE_TOKEN, and GH_TOKEN with Contents write on the public repository. retire.yml
 runs it. Standard library only.
 """
 import argparse
@@ -40,9 +51,15 @@ import urllib.request
 
 import bundle
 import release
+import released_names
 import store
 
 REPOSITORY = release.STUDIO["store"]["archiveRepository"].removeprefix("https://github.com/")
+PUBLIC = release.STUDIO["repository"].removeprefix("https://github.com/")
+RETIRE = "factory/release/README.md, \"Retire a product\""
+# A retired product's free installers are a release of their own: the original's is immutable. No product
+# release tag, <product>/vX.Y.Z, can match one, as a product's slug holds no slash.
+FREE_PREFIX = "archive/"
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ASSETS_PAGE = 100
@@ -53,8 +70,8 @@ BUNDLE_TAG = bundle.ARCHIVE_TAG
 
 def tag(name):
     """The archive release an installer belongs in, or None for any other file."""
-    for slug, settings in release.PRODUCTS.items():
-        if settings["tier"] == "paid" and release.is_store_file(slug, name):
+    for slug in release.PRODUCTS:
+        if release.is_store_file(slug, name):
             return f"{slug}/v" + re.search(r"-(\d+\.\d+\.\d+)", name)[1]
     if bundle.is_bundle_file(name):
         edition, version = re.search(r"-(\d{4})-(\d+\.\d+\.\d+)", name).groups()
@@ -81,9 +98,9 @@ def release_tag(paths):
 
 
 class GitHub:
-    def __init__(self, token, repository=REPOSITORY, send=None):
+    def __init__(self, token, repository=REPOSITORY, send=None, variable="INSTALLER_ARCHIVE_TOKEN"):
         if not token:
-            raise ValueError("INSTALLER_ARCHIVE_TOKEN is not set")
+            raise ValueError(f"{variable} is not set: it is the token for {repository}")
         self.token = token
         self.repository = repository
         self.send = send or store.Polar._urlopen
@@ -101,12 +118,37 @@ class GitHub:
             raise RuntimeError(f"GitHub {method} {url} returned {status}: {data[:500]!r}")
         return json.loads(data or b"null")
 
+    def find(self, name):
+        """The repository's release for tag `name`, or None."""
+        return self.call("GET", f"/repos/{self.repository}/releases/tags/{urllib.parse.quote(name, safe='/')}",
+                         missing_ok=True)
+
     def release(self, name, notes):
         """The archive's release for tag `name`, created with `notes` if it has none yet."""
-        path = f"/repos/{self.repository}/releases"
-        found = self.call("GET", f"{path}/tags/{urllib.parse.quote(name, safe='/')}", missing_ok=True)
-        return found or self.call("POST", path, {"tag_name": name, "name": name, "body": notes,
-                                                 "draft": False, "prerelease": False, "make_latest": "false"})
+        return self.find(name) or self.call("POST", f"/repos/{self.repository}/releases",
+                                            {"tag_name": name, "name": name, "body": notes, "draft": False,
+                                             "prerelease": False, "make_latest": "false"})
+
+    def releases(self):
+        """Every release of the repository, drafts included (which a tag's lookup never finds)."""
+        found, page = [], 1
+        while True:
+            batch = self.call("GET", f"/repos/{self.repository}/releases?per_page={ASSETS_PAGE}&page={page}")
+            found += batch
+            if len(batch) < ASSETS_PAGE:
+                return found
+            page += 1
+
+    def commit(self, name):
+        """The commit tag `name` points at, or None when there is no such tag."""
+        ref = self.call("GET", f"/repos/{self.repository}/git/ref/tags/{urllib.parse.quote(name, safe='/')}",
+                        missing_ok=True)
+        if ref is None:
+            return None
+        target = ref["object"]
+        if target["type"] == "tag":
+            target = self.call("GET", f"/repos/{self.repository}/git/tags/{target['sha']}")["object"]
+        return target["sha"]
 
     def assets(self, release_id):
         found, page = [], 1
@@ -129,10 +171,47 @@ class GitHub:
     def delete(self, asset_id):
         self.call("DELETE", f"/repos/{self.repository}/releases/assets/{asset_id}")
 
+    def download(self, asset, destination):
+        """Streams a release asset to `destination`; returns its SHA-256 digest. The token goes to GitHub alone,
+        never on to the signed address GitHub sends the download to."""
+        request = urllib.request.Request(f"{API}/repos/{self.repository}/releases/assets/{asset['id']}",
+                                         headers={"Accept": "application/octet-stream", "User-Agent": store.USER_AGENT})
+        request.add_unredirected_header("Authorization", "Bearer " + self.token)
+        return stream(request, destination)
+
 
 def same(asset, path, digest):
     return (asset.get("state") == "uploaded" and asset.get("size") == path.stat().st_size
             and asset.get("digest") == "sha256:" + digest.hex())
+
+
+def fill(github, release_id, label, digests, remedy):
+    """Puts each file of `digests` ({path: SHA-256}) on release `release_id`, which `label` names, and confirms
+    GitHub holds it byte for byte. A file the release holds under the same name and SHA-256 (an earlier run that
+    stopped part way) is not uploaded again, a half-uploaded one is replaced, and a different one is refused,
+    before anything is uploaded, with `remedy`. Returns what happened to each file, by name."""
+    held = github.assets(release_id)
+    # GitHub's upload API leaves a "starter" asset behind when an upload fails part way.
+    stale = [asset for path in digests if (asset := held.get(path.name)) and asset.get("state") != "uploaded"]
+    for path, digest in digests.items():
+        asset = held.get(path.name)
+        if asset and asset not in stale and not same(asset, path, digest):
+            raise RuntimeError(f"{label} already holds a different {path.name} ({asset.get('digest')}, "
+                               f"{asset.get('size')} bytes), and {remedy}")
+    for asset in stale:
+        github.delete(asset["id"])
+    done = {}
+    for path in digests:
+        if (asset := held.get(path.name)) and asset not in stale:
+            done[path.name] = "already in"
+        else:
+            github.upload(release_id, path)
+            done[path.name] = "uploaded to"
+    held = github.assets(release_id)
+    for path, digest in digests.items():
+        if not (asset := held.get(path.name)) or not same(asset, path, digest):
+            raise RuntimeError(f"{label} does not hold {path.name} as uploaded: {asset!r}")
+    return done
 
 
 def keep(paths, github, notes=""):
@@ -146,30 +225,12 @@ def keep(paths, github, notes=""):
         if not 0 < path.stat().st_size < MAX_BYTES:
             raise ValueError(f"{path.name} is empty or too large for a release asset (2 GiB)")
     record = github.release(name, notes)
-    held = github.assets(record["id"])
     digests = {path: store.sha256_file(path) for path in paths}
-    # GitHub's upload API leaves a "starter" asset behind when an upload fails part way.
-    stale = [asset for path in paths if (asset := held.get(path.name)) and asset.get("state") != "uploaded"]
+    held = fill(github, record["id"], f"{REPOSITORY} {name}", digests,
+                "an archived file is never replaced: the store may have it. To finish a delivery that stopped, "
+                "re-run its failed jobs, which send the same bytes; give a rebuilt bundle a new version")
     for path in paths:
-        asset = held.get(path.name)
-        if asset and asset not in stale and not same(asset, path, digests[path]):
-            raise RuntimeError(
-                f"{REPOSITORY} {name} already holds a different {path.name} ({asset.get('digest')}, "
-                f"{asset.get('size')} bytes), and an archived file is never replaced: the store may have it. "
-                "To finish a delivery that stopped, re-run its failed jobs, which send the same bytes; "
-                "give a rebuilt bundle a new version")
-    for asset in stale:
-        github.delete(asset["id"])
-    for path in paths:
-        if (asset := held.get(path.name)) and asset not in stale:
-            print(f"{path.name}: already archived in {name}", file=sys.stderr)
-        else:
-            github.upload(record["id"], path)
-    held = github.assets(record["id"])
-    for path in paths:
-        if not (asset := held.get(path.name)) or not same(asset, path, digests[path]):
-            raise RuntimeError(f"{REPOSITORY} {name} does not hold {path.name} as uploaded: {asset!r}")
-        print(f"{path.name}: archived in {REPOSITORY} {name}, {asset['digest']}", file=sys.stderr)
+        print(f"{path.name}: {held[path.name]} {REPOSITORY} {name}, sha256:{digests[path].hex()}", file=sys.stderr)
     return name
 
 
@@ -177,16 +238,20 @@ def open_url(request):
     return urllib.request.urlopen(request, timeout=300)
 
 
-def download(link, destination):
-    """Stream one of Polar's signed download links to `destination`; return the SHA-256 digest."""
+def stream(request, destination):
+    """Streams `request`'s answer to `destination`; returns its SHA-256 digest."""
     digest = hashlib.sha256()
-    request = urllib.request.Request(link["url"], headers={"User-Agent": store.USER_AGENT,
-                                                           **(link.get("headers") or {})})
     with open_url(request) as response, destination.open("wb") as out:
         while chunk := response.read(store.PART_BYTES):
             digest.update(chunk)
             out.write(chunk)
     return digest.digest()
+
+
+def download(link, destination):
+    """Stream one of Polar's signed download links to `destination`; return the SHA-256 digest."""
+    return stream(urllib.request.Request(link["url"], headers={"User-Agent": store.USER_AGENT,
+                                                               **(link.get("headers") or {})}), destination)
 
 
 def offered(customer):
@@ -266,6 +331,101 @@ def fetch(customer_id, directory, polar, mapping):
     return folders, problems
 
 
+def sums(text):
+    """SHA256SUMS's digests by file name."""
+    return {name.lstrip("*"): digest for digest, name in (line.split(None, 1) for line in text.splitlines() if line)}
+
+
+def free(name, archived, public, directory):
+    """Publishes the installers of `name`, a release of a retired product, as release archive/<name> of the public
+    repository (see the module's notes). Returns that tag, whether this run published it, and a row per file:
+    (name, what happened)."""
+    match = bundle.TAG.fullmatch(name)
+    retired = release.catalog.archive().get(match["slug"]) if match else None
+    if retired is None:
+        raise ValueError(f"{name} is not a release of a product in studio.json's archive: retire the product "
+                         f"there first, in the pull request that deletes its code ({RETIRE})")
+    if released_names.version(name) > released_names.version(retired["finalRelease"]):
+        raise ValueError(f"{name} is newer than {retired['finalRelease']}, studio.json's finalRelease for "
+                         f"{match['slug']}: name one of its releases, or correct finalRelease")
+    target = FREE_PREFIX + name
+    if published := public.find(target):
+        return target, False, [(file, "published earlier") for file in sorted(public.assets(published["id"]))]
+    original, commit = public.find(name), public.commit(name)
+    if original is None or commit is None:
+        raise ValueError(f"{PUBLIC} has no published release {name}: name one of {match['slug']}'s releases")
+    folder = Path(directory) / target
+    folder.mkdir(parents=True, exist_ok=True)
+    listed = public.assets(original["id"])
+    digests = {}
+    for record in ("SHA256SUMS", "release.json"):
+        if record not in listed:
+            raise RuntimeError(f"{PUBLIC} {name} has no {record}, so nothing can show its installers are the ones "
+                               "it released: nothing was published")
+        digests[folder / record] = public.download(listed[record], folder / record)
+    if json.loads((folder / "release.json").read_text(encoding="utf-8")).get("source") != commit:
+        raise RuntimeError(f"{name}'s release.json names another source than its tag's commit {commit}: nothing "
+                           "was published; find out which is right before giving it away")
+    stored = archived.find(name)
+    kept = archived.assets(stored["id"]) if stored else {}
+    problems = []
+    for file, expected in sums((folder / "SHA256SUMS").read_text(encoding="utf-8")).items():
+        source = (public, listed[file]) if file in listed else (archived, kept[file]) if file in kept else None
+        if source is None:
+            problems.append(f"Neither {PUBLIC} nor {REPOSITORY} holds {name}'s {file}: copy it into the archive "
+                            "from the store first (archive-backfill.yml)")
+            continue
+        github, asset = source
+        digests[folder / file] = github.download(asset, folder / file)
+        if digests[folder / file].hex() != expected:
+            problems.append(f"The {file} {github.repository} holds for {name} is not the one its SHA256SUMS lists: "
+                            "find the attested copy")
+    if problems:
+        raise RuntimeError("Nothing was published:\n" + "\n".join(problems))
+    drafts = [entry for entry in public.releases() if entry["tag_name"] == target]
+    if len(drafts) > 1 or any(draft["target_commitish"] != commit for draft in drafts):
+        raise RuntimeError(f"{PUBLIC} has {len(drafts)} draft release(s) of {target}, not one at {commit}: delete "
+                           "them and run Retire again")
+    if not drafts and public.commit(target) not in (None, commit):
+        raise RuntimeError(f"{PUBLIC}'s tag {target} points at another commit than {name}'s, {commit}: delete "
+                           "the tag, which no release uses, and run Retire again")
+    title = f"{retired['name']} {name.rsplit('/v', 1)[1]}"
+    draft = drafts[0] if drafts else public.call("POST", f"/repos/{public.repository}/releases", {
+        "tag_name": target, "target_commitish": commit, "name": title + " (archived)", "draft": True,
+        "prerelease": False, "body": free_notes(retired, name, title)})
+    done = fill(public, draft["id"], f"{PUBLIC} {target}", digests, "a draft's files are never replaced: delete "
+                "the draft and run Retire again")
+    public.call("PATCH", f"/repos/{public.repository}/releases/{draft['id']}",
+                {"draft": False, "prerelease": False, "make_latest": "false"})
+    if public.commit(target) != commit:
+        raise RuntimeError(f"{PUBLIC} published {target} at another commit than {name}'s, {commit}")
+    return target, True, [(file, "published" if result == "uploaded to" else "published, from an earlier run")
+                          for file, result in sorted(done.items())]
+
+
+def free_notes(retired, name, title):
+    """The free release's notes, in plain words."""
+    final = retired["finalRelease"].rsplit("/v", 1)[1]
+    return (f"{retired['name']} is retired: {final} is its final version, and it gets no more updates or support.\n\n"
+            f"These are the {title} installers, free for anyone to download and use.\n\n"
+            f"- Release notes: {release.STUDIO['repository']}/releases/tag/{name}\n"
+            f"- Source: {release.STUDIO['repository']}/tree/{name}\n")
+
+
+def summary(target, published, rows):
+    """free's result as Markdown, with how anyone can check the files."""
+    files = [file for file, _ in rows if file not in ("SHA256SUMS", "release.json")]
+    lines = [f"{target} {'is published' if published else 'was published earlier'}: "
+             f"{release.STUDIO['repository']}/releases/tag/{target}", "", "| File | Result |", "| --- | --- |",
+             *(f"| {file} | {result} |" for file, result in rows), "",
+             "Each installer keeps the build attestation it was released with, which is by file digest, so it "
+             "verifies as downloaded from here:", "", "```",
+             *(f"gh attestation verify {file} --repo {PUBLIC} --signer-workflow {PUBLIC}/.github/workflows/release.yml"
+               for file in files),
+             f"gh release verify {target} --repo {PUBLIC}", "```"]
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -275,9 +435,16 @@ def main():
     fetching = commands.add_parser("fetch")
     fetching.add_argument("--customer", required=True)
     fetching.add_argument("directory", type=Path)
+    freeing = commands.add_parser("free")
+    freeing.add_argument("tag")
+    freeing.add_argument("directory", type=Path)
     args = parser.parse_args()
     if args.command == "keep":
         keep(args.files, GitHub(os.environ.get("INSTALLER_ARCHIVE_TOKEN")), args.notes)
+        return
+    if args.command == "free":
+        print(summary(*free(args.tag, GitHub(os.environ.get("INSTALLER_ARCHIVE_TOKEN")),
+                                 GitHub(os.environ.get("GH_TOKEN"), PUBLIC, variable="GH_TOKEN"), args.directory)))
         return
     polar = store.Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
     folders, problems = fetch(args.customer, args.directory, polar, json.loads(os.environ.get("POLAR_BENEFITS") or "{}"))

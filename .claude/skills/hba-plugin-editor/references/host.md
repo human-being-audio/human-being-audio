@@ -66,7 +66,7 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   does to the processor goes in a third argument (`[this] { exporter.invalidate(); }`, so a finished render is never
   dragged out under the next preset's name), or in a product's own `Bank` when it must come first (Torus Glide lets
   go of a key switch). A preset the product refuses must be refused on both paths, its `Bank` and its model's
-  `loadPreset` (a Ligature follower plays its leader's song): the program then stays where it was and the host is
+  `loadPreset`: the program then stays where it was and the host is
   told. A VST3 host never re-picks the program already reported (JUCE's wrapper drops it).
 - **Live counts automatable parameters, and JUCE's VST3 Program parameter would be one.** With more than one
   program, JUCE's VST3 wrapper adds a Program parameter that is not in `getParameters()`; stock JUCE marks it

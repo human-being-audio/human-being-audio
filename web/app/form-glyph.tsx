@@ -227,29 +227,6 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
       />
     </>
   ),
-  knot: (
-    <>
-      <ellipse cx="8" cy="5.4" fill="none" rx="2.5" ry="4" strokeWidth="1.4" />
-      <ellipse
-        cx="8"
-        cy="5.4"
-        fill="none"
-        rx="2.5"
-        ry="4"
-        strokeWidth="1.4"
-        transform="rotate(120 8 8)"
-      />
-      <ellipse
-        cx="8"
-        cy="5.4"
-        fill="none"
-        rx="2.5"
-        ry="4"
-        strokeWidth="1.4"
-        transform="rotate(240 8 8)"
-      />
-    </>
-  ),
   lattice: (
     <>
       <polygon
