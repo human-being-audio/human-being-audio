@@ -34,16 +34,19 @@ class UserLibrary {
     }
 
     template <class Edit> bool editFavourites(Edit edit) const {
-        return update(favouritesFile(), [&](const hba::core::Json& root, std::string& text) {
-            auto keys = hba::core::readNameList(root);
-            if (!root.is_array() || keys.size() != root.size())
-                return false;
-            const auto before = keys;
-            edit(keys);
-            if (keys != before)
-                text = hba::core::serialiseNameList(keys);
-            return true;
-        }, hba::core::Json::array());
+        return update(
+            favouritesFile(),
+            [&](const hba::core::Json& root, std::string& text) {
+                auto keys = hba::core::readNameList(root);
+                if (!root.is_array() || keys.size() != root.size())
+                    return false;
+                const auto before = keys;
+                edit(keys);
+                if (keys != before)
+                    text = hba::core::serialiseNameList(keys);
+                return true;
+            },
+            hba::core::Json::array());
     }
 
     std::vector<hba::core::NamedCurve> shapes() const { return shapeLibrary().shapes; }
@@ -56,18 +59,22 @@ class UserLibrary {
     }
 
     template <class Edit> bool editShapeLibrary(Edit edit) const {
-        return update(shapesFile(), [&](const hba::core::Json& root, std::string& text) {
-            auto lib = hba::core::readShapeLibrary(root);
-            if (!root.contains("shapes") || !root["shapes"].is_array() || root["shapes"].size() != lib.shapes.size())
-                return false;
-            if (root.contains("favourites") &&
-                (!root["favourites"].is_array() || root["favourites"].size() != lib.favourites.size()))
-                return false;
-            if (!edit(lib))
-                return false;
-            text = hba::core::serialiseShapeLibrary(lib);
-            return true;
-        }, hba::core::Json{{"shapes", hba::core::Json::array()}});
+        return update(
+            shapesFile(),
+            [&](const hba::core::Json& root, std::string& text) {
+                auto lib = hba::core::readShapeLibrary(root);
+                if (!root.contains("shapes") || !root["shapes"].is_array() ||
+                    root["shapes"].size() != lib.shapes.size())
+                    return false;
+                if (root.contains("favourites") &&
+                    (!root["favourites"].is_array() || root["favourites"].size() != lib.favourites.size()))
+                    return false;
+                if (!edit(lib))
+                    return false;
+                text = hba::core::serialiseShapeLibrary(lib);
+                return true;
+            },
+            hba::core::Json{{"shapes", hba::core::Json::array()}});
     }
 
     juce::File favouritesFile() const {
@@ -76,8 +83,7 @@ class UserLibrary {
     juce::File shapesFile() const { return studioUserDirectory(product_, "Curves").getChildFile("Shapes.json"); }
 
   private:
-    template <class Apply>
-    static bool update(const juce::File& file, Apply apply, hba::core::Json root) {
+    template <class Apply> static bool update(const juce::File& file, Apply apply, hba::core::Json root) {
         // POSIX record locks are per process, so also serialize instances in the same host.
         const std::scoped_lock local(writer_);
         juce::InterProcessLock lock("HBA-library-" + juce::String::toHexString(file.getFullPathName().hashCode64()));

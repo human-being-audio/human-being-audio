@@ -180,11 +180,13 @@ class ShapeState {
     }
 
     void toggleFavourite(const std::string& key) {
-        store([&](ShapeLibrary& lib) {
-            if (std::erase(lib.favourites, key) == 0)
-                lib.favourites.push_back(key);
-            return true;
-        }, "COULD NOT KEEP FAVOURITES");
+        store(
+            [&](ShapeLibrary& lib) {
+                if (std::erase(lib.favourites, key) == 0)
+                    lib.favourites.push_back(key);
+                return true;
+            },
+            "COULD NOT KEEP FAVOURITES");
     }
 
     bool store(const Model::ShapeEdit& edit, const char* failure = "COULD NOT SAVE SHAPES") {
@@ -253,8 +255,7 @@ class ShapeState {
     // "Shape 3", or `name` made unique among the player's shapes.
     static std::string freshName(const ShapeLibrary& lib, std::string name) {
         const auto taken = [&lib](const std::string& n) {
-            return std::any_of(lib.shapes.begin(), lib.shapes.end(),
-                               [&n](const Shape& s) { return s.name == n; });
+            return std::any_of(lib.shapes.begin(), lib.shapes.end(), [&n](const Shape& s) { return s.name == n; });
         };
         if (name.empty()) {
             int next = 1;
@@ -301,49 +302,49 @@ class ShapeState {
         if (to.empty() || to == from)
             return false;
         return store([&](ShapeLibrary& lib) {
-        const auto named = [&lib](const std::string& n, const std::string& except) {
-            return std::any_of(lib.shapes.begin(), lib.shapes.end(),
-                               [&](const Shape& s) { return s.name == n && s.name != except; });
-        };
-        if (!named(from, {}))
-            return false;
-        // Unique among the others: "Wob" taken becomes "Wob 2".
-        std::string final = to;
-        for (int k = 2; named(final, from); ++k)
-            final = to + " " + std::to_string(k);
-        for (auto& s : lib.shapes) {
-            if (s.name == from)
-                s.name = final;
-        }
-        const std::string oldKey = shapeKey(kUserBank, from), newKey = shapeKey(kUserBank, final);
-        for (auto& f : lib.favourites) {
-            if (f == oldKey)
-                f = newKey;
-        }
-        return true;
+            const auto named = [&lib](const std::string& n, const std::string& except) {
+                return std::any_of(lib.shapes.begin(), lib.shapes.end(),
+                                   [&](const Shape& s) { return s.name == n && s.name != except; });
+            };
+            if (!named(from, {}))
+                return false;
+            // Unique among the others: "Wob" taken becomes "Wob 2".
+            std::string final = to;
+            for (int k = 2; named(final, from); ++k)
+                final = to + " " + std::to_string(k);
+            for (auto& s : lib.shapes) {
+                if (s.name == from)
+                    s.name = final;
+            }
+            const std::string oldKey = shapeKey(kUserBank, from), newKey = shapeKey(kUserBank, final);
+            for (auto& f : lib.favourites) {
+                if (f == oldKey)
+                    f = newKey;
+            }
+            return true;
         });
     }
 
     bool replace(const std::string& name) {
         return store([&](ShapeLibrary& lib) {
-        for (auto& s : lib.shapes) {
-            if (s.name == name) {
-                s.curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
-                return true;
+            for (auto& s : lib.shapes) {
+                if (s.name == name) {
+                    s.curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
+                    return true;
+                }
             }
-        }
-        return false;
+            return false;
         });
     }
 
     bool remove(const std::string& name) {
         return store([&](ShapeLibrary& lib) {
-        const auto before = lib.shapes.size();
-        std::erase_if(lib.shapes, [&name](const Shape& s) { return s.name == name; });
-        if (lib.shapes.size() == before)
-            return false;
-        std::erase(lib.favourites, shapeKey(kUserBank, name));
-        return true;
+            const auto before = lib.shapes.size();
+            std::erase_if(lib.shapes, [&name](const Shape& s) { return s.name == name; });
+            if (lib.shapes.size() == before)
+                return false;
+            std::erase(lib.favourites, shapeKey(kUserBank, name));
+            return true;
         });
     }
 
