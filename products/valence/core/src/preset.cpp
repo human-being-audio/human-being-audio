@@ -67,36 +67,17 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
                 fail(error, "\"modMatrix\" must be an array");
                 return std::nullopt;
             }
-            std::size_t slotIdx = 0;
-            for (const auto& entry : value) {
-                if (slotIdx >= static_cast<std::size_t>(kModSlotCount))
-                    break;
-                if (!entry.is_object())
-                    continue;
-                ModSlot slot{};
-                if (entry.contains("source") && entry["source"].is_string()) {
-                    if (const auto s = findModSource(entry["source"].get<std::string>()))
-                        slot.source = *s;
+            if (value.size() > preset.modMatrix.size()) {
+                fail(error, "modMatrix holds at most " + std::to_string(preset.modMatrix.size()) + " slots");
+                return std::nullopt;
+            }
+            for (std::size_t i = 0; i < value.size(); ++i) {
+                const auto slot = hba::core::readRouteJson<ModSlot>(value[i], findModSource, findModDest);
+                if (!slot) {
+                    fail(error, "bad route in modMatrix slot " + std::to_string(i + 1));
+                    return std::nullopt;
                 }
-                if (entry.contains("dest") && entry["dest"].is_string()) {
-                    if (const auto d = findModDest(entry["dest"].get<std::string>()))
-                        slot.dest = *d;
-                }
-                if (entry.contains("amount") && entry["amount"].is_number()) {
-                    const float a = entry["amount"].get<float>();
-                    slot.amount = std::isfinite(a) ? std::clamp(a, -1.0f, 1.0f) : 0.0f;
-                }
-                // The route's response map, if it has one: absent (every preset before maps) or empty is
-                // straight.
-                if (const auto it = entry.find("map"); it != entry.end() && !(it->is_array() && it->empty())) {
-                    const auto map = hba::core::readMapJson(*it);
-                    if (!map) {
-                        fail(error, "bad map for modMatrix slot " + std::to_string(slotIdx + 1));
-                        return std::nullopt;
-                    }
-                    slot.map = *map;
-                }
-                preset.modMatrix[slotIdx++] = slot;
+                preset.modMatrix[i] = *slot;
             }
             continue;
         }

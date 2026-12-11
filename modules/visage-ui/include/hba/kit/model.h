@@ -297,6 +297,11 @@ class Model {
     // One Mutate; false when nothing changed, which leaves no undo step. A seed is one variation.
     bool mutate(std::uint32_t seed);
     bool mutate();
+    // The sound as it is, measured once for every draw from it (outer: not measured yet).
+    using MutateBefore = std::optional<std::optional<hba::core::Level>>;
+    // One Mutate where the caller draws again from the same sound, as a test that undoes each press does: the first
+    // draw measures that sound into `before` and the rest read it.
+    bool mutate(std::uint32_t seed, MutateBefore& before);
 
     // Set by the plug-in's editor (hba::host::StudioPluginEditor), which owns the window's size: its scale now
     // (1 is the design size) and its size menu, opened from the top bar. Unset where nothing hosts the editor
@@ -348,10 +353,6 @@ class Model {
     bool setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId);
 
   private:
-    // The sound as it is, measured once for every draw of a press (outer: not measured yet).
-    using MutateBefore = std::optional<std::optional<hba::core::Level>>;
-    bool mutateDraw(std::uint32_t seed, MutateBefore& before);
-
     float mutateAmount_ = hba::core::kMutateDefaultAmount;
     std::uint32_t mutateSeed_ = 0;
 };

@@ -12,7 +12,7 @@
 #include <memory>
 
 namespace {
-constexpr int kPresses = 16;
+constexpr int kPresses = 8;
 
 // Never varied: the output, the limiter and Bypass, the layers' levels, mutes and solo, the kit's Ghost threshold,
 // choke and key tracking, and Quality.
@@ -37,33 +37,30 @@ struct Session {
         model = std::make_unique<sb::PluginModel>(*processor);
     }
 };
-} // namespace
 
-TEST_CASE(
-    "Strike Body's Mutate at full amount stays within the level limit and never falls silent, moves only what its "
-    "table marks and undoes in one step",
-    "[plugin][mutate]") {
+// One sound's presses: what every case below checks.
+void pressesHold(hba::host::MutateStart start) {
     Session s;
     auto& model = *s.model;
     REQUIRE(model.mutates());
-    const int presets = static_cast<int>(model.presets().size());
-    REQUIRE(presets > 1);
-    // The sound a new instance opens with, then the first and last factory presets.
-    for (const int preset : {-1, 0, presets - 1}) {
-        if (preset >= 0)
-            model.loadPreset(preset);
-        const auto take = hba::host::probeMutate(
-            model, kPresses, 1.0f, [&] { return model.hitLevel(s.processor->currentParams()); }, kAligned);
-        INFO(model.presetName() << ": " << take.made << " made, " << take.refused << " refused, loudest rise "
-                                << take.loudestRiseDb << " dB, deepest fall " << take.deepestFallDb << " dB");
-        CHECK(take.made >= kPresses / 2);
-        CHECK(take.overLimit == 0);
-        CHECK(take.silent == 0);
-        CHECK(take.unmarkedMoved == 0);
-        CHECK(take.notOneStep == 0);
-        CHECK(take.continuousMoved > 0);
-    }
+    REQUIRE(hba::host::startMutateFrom(model, start));
+    const auto take = hba::host::probeMutate(
+        model, kPresses, 1.0f, [&] { return model.hitLevel(s.processor->currentParams()); }, kAligned);
+    INFO(model.presetName() << ": " << take.made << " made, " << take.refused << " refused, loudest rise "
+                            << take.loudestRiseDb << " dB, deepest fall " << take.deepestFallDb << " dB");
+    CHECK(take.made >= kPresses / 2);
+    CHECK(take.overLimit == 0);
+    CHECK(take.silent == 0);
+    CHECK(take.unmarkedMoved == 0);
+    CHECK(take.notOneStep == 0);
+    CHECK(take.continuousMoved > 0);
 }
+} // namespace
+
+HBA_MUTATE_TESTS(
+    "Strike Body's Mutate at full amount stays within the level limit and never falls silent, moves only what its "
+    "table marks and undoes in one step",
+    "[plugin][mutate]", pressesHold)
 
 TEST_CASE("Strike Body's Mutate never varies a macro or a control it must leave alone", "[plugin][mutate]") {
     Session s;

@@ -1,0 +1,34 @@
+{
+  "datum": {
+    "file": "datum/takes/neuro.mov", "bar": 3, "onset": 1.547757,
+    "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc"
+  },
+  "strike-body": {
+    "file": "strike-body/v2/takes/snare.mov", "bar": 5, "onset": 1.345610,
+    "sha256": "dbfbedb565dc570f13bd45ad108a642553e7eb8f4abee2cd44a9266f73a8eac2"
+  },
+  "tract-form": {
+    "file": "tract-form/v2/takes/tract.mov", "bar": 5, "onset": 1.296011,
+    "sha256": "496735b62c722a5df80175371100f651a60d2f6a2b831d2a15f17ef775ff0889"
+  },
+  "lineage": {
+    "file": "lineage/v2/takes/reese.mov", "bar": 5, "onset": 1.376660,
+    "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597"
+  },
+  "valence": {
+    "file": "valence/v2/takes/cathedral.mov", "bar": 5, "onset": 1.311233,
+    "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790"
+  },
+  "aperture": {
+    "file": "aperture/takes/hall.mov", "bar": 1, "onset": 4.259783, "editorLagFrames": 1,
+    "sha256": "d087da6af6255e3be95060262939e2dbda51585b50c8abc7885ba62644856b9d"
+  },
+  "livecut-redux": {
+    "file": "livecut-redux/v2/takes/modes.mov", "bar": 1, "onset": 1.568643,
+    "sha256": "8d79eacde3c61db2a3225f43d13498f739eb0769e64ee0df37e276886b64d679",
+    "lastBar": {
+      "file": "livecut-redux/v2/takes/slice.mov", "bar": 4, "onset": 1.518716,
+      "sha256": "54bba7762fdab475e48753ea57ddf64a755c819a450e1e3c3842ae6100618958"
+    }
+  }
+}

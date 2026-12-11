@@ -1765,6 +1765,8 @@ void Cutter::noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING {
                                                samplesPerUnit(renderTiming));
 }
 
+std::uint8_t Cutter::phraseProcedure() const noexcept HBA_NONBLOCKING { return phraseLog->procedure; }
+
 std::uint32_t Cutter::reportSerial() const noexcept HBA_NONBLOCKING { return phraseLog->serial; }
 
 void Cutter::reportPhrase(lc::PhraseReport& report) const noexcept HBA_NONBLOCKING {

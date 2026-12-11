@@ -741,15 +741,19 @@ const ShowcasePlayer = ({
           </button>
 
           <div className="showcase__now">
-            <div className="showcase__title-row">
-              <span className="showcase__title">{activeTrack.title}</span>
-              <span className="showcase__badge">{activeTrack.tag}</span>
-            </div>
-            <div className="showcase__meta mono">
-              <span>{Math.round(activeTrack.bpm)} BPM</span>
-              <span aria-hidden="true">·</span>
-              <span>{activeTrack.key}</span>
-            </div>
+            {tracks.map((track) => (
+              <div aria-hidden={track !== activeTrack} key={track.id}>
+                <div className="showcase__title-row">
+                  <span className="showcase__title">{track.title}</span>
+                  <span className="showcase__badge">{track.tag}</span>
+                </div>
+                <div className="showcase__meta mono">
+                  <span>{Math.round(track.bpm)} BPM</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{track.key}</span>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="showcase__transport">
@@ -793,7 +797,8 @@ const ShowcasePlayer = ({
               }
               type="button"
             >
-              {autoAdvance ? "Auto" : "1×"}
+              <span aria-hidden={!autoAdvance}>Auto</span>
+              <span aria-hidden={autoAdvance}>1×</span>
             </button>
             <span aria-live="off" className="showcase__time mono">
               {formatTime(currentTime)} / {formatTime(effectiveDur)}
@@ -824,7 +829,13 @@ const ShowcasePlayer = ({
           />
         </div>
 
-        <p className="showcase__note">{activeTrack.note}</p>
+        <p className="showcase__note">
+          {tracks.map((track) => (
+            <span aria-hidden={track !== activeTrack} key={track.id}>
+              {track.note}
+            </span>
+          ))}
+        </p>
 
         <ul
           aria-label={`${productName} audio clips`}

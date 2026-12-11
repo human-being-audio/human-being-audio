@@ -1,0 +1,102 @@
+{
+  "title": "Signal Matter",
+  "url": "humanbeingaudio.com",
+  "offer": "",
+  "collection": "Instruments & effects",
+  "features": [
+    {
+      "slug": "datum",
+      "line": "Shape the kick",
+      "role": "Kick",
+      "tint": "#b6ee64",
+      "focus": [166, 201, 1610, 603],
+      "detail": "Shape the pitch drop",
+      "detailFirst": false,
+      "cut": 84
+    },
+    {
+      "slug": "strike-body",
+      "line": "Snare and hats",
+      "role": "Percussion",
+      "tint": "#ff83c3",
+      "focus": [90, 196, 2410, 608],
+      "detail": "Tune the snare",
+      "detailFirst": true,
+      "cut": 84
+    },
+    {
+      "slug": "tract-form",
+      "line": "Give bass a vowel",
+      "role": "Neuro bass",
+      "tint": "#86f4e6",
+      "focus": [246, 200, 2068, 460],
+      "detail": "Morph the vowel",
+      "detailFirst": false,
+      "cut": 84
+    },
+    {
+      "slug": "lineage",
+      "line": "Layer a Reese",
+      "role": "Reese bass",
+      "tint": "#ffc079",
+      "focus": [108, 201, 1623, 496],
+      "detail": "Sweep the filter",
+      "detailFirst": true,
+      "cut": 84
+    },
+    {
+      "slug": "valence",
+      "line": "Stack saws",
+      "role": "Poly synth",
+      "tint": "#ceaeff",
+      "focus": [50, 215, 2450, 565],
+      "detail": "Two filters in series",
+      "detailFirst": false,
+      "cut": 84
+    },
+    {
+      "slug": "aperture",
+      "role": "Reverb",
+      "tint": "#6bdaf6",
+      "focus": [88, 195, 2384, 535],
+      "dry": 84,
+      "states": ["Dry chords", "With reverb"],
+      "detail": "With reverb",
+      "detailFirst": false,
+      "cut": 84
+    },
+    {
+      "slug": "livecut-redux",
+      "role": "Beat slicer",
+      "tint": "#ff8052",
+      "focus": [0, 121, 2500, 651],
+      "dry": 42,
+      "states": ["Clean break", "Sliced"],
+      "detail": "Warp the break",
+      "detailFirst": false,
+      "cut": 126
+    }
+  ],
+  "speaker": "pFZP5JQG7iQjIQuC4Bku",
+  "lines": [
+    {
+      "frame": 82,
+      "say": "Hear that? Let's take it apart.",
+      "direction": "[quietly] [curious]"
+    },
+    {
+      "frame": 1449,
+      "say": "Bring it all back.",
+      "direction": "[confident] [quietly]"
+    },
+    {
+      "frame": 2052,
+      "say": "Human Being Audio.",
+      "direction": "[warmly]"
+    }
+  ],
+  "headline": "One drop.",
+  "subhead": "Seven plugins.",
+  "formats": "VST3 / AU / CLAP / Standalone",
+  "cover": "1 drop"
+}
