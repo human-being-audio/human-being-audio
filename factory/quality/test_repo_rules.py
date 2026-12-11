@@ -3,10 +3,36 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import repo_rules
+
+# Every job of every CI run waits for these tests, and so does every commit: no one test may take this long. The
+# slowest is about 2 seconds; the allowance is for a loaded machine.
+RULE_SECONDS = 10.0
+_run = unittest.TestCase.run
+
+
+def _timed_run(self, result=None):
+    began = time.perf_counter()
+    outcome = _run(self, result)
+    took = time.perf_counter() - began
+    if result is not None and took > RULE_SECONDS:
+        try:
+            raise self.failureException(
+                f"{self.id()} took {took:.1f} s; a test of factory/quality has {RULE_SECONDS:.0f} s. Every CI job "
+                "waits for these tests. Make the check cheaper: read each file once, search each file once for "
+                "everything the rule looks for, and go line by line only where that finds something.")
+        except self.failureException:
+            result.addFailure(self, sys.exc_info())
+    return outcome
+
+
+# Discovery imports every test module before it runs a test, so this times the other modules' tests too.
+unittest.TestCase.run = _timed_run
 
 MUST_FAIL = {
     repo_rules.history_number: [
@@ -42,6 +68,23 @@ auto r = R"(// raw HBA-2)"; auto c = '/'; int k = 1'000'000; // TODO tail
    audit 93 here */
 char q = '\''; // after escaped char
 """
+
+
+class RuleTimeTests(unittest.TestCase):
+    def test_a_test_over_its_time_fails_and_says_what_to_do(self):
+        class Scan(unittest.TestCase):
+            def test_tree(self):
+                time.sleep(0.02)
+
+        slow = unittest.TestResult()
+        with unittest.mock.patch.dict(globals(), {"RULE_SECONDS": 0.01}):
+            Scan("test_tree").run(slow)
+        self.assertEqual(len(slow.failures), 1)
+        self.assertIn("test_tree took", slow.failures[0][1])
+        self.assertIn("search each file once", slow.failures[0][1])
+        quick = unittest.TestResult()
+        Scan("test_tree").run(quick)
+        self.assertEqual((quick.testsRun, quick.failures, quick.errors), (1, [], []))
 
 
 class PrecisionTests(unittest.TestCase):

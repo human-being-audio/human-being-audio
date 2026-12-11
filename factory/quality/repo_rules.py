@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import functools
 import io
 import json
 import posixpath
@@ -930,6 +931,8 @@ def main_build_report_gaps(native: str, watch: str) -> list[str]:
     return gaps
 
 
+# Many rules strip the same sources: each is stripped once and kept.
+@functools.lru_cache(maxsize=None)
 def strip_c(text: str, keep_strings: bool = False) -> str:
     """Replace C/C++ comments (and literals when keep_strings is False) with spaces, preserving line numbers."""
     def blank(match: re.Match[str]) -> str:
@@ -1596,6 +1599,10 @@ def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + A
     in_text = {name: re.compile(rf"(?<![\w-]){re.escape(name)}(?!\w)") for name in names}
     spaced = {name: re.escape(name).replace(r"\ ", "[-_ ]") for name in names}
     in_file_name = {name: re.compile(rf"(?<![a-z0-9]){spaced[name]}(?![a-z0-9])", re.I) for name in names}
+    # Every name tried on every line of every file is 40 million searches. One search says whether any name stands
+    # in a file's or folder's name, and a name is tried on a file's lines only when the file's text holds it at all:
+    # a line and a C++ string literal are both pieces of that text.
+    any_file_name = re.compile(rf"(?<![a-z0-9])(?:{'|'.join(spaced.values())})(?![a-z0-9])", re.I)
     seen: set[tuple[str, str]] = set()
     hits: list[str] = []
     folders: set[str] = set()
@@ -1610,25 +1617,32 @@ def other_name_hits(files: Iterable[str], names: Iterable[str] = OTHER_MARKS + A
     for path in sorted(files):
         if not _SHIPPED.match(path) or _NOT_SHIPPED.search(path):
             continue
-        name = Path(path).name
-        for folder in (str(parent) for parent in Path(path).parents if str(parent) != "."):
+        entry = Path(path)
+        name, stem, suffix = entry.name, entry.stem, entry.suffix
+        for folder in (str(parent) for parent in entry.parents if str(parent) != "."):
             if folder not in folders:
                 folders.add(folder)
-                for mark, pattern in in_file_name.items():
-                    if pattern.search(Path(folder).name):
-                        found(folder, mark, f"{folder}/ (its name)")
-        for mark, pattern in in_file_name.items():
-            # A source file's name does not ship; what it shows does.
-            if Path(path).suffix not in _C_SUFFIXES and pattern.search(Path(name).stem):
-                found(path, mark, f"{path} (its name)")
-        if Path(path).suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
+                folder_name = Path(folder).name
+                if any_file_name.search(folder_name):
+                    for mark, pattern in in_file_name.items():
+                        if pattern.search(folder_name):
+                            found(folder, mark, f"{folder}/ (its name)")
+        # A source file's name does not ship; what it shows does.
+        if suffix not in _C_SUFFIXES and any_file_name.search(stem):
+            for mark, pattern in in_file_name.items():
+                if pattern.search(stem):
+                    found(path, mark, f"{path} (its name)")
+        if suffix not in _SHIPPED_TEXT and name != "CMakeLists.txt":
             continue
         try:
             text = (root / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        held = [(mark, pattern) for mark, pattern in in_text.items() if mark in text]
+        if not held:
+            continue
         for number, chunk in _shown_text(path, text):
-            for mark, pattern in in_text.items():
+            for mark, pattern in held:
                 if pattern.search(chunk):
                     found(path, mark, f"{path}:{number}")
     stale = [f"({mark!r}, {glob!r})" for mark, glob in allow if (mark, glob) not in seen]
