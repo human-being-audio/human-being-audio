@@ -27,14 +27,14 @@ customer_sessions:write), POLAR_SERVER and POLAR_BENEFITS as store.py does. arch
 runs it.
 
 `free` gives away the installers of TAG, <product>/v<version>, a release of a retired product (studio.json's
-archive), as a new release of the public repository: archive/<product>/v<version>, tagged on main, never marked
-Latest. TAG's own release cannot take them back: it is immutable once published, as every release here is. Its
-SHA256SUMS and release.json go on the new release with the installers, each installer taken from TAG's release
-where it is still there and from the private archive otherwise, and each checked against that SHA256SUMS as
-downloaded into DIR/ and as GitHub records it once uploaded. The new release is a draft until every file is on
-it; a run that stopped resumes the draft, and a published one is reported, not touched. It prints a Markdown
-summary. Reads INSTALLER_ARCHIVE_TOKEN, and GH_TOKEN with Contents write on the public repository. retire.yml
-runs it. Standard library only.
+archive), as a new release of the public repository: archive/<product>/v<version>, tagged on main and not set as
+the latest release. TAG's own release cannot take them back: it is immutable once published, as every release here
+is. Its SHA256SUMS and release.json go on the new release with the installers, each installer taken from TAG's
+release where it is still there and from the private archive otherwise, and each checked against that SHA256SUMS as
+downloaded into DIR/ and as GitHub records it once uploaded. The new release is a draft until every file is on it;
+a run that stopped resumes the draft, and a published one is reported, not touched. It prints a Markdown summary.
+Reads INSTALLER_ARCHIVE_TOKEN, and GH_TOKEN with Contents write on the public repository. retire.yml runs it.
+Standard library only.
 """
 import argparse
 import base64
