@@ -2438,6 +2438,79 @@ def product_test_preset_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[st
     return gaps
 
 
+_CLOCK_READ = re.compile(r"\b(?:steady_clock|high_resolution_clock)\s*::\s*now\b")
+_ELAPSED = re.compile(r"\bduration\s*<\s*double\b")
+_CATCH_STRINGS = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
+_TEST_CASE = re.compile(r"\bTEST_CASE\s*\(\s*" + _CATCH_STRINGS + r"(?:,\s*" + _CATCH_STRINGS + r")?\)")
+_DISCOVERY = re.compile(r"\bcatch_discover_tests\s*\(\s*(\S+)([^)]*)\)")
+_SERIAL = re.compile(r"\bRUN_SERIAL\s+(?:TRUE|ON|1)\b")
+
+
+def _spec_tags(arguments: str) -> tuple[set[str], set[str]]:
+    """The tags a catch_discover_tests call's TEST_SPEC asks for, and those it leaves out."""
+    spec = re.search(r'\bTEST_SPEC\s+"([^"]*)"', arguments)
+    text = spec.group(1) if spec else ""
+    return set(re.findall(r"(?<!~)\[([^\]]+)\]", text)), set(re.findall(r"~\[([^\]]+)\]", text))
+
+
+def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Product tests that hold the engine to a wall-clock budget while other tests share the machine: a TEST_CASE that
+    measures elapsed time and carries no tag its product discovers RUN_SERIAL, and a serial tag that the same
+    target's other discovery does not leave out."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/tests/"
+        serial: set[str] = set()
+        for path in sorted(files):
+            if not path.startswith(prefix) or Path(path).name != "CMakeLists.txt" or not (root / path).is_file():
+                continue
+            calls = [(match.group(1), match.group(2)) for match in _DISCOVERY.finditer(
+                _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace")))]
+            for target, arguments in calls:
+                if not _SERIAL.search(arguments):
+                    continue
+                wanted, _ = _spec_tags(arguments)
+                serial |= wanted
+                gaps += [f"{path}: `{target}` runs [{tag}] alone and also with the rest: its other "
+                         f"catch_discover_tests needs TEST_SPEC \"~[{tag}]\""
+                         for other, others in calls if other == target and not _SERIAL.search(others)
+                         for tag in sorted(wanted - _spec_tags(others)[1])]
+        for path in sorted(files):
+            if not path.startswith(prefix) or Path(path).suffix != ".cpp" or not (root / path).is_file():
+                continue
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+            if not _CLOCK_READ.search(text):
+                continue
+            code = strip_c(text, keep_strings=True)
+            cases = list(_TEST_CASE.finditer(code))
+            for case, following in zip(cases, [*cases[1:], None]):
+                body = code[case.end():following.start() if following else len(code)]
+                if not (_CLOCK_READ.search(body) and _ELAPSED.search(body)):
+                    continue
+                if not serial & set(re.findall(r"\[([^\]]+)\]", case.group(2) or "")):
+                    name = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', case.group(1)))
+                    gaps.append(f"{path}:{code.count(chr(10), 0, case.start()) + 1}: `{name}` measures elapsed time "
+                                "and no RUN_SERIAL discovery takes it")
+    return gaps
+
+
+_TEST_SOURCE = re.compile(r"^(?:products|modules)/.+/(?:tests|testing)/.+\.(?:cpp|h|mm)$")
+_FREE_NAME = re.compile(r"\bgetNonexistent(?:ChildFile|Sibling)\b")
+
+
+def shared_scratch_names(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Test sources that name a scratch file by asking which name is free: two tests started together are both told
+    the same one."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not _TEST_SOURCE.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        gaps += [f"{path}:{code.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
+                 for match in _FREE_NAME.finditer(code)]
+    return gaps
+
+
 _WORKFLOWS = ".github/workflows/"
 _RELEASE_ENVIRONMENT = re.compile(r"^\s+environment:\s*['\"]?release['\"]?\s*$"
                                   r"|^\s+environment:\s*\n\s+name:\s*['\"]?release['\"]?\s*$", re.M)
