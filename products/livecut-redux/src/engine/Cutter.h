@@ -144,6 +144,8 @@ public:
     // cut, flagged started once it has played its first frame. Its startPpq is left to the caller (the Cutter
     // counts bars, not quarter notes). No phrase (bars 0) while nothing is being cut.
     void reportPhrase(lc::PhraseReport&) const noexcept HBA_NONBLOCKING;
+    // At phraseStarted the reader's diagnostics still describe the previous cut.
+    std::uint8_t phraseProcedure() const noexcept HBA_NONBLOCKING;
     // Changes whenever the phrase restarts or a block is planned.
     std::uint32_t reportSerial() const noexcept HBA_NONBLOCKING;
     // Counts the phrases started since prepare().

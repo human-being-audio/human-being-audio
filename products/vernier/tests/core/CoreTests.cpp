@@ -79,6 +79,13 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
     CHECK(vn::spec(vn::ParamId::zModel).choices.size() == static_cast<std::size_t>(vn::kZModelCount));
 }
 
+TEST_CASE("An unreadable via source cannot turn a preset route up to full strength", "[core][preset]") {
+    std::string error;
+    CHECK_FALSE(
+        vn::parsePreset(R"({"modMatrix":[{"source":"Velocity","dest":"zFreq","amount":-1,"via":"Unknown"}]})", &error));
+    CHECK(error.find("route 1") != std::string::npos);
+}
+
 TEST_CASE("Preset JSON round-trips parameters, macro names, routes and response maps", "[core]") {
     vn::Preset p;
     p.name = "Glass Caliper";
