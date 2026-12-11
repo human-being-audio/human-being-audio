@@ -2075,6 +2075,28 @@ class TestParallelismTests(unittest.TestCase):
                 "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
                 "takes it"])
 
+    def test_a_test_names_its_scratch_files_without_asking_which_name_is_free(self):
+        gaps = repo_rules.shared_scratch_names(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A product's tests run four at a time, and getNonexistentChildFile gives two tests started "
+                      "together the same name: one then fails to create it, or deletes the other's files. Name the "
+                      "file or folder with `juce::Uuid().toString()`, as modules/plugin-host/tests/"
+                      "AudioFileLoaderTests.cpp does:\n" + "\n".join(gaps))
+
+    def test_shared_scratch_names_read_tests_only_and_skip_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            call = "const auto folder = temp.getNonexistentChildFile(\"bounces\", \"\");\n"
+            files = _write_tree(root, {
+                "products/a/tests/plugin/PluginTests.cpp": "// getNonexistentChildFile races\n\n" + call,
+                "modules/host/testing/include/hba/host/probe.h": "auto next = file.getNonexistentSibling();\n",
+                "modules/host/tests/BankTests.cpp": "temp.getChildFile(\"bank-\" + juce::Uuid().toString());\n",
+                "products/a/src/plugin/Export.cpp": call,
+            })
+            self.assertEqual(repo_rules.shared_scratch_names(files, root), [
+                "modules/host/testing/include/hba/host/probe.h:1: getNonexistentSibling",
+                "products/a/tests/plugin/PluginTests.cpp:3: getNonexistentChildFile"])
+
     def test_parallelism_gaps_name_each_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

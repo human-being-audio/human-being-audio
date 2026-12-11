@@ -2295,6 +2295,23 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
     return gaps
 
 
+_TEST_SOURCE = re.compile(r"^(?:products|modules)/.+/(?:tests|testing)/.+\.(?:cpp|h|mm)$")
+_FREE_NAME = re.compile(r"\bgetNonexistent(?:ChildFile|Sibling)\b")
+
+
+def shared_scratch_names(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Test sources that name a scratch file by asking which name is free: two tests started together are both told
+    the same one."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not _TEST_SOURCE.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        gaps += [f"{path}:{code.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
+                 for match in _FREE_NAME.finditer(code)]
+    return gaps
+
+
 _WORKFLOWS = ".github/workflows/"
 _RELEASE_ENVIRONMENT = re.compile(r"^\s+environment:\s*['\"]?release['\"]?\s*$"
                                   r"|^\s+environment:\s*\n\s+name:\s*['\"]?release['\"]?\s*$", re.M)
