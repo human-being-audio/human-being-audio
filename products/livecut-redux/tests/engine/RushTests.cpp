@@ -2,6 +2,7 @@
 
 #include "DrumLoop.h"
 #include "EngineTestHelpers.h"
+#include "Material.h"
 #include "engine/CutProcedures.h"
 #include "engine/Cutter.h"
 #include "TestPrograms.h"
@@ -394,15 +395,7 @@ TEST_CASE ("Straight Rush steps a roll in halvings, rushing or dragging", "[rush
     CHECK (near (lengths (4.0, 1.0), bar));
 }
 
-namespace
-{
-StereoFrame tone (std::int64_t frame)
-{
-    const auto t = static_cast<double> (frame);
-    return { static_cast<float> (.6 * std::sin (.031 * t) + .2 * std::sin (.0047 * t)),
-             static_cast<float> (.5 * std::cos (.023 * t)) };
-}
-
+namespace {
 // The pad's Rush through a Cutter, at 120 bpm in 4/4 unless told otherwise, fed
 // a frame at a time. The host's position is counted from the last tempo change.
 struct RushCutter
@@ -957,23 +950,29 @@ namespace
 // chord with a slow swell. Drums alone are the break.
 enum class Held { bass, chord, drums };
 
-StereoFrame held (Held kind, std::int64_t frame, const DrumLoop& drums)
-{
+StereoFrame heldBass(std::int64_t frame) {
+    const auto t = static_cast<double>(frame) / 48000.0;
+    constexpr auto pi = 3.141592653589793;
+    const auto v =
+        static_cast<float>(.6 * std::sin(2.0 * pi * 55.0 * t + .7) + .15 * std::sin(2.0 * pi * 110.0 * t + .2));
+    return {v, v};
+}
+
+StereoFrame heldChord(std::int64_t frame) {
     const auto t = static_cast<double> (frame) / 48000.0;
     constexpr auto pi = 3.141592653589793;
+    auto v = 0.0;
+    for (const auto hz : {130.8, 261.6, 329.6, 392.0})
+        v += .2 * std::sin(2.0 * pi * hz * t);
+    v *= .75 + .25 * std::sin(2.0 * pi * .3 * t);
+    return {static_cast<float>(v), static_cast<float>(v)};
+}
+
+StereoFrame held(Held kind, std::int64_t frame, const DrumLoop& drums) {
     if (kind == Held::bass)
-    {
-        const auto v = static_cast<float> (.6 * std::sin (2.0 * pi * 55.0 * t + .7) + .15 * std::sin (2.0 * pi * 110.0 * t + .2));
-        return { v, v };
-    }
+        return material(heldBass, frame);
     if (kind == Held::chord)
-    {
-        auto v = 0.0;
-        for (const auto hz : { 130.8, 261.6, 329.6, 392.0 })
-            v += .2 * std::sin (2.0 * pi * hz * t);
-        v *= .75 + .25 * std::sin (2.0 * pi * .3 * t);
-        return { static_cast<float> (v), static_cast<float> (v) };
-    }
+        return material(heldChord, frame);
     const auto v = drums.samples[static_cast<std::size_t> (frame) % drums.samples.size()];
     return { v, v };
 }

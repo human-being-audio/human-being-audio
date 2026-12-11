@@ -30,3 +30,17 @@ every clip had a break and the lattice voices buried the instrument. The rework:
 
 `factory/showcase/clips_prism_vein.cpp` is the reference for an effect; `clips_pole_field.cpp` (held long notes)
 and `clips_tract_form.cpp` (`renderTractSequence`) for sources.
+
+## What Continuum 2.0's clips taught (HBA-287)
+
+- `LushMpeSynth` plays a tone struck again while its last voice is still releasing on a second voice at an unrelated
+  phase, and the two partly cancel: held chords that shared tones dipped 6 dB, in the dry source as much as in the
+  clip. Tie common tones over the bar line (`heldChords` in `clips_continuum.cpp`) and keep stab releases at 0.12 s
+  (at 0.2 s every downbeat stab, sharing tones with the stab before it, dropped 7 dB).
+- The synth's sub sine sounds every note an octave down; an effect that moves partials treats it as one, so voice a
+  chord's moving tone where its sub can move too.
+- `masterClip` levels by RMS, and bright clips read 2-4 dB louder in LUFS: measure the MP3s
+  (`ffmpeg -af loudnorm=print_format=json`) and set each target so the product's clips sit together (here -13.4 to
+  -14.6 LUFS).
+- `build_showcase.py` writes the manifest in `studio.json` order; on main halide and coriolis sat the other way round,
+  so the rewrite moved them. Put the other products back as they were so the diff touches only yours.
