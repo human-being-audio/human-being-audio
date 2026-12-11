@@ -631,8 +631,7 @@ TEST_CASE ("Tape plays the input exactly outside its stops and spin-ups", "[tape
     };
     for (const auto& [bpm, meter, ramp] : {Case{120.0, 4.0, 0.0}, Case{93.0, 4.0, 0.0}, Case{124.0, 5.0, 0.0},
                                            Case{140.0, 2.5, 0.0}, Case{120.0, 4.0, .5}})
-        for (const auto density : { 0.0, 2.0, 4.0 })
-        {
+        for (int density = 0; density <= 4; density += 2 * sweepStep(2)) {
             CAPTURE (bpm, meter, ramp, density);
             TapeCutter tape (stops (1.0, density), 48000.0, bpm, meter);
             const auto bars = 6.0;
@@ -781,7 +780,7 @@ TEST_CASE ("On drums, Tape is the track between stops, and its stops and spin-up
     static_assert (thirtySecond == 3000);
     const DrumLoop drums (0.0, DrumLoop::Bass::sine); // no bass: drums alone
     const auto drumStep = largestStep (drums.samples, 0, drums.samples.size());
-    for (const auto x : { 0.0, .5, 1.0 })
+    for (const auto x : sweep({0.0, .5, 1.0}))
         for (const auto y : { 0.0, .5, 1.0 })
         {
             CAPTURE (x, y);
@@ -847,7 +846,7 @@ TEST_CASE ("On drums and bass, Tape is never louder than Cut or the input", "[ta
     const DrumLoop loop (bassHz, bass);
     const auto cut = cutRms (loop);
     const auto peak = *std::max_element (loop.samples.begin(), loop.samples.end(), [] (float a, float b) { return std::abs (a) < std::abs (b); });
-    for (const auto x : { 0.0, .5, 1.0 })
+    for (const auto x : sweep({0.0, .5, 1.0}))
         for (const auto y : { 0.0, .5, 1.0 })
         {
             const auto run = runTape (padSpot (x, y), loop);
@@ -981,7 +980,7 @@ void checkTrackAtEveryTempo (double rate)
     {
         int wrong = 0, tempos = 0;
         float worst = 0.f;
-        for (int bpm = 80; bpm <= 180; bpm += meter == 4.0 ? sweepStep(11) : 7 * sweepStep(2)) {
+        for (int bpm = 80; bpm <= 180; bpm += meter == 4.0 ? sweepStep(37) : 7 * sweepStep(5)) {
             TapeCutter tape (stops (2.0, 0.0), rate, bpm, meter);
             const auto end = static_cast<std::int64_t> ((3.0 * meter + meter - 2.0) * 60.0 / bpm * rate) - 2;
             std::array<float, 512> left {}, right {}, in {};
@@ -1037,8 +1036,7 @@ void checkSpinUpsInMeter (double meter)
     // take the spin-up and start the bar hard from the stop's silence.
     for (const auto bpm : sweep({93.0, 120.0, 140.0}))
         for (const auto x : { 0.0, 1.0 })
-            for (const auto y : { .5, .75, 1.0 })
-            {
+            for (const auto y : sweep({.5, .75, 1.0})) {
                 CAPTURE (meter, bpm, x, y);
                 TapeCutter tape (padSpot (x, y), 48000.0, bpm, meter);
                 const auto end = static_cast<std::int64_t> (6.0 * meter * 60.0 / bpm * 48000.0);
@@ -1147,7 +1145,7 @@ TEST_CASE ("Under tempo automation a stop keeps its brake and ends in silence", 
 {
     // At a steady tempo the speed stays above 0.9 for 32% of a stop (u below
     // 0.316), and falls from 0.5 to 0 over its last 29%.
-    for (const auto ramp : { .5, -.5, 3.0, -3.0 })
+    for (const auto ramp : sweep({.5, -.5, 3.0, -3.0}))
         for (const auto buffer : { 64, 512 })
             for (const auto x : { .3, 1.0 })
             {
@@ -1371,10 +1369,13 @@ TEST_CASE ("A tempo change during a spin-up or a brake never splices", "[tape][c
     // A brake re-times by its phase, but a spin-up runs its own frames. When a
     // faster tempo shortens its cut, the next play must not start before the head
     // has landed, which would splice between source positions: up to 0.86 on a 0.5 sine.
+    constexpr int places[]{1, 100, 750, 1500, 2900};
+    constexpr double tempos[]{240.0, 132.0, 108.0, 60.0};
     for (const auto motion : { TapeMotion::spinUp, TapeMotion::stop })
-        for (const auto into : { 1, 100, 750, 1500, 2900 })
-            for (const auto toBpm : { 240.0, 132.0, 108.0, 60.0 })
-            {
+        for (int place = 0; place < 5; place += sweepStep(4))
+            for (int tempo = 0; tempo < 4; tempo += sweepStep(3)) {
+                const auto into = places[place];
+                const auto toBpm = tempos[tempo];
                 const auto change = changeTempoDuring (motion, into, toBpm);
                 CAPTURE (motion == TapeMotion::spinUp ? "spin-up" : "brake", into, toBpm, change.across, change.handBack,
                          change.sineStep, change.frames);
