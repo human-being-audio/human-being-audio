@@ -205,24 +205,6 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "ligature": {
-      "name": "Ligature",
-      "artifacts": "plugin/Ligature_artefacts/Release",
-      "bundle": "com.humanbeingmusic.ligature",
-      "manufacturerCode": "Hbmu",
-      "pluginCode": "Lgtr",
-      "license": "AGPL-3.0-or-later",
-      "tier": "paid",
-      "price": 19,
-      "firstEdition": 2027,
-      "companions": {
-        "LigatureLink": {
-          "name": "Ligature Link",
-          "bundle": "com.humanbeingmusic.ligature.link",
-          "pluginCode": "Lglk"
-        }
-      }
-    },
     "valence": {
       "name": "Valence",
       "artifacts": "plugin/Valence_artefacts/Release",
@@ -365,6 +347,24 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    }
+  },
+  "archive": {
+    "ligature": {
+      "name": "Ligature",
+      "bundle": "com.humanbeingmusic.ligature",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Lgtr",
+      "license": "AGPL-3.0-or-later",
+      "companions": {
+        "LigatureLink": {
+          "name": "Ligature Link",
+          "bundle": "com.humanbeingmusic.ligature.link",
+          "pluginCode": "Lglk"
+        }
+      },
+      "finalRelease": "ligature/v2.2.2",
+      "retired": "2026-12-10"
     }
   }
 }
