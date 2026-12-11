@@ -1,0 +1,452 @@
+{
+    "category": "Techno",
+    "curves": {
+        "lane1Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane2Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane3Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane4Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ]
+    },
+    "freeCurves": {
+        "free1": [
+            [
+                0.0,
+                -0.45,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.42,
+                0.65,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.82,
+                -0.25,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free2": [
+            [
+                0.0,
+                0.85,
+                -0.3,
+                "smooth"
+            ],
+            [
+                0.28,
+                -0.2,
+                0.2,
+                "smooth"
+            ],
+            [
+                0.72,
+                0.35,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free3": [
+            [
+                0.0,
+                -0.6,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.55,
+                0.8,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.9,
+                0.15,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free4": [
+            [
+                0.0,
+                -0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.3,
+                0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.65,
+                -0.35,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.92,
+                0.4,
+                0.0,
+                "smooth"
+            ]
+        ]
+    },
+    "macroNames": [
+        "Cutoff",
+        "Shape",
+        "Fold",
+        "Steel",
+        "Wood",
+        "Skirt",
+        "Tail",
+        "Halo"
+    ],
+    "modMatrix": [
+        {
+            "amount": 0.38,
+            "dest": "filtCutoff",
+            "source": "Velocity"
+        },
+        {
+            "amount": 0.34,
+            "dest": "vpmIndex",
+            "source": "Mod Env"
+        },
+        {
+            "amount": 0.54,
+            "dest": "formantVowel",
+            "source": "Wheel"
+        },
+        {
+            "amount": 0.28,
+            "dest": "wgNonlin",
+            "source": "Mod 1",
+            "via": "Wheel"
+        },
+        {
+            "amount": 0.62,
+            "dest": "filtCutoff",
+            "source": "Macro 1"
+        },
+        {
+            "amount": -0.46,
+            "dest": "wgDamp",
+            "source": "Macro 1"
+        },
+        {
+            "amount": -0.18,
+            "dest": "outputGain",
+            "source": "Macro 1"
+        },
+        {
+            "amount": 0.84,
+            "dest": "morph",
+            "source": "Macro 2"
+        },
+        {
+            "amount": 0.26,
+            "dest": "excPos",
+            "source": "Macro 2"
+        },
+        {
+            "amount": -0.14,
+            "dest": "outputGain",
+            "source": "Macro 2"
+        },
+        {
+            "amount": 0.62,
+            "dest": "vpmRatio",
+            "source": "Macro 3"
+        },
+        {
+            "amount": -0.58,
+            "dest": "vpmShape",
+            "source": "Macro 3"
+        },
+        {
+            "amount": 0.56,
+            "dest": "vpmFeedback",
+            "source": "Macro 3"
+        },
+        {
+            "amount": 0.82,
+            "dest": "wgDispersion",
+            "source": "Macro 4"
+        },
+        {
+            "amount": -0.58,
+            "dest": "wgNonlin",
+            "source": "Macro 4"
+        },
+        {
+            "amount": 0.68,
+            "dest": "vpmFeedback",
+            "source": "Macro 4"
+        },
+        {
+            "amount": -0.76,
+            "dest": "wgLevel",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.56,
+            "dest": "bodyLevel",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.78,
+            "dest": "bodyInharm",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.84,
+            "dest": "formantVowel",
+            "source": "Macro 6"
+        },
+        {
+            "amount": -0.68,
+            "dest": "formantShift",
+            "source": "Macro 6"
+        },
+        {
+            "amount": 0.68,
+            "dest": "formantMix",
+            "source": "Macro 6"
+        },
+        {
+            "amount": 0.68,
+            "dest": "ampRelease",
+            "source": "Macro 7"
+        },
+        {
+            "amount": 0.74,
+            "dest": "wgDecay",
+            "source": "Macro 7"
+        },
+        {
+            "amount": -0.14,
+            "dest": "outputGain",
+            "source": "Macro 7"
+        },
+        {
+            "amount": 0.74,
+            "dest": "tankMix",
+            "source": "Macro 8"
+        },
+        {
+            "amount": 0.58,
+            "dest": "tankGlide",
+            "source": "Macro 8"
+        },
+        {
+            "amount": 0.36,
+            "dest": "tankDecay",
+            "source": "Macro 8"
+        }
+    ],
+    "name": "Phase Reed Acid",
+    "params": {
+        "ampAttack": 2.0,
+        "ampDecay": 390.0,
+        "ampRelease": 190.0,
+        "ampSustain": 0.42,
+        "bendRange": "\u00b12 st",
+        "bodyDecay": 460.0,
+        "bodyInharm": 0.0,
+        "bodyLevel": 0.48,
+        "bodyMaterial": "Hollow Wood",
+        "bodyMorph": 0.3,
+        "bodyTilt": 0.1,
+        "bodyTune": 0.0,
+        "ceiling": -0.5,
+        "excBurstMs": 14.0,
+        "excForce": 0.8,
+        "excHardness": 0.68,
+        "excLevel": 0.85,
+        "excModel": "Breath",
+        "excNoiseAmt": 0.22,
+        "excNoiseFreq": 3200.0,
+        "excNoiseKeyTrk": 0.55,
+        "excNoiseSkirt": 0.45,
+        "excPos": 0.26,
+        "filtCutoff": 1100.0,
+        "filtDrive": 0.38,
+        "filtEnvAmt": 0.58,
+        "filtKeyTrack": 0.5,
+        "filtModel": "Scream LP 18",
+        "filtRes": 0.56,
+        "formantMix": 0.36,
+        "formantShift": 0.0,
+        "formantSkirt": 0.66,
+        "formantVowel": 0.28,
+        "freeEgLength": "2 Bars",
+        "freeEgMode": "Off",
+        "freeEgRate": 1.0,
+        "glideMode": "Legato",
+        "glideMs": 26.0,
+        "limit": true,
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Feel": "Straight",
+        "mod1Follow": "Own",
+        "mod1Hz": 1.2,
+        "mod1Loop": false,
+        "mod1Mode": "Sync",
+        "mod1On": true,
+        "mod1Phase": 0.0,
+        "mod1Rate": "1 bar",
+        "mod1Ratio": "\u00d71",
+        "mod1Shape": "Sine",
+        "mod1Speed": 1.0,
+        "mod1Sustain": 0.5,
+        "mod1Swing": 0.5,
+        "mod2Depth": 1.0,
+        "mod2Feel": "Straight",
+        "mod2Follow": "Own",
+        "mod2Hz": 0.6,
+        "mod2Loop": false,
+        "mod2Mode": "Sync",
+        "mod2On": false,
+        "mod2Phase": 0.0,
+        "mod2Rate": "2 bars",
+        "mod2Ratio": "\u00d71",
+        "mod2Shape": "Triangle",
+        "mod2Speed": 1.0,
+        "mod2Sustain": 0.5,
+        "mod2Swing": 0.5,
+        "mod3Depth": 1.0,
+        "mod3Feel": "Straight",
+        "mod3Follow": "Own",
+        "mod3Hz": 0.4,
+        "mod3Loop": false,
+        "mod3Mode": "Free",
+        "mod3On": false,
+        "mod3Phase": 0.0,
+        "mod3Rate": "1/2",
+        "mod3Ratio": "\u00d71",
+        "mod3Shape": "Drift",
+        "mod3Speed": 1.0,
+        "mod3Sustain": 0.5,
+        "mod3Swing": 0.5,
+        "mod4Depth": 1.0,
+        "mod4Feel": "Straight",
+        "mod4Follow": "Own",
+        "mod4Hz": 2.0,
+        "mod4Loop": false,
+        "mod4Mode": "Sync",
+        "mod4On": false,
+        "mod4Phase": 0.0,
+        "mod4Rate": "1/4",
+        "mod4Ratio": "\u00d71",
+        "mod4Shape": "Steps",
+        "mod4Speed": 1.0,
+        "mod4Sustain": 0.5,
+        "mod4Swing": 0.5,
+        "modEnvAttack": 6.0,
+        "modEnvDecay": 460.0,
+        "modEnvRelease": 360.0,
+        "modEnvSustain": 0.2,
+        "morph": 0.0,
+        "morphDepth": 0.65,
+        "motion": 1.0,
+        "octave": 0.0,
+        "outputGain": 8.5,
+        "resRouting": "Series",
+        "roomMix": 0.16,
+        "stereoWidth": 1.15,
+        "subLevel": 0.3,
+        "subOctave": "-1 Oct",
+        "subWarmth": 0.2,
+        "tankDamp": 0.38,
+        "tankDecay": 0.46,
+        "tankGlide": 0.0,
+        "tankMix": 0.16,
+        "tankSize": 0.52,
+        "tankSpin": 0.32,
+        "unisonDetune": 0.18,
+        "unisonVoices": "1",
+        "velToAmp": 0.6,
+        "velToExc": 0.7,
+        "voiceMode": "Legato",
+        "vpmDirect": 0.34,
+        "vpmFeedback": 0.32,
+        "vpmFine": 0.0,
+        "vpmIndex": 0.48,
+        "vpmMode": "Ring Sync",
+        "vpmRatio": 12.0,
+        "vpmRatioLock": true,
+        "vpmShape": 0.48,
+        "vpmToRes": 0.72,
+        "wgCoupling": 0.0,
+        "wgDamp": 0.36,
+        "wgDecay": 1050.0,
+        "wgDispersion": 0.22,
+        "wgLevel": 0.82,
+        "wgModel": "Single Reed",
+        "wgNonlin": 0.56
+    },
+    "product": "catenary",
+    "schemaVersion": 1
+}

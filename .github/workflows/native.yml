@@ -40,6 +40,7 @@ jobs:
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
       research_gain: ${{ steps.plan.outputs.research_gain }}
       base: ${{ steps.plan.outputs.base }}
+      lint_base: ${{ steps.plan.outputs.lint_base }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,6 +81,9 @@ jobs:
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
+          # Before merge clang-tidy checks the translation units that read a changed file (native.py lint_inputs);
+          # main's build, with no lint base, checks every one, so whatever that misses is still found.
+          if [ "$EVENT" != main ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
 
   format:
     needs: plan
@@ -140,6 +144,9 @@ jobs:
           # CPM keys each source directory by its pinned digest (and patch contents), so a dependency edit
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
+      # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
+      - name: Note when the build starts
+        run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         id: ccache
         with:
@@ -206,7 +213,11 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
-      CCACHE_MAXSIZE: 500M
+      # ccache evicts at this size even mid-build, which a restored cache and one build never reach. What main
+      # saves is one build's entries (ci_summary.py), so the size never grows the repository's caches.
+      CCACHE_MAXSIZE: 2G
+      # JUCE compiles in the time it was built, and no CI binary reads it: without this, those sources never hit.
+      CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
       - uses: actions/checkout@v7
@@ -251,56 +262,56 @@ jobs:
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product1 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product2 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product2 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product3 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product3 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product4 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product4 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product5 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product5 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product6 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product6 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product7 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product7 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
       - name: ${{ steps.batch.outputs.product8 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product8 }}
-          quality-base: ${{ needs.plan.outputs.base }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
@@ -331,7 +342,9 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
-      CCACHE_MAXSIZE: 500M
+      # As the ubuntu job's.
+      CCACHE_MAXSIZE: 2G
+      CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
       - uses: actions/checkout@v7
@@ -537,7 +550,9 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
       CCACHE_COMPRESS: 'true'
-      CCACHE_MAXSIZE: 500M
+      # As the ubuntu job's.
+      CCACHE_MAXSIZE: 2G
+      CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
       - uses: actions/checkout@v7

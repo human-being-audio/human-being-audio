@@ -27,6 +27,7 @@ import type {
 } from "three/webgpu";
 
 import caliper from "./caliper.ts";
+import chladni from "./chladni.ts";
 import dipole from "./dipole.ts";
 import geodesic from "./geodesic.ts";
 import helix from "./helix.ts";
@@ -129,6 +130,7 @@ export type FormBuilder = (kit: FormKit) => FormUpdate | undefined;
 
 export const FORM_BUILDERS: Record<string, FormBuilder> = {
   caliper,
+  chladni,
   dipole,
   geodesic,
   helix,

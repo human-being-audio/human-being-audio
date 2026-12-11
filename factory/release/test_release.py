@@ -160,6 +160,7 @@ class ProductIdentityTests(unittest.TestCase):
             "halide": ("ABCDEF019182FAEB48626D75486C6465", "ABCDEF011234ABCD48626D75486C6465"),
             "coriolis": ("ABCDEF019182FAEB48626D7543726C73", "ABCDEF011234ABCD48626D7543726C73"),
             "vernier": ("ABCDEF019182FAEB48626D7556726E72", "ABCDEF011234ABCD48626D7556726E72"),
+            "catenary": ("ABCDEF019182FAEB48626D7543746E72", "ABCDEF011234ABCD48626D7543746E72"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
