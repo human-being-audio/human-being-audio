@@ -352,6 +352,8 @@ def upload_once(files, polar, targets, prepared_by_path=None):
 
 def deliver(slug, files, polar, mapping):
     if not release.catalog.is_sold(release.PRODUCTS[slug]):
+        if not release.catalog.is_releasable(release.PRODUCTS[slug]):
+            raise ValueError(f"{slug} is in development: remove its stage in studio.json when ready to release")
         raise ValueError(f"{slug} is not sold in the store (free, or an experiment): its installers are published "
                          "on GitHub")
     targets = benefits_for(slug, mapping)

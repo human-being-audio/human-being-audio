@@ -33,8 +33,10 @@ def products(root=ROOT):
 
 def stage(item):
     """A product's stage: development, experiment, or released when it names none."""
-    found = item.get("stage", RELEASED)
-    if found not in (RELEASED, *STAGES):
+    if "stage" not in item:
+        return RELEASED
+    found = item["stage"]
+    if found not in STAGES:
         raise ValueError(f"{item.get('name')}'s stage is {found!r}: set it to {' or '.join(STAGES)}, or remove it "
                          "for a released product")
     return found

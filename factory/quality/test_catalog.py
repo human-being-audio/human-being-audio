@@ -23,6 +23,10 @@ class StageTests(unittest.TestCase):
                                                 "remove it for a released product"):
             catalog.stage({"name": "Ab", "stage": "beta"})
 
+    def test_a_released_product_omits_the_stage_as_publish_and_the_site_require(self):
+        with self.assertRaisesRegex(ValueError, "remove it for a released product"):
+            catalog.stage({"name": "Ab", "stage": "released"})
+
     def test_a_catalogue_without_an_archive_has_retired_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "studio.json").write_text(json.dumps({"products": {"ab": {"name": "Ab"}}}), encoding="utf-8")

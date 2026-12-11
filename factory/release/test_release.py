@@ -18,6 +18,7 @@ import verify_product
 # The products release.yml releases: a product in development needs none of what a release reads
 # (factory/release/README.md, "A product's stage").
 RELEASABLE = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_releasable(settings)]
+SOLD = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)]
 
 
 class ReleaseRecordTests(unittest.TestCase):
@@ -43,23 +44,23 @@ class ReleaseRecordTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "release.json").exists())
 
 class StoreTierTests(unittest.TestCase):
-    def test_every_product_has_a_known_tier_and_paid_products_a_price(self):
+    def test_every_product_has_a_known_tier_and_store_products_a_price(self):
         for slug, settings in release.PRODUCTS.items():
             with self.subTest(product=slug):
                 self.assertIn(settings["tier"], ("free", "paid"))
-                if settings["tier"] == "paid":
+                if slug in SOLD:
+                    self.assertIn("price", settings, f"Set {slug}'s price in studio.json before selling it")
                     self.assertGreater(settings["price"], 0)
 
     def test_free_products_publish_everything(self):
-        free = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
+        free = [slug for slug in RELEASABLE if release.PRODUCTS[slug]["tier"] == "free"]
         self.assertTrue(free)
         for slug in free:
             self.assertEqual(release.store_files(release.product(slug)), [])
 
     def test_paid_products_sell_every_installer(self):
-        paid = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid"]
-        self.assertTrue(paid)
-        for slug in paid:
+        self.assertTrue(SOLD)
+        for slug in SOLD:
             item = release.product(slug)
             self.assertEqual(release.store_files(item), [item["assets"]["macos"], item["assets"]["windows"],
                                                          item["assets"]["linux"]],
@@ -67,7 +68,7 @@ class StoreTierTests(unittest.TestCase):
                              "studio.json's store.storePlatforms lists all three")
 
     def test_store_files_follow_the_drafts_record_not_mains_version(self):
-        slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
+        slug = SOLD[0]
         metadata = {"product": slug, "version": "0.0.1",
                     "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
                                   "linux": {"file": "Old.tar.gz"}}}
@@ -77,7 +78,7 @@ class StoreTierTests(unittest.TestCase):
             release.from_record(release.product("datum"), metadata)
 
     def test_publish_workflows_store_files_command_reads_the_drafts_record(self):
-        slug = next(s for s, v in release.PRODUCTS.items() if v["tier"] == "paid")
+        slug = SOLD[0]
         metadata = {"product": slug, "version": "0.0.1",
                     "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
                                   "linux": {"file": "Old.tar.gz"}}}
