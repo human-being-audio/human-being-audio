@@ -763,13 +763,13 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   video `[2492, 1118, 114, 38, 0x2a2829]` (the capture badge) and `[4352, 182, 750, 92, 0x303030]` (the Pack Overview
   panel's header and text); gallery `[2494, 1058, 138, 38, 0x2f2e2d]` plus `[2494, 1096, 138, 2, 0x000000]` (the
   badge overflows two rows below the title bar) and `[4352, 122, 750, 92, 0x363636]`.
-- Gallery retake (HBA-291, `v3`, the bloom band from #444): `at` indexes a take's stills, and both their count and
-  bar 1 move between takes (bar 1 fell 1.2 s earlier in the loop take, 0.8 s later in the space take and 0.3 s earlier
-  in the stage take than in `v2`), so the same `at` showed a different bar. Pick each shot by bar, read off Live's
-  position display in the `f-` still of the same time or by matching the still to the take's video: a still's name is
-  when its capture began, and the picture lands up to a second later. The brake is lit for two beats (bar 7 beats 1-2
-  and bar 13 beats 1-2 in the stage take); 07 lands on bar 7's. Live's Info View text at the session box's left edge
-  is masked: `[250, 2262, 208, 56, 0x363636]`.
+- Retake (HBA-291, `v3`, the bloom band from #444): `at` indexes a take's stills, and both their count and bar 1 move
+  between takes (bar 1 fell 1.2 s earlier in the loop take, 0.8 s later in the space take and 0.3 s earlier in the
+  stage take than in `v2`), so the same `at` showed a different bar. Pick each shot by bar, read off Live's position
+  display in the `f-` still of the same time or by matching the still to the take's video: a still's name is when its
+  capture began, and the picture lands up to a second later. The brake is lit for two beats (bar 7 beats 1-2 and
+  bar 13 beats 1-2 in the stage take); 07 lands on bar 7's. Live's Info View text at the wide box's left edge is
+  masked: gallery `[250, 2262, 208, 56, 0x363636]`, video `[250, 2322, 208, 56, 0x303030]`.
 - In a recording the editor shows a ramp's value up to a frame or two late, so start and end captioned shots half a
   bar clear of a ramp, and cut between takes on beat 3 so the bar phase carries across.
 - Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping a bar or two before the end so

@@ -53,7 +53,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a dry mono lead, snare and rim hits, and chord stabs each play through Remanence 2.0 while arrangement automation moves two of its controls. Motor Dive Echo throws the lead into the echoes and brakes the tape motor, Spring Dub Chamber's Feedback rises from 66 % to 108 %, then its Dub Cutoff closes from 2.2 kHz to 1 kHz on the Dub Loop page, and Reverse Spring Swell's Spring and Spring Decay rise from 50 % to 100 % and 4 s to 7 s on the Space page.",
+        "Recorded live in Ableton Live 12 at 172 BPM: a dry mono lead, snare and rim hits, and chord stabs each play through Remanence 2.0 while arrangement automation moves two of its controls. Motor Dive Echo throws the lead into the echoes and brakes the tape motor, Spring Dub Chamber's Feedback rises from 66 % to 108 %, its repeats building on themselves past 74 %, where the Echo Field's bloom band starts, then its Dub Cutoff closes from 2.2 kHz to 1 kHz on the Dub Loop page, and Reverse Spring Swell's Spring and Spring Decay rise from 50 % to 100 % and 4 s to 7 s on the Space page.",
     },
     gallery: [
       {
