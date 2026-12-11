@@ -554,6 +554,9 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
+      # Before a merge Windows plays a sample of each test sweep (hba/core/test/sweep.h): Ubuntu plays every sweep
+      # on the same commit, and main's build plays them all here.
+      HBA_TEST_DEPTH: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'quick' || 'full' }}
     steps:
       - uses: actions/checkout@v7
         with:

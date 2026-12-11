@@ -2249,6 +2249,44 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
     return gaps
 
 
+# Where a build before a merge plays a sample of each test sweep (hba/core/test/sweep.h): Windows and macOS. Ubuntu
+# plays every sweep on the same commit before it merges, and main's build plays them all on every platform.
+TEST_DEPTH = "HBA_TEST_DEPTH"
+TEST_DEPTH_LINE = ("HBA_TEST_DEPTH: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') "
+                   "&& 'quick' || 'full' }}")
+TEST_DEPTH_JOBS = (
+    (".github/workflows/native.yml", "windows"),
+    (".github/workflows/macos-product.yml", None),
+    (".github/workflows/livecut.yml", None),
+)
+
+
+def sweep_depth_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Where CI sets the tests' depth other than TEST_DEPTH_LINE in TEST_DEPTH_JOBS: a platform job that lacks the
+    line, and any other line under .github/ or cmake/ that sets or reads HBA_TEST_DEPTH."""
+    def code(text: str) -> str:
+        return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+    gaps: list[str] = []
+    agreed: dict[str, int] = {}
+    for workflow, job in TEST_DEPTH_JOBS:
+        if not (root / workflow).is_file():
+            continue
+        text = code((root / workflow).read_text(encoding="utf-8"))
+        scope = _workflow_jobs(text).get(job, "") if job else text.split("\njobs:\n", 1)[0]
+        agreed[workflow] = scope.count(TEST_DEPTH_LINE)
+        if agreed[workflow] != 1:
+            where = f"job `{job}`'s" if job else "the workflow's"
+            gaps.append(f"{workflow}: {where} `env:` does not set `{TEST_DEPTH_LINE}`")
+    for path in sorted(files):
+        if not path.startswith((".github/", "cmake/")) or not (root / path).is_file():
+            continue
+        text = code((root / path).read_text(encoding="utf-8", errors="replace"))
+        if text.count(TEST_DEPTH) > agreed.get(path, 0):
+            gaps.append(f"{path}: sets or reads {TEST_DEPTH} outside the agreed `env:` line")
+    return gaps
+
+
 # The workflows that run before a change merges. A cache saved from a pull request can be read only by that pull
 # request, and one saved from a merge-queue branch by no later run at all, yet each counts towards the repository's
 # 10 GB, past which GitHub evicts main's.
