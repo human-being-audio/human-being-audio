@@ -12,7 +12,7 @@ namespace livecut::spectral
 namespace
 {
 constexpr auto pi = std::numbers::pi;
-constexpr auto infinityFrame = std::numeric_limits<std::int64_t>::max ();
+constexpr auto infinityFrame = std::numeric_limits<std::int64_t>::max();
 } // namespace
 Configuration Configuration::prepare (double rate, int reference)
 {
