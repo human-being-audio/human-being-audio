@@ -2,6 +2,7 @@
 
 #include "DrumLoop.h"
 #include "EngineTestHelpers.h"
+#include "Material.h"
 #include "engine/CutProcedures.h"
 #include "engine/Cutter.h"
 #include "TestPrograms.h"
@@ -308,13 +309,6 @@ TEST_CASE("Only Loops sets a loop level, and no procedure moves a tape", "[loops
 
 namespace
 {
-StereoFrame tone (std::int64_t frame)
-{
-    const auto t = static_cast<double> (frame);
-    return { static_cast<float> (.6 * std::sin (.031 * t) + .2 * std::sin (.0047 * t)),
-             static_cast<float> (.5 * std::cos (.023 * t)) };
-}
-
 struct Epoch final : Cutter::SourceContext
 {
     std::uint64_t epoch = 1;
@@ -398,6 +392,10 @@ struct LoopsHost {
     void run (std::int64_t count, int (*size) (std::int64_t) = [] (std::int64_t) { return 512; }, double ramp = 0.0)
     {
         std::vector<float> left, right;
+        const auto total = static_cast<std::size_t>(frame + count);
+        for (auto* channel : {&inLeft, &inRight, &outLeft, &outRight})
+            channel->resize(total);
+        beatAt.resize(total);
         for (const auto end = frame + count; frame < end;)
         {
             const auto n = static_cast<int> (std::min<std::int64_t> (size (frame), end - frame));
@@ -415,9 +413,10 @@ struct LoopsHost {
                 const auto in = source (frame + i);
                 left[static_cast<std::size_t> (i)] = in.left;
                 right[static_cast<std::size_t> (i)] = in.right;
-                inLeft.push_back (in.left);
-                inRight.push_back (in.right);
-                beatAt.push_back (beatsAt (frame + i));
+                const auto at = static_cast<std::size_t>(frame + i);
+                inLeft[at] = in.left;
+                inRight[at] = in.right;
+                beatAt[at] = beatsAt(frame + i);
                 if (analysed && frame + i == bounds.first && bounds.first > 0)
                     REQUIRE (detector.beginTransportEpoch (bounds.epoch));
                 if (analysed)
@@ -441,8 +440,8 @@ struct LoopsHost {
             {
                 const auto l = left[static_cast<std::size_t> (i)], r = right[static_cast<std::size_t> (i)];
                 silent += l == 0.f && r == 0.f && (std::abs (inLeft[static_cast<std::size_t> (frame + i)]) > .05f) ? 1 : 0;
-                outLeft.push_back (l);
-                outRight.push_back (r);
+                outLeft[static_cast<std::size_t>(frame + i)] = l;
+                outRight[static_cast<std::size_t>(frame + i)] = r;
             }
             frame += n;
         }
