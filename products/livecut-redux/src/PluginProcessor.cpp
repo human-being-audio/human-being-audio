@@ -983,16 +983,11 @@ void LivecutAudioProcessor::phraseCompleted(int) noexcept HBA_NONBLOCKING {
 }
 void LivecutAudioProcessor::phraseStarted(int, bool fullStart) noexcept HBA_NONBLOCKING {
     const auto& cutter = stream->cutter;
-    const auto family = cutter.fractureDiagnostics().family;
-    const auto mode =
-        family == livecut::engine::FractureProcedure::grainCut  ? static_cast<std::uint8_t>(lc::Procedure::grain)
-        : family == livecut::engine::FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
-                                                                : static_cast<std::uint8_t>(cutter.activeProcedure());
     livecut::spectral::Event ev;
     ev.kind = livecut::spectral::EventKind::phraseStarted;
     ev.fullStart = fullStart;
     ev.phraseQuarterNotes = cutter.phraseBarCount() * processingBeatsPerBar;
-    ev.procedure = mode;
+    ev.procedure = cutter.phraseProcedure();
     ev.seed = static_cast<std::uint16_t>(cutter.activeSeed());
     collectOrDispatch(ev);
 }
