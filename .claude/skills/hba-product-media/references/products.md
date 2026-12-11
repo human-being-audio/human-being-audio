@@ -715,51 +715,55 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 
 ## Remanence — a tape echo on dry stems; no QA set, the device is cloned from Pole Field
 - An echo shows only where the source leaves room, and its tail outlasts the source. Every take plays a stock stem
-  silenced from bar 15 with an 80 ms fade (the work dir's `tools/trim_stems.py`, `stems/stem-*-to14.wav`), so bars
+  silenced from bar 15 with an 80 ms fade (the work dir's `tools/trim_stems.py`, `stems/to14/stem-*-to14.wav`), so bars
   15-16 are the repeats alone and a cut can end on the tail decaying rather than mid-repeat.
-- Takes (172 BPM, 16 bars; `cfg/gen_sets.py` in the work dir): `dub` stabs + Kingston Space Dub on the Dub Loop page
-  (Feedback 72 % to 110 % over bars 5-8, held, back by bar 14, `feedback` normalised value / 1.15; Dub Cutoff 2.41 kHz
-  to 850 Hz over bars 8-11, back by bar 14); `heads` hits + Halftime Sub Step on the Heads page (Tap Division `headBeats`
-  1/4. to 1/8. at bar 7, index / 11; Feedback 66 % to 40 % over bars 13-14 so the ducked tail ends inside bar 16);
-  `tape` the lead + Worn 3.75 Memory on the Tape page (Drive 20 % to 75 % over bars 5-8, Wow 30 % to 85 % over bars
-  9-12; the set's `state` starts the device at both lanes' first values).
-- Measure on a stem with the work dir's `tools/rm_take` (rm::Engine, host-parameter lanes as the set writes them;
-  prints per-bar peak, RMS, side, B-H flux, saturation and the energy tank's gain); `rm-render` plays only its test
-  signals. Offline: at Feedback 110 % the tank's gain falls to 0.81 and the echo between stabs rises about 10 dB with
-  peaks under -1.8 dBFS; Drive 20 % to 75 % keeps the lead's mean RMS within 1 dB (saturation 0.38 to 0.80), while
-  Drive to 100 % drops it 3 dB, so stop at 75 %. Head levels on a Kronecker preset barely change the sound (the loop
-  dominates); a division step moves both the picture and the rhythm. With Duck 0.48 a preset's echo blooms after
-  the source stops and rings past bar 16 at its own feedback.
+- 2.0 takes (172 BPM, 16 bars; `v2/cfg/gen_sets.py`), one per 2.0 view: `stage` the lead + Motor Dive Echo on the
+  Tape page, the stage's pads automated (Throw `dubThrow` on over bars 3-4 and 11-12, Tape Brake `brake` for the first
+  two beats of bars 7 and 13; a pad lane is a step, `[a - 0.02, 0], [a, 1]`); `loop` hits + Spring Dub Chamber on the
+  Dub Loop page (Feedback 66 % to 108 % over bars 5-8, `feedback` normalised value / 1.15; Dub Cutoff 2.2 kHz to 1 kHz
+  over bars 10-11); `space` stabs + Reverse Spring Swell on the Space page (Spring 50 % to 100 %, Spring Decay 4 s to
+  7 s, normalised 0.7889 to 0.9593). The 1.0 takes (`dub`, `heads`, `tape`) are in the work dir's root.
+- Measure on a stem with the work dir's `tools/rm_set_render` (rm::Engine playing a set spec's track: preset, routes,
+  Motion curves, the lanes as Live plays them, latency off; per bar peak, RMS, side, the energy tank's gain, the
+  spring's return, motor speed, echo pitch) and `tools/probe.py` (the same spec wet-only, so it prints the echo against
+  the dry stem). Offline: Throw raises Motor Dive Echo's echo about 4 dB; Brake takes the motor to 16 % and the
+  echoes to -31.7 st and it is back at 94 % a bar later; Spring Dub Chamber's echo goes from 5 dB under the hits to
+  2.4 dB over at Feedback 108 % with the tank's gain at 1.00 throughout (2.0's Feedback is the loop's strongest mode,
+  so the tank does not act there: don't caption it as acting). Pitch-shifted presets (Fifth Ladder, Abyss Fall) and
+  Kronecker routing barely bloom past 100 %; Single routing blooms most.
 - profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-526D6E6E`, root `Remanence`, `nameAttr`
-  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
-  and a `RemanenceModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
-  `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1; `setStateInformation` adds missing
-  PARAMs at their defaults. Mix Lock is a session setting presets never carry. A preset's display name can differ
-  from its file (`polyrhythmic-triplets.json` is "Triplet Polyrhythm").
+  `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix`, `macroNames` (JSON)
+  and `hostProgram` (the preset's 0-based line in `presets/programs.txt`; without it Live puts the device on program 0
+  and then sees the change, and every automated parameter shows as overridden), and a `RemanenceModCurves` child with
+  `lane1Curve..lane4Curve`; preset2state prints `@name`, `@hostProgram`, `@modMatrix`, `@macroNames`,
+  `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1; `setStateInformation` adds missing PARAMs at their
+  defaults. Mix Lock is a session setting presets never carry. A preset's display name can differ from its file
+  (`polyrhythmic-triplets.json` is "Triplet Polyrhythm"). The work dir's `tools/rm-state-tool check <state.bin>
+  <preset.json>` feeds a set's decoded ProcessorState (`tools/extract_state.py`) to Remanence's own
+  `setStateInformation` and compares program, parameters, routes, macro names and curves.
 - Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It
-  opens on the Tape page every time the window opens (B-H Loop view). Station hotspots ("Tape page", "Heads page",
-  "Dub Loop page", "Tone page", "Output page", each followed by its summary) sit at window y about 448, x 176, 408, 640,
-  872, 1104; the Matrix tab is at about (1200, 97), the preset name (Library) at (640, 47). The stage's two hero
-  panels (transport, B-H scope) are always shown above the deck.
-- The Dub Loop page's description names Kronecker scattering whatever the routing; caption the routing the tokens
-  and station show. The TANK bar under the dub filter is the tank's gain (full length at 1.0, shorter as
-  it holds the loop back) and turns from teal to orange whenever Feedback is above 99 %, whether or not the tank acts.
-- No 1:1 detail is clean without covers: a 1080-high crop that keeps the deck cuts the foot of the hero panels, and
-  x 640 cuts each page's first description line and macro 3. Detail at content px (640, 520), the lowest a crop goes,
-  with covers `[640, 520, 1920, 188]` (the panels' foot), `[640, 1108, w, 38]` (w 24 Dub Loop, 64 Heads, 80 Tape:
-  the description line's tail) and `[640, 1507, 186, 93]` (macro 3), all in the editor background. Content px start
-  below the 38-row title bar, so a p-*.png still's rows are content y + 38. `rm-ui-snapshot <png> <preset.json>
-  <focus> 0 --play` (focus 0 Tape .. 4 Output) previews a page without Live; the work dir's `tools/preview.py`
-  overrides values and `tools/detail_real.py` applies an offset and cover boxes to a recorded still.
-- With the window at (1240, 540), Aperture's wide box, session box and masks fit as they are: video wide
-  `[1136, 481, 3984, 2241]`, masks `[2494, 1080, 136, 38, 0x2a2829]` (capture badge) and `[5040, 2096, 63, 128,
-  0x313131]` (the return tracks' Post buttons right of the editor); gallery session `[1136, 419, 3984, 2241]`, masks
-  `[2494, 1018, 136, 40, 0x302e2d]` and `[5040, 2036, 63, 128, 0x363636]`.
-- In a recording the editor shows a ramp's value up to a frame or two late, so a shot cut on the bar a ramp starts
-  or ends reads one step off it (Drive 21 % for 20 %, Wow 84 % for 85 %). Start and end captioned shots half a bar
-  clear of a ramp (`dub` 5-9.5, `heads` 4.5-8.5, `tape` 4.5-9.5 and 9.5-13.5) so each caption's values sit on its
-  shot's first and last frames; every cut between takes then falls on beat 3, so the bar phase carries across. The
-  hits take is about 5 dB quieter than the others (gainDb heads 5.5, tape -1.5).
+  opens on the Tape station every time the window opens. The stage (Echo Field with its BLOOM band above 100 %, the
+  tape loop, the five pads THROW, BRAKE, FREEZE, REVERSE, KICK) is always above the deck. The six stations are kit
+  hotspots, not AX buttons: click their labels at window y 440 (editor y 421), x 157 Tape, 350 Heads, 543 Dub Loop,
+  737 Space, 930 Tone, 1123 Output. `rm-ui-snapshot --script` with `click 543 421`, `tick 30`, `expect focus 2`
+  previews a page without Live.
+- The Dub Loop page's TANK bar is the tank's gain (full at 1.0) and turns from teal to orange whenever Feedback is
+  above 99 %, whether or not the tank acts. The Space page draws the spring's decay on a 0-8 s axis with a Spring Decay
+  handle, and its RETURN bar follows the spring's level.
+- Detail at content px (640, 558) with covers `[640, 558, 1920, 180]` (the stage's foot), `[640, 788, 192, 60]` (the
+  Heads mini cut at x 640), `[640, 1560, 176, 60]` (macro 3) and `[640, 1150, w, 34]` (the first description line's
+  tail: w 72 Tape, 20 Dub Loop, 60 Space), all in the editor background. Content px start below the 38-row title bar.
+- Window: asked for at (1240, 610), macOS opens it at (1240, 559) above the Dock; the parked pointer at screen
+  (1514, 662) then rests at editor (274, 84), on the stage's summary line, which has no hover state (`hover 274 84`
+  in `rm-ui-snapshot` shows no tip on the Tape, Dub Loop and Space pages). Boxes for that place: video wide
+  `[1136, 519, 3984, 2241]`, masks `[2494, 1118, 136, 38, 0x2a2829]` (capture badge) and `[5040, 2096, 63, 128,
+  0x313131]` (the return tracks' Post buttons); gallery session `[1136, 457, 3984, 2241]`, masks `[2494, 1056, 136,
+  40, 0x302e2d]` and `[5040, 2036, 63, 128, 0x363636]` (1.0's, moved 38 px; not yet checked on a recording).
+- In a recording the editor shows a ramp's value up to a frame or two late, so start and end captioned shots half a
+  bar clear of a ramp, and cut between takes on beat 3 so the bar phase carries across.
+- Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping two bars before the end so
+  the repeats ring out). On a continuous break the presets' Duck keeps the echo 13-15 dB under the source above
+  250 Hz, so a drum clip needs room: drop the break out after a throw (`withDropouts`), or use stabs.
 
 ## Tessera — a granular instrument; no QA set, the device is cloned from Tract Form
 - No sample to load: every factory preset plays one of six built-in soundscapes, chosen by the `source` choice

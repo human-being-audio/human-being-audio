@@ -132,7 +132,7 @@
     },
     "remanence": {
       "vst3": "Remanence", "root": "Remanence", "nameAttr": "presetName", "laneOffset": 4,
-      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames", "hostProgram": "hostProgram"},
       "metaChildAttrs": [["RemanenceModCurves", "lane1Curve", "lane1Curve"], ["RemanenceModCurves", "lane2Curve", "lane2Curve"],
                          ["RemanenceModCurves", "lane3Curve", "lane3Curve"], ["RemanenceModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-526D6E6E"
