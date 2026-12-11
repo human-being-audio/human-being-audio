@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/script.h>
 
+#include <hba/kit/library.h>
+
 #include <hba/core/midi_learn.h>
 #include <hba/core/param_math.h>
 
@@ -331,6 +333,13 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
             ls >> n;
+            // The library measures fingerprints on its own thread and draws each the frame after it lands: at rest
+            // starts once every one has, however long the machine takes to measure them.
+            for (int waited = 0; unshownPrints() > 0 && waited < 30000; waited += 5) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                shell.advance(1);
+                shell.draw();
+            }
             std::vector<std::string> who;
             if (const int redrawn = shell.framesRedrawn(n, &who); redrawn > 0) {
                 std::cerr << "still: " << redrawn << " of " << n << " frames redrawn, by";

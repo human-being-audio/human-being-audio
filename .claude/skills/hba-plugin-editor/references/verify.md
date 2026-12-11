@@ -44,7 +44,7 @@ line, coordinates in design pixels (1280×800):
 | `cc CC VALUE` | deliver a MIDI CC message (MIDI learn testing) |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |
 | `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; `shapes.user`, `shapes.favourites`; `presets.*`, `tip.*`, `learn.*`, `render`, `mpe` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` |
-| `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did) |
+| `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did), counted once the library has drawn every fingerprint |
 | `size PERCENT` | show the editor at that size, as the size menu does (`size 80`: what a 1366×768 screen opens); coordinates stay in design pixels |
 | `shot FILE` | capture a 2560×1600 PNG (at 100 %) |
 

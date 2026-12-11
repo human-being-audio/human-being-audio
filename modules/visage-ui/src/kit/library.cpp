@@ -48,6 +48,9 @@ class PrintCache {
     std::map<std::uint64_t, Print> prints_;
 };
 
+// Every open library's fingerprints still to draw: queued, being measured, or measured and not yet collected.
+std::atomic<int> unshownPrints_{0};
+
 struct Entry {
     int index = 0; // position in the model's preset list
     std::string name, category;
@@ -349,6 +352,7 @@ class Library final : public Panel {
     }
 
     ~Library() override {
+        setPending(0);
         stop_.store(true);
         if (worker_.joinable())
             worker_.join();
@@ -371,6 +375,7 @@ class Library final : public Panel {
     void tick() override {
         if (!isDrawing()) {
             shown_ = false;
+            setPending(0); // what is still measuring is read from the cache when the library opens again
             return;
         }
         const bool opened = !shown_;
@@ -401,7 +406,7 @@ class Library final : public Panel {
             for (auto& e : entries_) {
                 if (e.hasParams && !e.hasPrint && PrintCache::instance().get(e.key, e.print)) {
                     e.hasPrint = true;
-                    --pending_;
+                    setPending(pending_ - 1);
                     grid_.markDirty();
                 }
             }
@@ -589,7 +594,7 @@ class Library final : public Panel {
         category_ = std::clamp(category_, 0, static_cast<int>(categoryNames_.size()) + 1);
         filter();
 
-        pending_ = static_cast<int>(todo.size());
+        setPending(static_cast<int>(todo.size()));
         if (!todo.empty()) {
             stop_.store(true);
             if (worker_.joinable())
@@ -603,6 +608,12 @@ class Library final : public Panel {
                 }
             });
         }
+    }
+
+    void setPending(int n) {
+        n = std::max(0, n);
+        unshownPrints_.fetch_add(n - pending_);
+        pending_ = n;
     }
 
     // Tab 0 is everything, 1 the favourites, then one per category; the search narrows any of them.
@@ -646,6 +657,8 @@ class Library final : public Panel {
 };
 
 } // namespace
+
+int unshownPrints() { return std::max(0, unshownPrints_.load()); }
 
 Print measurePrint(const std::vector<float>& left, const std::vector<float>& right, double sampleRate, PrintFrom from) {
     constexpr int kFft = 4096;

@@ -27,6 +27,9 @@ struct LibraryPrints {
 
 std::unique_ptr<Panel> makeLibrary(Context& context, LibraryPrints prints = {});
 
+// Fingerprints the open libraries have yet to draw: a script's `still` waits for them, as they land in their own time.
+int unshownPrints();
+
 // A fingerprint from rendered audio: 4096 samples, 40 Hz .. 20 kHz in 24 logarithmic bands, each
 // relative to the loudest (so the print shows shape, not level) with a 54 dB floor. Run it on a worker.
 // Which 4096 samples a print reads: a held sound's settled end, or a one-shot's hit (whose end is tail
