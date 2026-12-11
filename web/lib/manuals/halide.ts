@@ -85,7 +85,8 @@ const manual: ProductManual = {
       "Audio-rate exponential cutoff modulation of Filter 1 driven directly by Oscillator B.",
     filtGainComp:
       "Engages bass-preserving resonance compensation on the 4-pole and 3-pole ladder models.",
-    touchPlay: "Starts off, so a drag on the ribbon moves the sound without adding a note; TOUCH OFF on the stage turns it on.",
+    touchPlay:
+      "Starts off, so a drag on the ribbon moves the sound without adding a note; TOUCH OFF on the stage turns it on.",
     quality:
       "Per-voice HIIR polyphase oversampling (1×, 2×, or 4×); presets, Undo, and A/B leave it untouched.",
     "mod{n}Speed":
