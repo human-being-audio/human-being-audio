@@ -9,8 +9,59 @@ dir=$(cd "$1" && pwd)
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 runtime="$repo/factory/release/linux_runtime.py"
 packages=$(python3 "$runtime" packages | tr '\n' ' ')
-while IFS=$'\t' read -r -u 3 expect image name; do
-    echo "::group::$name ($image), expecting it $expect"
+
+# What a distribution's container installs before it can load anything: python3 and the libraries.
+install='
+    set -euo pipefail
+    # A mirror fails a whole apt run now and then, past its own retries: exit 100 failed a merge-queue
+    # build on 2026-12-09 with nothing wrong in the commit. apt-get update only warns, and exits 0, when it
+    # reaches no mirror, leaving a fresh container with no package lists: each try updates again first.
+    thrice() {
+        local attempt
+        for attempt in 1 2 3; do
+            "$@" && return 0
+            [[ $attempt == 3 ]] || sleep $((attempt * 10))
+        done
+        return 1
+    }
+    fetch() {
+        apt-get -o Acquire::Retries=3 update -qq &&
+            apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$@" > /dev/null
+    }
+    plain=(python3)
+    alternatives=()
+    for choice in $PACKAGES; do
+        if [[ $choice == *"|"* ]]; then
+            alternatives+=("$choice")
+        else
+            plain+=("$choice")
+        fi
+    done
+    thrice fetch "${plain[@]}"
+    for choice in "${alternatives[@]+"${alternatives[@]}"}"; do
+        for package in ${choice//|/ }; do
+            if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
+                continue 2
+            fi
+        done
+        echo "$NAME has none of $choice" >&2
+        exit 1
+    done'
+
+# The packages are the same for every product, and pulling and installing them is nearly all of the check's time.
+# So the container that installed them is kept as an image, and every later product on the machine only loads its
+# plug-ins in a fresh container of it. The image is named for what went into it and for the week: a machine that
+# keeps its images still meets a package a distribution has renamed.
+key=$(printf '%s\n%s\n%s\n' "$packages" "$install" "$(date -u +%G-%V)" | cksum | cut -d ' ' -f 1)
+preparing="hba-linux-requirements-$$"
+trap 'docker rm -f "$preparing" > /dev/null 2>&1 || true' EXIT
+
+prepare() {
+    local image=$1 name=$2 prepared=$3 attempt
+    if docker image inspect "$prepared" > /dev/null 2>&1; then
+        echo "$name's packages are already installed on this machine ($prepared)"
+        return 0
+    fi
     # Docker Hub drops a pull now and then: one failed main's build on 2026-12-07 with nothing wrong in the commit.
     for attempt in 1 2 3; do
         docker pull --quiet --platform linux/amd64 "$image" > /dev/null && break
@@ -21,43 +72,23 @@ while IFS=$'\t' read -r -u 3 expect image name; do
         sleep $((attempt * 10))
     done
     # --platform lets an arm64 machine run the same check under emulation.
-    docker run --rm --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive -e PACKAGES="$packages" \
-        -e EXPECT="$expect" -e NAME="$name" -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$image" bash -c '
-        set -euo pipefail
-        # A mirror fails a whole apt run now and then, past its own retries: exit 100 failed a merge-queue
-        # build on 2026-12-09 with nothing wrong in the commit. apt-get update only warns, and exits 0, when it
-        # reaches no mirror, leaving a fresh container with no package lists: each try updates again first.
-        thrice() {
-            local attempt
-            for attempt in 1 2 3; do
-                "$@" && return 0
-                [[ $attempt == 3 ]] || sleep $((attempt * 10))
-            done
-            return 1
-        }
-        fetch() {
-            apt-get -o Acquire::Retries=3 update -qq &&
-                apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$@" > /dev/null
-        }
-        plain=(python3)
-        alternatives=()
-        for choice in $PACKAGES; do
-            if [[ $choice == *"|"* ]]; then
-                alternatives+=("$choice")
-            else
-                plain+=("$choice")
-            fi
-        done
-        thrice fetch "${plain[@]}"
-        for choice in "${alternatives[@]+"${alternatives[@]}"}"; do
-            for package in ${choice//|/ }; do
-                if apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends "$package" > /dev/null 2>&1; then
-                    continue 2
-                fi
-            done
-            echo "$NAME has none of $choice" >&2
-            exit 1
-        done
-        python3 /repo/factory/release/linux_runtime.py load --expect "$EXPECT" "$NAME" /plugins'
+    docker run --name "$preparing" --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive \
+        -e PACKAGES="$packages" -e NAME="$name" "$image" bash -c "$install"
+    docker commit "$preparing" "$prepared" > /dev/null
+    docker rm "$preparing" > /dev/null
+    # Last week's image, or one of an older package list, is never used again.
+    docker images --format '{{.Repository}}:{{.Tag}}' hba-linux-requirements | while read -r old; do
+        if [[ $old == "${prepared%-*}-"* && $old != "$prepared" ]]; then
+            docker rmi "$old" > /dev/null || true
+        fi
+    done
+}
+
+while IFS=$'\t' read -r -u 3 expect image name; do
+    echo "::group::$name ($image), expecting it $expect"
+    prepared="hba-linux-requirements:${image//[:\/]/-}-$key"
+    prepare "$image" "$name" "$prepared"
+    docker run --rm --platform linux/amd64 -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$prepared" \
+        python3 /repo/factory/release/linux_runtime.py load --expect "$expect" "$name" /plugins
     echo "::endgroup::"
 done 3< <(python3 "$runtime" distros)
