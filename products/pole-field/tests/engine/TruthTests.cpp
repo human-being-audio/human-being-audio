@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Truth tests: every picture Pole Field's editor draws is measured against the engine's own classes, playing sines
-// through them (hba/dsp/probe.h) or reading their impulse responses, with the tolerance stated in each test.
+// Truth tests: every picture Pole Field's editor draws is measured against the engine's own classes, reading their
+// impulse responses or playing sines through them (hba/dsp/probe.h), with the tolerance stated in each test.
 //
 //   - The filterbank's magnitude and phase (pf::response::latticeResponse) against the engine's PoleZeroLattice
 //     (pole_zero.h) running the sections the engine builds, every topology, pole count and drive position, at
@@ -59,10 +59,16 @@ struct Worst {
     }
 };
 
-// The engine's lattice playing `lattice` at `osRate` with `setting`, one sample at a time at a tiny level (the
-// sections, guards and shapers are linear there).
-Complex measureLattice(const pf::ResolvedLattice& lattice, const response::LatticeSetting& setting, double hz,
-                       double osRate) {
+// How long an impulse may ring before a test gives up on it: the sharpest section here, low and at full
+// resonance, takes a few seconds.
+constexpr double kImpulseLimit = 30.0;
+
+// The engine's lattice playing `lattice` at `osRate` with `setting`: its impulse response at a tiny level (the
+// sections, guards and shapers are linear there). A shaper with Asym rests off centre and its DC blocker takes
+// 0.6 s to forget that it started, so the lattice plays silence that long first; two of it then play opposite
+// impulses and half their difference is kept, which leaves out what the shapers add that is even.
+probe::Impulse latticeImpulse(const pf::ResolvedLattice& lattice, const response::LatticeSetting& setting,
+                              double osRate) {
     auto lat = std::make_unique<pf::dsp::PoleZeroLattice>();
     lat->prepare(osRate);
     std::array<pf::dsp::PoleZeroCoefs, pf::kNumStages> coefs{};
@@ -73,13 +79,17 @@ Complex measureLattice(const pf::ResolvedLattice& lattice, const response::Latti
         mix[static_cast<std::size_t>(s)] = s < setting.stages ? 1.0 : 0.0;
     }
     constexpr double kLevel = 1.0e-4;
-    const auto process = [&](double x) {
-        return lat->process(x * kLevel, coefs, mix, static_cast<double>(setting.stages), setting.topology,
-                            static_cast<double>(lattice.makeupLinear), setting.drive, setting.asym, setting.foldType,
-                            setting.drivePos) /
-               kLevel;
+    const auto play = [&](pf::dsp::PoleZeroLattice& l, double x) {
+        return l.process(x, coefs, mix, static_cast<double>(setting.stages), setting.topology,
+                         static_cast<double>(lattice.makeupLinear), setting.drive, setting.asym, setting.foldType,
+                         setting.drivePos);
     };
-    return probe::responseAt(process, hz, osRate, 0.6, 24);
+    for (long i = 0, settle = std::lround(0.6 * osRate); i < settle; ++i)
+        (void)play(*lat, 0.0);
+    const auto twin = std::make_unique<pf::dsp::PoleZeroLattice>(*lat);
+    return probe::impulseResponse(
+        [&](double x) { return (play(*lat, kLevel * x) - play(*twin, -kLevel * x)) / (2.0 * kLevel); }, osRate,
+        kImpulseLimit);
 }
 
 } // namespace
@@ -118,6 +128,7 @@ TEST_CASE("Truth: the filterbank's magnitude and phase are the engine's lattice,
         {1, 0.4f, 0.9f, 0.4f, 0.0f, 0.8f, 0.0f, T::serial, 6, D::inter, 0.05, 0.0, F::asymTube, 96000.0, 4},
     }};
     Worst worst;
+    double longest = 0.0;
     for (const auto& c : cases) {
         const auto lattice = pf::resolveLattice(c.cube, c.x, c.y, c.z, c.freq, c.res, c.transform, 0.0f, nullptr,
                                                 c.stages, static_cast<int>(c.topology));
@@ -129,8 +140,15 @@ TEST_CASE("Truth: the filterbank's magnitude and phase are the engine's lattice,
         setting.asym = c.asym;
         setting.foldType = c.fold;
         const double osRate = c.rate * c.factor;
+        const auto impulse = latticeImpulse(lattice, setting, osRate);
+        {
+            INFO("cube " << c.cube << " at " << c.rate << " Hz x" << c.factor << " still rings after " << kImpulseLimit
+                         << " s: raise kImpulseLimit, or measure this setting with sines");
+            REQUIRE(impulse.diedAway);
+        }
+        longest = std::max(longest, impulse.seconds());
         for (double hz : pictureFrequencies(14)) {
-            const Complex measured = measureLattice(lattice, setting, hz, osRate);
+            const Complex measured = impulse.responseAt(hz);
             const Complex drawn = response::latticeResponse(lattice, setting, hz, osRate);
             CAPTURE(c.cube, static_cast<int>(c.topology), c.stages, static_cast<int>(c.pos), c.drive, c.rate, c.factor,
                     hz, dbOf(measured), dbOf(drawn), phaseDiffDeg(measured, drawn));
@@ -139,7 +157,8 @@ TEST_CASE("Truth: the filterbank's magnitude and phase are the engine's lattice,
             worst.take(measured, drawn);
         }
     }
-    WARN("filterbank: worst " << worst.db << " dB, " << worst.deg << " degrees over 12 settings x 14 frequencies");
+    WARN("filterbank: worst " << worst.db << " dB, " << worst.deg
+                              << " degrees over 12 settings x 14 frequencies; longest impulse " << longest << " s");
 }
 
 TEST_CASE("Truth: the z-plane's poles and zeros are where the engine's sections ring and cancel", "[truth]") {
@@ -239,9 +258,26 @@ TEST_CASE("Truth: the drive's small-signal response is the engine's shaper, 0.05
                     sat.prepare(osRate);
                     constexpr double kLevel = 1.0e-4;
                     const auto fold = static_cast<pf::FoldType>(type);
-                    const auto process = [&](double x) { return sat.process(x * kLevel, drive, asym, fold) / kLevel; };
+                    // As latticeImpulse: silence until the DC blocker has forgotten the start, then opposite
+                    // impulses through two of it.
+                    for (long i = 0, settle = std::lround(0.3 * osRate); i < settle; ++i)
+                        (void)sat.process(0.0, drive, asym, fold);
+                    pf::dsp::Saturator twin = sat;
+                    const auto impulse = probe::impulseResponse(
+                        [&](double x) {
+                            return (sat.process(kLevel * x, drive, asym, fold) -
+                                    twin.process(-kLevel * x, drive, asym, fold)) /
+                                   (2.0 * kLevel);
+                        },
+                        osRate, kImpulseLimit);
+                    {
+                        INFO("fold " << type << " drive " << drive << " asym " << asym << " at " << osRate
+                                     << " Hz still rings after " << kImpulseLimit
+                                     << " s: raise kImpulseLimit, or measure this setting with sines");
+                        REQUIRE(impulse.diedAway);
+                    }
                     for (double hz : {40.0, 200.0, 1000.0, 5000.0, 16000.0}) {
-                        const Complex measured = probe::responseAt(process, hz, osRate, 0.3, 24);
+                        const Complex measured = impulse.responseAt(hz);
                         const Complex drawn = response::driveResponse(fold, drive, asym, hz, osRate);
                         CAPTURE(osRate, type, drive, asym, hz, dbOf(measured), dbOf(drawn));
                         CHECK(std::abs(dbOf(measured) - dbOf(drawn)) < 0.05);
@@ -371,41 +407,60 @@ TEST_CASE("Truth: the sub lock's split, all-pass and Fit are the engine's classe
 }
 
 namespace {
-// The whole engine at `hz`, left and right, from a mono sine at -60 dBFS, its latency's limiter look-ahead divided
-// out (the formula leaves it out; the host compensates the latency the plug-in reports).
-response::Stereo measureEngine(const pf::Params& params, double rate, int factor, double hz) {
-    auto engine = std::make_unique<pf::Engine>();
-    engine->prepare(rate, 64, factor);
-    engine->setRoutes({});
-    constexpr double kLevel = 1.0e-3;
-    const double w = 2.0 * kPi * hz / rate;
-    const double period = rate / hz;
-    const auto settle = static_cast<int>(std::ceil(std::max(0.6 * rate, 40.0 * period)));
-    const auto n = static_cast<int>(std::lround(24.0 * period));
-    const int total = settle + n;
-    std::vector<float> l(static_cast<std::size_t>(total)), r(l.size());
-    for (int i = 0; i < total; ++i)
-        l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
-            static_cast<float>(kLevel * std::sin(w * static_cast<double>(i)));
-    std::vector<float> outL = l, outR = r;
-    for (int pos = 0; pos < total; pos += 64)
-        engine->process(params, {172.0, 0.0, false}, outL.data() + pos, outR.data() + pos, std::min(64, total - pos));
-    Complex in{}, yl{}, yr{};
-    for (int i = 0; i < n; ++i) {
-        const auto k = static_cast<std::size_t>(settle + i);
-        const double hann = 0.5 - 0.5 * std::cos(2.0 * kPi * i / n);
-        const Complex bin = std::polar(hann, -w * static_cast<double>(settle + i));
-        in += static_cast<double>(l[k]) * bin;
-        yl += static_cast<double>(outL[k]) * bin;
-        yr += static_cast<double>(outR[k]) * bin;
+// The whole engine's impulse response, left and right, with its limiter's look-ahead to divide out (the formula
+// leaves it out; the host compensates the latency the plug-in reports). Two engines play 0.6 s of silence, which
+// brings every smoother to its target, then opposite impulses at -60 dBFS in both channels; half their difference
+// is kept, as latticeImpulse keeps it.
+struct EngineImpulse {
+    probe::Impulse left, right;
+    int limiterLatency = 0;
+    response::Stereo at(double hz) const {
+        const Complex undo = std::polar(1.0, 2.0 * kPi * hz / left.sampleRate * limiterLatency);
+        return {left.responseAt(hz) * undo, right.responseAt(hz) * undo};
     }
+};
+
+EngineImpulse engineImpulse(const pf::Params& params, double rate, int factor) {
+    constexpr int kBlock = 64;
+    constexpr double kLevel = 1.0e-3;
+    struct Side {
+        std::unique_ptr<pf::Engine> engine = std::make_unique<pf::Engine>();
+        std::array<float, kBlock> l{}, r{};
+    };
+    std::array<Side, 2> sides;
+    const auto playBlock = [&](Side& side, float first) {
+        side.l.fill(0.0f);
+        side.r.fill(0.0f);
+        side.l[0] = side.r[0] = first;
+        side.engine->process(params, {172.0, 0.0, false}, side.l.data(), side.r.data(), kBlock);
+    };
+    for (auto& side : sides) {
+        side.engine->prepare(rate, kBlock, factor);
+        side.engine->setRoutes({});
+        for (int pos = 0; pos < static_cast<int>(0.6 * rate); pos += kBlock)
+            playBlock(side, 0.0f);
+    }
+    std::size_t played = 0;
+    const auto channels = probe::impulseResponses(
+        [&](double x) {
+            const std::size_t i = played++ % kBlock;
+            if (i == 0) {
+                playBlock(sides[0], static_cast<float>(kLevel * x));
+                playBlock(sides[1], static_cast<float>(-kLevel * x));
+            }
+            const auto half = [&](const std::array<float, kBlock>& a, const std::array<float, kBlock>& b) {
+                return (static_cast<double>(a[i]) - static_cast<double>(b[i])) / (2.0 * kLevel);
+            };
+            return std::array<double, 2>{half(sides[0].l, sides[1].l), half(sides[0].r, sides[1].r)};
+        },
+        rate, kImpulseLimit);
+    EngineImpulse out{channels[0], channels[1]};
     hba::dsp::Oversampler os;
     os.prepare(factor);
     const double osLatency = os.latencyExact() + static_cast<double>(pf::dsp::PoleZeroLattice::kFixedOsLatency) /
                                                      static_cast<double>(factor);
-    const int limiterLatency = engine->latencySamples() - static_cast<int>(std::lround(osLatency));
-    const Complex undo = std::polar(1.0, w * limiterLatency);
-    return {yl / in * undo, yr / in * undo};
+    out.limiterLatency = sides[0].engine->latencySamples() - static_cast<int>(std::lround(osLatency));
+    return out;
 }
 } // namespace
 
@@ -449,8 +504,14 @@ TEST_CASE("Truth: the whole effect's response is what Engine::process plays, 0.0
         const int factor = pf::kQualityFactors[static_cast<std::size_t>(c.quality)];
         const response::OversamplerResponse os(factor, c.rate);
         const response::EffectResponse drawn(p, nullptr, c.rate, factor, &os);
+        const auto impulse = engineImpulse(p, c.rate, factor);
+        {
+            INFO("cube " << c.cube << " at " << c.rate << " Hz x" << factor << " still rings after " << kImpulseLimit
+                         << " s: raise kImpulseLimit, or measure this setting with sines");
+            REQUIRE(impulse.left.diedAway);
+        }
         for (double hz : pictureFrequencies(10)) {
-            const auto measured = measureEngine(p, c.rate, factor, hz);
+            const auto measured = impulse.at(hz);
             const auto want = drawn.at(hz);
             CAPTURE(c.cube, c.topology, c.routing, c.subLock, c.mix, c.rate, factor, hz, dbOf(measured.left),
                     dbOf(want.left), phaseDiffDeg(measured.left, want.left), dbOf(measured.right), dbOf(want.right));

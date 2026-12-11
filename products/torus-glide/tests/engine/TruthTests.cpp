@@ -425,12 +425,15 @@ TEST_CASE("Truth: the Risset gate's gain over the bar is rissetGate's shape", "[
 
 TEST_CASE("Truth: each filter mode's response is filterResponse, at every rate", "[truth][filter]") {
     // The engine's own filter channel (tg::FilterChannel, as Engine runs it), driven small (its limiters at unity
-    // slope) and measured with hba::dsp::probe, against manifold::filterResponse. Tolerance: 0.05 dB in magnitude
+    // slope) and measured from its impulse response (hba::dsp::probe), against manifold::filterResponse. Two
+    // channels play opposite impulses and half their difference is kept: the ladder's noise, seeded alike in both,
+    // cancels. Tolerance: 0.05 dB in magnitude
     // (where the response is above -60 dB) and 1 degree in phase (above -30 dB). Resonance up to 70%: VariSlope rings
     // on its own from about 72% and the Post-P1 ladder from 88% (their loops' gain passes 1), which no linear
     // response describes.
-    double worstDb = 0.0, worstDeg = 0.0;
+    double worstDb = 0.0, worstDeg = 0.0, longest = 0.0;
     int points = 0;
+    constexpr double kImpulseLimit = 30.0;
     for (const double sr : {44100.0, 48000.0, 96000.0}) {
         const auto hilbertAtRate = hba::dsp::HilbertCoefs::make(sr);
         for (int mode = 0; mode < tg::kFilterModeCount; ++mode) {
@@ -439,14 +442,27 @@ TEST_CASE("Truth: each filter mode's response is filterResponse, at every rate",
             for (const double cutoff : {150.0, 1000.0, 6000.0, 15000.0}) {
                 for (const double res : {0.0, 0.4, 0.7}) {
                     const auto c = manifold::filterCoefs(mode, cutoff, res, 0.4, sr);
+                    tg::FilterChannel channel, twin;
+                    channel.reset(0x5A170001u);
+                    twin.reset(0x5A170001u);
+                    // The ladder seeds -84 dBFS of noise: drive it at 0.01; the others at 0.001.
+                    const double level = c.mode == tg::FilterMode::postPole1 ? 0.01 : 0.001;
+                    const auto impulse = hba::dsp::probe::impulseResponse(
+                        [&](double x) {
+                            return (channel.process(c, x * level, 1.0, hilbertAtRate) -
+                                    twin.process(c, -x * level, 1.0, hilbertAtRate)) /
+                                   (2.0 * level);
+                        },
+                        sr, kImpulseLimit);
+                    {
+                        INFO("mode " << mode << " at " << sr << " Hz, cutoff " << cutoff << " Hz, res " << res
+                                     << " still rings after " << kImpulseLimit
+                                     << " s: raise kImpulseLimit, or measure this setting with sines");
+                        REQUIRE(impulse.diedAway);
+                    }
+                    longest = std::max(longest, impulse.seconds());
                     for (double hz = 30.0; hz < 0.45 * sr; hz *= 1.9) {
-                        tg::FilterChannel channel;
-                        channel.reset(0x5A170001u);
-                        // The ladder seeds -84 dBFS of noise: drive it at 0.01; the others at 0.001.
-                        const double level = c.mode == tg::FilterMode::postPole1 ? 0.01 : 0.001;
-                        const auto measured = hba::dsp::probe::responseAt(
-                            [&](double x) { return channel.process(c, x * level, 1.0, hilbertAtRate) / level; }, hz, sr,
-                            0.3);
+                        const auto measured = impulse.responseAt(hz);
                         const auto drawn = manifold::filterResponse(c, hz, sr);
                         const double drawnDb = hba::dsp::probe::toDb(std::abs(drawn));
                         if (drawnDb < -60.0)
@@ -466,8 +482,9 @@ TEST_CASE("Truth: each filter mode's response is filterResponse, at every rate",
             }
         }
     }
-    std::printf("[truth] filter: %d points, worst %.4f dB, %.4f deg (tolerance 0.05 dB, 1 deg)\n", points, worstDb,
-                worstDeg);
+    std::printf("[truth] filter: %d points, worst %.4f dB, %.4f deg (tolerance 0.05 dB, 1 deg); longest impulse "
+                "%.2f s\n",
+                points, worstDb, worstDeg, longest);
 }
 
 TEST_CASE("Truth: FreqShift moves a tone by filterShiftHz, the channels opposite ways", "[truth][filter]") {
