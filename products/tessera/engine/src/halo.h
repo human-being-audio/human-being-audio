@@ -52,7 +52,8 @@ struct HaloAllpass {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        buf.fill(0.0f);
+        for (auto& x : buf)
+            x = 0.0f;
         writePos = 0u;
     }
 
@@ -108,17 +109,24 @@ class KroneckerHalo {
 
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& buf : lines_)
-            buf.fill(0.0f);
+            for (auto& x : buf)
+                x = 0.0f;
         for (auto& ap : diffL_)
             ap.reset();
         for (auto& ap : diffR_)
             ap.reset();
-        writePos_.fill(0u);
-        dampState_.fill(0.0);
-        dcX_.fill(0.0);
-        dcY_.fill(0.0);
-        shimBufL_.fill(0.0f);
-        shimBufR_.fill(0.0f);
+        for (auto& x : writePos_)
+            x = 0u;
+        for (auto& x : dampState_)
+            x = 0.0;
+        for (auto& x : dcX_)
+            x = 0.0;
+        for (auto& x : dcY_)
+            x = 0.0;
+        for (auto& x : shimBufL_)
+            x = 0.0f;
+        for (auto& x : shimBufR_)
+            x = 0.0f;
         shimHpL_ = 0.0;
         shimHpR_ = 0.0;
         shimLpL_ = 0.0;

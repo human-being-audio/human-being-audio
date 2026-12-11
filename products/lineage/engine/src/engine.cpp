@@ -404,7 +404,8 @@ struct CombUnit {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(delay.begin(), delay.end(), 0.0);
+        for (auto& x : delay)
+            x = 0.0;
         writePos = 0;
         lpState = 0.0;
     }
@@ -629,7 +630,8 @@ struct Engine::Impl {
             voicePhase = kInitPhases;
             slavePhase = kInitPhases;
             fmModPhase = kInitPhases;
-            fmPrev.fill(0.0);
+            for (auto& x : fmPrev)
+                x = 0.0;
             strataHead = {};
             prevStrataHead = {};
             dirFadeHead = {};
@@ -740,9 +742,11 @@ struct Engine::Impl {
 
     void evalActiveRoutes(const ModSourceValues& src, std::array<double, kModDestCount>& sums,
                           std::array<float, kModSlotCount>* sends = nullptr) const noexcept HBA_NONBLOCKING {
-        sums.fill(0.0);
+        for (auto& x : sums)
+            x = 0.0;
         if (sends != nullptr)
-            sends->fill(0.0f);
+            for (auto& x : *sends)
+                x = 0.0f;
         for (int ai = 0; ai < activeSlotCount; ++ai) {
             const auto slot = static_cast<std::size_t>(activeSlots[static_cast<std::size_t>(ai)]);
             const auto& r = modRoutes[slot];
@@ -893,7 +897,8 @@ struct Engine::Impl {
         voicePhase = kInitPhases;
         slavePhase = kInitPhases;
         fmModPhase = kInitPhases;
-        fmPrev.fill(0.0);
+        for (auto& x : fmPrev)
+            x = 0.0;
         subWarmthLpState = 0.0;
         strataHead = {};
         prevStrataHead = {};
@@ -930,7 +935,8 @@ struct Engine::Impl {
         noteRandom = 0.0;
         noteCounter = 0;
         padNoteActive = false;
-        prevModSends.fill(0.0);
+        for (auto& x : prevModSends)
+            x = 0.0;
         lastGlideSec = lastAtkSec = lastDecSec = lastRelSec = -1.0;
         lastGenMix = lastDriveVal = lastUnison = lastWidth = lastDetScale = lastToneVal = -1.0;
 
@@ -1014,7 +1020,8 @@ struct Engine::Impl {
             voicePhase = kInitPhases;
             slavePhase = kInitPhases;
             fmModPhase = kInitPhases;
-            fmPrev.fill(0.0);
+            for (auto& x : fmPrev)
+                x = 0.0;
             strataHead.cursor = 0.0;
             strataHead.pingDir = 1.0;
             strataHead.loopInit = false;
@@ -1058,7 +1065,8 @@ struct Engine::Impl {
             pv.voicePhase = kInitPhases;
             pv.slavePhase = kInitPhases;
             pv.fmModPhase = kInitPhases;
-            pv.fmPrev.fill(0.0);
+            for (auto& x : pv.fmPrev)
+                x = 0.0;
             pv.strataHead = {};
             pv.prevStrataHead = {};
             pv.dirFadeHead = {};
@@ -1843,8 +1851,10 @@ struct Engine::Impl {
         }
         int startSample = 0;
         if (fastSleep && numSamples > 1) {
-            std::fill_n(left, numSamples, 0.0f);
-            std::fill_n(right, numSamples, 0.0f);
+            for (int i = 0; i < numSamples; ++i) {
+                left[i] = 0.0f;
+                right[i] = 0.0f;
+            }
             const auto skip = static_cast<std::uint64_t>(numSamples - 1);
             if (!transport.playing)
                 freePpq += quartersPerSample * static_cast<double>(skip);
@@ -1922,7 +1932,8 @@ struct Engine::Impl {
                         modPhases[mi] = static_cast<float>(hba::dsp::resolveLanePhase(liveCfgs, m, clk));
                 }
             } else {
-                prevModSends.fill(0.0);
+                for (auto& z : prevModSends)
+                    z = 0.0;
             }
 
             // Pass 2: full matrix sums with all 6 modulators + expression + 8 macros

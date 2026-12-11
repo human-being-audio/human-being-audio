@@ -64,12 +64,17 @@ class CaptureRing {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        std::fill(ringL_.begin(), ringL_.end(), 0.0f);
-        std::fill(ringR_.begin(), ringR_.end(), 0.0f);
+        for (auto& x : ringL_)
+            x = 0.0f;
+        for (auto& x : ringR_)
+            x = 0.0f;
         for (auto& s : slots_) {
-            std::fill(s.left.begin(), s.left.end(), 0.0f);
-            std::fill(s.right.begin(), s.right.end(), 0.0f);
-            s.wave.fill(0.0f);
+            for (auto& x : s.left)
+                x = 0.0f;
+            for (auto& x : s.right)
+                x = 0.0f;
+            for (auto& x : s.wave)
+                x = 0.0f;
             s.imprint = {0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
             s.rms = 0.20;
             s.peak = 0.0f;
@@ -360,7 +365,8 @@ class CaptureRing {
         const int slotIdx = allocateNextSlot();
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
         dst.peak = 0.0f;
-        dst.wave.fill(0.0f);
+        for (auto& x : dst.wave)
+            x = 0.0f;
         const int pre = std::clamp(writePos_ - startWritePos, 0, hitLen_);
         for (int i = 0; i < pre; ++i) {
             const int idx = (startWritePos + i) & ringMask_;

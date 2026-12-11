@@ -177,8 +177,10 @@ struct StereoPhaser6 {
     bool wasActive = false;
 
     void reset() noexcept HBA_NONBLOCKING {
-        stL.fill(0.0);
-        stR.fill(0.0);
+        for (auto& x : stL)
+            x = 0.0;
+        for (auto& x : stR)
+            x = 0.0;
         fbL = 0.0;
         fbR = 0.0;
         lfoPhase = 0.0;
@@ -222,8 +224,10 @@ struct StereoPhaser6 {
 
         if (mix <= 1.0e-5) {
             if (wasActive) {
-                stL.fill(0.0);
-                stR.fill(0.0);
+                for (auto& x : stL)
+                    x = 0.0;
+                for (auto& x : stR)
+                    x = 0.0;
                 fbL = 0.0;
                 fbR = 0.0;
                 ctrlCountdown = 0;
@@ -327,7 +331,8 @@ struct HadamardCrystalEcho {
             for (int i = 0; i < diffSize; ++i)
                 dp[i] = 0.0f;
         }
-        diffWrite.fill(0);
+        for (auto& x : diffWrite)
+            x = 0;
         mainWrite = 0;
         dampL = 0.0;
         dampR = 0.0;

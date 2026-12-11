@@ -51,8 +51,10 @@ public:
     }
     void reset() noexcept TF_NONBLOCKING {
         for (auto& s : split_) s.reset();
-        meanSquare_.fill(0.0);
-        gainDb_.fill(0.0);
+        for (auto& x : meanSquare_)
+            x = 0.0;
+        for (auto& x : gainDb_)
+            x = 0.0;
         inPower_ = outPower_ = 0.0;
         makeupDb_ = 0.0;
     }

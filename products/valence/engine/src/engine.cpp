@@ -2003,7 +2003,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         std::array<double, kStageTapCount> stageAcc{};
         std::array<std::array<float, 4>, kStageTapCount - 1> stageOs{};
         for (int s = 0; s < osN; ++s) {
-            stageAcc.fill(0.0);
+            for (auto& x : stageAcc)
+                x = 0.0;
             double busL = 0.0;
             double busR = 0.0;
             double busDirectSub = 0.0;

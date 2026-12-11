@@ -22,7 +22,8 @@ struct DelayBuf {
     int wp = 0;
 
     void reset() noexcept HBA_NONBLOCKING {
-        buf.fill(0.0);
+        for (auto& x : buf)
+            x = 0.0;
         wp = 0;
     }
     void push(double x) noexcept HBA_NONBLOCKING {
@@ -70,9 +71,12 @@ struct MicroRoom {
     }
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& ln : lines)
-            ln.fill(0.0);
-        wp.fill(0);
-        lpState.fill(0.0);
+            for (auto& x : ln)
+                x = 0.0;
+        for (auto& x : wp)
+            x = 0;
+        for (auto& x : lpState)
+            x = 0.0;
         hpZ1L = hpX1L = hpZ1R = hpX1R = 0.0;
     }
     void process(double inL, double inR, double amt, double fb, double& outL, double& outR) noexcept HBA_NONBLOCKING {

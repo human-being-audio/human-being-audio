@@ -53,14 +53,21 @@ class OttStage {
     void reset() noexcept HBA_NONBLOCKING {
         lr4L_.reset();
         lr4R_.reset();
-        ringL_.fill(0.0);
-        ringR_.fill(0.0);
+        for (auto& x : ringL_)
+            x = 0.0;
+        for (auto& x : ringR_)
+            x = 0.0;
         ringPos_ = 0;
-        envSq_.fill(0.0);
-        dynGainDb_.fill(0.0);
-        staticGainDb_.fill(0.0);
-        gainDb_.fill(0.0);
-        bandDb_.fill(-90.0);
+        for (auto& x : envSq_)
+            x = 0.0;
+        for (auto& x : dynGainDb_)
+            x = 0.0;
+        for (auto& x : staticGainDb_)
+            x = 0.0;
+        for (auto& x : gainDb_)
+            x = 0.0;
+        for (auto& x : bandDb_)
+            x = -90.0;
     }
 
     void updateConfig(const OttConfig& cfg) noexcept HBA_NONBLOCKING {

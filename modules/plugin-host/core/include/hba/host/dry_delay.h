@@ -31,7 +31,8 @@ class StereoDryDelay {
 
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& line : lines_)
-            std::fill(line.samples.begin(), line.samples.end(), 0.0f);
+            for (auto& x : line.samples)
+                x = 0.0f;
     }
 
     // Feeds the first `numChannels` sides (two at most) of a block the effect plays, leaving the block as it is.

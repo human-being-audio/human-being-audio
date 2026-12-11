@@ -242,7 +242,8 @@ struct PlayedControls {
 inline void readModulation(const Params& params, const ModRoutes& routes, const MotionCurves& curves, double ppq,
                            const std::array<double, kMotionCount>& previousMotion, ModReading& out,
                            const PlayedControls& controls = {}) noexcept HBA_NONBLOCKING {
-    out.sources.fill(0.0);
+    for (auto& x : out.sources)
+        x = 0.0;
     out.sources[static_cast<std::size_t>(ModSource::modWheel)] = std::clamp(controls.modWheel, 0.0, 1.0);
     out.sources[static_cast<std::size_t>(ModSource::pitchBend)] = std::clamp(controls.pitchBend, -1.0, 1.0);
     for (int k = 0; k < kMacroCount; ++k)

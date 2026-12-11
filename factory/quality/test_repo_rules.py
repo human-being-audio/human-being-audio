@@ -802,6 +802,17 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "helper with a static table, which `-Werror=function-effects` rejects in non-blocking code, "
                       "so the Windows build fails while macOS and Linux pass:\n" + "\n".join(hits))
 
+    def test_nonblocking_code_fills_with_loops(self):
+        hits = repo_rules.realtime_stl_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("In a function or lambda marked `HBA_NONBLOCKING`, `<NS>_NONBLOCKING` or "
+                      "`[[clang::nonblocking]]`, write the loop, not the algorithm: `for (auto& x : arr) x = v;` "
+                      "for `arr.fill(v)` or `std::fill(arr.begin(), arr.end(), v)`, `for (int i = 0; i < n; ++i) "
+                      "p[i] = v;` for `std::fill_n(p, n, v)`, and `std::max(a, std::max(b, c))` for "
+                      "`std::max({a, b, c})` (likewise `std::min`). Microsoft's STL implements these through "
+                      "helpers that `-Werror=function-effects` rejects, so the Windows build fails while macOS and "
+                      "Linux pass:\n" + "\n".join(hits))
+
     def test_every_reported_tail_is_measured(self):
         gaps = repo_rules.tail_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
@@ -1424,6 +1435,44 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             self.assertEqual(len(repo_rules.visage_on_resize_hits(files, root)), 1)
             self.assertEqual(len(repo_rules.focus_in_mouse_down_hits(files, root)), 1)
+
+    def test_realtime_stl_hits_only_nonblocking_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/engine/src/engine.cpp": (
+                    "void Engine::prepare(int n) {\n"                                   # 1
+                    "    ring.fill(0.0f);\n"                                            # 2 offline
+                    "    const auto run = [&]() noexcept AB_NONBLOCKING { buf.fill(0.0f); };\n"  # 3 hit
+                    "}\n"
+                    "void Engine::reset() noexcept AB_NONBLOCKING {\n"                  # 5
+                    "    // ring.fill(0.0f);\n"                                         # 6 comment
+                    "    for (int i = 0; i < n; ++i) {\n"
+                    "        if (i > 2) {\n"
+                    "            std::fill(a.begin(), a.end(), 0.0f);\n"                # 9 hit
+                    "        }\n"
+                    "    }\n"
+                    "    const auto f = [&](int k) { slots[k]->fill(1); };\n"          # 12 hit
+                    "    const float m = std::max({x, y, z});\n"                        # 13 hit
+                    "    const float lo = std::min<float>( {x, y});\n"                  # 14 hit
+                    "    const float ok = std::max(x, std::max(y, z));\n"
+                    "    std::fill_n(p, n, 0.0f);\n"                                    # 16 hit
+                    "    if constexpr (kStereo) { right.fill(0.0f); }\n"                  # 17 hit
+                    "}\n"
+                    "struct Ring {\n"
+                    "    void clear() noexcept HBA_NONBLOCKING { std::ranges::fill(data, 0); }\n"  # 20 hit
+                    "    void load() { data.fill(0); }\n"                               # 21 offline
+                    "    void tick() [[clang::nonblocking]] { if (on) { data.fill(0); } }\n"  # 22 hit
+                    "};\n"
+                ),
+                "products/a/core/src/tables.cpp": "void build() { table.fill(0); }\n",
+                "products/a/core/include/a/marks.h": ("#define AB_NONBLOCKING HBA_NONBLOCKING\n"
+                                                      "namespace a {\n"
+                                                      "inline const auto zero = [](auto& t) { t.fill(0); };\n"
+                                                      "}\n"),
+            })
+            self.assertEqual([":".join(hit.split(":")[:2]) for hit in repo_rules.realtime_stl_hits(files, root)],
+                             [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22)])
 
     def test_wrapping_millisecond_counter_hits_spare_the_wide_clocks_and_comments(self):
         with tempfile.TemporaryDirectory() as tmp:

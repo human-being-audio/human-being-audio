@@ -36,7 +36,10 @@ class TptLadder {
   public:
     static constexpr double kSelfOscillation = 4.0;
 
-    void reset() noexcept HBA_NONBLOCKING { s_.fill(0.0); }
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& x : s_)
+            x = 0.0;
+    }
 
     double process(double x, double g, double k, double drive) noexcept HBA_NONBLOCKING {
         const double G = g / (1.0 + g);
@@ -112,7 +115,8 @@ class TptPostPole1Ladder {
     }
 
     void reset(std::uint32_t seed = 0x23456789u) noexcept HBA_NONBLOCKING {
-        s_.fill(0.0);
+        for (auto& x : s_)
+            x = 0.0;
         rng_.seed(seed);
     }
 

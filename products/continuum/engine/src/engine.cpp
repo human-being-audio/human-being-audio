@@ -109,7 +109,8 @@ struct AuditionSynth {
 
     void reset() noexcept HBA_NONBLOCKING {
         phase1 = phase2 = phase3 = subPhase = 0.0;
-        chordPhases.fill(0.0);
+        for (auto& x : chordPhases)
+            x = 0.0;
         rng = 0x13579bdfu;
         lpL.reset();
         lpR.reset();
@@ -315,21 +316,31 @@ struct UpolsConvolver {
     void reset() noexcept HBA_NONBLOCKING {
         blockPos = 0;
         fdlHead = 0;
-        prevInL.fill(0.0f);
-        prevInR.fill(0.0f);
-        currInL.fill(0.0f);
-        currInR.fill(0.0f);
-        outBufL.fill(0.0f);
-        outBufR.fill(0.0f);
+        for (auto& x : prevInL)
+            x = 0.0f;
+        for (auto& x : prevInR)
+            x = 0.0f;
+        for (auto& x : currInL)
+            x = 0.0f;
+        for (auto& x : currInR)
+            x = 0.0f;
+        for (auto& x : outBufL)
+            x = 0.0f;
+        for (auto& x : outBufR)
+            x = 0.0f;
         envInPow = 1.0e-4f;
         envOutPow = 1.0e-4f;
         heldTargetMakeup = 1.0f;
         makeupSmooth = 1.0f;
         for (int p = 0; p < kCorpusPartitions; ++p) {
-            fdlReL[static_cast<std::size_t>(p)].fill(0.0f);
-            fdlImL[static_cast<std::size_t>(p)].fill(0.0f);
-            fdlReR[static_cast<std::size_t>(p)].fill(0.0f);
-            fdlImR[static_cast<std::size_t>(p)].fill(0.0f);
+            for (auto& x : fdlReL[static_cast<std::size_t>(p)])
+                x = 0.0f;
+            for (auto& x : fdlImL[static_cast<std::size_t>(p)])
+                x = 0.0f;
+            for (auto& x : fdlReR[static_cast<std::size_t>(p)])
+                x = 0.0f;
+            for (auto& x : fdlImR[static_cast<std::size_t>(p)])
+                x = 0.0f;
         }
     }
 
@@ -392,7 +403,8 @@ struct UpolsConvolver {
         const float w01 = (1.0f - fx) * fy;
         const float w11 = fx * fy;
 
-        cellWeightsOut.fill(0.0f);
+        for (auto& x : cellWeightsOut)
+            x = 0.0f;
         cellWeightsOut[static_cast<std::size_t>(i00)] = w00;
         cellWeightsOut[static_cast<std::size_t>(i10)] = w10;
         cellWeightsOut[static_cast<std::size_t>(i01)] = w01;
@@ -403,10 +415,14 @@ struct UpolsConvolver {
         const auto& g01 = bank->cells[static_cast<std::size_t>(i01)];
         const auto& g11 = bank->cells[static_cast<std::size_t>(i11)];
 
-        accReL.fill(0.0f);
-        accImL.fill(0.0f);
-        accReR.fill(0.0f);
-        accImR.fill(0.0f);
+        for (auto& x : accReL)
+            x = 0.0f;
+        for (auto& x : accImL)
+            x = 0.0f;
+        for (auto& x : accReR)
+            x = 0.0f;
+        for (auto& x : accImR)
+            x = 0.0f;
 
         // Exponential decay shaping across partitions driven by `kernelLenMs` (8..240 ms) & `damp01`,
         // expressed strictly in physical Hz and seconds so 44.1 / 48 / 96 / 192 kHz and 1024/2048 pt match!
@@ -815,12 +831,18 @@ struct Engine::Impl {
         captureFilled.store(0, std::memory_order_relaxed);
         captureSeq.store(seq + 2, std::memory_order_release);
 
-        prevPhiA.fill(0.0f);
-        prevPhiB.fill(0.0f);
-        synthPsi.fill(0.0f);
-        fbMag.fill(0.0f);
-        prevMagA.fill(0.0f);
-        frozenAIld.fill(0.0f);
+        for (auto& x : prevPhiA)
+            x = 0.0f;
+        for (auto& x : prevPhiB)
+            x = 0.0f;
+        for (auto& x : synthPsi)
+            x = 0.0f;
+        for (auto& x : fbMag)
+            x = 0.0f;
+        for (auto& x : prevMagA)
+            x = 0.0f;
+        for (auto& x : frozenAIld)
+            x = 0.0f;
         frozenAValid = false;
         mixSmooth.reset();
         outGainSmooth.reset();
@@ -842,7 +864,8 @@ struct Engine::Impl {
         modeFade = 1.0;
         prevRunStft = false;
         prevRunUpols = false;
-        prevModSend.fill(0.0);
+        for (auto& x : prevModSend)
+            x = 0.0;
         freeClockSec = 0.0;
         auditionBeat = 0.0;
         sculptPlayPhase = 0.0;
@@ -860,8 +883,10 @@ struct Engine::Impl {
 
     // Generates one of the curated Target B spectral distributions of TargetBank.
     void fillInternalTargetBank(TargetBank bank, double rootHz, double animSec) noexcept HBA_NONBLOCKING {
-        magB.fill(0.0f);
-        ipdB.fill(0.0f);
+        for (auto& x : magB)
+            x = 0.0f;
+        for (auto& x : ipdB)
+            x = 0.0f;
         const double binHz = sampleRate / static_cast<double>(fftSize);
         const auto addPeak = [&](double hz, double amp, double bwBins, double stereoPhase) noexcept HBA_NONBLOCKING {
             if (hz < 25.0 || hz > 0.46 * sampleRate || amp <= 0.0)
@@ -1182,7 +1207,8 @@ struct Engine::Impl {
 
         // 2. Prepare Target B spectrum (Internal Bank | Live Sidechain | Capture B | Sculpt!)
         double energyB = 0.0;
-        ildB.fill(0.0f);
+        for (auto& x : ildB)
+            x = 0.0f;
         const bool useSidechain = (targetSrc == TargetSource::sidechain || targetSrc == TargetSource::sculpt) &&
                                   fb.hasSidechain && fb.scReL != nullptr;
         if (useSidechain) {
@@ -1261,7 +1287,8 @@ struct Engine::Impl {
                 fbMag[static_cast<std::size_t>(k)] *= silentFbDecay;
             }
             telemetry.arcCount = 0;
-            telemetry.specOut.fill(0.0f);
+            for (auto& x : telemetry.specOut)
+                x = 0.0f;
             return;
         }
 
@@ -1314,7 +1341,8 @@ struct Engine::Impl {
                 fbMag[static_cast<std::size_t>(k)] *= silentFbDecay;
             }
             telemetry.arcCount = 0;
-            telemetry.specOut.fill(0.0f);
+            for (auto& x : telemetry.specOut)
+                x = 0.0f;
             return;
         }
         const float invMassA = 1.0f / static_cast<float>(massSumA);
@@ -1323,11 +1351,16 @@ struct Engine::Impl {
         // 5. Exact O(N) Two-Pointer 1D Wasserstein-1 Optimal Transport on Log-Frequency Pitch Axis!
         //    Each transported mass packet (i -> j, mass m) physically glides in pitch:
         //      f_out = exp2((1 - t) * log2(f_i) + t * log2(f_j)) * pitchRatio
-        outMagAcc.fill(0.0f);
-        outFreqSum.fill(0.0f);
-        outIpdSin.fill(0.0f);
-        outIpdCos.fill(0.0f);
-        outIldSum.fill(0.0f);
+        for (auto& x : outMagAcc)
+            x = 0.0f;
+        for (auto& x : outFreqSum)
+            x = 0.0f;
+        for (auto& x : outIpdSin)
+            x = 0.0f;
+        for (auto& x : outIpdCos)
+            x = 0.0f;
+        for (auto& x : outIldSum)
+            x = 0.0f;
 
         const float t = static_cast<float>(std::clamp(morph01, 0.0, 1.0));
         const float oneMinusT = 1.0f - t;
@@ -1742,7 +1775,8 @@ struct Engine::Impl {
             stft.reset();
             otPadDelayL.clear();
             otPadDelayR.clear();
-            fbMag.fill(0.0f);
+            for (auto& v : fbMag)
+                v = 0.0f;
         }
         if (hadMode && runUpols && !prevRunUpols) {
             upols.reset();

@@ -62,7 +62,8 @@ struct HalideFilter {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        s.fill(0.0);
+        for (auto& x : s)
+            x = 0.0;
         // Only zero the comb buffer when a Comb model actually wrote to it; non-comb noteOn clears just 48 bytes.
         if (combDirty && combBuf != nullptr && combSize > 0) {
             for (int i = 0; i < combSize; ++i)

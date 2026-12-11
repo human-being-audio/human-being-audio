@@ -31,8 +31,10 @@ void PhraseWaves::add(const Cutter& cutter, float inLeft, float inRight, float o
 }
 
 void PhraseWaves::clear() noexcept HBA_NONBLOCKING {
-    input.fill(0.0f);
-    output.fill(0.0f);
+    for (auto& x : input)
+        x = 0.0f;
+    for (auto& x : output)
+        x = 0.0f;
 }
 
 void PhraseWaves::copyTo(lc::Telemetry& telemetry) const noexcept HBA_NONBLOCKING {
