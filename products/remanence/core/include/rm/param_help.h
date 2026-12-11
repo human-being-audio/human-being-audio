@@ -34,7 +34,7 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"head{n}Level", "Sets how loud this head's echo is in the output; it does not change what feeds back."},
     {"routing",
      "Picks what feeds back: head 1 alone, head 1 crossing sides, all four heads, or all four mixed across sides."},
-    {"feedback", "Sets how much echo goes back on tape: higher repeats longer, and past 100% it builds, sooner with "
+    {"feedback", "Sets how much echo goes back on tape: higher repeats longer, and past 100% it can build, sooner with "
                  "Dub Resonance up."},
     {"crossFeed",
      "Sets how much the repeats cross between left and right, or Kronecker mixes the heads; Multi-Tap ignores it."},

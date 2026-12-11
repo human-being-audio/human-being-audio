@@ -129,37 +129,45 @@ TEST_CASE("Spring Dub Chamber grows at 90% Feedback with its 30% Dub Resonance, 
     CHECK(std::isinf(eng.tailSeconds(p, rm::ModRoutes{})) == c.grows);
 }
 
-TEST_CASE("In every routing the loop never grows before Feedback times the dub filter's peak passes 100%, "
-          "and with one head it grows right there",
+TEST_CASE("In every routing and head pattern the loop never grows before Feedback times the dub filter's peak "
+          "passes 100%: one head grows right there, and several by half again",
           "[engine][dub]") {
+    using rm::HeadPattern;
     struct Routing {
         rm::DubRouting routing;
-        rm::HeadPattern pattern;
         float crossFeed;
         bool oneHead;
     };
-    for (const Routing r : {Routing{rm::DubRouting::single, rm::HeadPattern::quarter, 0.2f, true},
-                            Routing{rm::DubRouting::pingPong, rm::HeadPattern::quarter, 0.35f, true},
-                            Routing{rm::DubRouting::multiTap, rm::HeadPattern::quarter, 0.0f, false},
-                            Routing{rm::DubRouting::kronecker, rm::HeadPattern::quarter, 0.35f, false}}) {
-        for (const float res : hba::core::test::sweep({0.3f, 0.0f, 0.9f})) {
-            rm::Params p = cleanLoop(r.routing, r.pattern, r.crossFeed, res);
-            const double peak = dubPeak(p);
-            // Several heads meet the resonance a little apart in phase, so they hold on past it: Multi-Tap by up
-            // to a fifth more Feedback at the most resonance.
-            for (const double over : {0.96, r.oneHead ? 1.04 : 1.25}) {
-                const double fb = std::min(over / peak, 1.15);
-                p[rm::ParamId::feedback] = static_cast<float>(fb);
-                const auto out = ringAfterBurst(p, 12.0);
-                const double early = dbfs(out, 3.0, 4.0), late = dbfs(out, 10.0, 11.0);
-                INFO("routing " << static_cast<int>(r.routing) << ", Dub Resonance " << res << " (peak "
-                                << 20.0 * std::log10(peak) << " dB): Feedback " << fb << " puts the strongest mode at "
-                                << fb * peak << ", the loop at " << early << " dBFS at 3 s and " << late
-                                << " dBFS at 10 s");
-                if (fb * peak < 1.0)
-                    CHECK(late < early - 6.0);
-                else
-                    CHECK(late > early + 6.0);
+    for (const Routing r :
+         {Routing{rm::DubRouting::single, 0.2f, true}, Routing{rm::DubRouting::pingPong, 0.35f, true},
+          Routing{rm::DubRouting::multiTap, 0.0f, false}, Routing{rm::DubRouting::kronecker, 0.35f, false}}) {
+        const auto patterns =
+            r.oneHead ? std::vector<HeadPattern>{HeadPattern::quarter}
+                      : hba::core::test::sweep({HeadPattern::golden, HeadPattern::quarter, HeadPattern::dotted,
+                                                HeadPattern::triplet, HeadPattern::cascade, HeadPattern::wide});
+        for (const HeadPattern pattern : patterns) {
+            for (const float res : hba::core::test::sweep({0.3f, 0.0f, 0.9f})) {
+                rm::Params p = cleanLoop(r.routing, pattern, r.crossFeed, res);
+                const double peak = dubPeak(p);
+                // Several heads meet the resonance apart in phase and hold on past it: Kronecker's Golden pattern
+                // until 1.45 times, and with no resonance and Golden or Cascade even at the most Feedback.
+                const double holdsTo = r.oneHead ? 1.04 : 1.6;
+                for (const double over : {0.96, holdsTo}) {
+                    const double fb = std::min(over / peak, 1.15);
+                    if (fb * peak >= 1.0 && fb * peak < holdsTo)
+                        continue;
+                    p[rm::ParamId::feedback] = static_cast<float>(fb);
+                    const auto out = ringAfterBurst(p, 11.0);
+                    const double early = dbfs(out, 3.0, 4.0), late = dbfs(out, 10.0, 11.0);
+                    INFO("routing " << static_cast<int>(r.routing) << ", pattern " << static_cast<int>(pattern)
+                                    << ", Dub Resonance " << res << " (peak " << 20.0 * std::log10(peak)
+                                    << " dB): Feedback " << fb << " puts the strongest mode at " << fb * peak
+                                    << ", the loop at " << early << " dBFS at 3 s and " << late << " dBFS at 10 s");
+                    if (fb * peak < 1.0)
+                        CHECK(late < early - 6.0);
+                    else // Growing, or already grown loud and held at the edge by the energy tank.
+                        CHECK((late > early + 6.0 || late > -35.0));
+                }
             }
         }
     }

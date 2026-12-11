@@ -2,7 +2,8 @@
 // Remanence's stage, played live:
 //   - The Echo Field: the echo's time across, Feedback up, both on true axes. Its contours are how long a quiet
 //     repeat rings (rm/tape.h's loop math, for this Pattern, Routing, Varispeed, Smear and the dub filter's peak);
-//     the bloom above them is where the loop grows, from 100% or lower with Dub Resonance up. One handle sets time
+//     the bloom above them starts at the lowest Feedback the loop can grow from: 100%, or lower with Dub Resonance
+//     up, where one head grows and several hold on a little past it. One handle sets time
 //     and feedback together; the motor's light shows where the tape is now and glides there with the motor's
 //     inertia, bending the pitch as a real transport does.
 //   - The Tape Loop: what is on the tape, round the loop past the record head and the four playback heads, from
@@ -908,14 +909,16 @@ class Stage final : public Panel {
         const bool sync = flagOf(context_, ParamId::headSync);
         const double bpm = hostBpm(context_);
 
-        // Where the loop's strongest mode passes unity it blooms, and the energy tank holds it at the edge instead of
-        // letting it run away. Dub Resonance's peak lifts the loop above Feedback, so it blooms below 100%.
+        // Where the loop's strongest mode can pass unity it blooms, and the energy tank holds it at the edge instead of
+        // letting it run away. Dub Resonance's peak lifts the loop above Feedback, so it can bloom below 100%.
         const double peak = pictured_->now().dubPeak;
         const float yBloom = graph.toY(std::clamp(static_cast<float>(1.0 / peak) / kFeedbackMax, 0.0f, 1.0f));
         canvas.setColor(hba::ui::colour::withAlpha(fluxColour(), 0.055f));
         canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), yBloom - graph.plotY());
-        caps(canvas, context_, "BLOOM", graph.plotX() + graph.plotW() - px(66.0f), graph.plotY() + px(4.0f), px(10.0f),
-             0.55f, 7.6f, visage::Font::kRight, px(60.0f), fluxColour());
+        // With the Loop HPF near Dub Cutoff the filter passes less than unity, and the band can shrink to nothing.
+        if (yBloom - graph.plotY() >= px(14.0f))
+            caps(canvas, context_, "BLOOM", graph.plotX() + graph.plotW() - px(66.0f), graph.plotY() + px(4.0f),
+                 px(10.0f), 0.55f, 7.6f, visage::Font::kRight, px(60.0f), fluxColour());
 
         std::vector<hba::kit::GridLine> xs;
         if (sync) {
