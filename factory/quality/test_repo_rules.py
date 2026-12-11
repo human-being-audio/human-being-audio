@@ -924,7 +924,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("RealtimeSanitizer finds a blocking call only in code a test reaches, so it runs every engine "
                       "test. To make a slow one cheaper there, sample its sweeps with `sweep`, `sweepStep`, "
                       "`sweepLimit` or `HBA_SWEEP` from `hba/core/test/sweep.h`: the test and its path stay "
-                      "instrumented, and every other build still plays the whole sweep. Don't leave its tag out of "
+                      "instrumented, and a build at the full depth still plays the whole sweep. Don't leave its tag out of "
                       "`hba_realtime_suite` (only a clock test's `[timing]` or `[benchmark]`, and Livecut Redux's "
                       "`[core]` and `[presets]`, which run no engine, are left out), and don't compile code out "
                       "under `HBA_RTSAN`:\n" + "\n".join(gaps))
@@ -2112,6 +2112,48 @@ class QueueGuardTests(unittest.TestCase):
                 ".github/workflows/native.yml: job `macos` calls .github/workflows/macos-product.yml without "
                 "`actions: write`, which cancelling its own run needs",
                 ".github/workflows/macos-product.yml: job `plugin` does not run cmake/queue-guard.sh",
+            ])
+
+
+class SweepDepthTests(unittest.TestCase):
+    def test_only_windows_and_macos_sample_their_sweeps_and_only_before_a_merge(self):
+        gaps = repo_rules.sweep_depth_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A test sweep is sampled (`hba/core/test/sweep.h`, `HBA_TEST_DEPTH=quick`) only on Windows and "
+                      "macOS, and only before a merge: Ubuntu plays every sweep on the same commit, and main's build "
+                      "plays them all on every platform, so no sweep goes unplayed anywhere. Set the depth with "
+                      f"exactly `{repo_rules.TEST_DEPTH_LINE}` in the `env:` of native.yml's `windows` job, of "
+                      "macos-product.yml and of livecut.yml, and nowhere else under .github/ or cmake/. To change "
+                      "which builds sample, change the rule (`TEST_DEPTH_JOBS`) with the owner's word:\n"
+                      + "\n".join(gaps))
+
+    def test_depth_rule_names_a_job_that_lacks_the_line_and_a_file_that_sets_it_elsewhere(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            line = repo_rules.TEST_DEPTH_LINE
+            files = _write_tree(root, {
+                ".github/workflows/native.yml": (
+                    "name: Studio checks\njobs:\n"
+                    f"  ubuntu:\n    env:\n      {line}\n    steps:\n      - run: ctest\n"
+                    "  windows:\n    env:\n      HBA_TEST_DEPTH: quick\n    steps:\n      - run: ctest\n"
+                ),
+                ".github/workflows/macos-product.yml": (
+                    f"name: macOS\nenv:\n  # {line}\n  CCACHE_COMPRESS: 'true'\njobs:\n  plugin:\n"
+                    "    steps:\n      - run: ctest\n"
+                ),
+                ".github/workflows/livecut.yml": (
+                    f"name: Livecut Redux\nenv:\n  {line}\njobs:\n  build:\n    steps:\n      - run: ctest\n"
+                ),
+                ".github/actions/ubuntu-product/action.yml": "runs:\n  steps:\n    - run: HBA_TEST_DEPTH=quick ctest\n",
+                "cmake/native-test-presets.json": '{"environment": {"HBA_TEST_DEPTH": "quick"}}\n',
+                "cmake/StudioQuality.cmake": "# HBA_TEST_DEPTH is CI's to set\n",
+            })
+            self.assertEqual(repo_rules.sweep_depth_gaps(files, root), [
+                f".github/workflows/native.yml: job `windows`'s `env:` does not set `{line}`",
+                f".github/workflows/macos-product.yml: the workflow's `env:` does not set `{line}`",
+                ".github/actions/ubuntu-product/action.yml: sets or reads HBA_TEST_DEPTH outside the agreed `env:` line",
+                ".github/workflows/native.yml: sets or reads HBA_TEST_DEPTH outside the agreed `env:` line",
+                "cmake/native-test-presets.json: sets or reads HBA_TEST_DEPTH outside the agreed `env:` line",
             ])
 
 

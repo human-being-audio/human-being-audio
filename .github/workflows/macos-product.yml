@@ -22,6 +22,8 @@ env:
   CCACHE_MAXSIZE: 2G
   CCACHE_SLOPPINESS: time_macros
   CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
+  # As native.yml's windows job's.
+  HBA_TEST_DEPTH: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'quick' || 'full' }}
 
 jobs:
   plugin:
