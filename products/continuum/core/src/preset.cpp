@@ -3,17 +3,22 @@
 
 #include <hba/core/preset_codec.h>
 
+#include <algorithm>
+
 namespace cn {
 
 namespace {
-using hba::core::Json;
-
 struct Format {
     static constexpr const auto& kParams = cn::kParams;
-    static constexpr int kIndent = 2;
-    static constexpr auto kFloats = hba::core::Floats::widened;
-    static constexpr auto kVia = hba::core::Via::ignored;
+    static constexpr int kIndent = 4;
+    static constexpr auto kFloats = hba::core::Floats::shortest;
+    static constexpr auto kVia = hba::core::Via::read;
+    static constexpr std::string_view kFormat{};
+    static constexpr int kVersion = kPresetVersion;
+    static constexpr std::string_view kOlder = "not a Continuum preset this version reads";
+    static constexpr std::string_view kCategory = "General";
 
+    static bool carries(ParamId id) { return presetCarries(id); }
     static std::optional<ParamId> findParam(std::string_view key) { return cn::findParam(key); }
     static float clamp(const ParamSpec& s, float value) { return clampValue(s, value); }
     static std::optional<ModSource> findSource(std::string_view name) { return findModSource(name); }
@@ -31,45 +36,20 @@ struct Format {
 using Codec = hba::core::PresetCodec<Format>;
 } // namespace
 
-std::string modCurveKey(int mod) { return "mod" + std::to_string(mod + 1) + "Curve"; }
+std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
+
+bool presetCarries(ParamId id) noexcept { return id != ParamId::audition; }
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
-    const auto root = Codec::parseObject(json, error);
-    if (!root)
-        return std::nullopt;
-    Preset preset;
-    for (const auto& [key, value] : root->items()) {
-        if (key == "autoCapture") {
-            if (!value.is_boolean()) {
-                hba::core::setPresetError(error, "\"autoCapture\" must be a boolean");
-                return std::nullopt;
-            }
-            preset.autoCapture = value.get<bool>();
-        } else if (!Codec::readFlat(key, value, preset, error)) {
-            return std::nullopt;
-        }
-    }
-    if (root->contains("modMatrix") && !root->contains("macroNames"))
-        preset.macroNames = {};
-    if (preset.params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::sculpt) ||
-        preset.params.choice(ParamId::targetSource) == static_cast<int>(TargetSource::sculpt))
-        preset.autoCapture = true;
-    return preset;
+    return Codec::parse<Preset>(json, error);
 }
+std::string serialisePreset(const Preset& preset) { return Codec::serialise(preset); }
 
-std::string serialisePreset(const Preset& preset) {
-    Json root = Json::object();
-    root["name"] = preset.name;
-    root["category"] = preset.category;
-    if (preset.autoCapture)
-        root["autoCapture"] = true;
-    Codec::writeParams(root, preset.params);
-    Codec::writeCurves(root, preset);
-    Codec::writeMatrix(root, preset);
-    return Codec::dump(root);
-}
-
-ModRoutes parseRoutes(std::string_view json) { return Codec::parseRoutes(json, ModRoutes{}); }
+ModRoutes parseRoutes(std::string_view json) { return Codec::parseRoutes(json, defaultRoutes()); }
 std::string serialiseRoutes(const ModRoutes& routes) { return Codec::serialiseRoutes(routes); }
+std::optional<MacroNames> parseMacroNames(std::string_view json) { return Codec::parseNames<MacroNames>(json); }
+std::string serialiseMacroNames(const MacroNames& names) { return Codec::serialiseNames(names); }
+std::optional<ModCurves> parseModCurves(std::string_view json) { return Codec::parseCurves(json, defaultModCurves()); }
+std::string serialiseModCurves(const ModCurves& curves) { return Codec::serialiseCurves(curves); }
 
 } // namespace cn

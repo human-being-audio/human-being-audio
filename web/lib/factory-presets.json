@@ -909,64 +909,88 @@
   "continuum": {
     "categories": [
       {
-        "category": "Cascade",
+        "category": "Colour",
         "presets": [
-          "Crystal Grain Hyperdrive",
-          "Glass Metal Alchemy",
-          "Gong Cavern Monolith",
-          "Group Delay Reese Portal",
-          "Neuro Spring Reactor",
-          "Palindrome Choir Cascade",
-          "Self Ghost Cathedral",
-          "Vocal Wood Talking Box"
+          "Partial Chorus",
+          "Spectral Squeeze",
+          "Stretched Bell",
+          "Tidal Rise",
+          "Tonal Skeleton",
+          "Upper Partials",
+          "Vowel Keeper"
         ]
       },
       {
-        "category": "Corpus",
+        "category": "Echo",
         "presets": [
-          "Cathedral Stone Cavern",
-          "Choral Chamber Body",
-          "Dub Spring Manifold",
-          "Industrial Foley Skin",
-          "Marimba Wood Resonator",
-          "Metallic Plate Tracker",
-          "Micro Grain Shimmer",
-          "Shattered Crystal Room",
-          "Tight Foley Enhancer"
+          "Chord Echo",
+          "Dark Steps",
+          "Falling Fifths",
+          "Fourth Stairs",
+          "Octave Ladder",
+          "Ping Resolve",
+          "Resolving Dub",
+          "Triplet Bloom"
         ]
       },
       {
-        "category": "Sculpt",
+        "category": "Glide",
         "presets": [
-          "Endless Phase Cloud",
-          "Frozen Vapor Horizon",
-          "Group Delay Prism",
-          "Palindromic Break Mirror",
-          "Peak Reorder Glitch",
-          "Reverse Conjugate Sweep",
-          "Sixteenth Time Ripple",
-          "Slow Gravity Melt",
-          "Spectral Echo Chamber"
+          "Bend Into Key",
+          "Liquid Fifths",
+          "Lydian Float",
+          "Mixolydian Sway",
+          "Octave Fold",
+          "Slow Gravity",
+          "Sus Drift"
         ]
       },
       {
-        "category": "Transport",
+        "category": "Harmonics",
         "presets": [
-          "Bronze Gong Glide",
-          "Crystal Bell Ascension",
-          "Drawbar Harmonic Lock",
-          "Geodesic Choir",
-          "Liquid Brass Halo",
-          "Neuro Growl Reformer",
-          "Sidechain Bridge",
-          "Subharmonic Anchor",
-          "Tape Swarm Drift",
-          "Velvet Formant Morph"
+          "Bright Series",
+          "Harmonic Lens",
+          "Hollow Reed",
+          "Odd Pulse",
+          "Overtone Drone"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Sidechain",
+        "presets": ["Borrowed Chord", "Cross Glide"]
+      },
+      {
+        "category": "Stack",
+        "presets": [
+          "Choir of One",
+          "Ensemble Drift",
+          "Overtone Choir",
+          "Power Stack",
+          "Slow Bloom",
+          "Strummed Glass",
+          "Sus Halo",
+          "Tuned Drum Chord"
+        ]
+      },
+      {
+        "category": "Tune",
+        "presets": [
+          "Chord Snap",
+          "Dorian Low End",
+          "Key Lock",
+          "Phrygian Edge",
+          "Soft Correct",
+          "Tuned Break",
+          "Whole Tone Tilt"
         ]
       }
     ],
     "kind": "presets",
-    "total": 36
+    "total": 45
   },
   "bench": {
     "categories": [

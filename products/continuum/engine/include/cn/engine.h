@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum's real-time audio engine:
-//  - Engine A: reassigned 1D Wasserstein optimal transport ("Generalized Portamento", DAFx 2019 / 2025)
-//  - Engine B: concatenation-driven live UPOLS convolution (DAFx 2026 Paper 01) over a 6x6 minimum-phase corpus map
-//  - Engine C: bar-locked Giant-FFT time sculpture and group-delay reordering (DAFx 2025, DAFx 2026 Paper 02)
-//  - Cascade: optimal transport into the corpus, or into the sculpt as self-morphing
-//  - Guardrails: LR4 mono sub shield, unity-sum transient bypass, TPT SVF and bilinear tilt, true-peak limiter
+// Continuum's engine. Every partial in the input moves, as one piece with its own phase, toward the target's
+// tones: the notes you choose (or play), a harmonic series, or the partials of the sidechain. What is not a
+// partial (breath, noise, the hits of drums) stays where it was, so the mix keeps its air and its punch. The
+// echo's repeats go round the same mover, so each one moves further into the harmony or climbs. Below the low
+// guard nothing moves. Pure C++20, zero-allocation on the audio path, [[clang::nonblocking]] verified.
 #pragma once
 
+#include "cn/dsp_law.h"
 #include "cn/modulation.h"
 #include "cn/modulators.h"
 #include "cn/params.h"
-#include "cn/sculpt.h"
+#include "cn/telemetry.h"
 
 #include <hba/dsp/nonblocking.h>
 
-#include <array>
-#include <cstdint>
-#include <functional>
 #include <memory>
-#include <string>
 #include <vector>
 
 namespace cn {
@@ -29,138 +25,79 @@ struct Transport {
     bool playing = false;
 };
 
-struct TelemetrySnapshot {
-    static constexpr int kSpecBins = 64;
-    static constexpr int kMaxTransportArcs = 18;
-
-    struct TransportArc {
-        float srcNorm = 0.0f; // 0..1 log-Hz source peak position
-        float dstNorm = 0.0f; // 0..1 log-Hz destination peak position
-        float curNorm = 0.0f; // 0..1 log-Hz current glided peak position
-        float mass = 0.0f;    // 0..1 normalized transported mass
-    };
-
-    float peakL = 0.0f;
-    float peakR = 0.0f;
-    float rms = 0.0f;
-    float gainReductionDb = 0.0f;
-    bool sounding = false;
-
-    double sampleRate = 48000.0;
-    int fftSize = 2048;
-    int latencySamples = 3072;
-
-    // Log-Hz spectra, 0..1 normalized from -72..0 dBFS
-    std::array<float, kSpecBins> specIn{};
-    std::array<float, kSpecBins> specTarget{};
-    std::array<float, kSpecBins> specOut{};
-
-    std::array<TransportArc, kMaxTransportArcs> arcs{};
-    int arcCount = 0;
-
-    float corpusManualX = 0.48f;
-    float corpusManualY = 0.32f;
-    float corpusTrackedX = 0.5f;
-    float corpusTrackedY = 0.3f;
-    float corpusEffX = 0.48f;
-    float corpusEffY = 0.32f;
-    std::array<float, kCorpusCellCount> cellWeights{};
-    std::array<float, kCorpusWavePreview> kernelWave{};
-    std::array<float, kSpecBins> kernelMag{};
-
-    bool hasSculpt = false;
-    float playheadNorm = 0.0f;
-    float phraseMs = 2790.0f;
-
-    float subCorr = 1.0f;
-
-    std::array<float, kModCount> modPhases{};
-    std::array<hba::dsp::LaneTime, kModCount> modTimes{};
-    std::array<double, kModCount> modClocks{};
-    std::array<float, kModSourceCount> sourceValues{};
-    std::array<float, kModDestCount> playedDests{};
-};
-
-using RenderCancelFn = std::function<bool()>;
-
-// What a Sculpt phrase is rendered with. These parameters act only when a sculpture is rendered, not per
-// sample, so of the modulation sources only the macros reach them (an LFO can't re-render a phrase). The
-// plug-in and the offline renderer both bake from this, so a macro on Warp moves the sound in both.
-struct SculptBake {
-    SculptMode mode = SculptMode::groupDelay;
-    double delayWarp = 0.0;
-    double echoRate = 4.0;
-    double sculptSpread = 0.0;
-    double sculptAmpWeight = 0.5;
-
-    // Whether rendering with `other` would sound the same: a change below 1/1000 of a unit isn't worth a render.
-    bool sameAs(const SculptBake& other) const noexcept;
-};
-
-SculptBake sculptBakeAtMacros(const Params& params, const ModRoutes& routes) noexcept;
-
 class Engine {
   public:
+    static constexpr int kControlInterval = 32;
+    // The longest echo, at any tempo.
+    static constexpr double kMaxEchoSeconds = law::kMaxEchoSeconds;
+
     Engine();
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Off the audio thread: builds the built-in corpus worlds and allocates the capture ring and delay lines.
-    void prepare(double sampleRate, int maxBlockSize, int fftSize = 2048);
+    // Sizes the STFT for the sample rate and allocates everything the audio path uses. Off the audio thread.
+    void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept HBA_NONBLOCKING;
+    // Empties what is buffered (the analysis, the echo, the delayed dry, the limiter) and keeps the notes held: a
+    // host's bypass ends with nothing from before it.
+    void clearAudio() noexcept HBA_NONBLOCKING;
 
-    // Notes pitch the internal Optimal Transport target bank
-    void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+
+    // Held notes set the target (with MIDI Notes on) and drive Key. A note let go while others stay down leaves it;
+    // a chord let go together stays.
+    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
-    void setPitchBend(float semitones) noexcept HBA_NONBLOCKING;
+    void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
+    // The player set the target by hand, maybe to the settings it already has: the chord MIDI Notes kept is let go
+    // (a change to the target's own settings lets go of it too). Keys still down keep theirs.
+    void letGoOfHeld() noexcept HBA_NONBLOCKING;
 
-    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
-    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
-
-    // Lock-free publishing from a worker or UI thread: the audio thread never allocates or frees
-    // (hba::dsp::SampleExchange).
-    void publishSculpt(SculptHandle handle);
-    void publishUserCorpus(CorpusHandle handle);
-    void clearUserCorpus();
-    void publishCaptureB(CaptureBHandle handle);
-
-    // Captures a snapshot of the live internal spectrum right now into Capture B (callable from UI thread / trigger)
-    void triggerCaptureB() noexcept HBA_NONBLOCKING;
-
-    // Copies the last `numSamples` stereo samples out of the live capture ring for Giant-FFT worker processing.
-    // Call from UI/worker thread only (not real-time path).
-    bool copyCaptureRing(int numSamples, std::vector<float>& outL, std::vector<float>& outR) const;
-
-    // `scLeft`/`scRight` may be nullptr if the sidechain bus is absent.
+    // Processes stereo audio in place; the sidechain, when there is one, is a Sidechain target's tones.
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
     int fftSize() const noexcept HBA_NONBLOCKING;
-
-    // How long the output keeps sounding once the input falls silent, at these settings and as far as the routes
-    // can move them, down to -90 dBFS. Infinite where the engine sounds on its own: an audition loop, a sculpture
-    // that is heard, Freeze, or Bloom (it feeds the transported spectrum back, and the target's energy keeps it up).
-    double tailSeconds(const Params& params, const ModRoutes& routes, bool sculptLoaded) const noexcept;
+    double sampleRate() const noexcept HBA_NONBLOCKING;
+    // How long the output sounds once the input is silent, down to -90 dBFS, as far as the routes can move the
+    // echo. Infinite while Hold or an Audition loop plays on its own.
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
+    // The audition loop alone, from the start of its two bars.
     static void renderAuditionStem(AuditionLoop loop, double sampleRate, double bpm, int numSamples,
-                                   std::vector<float>& outL, std::vector<float>& outR);
-
-    static bool renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
-                              double bpm, int bars, const float* inLeft, const float* inRight, int inLen,
-                              const float* scLeft, const float* scRight, int scLen, const SculptBuffer* sculptBuf,
-                              const CorpusBank* userCorpus, std::vector<float>& outLeft, std::vector<float>& outRight,
-                              AuditionLoop fallbackLoop = AuditionLoop::neuroBass,
-                              const RenderCancelFn& cancelled = {});
+                                   std::vector<float>& outLeft, std::vector<float>& outRight);
 
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// One note held across a render, by sample.
+struct RenderNote {
+    int note = 60;
+    int start = 0;
+    int length = 0;
+};
+
+// Renders `input` (and the sidechain) through a fresh engine, latency removed: the output is as long as the input
+// plus `tailSamples`. The plug-in's bounce, the renderer and the tests all render this way.
+void renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
+                   double bpm, const std::vector<float>& inLeft, const std::vector<float>& inRight,
+                   const std::vector<float>* scLeft, const std::vector<float>* scRight,
+                   const std::vector<RenderNote>& notes, int tailSamples, std::vector<float>& outLeft,
+                   std::vector<float>& outRight);
+
+// What a preset's library print is measured over: one bar at 128 BPM of the studio's bass-and-drums test material
+// (hba/core/test_signals.h) through the preset, at 48 kHz.
+inline constexpr double kPrintRate = 48000.0;
+void renderPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves, std::vector<float>& outLeft,
+                 std::vector<float>& outRight);
 
 } // namespace cn

@@ -106,7 +106,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
       },
       {
         slug: "continuum",
-        why: "Morphs one sound's character into another, stretches time and sculpts evolving textures.",
+        why: "Glides the notes inside a chord, a vocal or a mix into the harmony you choose, with echoes that resolve into it.",
       },
       {
         slug: "coriolis",

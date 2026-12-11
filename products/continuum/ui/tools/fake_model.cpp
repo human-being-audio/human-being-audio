@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
-#include "cn/dsp_law.h"
+#include "../src/pictures.h"
+
+#include <hba/core/hash.h>
+#include <hba/dsp/gain.h>
+#include <hba/kit/library.h>
 
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -12,266 +17,129 @@
 namespace cn::ui {
 
 namespace {
-constexpr float kTwoPi = 6.2831853f;
+constexpr double kSr = 48000.0;
+constexpr double kBpm = 128.0;
+constexpr int kBlock = 800; // 60 fps
+
+std::string readText(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    if (!in)
+        return {};
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+} // namespace
+
+FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    engine_->prepare(kSr, kBlock);
+    engine_->setRoutes(routes_);
+    engine_->setModCurves(curves_);
+    visuals_.spectrumDb.fill(-96.0f);
+    visuals_.latencySamples = engine_->latencySamples();
+
+    // Two bars of Continuum's own chord loop, the material its stage shows moving.
+    Engine::renderAuditionStem(AuditionLoop::pad, kSr, kBpm, static_cast<int>(8.0 * 60.0 / kBpm * kSr), left_, right_);
+    bank_.push_back(Preset{});
 }
 
-FakeModel::FakeModel(double time) : time_(time) {
-    synthSculptVisuals();
-    compute();
-}
-
-void FakeModel::synthSculptVisuals() {
-    const float warp = params_[ParamId::delayWarp];
-    const float spread = params_[ParamId::sculptSpread];
-    const auto mode = static_cast<SculptMode>(params_.choice(ParamId::sculptMode));
-
-    for (int col = 0; col < kSculptHeatCols; ++col) {
-        const float u = static_cast<float>(col) / static_cast<float>(kSculptHeatCols - 1);
-        const float beatHit = std::exp(-std::fmod(u * 8.0f, 1.0f) * 3.8f);
-        const float palEnv = mode == SculptMode::palindrome ? std::exp(-std::abs(u - 0.5f) * 3.2f) : beatHit;
-        for (int row = 0; row < kSculptHeatRows; ++row) {
-            const float v = static_cast<float>(row) / static_cast<float>(kSculptHeatRows - 1);
-            const float shiftedU = std::fmod(u - warp * 0.18f * (2.0f * v - 1.0f) + 2.0f, 1.0f);
-            const float hit =
-                mode == SculptMode::palindrome ? palEnv : std::exp(-std::fmod(shiftedU * 8.0f, 1.0f) * 4.0f);
-            const float harmonic = 0.55f + 0.45f * std::sin(v * kTwoPi * 3.5f + u * 4.0f);
-            const float val = std::clamp((0.12f + 0.88f * hit) * (1.0f - 0.55f * v) * harmonic, 0.0f, 1.0f);
-            heatmap_[static_cast<std::size_t>(col * kSculptHeatRows + row)] =
-                static_cast<std::uint8_t>(std::lround(val * 255.0f));
+void FakeModel::refreshVisuals() {
+    engine_->setRoutes(routes_);
+    engine_->setModCurves(curves_);
+    std::array<float, kBlock> bufL{}, bufR{};
+    if (playing_) {
+        for (int i = 0; i < kBlock; ++i) {
+            const std::size_t idx = (cursor_ + static_cast<std::size_t>(i)) % left_.size();
+            bufL[static_cast<std::size_t>(i)] = left_[idx];
+            bufR[static_cast<std::size_t>(i)] = right_[idx];
         }
+        cursor_ = (cursor_ + static_cast<std::size_t>(kBlock)) % left_.size();
     }
-    shiftCount_ = 12;
-    for (int i = 0; i < shiftCount_; ++i) {
-        const float fn = (static_cast<float>(i) + 0.5f) / static_cast<float>(shiftCount_);
-        const float tn = std::fmod(0.08f + 0.075f * static_cast<float>(i), 0.92f);
-        const float sh = warp * (0.10f + 0.18f * spread) * (2.0f * fn - 1.0f);
-        shifts_[static_cast<std::size_t>(i)] = {tn, fn, sh, 0.45f + 0.50f * (1.0f - std::abs(fn - 0.42f))};
+    float inPkL = 0.0f, inPkR = 0.0f;
+    for (int i = 0; i < kBlock; ++i) {
+        inPkL = std::max(inPkL, std::abs(bufL[static_cast<std::size_t>(i)]));
+        inPkR = std::max(inPkR, std::abs(bufR[static_cast<std::size_t>(i)]));
     }
+
+    const Transport tr{kBpm, ppq_, playing_};
+    engine_->process(params_, tr, bufL.data(), bufR.data(), kBlock);
+    ppq_ += static_cast<double>(kBlock) / kSr * kBpm / 60.0;
+
+    float outPkL = 0.0f, outPkR = 0.0f;
+    for (int i = 0; i < kBlock; ++i) {
+        outPkL = std::max(outPkL, std::abs(bufL[static_cast<std::size_t>(i)]));
+        outPkR = std::max(outPkR, std::abs(bufR[static_cast<std::size_t>(i)]));
+    }
+
+    visuals_.engine = engine_->telemetry();
+    // The plug-in measures the output's spectrum on its own; here the engine's, read on the analyser's bands.
+    for (int b = 0; b < Visuals::kSpectrumBands; ++b) {
+        const float hz = kAnalysisLowHz * std::pow(kAnalysisHighHz / kAnalysisLowHz,
+                                                   (static_cast<float>(b) + 0.5f) / Visuals::kSpectrumBands);
+        visuals_.spectrumDb[static_cast<std::size_t>(b)] = binsAt(visuals_.engine.spectrumOut, hz);
+    }
+    visuals_.inPeakDbLeft = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-5, static_cast<double>(inPkL))));
+    visuals_.inPeakDbRight = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-5, static_cast<double>(inPkR))));
+    visuals_.peakDbLeft = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-5, static_cast<double>(outPkL))));
+    visuals_.peakDbRight = static_cast<float>(hba::dsp::gainToDb(std::max(1.0e-5, static_cast<double>(outPkR))));
+    visuals_.gainReductionDb = visuals_.engine.gainReductionDb;
+    visuals_.latencySamples = engine_->latencySamples();
 }
 
-void FakeModel::compute() {
-    const float t = static_cast<float>(time_);
-    const double quarters = time_ * 172.0 / 60.0;
-    const LaneClock clk{quarters, quarters, time_, time_};
+void FakeModel::play(bool on) {
+    playing_ = on;
+    if (!on)
+        engine_->allNotesOff();
+}
 
-    ModValues srcVals{};
-    srcVals[ModSource::env] = sounding_ ? 0.68 : 0.0;
-    srcVals[ModSource::centroid] = sounding_ ? 0.54 : 0.0;
-    srcVals[ModSource::flux] = sounding_ ? 0.42 : 0.0;
-    srcVals[ModSource::wheel] = 0.0;
-    srcVals[ModSource::pressure] = 0.0;
-    srcVals[ModSource::note] = 0.0;
-    for (int k = 0; k < kMacroCount; ++k)
-        srcVals[cn::macroSource(k)] = static_cast<double>(params_[cn::macroParam(k)]);
-
-    ModSums preSums{};
-    sumModRoutes(routes_, srcVals, preSums);
-    ModConfigs cfgs = modConfigs(params_);
-    for (int m = 0; m < kModCount; ++m) {
-        auto& cfg = cfgs[static_cast<std::size_t>(m)];
-        cfg.speed = preSums.read(modParam(m, ModField::speed), cfg.speed);
-        cfg.swing = preSums.read(modParam(m, ModField::swing), cfg.swing);
-        cfg.phaseDeg = preSums.read(modParam(m, ModField::phase), cfg.phaseDeg);
-        cfg.depth = preSums.read(modParam(m, ModField::depth), cfg.depth);
-        cfg.hz = preSums.read(modParam(m, ModField::hz), cfg.hz);
-    }
-    const double playedMotion =
-        std::clamp(preSums.read(ParamId::motion, static_cast<double>(params_[ParamId::motion])), 0.0, 1.0);
-    for (int m = 0; m < kModCount; ++m) {
-        const auto mu = static_cast<std::size_t>(m);
-        const auto lt = hba::dsp::resolveLaneTime(cfgs, m);
-        const double send = hba::dsp::evaluateLaneSend(cfgs, curves_, m, clk, playedMotion);
-        const double ph = hba::dsp::resolveLanePhase(cfgs, m, clk);
-        srcVals[modulatorSource(m)] = send;
-        visuals_.modPhases[mu] = static_cast<float>(ph - std::floor(ph));
-        visuals_.modTimes[mu] = lt;
-        visuals_.modClocks[mu] = hba::dsp::laneModeIsFree(lt.mode) ? time_ : quarters;
-    }
-
-    ModSums sums{};
-    sumModRoutes(routes_, srcVals, sums);
-
-    for (int s = 0; s < kModSourceCount; ++s)
-        visuals_.sourceValues[static_cast<std::size_t>(s)] = static_cast<float>(srcVals[static_cast<ModSource>(s)]);
-    for (int d = 0; d < kModDestCount; ++d) {
-        const auto dest = static_cast<ModDest>(d);
-        const auto pid = modDestInfo(dest).param;
-        visuals_.playedDests[static_cast<std::size_t>(d)] =
-            static_cast<float>(applyMod(dest, static_cast<double>(params_[pid]), sums[dest]));
-    }
-
-    const float morph = static_cast<float>(sums.read(ParamId::morph, params_[ParamId::morph]));
-    const float shift = static_cast<float>(sums.read(ParamId::transportShift, params_[ParamId::transportShift]));
-    const float shiftNorm = shift / 48.0f;
-
-    for (int i = 0; i < TelemetrySnapshot::kSpecBins; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(TelemetrySnapshot::kSpecBins - 1);
-        const float a = std::exp(-std::pow((u - 0.16f) / 0.08f, 2.0f)) * 0.85f +
-                        std::exp(-std::pow((u - 0.34f) / 0.10f, 2.0f)) * 0.62f +
-                        std::exp(-std::pow((u - 0.56f) / 0.14f, 2.0f)) * 0.38f;
-        const float b = std::exp(-std::pow((u - 0.28f) / 0.07f, 2.0f)) * 0.78f +
-                        std::exp(-std::pow((u - 0.52f) / 0.08f, 2.0f)) * 0.82f +
-                        std::exp(-std::pow((u - 0.76f) / 0.09f, 2.0f)) * 0.66f;
-        const float mid = std::clamp(u - morph * 0.14f - shiftNorm, 0.0f, 1.0f);
-        const float out = (1.0f - morph) * a + morph * b + 0.28f * std::exp(-std::pow((mid - 0.36f) / 0.09f, 2.0f));
-        visuals_.specIn[static_cast<std::size_t>(i)] = sounding_ ? std::clamp(a, 0.0f, 1.0f) : 0.0f;
-        visuals_.specTarget[static_cast<std::size_t>(i)] = std::clamp(b, 0.0f, 1.0f);
-        visuals_.specOut[static_cast<std::size_t>(i)] = sounding_ ? std::clamp(out, 0.0f, 1.0f) : 0.0f;
-        visuals_.kernelMag[static_cast<std::size_t>(i)] =
-            std::clamp(0.35f + 0.55f * std::exp(-std::pow((u - params_[ParamId::corpusX]) / 0.22f, 2.0f)) +
-                           0.12f * std::sin(u * 28.0f),
-                       0.0f, 1.0f);
-    }
-
-    visuals_.arcCount = sounding_ ? 14 : 0;
-    for (int a = 0; a < visuals_.arcCount; ++a) {
-        const float u = (static_cast<float>(a) + 0.5f) / static_cast<float>(visuals_.arcCount);
-        const float src = std::clamp(0.10f + 0.62f * u, 0.04f, 0.94f);
-        const float dst = std::clamp(src + 0.16f * std::sin(u * 5.2f + 0.6f) + 0.08f, 0.06f, 0.96f);
-        const float cur = std::clamp(src + morph * (dst - src) + shiftNorm, 0.03f, 0.97f);
-        const float mass = 0.32f + 0.68f * std::exp(-std::pow((u - 0.42f) / 0.36f, 2.0f));
-        visuals_.arcs[static_cast<std::size_t>(a)] = {src, dst, cur, mass};
-    }
-
-    const float cx = static_cast<float>(sums.read(ParamId::corpusX, params_[ParamId::corpusX]));
-    const float cy = static_cast<float>(sums.read(ParamId::corpusY, params_[ParamId::corpusY]));
-    const float follow = static_cast<float>(sums.read(ParamId::corpusFollow, params_[ParamId::corpusFollow]));
-    visuals_.corpusManualX = cx;
-    visuals_.corpusManualY = cy;
-    visuals_.corpusTrackedX = 0.58f + 0.12f * std::sin(t * 2.1f);
-    visuals_.corpusTrackedY = 0.42f + 0.10f * std::cos(t * 1.7f);
-    visuals_.corpusEffX = std::clamp(cx * (1.0f - follow) + visuals_.corpusTrackedX * follow, 0.0f, 1.0f);
-    visuals_.corpusEffY = std::clamp(cy * (1.0f - follow) + visuals_.corpusTrackedY * follow, 0.0f, 1.0f);
-
-    visuals_.cellWeights.fill(0.0f);
-    const float gx = visuals_.corpusEffX * static_cast<float>(kCorpusGridSize - 1);
-    const float gy = visuals_.corpusEffY * static_cast<float>(kCorpusGridSize - 1);
-    const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, kCorpusGridSize - 2);
-    const int y0 = std::clamp(static_cast<int>(std::floor(gy)), 0, kCorpusGridSize - 2);
-    const float fx = gx - static_cast<float>(x0);
-    const float fy = gy - static_cast<float>(y0);
-    visuals_.cellWeights[static_cast<std::size_t>(y0 * kCorpusGridSize + x0)] = (1.0f - fx) * (1.0f - fy);
-    visuals_.cellWeights[static_cast<std::size_t>(y0 * kCorpusGridSize + x0 + 1)] = fx * (1.0f - fy);
-    visuals_.cellWeights[static_cast<std::size_t>((y0 + 1) * kCorpusGridSize + x0)] = (1.0f - fx) * fy;
-    visuals_.cellWeights[static_cast<std::size_t>((y0 + 1) * kCorpusGridSize + x0 + 1)] = fx * fy;
-
-    for (int i = 0; i < kCorpusWavePreview; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(kCorpusWavePreview - 1);
-        const float env = std::exp(-u * (2.5f + 5.0f * (1.0f - params_[ParamId::kernelLen] / 240.0f)));
-        visuals_.kernelWave[static_cast<std::size_t>(i)] =
-            env * (0.65f * std::sin(u * (18.0f + 42.0f * cx)) + 0.35f * std::cos(u * (35.0f + 60.0f * cy)));
-    }
-
-    visuals_.fftSize = fftSizeFor(params_);
-    visuals_.latencySamples = visuals_.fftSize + visuals_.fftSize / 2 + 99;
-    visuals_.sampleRate = 48000.0;
-    visuals_.hasSculpt = (sculptState_ == SculptState::ready);
-    visuals_.playheadNorm = std::fmod(t * 0.36f, 1.0f);
-    visuals_.phraseMs = static_cast<float>(captureBarsCount(params_) * 4.0 * (60.0 / 172.0) * 1000.0);
-    visuals_.subCorr = params_.on(ParamId::subShield) ? 0.999f : 0.72f;
-    visuals_.sounding = sounding_;
-    visuals_.peakDbLeft = sounding_ ? -3.2f : -100.0f;
-    visuals_.peakDbRight = sounding_ ? -2.9f : -100.0f;
-    visuals_.rms = sounding_ ? 0.48f : 0.0f;
-    visuals_.gainReductionDb = sounding_ ? 0.8f : 0.0f;
+void FakeModel::load(const Preset& preset) {
+    params_ = preset.params;
+    routes_ = preset.routes;
+    names_ = preset.macroNames;
+    curves_ = preset.curves;
+    name_ = preset.name;
+    engine_->setRoutes(routes_);
+    engine_->setModCurves(curves_);
+    invalidateRest();
 }
 
 bool FakeModel::loadFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    const std::string text = readText(path);
+    if (text.empty())
         return false;
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    const auto parsed = parsePreset(ss.str());
-    if (!parsed)
+    const auto preset = parsePreset(text);
+    if (!preset)
         return false;
-    params_ = parsed->params;
-    routes_ = parsed->routes;
-    curves_ = parsed->curves;
-    macroNames_ = parsed->macroNames;
-    presetName_ = parsed->name;
-    synthSculptVisuals();
-    compute();
+    load(*preset);
     return true;
 }
 
-void FakeModel::loadBank(const std::string& samplePresetPath) {
-    bank_.clear();
-    const auto dir = std::filesystem::path(samplePresetPath).parent_path();
-    if (!std::filesystem::exists(dir))
+void FakeModel::loadBank(const std::string& presetPath) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::path(presetPath).parent_path();
+    if (!fs::is_directory(dir))
         return;
-    std::vector<std::filesystem::path> files;
-    for (const auto& entry : std::filesystem::directory_iterator(dir))
-        if (entry.is_regular_file() && entry.path().extension() == ".json")
-            files.push_back(entry.path());
-    std::sort(files.begin(), files.end());
-    for (const auto& f : files) {
-        std::ifstream in(f, std::ios::binary);
-        std::ostringstream ss;
-        ss << in.rdbuf();
-        if (auto p = parsePreset(ss.str())) {
-            if (p->name == presetName_)
-                currentPreset_ = static_cast<int>(bank_.size());
-            bank_.push_back(std::move(*p));
-        }
-    }
+    std::vector<fs::path> files;
+    for (const auto& e : fs::directory_iterator(dir))
+        if (e.is_regular_file() && e.path().extension() == ".json")
+            files.push_back(e.path());
+    bank_.clear();
+    for (const auto& f : files)
+        if (const auto p = parsePreset(readText(f)))
+            bank_.push_back(*p);
+    // The plug-in's library order (plugin/src/Presets.h): Init first, then each category by name, each preset by name.
+    std::sort(bank_.begin(), bank_.end(), [](const Preset& a, const Preset& b) {
+        const auto rank = [](const Preset& p) { return std::tuple(p.category != "Init", p.category, p.name); };
+        return rank(a) < rank(b);
+    });
+    if (bank_.empty())
+        bank_.push_back(Preset{});
+    factoryCount_ = static_cast<int>(bank_.size());
 }
 
-void FakeModel::note(bool on) {
-    sounding_ = on;
-    compute();
-}
-
-void FakeModel::setParamLive(ParamId id, float real) {
-    params_[id] = clampValue(spec(id), real);
-    if (id == ParamId::sculptMode || id == ParamId::delayWarp || id == ParamId::sculptSpread)
-        synthSculptVisuals();
-    compute();
-}
-
-void FakeModel::pushUndo() {
-    undoStack_.push_back({params_, routes_, curves_, macroNames_, presetName_});
-    if (undoStack_.size() > 64)
-        undoStack_.erase(undoStack_.begin());
-    redoStack_.clear();
-}
-
-void FakeModel::begin(ParamId) {
-    pushUndo();
-    ++openGestures_;
-}
-void FakeModel::beginJoined(ParamId) { ++openGestures_; }
-
-void FakeModel::set(ParamId id, float real) { setParamLive(id, real); }
-
-void FakeModel::end(ParamId) { --openGestures_; }
-
-ModRoute FakeModel::modRoute(int slot) const {
-    return (slot >= 0 && slot < kModSlotCount) ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
-}
-
-void FakeModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot >= 0 && slot < kModSlotCount) {
-        routes_[static_cast<std::size_t>(slot)] = route;
-        compute();
-    }
-}
-
-Curve FakeModel::modCurve(int mod) const {
-    return curves_[static_cast<std::size_t>(std::clamp(mod, 0, kModCount - 1))];
-}
-
-void FakeModel::setModCurve(int mod, const Curve& curve) {
-    curves_[static_cast<std::size_t>(std::clamp(mod, 0, kModCount - 1))] = curve;
-    compute();
-}
-
-std::string FakeModel::macroName(int k) const {
-    return macroNames_[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))];
-}
-
-void FakeModel::setMacroName(int k, const std::string& name) {
-    macroNames_[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))] = name;
+void FakeModel::setUserPresets(const std::vector<Preset>& presets) {
+    bank_.resize(static_cast<std::size_t>(factoryCount_));
+    bank_.insert(bank_.end(), presets.begin(), presets.end());
 }
 
 std::vector<PresetInfo> FakeModel::presets() const {
@@ -285,121 +153,36 @@ std::vector<PresetInfo> FakeModel::presets() const {
 void FakeModel::loadPreset(int index) {
     if (index < 0 || index >= static_cast<int>(bank_.size()))
         return;
-    pushUndo();
-    currentPreset_ = index;
-    const auto& p = bank_[static_cast<std::size_t>(index)];
-    params_ = p.params;
-    routes_ = p.routes;
-    curves_ = p.curves;
-    macroNames_ = p.macroNames;
-    presetName_ = p.name;
-    synthSculptVisuals();
-    compute();
+    load(bank_[static_cast<std::size_t>(index)]);
 }
 
 void FakeModel::stepPreset(int delta) {
     if (bank_.empty())
         return;
+    int cur = 0;
+    for (std::size_t i = 0; i < bank_.size(); ++i)
+        if (bank_[i].name == name_) {
+            cur = static_cast<int>(i);
+            break;
+        }
     const int n = static_cast<int>(bank_.size());
-    const int next = ((currentPreset_ < 0 ? 0 : currentPreset_) + delta % n + n) % n;
-    loadPreset(next);
+    loadPreset(((cur + delta) % n + n) % n);
 }
 
 bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
     if (index < 0 || index >= static_cast<int>(bank_.size()))
         return false;
     const Preset p = bank_[static_cast<std::size_t>(index)];
-    key = static_cast<std::uint64_t>(std::hash<std::string>{}(p.name + "|" + p.category));
-    job = [p]() -> std::array<float, 24> {
-        std::array<float, 24> out{};
-        const float morph = p.params[ParamId::morph];
-        const float cx = p.params[ParamId::corpusX];
-        const float warp = p.params[ParamId::delayWarp];
-        const float tilt = p.params[ParamId::toneTilt] / 12.0f;
-        const float fc = std::log2(std::max(30.0f, p.params[ParamId::filterHz]) / 30.0f) / std::log2(18000.0f / 30.0f);
-        const int mode = p.params.choice(ParamId::engineMode);
-        for (int i = 0; i < 24; ++i) {
-            const float u = static_cast<float>(i) / 23.0f;
-            const float base =
-                0.28f + 0.45f * std::exp(-std::pow((u - (0.2f + 0.55f * (mode == 1 ? cx : morph))) / 0.24f, 2.0f));
-            const float ripple = 0.22f * std::sin(u * 12.5f + warp * 4.0f + static_cast<float>(mode) * 1.4f);
-            const float lp = u > fc ? std::exp(-(u - fc) * 6.0f) : 1.0f;
-            const float tiltMul = 1.0f + tilt * (u - 0.5f) * 0.45f;
-            out[static_cast<std::size_t>(i)] = std::clamp((base + ripple) * lp * tiltMul, 0.08f, 1.0f);
-        }
-        return out;
+    hba::core::Fnv1a h;
+    for (float v : p.params.values)
+        h.add(v);
+    key = h.value();
+    job = [p]() {
+        std::vector<float> left, right;
+        renderPrint(p.params, p.routes, p.curves, left, right);
+        return hba::kit::measurePrint(left, right, kPrintRate);
     };
     return true;
-}
-
-void FakeModel::toggleAB() {
-    Snapshot cur{params_, routes_, curves_, macroNames_, presetName_};
-    params_ = otherSlot_.params;
-    routes_ = otherSlot_.routes;
-    curves_ = otherSlot_.curves;
-    macroNames_ = otherSlot_.macroNames;
-    presetName_ = otherSlot_.name;
-    otherSlot_ = std::move(cur);
-    activeSlot_ = 1 - activeSlot_;
-    synthSculptVisuals();
-    compute();
-}
-
-void FakeModel::copyAB() { otherSlot_ = {params_, routes_, curves_, macroNames_, presetName_}; }
-
-void FakeModel::undo() {
-    if (undoStack_.empty())
-        return;
-    redoStack_.push_back({params_, routes_, curves_, macroNames_, presetName_});
-    auto prev = std::move(undoStack_.back());
-    undoStack_.pop_back();
-    params_ = prev.params;
-    routes_ = prev.routes;
-    curves_ = prev.curves;
-    macroNames_ = prev.macroNames;
-    presetName_ = prev.name;
-    synthSculptVisuals();
-    compute();
-}
-
-void FakeModel::redo() {
-    if (redoStack_.empty())
-        return;
-    undoStack_.push_back({params_, routes_, curves_, macroNames_, presetName_});
-    auto next = std::move(redoStack_.back());
-    redoStack_.pop_back();
-    params_ = next.params;
-    routes_ = next.routes;
-    curves_ = next.curves;
-    macroNames_ = next.macroNames;
-    presetName_ = next.name;
-    synthSculptVisuals();
-    compute();
-}
-
-std::string FakeModel::corpusLabel() const {
-    if (hasUserCorpus_)
-        return "User WAV";
-    const int idx = params_.choice(ParamId::corpusWorld);
-    return std::string(kCorpusWorldChoices[static_cast<std::size_t>(idx)]);
-}
-
-void FakeModel::triggerCaptureSculpt() {
-    sculptState_ = SculptState::ready;
-    ++sculptRevision_;
-    sculptLabel_ = std::to_string(captureBarsCount(params_)) + "b \xc2\xb7 262k FFT";
-    synthSculptVisuals();
-    compute();
-}
-
-void FakeModel::triggerCaptureB() {
-    ++sculptRevision_;
-    compute();
-}
-
-void FakeModel::clearUserCorpus() {
-    hasUserCorpus_ = false;
-    compute();
 }
 
 } // namespace cn::ui

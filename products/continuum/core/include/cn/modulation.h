@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Continuum's modulation matrix: the modulators, audio-reactive followers, MIDI expression and macros are sources,
-// every continuous parameter is a destination, and each route slot has its own MapCurve response.
+// Continuum's 32-slot modulation matrix on hba::core::ModMatrix, with a response curve and a via on every route.
 #pragma once
 
-#include "cn/curve.h"
 #include "cn/params.h"
 
 #include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
-#include <hba/dsp/lane_math.h>
-#include <hba/dsp/nonblocking.h>
+#include <hba/dsp/curve.h>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -28,14 +24,11 @@ enum class ModSource : std::uint8_t {
     mod2,
     mod3,
     mod4,
-    mod5,
-    mod6,
-    env,      // Live input RMS/peak envelope follower (0..1)
-    centroid, // Live input normalized spectral centroid (0..1)
-    flux,     // Live input spectral onset flux (0..1)
-    wheel,    // MIDI CC1 (0..1)
-    pressure, // MIDI channel pressure / aftertouch (0..1)
-    note,     // MIDI note (-1 at C0, 0 at C3, +1 at C6)
+    env,
+    key,
+    bend,
+    wheel,
+    pressure,
     macro1,
     macro2,
     macro3,
@@ -48,99 +41,91 @@ enum class ModSource : std::uint8_t {
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
 
-constexpr ModSource modulatorSource(int mod) { return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + mod); }
-constexpr ModSource macroSource(int macro) {
-    return static_cast<ModSource>(static_cast<int>(ModSource::macro1) + macro);
+constexpr ModSource modulatorSource(int mod) noexcept {
+    return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + std::clamp(mod, 0, kModCount - 1));
+}
+constexpr ModSource macroSource(int macro) noexcept {
+    return static_cast<ModSource>(static_cast<int>(ModSource::macro1) + std::clamp(macro, 0, kMacroCount - 1));
 }
 
 struct ModSourceInfo {
     std::string_view name;
+    std::string_view tag;
     bool bipolar = false;
 };
 
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", false},     {"Mod 1", true},     {"Mod 2", true},    {"Mod 3", true},     {"Mod 4", true},
-    {"Mod 5", true},    {"Mod 6", true},     {"Env", false},     {"Centroid", false}, {"Flux", false},
-    {"Wheel", false},   {"Pressure", false}, {"Note", true},     {"Macro 1", false},  {"Macro 2", false},
-    {"Macro 3", false}, {"Macro 4", false},  {"Macro 5", false}, {"Macro 6", false},  {"Macro 7", false},
-    {"Macro 8", false},
+    {"Off", "", false},
+    {"Mod 1", "M1", true},
+    {"Mod 2", "M2", true},
+    {"Mod 3", "M3", true},
+    {"Mod 4", "M4", true},
+    {"Env", "Env", false},
+    {"Key", "Key", true},
+    {"Bend", "Bnd", true},
+    {"Wheel", "Whl", false},
+    {"Pressure", "AT", false},
+    {"Macro 1", "1", false},
+    {"Macro 2", "2", false},
+    {"Macro 3", "3", false},
+    {"Macro 4", "4", false},
+    {"Macro 5", "5", false},
+    {"Macro 6", "6", false},
+    {"Macro 7", "7", false},
+    {"Macro 8", "8", false},
 }};
 
-constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
+constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
     return kModSources[std::min(static_cast<std::size_t>(source), kModSources.size() - 1)];
 }
 std::optional<ModSource> findModSource(std::string_view name);
 
-// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
-// reach, in table order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
-using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
-using hba::core::modScaleOf;
-inline constexpr int kModDestCount = ModMatrix::kDestCount;
-using ModDest = ModMatrix::Dest;
-using ModDestInfo = ModMatrix::DestInfo;
-inline constexpr auto& kModDests = ModMatrix::kDests;
-inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
-
-constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
-constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }
-
+inline constexpr int kModSlotCount = 32;
+using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using ModDest = Matrix::Dest;
+using ModDestInfo = Matrix::DestInfo;
+inline constexpr int kModDestCount = Matrix::kDestCount;
+inline constexpr auto& kModDests = Matrix::kDests;
 static_assert(kModDestCount < 256, "ModDest is a byte");
-static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::engineMode) && !modDestFor(ParamId::ceiling));
-static_assert(modDestInfo(*modDestFor(ParamId::filterHz)).scale == ModScale::octaves &&
-              modDestInfo(*modDestFor(ParamId::filterHz)).reach == 5.0);
 
-using hba::core::fromModDomain;
-using hba::core::modDomain;
+constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }
+constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept { return Matrix::destFor(id); }
 
-// Continuum's own, not hba::core::applyModulation: a destination no route moves still goes through its domain and
-// back (exp2(log2(x)) for one in octaves, which is not always x), where the shared one returns its base exactly.
-inline double applyMod(ModDest dest, double base, double sum) noexcept HBA_NONBLOCKING {
-    const auto& info = modDestInfo(dest);
-    return fromModDomain(info, modDomain(info, base), sum);
-}
+static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::target) && !modDestFor(ParamId::root) &&
+                  !modDestFor(ParamId::notes) && !modDestFor(ParamId::hold) && !modDestFor(ParamId::guard) &&
+                  !modDestFor(ParamId::limit) && !modDestFor(ParamId::ceiling),
+              "macros, toggles, choices and the ceiling are not modulation destinations");
 
-using ModRoute = ModMatrix::Route;
-using ModRoutes = ModMatrix::Routes;
+using ModRoute = Matrix::Route;
+using ModRoutes = Matrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
+using ModSourceValues = Matrix::SourceValues;
+using ModSums = Matrix::Sums;
 
-struct ModValues {
-    ModMatrix::SourceValues values{};
+inline constexpr double kKeyRootMidi = 60.0;
+inline constexpr double kKeySpanSemitones = 48.0;
 
-    double& operator[](ModSource s) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(s)]; }
-    double operator[](ModSource s) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(s)]; }
-};
-
-struct ModSums {
-    ModMatrix::Sums values{};
-
-    void clear() noexcept HBA_NONBLOCKING {
-        for (auto& x : values)
-            x = 0.0;
-    }
-    double& operator[](ModDest d) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(d)]; }
-    double operator[](ModDest d) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(d)]; }
-
-    double read(ParamId id, double base) const noexcept HBA_NONBLOCKING {
-        const auto d = modDestFor(id);
-        return d ? applyMod(*d, base, values[static_cast<std::size_t>(*d)]) : base;
-    }
-};
-
-// Continuum's own, not ModMatrix::sums: each send is added to its destination in one multiply-add (the shared sum
-// rounds the send first), a route has no via source, and nothing keeps each route's send.
-inline void sumModRoutes(const ModRoutes& routes, const ModValues& sources, ModSums& out) noexcept HBA_NONBLOCKING {
-    out.clear();
-    for (const auto& route : routes) {
-        if (!route.active() || static_cast<std::size_t>(route.dest) >= kModDestCount)
-            continue;
-        const double raw = sources[route.source];
-        const bool bipolar = modSourceInfo(route.source).bipolar;
-        const double mapped = hba::dsp::mapSource(route.map, raw, bipolar);
-        out[route.dest] += mapped * static_cast<double>(route.amount);
-    }
-}
+ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {},
+                   ModSource via = ModSource::off) noexcept;
 
 ModRoutes defaultRoutes() noexcept;
-MacroNames defaultMacroNames() noexcept;
+MacroNames defaultMacroNames();
+
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
+                            Matrix::Sends& sends) noexcept HBA_NONBLOCKING {
+    return Matrix::sums(routes, sources, sends);
+}
+inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
+    return Matrix::sums(routes, sources);
+}
+
+inline Params playedParams(const Params& base, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
+    return Matrix::apply(base, sums);
+}
+
+ModSourceValues restingSources(const Params& params) noexcept;
+ModSourceValues restingSources(const Params& params, const ModSourceValues& held) noexcept;
+inline constexpr std::array<ModSource, 4> kHeldMidiSources{ModSource::key, ModSource::bend, ModSource::wheel,
+                                                           ModSource::pressure};
 
 } // namespace cn

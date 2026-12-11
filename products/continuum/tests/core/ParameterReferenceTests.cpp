@@ -15,22 +15,14 @@ struct Section {
     std::initializer_list<std::string_view> keys;
 };
 
-// The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp): Top Strip is the stage's top strip
-// (the engine tokens, Freeze, Audition), and a value two pages show sits with the part of the chain that uses it.
-const std::array<Section, 8> kSections{{
+// The page each parameter is on (ui/src/deck.cpp).
+const std::array<Section, 7> kSections{{
     {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
-    {"Top Strip", {"engineMode", "freeze", "auditionLoop"}},
-    {"Transport",
-     {"targetSource", "targetBank", "morph", "transportShift", "phaseCoherence", "otSharpness", "ampLock", "otFormant",
-      "feedback"}},
-    {"Corpus",
-     {"corpusWorld", "corpusX", "corpusY", "corpusFollow", "kernelLen", "corpusDamp", "stereoDecor", "cascadeBalance"}},
-    {"Sculpt",
-     {"sculptMode", "captureBars", "sculptSync", "delayWarp", "echoRate", "sculptSpread", "sculptAmpWeight",
-      "sculptPos"}},
-    {"Guard",
-     {"subShield", "limit", "quality", "subSplit", "transientBypass", "transientSens", "ceiling", "mix", "outputGain"}},
-    {"Filter", {"filterMode", "filterHz", "filterRes", "toneTilt", "width"}},
+    {"Glide", {"morph", "glide", "reach", "focus", "shift", "stretch", "formant", "detune", "hold"}},
+    {"Target", {"target", "root", "notes", "octave", "odd", "follow", "texture", "customNotes"}},
+    {"Stack", {"stack", "voicing", "stackRegister", "spread", "bloom", "strum", "drift", "shade"}},
+    {"Echo", {"echo", "echoTime", "feedback", "resolve", "climb", "echoTilt", "pingPong", "duck"}},
+    {"Output", {"guard", "guardHz", "tilt", "width", "mix", "outputGain", "limit", "ceiling", "audition"}},
     {"Matrix", {"motion"}},
 }};
 

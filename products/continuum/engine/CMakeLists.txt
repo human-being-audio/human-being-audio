@@ -1,8 +1,8 @@
 add_library(cn_engine STATIC
     include/cn/engine.h
-    include/cn/sculpt.h
+    src/audition.h
     src/engine.cpp
-    src/sculpt.cpp)
+    src/mover.h)
 
 target_include_directories(cn_engine PUBLIC include)
 target_compile_features(cn_engine PUBLIC cxx_std_20)

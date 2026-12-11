@@ -64,10 +64,26 @@ class Graph final : public visage::Frame, public Live {
         std::function<bool()> shown;
     };
 
+    // Parts of the picture the player drags that are not one handle each (a lane among many, one band of a set),
+    // for the product to move as it means: `at` names the part at a point in plot units (-1: none there). A press on
+    // a part, away from the handles, calls `press`, then `drag` with every point the pointer goes to (in plot units,
+    // kept inside the plot), then `release`, also on a cancelled press and when the graph goes away mid-drag; the
+    // product opens and ends its own gestures. A press on a part never brings a handle. Opt-in: none by default.
+    struct Parts {
+        std::function<int(visage::Point unit)> at;
+        std::function<void(int part, visage::Point unit)> press;
+        std::function<void(visage::Point unit)> drag;
+        std::function<void()> release;
+    };
+
     explicit Graph(Context& context);
     ~Graph() override;
 
     std::size_t addHandle(Handle handle);
+    void setParts(Parts parts) { parts_ = std::move(parts); }
+    // The part under the pointer, and the part held (-1: none), for the picture to light.
+    int hoveredPart() const { return partHover_; }
+    int heldPart() const { return partHeld_; }
 
     // Draws the picture inside plot(), under the handles. Called on every redraw.
     std::function<void(visage::Canvas&, Graph&)> onPaint;
@@ -102,7 +118,7 @@ class Graph final : public visage::Frame, public Live {
     // How lit a handle is: 1 while held, less while hovered.
     float glow(std::size_t handle) const;
     // Whether a handle is held (a drag in progress): a picture whose axes follow the values holds them still.
-    bool held() const { return drag_ >= 0; }
+    bool held() const { return drag_ >= 0 || partHeld_ >= 0; }
 
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -124,12 +140,18 @@ class Graph final : public visage::Frame, public Live {
     void finish();
     float key() const;
     void drawHandles(visage::Canvas& canvas);
+    bool inPlot(float x, float y) const;
+    visage::Point unitAt(float x, float y) const;
+    int partAt(float x, float y) const;
+    void releasePart();
 
     Context& ctx_;
     std::vector<Handle> handles_;
     std::vector<Smooth> glow_;
     float insetL_ = 0.0f, insetT_ = 0.0f, insetR_ = 0.0f, insetB_ = 0.0f;
     int hover_ = -1, drag_ = -1;
+    Parts parts_;
+    int partHover_ = -1, partHeld_ = -1;
     std::string description_; // what `describe` says about the place under the pointer
     float describeX_ = 0.0f, describeY_ = 0.0f;
     bool open_ = false;     // the held handle's gesture is open (from its first move, so a click alone
