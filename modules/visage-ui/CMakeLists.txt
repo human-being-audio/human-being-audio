@@ -58,6 +58,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/tip.h
         include/hba/kit/typed_model.h
         include/hba/kit/top_bar.h
+        include/hba/kit/touch.h
         include/hba/kit/voicing.h
         src/kit/controls.cpp
         src/kit/editor.cpp
@@ -79,6 +80,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/text.cpp
         src/kit/tip.cpp
         src/kit/top_bar.cpp
+        src/kit/touch.cpp
         src/kit/voicing.cpp
         src/kit/play.cpp
         src/kit/hit.cpp)

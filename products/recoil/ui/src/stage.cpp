@@ -24,6 +24,7 @@
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
+#include <hba/kit/touch.h>
 #include <hba/ui/controls.h>
 
 #include <algorithm>
@@ -51,6 +52,21 @@ struct Station {
     const char* name;
     Focus focus;
 };
+
+// Touch Play fires the phrase while the press lasts: FIRE held inside the drag's own undo step.
+hba::kit::TouchAudition::Sound fireWhilePressed(Context& ctx) {
+    return [&ctx](bool on, int) {
+        if (on) {
+            ctx.model.beginJoined(ParamId::fire);
+            ctx.model.set(ParamId::fire, 1.0f);
+        } else {
+            ctx.model.set(ParamId::fire, 0.0f);
+            ctx.model.end(ParamId::fire);
+        }
+    };
+}
+
+hba::kit::TouchAudition::Setup touchPlaySetup() { return {.touchPlay = static_cast<int>(ParamId::touchPlay)}; }
 constexpr std::array<Station, kStationCount> kStations{{
     {"Trajectory", Focus::trajectory},
     {"Capture", Focus::capture},
@@ -511,7 +527,8 @@ class BallisticHero final : public Panel {
               [&ctx] { ctx.model.renderPhraseWav(); }, [&ctx] { ctx.model.dragPhraseWav(); }),
           midiPill_(
               ctx, "MIDI \xe2\x86\x97", apexColour(), [] { return hba::kit::DragOut::Status{true, false, false, {}}; },
-              {}, [&ctx] { ctx.model.dragPhraseMidi(); }) {
+              {}, [&ctx] { ctx.model.dragPhraseMidi(); }),
+          touch_(ctx.model, touchPlaySetup(), fireWhilePressed(ctx)) {
         addChild(&fireBtn_);
         addChild(&latchBtn_);
         addChild(&touchBtn_);
@@ -564,6 +581,7 @@ class BallisticHero final : public Panel {
     }
 
     void tick() override {
+        touch_.sync();
         if (!isDrawing())
             return;
         const auto& e = context_.model.visuals().engine;
@@ -818,12 +836,7 @@ class BallisticHero final : public Panel {
             context_.model.beginPair(ParamId::apex, ParamId::curve);
         }
 
-        // TOUCH Play: touching anywhere on the ballistic canvas immediately fires live while held!
-        if (flagOf(context_, ParamId::touchPlay) && !touchFiring_) {
-            touchFiring_ = true;
-            context_.model.beginJoined(ParamId::fire);
-            context_.model.set(ParamId::fire, 1.0f);
-        }
+        touch_.press();
         applyDrag(e.position, e.isShiftDown());
     }
 
@@ -966,11 +979,7 @@ class BallisticHero final : public Panel {
 
     void endActiveDrag() {
         auto& m = context_.model;
-        if (touchFiring_) {
-            touchFiring_ = false;
-            m.set(ParamId::fire, 0.0f);
-            m.end(ParamId::fire);
-        }
+        touch_.release();
         if (dragMode_ == DragMode::none)
             return;
         if (dragMode_ == DragMode::start) {
@@ -995,13 +1004,13 @@ class BallisticHero final : public Panel {
     ExportPill wavPill_, midiPill_;
 
     DragMode dragMode_ = DragMode::none;
-    bool touchFiring_ = false;
     int hoverHandle_ = 0;
     int lastHoverHandle_ = 0;
     float lastPicKey_ = -1.0f;
     float lastLiveKey_ = -1.0f;
     bool lastPhraseActive_ = false;
     Smooth hover_{0.0f};
+    hba::kit::TouchAudition touch_;
 };
 
 // Right Hero: Live/Sample/Kit Waveform (with Last-4 Hit History, Load, Pin & Audition) + 2D Fusion Pad.
@@ -1010,7 +1019,8 @@ class FusionCoreHero final : public Panel {
     FusionCoreHero(Context& ctx, std::shared_ptr<Pictured> pictured)
         : Panel(ctx), pictured_(std::move(pictured)), sourcePill_(ctx, ParamId::source, nullptr, fusionColour()),
           kitPill_(ctx, ParamId::kitHit, nullptr, apexColour(), [&ctx] { ctx.model.auditionHit(); }),
-          tonePill_(ctx, ParamId::carrierTone, nullptr, crimsonColour()) {
+          tonePill_(ctx, ParamId::carrierTone, nullptr, crimsonColour()),
+          touch_(ctx.model, touchPlaySetup(), fireWhilePressed(ctx)) {
         kitPill_.setCustomLabel([&ctx] {
             if (static_cast<SourceMode>(choiceOf(ctx, ParamId::source)) == SourceMode::sample) {
                 if (ctx.model.hasUserSample()) {
@@ -1047,6 +1057,7 @@ class FusionCoreHero final : public Panel {
     }
 
     void tick() override {
+        touch_.sync();
         if (!isDrawing())
             return;
         const auto& e = context_.model.visuals().engine;
@@ -1306,11 +1317,7 @@ class FusionCoreHero final : public Panel {
             }
             drag_ = Drag::pad;
             context_.model.beginPair(ParamId::filterCutoff, ParamId::fusionDrive);
-            if (flagOf(context_, ParamId::touchPlay) && !touchFiring_) {
-                touchFiring_ = true;
-                context_.model.beginJoined(ParamId::fire);
-                context_.model.set(ParamId::fire, 1.0f);
-            }
+            touch_.press();
             applyPad(e.position);
         }
     }
@@ -1390,11 +1397,7 @@ class FusionCoreHero final : public Panel {
     }
 
     void endDrag() {
-        if (touchFiring_) {
-            touchFiring_ = false;
-            context_.model.set(ParamId::fire, 0.0f);
-            context_.model.end(ParamId::fire);
-        }
+        touch_.release();
         if (drag_ == Drag::offset)
             context_.model.end(ParamId::captureStart);
         else if (drag_ == Drag::pad)
@@ -1407,12 +1410,12 @@ class FusionCoreHero final : public Panel {
     std::shared_ptr<Pictured> pictured_;
     CyclePill sourcePill_, kitPill_, tonePill_;
     Drag drag_ = Drag::none;
-    bool touchFiring_ = false;
     float lastPicKey_ = -1.0f;
     float lastLiveKey_ = -1.0f;
     bool lastCaptured_ = false;
     bool lastDragDrop_ = false;
     Smooth hover_{0.0f};
+    hba::kit::TouchAudition touch_;
 };
 
 std::vector<int> stageSources() {

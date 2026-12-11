@@ -15,6 +15,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/touch.h>
 #include <hba/ui/accessible_controls.h>
 #include <hba/ui/controls.h>
 
@@ -30,6 +31,8 @@
 namespace ts::ui {
 
 namespace {
+
+using TouchChip = hba::kit::TouchAudition::Chip;
 
 std::string upper(std::string_view s) {
     std::string out(s);
@@ -51,7 +54,13 @@ float unitToFreq(float u) { return 24.0f * std::pow(18000.0f / 24.0f, std::clamp
 // ============================================================================
 class VoronoiCanvas final : public visage::Frame, public Live {
   public:
-    explicit VoronoiCanvas(Context& ctx) : ctx_(ctx) {
+    explicit VoronoiCanvas(Context& ctx)
+        : ctx_(ctx),
+          touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay), .chords = 4, .follows = true},
+                 [this](bool on, int chord) {
+                     ctx_.model.setTouchPlay(on, ctx_.model.get(ParamId::cursorX), ctx_.model.get(ParamId::cursorY),
+                                             activeTouchNote(), chord);
+                 }) {
         setAcceptsKeystrokes(true);
         ctx_.live.push_back(this);
         syncTargetPolys(true);
@@ -63,8 +72,6 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             dragging_ = false;
             ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
         }
-        if (touching_ || heldTouch_)
-            ctx_.model.setTouchPlay(false, 0.5f, 0.5f, 48, 0);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -78,6 +85,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     }
 
     void tick() override {
+        touch_.sync();
         const auto& snap = ctx_.model.visuals();
         const auto& terrain = ctx_.model.activeTerrain();
         const int mapIdx = choiceOf(ctx_, ParamId::mapMode);
@@ -161,8 +169,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.isDraggingFileOver() ? 1.0f : 0.0f);
         k.add(static_cast<float>(hoveredCell_));
         k.add(static_cast<float>(hoverChip_));
-        k.add(heldTouch_ ? 1.0f : 0.0f);
-        k.add(static_cast<float>(touchChord_));
+        k.add(touch_.held() ? 1.0f : 0.0f);
+        k.add(static_cast<float>(touch_.chord()));
         if (snap.active) {
             k.add(snap.orbitPhase);
             k.add(snap.cursorX);
@@ -430,7 +438,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         // Interactive inline glass chips (computed in layoutChips).
         layoutChips();
         const int curMap = choiceOf(ctx_, ParamId::mapMode);
-        const bool touchOn = flagOf(ctx_, ParamId::touchPlay);
+        const bool touchOn = touch_.enabled();
         const auto bState = ctx_.model.bounceState();
         static constexpr const char* kTouchLabels[4] = {"TOUCH", "TOUCH 5", "TOUCH m9", "TOUCH M7"};
 
@@ -443,9 +451,9 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 active = (curMap == ci);
             } else if (ci == 3) {
                 active = touchOn;
-                label = kTouchLabels[std::clamp(touchChord_, 0, 3)];
+                label = kTouchLabels[touch_.chord()];
             } else if (ci == 4) {
-                active = heldTouch_;
+                active = touch_.held();
                 activeCol = iceLight();
             } else if (ci == 5) {
                 active = frozen;
@@ -602,22 +610,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 ctx_.model.set(ParamId::mapMode, static_cast<float>(ci));
                 ctx_.model.end(ParamId::mapMode);
             } else if (ci == 3 || ci == 4) {
-                if (ci == 3 && e.shouldTriggerPopup()) {
-                    hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
-                    return;
-                }
-                if (!e.isLeftButton())
-                    return;
-                if (e.isShiftDown()) {
-                    stepChord(1);
-                } else if (ci == 3) {
-                    ctx_.model.begin(ParamId::touchPlay);
-                    ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
-                    ctx_.model.end(ParamId::touchPlay);
-                } else {
-                    heldTouch_ = !heldTouch_;
-                    pushTouchState(heldTouch_);
-                }
+                touch_.chipDown(ci == 3 ? TouchChip::play : TouchChip::hold, e, ctx_, *this);
+                return;
             } else if (ci == 5) {
                 if (!e.isLeftButton())
                     return;
@@ -670,6 +664,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::terrain);
         ctx_.model.beginPair(ParamId::cursorX, ParamId::cursorY);
         applyDragAt(e.position.x, e.position.y);
+        touch_.press();
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -689,6 +684,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         if (!dragging_)
             return;
         applyDragAt(e.position.x, e.position.y);
+        touch_.drag();
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
@@ -705,11 +701,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return;
         dragging_ = false;
         ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
-        if (touching_) {
-            touching_ = false;
-            if (!heldTouch_)
-                ctx_.model.setTouchPlay(false, 0.5f, 0.5f, activeTouchNote(), touchChord_);
-        }
+        touch_.release();
         redraw();
     }
 
@@ -718,11 +710,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return false;
         const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
         if (const int chip = chipAt(e.position.x, e.position.y); chip == 3 || chip == 4) {
-            chordWheel_ += e.wheel_delta_y;
-            if (const int steps = static_cast<int>(std::trunc(chordWheel_)); steps != 0) {
-                chordWheel_ -= static_cast<float>(steps);
-                stepChord(steps);
-            }
+            if (touch_.wheel(e.wheel_delta_y))
+                redraw();
             return true;
         }
         if (e.isShiftDown()) {
@@ -835,27 +824,10 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         return (last >= 24 && last <= 96) ? last : 48;
     }
 
-    void stepChord(int by) {
-        touchChord_ = (touchChord_ + by % 4 + 4) % 4;
-        if (heldTouch_)
-            pushTouchState(true);
-        redraw();
-    }
-
-    void pushTouchState(bool on) {
-        const float u = ctx_.model.get(ParamId::cursorX);
-        const float v = ctx_.model.get(ParamId::cursorY);
-        ctx_.model.setTouchPlay(on, u, v, activeTouchNote(), touchChord_);
-    }
-
     void applyDragAt(float px, float py) {
         const auto [u, v] = pixelToMap(px, py);
         ctx_.model.set(ParamId::cursorX, u);
         ctx_.model.set(ParamId::cursorY, v);
-        if (heldTouch_ || flagOf(ctx_, ParamId::touchPlay)) {
-            touching_ = true;
-            ctx_.model.setTouchPlay(true, u, v, activeTouchNote(), touchChord_);
-        }
         redraw();
     }
 
@@ -868,9 +840,9 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                     return std::string(kMapNames[static_cast<std::size_t>(i)]) +
                            (choiceOf(ctx_, ParamId::mapMode) == i ? ", active" : "");
                 if (i == 3)
-                    return std::string("Touch play, ") + (flagOf(ctx_, ParamId::touchPlay) ? "on" : "off");
+                    return std::string("Touch play, ") + (touch_.enabled() ? "on" : "off");
                 if (i == 4)
-                    return std::string("Hold latch, ") + (heldTouch_ ? "on" : "off");
+                    return std::string("Hold latch, ") + (touch_.held() ? "on" : "off");
                 if (i == 5)
                     return std::string("Freeze cell, ") + (flagOf(ctx_, ParamId::freeze) ? "on" : "off");
                 if (i == 6)
@@ -883,12 +855,9 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                     ctx_.model.set(ParamId::mapMode, static_cast<float>(i));
                     ctx_.model.end(ParamId::mapMode);
                 } else if (i == 3) {
-                    ctx_.model.begin(ParamId::touchPlay);
-                    ctx_.model.set(ParamId::touchPlay, flagOf(ctx_, ParamId::touchPlay) ? 0.0f : 1.0f);
-                    ctx_.model.end(ParamId::touchPlay);
+                    touch_.togglePlay();
                 } else if (i == 4) {
-                    heldTouch_ = !heldTouch_;
-                    pushTouchState(heldTouch_);
+                    touch_.toggleHold();
                 } else if (i == 5) {
                     ctx_.model.begin(ParamId::freeze);
                     ctx_.model.set(ParamId::freeze, flagOf(ctx_, ParamId::freeze) ? 0.0f : 1.0f);
@@ -909,6 +878,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
+    hba::kit::TouchAudition touch_;
     std::array<PolyState, kMaxCells> curPolys_{};
     std::array<PolyState, kMaxCells> tgtPolys_{};
     std::array<float, kMaxCells> cellGlow_{};
@@ -924,10 +894,6 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     bool wavPressed_ = false;
     bool wavDragged_ = false;
     visage::Point wavPressPos_{};
-    bool touching_ = false;
-    bool heldTouch_ = false;
-    int touchChord_ = 0;
-    float chordWheel_ = 0.0f;
     int hoveredCell_ = -1;
     int hoverChip_ = -1;
     float drawnKey_ = -1.0f;

@@ -19,6 +19,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/touch.h>
 #include <hba/ui/controls.h>
 
 #include <algorithm>
@@ -33,6 +34,8 @@
 namespace hl::ui {
 
 namespace {
+
+using TouchChip = hba::kit::TouchAudition::Chip;
 
 std::string upper(std::string_view s) {
     std::string out(s);
@@ -59,7 +62,9 @@ float dbToY(float db, float gy, float gh) {
 // ============================================================================
 class WavetablePrismCanvas final : public visage::Frame, public Live {
   public:
-    explicit WavetablePrismCanvas(Context& ctx) : ctx_(ctx) {
+    explicit WavetablePrismCanvas(Context& ctx)
+        : ctx_(ctx), touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay), .chords = 4, .chord = 1},
+                            [this](bool on, int chord) { ctx_.model.setTouchPlay(on, 48, chord); }) {
         ctx_.live.push_back(this);
         for (int ci = 0; ci < 3; ++ci) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
@@ -67,10 +72,10 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 [this, ci]() -> std::string {
                     static constexpr const char* kChordNames[4] = {"Note", "Min 7", "Maj 7", "9th"};
                     if (ci == 0)
-                        return std::string("Touch Play, ") + (flagOf(ctx_, ParamId::touchPlay) ? "on, " : "off, ") +
-                               kChordNames[std::clamp(touchChord_, 0, 3)];
+                        return std::string("Touch Play, ") + (touch_.enabled() ? "on, " : "off, ") +
+                               kChordNames[touch_.chord()];
                     if (ci == 1)
-                        return heldTouch_ ? "Hold audition chord, on" : "Hold audition chord, off";
+                        return touch_.held() ? "Hold audition chord, on" : "Hold audition chord, off";
                     return "Bounce and drag WAV stem";
                 },
                 [this, ci]() { activateChip(ci); });
@@ -87,8 +92,6 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             const ParamId xParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
             ctx_.model.endPair(xParam, ParamId::oscAPos);
         }
-        if (touching_ || heldTouch_)
-            ctx_.model.setTouchPlay(false, 60, 0);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -103,6 +106,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     void tick() override {
+        touch_.sync();
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
@@ -121,8 +125,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::touchPlay));
         k.add(static_cast<float>(ctx_.model.bounceState()));
         k.add(static_cast<float>(hoverChip_));
-        k.add(heldTouch_ ? 1.0f : 0.0f);
-        k.add(static_cast<float>(touchChord_));
+        k.add(touch_.held() ? 1.0f : 0.0f);
+        k.add(static_cast<float>(touch_.chord()));
         if (snap.active) {
             k.add(snap.effectivePos);
             k.add(snap.effectiveWarp);
@@ -347,7 +351,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
              visage::Font::kLeft, 0.0f, fmAmt > 0.05f ? cyanLight() : t.ink);
 
         layoutChips();
-        const bool touchOn = flagOf(ctx_, ParamId::touchPlay);
+        const bool touchOn = touch_.enabled();
         const auto bState = ctx_.model.bounceState();
         static constexpr const char* kTouchLabels[4] = {"PLAY", "PLAY MIN7", "PLAY MAJ7", "PLAY 9TH"};
 
@@ -358,9 +362,9 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             std::string label = c.label;
             if (ci == 0) {
                 active = touchOn;
-                label = touchOn ? kTouchLabels[std::clamp(touchChord_, 0, 3)] : "TOUCH OFF";
+                label = touchOn ? kTouchLabels[touch_.chord()] : "TOUCH OFF";
             } else if (ci == 1) {
-                active = heldTouch_;
+                active = touch_.held();
                 activeCol = cyanLight();
             } else if (ci == 2) {
                 if (bState == BounceState::rendering) {
@@ -461,16 +465,12 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
-            if (chip == 0 && e.shouldTriggerPopup()) {
-                hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
+            if (chip == 0 || chip == 1) {
+                touch_.chipDown(chip == 0 ? TouchChip::play : TouchChip::hold, e, ctx_, *this);
                 return;
             }
             if (!e.isLeftButton())
                 return;
-            if ((chip == 0 || chip == 1) && e.isShiftDown()) {
-                stepChord(1);
-                return;
-            }
             if (chip == 2) {
                 wavPressed_ = true;
                 wavDragged_ = false;
@@ -506,11 +506,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const ParamId xParam = shiftDrag_ ? ParamId::oscBFmAmt : ParamId::oscAWarp;
         ctx_.model.beginPair(xParam, ParamId::oscAPos);
         applyDrag(e.position.x, e.position.y);
-
-        if (flagOf(ctx_, ParamId::touchPlay) && !heldTouch_) {
-            touching_ = true;
-            ctx_.model.setTouchPlay(true, 48, touchChord_);
-        }
+        touch_.press();
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -533,6 +529,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        touch_.mouseUp(e);
         if (!e.isLeftButton() && !e.isCancelled())
             return;
         if (wavPressed_) {
@@ -543,10 +540,6 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 ctx_.model.prepareWavBounce(true);
             redraw();
             return;
-        }
-        if (touching_ && !heldTouch_) {
-            touching_ = false;
-            ctx_.model.setTouchPlay(false, 48, touchChord_);
         }
         if (!dragging_)
             return;
@@ -562,11 +555,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return false;
         const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
         if (const int chip = chipAt(e.position.x, e.position.y); chip == 0 || chip == 1) {
-            chordWheel_ += e.wheel_delta_y;
-            if (const int steps = static_cast<int>(std::trunc(chordWheel_)); steps != 0) {
-                chordWheel_ -= static_cast<float>(steps);
-                stepChord(steps);
-            }
+            if (touch_.wheel(e.wheel_delta_y))
+                redraw();
             return true;
         }
         if (e.isShiftDown()) {
@@ -611,29 +601,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void activateChip(int chip) {
         if (chip == 0) {
-            const bool next = !flagOf(ctx_, ParamId::touchPlay);
-            ctx_.model.begin(ParamId::touchPlay);
-            ctx_.model.set(ParamId::touchPlay, next ? 1.0f : 0.0f);
-            ctx_.model.end(ParamId::touchPlay);
-            if (!next && touching_ && !heldTouch_) {
-                touching_ = false;
-                ctx_.model.setTouchPlay(false, 48, touchChord_);
-            }
+            touch_.togglePlay();
             redraw();
         } else if (chip == 1) {
-            heldTouch_ = !heldTouch_;
-            ctx_.model.setTouchPlay(heldTouch_, 48, touchChord_);
+            touch_.toggleHold();
             redraw();
         } else if (chip == 2) {
             ctx_.model.prepareWavBounce(true);
         }
-    }
-
-    void stepChord(int by) {
-        touchChord_ = (touchChord_ + by % 4 + 4) % 4;
-        if (heldTouch_)
-            ctx_.model.setTouchPlay(true, 48, touchChord_);
-        redraw();
     }
 
     int chipAt(float x, float y) {
@@ -671,19 +646,16 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
+    hba::kit::TouchAudition touch_;
     std::array<Chip, 3> chips_{};
     std::array<std::unique_ptr<hba::kit::Hotspot>, 3> chipSpots_{};
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
-    int touchChord_ = 1; // Default to lush Minor 7th audition
-    float chordWheel_ = 0.0f;
     bool dragging_ = false;
     bool shiftDrag_ = false;
     bool wavPressed_ = false;
     bool wavDragged_ = false;
     visage::Point wavPressAt_{};
-    bool touching_ = false;
-    bool heldTouch_ = false;
     float drawnKey_ = -1.0f;
 };
 

@@ -9,6 +9,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/touch.h>
 #include <hba/kit/play.h>
 #include <hba/ui/controls.h>
 
@@ -48,7 +49,10 @@ void setParam(Context& ctx, ParamId id, float value) {
 // ============================================================================
 class Caliper final : public visage::Frame, public Live {
   public:
-    explicit Caliper(Context& ctx) : ctx_(ctx) {
+    explicit Caliper(Context& ctx)
+        : ctx_(ctx),
+          touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay), .chords = kChordCount, .chord = 1},
+                 [this](bool on, int chord) { ctx_.model.setTouchPlay(on, auditionNote(), chordFor(chord)); }) {
         ctx_.live.push_back(this);
         for (int i = 0; i < kChipCount; ++i) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
@@ -75,8 +79,6 @@ class Caliper final : public visage::Frame, public Live {
 
     ~Caliper() override {
         endDrag();
-        if (touching_ || held_)
-            ctx_.model.setTouchPlay(false, auditionNote(), chord_);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -89,6 +91,7 @@ class Caliper final : public visage::Frame, public Live {
     }
 
     void tick() override {
+        touch_.sync();
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
@@ -98,7 +101,8 @@ class Caliper final : public visage::Frame, public Live {
             k.add(ctx_.model.get(id));
         k.add(static_cast<float>(snap.userGeneration));
         k.add(static_cast<float>(hover_ + 3 * hoverChip_ + 101 * slice()));
-        k.add(static_cast<float>(chord_ + 7 * (held_ ? 1 : 0) + 13 * (ctx_.model.sampleDropHover() ? 1 : 0)));
+        k.add(static_cast<float>(touch_.chord() + 7 * (touch_.held() ? 1 : 0) +
+                                 13 * (ctx_.model.sampleDropHover() ? 1 : 0)));
         const float now = k.asFloat();
         if (now != drawnKey_ || snap.active || lit_) {
             lit_ = snap.active;
@@ -255,10 +259,7 @@ class Caliper final : public visage::Frame, public Live {
             ctx_.model.beginPair(ParamId::start, ParamId::loopLength);
         else if (drag_ == kRightJaw)
             ctx_.model.begin(ParamId::loopLength);
-        if (flagOf(ctx_, ParamId::touchPlay) && !held_) {
-            touching_ = true;
-            ctx_.model.setTouchPlay(true, auditionNote(), chordFor());
-        }
+        touch_.press();
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -309,7 +310,7 @@ class Caliper final : public visage::Frame, public Live {
         }
         if (slicePlaying_ >= 0) {
             // With HOLD on, the slice tapped becomes the held audition (the focused slice) and keeps sounding.
-            if (!held_)
+            if (!touch_.held())
                 ctx_.model.setTouchPlay(false, slicePlaying_, 0);
             slicePlaying_ = -1;
             return;
@@ -622,7 +623,7 @@ class Caliper final : public visage::Frame, public Live {
         case kChipHold:
             return "Hold";
         case kChipChord:
-            return kChordNames[static_cast<std::size_t>(chord_)];
+            return kChordNames[static_cast<std::size_t>(touch_.chord())];
         case kChipMode:
             return std::string(choices::playMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::playMode))]);
         default:
@@ -635,9 +636,9 @@ class Caliper final : public visage::Frame, public Live {
         case kChipPlay:
             return "Play the audition";
         case kChipHold:
-            return held_ ? "Hold the audition, on" : "Hold the audition, off";
+            return touch_.held() ? "Hold the audition, on" : "Hold the audition, off";
         case kChipChord:
-            return std::string("Audition chord, ") + kChordNames[static_cast<std::size_t>(chord_)];
+            return std::string("Audition chord, ") + kChordNames[static_cast<std::size_t>(touch_.chord())];
         case kChipMode:
             return "Play mode, " + chipLabel(kChipMode);
         default:
@@ -666,7 +667,8 @@ class Caliper final : public visage::Frame, public Live {
         layoutChips();
         for (int i = 0; i < kChipCount; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
-            const bool on = (i == kChipHold && held_) || (i == kChipPlay && (touching_ || pressedChip_ == kChipPlay));
+            const bool on = (i == kChipHold && touch_.held()) ||
+                            (i == kChipPlay && (touch_.touching() || pressedChip_ == kChipPlay));
             const bool hov = hoverChip_ == i;
             canvas.setColor(on ? withAlpha(sapphireLight(), 0.22f) : t.inkA(hov ? 0.08f : 0.04f));
             canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));
@@ -735,29 +737,23 @@ class Caliper final : public visage::Frame, public Live {
             return kSliceBaseNote + slice();
         return kAuditionNote;
     }
-    int chordFor() const {
-        return static_cast<PlayMode>(choiceOf(ctx_, ParamId::playMode)) == PlayMode::slice ? 0 : chord_;
+    int chordFor(int chord) const {
+        return static_cast<PlayMode>(choiceOf(ctx_, ParamId::playMode)) == PlayMode::slice ? 0 : chord;
     }
 
     void pressChip(int chip, bool fromKeyboard) {
         switch (chip) {
         case kChipPlay:
-            if (fromKeyboard) {
-                held_ = !held_;
-                ctx_.model.setTouchPlay(held_, auditionNote(), chordFor());
-            } else if (!held_) {
-                touching_ = true;
-                ctx_.model.setTouchPlay(true, auditionNote(), chordFor());
-            }
+            if (fromKeyboard)
+                touch_.toggleHold();
+            else
+                touch_.audition();
             break;
         case kChipHold:
-            held_ = !held_;
-            ctx_.model.setTouchPlay(held_, auditionNote(), chordFor());
+            touch_.toggleHold();
             break;
         case kChipChord:
-            chord_ = (chord_ + 1) % kChordCount;
-            if (held_)
-                ctx_.model.setTouchPlay(true, auditionNote(), chordFor());
+            touch_.stepChord(1);
             break;
         case kChipMode:
             setParam(ctx_, ParamId::playMode,
@@ -771,18 +767,13 @@ class Caliper final : public visage::Frame, public Live {
     }
 
     void releaseChip(int chip) {
-        if (chip == kChipPlay && touching_) {
-            touching_ = false;
-            ctx_.model.setTouchPlay(false, auditionNote(), chordFor());
-        }
+        if (chip == kChipPlay)
+            touch_.release();
         redraw();
     }
 
     void endDrag() {
-        if (touching_ && !held_) {
-            touching_ = false;
-            ctx_.model.setTouchPlay(false, auditionNote(), chordFor());
-        }
+        touch_.release();
         if (drag_ == kNone)
             return;
         if (drag_ == kLeftJaw)
@@ -798,6 +789,7 @@ class Caliper final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
+    hba::kit::TouchAudition touch_;
     std::array<ChipBox, kChipCount> chips_{};
     std::array<std::unique_ptr<hba::kit::Hotspot>, kChipCount> chipSpots_{};
     std::vector<hba::kit::Hotspot*> chipRow_{};
@@ -807,8 +799,8 @@ class Caliper final : public visage::Frame, public Live {
     visage::Point pressAt_{};
     float start0_ = 0.0f, length0_ = 1.0f, clock0_ = 32000.0f, minFrac_ = 0.0f;
     Span win0_{}, region0_{};
-    int slicePlaying_ = -1, chord_ = 1;
-    bool touching_ = false, held_ = false, lit_ = false;
+    int slicePlaying_ = -1;
+    bool lit_ = false;
     float drawnKey_ = -1.0f;
 };
 
