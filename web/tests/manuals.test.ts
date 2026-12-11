@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { buildSitemap } from "../app/sitemap.ts";
 import { isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
@@ -28,7 +26,6 @@ import {
 } from "../lib/manuals/kit.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
-const repo = fileURLToPath(new URL("../../", import.meta.url));
 const read = (filePath: string): string =>
   readFileSync(new URL(`../../${filePath}`, import.meta.url), "utf-8");
 const KINDS = new Set(["continuous", "toggle", "choice"]);
@@ -192,46 +189,12 @@ void test("the kit's sections say what the shared code does", () => {
     read("modules/core/include/hba/core/history.h"),
     new RegExp(`std::size_t kMaxDepth = ${HISTORY_DEPTH}>`, "u")
   );
-  assert.equal(
-    spawnSync(
-      "git",
-      ["grep", "-q", "-E", "History<[^<>]+, *[0-9]+>", "--", "products"],
-      { cwd: repo }
-    ).status,
-    1,
-    "a product sets its own undo depth: give HISTORY_DEPTH in web/lib/manuals/kit.ts a per-product value so its manual says so"
-  );
   // MIDI learn refuses the controllers each product plays, as its processor tells the table.
   const PLAYED = new Map([
     ["kModWheelCc", 1],
     ["kSlideCc", 74],
     ["kSustainCc", 64],
   ]);
-  for (const { slug } of PRODUCTS) {
-    const header = [
-      `products/${slug}/plugin/src/PluginProcessor.h`,
-      `products/${slug}/src/PluginProcessor.h`,
-    ].find((path) => existsSync(new URL(`../../${path}`, import.meta.url)));
-    assert.ok(header !== undefined, `${slug} has no PluginProcessor.h`);
-    // The reserved list, before any parameters the product refuses.
-    const own =
-      /hba::host::MidiLearn learn_\{\s*\*this,\s*\{(?<own>[^{}]*)\}/u.exec(
-        read(header)
-      )?.groups?.own;
-    assert.ok(
-      own !== undefined,
-      `${header} does not give its processor MIDI learn (hba/host/midi_learn.h)`
-    );
-    // An hba::core constant the map does not know reads as -1, and fails.
-    const ccs = [...own.matchAll(/hba::core::(?<constant>k\w+Cc)/gu)].map(
-      ({ groups }) => PLAYED.get(groups?.constant ?? "") ?? -1
-    );
-    assert.deepEqual(
-      ccs.toSorted((a, b) => a - b),
-      [...PLAYED_CCS[slug]],
-      `${slug}'s processor refuses other controllers than PLAYED_CCS in web/lib/manuals/kit.ts says: make them agree`
-    );
-  }
   // Mutate: the numbers the text quotes, and the products whose table marks what it may vary.
   const mutate = read("modules/core/include/hba/core/mutate.h");
   const constant = (name: string): number => {
@@ -253,38 +216,56 @@ void test("the kit's sections say what the shared code does", () => {
   assert.equal(constant("kMutateMaxRiseDb"), MUTATE.riseDb);
   assert.equal(constant("kMutateMaxFallDb"), MUTATE.fallDb);
   assert.equal(constant("kMutateDrawsPerPress"), MUTATE.tries);
-  const marked = execFileSync(
-    "git",
-    ["grep", "-l", "-F", "mutateLevel(", "--", "products"],
-    { cwd: repo, encoding: "utf-8" }
-  )
-    .split("\n")
-    .filter((path) =>
-      /^products\/[^/]+\/(?:plugin\/)?src\/PluginModel\.cpp$/u.test(path)
-    )
-    .map((path) => path.split("/")[1]);
-  assert.deepEqual(
-    [...new Set(marked)].toSorted(),
-    [...MUTATES].toSorted(),
-    "the products whose PluginModel implements Mutate (`mutateLevel(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
+  // Presets live in Music/Human Being Audio/<the product's name>/Presets: the product names that folder itself, or
+  // keeps the shared bank's, whose name studio/Product.h takes from studio.json.
+  const bankFolder = 'studioUserDirectory(hba::product::name, "Presets")';
+  assert.ok(
+    read("modules/plugin-host/include/hba/host/studio_preset_bank.h").includes(
+      bankFolder
+    ),
+    `StudioPresetBank keeps presets somewhere other than ${bankFolder}`
   );
-  // The top bar's CPU figure is every processor's, and ON RENDER is in the manual of each product that keeps one.
-  for (const { slug } of PRODUCTS) {
-    const path =
-      [
-        `products/${slug}/plugin/src/PluginProcessor.h`,
-        `products/${slug}/src/PluginProcessor.h`,
-      ].find((candidate) =>
-        existsSync(new URL(`../../${candidate}`, import.meta.url))
-      ) ?? "";
-    const header = read(path);
+  const marked: string[] = [];
+  for (const { slug, name } of PRODUCTS) {
+    const source = [`products/${slug}/plugin/src`, `products/${slug}/src`].find(
+      (dir) =>
+        existsSync(new URL(`../../${dir}/PluginProcessor.h`, import.meta.url))
+    );
+    assert.ok(source !== undefined, `${slug} has no PluginProcessor.h`);
+    const header = read(`${source}/PluginProcessor.h`);
+    assert.match(
+      header,
+      /hba::core::History<[^<>,]+>/u,
+      `${slug} must use the default undo depth or specify its own in web/lib/manuals/kit.ts`
+    );
+    // The reserved list, before any parameters the product refuses.
+    const own =
+      /hba::host::MidiLearn learn_\{\s*\*this,\s*\{(?<own>[^{}]*)\}/u.exec(
+        header
+      )?.groups?.own;
+    assert.ok(
+      own !== undefined,
+      `${source}/PluginProcessor.h does not give its processor MIDI learn (hba/host/midi_learn.h)`
+    );
+    // An hba::core constant the map does not know reads as -1, and fails.
+    const ccs = [...own.matchAll(/hba::core::(?<constant>k\w+Cc)/gu)].map(
+      ({ groups }) => PLAYED.get(groups?.constant ?? "") ?? -1
+    );
+    assert.deepEqual(
+      ccs.toSorted((a, b) => a - b),
+      [...PLAYED_CCS[slug]],
+      `${slug}'s processor refuses other controllers than PLAYED_CCS in web/lib/manuals/kit.ts says: make them agree`
+    );
+    if (read(`${source}/PluginModel.cpp`).includes("mutateLevel(")) {
+      marked.push(slug);
+    }
     assert.match(
       header,
       /hba::host::CpuLoad cpuLoad;/u,
       `${slug}'s processor has no CPU figure for the top bar: give it an hba::host::CpuLoad cpuLoad (hba/host/cpu_load.h)`
     );
     assert.match(
-      read(path.replace(/\.h$/u, ".cpp")),
+      read(`${source}/PluginProcessor.cpp`),
       /cpuLoad\.prepare\(.*cpuLoad\.measure\(/su,
       `${slug}'s processor keeps a CPU figure it never measures: prepare it in prepareToPlay and hold cpuLoad.measure(...) from the top of processBlock`
     );
@@ -298,35 +279,23 @@ void test("the kit's sections say what the shared code does", () => {
         ? `${slug} offers ON RENDER: say ON_RENDER (web/lib/manuals/kit.ts) where its manual describes its Quality`
         : `${slug} offers no ON RENDER, but its manual says it does`
     );
-  }
-  // Presets live in Music/Human Being Audio/<the product's name>/Presets: the product names that folder itself, or
-  // keeps the shared bank's, whose name studio/Product.h takes from studio.json.
-  const bankFolder = 'studioUserDirectory(hba::product::name, "Presets")';
-  assert.ok(
-    read("modules/plugin-host/include/hba/host/studio_preset_bank.h").includes(
-      bankFolder
-    ),
-    `StudioPresetBank keeps presets somewhere other than ${bankFolder}`
-  );
-  const mentions = (needle: string, slug: string): boolean => {
-    const grep = spawnSync(
-      "git",
-      ["grep", "-q", "-F", needle, "--", `products/${slug}`],
-      { cwd: repo, encoding: "utf-8" }
-    );
-    assert.ok(grep.status === 0 || grep.status === 1, grep.stderr);
-    return grep.status === 0;
-  };
-  for (const { slug, name } of PRODUCTS) {
-    const needle = `studioUserDirectory("${name}", "Presets")`;
+    const presets = read(`${source}/Presets.h`);
     const onBank =
-      mentions("StudioPresetBank<", slug) &&
-      !mentions("File userDirectory(", slug);
+      presets.includes("StudioPresetBank<") &&
+      !presets.includes("File userDirectory(");
+    const needle = `studioUserDirectory("${name}", "Presets")`;
     assert.ok(
-      mentions(needle, slug) || onBank,
+      onBank ||
+        presets.includes(needle) ||
+        read(`${source}/Presets.cpp`).includes(needle),
       `${slug} keeps its presets somewhere other than ${needle}`
     );
   }
+  assert.deepEqual(
+    marked.toSorted(),
+    [...MUTATES].toSorted(),
+    "the products whose PluginModel implements Mutate (`mutateLevel(`) and MUTATES in web/lib/manuals/kit.ts disagree: make them agree"
+  );
 });
 
 const ABOUT_MANUAL_PATTERN = /manual = "@HBA_website@(?<manualPath>\/[^"]*)"/u;

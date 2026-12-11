@@ -123,18 +123,19 @@ PLATFORM_CI_INPUTS = (*NATIVE_WORKFLOW, *MACOS_WORKFLOW,
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
 PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
-# Repository files outside web/ that the website's own tests read (web/tests/*.test.mjs and release_manifests.py,
+# Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
-# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guideExcerpts.test.mjs), and each
+# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), and each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
-    r"products/[^/]+/docs/parameters\.json$|products/[^/]+/ui/src/theme\.h$|products/[^/]+/LICENSE$|"
-    r"products/[^/]+/(?:plugin/)?src/(?:PluginProcessor\.(?:h|cpp)|Presets\.cpp)$|"
+    r"products/[^/]+/(?:docs/parameters\.json|ui/src/theme\.h|LICENSE|README\.md)$|"
+    r"products/[^/]+/(?:plugin/)?src/(?:(?:PluginProcessor|Presets)\.(?:h|cpp)|PluginModel\.cpp)$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
     r"modules/core/include/hba/core/history\.h$|cmake/Product\.h\.in$|"
-    r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|fixtures/store/)")
+    r"modules/plugin-host/include/hba/host/studio_preset_bank\.h$|"
+    r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|fixtures/store/)")
 
 
 @functools.lru_cache(maxsize=None)
