@@ -88,9 +88,11 @@ class SiteTests(unittest.TestCase):
     def test_a_store_that_sells_everything_as_studio_json_says_passes(self):
         self.assertEqual(self.judge(healthy()), [])
 
-    def test_the_watch_expects_every_paid_product_and_the_edition_on_sale(self):
-        paid = [slug for slug, settings in release.PRODUCTS.items() if settings["tier"] == "paid"]
-        self.assertEqual(store_watch.expected_keys(), paid + [f"edition-{release.EDITION}"])
+    def test_the_watch_expects_only_released_paid_products_and_the_edition_on_sale(self):
+        paid = [slug for slug, settings in release.PRODUCTS.items()
+                if "stage" not in settings and settings["tier"] == "paid"]
+        with mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}):
+            self.assertEqual(store_watch.expected_keys(), paid + [f"edition-{release.EDITION}"])
         self.assertEqual(store_watch.name_of(f"edition-{release.EDITION}"), f"All Plugins {release.EDITION}")
         self.assertEqual(store_watch.price_of(f"edition-{release.EDITION}"), release.STUDIO["store"]["bundle"]["price"])
 

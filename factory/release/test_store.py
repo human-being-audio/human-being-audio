@@ -19,8 +19,9 @@ import release
 import store
 import store_watch
 
-PAID = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid")
-FREE = next(slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free")
+SOLD = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)]
+PAID = SOLD[0]
+FREE = next(slug for slug, s in release.PRODUCTS.items() if release.catalog.is_releasable(s) and s["tier"] == "free")
 YEAR = release.EDITION
 EDITION = release.edition_key(YEAR)
 
@@ -205,6 +206,9 @@ class DeliverTests(unittest.TestCase):
         with mock.patch.dict(release.PRODUCTS, {PAID: dict(release.PRODUCTS[PAID], stage="experiment")}), \
                 self.assertRaisesRegex(ValueError, "not sold in the store"):
             store.deliver(PAID, self.files, polar, self.mapping)
+        with mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}), \
+                self.assertRaisesRegex(ValueError, "preview is in development"):
+            store.deliver("preview", self.files, polar, self.mapping)
         self.assertEqual(fake.requests, [])
 
     def test_a_failed_part_stops_before_the_file_is_completed(self):
@@ -306,10 +310,9 @@ class DeliverTests(unittest.TestCase):
         # note.yml replaces the note of the benefit it is given with the one file in its folder.
         folders = sorted((release.ROOT / "factory/release/notes").iterdir())
         self.assertIn(EDITION, [folder.name for folder in folders])
-        paid = [slug for slug, settings in release.PRODUCTS.items() if settings["tier"] == "paid"]
         for folder in folders:
             with self.subTest(folder=folder.name):
-                self.assertTrue(folder.name in paid or store.EDITION_KEY.fullmatch(folder.name),
+                self.assertTrue(folder.name in SOLD or store.EDITION_KEY.fullmatch(folder.name),
                                 "Name a notes folder for its POLAR_BENEFITS key: a paid product's slug or "
                                 "edition-<year>")
                 self.assertEqual([path.suffix for path in folder.iterdir()], [".txt"])
@@ -659,7 +662,7 @@ class NoteTests(unittest.TestCase):
                 store.note(EDITION, self.note, polar, self.mapping)
 
 
-SINGLES = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "paid"][:5]
+SINGLES = SOLD[:5]
 BUNDLE_CENTS = release.STUDIO["store"]["bundle"]["price"] * 100
 
 
