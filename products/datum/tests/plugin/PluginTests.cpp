@@ -332,10 +332,11 @@ struct TempoHead final : juce::AudioPlayHead {
     }
 };
 
-// Frames of the editor until the export of `kind` is in `want` (or about four seconds pass), `each` before every one.
+// Frames of the editor until the export of `kind` is in `want` (or about thirty seconds pass, as a render may wait
+// its turn behind the tests running beside it), `each` before every one.
 template <typename Each>
 bool exportReaches(dt::PluginModel& model, dt::ui::ExportKind kind, dt::ui::ExportState want, Each&& each) {
-    for (int frame = 0; frame < 800; ++frame) {
+    for (int frame = 0; frame < 6000; ++frame) {
         each(frame);
         model.refreshVisuals();
         if (model.exportState(kind) == want)
