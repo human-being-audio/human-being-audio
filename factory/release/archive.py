@@ -27,7 +27,7 @@ customer_sessions:write), POLAR_SERVER and POLAR_BENEFITS as store.py does. arch
 runs it.
 
 `free` gives away the installers of TAG, <product>/v<version>, a release of a retired product (studio.json's
-archive), as a new release of the public repository: archive/<product>/v<version>, at TAG's commit, never marked
+archive), as a new release of the public repository: archive/<product>/v<version>, tagged on main, never marked
 Latest. TAG's own release cannot take them back: it is immutable once published, as every release here is. Its
 SHA256SUMS and release.json go on the new release with the installers, each installer taken from TAG's release
 where it is still there and from the private archive otherwise, and each checked against that SHA256SUMS as
@@ -397,22 +397,19 @@ def free(name, archived, public, directory):
     if problems:
         raise RuntimeError("Nothing was published:\n" + "\n".join(problems))
     drafts = [entry for entry in public.releases() if entry["tag_name"] == target]
-    if len(drafts) > 1 or any(draft["target_commitish"] != commit for draft in drafts):
-        raise RuntimeError(f"{PUBLIC} has {len(drafts)} draft release(s) of {target}, not one at {commit}: delete "
-                           "them and run Retire again")
-    if not drafts and public.commit(target) not in (None, commit):
-        raise RuntimeError(f"{PUBLIC}'s tag {target} points at another commit than {name}'s, {commit}: delete "
-                           "the tag, which no release uses, and run Retire again")
+    if len(drafts) > 1:
+        raise RuntimeError(f"{PUBLIC} has {len(drafts)} draft releases of {target}: delete them and run Retire "
+                           "again")
     title = f"{retired['name']} {name.rsplit('/v', 1)[1]}"
+    # No target_commitish, so the tag goes on main: a workflow's token may tag no commit whose workflow files
+    # differ from main's, and those of a retired product's release always do.
     draft = drafts[0] if drafts else public.call("POST", f"/repos/{public.repository}/releases", {
-        "tag_name": target, "target_commitish": commit, "name": title + " (archived)", "draft": True,
-        "prerelease": False, "body": free_notes(retired, name, title)})
+        "tag_name": target, "name": title + " (archived)", "draft": True, "prerelease": False,
+        "body": free_notes(retired, name, title)})
     done = fill(public, draft["id"], f"{PUBLIC} {target}", digests, "a draft's files are never replaced: delete "
                 "the draft and run Retire again")
     public.call("PATCH", f"/repos/{public.repository}/releases/{draft['id']}",
                 {"draft": False, "prerelease": False, "make_latest": "false"})
-    if public.commit(target) != commit:
-        raise RuntimeError(f"{PUBLIC} published {target} at another commit than {name}'s, {commit}")
     return target, True, [(file, "published" if result == "uploaded to" else "published, from an earlier run")
                           for file, result in sorted(done.items())]
 
