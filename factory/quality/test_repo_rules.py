@@ -1929,6 +1929,38 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
         self.assertIn("TOUCH_PLAY_ON_AT_START but starts Off", gaps[4])
         self.assertIn("PAD_WITHOUT_TOUCH_PLAY but no longer needs", gaps[5])
 
+    def test_a_stage_keeps_its_touch_in_the_kit(self):
+        gaps = repo_rules.touch_audition_gaps(repo_rules.studio_products())
+        if gaps:
+            self.fail(
+                "A stage keeps Touch Play's press, HOLD and chord in hba::kit::TouchAudition, so a fix to how a press "
+                "ends reaches every stage. Fix each:\n" + "\n".join(gaps))
+
+    def test_touch_audition_rule_names_a_stage_without_the_kit_and_its_own_state(self):
+        def ref(*params: str) -> str:
+            return '{"parameters":[' + ",".join(params) + "]}"
+
+        touch = '{"id":"touchPlay","default":"Off","automatable":false}'
+        pad = '{"id":"padTouch","default":"Off","automatable":false}'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "products/a/docs/parameters.json": ref(touch),
+                "products/a/ui/src/stage.cpp": "hba::kit::TouchAudition touch_;\n",
+                "products/b/docs/parameters.json": ref(touch),
+                "products/b/ui/src/stage.cpp": "bool touching_ = false;\nint touchChord_ = 1;  // TouchAudition\n",
+                "products/b/ui/src/deck.cpp": "// was heldTouch_\n",
+                "products/c/docs/parameters.json": ref(touch, pad),
+                "products/c/ui/src/stage.cpp": "bool touching_ = false;\n",
+                "products/d/docs/parameters.json": ref(),
+                "products/d/ui/src/stage.cpp": "bool heldTouch_ = false;\n",
+            })
+            gaps = repo_rules.touch_audition_gaps(["a", "b", "c", "d"], root)
+        self.assertEqual(len(gaps), 3)
+        self.assertIn("products/b/ui/src: the stage plays", gaps[0])
+        self.assertIn("products/b/ui/src/stage.cpp:1: touching_", gaps[1])
+        self.assertIn("products/b/ui/src/stage.cpp:2: touchChord_", gaps[2])
+
 
 class CacheSaveTests(unittest.TestCase):
     def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):

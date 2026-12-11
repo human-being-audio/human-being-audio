@@ -1592,6 +1592,36 @@ def touch_play_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
     return gaps
 
 
+# A stage's press, HOLD and chord live once, in hba::kit::TouchAudition, so a fix to how a press ends reaches every
+# stage; these are the names a stage's own copy of that state goes by.
+_HAND_TOUCH_STATE = re.compile(r"\b(?:touching_|heldTouch_|touchChord_|touchFiring_|chordWheel_)\b")
+
+
+def touch_audition_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    gaps: list[str] = []
+    for slug in slugs:
+        ref = root / f"products/{slug}/docs/parameters.json"
+        if not ref.is_file():
+            continue
+        params = {str(p.get("id", "")) for p in json.loads(ref.read_text(encoding="utf-8")).get("parameters", [])}
+        if "touchPlay" not in params or "padTouch" in params:
+            continue
+        sources = sorted((root / f"products/{slug}/ui/src").glob("*.cpp"))
+        texts = {path: path.read_text(encoding="utf-8") for path in sources}
+        code = {path: [line.split("//")[0] for line in text.splitlines()] for path, text in texts.items()}
+        if not any("TouchAudition" in line for lines in code.values() for line in lines):
+            gaps.append(
+                f"products/{slug}/ui/src: the stage plays with Touch Play on but keeps no hba::kit::TouchAudition. "
+                "Keep its press, HOLD and chord there (hba/kit/touch.h), giving it only how the product plays")
+        for path, lines in code.items():
+            for line_no, line in enumerate(lines, 1):
+                if match := _HAND_TOUCH_STATE.search(line):
+                    gaps.append(
+                        f"{path.relative_to(root).as_posix()}:{line_no}: {match.group(0)} is a stage's own touch "
+                        "state; use the hba::kit::TouchAudition's (touching(), held(), chord(), wheel())")
+    return gaps
+
+
 _CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]phase|bit[- ]perfect)\b", re.I)
 
 # Measured claims and established model names allowed in product README, UI and About text. Every entry must
