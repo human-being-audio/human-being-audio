@@ -184,7 +184,7 @@ def main(argv=None):
             markdown, notice = ccache_report(ccache, os.environ.get("CCACHE_STATSLOG"))
             kept, warning = keep_this_build(ccache, os.environ.get("HBA_CCACHE_SINCE"), os.environ.get("CCACHE_DIR"))
             markdown += kept
-            for line in (notice, warning):
+            for line in (notice, warning or kept.strip()):
                 if line:
                     print(line)
         else:
