@@ -53,7 +53,10 @@ def main():
         sys.exit(f"unknown framing {kind}")
 
     gains = cfg.get("gainDb", {})
-    xf = int(0.006 * SR)  # 6 ms equal-power joins, each piece starting 6 ms early so the join ends on the cut
+    xf = int(0.006 * SR)  # 6 ms equal-power joins
+    # Each join ends 8 ms before its bar line: a hit on the outgoing take's line can start a few ms before the onset
+    # grid puts it, and a fade that ends on the line plays its attack as a tick.
+    guard = int(0.008 * SR)
     pieces, t_out, shots = [], 0.0, []
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     graph, labels, inputs = [], [], 0
@@ -62,9 +65,9 @@ def main():
         a0, a1 = tk["onset"] + (b0 - 1) * bar, tk["onset"] + (b1 - 1) * bar
         if a1 * SR > len(tk["audio"]):
             sys.exit(f"{name} bars {b0}-{b1} run past the end of the take ({len(tk['audio']) / SR:.1f} s)")
-        lead = xf if k else 0
+        lead = xf + guard if k else 0
         start = int(round(a0 * SR)) - lead
-        end = int(round(a1 * SR))
+        end = int(round(a1 * SR)) - (guard if k < len(cfg["edl"]) - 1 else 0)
         chunk = tk["audio"][max(0, start):end]
         if start < 0:
             chunk = np.pad(chunk, ((-start, 0), (0, 0)))
