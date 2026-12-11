@@ -143,7 +143,7 @@ bool Model::mutate() {
     MutateBefore before;
     for (int draw = 0; draw < hba::core::kMutateDrawsPerPress; ++draw) {
         mutateSeed_ = mutateSeed_ * 1664525u + 1013904223u;
-        if (mutateDraw(mutateSeed_, before))
+        if (mutate(mutateSeed_, before))
             return true;
     }
     return false;
@@ -151,10 +151,10 @@ bool Model::mutate() {
 
 bool Model::mutate(std::uint32_t seed) {
     MutateBefore before;
-    return mutateDraw(seed, before);
+    return mutate(seed, before);
 }
 
-bool Model::mutateDraw(std::uint32_t seed, MutateBefore& before) {
+bool Model::mutate(std::uint32_t seed, MutateBefore& before) {
     const int count = paramCount();
     std::vector<float> now(static_cast<std::size_t>(count));
     std::vector<int> marked;

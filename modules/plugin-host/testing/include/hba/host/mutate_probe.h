@@ -27,6 +27,27 @@ struct MutateTake {
     float deepestFallDb = 0.0f;    // the most any variation fell, in RMS
 };
 
+// The sounds an instrument's Mutate test presses from.
+enum class MutateStart { opening, firstPreset, lastPreset };
+
+// A product's Mutate test as one test case a sound, so ctest plays the three side by side: `check(MutateStart)`
+// starts a session at that sound, presses and asserts.
+#define HBA_MUTATE_TESTS(name, tags, check)                                                                            \
+    TEST_CASE(name ", from the sound a new instance opens with", tags) { check(hba::host::MutateStart::opening); }     \
+    TEST_CASE(name ", from the first factory preset", tags) { check(hba::host::MutateStart::firstPreset); }            \
+    TEST_CASE(name ", from the last factory preset", tags) { check(hba::host::MutateStart::lastPreset); }
+
+// Loads the factory preset `start` names; the opening sound is the one the model already has. False when the bank
+// is too small for its first and last presets to differ.
+inline bool startMutateFrom(hba::kit::Model& model, MutateStart start) {
+    const int presets = static_cast<int>(model.presets().size());
+    if (presets < 2)
+        return false;
+    if (start != MutateStart::opening)
+        model.loadPreset(start == MutateStart::firstPreset ? 0 : presets - 1);
+    return true;
+}
+
 // Quieter than this in RMS is silence, whatever the sound it came from.
 inline constexpr float kMutateSilentDb = -80.0f;
 
@@ -50,10 +71,10 @@ inline bool sameValues(const hba::kit::Model& model, std::span<const float> a, s
     return true;
 }
 
-// Presses Mutate `presses` times at `amount` (seeds 1..presses), each from the sound as it is now: measures the
-// variation with `levelNow` (the product's own render of what it now plays), checks nothing unmarked moved, undoes
-// it and checks every value is back. `alsoMoves`: parameters the product itself sets after a variation (Strike
-// Body's alignment).
+// Presses Mutate `presses` times at `amount` (seeds 1..presses), each from the sound as it is now, which the model
+// measures once for them all: measures the variation with `levelNow` (the product's own render of what it now
+// plays), checks nothing unmarked moved, undoes it and checks every value is back. `alsoMoves`: parameters the
+// product itself sets after a variation (Strike Body's alignment).
 inline MutateTake probeMutate(hba::kit::Model& model, int presses, float amount,
                               const std::function<hba::core::Level()>& levelNow, std::span<const int> alsoMoves = {}) {
     MutateTake take;
@@ -66,8 +87,9 @@ inline MutateTake probeMutate(hba::kit::Model& model, int presses, float amount,
     model.setMutateAmount(amount);
     const std::vector<float> start = modelValues(model);
     const hba::core::Level before = levelNow();
+    hba::kit::Model::MutateBefore asItIs;
     for (int press = 1; press <= presses; ++press) {
-        if (!model.mutate(static_cast<std::uint32_t>(press))) {
+        if (!model.mutate(static_cast<std::uint32_t>(press), asItIs)) {
             ++take.refused;
             continue;
         }
@@ -92,8 +114,10 @@ inline MutateTake probeMutate(hba::kit::Model& model, int presses, float amount,
         if (after.rmsDb < kMutateSilentDb)
             ++take.silent;
         model.undo();
-        if (!sameValues(model, modelValues(model), start))
+        if (!sameValues(model, modelValues(model), start)) {
             ++take.notOneStep;
+            asItIs.reset();
+        }
     }
     model.setMutateAmount(kept);
     return take;

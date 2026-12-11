@@ -190,6 +190,26 @@ TEST_CASE("A press draws again when the level limit refuses a variation", "[kit]
     CHECK(refused.values == FakeModel{}.values);
 }
 
+TEST_CASE("Draws from one sound measure it once, and make the variations their seeds make alone", "[kit][mutate]") {
+    FakeModel shared, alone;
+    shared.setMutateAmount(1.0f);
+    alone.setMutateAmount(1.0f);
+    const auto start = shared.values;
+    hba::kit::Model::MutateBefore before;
+    int made = 0;
+    for (std::uint32_t seed = 1; seed <= 50; ++seed) {
+        shared.values = start;
+        alone.values = start;
+        const bool drawn = shared.mutate(seed, before);
+        CHECK(drawn == alone.mutate(seed));
+        CHECK(shared.values == alone.values);
+        made += drawn ? 1 : 0;
+    }
+    CHECK(made > 25);
+    CHECK(shared.asIsRenders == 1);
+    CHECK(alone.asIsRenders == 50);
+}
+
 TEST_CASE("Mutate varies unmeasured where the product cannot render, and does nothing at amount zero",
           "[kit][mutate]") {
     FakeModel m;
