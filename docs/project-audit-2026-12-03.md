@@ -91,14 +91,14 @@ This audit covered the whole repository: the 13 products, the shared modules, CI
 - Fixed: `studio.json` holds it as `store.polarVersion`, which `checkout.mjs` and `store.py` both read. Each side's test checks that its `Polar-Version` header is the catalogue's value.
 
 **27. Four press screenshots show the editors from before the kit.** (owner's call)
-- Where: [datum-interface.png](../products/datum/press/screenshots/datum-interface.png), [strike-body-interface.png](../products/strike-body/press/screenshots/strike-body-interface.png), [pole-field-interface.png](../products/pole-field/press/screenshots/pole-field-interface.png), [torus-glide-interface.png](../products/torus-glide/press/screenshots/torus-glide-interface.png)
+- Where: [datum-interface.png](../products/datum/press/screenshots/datum-interface.png), [strike-body-interface.png](../products/strike-body/press/screenshots/strike-body-interface.png), [pole-field-interface.png](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/pole-field/press/screenshots/pole-field-interface.png), [torus-glide-interface.png](../products/torus-glide/press/screenshots/torus-glide-interface.png)
 - Nothing in the repository references them: `web/lib/productImages.mjs` imports only Bench's and Ligature's, and no README links these four.
 - Fix: re-shoot them on the kit editors, or delete them.
 
 ## Release and factory
 
 **28. Ligature Link is built but never packaged.** (fixed)
-- Where: [plugin/CMakeLists.txt:68-70](../products/ligature/plugin/CMakeLists.txt#L68-L70), [ligature README.md:47](../products/ligature/README.md#L47); packagers [macos-components.sh](../factory/release/macos-components.sh), [windows.nsi](../factory/release/windows.nsi), [linux.sh](../factory/release/linux.sh), [windows-bundle.nsi](../factory/release/windows-bundle.nsi), [release.yml](../.github/workflows/release.yml)
+- Where: [plugin/CMakeLists.txt:68-70](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/plugin/CMakeLists.txt#L68-L70), [ligature README.md:47](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/README.md#L47); packagers [macos-components.sh](../factory/release/macos-components.sh), [windows.nsi](../factory/release/windows.nsi), [linux.sh](../factory/release/linux.sh), [windows-bundle.nsi](../factory/release/windows-bundle.nsi), [release.yml](../.github/workflows/release.yml)
 - Fixed: Packaged as a companion plug-in via `studio.json` `companions.LigatureLink`, `hba_companion`, `release.py`, `release.yml`, `bundle.yml`, and `factory/release/fixtures/ligature-link.vststate`.
 
 **29. The macOS packager hard-codes which products take audio input.** (fixed)
@@ -197,7 +197,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: align versions and comments on the next release.
 
 **50. Tract Form, Valence and Ligature notes don't describe their kit editors.** (fixed)
-- Where: [tract-form CMakeLists.txt:5](../products/tract-form/CMakeLists.txt#L5), [valence 2.0.0.md](../products/valence/docs/releases/2.0.0.md), [ligature 2.1.0.md](../products/ligature/docs/releases/2.1.0.md)
+- Where: [tract-form CMakeLists.txt:5](../products/tract-form/CMakeLists.txt#L5), [valence 2.0.0.md](../products/valence/docs/releases/2.0.0.md), [ligature 2.1.0.md](https://github.com/human-being-audio/human-being-audio/blob/e0f9840d39bab4168c2ce938f627078e1410937a/products/ligature/docs/releases/2.1.0.md)
 - Fixed: Tract Form is at 3.0.0, Valence `2.0.0.md` documents the 16-slot / 17-source / 51-destination matrix, and Ligature `2.1.0.md` covers the kit editor and Ligature Link.
 
 **51. The website's alt text names versions that aren't released.** (partly fixed; Lineage remains owner's call)
@@ -227,13 +227,13 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `kPresetNameProp` is a public static member of `PluginProcessor` (as Prism Vein's `kStateVersionId` is), and the model's preset save writes through it.
 
 **56. Ligature's `processBlock` can grow the host's MIDI buffer on the audio thread.** (checked)
-- Where: [PluginProcessor.cpp:200](../products/ligature/plugin/src/PluginProcessor.cpp#L200), [PluginProcessor.cpp:236](../products/ligature/plugin/src/PluginProcessor.cpp#L236), [PluginProcessor.cpp:298](../products/ligature/plugin/src/PluginProcessor.cpp#L298)
+- Where: [PluginProcessor.cpp:200](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/plugin/src/PluginProcessor.cpp#L200), [PluginProcessor.cpp:236](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/plugin/src/PluginProcessor.cpp#L236), [PluginProcessor.cpp:298](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/plugin/src/PluginProcessor.cpp#L298)
 - It adds events to the host's `MidiBuffer` without `ensureSize`, which can allocate. Its own `bypassMidi_` is pre-sized (line 27). Other products do the same.
 - Fix: decide on a studio rule (reserve in `prepareToPlay`, or accept host-owned growth) and apply it everywhere.
 - Checked: JUCE's wrappers reserve the host's buffer before the first block (2048 bytes for VST3, AU, AUv3 and AAX; 8192 for LV2), and `clear()` keeps that storage. A three-byte event takes nine bytes, so a block allocates only past about 227 events, and then only up to a new high-water mark that the buffer keeps. A chord, an arpeggio step or a bar of drums stays far below that. The worst cases go past it: Ligature's 1024 engine events, or its release of every note that passed through while bypassed; Cutline's 256 events plus its releases; Torus Glide's 256 events per 1024-sample slice. A plug-in cannot reserve the host's buffer from `prepareToPlay`, and JUCE does not expose a buffer's capacity. Swapping in a pre-sized buffer only hands the host's smaller storage back for the next block. So the choice stays for the owner: cap a block's output at the wrapper's 2048 bytes and carry the rest to the next block, or accept growth to a high-water mark, which happens a few times per instance at most.
 
 **57. Ligature's triple buffer may get two producers.** (fixed)
-- Where: [triple_buffer.h](../products/ligature/engine/include/lg/triple_buffer.h)
+- Where: [triple_buffer.h](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/engine/include/lg/triple_buffer.h)
 - `setStateInformation` and `songChanged` may run off the message thread while the timer publishes the `TripleBuffer`, which expects a single producer. This is speculative and unconfirmed.
 - Fix: confirm which threads publish; if more than one can, serialise them.
 - Fixed: Confirmed: the timer (a follower mirroring its leader, or a leader draining remote edits) and a host restoring on another thread could both publish, and both changed the document. `setStateInformation` still replaces the state tree at once, but off the message thread it leaves the song for the timer, whose next tick loads it before anything else. Tested from a background thread.
@@ -305,7 +305,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fix: remove the Capture/Save path, the thread pool and their tests, unless the editor is meant to get them back.
 
 **72. Most of Livecut's pad programs serve only tests and research.** (owner's call)
-- Where: [PadPrograms.h](../products/livecut-redux/src/engine/PadPrograms.h), [PadPrograms.cpp](../products/livecut-redux/src/engine/PadPrograms.cpp) (208 lines), [PluginProcessor.cpp:723](../products/livecut-redux/src/PluginProcessor.cpp#L723), [research/gain/render.cpp:24](../research/gain/render.cpp#L24)
+- Where: [PadPrograms.h](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/livecut-redux/src/engine/PadPrograms.h), [PadPrograms.cpp](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/livecut-redux/src/engine/PadPrograms.cpp) (208 lines), [PluginProcessor.cpp:723](../products/livecut-redux/src/PluginProcessor.cpp#L723), [research/gain/render.cpp:24](../research/gain/render.cpp#L24)
 - The plugin uses only `PadProgram::cut`. `mapPad`, `padCaptions`, `padZone`, `sameDiscreteState` and PadGate's program switching (`pending`, `programChanged`, `alwaysEngaged=false`) are reached from `tests/engine/PadProgramsTests.cpp` (808 lines), `EngineSettingsTests.cpp`, `FractureIntegrationTests.cpp`, `ImpactEffectsTests.cpp`, and `research/gain/render.cpp`, which calls `mapPad(PadProgram::rush, …)` and which CI builds (`tools/migrate_presets.py` has already been removed).
 - Fix: cut PadProgram down to what the processor and research/gain use, and remove the dead tests.
 
@@ -398,7 +398,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `hba::kit::Hotspot` (`hotspot.h`), lifted from Livecut's copy; the four products' copies are gone.
 
 **92. The FNV hash seed is copied 20 times with a digit missing.** (fixed)
-- Where: [livecut theme.h:51](../products/livecut-redux/ui/src/theme.h#L51), [livecut kit_model.cpp:157](../products/livecut-redux/ui/src/kit_model.cpp#L157), [livecut OfflineRender.cpp:125](../products/livecut-redux/src/OfflineRender.cpp#L125), and 17 more occurrences in datum, lineage, pole-field, prism-vein, strike-body, torus-glide, tract-form and valence; compare [cutline vary.cpp:62](../products/cutline/core/src/vary.cpp#L62)
+- Where: [livecut theme.h:51](../products/livecut-redux/ui/src/theme.h#L51), [livecut kit_model.cpp:157](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/livecut-redux/ui/src/kit_model.cpp#L157), [livecut OfflineRender.cpp:125](../products/livecut-redux/src/OfflineRender.cpp#L125), and 17 more occurrences in datum, lineage, pole-field, prism-vein, strike-body, torus-glide, tract-form and valence; compare [cutline vary.cpp:62](../products/cutline/core/src/vary.cpp#L62)
 - `1469598103934665603ull` appears in 19 files across 9 products; FNV-1a's offset is `14695981039346656037`, which Cutline uses. The `Key` hasher in four `theme.h` files is the same copy. As a seed it still hashes, so nothing is broken, but correcting it changes every preset-fingerprint cache key.
 - Fix: one shared hasher with the correct offset, accepting that cached fingerprints are rebuilt once.
 - Fixed: `hba::core::Fnv1a` (`modules/core/include/hba/core/hash.h`) has the published offset and prime, and a test pins it to FNV-1a's test vectors. Every copy with the wrong offset uses it: the presets' print keys, the hit, anatomy and export keys, the editors' rest and redraw keys, the four `Key` classes in `theme.h`, Lineage's `Hash64`, the kit's `Hash` and shelf key, and Tract Form's test helper. Lineage's print key also multiplied by the wrong number (the mangled offset, not the prime). Every one of these keys an in-memory cache, so each is rebuilt once. Cutline's `vary.cpp` already had the right constants and is unchanged. So is Continuum's capture hash: it names capture files on disk, so changing it would duplicate each capture.
@@ -448,7 +448,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Checked 2026-12-08, kept: they are two laws, and do not match for finite input. `softS1Limit` is `ceiling * tanh(x / ceiling)`, which bends from zero (0.5 gives 0.462 at a ceiling of 1); `softClip` passes everything below its knee of 0.8 unchanged and bends only above it (0.5 gives 0.5). Making one of the other would change the level and harmonics of every stage that calls it.
 
 **100. Datum and Ligature compute one-pole coefficients by hand.** (fixed)
-- Where: [datum engine.cpp:703](../products/datum/engine/src/engine.cpp#L703), [:819](../products/datum/engine/src/engine.cpp#L819), [:1154](../products/datum/engine/src/engine.cpp#L1154), [sketch_synth.h:246](../products/ligature/engine/src/sketch_synth.h#L246); shared [control.h:24](../modules/dsp/include/hba/dsp/control.h#L24)
+- Where: [datum engine.cpp:703](../products/datum/engine/src/engine.cpp#L703), [:819](../products/datum/engine/src/engine.cpp#L819), [:1154](../products/datum/engine/src/engine.cpp#L1154), [sketch_synth.h:246](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/engine/src/sketch_synth.h#L246); shared [control.h:24](../modules/dsp/include/hba/dsp/control.h#L24)
 - They write `1 - exp(-1/(tau*fs))` where `hba::dsp::onePoleCoef(tau, 1/fs)` exists. The grouping of the division differs, so the last bit can change and bit-exact reference tests could break.
 - Fix: switch, and re-baseline any bit-exact tests.
 - Fixed: The four sites call `hba::dsp::onePoleCoef`. No test held their last bit: Datum's bit-exact tests compare the engine with itself across block sizes and routes, and still pass.
@@ -469,7 +469,7 @@ All items in this section are the owner's call: they set version numbers and wha
 - Fixed: `hba::core::readWav` reads 16- and 24-bit PCM and 32-bit float, plain or `WAVE_FORMAT_EXTENSIBLE`, and returns nothing for anything else. `pv-render` and `cn-render` use it. Continuum's copy had rendered an extensible or unknown-format file as silence; it now fails with its message. Tested.
 
 **104. Ligature's triple buffer resembles the shared sample exchange.** (checked)
-- Where: [triple_buffer.h](../products/ligature/engine/include/lg/triple_buffer.h), [sample_exchange.h](../modules/dsp/include/hba/dsp/sample_exchange.h)
+- Where: [triple_buffer.h](https://github.com/human-being-audio/human-being-audio/blob/83ad03bff0dd5ce61bbb7eb8072e81d9774eea2a/products/ligature/engine/include/lg/triple_buffer.h), [sample_exchange.h](../modules/dsp/include/hba/dsp/sample_exchange.h)
 - `lg::TripleBuffer` is close to `hba::dsp::SampleExchange`.
 - Fix: check whether `SampleExchange` covers Ligature's use (see item 57) and switch if it does.
 - Checked, kept: `SampleExchange` covers the use, but it keeps a fourth slot for `previous()`, which Ligature never reads, and a `CompiledSong` is 1.97 MB. Switching would cost about 2 MB per instance for nothing.
