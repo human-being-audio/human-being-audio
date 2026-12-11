@@ -48,6 +48,10 @@ constexpr int sweepStep(int sampledStep, bool sampled) { return sampled ? sample
 constexpr int sweepLimit(int sampledLimit, bool sampled) {
     return sampled ? sampledLimit : std::numeric_limits<int>::max();
 }
+inline bool announceSampled(const char* why) {
+    std::printf("[sweeps] sampled: %s\n", why);
+    return true;
+}
 } // namespace detail
 
 // The depth this run asked for.
@@ -59,14 +63,12 @@ inline Depth depth() {
 // Whether this process samples its sweeps. The first test to ask prints why, so a log says what it did not play.
 inline bool sweepsSampled() {
 #if defined(HBA_RTSAN)
-    static const bool sampled = (std::puts("[sweeps] sampled: the RealtimeSanitizer build plays a sample of each "
-                                           "sweep; every other build plays them all"),
-                                 true);
+    static const bool sampled = detail::announceSampled("the RealtimeSanitizer build plays a sample of each sweep; "
+                                                        "every other build plays them all");
 #else
     static const bool sampled =
-        depth() == Depth::quick && (std::puts("[sweeps] sampled: HBA_TEST_DEPTH=quick plays a sample of each "
-                                              "sweep; unset it to play them all"),
-                                    true);
+        depth() == Depth::quick &&
+        detail::announceSampled("HBA_TEST_DEPTH=quick plays a sample of each sweep; unset it to play them all");
 #endif
     return sampled;
 }
