@@ -100,7 +100,9 @@ TEST_CASE("cutoff bounds the harmonics at cutoff Hz and never dims what is below
     const auto from = static_cast<std::size_t>(kSteadyFrom * fs);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
     double previousHz = 0.0, previousBelow = 0.0;
-    for (float cutHz : {440.0f, 880.0f, 1760.0f, 3520.0f, 7040.0f}) {
+    const int octaves = std::min(4, hba::core::test::sweepLimit(1));
+    for (int octave = 0; octave <= octaves; ++octave) {
+        const float cutHz = 440.0f * static_cast<float>(1 << octave);
         s.params[ParamId::cutoff] = cutHz;
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal& g = out.growlPre;
@@ -138,7 +140,7 @@ TEST_CASE("cutoff is a low-pass at cutoff Hz that leaves the band below alone", 
     };
     const Signal open = growlFor(18000.0f);
     const auto band = [&](const Signal& x, double lo, double hi) { return analysis::bandPowerDb(x, from, x.size(), fs, lo, hi); };
-    for (float cutHz : {220.0f, 880.0f, 3520.0f}) {
+    for (float cutHz : hba::core::test::sweep({220.0f, 880.0f, 3520.0f})) {
         const Signal g = growlFor(cutHz);
         const double hz = cutHz;
         const double cut = band(g, 1.5 * hz, 0.5 * fs) - band(open, 1.5 * hz, 0.5 * fs);
@@ -166,7 +168,8 @@ void weightSweep(const Params& patch, const char* name, bool linear, double held
     const double pivot = dsp::weightPivotHz(f0, splitHz(s.params, note));
     const auto from = static_cast<std::size_t>(kSteadyFrom * fs);
     double previousTilt = 1e9, octave0 = 0.0;
-    for (float weight : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) {
+    for (int quarter = 0; quarter <= 4; quarter += hba::core::test::sweepStep(4)) {
+        const float weight = 0.25f * static_cast<float>(quarter);
         s.params[ParamId::weight] = weight;
         const auto out = render(s, held(note), frames(1.5, fs));
         const Signal m = linear ? out.growlPre : mid(out);
@@ -471,8 +474,8 @@ TEST_CASE("beat lock: each voice takes its share of the offset, with its sign", 
         float aDetune, bDetune;
         double shareA, shareB;
     };
-    const auto c = GENERATE(Case { 19.0f, -19.0f, 0.5, -0.5 }, Case { 15.0f, -5.0f, 0.75, -0.25 },
-                            Case { 0.0f, 0.0f, 0.5, -0.5 }, Case { -10.0f, 30.0f, -0.25, 0.75 });
+    const auto c = HBA_SWEEP(Case{15.0f, -5.0f, 0.75, -0.25}, Case{19.0f, -19.0f, 0.5, -0.5},
+                             Case{0.0f, 0.0f, 0.5, -0.5}, Case{-10.0f, 30.0f, -0.25, 0.75});
     CAPTURE(c.aDetune, c.bDetune);
     Setup s;
     s.params = staticPatch();

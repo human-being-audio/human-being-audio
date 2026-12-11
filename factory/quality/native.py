@@ -74,7 +74,7 @@ RESEARCH_GAIN_SOURCES = (
 # missing here is dealt first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+                       "catenary", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
@@ -414,15 +414,62 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
                          "research_gain": built["research_gain"], "jobs": jobs})
 
 
-def lint_inputs(product, sources, changes):
-    if changes is None or TIDY_SETTINGS.intersection(changes):
+# What every check reads beyond the units' own files: clang-tidy's settings, the Ubuntu packages that pin the system
+# headers, and native.yml and the Ubuntu action, which name the clang and clang-tidy that compile and check every unit.
+LINT_SETTINGS = TIDY_SETTINGS | {"cmake/ubuntu-26.04-packages.txt", ".github/workflows/native.yml",
+                                 ".github/actions/ubuntu-product/action.yml"}
+# Files that set how a translation unit compiles (its flags, definitions and generated headers) or how clang-tidy runs,
+# not what it includes.
+COMPILE_SETTINGS = re.compile(r"(?:^|/)(?:CMakeLists\.txt|CMakePresets\.json|[^/]+\.cmake|[^/]+\.in)$|"
+                              r"^cmake/native(?:-test)?-presets\.json$")
+
+
+def lint_inputs(product, sources, changes, depends=None):
+    """The studio translation units clang-tidy checks for `changes` (None: unknown, so all of them). `depends` maps a
+    unit to the repository files its last compilation read, from Ninja's deps log: a unit is checked when it or one of
+    those changed. A unit `depends` does not cover is checked when any header the product reads changed."""
+    if changes is None or LINT_SETTINGS.intersection(changes):
         return sources
     relevant = [p for p in changes if affected([product], [p])]
-    if any(Path(p).suffix in {".h", ".hh", ".hpp", ".hxx", ".inl", ".inc", ".in", ".cmake", ".json"}
-           or Path(p).name == "CMakeLists.txt" or p.startswith((*SHARED, "cmake/", "factory/quality/"))
-           or VENDOR.intersection(Path(p).parts) for p in relevant):
+    if any(COMPILE_SETTINGS.search(p) for p in relevant):
         return sources
-    return sources.intersection(relevant)
+    changed = set(changes)
+    header_changed = any(Path(p).suffix in HEADERS | {".inc"} or VENDOR.intersection(Path(p).parts) for p in relevant)
+    depends = depends or {}
+    return {s for s in sources if s in changed or (
+        changed.intersection(depends[s]) if s in depends else header_changed)}
+
+
+def build_depends(build, outputs, root=ROOT, ninja=None):
+    """{translation unit: the repository files its last compilation read} from the Ninja deps log of `build`, for the
+    units whose object files `outputs` maps them to. None when Ninja cannot list it."""
+    ninja = ninja or cmake_cache_value(build, "CMAKE_MAKE_PROGRAM") or "ninja"
+    try:
+        listing = subprocess.run([ninja, "-C", str(build), "-t", "deps"], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    base, top = os.path.realpath(build), os.path.realpath(root) + os.sep
+    read, current = {}, None
+    for line in listing.stdout.splitlines():
+        if not line.strip():
+            continue
+        if not line[0].isspace():
+            current = read.setdefault(os.path.normpath(os.path.join(base, line.split(": #deps", 1)[0])), set())
+        elif current is not None:
+            path = os.path.normpath(os.path.join(base, line.strip()))
+            if path.startswith(top):
+                current.add(path[len(top):].replace(os.sep, "/"))
+    return {source: set().union(*(read[o] for o in objects)) for source, objects in outputs.items()
+            if all(o in read for o in objects)}
+
+
+def cmake_cache_value(build, name):
+    cache = Path(build) / "CMakeCache.txt"
+    if cache.is_file():
+        for line in cache.read_text(errors="replace").splitlines():
+            if line.startswith(f"{name}:"):
+                return line.partition("=")[2] or None
+    return None
 
 
 def commit_exists(ref, cwd=ROOT):
@@ -504,13 +551,18 @@ def editor_commands(root, products, skip_missing=False, *, preset="dev"):
 
 
 def lint(product, build, changes, runner, tidy):
-    paths = {}
-    for path, absolute, _ in studio_commands(ROOT, product, build):
+    paths, outputs = {}, {}
+    for path, absolute, command in studio_commands(ROOT, product, build):
         paths.setdefault(path, set()).add(absolute)
+        if "output" in command:
+            directory = os.path.realpath(command["directory"])
+            outputs.setdefault(path, set()).add(os.path.normpath(os.path.join(directory, command["output"])))
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
-    selected = sorted(lint_inputs(product, set(paths), changes))
-    print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units", flush=True)
+    depends = None if changes is None else build_depends(build, outputs)
+    selected = sorted(lint_inputs(product, set(paths), changes, depends))
+    print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
+          + ("" if changes is None else " (the change's, and those that read a changed file)"), flush=True)
     if selected:
         pattern = "^(?:" + "|".join(re.escape(alias) for path in selected for alias in sorted(paths[path])) + ")$"
         subprocess.run([sys.executable, runner, "-clang-tidy-binary", tidy, "-p", str(build), "-quiet", "-source-filter", pattern], check=True)

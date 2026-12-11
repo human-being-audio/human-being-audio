@@ -18,13 +18,15 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: bash cmake/queue-guard.sh
     # The products of a batch take turns in one ccache directory, so each starts from its own cache and reports its own
-    # hit rate under its own heading in the job's summary.
+    # hit rate under its own heading in the job's summary. HBA_CCACHE_SINCE is when this product's turn starts:
+    # the report keeps only the entries its build used, which is all main saves (ci_summary.py).
     - name: Clear the previous product's ccache
       shell: bash
       env:
         PRODUCT: ${{ inputs.product }}
       run: |
         rm -rf "$CCACHE_DIR" "$CCACHE_STATSLOG"
+        echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
         echo "## ${PRODUCT}" >> "$GITHUB_STEP_SUMMARY"
     - uses: actions/cache/restore@v6
       id: ccache

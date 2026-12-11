@@ -1,0 +1,715 @@
+{
+    "category": "Sequences",
+    "curves": {
+        "lane1Curve": [
+            [
+                0.0,
+                1.0,
+                -0.45,
+                "line"
+            ],
+            [
+                0.05375,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.0625,
+                0.415,
+                -0.45,
+                "line"
+            ],
+            [
+                0.11625,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.125,
+                0.805,
+                -0.45,
+                "line"
+            ],
+            [
+                0.17875,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.25,
+                0.708,
+                -0.45,
+                "line"
+            ],
+            [
+                0.30375,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.3125,
+                0.902,
+                -0.45,
+                "line"
+            ],
+            [
+                0.36625,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.375,
+                0.318,
+                -0.45,
+                "line"
+            ],
+            [
+                0.42875,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.5,
+                0.844,
+                -0.45,
+                "line"
+            ],
+            [
+                0.55375,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.5625,
+                0.512,
+                -0.45,
+                "line"
+            ],
+            [
+                0.61625,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.6875,
+                0.961,
+                -0.45,
+                "line"
+            ],
+            [
+                0.74125,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.75,
+                0.61,
+                -0.45,
+                "line"
+            ],
+            [
+                0.80375,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.8125,
+                0.883,
+                -0.45,
+                "line"
+            ],
+            [
+                0.86625,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.875,
+                1.0,
+                -0.45,
+                "line"
+            ],
+            [
+                0.92875,
+                -0.95,
+                0.0,
+                "hold"
+            ],
+            [
+                0.9375,
+                0.708,
+                -0.45,
+                "line"
+            ],
+            [
+                0.99125,
+                -0.95,
+                0.0,
+                "hold"
+            ]
+        ],
+        "lane2Curve": [
+            [
+                0.0,
+                -0.8,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.0625,
+                0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.125,
+                -0.4,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.1875,
+                0.9,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.25,
+                0.2,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.3125,
+                -0.7,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.375,
+                0.8,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.4375,
+                0.3,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -0.9,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5625,
+                0.6,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.625,
+                0.95,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.6875,
+                -0.3,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.75,
+                0.7,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.8125,
+                -0.6,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.875,
+                0.95,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.9375,
+                0.1,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "lane3Curve": [
+            [
+                0.0,
+                -0.4,
+                0.0,
+                "line"
+            ],
+            [
+                0.125,
+                0.5,
+                0.0,
+                "line"
+            ],
+            [
+                0.25,
+                -0.2,
+                0.0,
+                "line"
+            ],
+            [
+                0.375,
+                0.9,
+                0.0,
+                "line"
+            ],
+            [
+                0.5,
+                -0.5,
+                0.0,
+                "line"
+            ],
+            [
+                0.625,
+                0.4,
+                0.0,
+                "line"
+            ],
+            [
+                0.75,
+                0.85,
+                0.0,
+                "line"
+            ],
+            [
+                0.875,
+                0.95,
+                0.0,
+                "line"
+            ]
+        ],
+        "lane4Curve": [
+            [
+                0.0,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.5,
+                -1.0,
+                0.0,
+                "smooth"
+            ]
+        ]
+    },
+    "freeCurves": {
+        "free1": [
+            [
+                0.0,
+                -0.45,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.42,
+                0.65,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.82,
+                -0.25,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free2": [
+            [
+                0.0,
+                0.85,
+                -0.3,
+                "smooth"
+            ],
+            [
+                0.28,
+                -0.2,
+                0.2,
+                "smooth"
+            ],
+            [
+                0.72,
+                0.35,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free3": [
+            [
+                0.0,
+                -0.6,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.55,
+                0.8,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.9,
+                0.15,
+                0.0,
+                "smooth"
+            ]
+        ],
+        "free4": [
+            [
+                0.0,
+                -0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.3,
+                0.5,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.65,
+                -0.35,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.92,
+                0.4,
+                0.0,
+                "smooth"
+            ]
+        ]
+    },
+    "macroNames": [
+        "Filter",
+        "Drive",
+        "Grit",
+        "Tension",
+        "Body",
+        "Vowel",
+        "Pulse",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "amount": 0.56,
+            "dest": "filtCutoff",
+            "source": "Mod 1"
+        },
+        {
+            "amount": 0.42,
+            "dest": "vpmIndex",
+            "source": "Mod 1"
+        },
+        {
+            "amount": 0.72,
+            "dest": "formantVowel",
+            "source": "Mod 2"
+        },
+        {
+            "amount": 0.4,
+            "dest": "formantShift",
+            "source": "Mod 2"
+        },
+        {
+            "amount": 0.38,
+            "dest": "wgNonlin",
+            "source": "Mod 3"
+        },
+        {
+            "amount": 0.62,
+            "dest": "filtCutoff",
+            "source": "Macro 1"
+        },
+        {
+            "amount": 0.5,
+            "dest": "wgDamp",
+            "source": "Macro 1"
+        },
+        {
+            "amount": -0.18,
+            "dest": "outputGain",
+            "source": "Macro 1"
+        },
+        {
+            "amount": 0.84,
+            "dest": "morph",
+            "source": "Macro 2"
+        },
+        {
+            "amount": 0.26,
+            "dest": "excPos",
+            "source": "Macro 2"
+        },
+        {
+            "amount": -0.14,
+            "dest": "outputGain",
+            "source": "Macro 2"
+        },
+        {
+            "amount": 0.62,
+            "dest": "vpmRatio",
+            "source": "Macro 3"
+        },
+        {
+            "amount": -0.58,
+            "dest": "vpmShape",
+            "source": "Macro 3"
+        },
+        {
+            "amount": -0.52,
+            "dest": "vpmFeedback",
+            "source": "Macro 3"
+        },
+        {
+            "amount": 0.86,
+            "dest": "wgDispersion",
+            "source": "Macro 4"
+        },
+        {
+            "amount": -0.72,
+            "dest": "vpmFeedback",
+            "source": "Macro 4"
+        },
+        {
+            "amount": 0.64,
+            "dest": "filtDrive",
+            "source": "Macro 4"
+        },
+        {
+            "amount": 0.42,
+            "dest": "bodyTune",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.8,
+            "dest": "bodyInharm",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.54,
+            "dest": "bodyLevel",
+            "source": "Macro 5"
+        },
+        {
+            "amount": 0.86,
+            "dest": "formantVowel",
+            "source": "Macro 6"
+        },
+        {
+            "amount": 0.72,
+            "dest": "formantShift",
+            "source": "Macro 6"
+        },
+        {
+            "amount": -0.36,
+            "dest": "formantMix",
+            "source": "Macro 6"
+        },
+        {
+            "amount": -0.76,
+            "dest": "motion",
+            "source": "Macro 7"
+        },
+        {
+            "amount": 0.48,
+            "dest": "wgDamp",
+            "source": "Macro 7"
+        },
+        {
+            "amount": -0.06,
+            "dest": "outputGain",
+            "source": "Macro 7"
+        },
+        {
+            "amount": 0.74,
+            "dest": "tankMix",
+            "source": "Macro 8"
+        },
+        {
+            "amount": 0.58,
+            "dest": "tankGlide",
+            "source": "Macro 8"
+        }
+    ],
+    "name": "Neuro 4-Bar Reese Phrase",
+    "params": {
+        "ampAttack": 4.0,
+        "ampDecay": 800.0,
+        "ampRelease": 280.0,
+        "ampSustain": 0.96,
+        "bendRange": "\u00b12 st",
+        "bodyDecay": 880.0,
+        "bodyInharm": 0.0,
+        "bodyLevel": 0.56,
+        "bodyMaterial": "Steel Sheet",
+        "bodyMorph": 0.34,
+        "bodyTilt": 0.1,
+        "bodyTune": 0.0,
+        "ceiling": -0.5,
+        "excBurstMs": 14.0,
+        "excForce": 0.88,
+        "excHardness": 0.72,
+        "excLevel": 0.85,
+        "excModel": "Bow",
+        "excNoiseAmt": 0.24,
+        "excNoiseFreq": 3200.0,
+        "excNoiseKeyTrk": 0.55,
+        "excNoiseSkirt": 0.45,
+        "excPos": 0.22,
+        "filtCutoff": 1250.0,
+        "filtDrive": 0.46,
+        "filtEnvAmt": 0.18,
+        "filtKeyTrack": 0.5,
+        "filtModel": "Scream LP 18",
+        "filtRes": 0.4,
+        "formantMix": 0.76,
+        "formantShift": -4.0,
+        "formantSkirt": 0.78,
+        "formantVowel": 0.2,
+        "freeEgLength": "2 Bars",
+        "freeEgMode": "Off",
+        "freeEgRate": 1.0,
+        "glideMode": "Legato",
+        "glideMs": 38.0,
+        "limit": true,
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Feel": "Straight",
+        "mod1Follow": "Own",
+        "mod1Hz": 1.2,
+        "mod1Loop": false,
+        "mod1Mode": "Retrig",
+        "mod1On": true,
+        "mod1Phase": 0.0,
+        "mod1Rate": "4 bars",
+        "mod1Ratio": "\u00d71",
+        "mod1Shape": "Custom",
+        "mod1Speed": 1.0,
+        "mod1Sustain": 0.5,
+        "mod1Swing": 0.5,
+        "mod2Depth": 1.0,
+        "mod2Feel": "Straight",
+        "mod2Follow": "Own",
+        "mod2Hz": 0.6,
+        "mod2Loop": false,
+        "mod2Mode": "Retrig",
+        "mod2On": true,
+        "mod2Phase": 0.0,
+        "mod2Rate": "4 bars",
+        "mod2Ratio": "\u00d71",
+        "mod2Shape": "Custom",
+        "mod2Speed": 1.0,
+        "mod2Sustain": 0.5,
+        "mod2Swing": 0.5,
+        "mod3Depth": 1.0,
+        "mod3Feel": "Straight",
+        "mod3Follow": "Own",
+        "mod3Hz": 0.4,
+        "mod3Loop": false,
+        "mod3Mode": "Retrig",
+        "mod3On": true,
+        "mod3Phase": 0.0,
+        "mod3Rate": "2 bars",
+        "mod3Ratio": "\u00d71",
+        "mod3Shape": "Custom",
+        "mod3Speed": 1.0,
+        "mod3Sustain": 0.5,
+        "mod3Swing": 0.5,
+        "mod4Depth": 1.0,
+        "mod4Feel": "Straight",
+        "mod4Follow": "Own",
+        "mod4Hz": 2.0,
+        "mod4Loop": false,
+        "mod4Mode": "Sync",
+        "mod4On": false,
+        "mod4Phase": 0.0,
+        "mod4Rate": "1/4",
+        "mod4Ratio": "\u00d71",
+        "mod4Shape": "Steps",
+        "mod4Speed": 1.0,
+        "mod4Sustain": 0.5,
+        "mod4Swing": 0.5,
+        "modEnvAttack": 6.0,
+        "modEnvDecay": 460.0,
+        "modEnvRelease": 360.0,
+        "modEnvSustain": 0.2,
+        "morph": 0.0,
+        "morphDepth": 0.65,
+        "motion": 1.0,
+        "octave": 0.0,
+        "outputGain": 3.0,
+        "resRouting": "Coupled",
+        "roomMix": 0.14,
+        "stereoWidth": 1.4,
+        "subLevel": 0.64,
+        "subOctave": "-1 Oct",
+        "subWarmth": 0.32,
+        "tankDamp": 0.38,
+        "tankDecay": 0.54,
+        "tankGlide": 0.0,
+        "tankMix": 0.1,
+        "tankSize": 0.52,
+        "tankSpin": 0.32,
+        "unisonDetune": 0.3,
+        "unisonVoices": "3",
+        "velToAmp": 0.6,
+        "velToExc": 0.7,
+        "voiceMode": "Legato",
+        "vpmDirect": 0.48,
+        "vpmFeedback": 0.46,
+        "vpmFine": 0.0,
+        "vpmIndex": 0.52,
+        "vpmMode": "Feedback Osc",
+        "vpmRatio": 0.0,
+        "vpmRatioLock": true,
+        "vpmShape": 0.52,
+        "vpmToRes": 0.78,
+        "wgCoupling": 0.46,
+        "wgDamp": 0.28,
+        "wgDecay": 3000.0,
+        "wgDispersion": 0.38,
+        "wgLevel": 0.82,
+        "wgModel": "Bowed String",
+        "wgNonlin": 0.66
+    },
+    "product": "catenary",
+    "schemaVersion": 1
+}

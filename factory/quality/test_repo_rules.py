@@ -1938,6 +1938,70 @@ class CacheSaveTests(unittest.TestCase):
                       repo_rules.local_actions(repo_rules.ROOT, repo_rules.BEFORE_MERGE_WORKFLOWS))
 
 
+class CcacheTrimTests(unittest.TestCase):
+    def test_main_saves_only_the_ccache_entries_its_build_used(self):
+        gaps = repo_rules.ccache_trim_gaps()
+        if gaps:
+            self.fail("A saved ccache that keeps every entry it restored grows to CCACHE_MAXSIZE with entries no build "
+                      "reads, and the products' caches then overflow the repository's 10 GB, so GitHub evicts whole "
+                      "products' caches (on 2026-12-10, 17 of 23 macOS caches were gone and their builds hit 10 to "
+                      "77 %). Write `HBA_CCACHE_SINCE=$(date +%s)` to $GITHUB_ENV in a step before the ccache's "
+                      "restore (where a batch clears the previous product's ccache), and run "
+                      "`python3 factory/quality/ci_summary.py ccache` after the build and before the save: it evicts "
+                      "every entry older than HBA_CCACHE_SINCE:\n" + "\n".join(gaps))
+
+    def test_the_trim_rule_reads_each_job_and_action_on_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            restore = "      - uses: actions/cache/restore@v6\n        id: ccache\n        with:\n          path: .ccache\n"
+            save = ("      - if: github.ref == 'refs/heads/main'\n        uses: actions/cache/save@v6\n"
+                    "        with:\n          path: .ccache\n")
+            since = "      - run: echo \"HBA_CCACHE_SINCE=$(date +%s)\" >> \"$GITHUB_ENV\"\n"
+            report = "      - run: python3 factory/quality/ci_summary.py ccache\n"
+            _write_tree(root, {
+                ".github/workflows/a.yml": ("jobs:\n"
+                                            "  good:\n    steps:\n" + since + restore + report + save +
+                                            "  late:\n    steps:\n" + restore + since + report + save +
+                                            "  unreported:\n    steps:\n" + since + restore + save + report +
+                                            "  other:\n    steps:\n" + restore.replace(".ccache", ".tools")
+                                            + save.replace(".ccache", ".tools") +
+                                            "  batch:\n    steps:\n      - uses: ./.github/actions/build\n"),
+                ".github/actions/build/action.yml": ("runs:\n  using: composite\n  steps:\n"
+                                                     + (since + restore + "    - run: cmake --build x\n"
+                                                        + "    - run: python3 \"$W/factory/quality/ci_summary.py\" ccache\n"
+                                                        + save).replace("      ", "    ")),
+            })
+            self.assertEqual(repo_rules.ccache_trim_gaps(root, (".github/workflows/a.yml",)), [
+                ".github/workflows/a.yml job `late`: HBA_CCACHE_SINCE is not written to $GITHUB_ENV before the ccache "
+                "is restored",
+                ".github/workflows/a.yml job `unreported`: no `ci_summary.py ccache` step between the ccache's "
+                "restore and its save",
+            ])
+
+
+class PrecompiledHeaderTests(unittest.TestCase):
+    def test_no_compilation_uses_a_precompiled_header_ccache_cannot_cache(self):
+        gaps = repo_rules.precompiled_header_gaps()
+        if gaps:
+            self.fail("ccache cannot cache a compilation that uses a precompiled header: glslang's 42 compiled in "
+                      "every build of every product on every platform, however warm its cache. Keep "
+                      "`set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)` in hba_enable_ccache (cmake/StudioHelpers.cmake) "
+                      "and call no target_precompile_headers in studio CMake:\n" + "\n".join(gaps))
+
+    def test_the_rule_names_a_precompiled_header_and_a_setup_that_allows_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "cmake/StudioHelpers.cmake": "macro(hba_enable_ccache)\n    find_program(HBA_CCACHE ccache)\nendmacro()\n",
+                "products/p/CMakeLists.txt": "# target_precompile_headers(p) is not used\ntarget_precompile_headers(p PRIVATE a.h)\n",
+                "products/p/build/_deps/x/CMakeLists.txt": "target_precompile_headers(x PRIVATE b.h)\n",
+            })
+            self.assertEqual(repo_rules.precompiled_header_gaps(root), [
+                "cmake/StudioHelpers.cmake: hba_enable_ccache does not set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)",
+                "products/p/CMakeLists.txt:2: target_precompile_headers(p PRIVATE a.h)",
+            ])
+
+
 class QueueGuardTests(unittest.TestCase):
     def test_a_queue_build_the_queue_dropped_ends_itself(self):
         gaps = repo_rules.queue_guard_gaps()

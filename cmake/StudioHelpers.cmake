@@ -1,4 +1,7 @@
 macro(hba_enable_ccache)
+    # ccache cannot cache a compilation that uses a precompiled header, and glslang (Visage's shader compiler) would
+    # make one for its 40-odd sources, which would then compile in every build however warm the cache.
+    set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
     find_program(HBA_CCACHE ccache HINTS /opt/homebrew/bin /usr/local/bin)
     if(HBA_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
         set(CMAKE_C_COMPILER_LAUNCHER "${HBA_CCACHE}")
