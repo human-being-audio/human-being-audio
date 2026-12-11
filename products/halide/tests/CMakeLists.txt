@@ -10,7 +10,9 @@ target_link_libraries(hl_engine_tests PRIVATE hl_engine Catch2::Catch2WithMain h
 if(HBA_RTSAN)
     hba_realtime_suite(hl_engine_tests "[engine]")
 else()
-    catch_discover_tests(hl_engine_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(hl_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+    # A wall-clock budget needs the machine to itself.
+    catch_discover_tests(hl_engine_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(HL_BUILD_PLUGIN)

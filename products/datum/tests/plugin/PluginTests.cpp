@@ -355,7 +355,7 @@ TEST_CASE("Automation never cancels the WAV export; a change that holds, a new c
     using dt::ui::ExportState;
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto folder =
-        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("dt-bounces", "");
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dt-bounces-" + juce::Uuid().toString());
     REQUIRE(folder.createDirectory());
     {
         dt::PluginProcessor processor;

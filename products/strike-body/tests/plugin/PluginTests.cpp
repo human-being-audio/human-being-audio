@@ -631,7 +631,7 @@ TEST_CASE("Automation never cancels the bounce; a change that holds makes it sta
     using sb::ui::BounceState;
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto folder =
-        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("sb-bounces", "");
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("sb-bounces-" + juce::Uuid().toString());
     REQUIRE(folder.createDirectory());
     {
         auto procOwned = makeProcessor();

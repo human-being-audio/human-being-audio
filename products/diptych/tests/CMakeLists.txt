@@ -21,7 +21,9 @@ target_link_libraries(dp-engine-tests PRIVATE dp_engine_internal Catch2::Catch2W
 if(HBA_RTSAN)
     hba_realtime_suite(dp-engine-tests "[engine]~[timing]")
 else()
-    catch_discover_tests(dp-engine-tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(dp-engine-tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+    # A wall-clock budget needs the machine to itself.
+    catch_discover_tests(dp-engine-tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(DP_BUILD_PLUGIN)

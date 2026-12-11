@@ -650,8 +650,8 @@ template <typename Each> bool resampleReaches(tg::PluginModel& model, tg::ui::Re
 TEST_CASE("Automation never cancels the resample; a change that holds makes it stale", "[plugin][export]") {
     using tg::ui::ResampleState;
     const juce::ScopedJuceInitialiser_GUI gui;
-    const auto folder =
-        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("tg-resamples", "");
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("tg-resamples-" + juce::Uuid().toString());
     REQUIRE(folder.createDirectory());
     {
         auto procOwned = makeProcessor();

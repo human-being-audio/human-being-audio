@@ -2274,10 +2274,9 @@ class TestParallelismTests(unittest.TestCase):
         hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())
         if hits:
             self.fail("A workflow sets CTEST_PARALLEL_LEVEL. How many of a product's tests run at once belongs to "
-                      "the product: set execution.jobs in its test presets (products/<product>/CMakePresets.json, "
-                      "as products/tract-form/CMakePresets.json does) or in cmake/native-test-presets.json for "
-                      "every product that includes it, and mark a test that must run alone RUN_SERIAL or "
-                      "RESOURCE_LOCK in its CMake:\n" + "\n".join(hits))
+                      "the product: cmake/native-test-presets.json sets execution.jobs for every product that includes "
+                      "it, and a product can set its own in products/<product>/CMakePresets.json. Mark a test that "
+                      "must run alone RUN_SERIAL or RESOURCE_LOCK in its CMake:\n" + "\n".join(hits))
 
     def test_every_product_offers_the_shared_presets_and_says_how_many_tests_run_at_once(self):
         gaps = repo_rules.product_test_preset_gaps(repo_rules.studio_products())
@@ -2285,7 +2284,71 @@ class TestParallelismTests(unittest.TestCase):
             self.fail("CI runs every product's ci, dev and rtsan test presets, developers its engine, check and "
                       "rtsan presets, and release.yml its release preset. Include cmake/native-test-presets.json, "
                       "or define the same presets (inheriting tests-<name> from cmake/native-presets.json) with "
-                      "execution.jobs set, as products/tract-form/CMakePresets.json does:\n" + "\n".join(gaps))
+                      "execution.jobs set:\n" + "\n".join(gaps))
+
+    def test_a_test_that_measures_elapsed_time_runs_alone(self):
+        gaps = repo_rules.clock_test_gaps(repo_rules.studio_products(), repo_rules.tracked_files())
+        if gaps:
+            self.fail("A product's tests run four at a time, so a test that holds the engine to a wall-clock budget "
+                      "measures the machine's load unless it runs alone. Tag it `[timing]` or `[benchmark]`, discover "
+                      "the rest with `catch_discover_tests(<target> TEST_SPEC \"~[timing]\" DISCOVERY_MODE PRE_TEST)` "
+                      "and it with `catch_discover_tests(<target> TEST_SPEC \"[timing]\" DISCOVERY_MODE PRE_TEST "
+                      "PROPERTIES RUN_SERIAL TRUE)`, as products/datum/tests/CMakeLists.txt does, and leave the tag "
+                      "out of `hba_realtime_suite`, where a clock means nothing:\n" + "\n".join(gaps))
+
+    def test_clock_test_gaps_catch_an_unserialized_budget_and_a_tag_discovered_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            budget = ('TEST_CASE("%s", "%s") {\n'
+                      "    const auto t0 = std::chrono::steady_clock::now();\n"
+                      "    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 1.0);\n"
+                      "}\n")
+            files = _write_tree(root, {
+                "products/a/tests/CMakeLists.txt": (
+                    'catch_discover_tests(a_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)\n'
+                    'catch_discover_tests(a_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST\n'
+                    "    PROPERTIES RUN_SERIAL TRUE)\n"
+                    "catch_discover_tests(a_plugin_tests DISCOVERY_MODE PRE_TEST)\n"),
+                "products/a/tests/EngineTests.cpp": (
+                    budget % ("fast enough", "[engine][timing]")
+                    + 'TEST_CASE("a deadline is not a budget", "[engine]") {\n'
+                      "    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);\n}\n"
+                    + budget % ("not alone", "[engine][benchmark]")),
+                "products/b/tests/CMakeLists.txt": (
+                    "catch_discover_tests(b_engine_tests DISCOVERY_MODE PRE_TEST)\n"
+                    "# catch_discover_tests(b_engine_tests TEST_SPEC \"[perf]\" PROPERTIES RUN_SERIAL TRUE)\n"
+                    'catch_discover_tests(b_engine_tests TEST_SPEC "[benchmark]" PROPERTIES RUN_SERIAL TRUE)\n'),
+                "products/b/tests/engine/TruthTests.cpp": budget % ("fast", "[benchmark]") + budget % ("slow", "[perf]"),
+            })
+            self.assertEqual(repo_rules.clock_test_gaps(["a", "b"], files, root), [
+                "products/a/tests/EngineTests.cpp:8: `not alone` measures elapsed time and no RUN_SERIAL discovery "
+                "takes it",
+                "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also with the rest: its "
+                'other catch_discover_tests needs TEST_SPEC "~[benchmark]"',
+                "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
+                "takes it"])
+
+    def test_a_test_names_its_scratch_files_without_asking_which_name_is_free(self):
+        gaps = repo_rules.shared_scratch_names(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A product's tests run four at a time, and getNonexistentChildFile gives two tests started "
+                      "together the same name: one then fails to create it, or deletes the other's files. Name the "
+                      "file or folder with `juce::Uuid().toString()`, as modules/plugin-host/tests/"
+                      "AudioFileLoaderTests.cpp does:\n" + "\n".join(gaps))
+
+    def test_shared_scratch_names_read_tests_only_and_skip_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            call = "const auto folder = temp.getNonexistentChildFile(\"bounces\", \"\");\n"
+            files = _write_tree(root, {
+                "products/a/tests/plugin/PluginTests.cpp": "// getNonexistentChildFile races\n\n" + call,
+                "modules/host/testing/include/hba/host/probe.h": "auto next = file.getNonexistentSibling();\n",
+                "modules/host/tests/BankTests.cpp": "temp.getChildFile(\"bank-\" + juce::Uuid().toString());\n",
+                "products/a/src/plugin/Export.cpp": call,
+            })
+            self.assertEqual(repo_rules.shared_scratch_names(files, root), [
+                "modules/host/testing/include/hba/host/probe.h:1: getNonexistentSibling",
+                "products/a/tests/plugin/PluginTests.cpp:3: getNonexistentChildFile"])
 
     def test_parallelism_gaps_name_each_problem(self):
         with tempfile.TemporaryDirectory() as tmp:

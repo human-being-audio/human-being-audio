@@ -80,7 +80,9 @@ A retired product's code is deleted, and its final release is given away free to
    - takes each installer from the original release where it is still there, and otherwise from the private installer archive
    - checks every file against the original's `SHA256SUMS`
    - uploads the files to a draft with that `SHA256SUMS` and `release.json`
-   - publishes the draft, never as the latest release
+   - publishes the draft without setting it as the latest release
+
+   GitHub labels it **Latest** all the same, until the next product release is published. No release here is set as the latest, so GitHub shows the one on the newest commit, and the free release is tagged on main.
 
    Attestations are keyed to a file's digest, so the original release's attestations still verify each file. The run summary lists the files and the `gh attestation verify` lines. A rerun finishes a draft that stopped part way, and does nothing once the release is published. The `/archive` page links the installers from this release.
 3. In Polar, open the product's menu under **Products** and choose **Archive**. It disappears from new checkouts, and its buyers keep their downloads. Don't edit its benefit: Polar's Update Benefit form drops all but the first 10 files.

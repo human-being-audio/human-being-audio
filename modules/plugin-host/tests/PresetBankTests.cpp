@@ -150,7 +150,7 @@ struct Processor final : juce::AudioProcessor {
 struct Session {
     Session() {
         scratchFolder() = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                              .getNonexistentChildFile("hba-preset-bank", "", false);
+                              .getChildFile("hba-preset-bank-" + juce::Uuid().toString());
         REQUIRE(scratchFolder().createDirectory());
     }
     ~Session() { scratchFolder().deleteRecursively(); }
