@@ -82,6 +82,9 @@ interface LatestEntry<Slug extends string> {
 interface ReleaseSubject {
   name: string;
   store: (os: Platform) => boolean;
+  // A retired product's installers keep the names its record gives them, whatever studio.json's
+  // platforms name a new installer today.
+  recorded?: boolean;
 }
 
 // Whose releases readLatest resolves, and the order a page lists them in.
@@ -180,8 +183,14 @@ const publishedRelease = async <Slug extends string>(
   const stem = `${subject.name.replaceAll(" ", "-")}-${version}`;
   const assets = getAssets(row);
   const downloads: ReleaseDownload[] = SUFFIXES.map(([os, ext]) => {
-    const file = `${stem}${ext}`;
     const info = record.downloads?.[os];
+    const recorded = info?.file;
+    const file =
+      subject.recorded === true &&
+      typeof recorded === "string" &&
+      recorded.startsWith(stem)
+        ? recorded
+        : `${stem}${ext}`;
     if (
       info === undefined ||
       file !== info.file ||
@@ -390,7 +399,7 @@ export const readFinalRelease = async (
   }
   return await publishedRelease(
     { row, slug, version },
-    { name, store: () => false },
+    { name, recorded: true, store: () => false },
     undefined,
     read
   );

@@ -743,6 +743,7 @@ jobs:
         with:
           sparse-checkout: |
             /studio.json
+            /factory/catalog.py
             /factory/quality/
           sparse-checkout-cone-mode: false
       - name: Delete superseded and closed-PR caches

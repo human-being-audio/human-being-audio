@@ -15,6 +15,7 @@ import {
 } from "../lib/catalog.ts";
 import type { ArchivedProduct } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
+import { unlistedRedirects } from "../lib/redirects.ts";
 import {
   readCatalog,
   readExperiments,
@@ -278,6 +279,7 @@ void test("no listed page links to /archive or /lab", () => {
     "app/archive/page.tsx",
     "app/lab/page.tsx",
     "app/unlisted-products.tsx",
+    "lib/redirects.ts",
   ]);
   const link = /["'`]\/(?:archive|lab)(?=[#"'`/?]|$)/mu;
   for (const file of [...sources("app/"), ...sources("lib/")]) {
@@ -308,4 +310,29 @@ void test("an archived product's old pages redirect, for good, to its place on /
       );
     }
   }
+});
+
+void test("an experiment's product pages lead to /lab for now, a retired product's to /archive for good", () => {
+  assert.deepEqual(
+    unlistedRedirects(
+      {
+        building: { stage: "development" },
+        sketch: { stage: "experiment" },
+        sold: {},
+      },
+      { gone: {} }
+    ).map(
+      ({ destination, permanent, source }) =>
+        `${source} -> ${destination}${permanent ? " for good" : ""}`
+    ),
+    [
+      "/plugins/gone -> /archive#gone for good",
+      "/plugins/gone/manual -> /archive#gone for good",
+      "/plugins/gone/changelog -> /archive#gone for good",
+      "/plugins/sketch -> /lab#sketch",
+      "/plugins/sketch/manual -> /lab#sketch",
+      "/plugins/sketch/changelog -> /lab#sketch",
+    ],
+    "unlistedRedirects in lib/redirects.ts: an experiment's plug-in links /plugins/<slug>/manual and /changelog, which exist only once it is released"
+  );
 });

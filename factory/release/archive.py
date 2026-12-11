@@ -56,6 +56,7 @@ import store
 
 REPOSITORY = release.STUDIO["store"]["archiveRepository"].removeprefix("https://github.com/")
 PUBLIC = release.STUDIO["repository"].removeprefix("https://github.com/")
+FORMER = release.STUDIO["formerRepository"].removeprefix("https://github.com/")
 RETIRE = "factory/release/README.md, \"Retire a product\""
 # A retired product's free installers are a release of their own: the original's is immutable. No product
 # release tag, <product>/vX.Y.Z, can match one, as a product's slug holds no slash.
@@ -422,7 +423,9 @@ def summary(target, published, rows):
              "verifies as downloaded from here:", "", "```",
              *(f"gh attestation verify {file} --repo {PUBLIC} --signer-workflow {PUBLIC}/.github/workflows/release.yml"
                for file in files),
-             f"gh release verify {target} --repo {PUBLIC}", "```"]
+             f"gh release verify {target} --repo {PUBLIC}", "```", "",
+             f"An installer built before the repository moved from {FORMER} verifies with "
+             f"`--owner {FORMER.split('/')[0]} --signer-workflow {FORMER}/.github/workflows/release.yml` instead."]
     return "\n".join(lines)
 
 
