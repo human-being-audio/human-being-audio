@@ -29,6 +29,8 @@
 using namespace tf;
 using namespace tf::test;
 using analysis::Signal;
+using hba::core::test::sweep;
+using hba::core::test::sweepLimit;
 using hba::core::test::sweepStep;
 
 namespace {
@@ -88,7 +90,7 @@ TEST_CASE("growl level never moves the sub: hot patch, growlLevel 0..1", "[engin
     const double fs = s.sampleRate;
     std::vector<double> subDb;
     double worstGr = 0.0;
-    for (float level : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) {
+    for (float level : sweep({1.0f, 0.0f, 0.25f, 0.5f, 0.75f})) {
         s.params[ParamId::growlLevel] = level;
         const auto out = render(s, held(note), frames(3.0, fs));
         const auto from = static_cast<std::size_t>(0.5 * fs);
@@ -703,7 +705,8 @@ TEST_CASE("the master tap is latency-aligned with the output", "[engine]") {
 TEST_CASE("fuzz: random parameters and note streams give finite, bounded output", "[engine][spec]") {
     std::mt19937 rng(20261115);
     double worstPeak = 0.0;
-    for (int run = 0; run < 240; ++run) {
+    const int runs = std::min(240, sweepLimit(60));
+    for (int run = 0; run < runs; ++run) {
         Setup s;
         s.params = randomParams(rng);
         for (auto& c : s.curves) c = randomCurve(rng);
@@ -740,7 +743,7 @@ TEST_CASE("fuzz: random parameters and note streams give finite, bounded output"
         worstPeak = std::max(worstPeak, peak);
         if (s.params.on(ParamId::limit)) REQUIRE(peak <= 1.0);
     }
-    std::printf("[fuzz] 240 runs, worst sample peak %.4f\n", worstPeak);
+    std::printf("[fuzz] %d runs, worst sample peak %.4f\n", runs, worstPeak);
 }
 
 TEST_CASE("determinism: the same input twice gives identical output", "[engine][spec]") {
@@ -1075,7 +1078,8 @@ TEST_CASE("squash makes the growl denser, never quieter", "[engine]") {
     s.params[ParamId::subLevel] = 0.0f;
     const double fs = s.sampleRate;
     double previous = -1e9;
-    for (float amount : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) {
+    for (int quarter = 0; quarter <= 4; quarter += sweepStep(4)) {
+        const float amount = 0.25f * static_cast<float>(quarter);
         s.params[ParamId::squash] = amount;
         const auto out = render(s, held(29), frames(3.0, fs));
         const auto from = static_cast<std::size_t>(0.5 * fs);

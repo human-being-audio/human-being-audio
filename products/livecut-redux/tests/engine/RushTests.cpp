@@ -631,7 +631,7 @@ void checkLandedAnyBuffer (const CutParameters& params, double rate, double bpm,
 // moving with the tempo, so each spot meets bars of many sample lengths.
 void checkEveryTempo (double rate)
 {
-    for (int bpm = 80; bpm <= 180; bpm += sweepStep(11)) {
+    for (int bpm = 80; bpm <= 180; bpm += sweepStep(37)) {
         const auto beats = 1.0 + bpm % 4;
         const auto curve = (bpm % 5 - 2) / 2.0;
         CAPTURE (rate, bpm, beats, curve);
@@ -660,7 +660,7 @@ namespace
 void checkMeter (double meter)
 {
     for (const auto bpm : sweep({93.0, 120.0, 140.0}))
-        for (const auto beats : { 1.0, 4.0 })
+        for (const auto beats : sweep({1.0, 4.0}))
             for (const auto curve : { -1.0, 0.0, 1.0 })
             {
                 CAPTURE (meter, bpm, beats, curve);
@@ -796,8 +796,7 @@ TEST_CASE ("On drums and bass, Rush stays near the track's level and never peaks
             busiest = std::max (busiest, runLoop (loop, mapping.procedure, mapping.unitsPerBar, mapping.seed, mapping.cut, [] (const Cutter&) {}).rms);
         }
     for (const auto x : sweep({0.0, .25, .5, .75, 1.0}))
-        for (const auto y : { .1, .35, .6, .85 }) // rolls of one, two, three and four beats
-        {
+        for (const auto y : sweep({.1, .35, .6, .85})) { // rolls of one, two, three and four beats
             CAPTURE (x, y);
             int pitched = 0;
             const auto rush = runLoop (loop, Procedure::rush, unitsPerBar, 808, padSpot (x, y), [&pitched] (const Cutter& cutter)
@@ -877,9 +876,9 @@ TEST_CASE ("An arrangement loop that wraps on a bar line opens on the track afte
     // A two-bar loop wraps the host from its end back to its start. The roll before
     // the wrap lands on the loop's end, and the wrap restarts the cutting on the
     // loop's first sample: the track, exactly.
-    const auto meter = GENERATE (4.0, 3.0);
-    const auto bpm = GENERATE (93.0, 120.0);
-    for (const auto beats : { 1.0, 3.0 })
+    const auto meter = HBA_SWEEP(4.0, 3.0);
+    const auto bpm = HBA_SWEEP(93.0, 120.0);
+    for (const auto beats : sweep({1.0, 3.0}))
         for (const auto curve : { -1.0, 1.0 })
         {
             CAPTURE (meter, bpm, beats, curve);
@@ -911,7 +910,7 @@ void checkTies (double meter)
         if (! halfSampleTie (44100.0, bpm, meter, 5))
             continue;
         ++ties;
-        for (const auto beats : { 1.0, 4.0 })
+        for (const auto beats : sweep({1.0, 4.0}))
             for (const auto curve : { -1.0, 1.0 })
             {
                 CAPTURE (meter, bpm, beats, curve);
@@ -1061,17 +1060,17 @@ Switched switchOnBeats (Held kind, double bpm)
     static const DrumLoop drums (0.0, DrumLoop::Bass::sine);
     const auto beat = 48000.0 * 60.0 / bpm;
     constexpr int fade = 240, window = 2400; // the 5 ms fade; the processor's switch-click window
+    constexpr float lengths[]{.1f, .35f, .6f, .85f};
     Switched result;
     for (const auto to : {testing::TestProgram::cut, testing::TestProgram::tape, testing::TestProgram::filter})
-        for (const auto y : { .1f, .35f, .6f, .85f })
-        {
+        for (int length = 0; length < 4; length += sweepStep(3)) {
+            const auto y = lengths[length];
             const auto end = static_cast<std::int64_t> (std::ceil (8.0 * beat)) + window;
             // Rush at X 0.8 and each Y; the program it switches to at the pad's centre.
             const Spot rushSpot{testing::TestProgram::rush, .8f, y}, otherSpot{to, .5f, .5f};
             const auto rush = playSwitch (kind, bpm, rushSpot, rushSpot, -1, end);
             const auto other = playSwitch (kind, bpm, otherSpot, otherSpot, -1, end);
-            for (int b = 4; b < 8; ++b)
-            {
+            for (int b = 4; b < 8; b += sweepStep(3)) {
                 const auto boundary = static_cast<std::int64_t> (std::ceil (b * beat - .5));
                 const auto out = playSwitch (kind, bpm, rushSpot, otherSpot, boundary - 3, boundary + window);
                 for (auto i = boundary - 2; i < boundary + fade; ++i)
@@ -1130,7 +1129,7 @@ TEST_CASE ("A roll's joins crossfade, so a held bass or a pad chord never clicks
         inputStep = std::max (inputStep, std::abs (held (kind, i, drums).left - held (kind, i - 1, drums).left));
     float worst = 0.f;
     for (const auto x : sweep({0.f, .25f, .5f, .75f, 1.f}))
-        for (const auto y : { .1f, .35f, .6f, .85f })
+        for (const auto y : sweep({.1f, .35f, .6f, .85f}))
             for (const auto straight : { false, true })
             {
                 Cutter cutter;
@@ -1204,25 +1203,24 @@ IntoRush switchIntoRush(Held kind, std::initializer_list<testing::TestProgram> p
     const auto at = [](std::int64_t frame) { return static_cast<std::size_t>(frame); };
     IntoRush result;
     for (const auto program : programs)
-        for (const auto x : { 0.f, .5f, 1.f })
-            for (const auto y : { 0.f, .5f, 1.f })
-            {
-                const Spot from { program, x, y };
-                const auto throughout = playSwitch (kind, bpm, from, from, -1, end);
-                for (int b = 4; b < 8; ++b)
-                {
-                    const auto boundary = static_cast<std::int64_t> (b * beat);
-                    const auto out = playSwitch (kind, bpm, from, rush, boundary - 3, boundary + window);
-                    const auto lo = boundary - window, hi = boundary + window;
-                    const auto reference = std::max ({ largestStepIn (throughout, lo, hi), largestStepIn (rushThroughout, lo, hi),
-                                                       largestStepIn (input, lo, hi) });
-                    const auto step = largestStepIn (out, boundary - 1, boundary + 241);
-                    result.worstStep = std::max(result.worstStep, step);
-                    result.worstRatio = std::max(result.worstRatio, step / reference);
-                    result.worstSplice =
-                        std::max(result.worstSplice, std::abs(out[at(boundary - 1)] - input[at(boundary)]) / reference);
-                }
+        // Sampled, the nine spots are their diagonal: each zone of X and of Y once.
+        for (int spot = 0; spot < 9; spot += sweepStep(4)) {
+            const float x = .5f * static_cast<float>(spot / 3), y = .5f * static_cast<float>(spot % 3);
+            const Spot from{program, x, y};
+            const auto throughout = playSwitch(kind, bpm, from, from, -1, end);
+            for (int b = 4; b < 8; b += sweepStep(3)) {
+                const auto boundary = static_cast<std::int64_t>(b * beat);
+                const auto out = playSwitch(kind, bpm, from, rush, boundary - 3, boundary + window);
+                const auto lo = boundary - window, hi = boundary + window;
+                const auto reference = std::max({largestStepIn(throughout, lo, hi),
+                                                 largestStepIn(rushThroughout, lo, hi), largestStepIn(input, lo, hi)});
+                const auto step = largestStepIn(out, boundary - 1, boundary + 241);
+                result.worstStep = std::max(result.worstStep, step);
+                result.worstRatio = std::max(result.worstRatio, step / reference);
+                result.worstSplice =
+                    std::max(result.worstSplice, std::abs(out[at(boundary - 1)] - input[at(boundary)]) / reference);
             }
+        }
     return result;
 }
 } // namespace

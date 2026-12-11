@@ -64,6 +64,10 @@ Patch patchFor(int procedure, int gridIndex, int seed, ReaderCase reader) {
     return patch;
 }
 
+// Grain and Tape are procedures themselves, so patchFor makes one patch of every procedure asked with their reader:
+// a test plays it for the first alone.
+bool samePatchAgain(int procedure, ReaderCase reader) { return reader != ReaderCase::cut && procedure != 0; }
+
 std::int64_t framesFor(double bars, double bpm, double beatsPerBar = 4.0) {
     return static_cast<std::int64_t>(std::llround(bars * beatsPerBar * 60.0 / bpm * kTruthRate));
 }
@@ -176,6 +180,8 @@ TEST_CASE("The forecast is the phrase the Cutter plans, for every procedure, gri
     const auto grid = HBA_SWEEP(0, 1, 2, 3);
     const auto seed = HBA_SWEEP(1, 77);
     const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeCycle, ReaderCase::tapeStops);
+    if (samePatchAgain(procedure, reader))
+        return;
     CAPTURE(procedure, kGridIndexFor[static_cast<std::size_t>(grid)], seed, static_cast<int>(reader));
     checkForecasts(patchFor(procedure, kGridIndexFor[static_cast<std::size_t>(grid)], seed, reader), 10, 150.0);
 }
@@ -570,6 +576,8 @@ TEST_CASE("An empty route map sends exactly its source times its amount, and no 
     // The runtime with no routes (and with routes that do nothing) plays exactly what the setters play.
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
     const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeStops);
+    if (samePatchAgain(procedure, reader))
+        return;
     CAPTURE(procedure, static_cast<int>(reader));
     auto patch = patchFor(procedure, 5, 21, reader);
     patch.params.set(P::declick, 3.0f);
