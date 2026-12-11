@@ -44,7 +44,8 @@
                          ["PoleFieldModCurves", "lane3Curve", "lane3Curve"], ["PoleFieldModCurves", "lane4Curve", "lane4Curve"]]
     },
     "cutline": {
-      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1, "setAttrs": {"format": "3"},
+      "vst3": "Cutline", "qa": "cutline", "root": "Cutline", "nameAttr": "presetName", "laneOffset": 1,
+      "setAttrs": {"format": "3", "kit": "1"}, "dropUnknownParams": true,
       "metaAttrs": {"grooveBank": "bank", "modMatrix": "matrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
@@ -102,10 +103,10 @@
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-566C6E63"
     },
     "continuum": {
-      "vst3": "Continuum", "root": "Continuum", "nameAttr": "ContinuumPresetName", "laneOffset": 4,
-      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
-                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
-      "metaLinesAttrs": {"macroNames": "macroNames"},
+      "vst3": "Continuum", "root": "Continuum", "nameAttr": "presetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["ContinuumModCurves", "lane1Curve", "lane1Curve"], ["ContinuumModCurves", "lane2Curve", "lane2Curve"],
+                         ["ContinuumModCurves", "lane3Curve", "lane3Curve"], ["ContinuumModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
     },
     "crestline": {
@@ -143,6 +144,23 @@
       "metaChildAttrs": [["TesseraCurves", "lane1Curve", "lane1Curve"], ["TesseraCurves", "lane2Curve", "lane2Curve"],
                          ["TesseraCurves", "lane3Curve", "lane3Curve"], ["TesseraCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-54737261"
+    },
+    "catenary": {
+      "vst3": "Catenary", "root": "Catenary", "nameAttr": "CatenaryPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["CatenaryCurves", "lane1Curve", "lane1Curve"], ["CatenaryCurves", "lane2Curve", "lane2Curve"],
+                         ["CatenaryCurves", "lane3Curve", "lane3Curve"], ["CatenaryCurves", "lane4Curve", "lane4Curve"],
+                         ["CatenaryFreeCurves", "lane1Curve", "free1Curve"], ["CatenaryFreeCurves", "lane2Curve", "free2Curve"],
+                         ["CatenaryFreeCurves", "lane3Curve", "free3Curve"], ["CatenaryFreeCurves", "lane4Curve", "free4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-43746E72"
+    },
+    "vernier": {
+      "vst3": "Vernier", "root": "Vernier", "nameAttr": "VernierPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["VernierCurves", "lane1Curve", "lane1Curve"], ["VernierCurves", "lane2Curve", "lane2Curve"],
+                         ["VernierCurves", "lane3Curve", "lane3Curve"], ["VernierCurves", "lane4Curve", "lane4Curve"],
+                         ["VernierCurves", "lane5Curve", "lane5Curve"], ["VernierCurves", "lane6Curve", "lane6Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-56726E72"
     },
     "recoil": {
       "vst3": "Recoil", "root": "Recoil", "nameAttr": "presetName", "laneOffset": 4,

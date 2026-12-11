@@ -190,54 +190,60 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   the plug-in window at y 1080 (the log's rect), the snap composites at y 1014: use a different mask y for each.
 - The Choir take started late (Stop/Stop/Play sent after a screenshot), leaving 12.6 bars: cut only bars 1-12 of it.
 
-## Cutline (PR #105; re-shot 2026-12-08 on main cebd13f9, HBA-208) — examples/cutline
-- MIDI track; its audition kit (drums) and 8-voice stab synth (MIDI Slicer) make the sound. Takes: Rollers on the
-  Groove page with Build (Macro 3, which opens Motion 1's eight-bar ramp onto Density) and Scene automated; Jungle Break on
-  the Play page with padTouch/padProgram/padX/padY; Slicer: UKG Chord Stabs on the Slicer page over a clip of held
-  Fm(add9) and D♭maj7 chords, with slicerStyle and gateLen automated.
-- Kit editor 1280x800 (window 1280x819) at (1240, 540); background 0x09090b, accent #7ea2f4. Its state needs
-  `format="3"` plus `modMatrix`, `macroNames` and `lane1Curve`/`lane2Curve` (profiles.json writes them); without
-  the format it loads the default state.
+## Cutline (PR #105; re-shot 2026-12-08 on 3.x, HBA-208; 4.0 treatment 2026-12-11, HBA-288) — examples/cutline
+- MIDI track with no notes: the grid plays, through Cutline's own kit (8 lanes, each a drum synth: Oscillator,
+  Resonator, Noise, Metal or Clap) with `audition` on (the default). The Slicer's stab synth sounds only with a clip of
+  held chords. There is no run parameter: the sequencer plays only while Live's transport plays, so a set needs no
+  gate; keep `padTouch` 0 at beat 0.
+- 4.0 takes (v3, shipped in HBA-288): Darkstep on the Groove page with `density` and `swing` automated; Electro on
+  the Kit page (Kick) with Zap (`macro5`, the kick's Sweep Time x4 and Sweep +14.4 st) and Drive (`macro6`, the bus
+  drive); Ragga on the Play page with `padTouch`/`padProgram`/`padX`/`padY`. Specs and the cut's configs in
+  examples/cutline (`set-grid`, `set-kit`, `set-play`); the work dir's TAKES.md has the timelines. Takes measured
+  -37.7 to -38.5 LUFS, the drop 4 dB under by design, so `gainDb` is empty. The Kit page's Sweep tapes show the
+  base value with M5's range bracket while Zap moves. The 3.x set specs (`set-rollers`, `set-amen`, `set-slicer`)
+  are kept for their presets' history only.
+- Editor 1280x800 (window 1280x819) at (1240, 540) in v2. The 4.0 sets ask for (1175, 610); macOS keeps the window
+  above the Dock, so it opens at (1175, 559), and a pointer parked at screen (1514, 662) rests on editor (339, 84),
+  the gap between "4 bars" (x 226-330) and "Pattern" on every page; editor (274, 84) is inside "4 bars", which lights.
+  Background 0x09090b, accent #7ea2f4. Its state needs `format="3"` and, from 4.0, `kit="1"` (without it, and with no
+  `keysMode` PARAM, a session counts as pre-4.0 and loads with Keys off), plus `grooveBank`, `modMatrix`, `macroNames`
+  and `lane1Curve`/`lane2Curve`; profiles.json writes them all, and `dropUnknownParams` drops the 17 ids the 3.0-era
+  QA device holds that 4.0 lacks (`lane1On`, `motion`, ...). Give each track `"attrs": {"hostProgram": "<n>"}`, n the
+  preset's 0-based line in `presets/programs.txt`, so Live opens with the automation live (HBA-209).
 - It opens on the Groove page. The pages along the stage's foot aren't in the AX tree: one `app_screenshot` of the
-  plug-in window, then a raw `app_click` at y 452 (window frame, title bar included): Groove 130, Fill 270,
-  Lanes 410, Play 550, Slicer 690, Output 830.
+  plug-in window, then a raw `app_click` at y 455 (window frame, title bar included): Groove 122, Fill 247, Lanes 371,
+  Kit 496, Play 621, Slicer 745, Output 870 (4.0, seven stations; 3.x had six at y 452: 130, 270, 410, 550, 690,
+  830). Check a page off screen first: `cl-ui-snapshot --script` with `down X Y` / `up X Y` at the click less 19 pt.
 - Automate choice parameters at the middle of each value's band: index/(count-1) can land one value low
   (padProgram 0.2 played Repeat, not Roll; scene 1/3 happened to work). Mid-band values: padProgram Repeat 0,
-  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55.
-- The Play page's Repeat program draws its "1/8" and "SHORT" labels on top of each other: keep Repeat off screen.
-- Live's browser was closed. Live's window is y 62..2731 in the .mov frames (0..2669 in the f- composites), 2670 rows;
-  the plug-in window spans x 2480..5040. Crops as Valence's: video `wide` [372, 62, 4748, 2670], gallery `session`
-  [372, 0, 4748, 2670] (no black at any edge, the plug-in window whole). No left-column cover was needed on the wide
-  shots.
-- That crop needs two more masks, per take in `video.json` and per session item in `gallery.json`: Live's rounded
-  right corners, video [5080, 62, 40, 32] and [5080, 2700, 40, 32] "0x252525", gallery [5080, 0, 40, 24] and [5080,
-  2646, 40, 24] "0x2a2a2a"; and the Info View text cut at the crop's left edge ("ice View"), video [372, 2282, 107, 34,
-  "0x3e3e3e"] + [372, 2316, 107, 90, "0x303030"], gallery [372, 2220, 107, 34, "0x464646"] + [372, 2254, 107, 90,
-  "0x363636"].
-- Two capture badges (Live's title bar and the plug-in's), masked per take: video [[22, 66, 110, 46, "0x252525"],
-  [2492, 1080, 116, 38, TB]] with TB rollers 0x2a2829, jungle and slicer 0x363334; gallery (composites, 62 px higher)
-  [[22, 6, 138, 44, "0x2a2a2a"], [2492, 1018, 140, 38, TB], [2492, 1056, 140, 2, "0x000000"]] with TB rollers
-  0x302e2d, slicer 0x3d3b3b. Live's title-bar badge falls outside the crop; its mask is harmless. In p- stills the
-  plug-in's badge runs 2 rows into the content: cover [0, 0, 170, 3, "0x09090b"] on any detail at y 0.
-- Details at (560, 520) keep both the Build macro and the right-hand tapes and lane pads whole. Covers (content px),
-  all 0x09090b: [560, 520, 34, 250] (cut grid column), [560, 860, 70, 50] (the Fill station's "bars"), [560, 940,
-  175, 540] (the deck's left text column), [560, 1500, 22, 80] (Strip's value). Grid rows at y 520 start at 522, so
-  they are whole. The grid detail (gallery 05) at (0, 0): cover the deck below y 930 and the cut right column
-  ([1860, 0, 60, 110] CPU, [1864, 220, 56, 560] last cells, [1846, 826, 74, 80] MIDI button).
-- Close-shot captions: `width` 560 (rollers, slicer) and 520 (jungle, whose pad starts at x 600 in the close frame;
-  the graphs start at 640), `bottom` 78, `alpha` 1 (opaque, so no deck text ghosts through), a one-line title and a
-  three-line description, so the box sits between the deck heading and its description without cutting either.
-- Cut: rollers wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; jungle close 3-5, 7-9, 9-11, detail
-  11-13; slicer close 3-7, detail 9-11, close 13-15; rollers wide 15-17 (end).
-- Levels (LUFS of the used bars): rollers -27.9, jungle -26.0, slicer -31.5: `gainDb` jungle -2.0, slicer +3.5.
-- Jungle pad timeline (bars): Roll on the snare 1/16 -> 1/32 at 3.5-5, Density 6.5-7, Fill 8-9, Rate (2x, NO KICK)
-  9.25-10, Roll on the hat at 1/16T 11.5-12.75, Drop 13-13.5, Roll 15.5-17. Cut 3-5, 7-9, 9-11, 11-13 (detail).
-- Slicer: the detail is on Strum / Flam (bars 9-11, the strum picture is live); Break Arp greys the strum picture,
-  so its bars go to a close shot.
-- Rollers: Build 89 and "24 AT 97%" at bar 8.3, "8 AT 0%" and Scene B at bar 9.2 (Motion 1 restarts).
-- No take shows the Motion page, so gallery 07 (motion-build) has no new source: the shipped crop was patched with
-  covers [0, 0, 16, 250], [0, 560, 22, 100], [0, 985, 175, 95] over its cut fragments. A future take on the Motion
-  page would replace it.
+  Roll .22, Density .42, Rate .62, Drop .81, Fill 1; slicerStyle Stab Chop 0, Strum / Flam .3, Break Arp .55. The pad
+  draws the zones of the `padProgram` parameter (not a pad-MIDI note's program), so automate it with the touch.
+- Live's browser was closed. In the 4.0 takes the plug-in window spans x 2350..4910, y 1118..2756 px in the .mov
+  (title bar 1118..1155, content from 1156), below Live's window (y 60..2729; title text rows 76..100). Crops: video
+  `wide` [402, 102, 4718, 2654], gallery `session` [402, 42, 4718, 2654] (f- composites run 2880 rows, y = mov y - 60,
+  and hold the window's foot). Live's title-bar badge and top corners fall outside the crop.
+- Masks per take (video, mov colours) and per session item (gallery, f- colours), all in examples/cutline: the
+  plug-in's badge as three stepped boxes from x 2363 (gallery 2365) over its title bar's own colour (video grid 0x292929 under a
+  0x39363a border row, kit and play 0x363334 under 0x494446; gallery grid 0x2f2e2d, play 0x3c3b3b, plus two rows
+  0x000000 / 0x070708 at f- y 1096); the Info View text cut at the left edge, video [402, 2280, 78, 34, "0x3e3e3e"] +
+  [402, 2314, 78, 130, "0x303030"], gallery [402, 2220, 78, 34, "0x464646"] + [402, 2254, 78, 130, "0x363636"]; Live's
+  status line ("End: 17.1.1 ...", its first letter cut), video [402, 2674, 480, 37, "0x303030"], gallery [402, 2614,
+  480, 38, "0x363636"]; and
+  the strip below Live's window either side of the plug-in plus its rounded bottom corners, one row per box
+  (video 0x252525, gallery 0x2a2a2a), measured from a decoded frame.
+- Details (content px): kit and play at (560, 508), the top in the gap above the closed-hat lane (at 520 its top 4 px
+  were cut), covers [560, 508, 30, 257] (the cut cell), [560, 940, 166, 540] and [560, 1500, 10, 80]; the grid at (0, 2)
+  with [0, 930, 1920, 152] (the deck), [1864, 220, 56, 560] and [1890, 826, 30, 100]. No badge cover is needed in the
+  .mov; in p- stills the badge reaches content rows 0-1, so `trim` 2 and the grid detail starts at y 2. Cover colours
+  differ: the .mov's editor is 0x0c0b0e (cells 0x0f0f11), the PNGs' 0x09090b (cells 0x0b0c10); `bg` 0x0c0b0e for the
+  close frames and the poster.
+- Close-shot captions: `width` 560 (grid, kit) and 520 (the pad), `bottom` 78, `alpha` 1, a one-line title and a
+  three-line description: the box (y 743..1001 in the frame) then covers the deck's left text column below its
+  heading; a two-line title runs up over the stations.
+- 3.x (v2) cut, levels and timelines: rollers wide 1-3, 3-5, close 5-9, detail 9-11; jungle close 3-5, 7-9, 9-11,
+  detail 11-13; slicer close 3-7, detail 9-11, close 13-15; rollers wide 15-17; LUFS rollers -27.9, jungle -26.0,
+  slicer -31.5 (`gainDb` jungle -2.0, slicer +3.5). The slicer's detail is on Strum / Flam (Break Arp greys the strum
+  picture). No take showed the Motion page, so gallery 07 (motion-build) was patched from the old crop.
 
 ## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
 - Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`
@@ -637,40 +643,33 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - Close-shot lower captions: `width` 520 (ends at x 584, clear of the deck pictures that start near x 598; at 480,
   "Ladder 12" and the Matrix description peeked out beside the box).
 
-## Continuum (2026-12-02) — effect on dry stems; no QA set, the device is cloned from Pole Field
-- Continuum 2.0 replaced this engine, editor and bank: the notes below are 1.x's, kept for the capture method. Re-measure
-  the stations (Glide, Target, Echo, Output), the source strip and the takes before the next treatment.
-- Optimal-transport (Transport), corpus (Corpus) and giant-FFT (Sculpt) FX, 1280x800 kit editor (window 1280x819), accent
-  #d0980f (sampled), station plates at window y about 453 (Transport x 122, Corpus 330, Sculpt 536, Guard 742, Filter 950,
-  Motion 1157). The stage picture follows the preset's engine; the deck page follows the station clicked.
-- Takes: `transport` reese + 01 Geodesic Choir (Morph `macro1`, Bloom `macro4`), `corpus` break + 15 Industrial Foley Skin
-  (Bright `macro1`, Body `macro3`), `sculpt` chords + 27 Slow Gravity Melt (Group Delay, Capture Len 4 bars; Filter `macro5`,
-  Tilt `macro7`). Sculpt set: `set-sculpt.json` in the work dir (the track's audio is stem-chords-loop4.wav, bars 1-4 of
-  the chords stem (Fm9, Dbmaj7) four times; `ContinuumUserAudioPath` is stem-chords-4bars.wav, exactly 5.581 s); the
-  first Sculpt take (24 Endless Phase Cloud, Cloud and Scrub automated) was noise and is `set-sculpt-v1.json`. Macros are
-  host parameters `macro1`..`macro8`. No host MIDI reaches an audio effect, so Transport's internal bank sits at A2; avoid
-  pitch macros (Geodesic Choir's macro2 and macro6 route to Pitch Shift). Offline chroma of the output showed no A.
-- Sculpt lessons: never automate Scrub (`sculptPos`): the read offset moves, so it acts as a varispeed (it transposed
-  the chords about +6.5, -10.6 and +9.8 semitones). Macros on bake parameters (Warp, Cloud, Peaks, Echo:
-  `delayWarp`, `sculptSpread`, `echoRate`, `sculptAmpWeight`) re-render the sculpture, which fades in over 40 ms
-  (PR #156; before it the plug-in baked from base values and these macros did nothing in Live). A re-render takes a
-  moment, so under a fast sweep the sound moves in steps; Filter, Tilt and Narrow move per sample. A WAV loaded through
-  `ContinuumUserAudioPath` is capped at 2^19 samples (10.92 s at 48 kHz) and that length becomes the phrase: trim stems to
-  whole bars equal to the preset's Capture Len, or the bar-locked loop wraps mid-bar (Phase Cloud's smear is 20 % of the
-  phrase). Measure a Sculpt take against its dry loop (spectral flatness, peak above floor, pitch-class match) before
-  cutting: the good take read 0.001, 47.7 dB, 0.95; the noise one 0.073, 25.4, 0.28.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E746D`, root `Continuum`, `nameAttr`
-  `ContinuumPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line),
-  `lane1Curve..lane6Curve`; no version attribute. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve`.
-- Sculpt makes sound only after a capture, which a preset click normally triggers. The set's track `attrs` puts
-  `ContinuumUserAudioPath` (the stem) in the state, so the plug-in sculpts that WAV on load (stage reads "STEM-CHORDS-4BARS",
-  phrase 5.58 s). While the transport is stopped Sculpt plays its phrase, so check_takes finds bar 1 at 0.001 s: find bar 1
-  by cross-correlating the take against cn-render's output on the same loop (`cn-render --preset <p.json> --in <loop.wav>
-  --bpm 172 --bars 8 --out <o.wav>`; r = 0.974 here; cn-render treats any bare argument as the output path, so `--help`
-  writes a file named "--help") and give the take `onset` (1.582 s). Its window sat at (1188, 510), not (1240, 540): the
-  cut reads the log's rect, and a gallery item with a different window takes its own `mask` (make_gallery.py).
-- Captions: Corpus's cursor tracks brightness and roughness; Sculpt's picture is the time-sculpture grid with a playhead.
-  Details at (640, 520) cut the left text column at the edge, as for Livecut.
+## Continuum 2.0 (2026-12-11, HBA-287) — effect on dry stems; no QA set, the device is cloned from Pole Field
+- One phase-locked partial mover: Glide (Morph moves every partial toward the target's nearest tones), Target (root and
+  notes), Stack (each partial also sung at a voicing's tones), Echo (repeats that go back through the mover, Resolve
+  settling them into the target), Output (Low Guard, tilt, width, mix, limit). Latency 4195 samples at 48 kHz (87 ms).
+  1.x's Corpus, Sculpt, Cascade, Freeze, user audio and banks are gone, and its presets do not load.
+- 1280x800 kit editor (window 1280x819), accent #d29a0f (sampled). Stage: the Field (every partial as a thread over the
+  last 3 s, target lanes glowing by Morph) with its keyboard, then five stations; station columns are 232 pt from x 60:
+  Glide 176, Target 408, Stack 640, Echo 872, Output 1104, clickable at editor y 356-458 (window y 439 used). The editor
+  always opens on Glide; the page is not saved.
+- Nothing sounds while the transport is stopped, so bar 1 is the first sound and no onset is needed.
+- Sets ask for the window at (1114, 610); macOS holds it above the Dock at (1114, 559), so the pointer parked at
+  screen (1514, 662) rests at editor (400, 84), blank stage between the summary line (to x 302) and the source
+  strip (from x 560). At x 1240 it would sit on the summary line's text.
+- profiles.json: root `Continuum`, `nameAttr` `presetName`, lane offset 4 (sidechain bus), `metaAttrs` `modMatrix` and
+  `macroNames` (a JSON array, as the session keeps it), `metaChildAttrs` `lane1Curve..lane4Curve` under the
+  `ContinuumModCurves` child. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve` and every
+  parameter; Root is a choice index (C 0 .. B 11), Notes an index into the note sets (Min9 9, Minor Scale 12), so a set's
+  `state` can retarget a preset to the stem's key (F minor) without a new preset file.
+- Takes (work dir `continuum/v2`, TAKES.md there): `glide` chords + Chord Snap (Morph 0 -> 100 % over bars 3-5, Slide
+  `macro2`), `echo` stabs + Chord Echo set to F Min9 (Repeats `macro2`, Bounce `macro6`), `stack` lead + Strummed Glass set
+  to F Minor Scale (Stack, Strum `macro2`). Click Echo or Stack before Play.
+- Pick by measuring the share of tonal energy on the target's pitch classes, the mean cents off 12-TET and the level
+  against the dry stem; on stabs measure the gaps between hits, where the echoes are. A preset whose Mod 1 sways Stretch
+  or Morph sits 14-22 cents off throughout; Bloom over 100 ms on a fast lead glides voices through off-scale pitches.
+- `cn-render` plays a preset over a WAV without automation; for automated candidates write a small renderer on
+  `cn::Engine` that sets parameters per block. cn-render treats any bare argument as the output path.
+
 ## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
 - A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
   and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
@@ -815,3 +814,94 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   [[2498, 1080, 106, 2, "0x373536"], [2492, 1082, 112, 36, "0x2b2929"]], roller the same boxes in 0x454344 and
   0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
+
+## Catenary — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
+- Captured 2026-12-11 (HBA-286, version 1.0.0) with the plug-in window at (1240, 559), Live's browser closed. Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
+  `vpm` 29 Glossy VPM Clav on the Exciter page (two-step chord stabs; VPM Index 15 → 85 % from bar 3 to bar 9, VPM
+  Fold 30 → 75 % from bar 9 to bar 12); `strings` 08 Steel Tension Arp on the Resonator page (eighth-note arpeggio;
+  Dispersion 30 → 90 % from bar 7 to bar 11, Waveguide Damp 15 → 50 % from bar 11 to bar 14); `formant` 41 Breath
+  Formant Choir on the Body·Form page (Fm9, Dbmaj7/F, Ebadd9, Cm7/Eb held two bars each; Formant Vowel 10 → 62 % from
+  bar 5 to bar 9, Formant Shift 0 → -5 st from bar 10 to bar 12). Nothing sounds while Live is stopped, so no gate.
+- What measures as audible: VPM Index on the Clav (centroid 0.65 → 1.6 kHz at -1.3 dB); Dispersion only above about 60 %
+  (fine-spectrum change 1.2 dB at 62 %, 3.4 dB at 90 %, level flat); Formant Vowel on the Choir (7-10 dB of spectral
+  change within 1.4 dB of level). Formant Shift, Skirt and Mix each cost 3-5 dB of level at their extremes, and the
+  sequence presets (58-73) measured dark and barely answered VPM. The work dir's `tools/ct_take` plays a set spec
+  through `ct::Engine`; `tools/measure.py` and `tools/ab.py` give per-bar and A/B numbers.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-43746E72`, root `Catenary`, `nameAttr`
+  `CatenaryPresetName`, lane offset 1. State: root attributes `modMatrix` and `macroNames`, a `CatenaryCurves` child
+  (the Motion lanes) and a `CatenaryFreeCurves` child (the Free EG lanes), both with `lane1Curve..lane4Curve`, plus 147
+  PARAMs (choices as indices). preset2state prints the Free EG lanes as `@free1Curve..@free4Curve`, which profiles.json
+  maps back to `lane<n>Curve` under `CatenaryFreeCurves`. Quality and Touch Play print at their defaults.
+- Editor 1280x800 pt (window 1280x819), background 0x09090b, accent OKLCH hue 334 (cerise #ef92dd for exciter and
+  waveguide), teal 192 (#41d3ce, body and formant), amber 52 (#ffa56c, Morph and Free EG). It opens on the Exciter
+  page every time its window opens. The station strip's tabs are hotspots ("Exciter deck" .. "Morph & Gestures
+  deck") at window y 460: Exciter 73, Resonator 174, Body·Form 276, Space 377, Voicing 478, Morph·EG 580. A press on
+  the chamber switches to Exciter and drags Strike Pos: change pages only from the strip.
+- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play` (dev build's `ui/`) draws any page at 2560x1600: focus 0
+  Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4, 4 Matrix, 5
+  Responses), 7 Library.
+- Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's
+  bottom), `[640, 520, 552, 312]` (the chamber card), `[640, 846, 10, 72]` (the Body·Form plate's edge), `[640, 1110,
+  30, 32]` (the description's first line) and `[640, 1500, 170, 92]` (macro slot 3). After them only the two
+  full-width rules cross the left edge; with the window at y 559 its rounded corner and 2-px border also reach the
+  crop's right and bottom edges: `[2516, 1556, 44, 44]`, `[2558, 520, 2, 1080]` and `[640, 1598, 1920, 2]`.
+- Crops: video `wide` [240, 60, 4800, 2700] and gallery `session` [240, 0, 4800, 2700] (the f- composites sit 60 px
+  higher than the mov); both end at the editor's right edge and take in the whole arrangement. The capture badge is
+  the same in all three takes: video [[2500, 1118, 102, 2, "0x383637"], [2494, 1120, 108, 36, "0x2a2829"]], gallery
+  [[2494, 1058, 136, 38, "0x2f2e2d"], [2494, 1096, 136, 1, "0x000000"], [2494, 1097, 136, 1, "0x070708"]], gallery
+  trim 2. Live's Pack Overview panel at the right edge: video [4352, 182, 752, 80, "0x303030"], gallery [4352, 122, 751,
+  80, "0x363636"]. Once Live scrolls the arrangement (the formant take by bar 12), the clip header's left edge shows
+  the tail of the clip name: video `takes.formant.mask` adds [240, 306, 100, 22, "0x4bb3a4"], gallery [240, 246, 100,
+  22, "0x56bcaf"].
+- The Breath exciter fades in: the formant take's first sample is 33 ms before check_takes' -45 dB onset, so its
+  `onset` is set by hand (2.1625 s). The Choir's Mod 1, a four-bar sine at 0.48, also moves Formant Vowel, so the drawn
+  peaks are not where the Vowel tape points: caption the automation, not a vowel. The Body·Form graph draws the
+  formant skirt, the filter and their sum; Glass Plate is only its caption. Close-shot captions cover the page title:
+  `alpha` 1. The Clav is a 20 dB crest-factor take: at `gainDb` -1.5 (Choir -1.5, Arp 0) its stabs see at most 2.5 dB
+  of limiting and it plays at -21.3 LUFS against the others' -14; every dB nearer costs about a dB more on each stab.
+
+## Vernier — a sampler instrument; no QA set, the device is cloned from Tract Form
+- No sample to load. Every factory preset plays one of 24 built-in sources, chosen by the `source` choice: 12
+  64-frame scan tables and 12 samples, which the engine builds itself. Only a player's own sample rides in the session,
+  as a `UserSample` child, and no factory preset uses one.
+- Takes (172 BPM, 16 bars, one MIDI clip each, the raw parameters automated). The specs and `gen_sets.py` are in the
+  work dir's `v1/cfg/`.
+  - `scan`: 26 Crystal Field on the Source page, playing Fm9, Dbmaj7, Ebadd9 and Cm7 for two bars each. Start goes
+    5 → 75 % from bar 3 to bar 9, and LFO 1 sways it.
+  - `zplane`: 03 Steel Snarl on the Filter page, a two-bar F minor bass at F1. Morph goes 0 → 100 % from bar 3 to
+    bar 9, and Frequency 45 → 75 % from bar 9 to bar 13.
+  - `converter`: 10 Twelve Bit Rollers on the Converter page, the Jungle Break's 16 slices from C4 as eighths. Clock
+    goes 26.0 → 6.0 kHz from bar 3 to bar 9, and Bits 12 → 8 from bar 9 to bar 12.
+
+  No gate is needed: nothing sounds while Live is stopped.
+- Picking presets by measurement (the work dir's `tools/vn_take` plays a set's clip and lanes through `vn::Engine`;
+  `tools/perbar.py` prints the spectrum per bar):
+  - The converter's clock and bits change a loud break less than the filter changes a bass. Twelve Bit Rollers
+    (Hold, Raw) keeps its grit as the clock falls: the share of energy above 3 kHz goes 2.9 → 0.7 %. Jungle Rinse's
+    Butterworth output filter moves the spectrum further, but it only dulls.
+  - Start above 75 % costs Crystal Field 2-4 dB.
+  - Morph on Halftime Vowel raises the level; Liquid LP-HP (Dark Writhe) loses 7 dB.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-56726E72`, root `Vernier`, `nameAttr`
+  `VernierPresetName`, lane offset 1 (no sidechain bus).
+  - State: root attributes `modMatrix` and `macroNames` (JSON), a `VernierCurves` child with
+    `lane1Curve..lane6Curve` (LFO 1-4, Func 1-2), and 165 PARAMs. Choices are indices.
+  - preset2state prints `@name`, `@modMatrix`, `@macroNames` and `@lane1Curve..@lane6Curve`. Quality and Touch Play
+    print at their defaults. Touch Play defaults to on, so a press on the caliper plays a note.
+- Editor 1280x800 pt (window 1280x819), title `Vernier/<track>`. Background 0x09090b; accent #40a9ff (OKLCH hue
+  250); converter VFD cyan #50ddd5 (hue 190); drive amber #fca953 (hue 64). It opens on the Source page.
+  - The stage (caliper, z-plane pole map and response, converter staircase, voices) is the same on every page.
+  - The stations are at window y 460: Source 65, Time 151, Converter 238, Filter 324, Envelopes 410, Space 497,
+    Voicing 583. The source strip's Matrix tab is at (1236, 459).
+  - The caliper is playable (a press plays a note; a drag moves the loop window or the clock), so click only the
+    station tabs.
+- `vn-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
+  2560x1600. Focus 0 Source .. 6 Voicing, 7 Motion (tab 0-5 lanes, 6 Matrix, 7 Responses).
+- Details. A 1920-wide crop cuts the caliper card's buttons and the selected station at x 640. Cover these:
+  - caliper buttons `[640, 750, 32, 60]` (in card colour)
+  - the station `[640, 845, 100, 80]`
+  - on the Converter page, the deck title's tail `[640, 1030, 70, 110]` and macro 3 `[640, 1500, 175, 100]`
+  - on the Filter page, the row under the tapes `[1840, 1180, 720, 30]`
+
+  The caliper detail at (0, 112) covers four things: the converter header's tail `[1886, 596, 34, 28]`, the source
+  strip's F2 `[1876, 860, 44, 44]`, the START tape `[1830, 960, 90, 232]` and the cut source row
+  `[100, 1170, 440, 22]`.

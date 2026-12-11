@@ -23,6 +23,7 @@ add_subdirectory("${STUDIO_ROOT}/products/strike-body" strikebody EXCLUDE_FROM_A
 add_subdirectory("${STUDIO_ROOT}/products/prism-vein" prismvein EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/lineage" lineage EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/diptych" diptych EXCLUDE_FROM_ALL)
+add_subdirectory("${STUDIO_ROOT}/products/continuum" continuum EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/remanence" remanence EXCLUDE_FROM_ALL)
 
 add_executable(studio-showcase
@@ -37,6 +38,7 @@ add_executable(studio-showcase
     clips_prism_vein.cpp
     clips_lineage.cpp
     clips_diptych.cpp
+    clips_continuum.cpp
     clips_remanence.cpp
     render_showcase.cpp)
 target_link_libraries(studio-showcase PRIVATE
@@ -49,6 +51,7 @@ target_link_libraries(studio-showcase PRIVATE
     pv_engine
     ln_engine
     dp_engine
+    cn_engine
     rm_engine
     hba_core
     hba_dsp

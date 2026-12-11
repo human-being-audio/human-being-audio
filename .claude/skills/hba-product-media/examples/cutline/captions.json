@@ -3,45 +3,49 @@
  "caps": {
   "title": {
    "type": "title",
-   "word": [
-    "Cut",
-    "line"
-   ],
-   "sub": "Drum sequencer and MIDI slicer: the grid is what plays."
+   "word": ["Cut", "line"],
+   "sub": "Drum sequencer with a drum synth on every lane: the grid is what plays."
   },
   "context": {
    "type": "lower",
-   "kicker": "Rollers · Ableton Live 12",
+   "kicker": "Darkstep · Ableton Live 12",
    "title": "A groove on the grid",
-   "desc": "Cutline plays Rollers through its built-in audition kit while Live automates the Build macro and the scene."
+   "desc": "Cutline plays Darkstep on its own eight drum voices while Live automates Density, then Swing."
   },
-  "rollers": {
+  "grid": {
    "type": "lower",
-   "kicker": "Groove page · Build macro",
-   "title": "Rollers",
-   "desc": "Build opens Motion 1, an eight-bar ramp onto Density: the grid fills to every Detail hit, then starts again from Core at bar 9."
+   "kicker": "Groove page · Density",
+   "title": "Darkstep",
+   "desc": "Density 0 to 100%: Groove steps come in by 50%, then Detail, strongest beats first. Core always plays.",
+   "width": 560,
+   "bottom": 78,
+   "alpha": 1
   },
-  "amen": {
-   "type": "lower",
-   "color": "#9b8cff",
-   "kicker": "PLAY pad · Jungle Break",
-   "title": "Rolls on the pad",
-   "desc": "Automation plays the pad: a snare roll from 1/16 to 1/32, double time without the kick, a hat roll in triplets."
-  },
-  "slicer": {
+  "kit": {
    "type": "lower",
    "color": "#5fcfe8",
-   "kicker": "MIDI Slicer · UKG Chord Stabs",
-   "title": "Chords, sliced",
-   "desc": "Fm(add9) and Dbmaj7, held in a clip, play through the 16-step gate: Stab Chop, then Strum / Flam, then Break Arp."
+   "kicker": "Kit station · Electro",
+   "title": "Kick sweep",
+   "desc": "Zap (macro 5) stretches the kick's pitch sweep from 8 to 32 ms and 30 to 44 semitones; Drive pushes the kit bus.",
+   "width": 560,
+   "bottom": 78,
+   "alpha": 1
+  },
+  "play": {
+   "type": "lower",
+   "color": "#9b8cff",
+   "kicker": "PLAY pad · Ragga",
+   "title": "Pad moves",
+   "desc": "Automation plays it: Repeat pitching down and back, half and double time, a snare roll, a drop, a fill.",
+   "width": 520,
+   "bottom": 78,
+   "alpha": 1
   },
   "end": {
    "type": "end",
-   "word": [
-    "Cut",
-    "line"
-   ],
-   "sub": "Drum sequencer & MIDI slicer."
+   "word": ["Cut", "line"],
+   "sub": "Drum sequencer & drum synth.",
+   "meta": "VST3 · CLAP · Audio Unit · Standalone — macOS · Windows · Ubuntu"
   }
  }
 }
