@@ -1356,6 +1356,24 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("Factory presets must name eight single capitalised words (<= 9 chars), keep `macro1`..`macro8` "
                       "at 0, and leave at least 3 of 16 (or 4 of 32) matrix slots free:\n" + "\n".join(preset_gaps))
 
+    def test_factory_choice_indices_do_not_need_clamping(self):
+        files = repo_rules.tracked_files()
+        gaps = []
+        for slug in repo_rules.studio_products():
+            root = f"products/{slug}/"
+            reference = repo_rules.ROOT / root / "docs/parameters.json"
+            params = json.loads(reference.read_text(encoding="utf-8"))["parameters"]
+            counts = {p["id"]: len(p["choices"]) for p in params if p["kind"] == "choice"}
+            for path in files:
+                if not path.startswith(root + "presets/") or not path.endswith(".json"):
+                    continue
+                preset = json.loads((repo_rules.ROOT / path).read_text(encoding="utf-8"))
+                for key, value in preset.get("params", preset).items():
+                    if key in counts and type(value) in (int, float) and value not in range(counts[key]):
+                        gaps.append(f"{path}: {key} is {value}, use an index from 0 to {counts[key] - 1}")
+        if gaps:
+            self.fail("\n".join(gaps))
+
     def test_assign_macros_tables_match_presets(self):
         failures = repo_rules.assign_macros_failures(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if failures:
