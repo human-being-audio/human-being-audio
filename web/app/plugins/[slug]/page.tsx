@@ -26,7 +26,7 @@ import type { ProductPresetBank } from "../../../lib/presets.ts";
 import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
-import { readReleasesForPage } from "../../../lib/releases.ts";
+import { readProductReleaseForPage } from "../../../lib/releases.ts";
 import {
   ALL_FORMATS,
   formatNames,
@@ -440,12 +440,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const [{ releases, errors, unavailable }, knownIssues] = await Promise.all([
-    readReleasesForPage(),
-    readKnownIssues(product),
-  ]);
-  const release = releases.find((r) => r.product === slug);
-  const productUnavailable = unavailable || errors.has(slug);
+  const [{ release, unavailable: productUnavailable }, knownIssues] =
+    await Promise.all([
+      readProductReleaseForPage(slug),
+      readKnownIssues(product),
+    ]);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
   const picture = media?.video?.poster ?? fallbackImage?.src;

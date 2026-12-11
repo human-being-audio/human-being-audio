@@ -9,7 +9,7 @@ import type { ReleaseNoteEntry } from "./changelog.ts";
 import { changelogPath, compareVersionsDesc } from "./changelog.ts";
 import type { Mail } from "./email-list.ts";
 import type { JsonReader } from "./releases.ts";
-import { api, readJson, RELEASE_TAG } from "./releases.ts";
+import { publishedEntries, readJson } from "./releases.ts";
 import { BUNDLE, EDITION_SLUGS, nameOf, PAID_SLUGS, PORTAL } from "./store.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -41,9 +41,6 @@ interface Letter {
 export const UNSUBSCRIBE = "{{{RESEND_UNSUBSCRIBE_URL}}}";
 const MAX_POINTS = 4;
 const PAID = new Set<string>(PAID_SLUGS);
-
-const isRecord = (input: unknown): input is Record<string, unknown> =>
-  typeof input === "object" && input !== null;
 
 // A note's text as plain words, with no Markdown and nothing Resend would read as a variable.
 const plain = (markdown: string): string =>
@@ -189,36 +186,14 @@ export const releasesInMonth = async (
   read: JsonReader = readJson
 ): Promise<PublishedRelease[]> => {
   const found: PublishedRelease[] = [];
-  for (let page = 1; page <= 20; page += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each page says whether there is another
-    const rows = await read(`${api}/releases?per_page=100&page=${page}`);
-    if (!Array.isArray(rows)) {
-      throw new TypeError("Expected a GitHub release list");
-    }
-    for (const row of rows) {
-      const groups = isRecord(row)
-        ? RELEASE_TAG.exec(typeof row.tag_name === "string" ? row.tag_name : "")
-            ?.groups
-        : undefined;
-      if (
-        isRecord(row) &&
-        groups?.slug !== undefined &&
-        groups.version !== undefined &&
-        isProductSlug(groups.slug) &&
-        PAID.has(groups.slug) &&
-        row.draft !== true &&
-        row.prerelease !== true &&
-        typeof row.published_at === "string" &&
-        row.published_at.startsWith(month)
-      ) {
-        found.push({
-          slug: groups.slug,
-          version: groups.version,
-        });
-      }
-    }
-    if (rows.length < 100) {
-      break;
+  for await (const { row, slug, version } of publishedEntries(read)) {
+    if (
+      isProductSlug(slug) &&
+      PAID.has(slug) &&
+      typeof row.published_at === "string" &&
+      row.published_at.startsWith(month)
+    ) {
+      found.push({ slug, version });
     }
   }
   return found;

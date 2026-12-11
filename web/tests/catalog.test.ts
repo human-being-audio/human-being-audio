@@ -19,7 +19,7 @@ import {
   STUDIO,
 } from "../lib/catalog.ts";
 import type { Platform, ProductSlug } from "../lib/catalog.ts";
-import { readCatalog } from "../lib/releases.ts";
+import { readCatalog, readProductReleaseForPage } from "../lib/releases.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
 interface ReleaseManifestAsset {
@@ -267,6 +267,65 @@ void test("each product resolves to its highest public numeric version across pa
     ["1.0.10", "0.2.0"]
   );
   assert.equal(result[0]?.downloads.length, 3);
+});
+
+void test("one plug-in reads only its newest manifest and keeps its first publication date", async () => {
+  const first = fixture("tract-form", "1.0.0");
+  first.row.published_at = "2024-01-01T12:00:00Z";
+  const latest = fixture("tract-form", "2.0.0");
+  const other = fixture();
+  const reads: string[] = [];
+  const { release, unavailable } = await readProductReleaseForPage(
+    "tract-form",
+    async (url) => {
+      if (url.includes("api.github.com")) {
+        return await Promise.resolve([first.row, other.row, latest.row]);
+      }
+      reads.push(url);
+      return await Promise.resolve(
+        url.includes("tract-form") ? latest.record : other.record
+      );
+    }
+  );
+  assert.deepEqual(reads, [
+    `${repo}/releases/download/tract-form%2Fv2.0.0/release.json`,
+  ]);
+  assert.equal(unavailable, false);
+  assert.equal(release?.firstDate, "2024-01-01");
+  assert.equal(release?.version, "2.0.0");
+});
+
+void test("a missing release and an unreadable release give different checkout states", async (t) => {
+  const { row } = fixture();
+  const logged = t.mock.method(console, "error", () => null);
+  const missing = await readProductReleaseForPage(
+    "tract-form",
+    async () => await Promise.resolve([row])
+  );
+  assert.deepEqual(missing, { release: undefined, unavailable: false });
+  assert.equal(logged.mock.callCount(), 0);
+  const broken = await readProductReleaseForPage(
+    "livecut-redux",
+    async (url) =>
+      await Promise.resolve(url.includes("api.github.com") ? [row] : {})
+  );
+  assert.deepEqual(broken, { release: undefined, unavailable: true });
+  assert.equal(logged.mock.callCount(), 1);
+});
+
+void test("a full twentieth page still has a next page", async () => {
+  const { row, record } = fixture();
+  const full = Array.from({ length: 100 }, () => ({ draft: true }));
+  let pages = 0;
+  const { releases } = await readCatalog(async (url) => {
+    if (!url.includes("api.github.com")) {
+      return await Promise.resolve(record);
+    }
+    pages += 1;
+    return await Promise.resolve(pages <= 20 ? full : [row]);
+  });
+  assert.equal(pages, 21);
+  assert.equal(releases[0]?.product, record.product);
 });
 
 void test("invalid asset digest, source, size or old repository URL fails explicitly", async () => {
