@@ -73,7 +73,7 @@ inline constexpr std::array<hba::core::ParamHelp, 75> kParamHelp{{
     {"orbitBars", "Sets the musical bar length of one complete Orbit cycle when Orbit Clock is Sync."},
     {"limit", "Engages the 0-sample linked C^2 master output safety ceiling."},
     {"ceiling", "Sets the peak threshold of the master output safety ceiling."},
-    {"touchPlay", "Lets mouse clicks and drags directly on the Voronoi terrain play polyphonic audio immediately."},
+    {"touchPlay", "Lets a press on the Voronoi terrain play the cells under it; off, a drag only moves the sound."},
     {"mod{n}On", "Enables or bypasses this Motion modulator."},
     {"mod{n}Rate", "Sets one musical cycle length of this modulator in Sync, Retrig or Envelope mode."},
     {"mod{n}Phase", "Offsets the starting phase of this modulator in degrees."},

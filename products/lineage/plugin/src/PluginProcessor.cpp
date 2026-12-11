@@ -16,6 +16,7 @@ const juce::String kQualityId{"quality"};
 const juce::String kDroneNoteId{"droneNote"};
 const juce::String kPadTouchId{"padTouch"};
 const juce::String kPadHoldId{"padHold"};
+const juce::String kTouchPlayId{"touchPlay"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -90,7 +91,7 @@ void PluginProcessor::schedulePrepare() {
 }
 
 void PluginProcessor::parameterChanged(const juce::String& id, float value) {
-    if (id != kQualityId && id != kPadTouchId && id != kPadHoldId)
+    if (id != kQualityId && id != kPadTouchId && id != kPadHoldId && id != kTouchPlayId)
         resampler.invalidate();
     if (id == kDroneNoteId) {
         const int note = 24 + std::clamp(static_cast<int>(std::lround(value)), 0, 11);

@@ -21,8 +21,8 @@ struct Section {
 const std::array<Section, 11> kSections{{
     {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
     {"Play",
-     {"glide", "attack", "decay", "sustain", "release", "ampVelocity", "droneNote", "padHold", "playMode", "glideMode",
-      "bendRange", "octave", "quality"}},
+     {"glide", "attack", "decay", "sustain", "release", "ampVelocity", "droneNote", "padHold", "touchPlay", "playMode",
+      "glideMode", "bendRange", "octave", "quality"}},
     {"XY World", {"padX", "padY", "padProgram", "padTouch"}},
     {"Core", {"unison", "detune", "tone", "coreMode"}},
     {"Filter 1", {"filt1Hz", "filt1Res", "filt1Keytrack", "filt1Mode"}},

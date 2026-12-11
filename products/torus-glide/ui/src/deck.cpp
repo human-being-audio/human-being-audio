@@ -166,18 +166,22 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     auto& mpe = p.own<hba::kit::Toggle>(ctx, ParamId::mpeOut, "MPE out");
     auto& keySwitch = p.own<hba::kit::Toggle>(ctx, ParamId::keySwitch, "Key switch");
     auto& retrig = p.own<hba::kit::Toggle>(ctx, ParamId::retrig, "Retrigger");
+    auto& touchPlay = p.own<hba::kit::Toggle>(ctx, ParamId::touchPlay, "Touch play");
     p.place(quality, kRightX, 24.0f, 136.0f, 22.0f);
     if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
         p.place(*render, kRightX + 160.0f, 24.0f, 136.0f, 22.0f);
     p.place(keySwitch, kRightX, 62.0f, 140.0f, 20.0f);
     p.place(retrig, kRightX + 160.0f, 62.0f, 136.0f, 20.0f);
     p.place(mpe, kRightX, 88.0f, 136.0f, 20.0f);
+    p.place(touchPlay, kRightX + 160.0f, 88.0f, 136.0f, 20.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         text(canvas, ctx, "Key switch: C0 to D#0 slide to chords A to D.", p.px(kRightX), p.px(118.0f), p.px(kRightW),
              p.px(16.0f), 10.0f, 0.4f);
         text(canvas, ctx, "Retrigger: each note starts the cycle again.", p.px(kRightX), p.px(136.0f), p.px(kRightW),
              p.px(16.0f), 10.0f, 0.4f);
         text(canvas, ctx, "MPE out: the five voices as MIDI on their own channels.", p.px(kRightX), p.px(154.0f),
+             p.px(kRightW), p.px(16.0f), 10.0f, 0.4f);
+        text(canvas, ctx, "Touch play: a press on the world plays the drone too.", p.px(kRightX), p.px(172.0f),
              p.px(kRightW), p.px(16.0f), 10.0f, 0.4f);
     };
     return page;

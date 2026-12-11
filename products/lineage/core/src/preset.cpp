@@ -20,6 +20,8 @@ struct Format {
     static constexpr std::span<const hba::core::Renamed> kRenamed = kRenamedLabels;
 
     static std::optional<ParamId> findParam(std::string_view key) { return ln::findParam(key); }
+    // Touch Play is the player's, and a preset that named it would not open in Lineage before it.
+    static bool carries(ParamId id) { return id != ParamId::touchPlay; }
     static float clamp(const ParamSpec& s, float value) { return clampValue(s, value); }
     static std::optional<ModSource> findSource(std::string_view name) { return findModSource(name); }
     static std::string_view sourceName(ModSource s) { return modSourceInfo(s).name; }

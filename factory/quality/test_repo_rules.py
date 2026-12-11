@@ -1886,6 +1886,49 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertIn("mod1Swing", gaps[0])
             self.assertIn("mod1Hz", gaps[1])
 
+    def test_a_press_on_the_stage_plays_only_with_touch_play_on(self):
+        gaps = repo_rules.touch_play_gaps(repo_rules.studio_products())
+        if gaps:
+            self.fail(
+                "A player shaping the sound of a keyboard or a clip must not get an extra note from the pad: Touch "
+                "Play starts Off, stays off the host's list, and sits beside every pad press (padTouch). Fix each:\n"
+                + "\n".join(gaps))
+
+    def test_touch_play_rule_names_each_gap_and_stale_exception(self):
+        def ref(*params: str) -> str:
+            return '{"parameters":[' + ",".join(params) + "]}"
+
+        touch_on = '{"id":"touchPlay","default":"On","automatable":false}'
+        touch_off = '{"id":"touchPlay","default":"Off","automatable":false}'
+        pad = '{"id":"padTouch","default":"Off","automatable":false}'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {
+                "products/a/docs/parameters.json": ref(touch_on),
+                "products/b/docs/parameters.json": ref(pad),
+                "products/c/docs/parameters.json": ref('{"id":"touchPlay","default":"Off","automatable":true}', pad),
+                "products/d/docs/parameters.json": ref(touch_off, pad),
+                "products/e/docs/parameters.json": ref(),
+                "products/e/ui/include/e/ui/model.h": "virtual void setTouchPlay(bool active) = 0;\n",
+                "products/vernier/docs/parameters.json": ref(touch_off),
+                "products/cutline/docs/parameters.json": ref(pad, touch_off),
+            })
+            gaps = repo_rules.touch_play_gaps(["a", "b", "c", "d", "e", "vernier", "cutline"], root)
+        self.assertEqual([g.split(":")[0] for g in gaps], [
+            "products/a/docs/parameters.json",
+            "products/b/docs/parameters.json",
+            "products/c/docs/parameters.json",
+            "products/e/docs/parameters.json",
+            "products/vernier/docs/parameters.json",
+            "products/cutline/docs/parameters.json",
+        ])
+        self.assertIn("starts 'On'", gaps[0])
+        self.assertIn("there is no touchPlay", gaps[1])
+        self.assertIn("automatable", gaps[2])
+        self.assertIn("there is no touchPlay", gaps[3])
+        self.assertIn("TOUCH_PLAY_ON_AT_START but starts Off", gaps[4])
+        self.assertIn("PAD_WITHOUT_TOUCH_PLAY but no longer needs", gaps[5])
+
 
 class CacheSaveTests(unittest.TestCase):
     def test_only_main_saves_caches_in_the_workflows_that_run_before_merge(self):

@@ -16,6 +16,27 @@ up 669 164
 tick 3
 expect padTouch 0
 expect padX 0.75 0.002
+# A press moves the notes being played and sounds by itself only with Touch Play on (the Play page's toggle,
+# x 1084..1220, y 554..574).
+expect touchPlay 0
+down 466 226
+tick 5
+expect padTouch 1
+expect sounding 0
+up 466 226
+tick 3
+focus 0
+tick 5
+down 1100 566
+up 1100 566
+expect touchPlay 1
+down 466 226
+tick 5
+expect sounding 1
+up 466 226
+down 1100 566
+up 1100 566
+expect touchPlay 0
 # Shift is fine: from the middle, 101.5 px right goes 16% of 12.5%.
 param padX 0.5
 param padY 0.5

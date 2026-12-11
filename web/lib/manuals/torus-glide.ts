@@ -12,7 +12,7 @@ const manual: ProductManual = {
     "Insert Torus Glide on an instrument track and hold a note. The note is the root, and the five voices are built on it. It plays one note at a time: releasing a note returns to the one still held.",
     "No keyboard to hand? Hold the stage’s note readout to play the Root Key in octave 2, or click DRONE to keep it playing.",
     "Pick a world from the tabs along the top of the stage. Spiral, Möbius and Copedent also switch the mode to match.",
-    "Drag on the world. Pressing on it plays the world, and the two readouts in its corners say what X and Y are doing. In the Spiral world, X is the spiral’s speed: the middle is locked to the bar, a quarter of the way across stops it, and further left runs it backwards.",
+    "Hold a note and drag on the world. Pressing on it brings the world in on the notes you play, and the two readouts in its corners say what X and Y are doing. In the Spiral world, X is the spiral’s speed: the middle is locked to the bar, a quarter of the way across stops it, and further left runs it backwards.",
     "In Copedent or Möbius, open the Chords page and drag a chord’s note up or down to change it. Or hold a chord on your keyboard and click Cap A to Cap D to capture it.",
     "Click WAV beside the world to bounce one cycle, then drag it onto a track. Drag MIDI for the five voices as an MPE clip.",
   ],
@@ -28,7 +28,7 @@ const manual: ProductManual = {
       body: [
         "MODE picks how the five voices move: Spiral, Copedent or Möbius. WORLD picks what the world does when you play it, the same six as the stage’s tabs. KEY is the root the drone plays and the key Scale Gravity uses, with SCALE. The held key is the root, and the last key pressed wins. Every new note glides from the last over GLIDE, and a note played while another is held keeps the envelope and the cycle going. The sustain pedal holds notes. The pitch wheel bends the root by two semitones, or as far as an RPN 0 message from your controller sets.",
         "The AMP graph draws the envelope held, then let go: Attack is the time to 90% of the note’s level, which its velocity sets, and Release the time to −60 dB. Drag its handles to set them.",
-        "A world acts only while you press on it (Pad Touch) or DRONE holds it (Drone Hold), and it eases in and out. With no key held, either one plays the Root Key in octave 2 by itself. Drag on the world to move its dot; hold Shift for fine moves, and double-click to put the dot back in the middle. With the world focused, the arrow keys move the dot. Each world moves the sound this way:",
+        "A world acts only while you press on it (Pad Touch) or DRONE holds it (Drone Hold), and it eases in and out. With no key held, DRONE plays the Root Key in octave 2 by itself, and so does a press once Touch play (on this page) is on; it starts off, so a press only moves the notes a keyboard or a clip plays. Drag on the world to move its dot; hold Shift for fine moves, and double-click to put the dot back in the middle. With the world focused, the arrow keys move the dot. Each world moves the sound this way:",
         "Spiral: X is the cycle’s speed, from twice as fast backwards at the left edge, through stopped at a quarter of the way and locked to the bar at the middle, to three times as fast at the right edge. Y moves the bell and the filter up or down and adds halo. Möbius: X is the turn’s speed, from −1.5× to +2.5×. Y sets Scale Gravity, adds halo and width, and moves the filter. These two speeds work in the Spiral and Möbius modes; in Copedent there is no cycle to speed up.",
         "Copedent: X sets Morph across the chords and Y sets Pedal Stagger, with the filter opening and more halo as Y rises. Abyss: X dives the bell down by up to 2.2 octaves while it raises Sub-Anchor and Sub Warmth. Y drives harder, opens the filter and adds resonance. Risset: X sets the Risset Gate, up to 96%. Y sweeps the filter, adds resonance and sets the bell’s width. Void: X sets the halo from 18% to full and makes it ring longer. Y adds up to 22 cents of detune and widens the voices.",
         `QUALITY oversamples the shaper 2×, 4× or 8×. ${ON_RENDER} Retrigger starts the cycle (the spiral, Möbius’ turn and the Risset gate) again from each note that starts from silence. In Copedent and Möbius, Key switch makes C0 to D#0 switches: each slides the voices to chord A, B, C or D instead of playing, and they stay there until you move Morph in the editor, click a chord or load a preset. In Spiral, or with Key switch off, those keys play as notes.`,
@@ -136,6 +136,7 @@ const manual: ProductManual = {
     padY: "Also the Pad Y source, which any route can read, pressed or not. Undo and A/B leave it alone.",
     padTouch: "Not saved in presets.",
     padHold: "DRONE on the stage. Not saved in presets.",
+    touchPlay: "Starts off. Not saved in presets, and Undo leaves it alone.",
     "mod{n}Speed": "The one modulator value a host can automate.",
     quality:
       "Presets don’t change it, and undo skips it. A bounce always renders at 8×.",

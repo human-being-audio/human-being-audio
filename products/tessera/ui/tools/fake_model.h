@@ -88,7 +88,8 @@ class FakeModel final : public Model {
     }
 
     void refreshVisuals() override {
-        if (!playing_)
+        // The engine runs while the script's chord or the stage's own touch sounds, and on through the release.
+        if (!playing_ && !touching_ && !visuals_.active)
             return;
         std::array<float, 256> bL{}, bR{};
         const Expression expr{};
@@ -112,6 +113,7 @@ class FakeModel final : public Model {
     }
 
     void setTouchPlay(bool active, float x, float y, int midiNote, int chordMode = 0) override {
+        touching_ = active;
         engine_.setTouchPlayState(active, x, y, midiNote, chordMode);
     }
 
@@ -196,6 +198,7 @@ class FakeModel final : public Model {
     int currentIdx_ = 0;
     int openGestures_ = 0;
     bool playing_ = false;
+    bool touching_ = false;
     double ppq_ = 0.0;
 };
 

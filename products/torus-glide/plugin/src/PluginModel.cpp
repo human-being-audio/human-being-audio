@@ -15,8 +15,8 @@
 namespace tg {
 
 namespace {
-// Undo and A/B hold the sound, not the performance: the pad's position, touch and drone latch, the CPU Quality
-// setting and Bypass (the host's own bypass) are never recorded, restored or compared.
+// Undo and A/B hold the sound, not the performance: the pad's position, touch and drone latch, Touch Play, the CPU
+// Quality setting and Bypass (the host's own bypass) are never recorded, restored or compared.
 bool inHistory(ParamId id) {
     switch (id) {
     case ParamId::quality:
@@ -25,6 +25,7 @@ bool inHistory(ParamId id) {
     case ParamId::padY:
     case ParamId::padTouch:
     case ParamId::padHold:
+    case ParamId::touchPlay:
         return false;
     default:
         return true;

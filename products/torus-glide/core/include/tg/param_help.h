@@ -11,7 +11,7 @@
 
 namespace tg {
 
-inline constexpr std::array<hba::core::ParamHelp, 63> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 64> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"mode", "Chooses the instrument: Spiral's endless climb, Copedent's five voices bending between chords, or "
              "Möbius' wrapping turn."},
@@ -85,8 +85,9 @@ inline constexpr std::array<hba::core::ParamHelp, 63> kParamHelp{{
              "Void's reverb."},
     {"padY", "Bottom to top: raises the filter in every world, plus the bell, Gravity, Stagger, Drive, Resonance or "
              "Detune."},
-    {"padTouch",
-     "Engages the pad's world while on; with no key held it also plays a drone on the Root Key, in octave 2."},
+    {"padTouch", "Engages the pad's world while on; with Touch Play on and no key held it also plays a drone on the "
+                 "Root Key, in octave 2."},
+    {"touchPlay", "Lets a press on the pad play a drone when no key is held; off, the pad only moves the sound."},
     {"padHold", "Keeps the pad's world engaged, and the drone sounding with no key held, until switched off."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
     {"quality", "Runs the Drive shaper at 2, 4 or 8 times the sample rate: higher aliases less and costs more CPU."},

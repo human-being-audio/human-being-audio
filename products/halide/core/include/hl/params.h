@@ -707,7 +707,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::tog(ParamId::limit, "limit", "Limiter", true, Section::space, false),
     detail::rng(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB, 1.0f, Section::space, 0.0f, 0.0f,
                 false, ModScale::none),
-    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", true, Section::setup, false),
+    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", false, Section::setup, false),
     detail::rng(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
                 0.0f, 2.0f, false),
     detail::rng(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,

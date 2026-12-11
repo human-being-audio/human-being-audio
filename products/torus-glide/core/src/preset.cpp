@@ -74,7 +74,8 @@ std::optional<SceneMatrix> readMatrixJsonValue(const Json& value) {
 std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
 
 bool presetCarries(ParamId id) noexcept {
-    return id != ParamId::quality && id != ParamId::bypass && id != ParamId::padTouch && id != ParamId::padHold;
+    return id != ParamId::quality && id != ParamId::bypass && id != ParamId::padTouch && id != ParamId::padHold &&
+           id != ParamId::touchPlay;
 }
 
 std::optional<PresetData> parsePresetJson(std::string_view json, std::string* error) {

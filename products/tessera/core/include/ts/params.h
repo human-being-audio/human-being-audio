@@ -637,7 +637,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::tog(ParamId::limit, "limit", "Limiter", true, Section::halo, false),
     detail::rng(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB, 1.0f, Section::halo, 0.0f, 0.0f,
                 false, ModScale::none),
-    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", true, Section::setup, false),
+    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", false, Section::setup, false),
 };
 } // namespace detail
 

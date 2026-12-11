@@ -13,8 +13,8 @@
 namespace ln {
 
 namespace {
-// Quality and the pad's touch are session settings the history leaves out.
-bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::padTouch; }
+// Quality, the pad's touch and Touch Play are session settings the history leaves out.
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::padTouch && id != ParamId::touchPlay; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}

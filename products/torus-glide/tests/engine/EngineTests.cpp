@@ -332,10 +332,11 @@ TEST_CASE("Playable 2D Manifold Pad triggers sound directly, freezes/reverses Sp
     engine.prepare(sr, block, 2);
     std::vector<float> L(block), R(block);
 
-    // 1. Direct padTouch sounds immediately with NO MIDI noteOn!
+    // 1. With Touch Play on, a touch sounds immediately with no MIDI note.
     auto p = tg::Params::defaults();
     p.set(tg::ParamId::padProgram, 0.0f); // Spiral
     p.set(tg::ParamId::padTouch, 1.0f);
+    p.set(tg::ParamId::touchPlay, 1.0f);
     p.set(tg::ParamId::padX, 0.25f); // Exact 0x FREEZE detent!
     p.set(tg::ParamId::padY, 0.7f);
     double energy = 0.0;
@@ -451,6 +452,59 @@ TEST_CASE("Spiral MPE and telemetry pitches move the way the partial bank does",
         const double step = direction == tg::SpiralDir::rise ? cycle : 1.0 - cycle;
         CHECK(engine.telemetry().voicePitches[0] == Approx(41.0 + 12.0 * step).margin(0.05));
     }
+}
+
+TEST_CASE("A touch on the pad moves the notes played and sounds by itself only with Touch Play on", "[engine][pad]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    struct Heard {
+        double energy = 0.0;
+        tg::TelemetrySnapshot t;
+    };
+    const auto play = [&](const tg::Params& p, bool key) {
+        tg::Engine engine;
+        engine.prepare(sr, block, 2);
+        if (key)
+            engine.noteOn(41, 0.9f);
+        std::vector<float> L(block), R(block);
+        Heard heard;
+        for (int b = 0; b < 40; ++b) {
+            engine.process(p, {172.0, static_cast<double>(b * block) / sr * (172.0 / 60.0), true}, L.data(), R.data(),
+                           block, nullptr);
+            for (int i = 0; i < block; ++i)
+                heard.energy += static_cast<double>(L[static_cast<std::size_t>(i)] * L[static_cast<std::size_t>(i)]);
+        }
+        heard.t = engine.telemetry();
+        return heard;
+    };
+    auto touched = tg::Params::defaults();
+    REQUIRE(touched[tg::ParamId::touchPlay] == 0.0f); // off unless the player turns it on
+    touched.set(tg::ParamId::padProgram, static_cast<float>(tg::PadProgram::abyss));
+    touched.set(tg::ParamId::padX, 1.0f);
+    touched.set(tg::ParamId::padY, 1.0f);
+    touched.set(tg::ParamId::padTouch, 1.0f);
+    auto untouched = touched;
+    untouched.set(tg::ParamId::padTouch, 0.0f);
+
+    // No key: the touch alone is silent.
+    const Heard alone = play(touched, false);
+    CHECK(alone.energy == 0.0);
+    CHECK_FALSE(alone.t.sounding);
+
+    // A key held: the touch brings the world in and moves the note it plays.
+    const Heard moved = play(touched, true);
+    const Heard still = play(untouched, true);
+    CHECK(moved.energy > 0.25);
+    CHECK(moved.t.padAmount > 0.99f);
+    CHECK(still.t.padAmount < 0.01f);
+    const auto filter = static_cast<std::size_t>(tg::ParamId::filterHz);
+    CHECK(std::abs(moved.t.played[filter] - still.t.played[filter]) > 100.0f);
+
+    // Touch Play on: the touch plays the drone with no key.
+    touched.set(tg::ParamId::touchPlay, 1.0f);
+    const Heard drone = play(touched, false);
+    CHECK(drone.energy > 0.25);
+    CHECK(drone.t.sounding);
 }
 
 TEST_CASE("A frozen pad Spiral stays frozen at any host block size", "[engine][pad]") {

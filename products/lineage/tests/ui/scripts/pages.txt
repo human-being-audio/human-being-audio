@@ -1,7 +1,14 @@
 # Lineage 2.0 Deck Pages: every station page's interactive Graph handles move their bound parameters cleanly.
-# Play page (focus 0)
+# Play page (focus 0): Touch play (x 708..860, y 692..712) starts off and lets a press on the pad play a note.
 focus 0
 tick 10
+expect touchPlay 0
+down 719 702
+up 719 702
+expect touchPlay 1
+down 719 702
+up 719 702
+expect touchPlay 0
 # Core page (focus 1): drag Detune / Tone handle (plot x=384..848, y=503..719)
 focus 1
 param detune 20

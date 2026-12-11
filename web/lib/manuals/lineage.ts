@@ -26,7 +26,7 @@ const manual: ProductManual = {
     {
       title: "The stage: XY worlds and the Strata card",
       body: [
-        "The XY world is a pad that offsets other controls from where they are set. At the centre it adds nothing; each direction adds or takes away. Sculpt sweeps Filter 1 (and Filter 2 with it) across and adds drive and Filter 1 resonance up. Reese moves Core Tone and Detune across, and Filter 2, its resonance and Width up. Strata moves Strata Pos across and Gen Mix up, shortening the loop span (or, in Freeze, the grains) as it rises. Disperse sweeps Filter 1 across and adds Disperse and Density up. Abyss moves Sub Warmth and Sub Phase across and closes Filter 1 as it rises. While you hold the pad without a key down, Lineage plays the Drone Key.",
+        "The XY world is a pad that offsets other controls from where they are set. At the centre it adds nothing; each direction adds or takes away. Sculpt sweeps Filter 1 (and Filter 2 with it) across and adds drive and Filter 1 resonance up. Reese moves Core Tone and Detune across, and Filter 2, its resonance and Width up. Strata moves Strata Pos across and Gen Mix up, shortening the loop span (or, in Freeze, the grains) as it rises. Disperse sweeps Filter 1 across and adds Disperse and Density up. Abyss moves Sub Warmth and Sub Phase across and closes Filter 1 as it rises. A press on the pad moves the notes you play and adds none of its own; turn on Touch play (on the Play page) and a press with no key down plays the last note played, or the Drone Key.",
         "The Strata card shows the current print as a waveform with its loop window; drag across the waveform to move Strata Pos, and drag the GEN MIX bar to blend the print in. PRINT renders the live sound, Print Length long, as the next generation (and raises Gen Mix to 78% if it was below 5%). STACK +1 sends the current print back through Filter 1, the drive, Filter 2, Disperse and Density for the generation after. BACK steps back a generation and CLEAR removes the print. LOAD WAV takes an audio file of your own, finds its pitch, and plays it as the print. BOUNCE WAV renders Print Length of what Lineage plays now; when it reads DRAG WAV, drag the file onto a track.",
       ],
       sections: ["XY World"],
@@ -35,7 +35,7 @@ const manual: ProductManual = {
       title: "Play",
       body: [
         `The voicing column sets how notes play. VOICE is Mono, Legato (overlapping notes tie) or Poly 4, which plays up to four voices of the core and Strata, with the sub following the lowest note. PORTAMENTO is Always or Legato, and the glide graph shows how the pitch arrives over Glide. BEND sets the pitch wheel’s range, OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the core and the sculpting chain 2×, 4× or 8×. ${ON_RENDER}`,
-        "AMP is the amplitude envelope, Attack, Decay, Sustain and Release, and Velocity sets how much quieter a soft note plays. Motion scales the six modulators. DRONE KEY is the note the stage’s readout, the pad and Drone hold play when no MIDI note is held, from C1 to B1; Drone hold keeps it sounding.",
+        "AMP is the amplitude envelope, Attack, Decay, Sustain and Release, and Velocity sets how much quieter a soft note plays. Motion scales the six modulators. DRONE KEY is the note the stage’s readout, Drone hold and, with Touch play on, the pad play when no MIDI note is held, from C1 to B1; Drone hold keeps it sounding. Touch play starts off, so the pad only shapes what a keyboard or a clip plays.",
       ],
       sections: ["Play"],
     },

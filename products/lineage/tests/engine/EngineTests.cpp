@@ -1530,3 +1530,42 @@ TEST_CASE("Sound overhaul invariants: zero-Doppler strata, flat Disperse, Butter
         }
     }
 }
+
+TEST_CASE("A press on the pad plays a note of its own only with Touch Play on", "[engine][pad]") {
+    constexpr double fs = 48000.0;
+    const auto peakOver = [](ln::Engine& eng, const ln::Params& p, int blocks) {
+        std::array<float, 256> l{}, r{};
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b) {
+            eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+        }
+        return peak;
+    };
+
+    auto p = ln::Params::defaults();
+    REQUIRE(p[ln::ParamId::touchPlay] == 0.0f);
+
+    SECTION("off, a press is silent; on, it plays, and turning it off mid-press lets the note go") {
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        p[ln::ParamId::padTouch] = 1.0f;
+        CHECK(peakOver(eng, p, 40) < 1.0e-4f);
+
+        p[ln::ParamId::touchPlay] = 1.0f;
+        const float playing = peakOver(eng, p, 40);
+        CHECK(playing > 0.05f);
+
+        p[ln::ParamId::touchPlay] = 0.0f;
+        peakOver(eng, p, 400); // the release and the tail
+        CHECK(peakOver(eng, p, 20) < playing * 0.01f);
+    }
+
+    SECTION("Drone hold plays whatever Touch Play says") {
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        p[ln::ParamId::padHold] = 1.0f;
+        CHECK(peakOver(eng, p, 40) > 0.05f);
+    }
+}

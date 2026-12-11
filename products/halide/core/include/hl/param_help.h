@@ -115,7 +115,7 @@ inline constexpr std::array<hba::core::ParamHelp, 142> kParamHelp{{
     {"echoDamp", "Softens high frequencies inside the echo feedback loop."},
     {"limit", "Engages the soft protective peak limiter on the stereo master output."},
     {"ceiling", "Sets the maximum output peak ceiling of the master limiter in decibels."},
-    {"touchPlay", "Lets clicking and dragging on the hero prism audition live notes or chords."},
+    {"touchPlay", "Lets a press on the wavetable ribbon play a note or chord; off, a drag only moves the sound."},
     {"mod3Speed", "Multiplies or divides the tempo-synced speed of Motion modulator 3."},
     {"mod4Speed", "Multiplies or divides the tempo-synced speed of Motion modulator 4."},
 
