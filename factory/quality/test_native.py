@@ -550,9 +550,11 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotRegex(triggers, r"(?m)^  push:", "Main's build must not start on each merge: measured 2026-12-07, "
                                                        "it held 14 of the 20 runners while the next pull request's "
                                                        "checks waited. Keep it on `schedule` and `workflow_dispatch`")
-        self.assertRegex(triggers, r'(?m)^  schedule:\n    - cron: "\d+ \*/\d+ \* \* \*"\n  workflow_dispatch:\n',
-                         "Main's build is the only one that builds every product on macOS and Windows and the only one "
-                         "that saves caches: it must run on a timer of a few hours, and by hand")
+        self.assertRegex(triggers, r"(?m)^  workflow_dispatch:\n", "Queue watch starts main's build by workflow_dispatch")
+        self.assertNotRegex(triggers, r"(?m)^  schedule:", "Main's build must not run on GitHub's timer: a build it "
+                                                           "started took the account's macOS runners from the merge "
+                                                           "queue. Queue watch starts it (queue_status.py --build-main) "
+                                                           "when the queue is empty or six hours have passed")
         concurrency = re.search(r"(?m)^concurrency:\n((?:  .*\n)+)", workflow)
         self.assertIsNotNone(concurrency, "native.yml no longer has a top-level concurrency block")
         self.assertEqual(concurrency.group(1),
