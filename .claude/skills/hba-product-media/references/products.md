@@ -740,15 +740,16 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   (`polyrhythmic-triplets.json` is "Triplet Polyrhythm"). The work dir's `tools/rm-state-tool check <state.bin>
   <preset.json>` feeds a set's decoded ProcessorState (`tools/extract_state.py`) to Remanence's own
   `setStateInformation` and compares program, parameters, routes, macro names and curves.
-- Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It
-  opens on the Tape station every time the window opens. The stage (Echo Field with its BLOOM band above 100 %, the
-  tape loop, the five pads THROW, BRAKE, FREEZE, REVERSE, KICK) is always above the deck. The six stations are kit
-  hotspots, not AX buttons: click their labels at window y 440 (editor y 421), x 157 Tape, 350 Heads, 543 Dub Loop,
-  737 Space, 930 Tone, 1123 Output. `rm-ui-snapshot --script` with `click 543 421`, `tick 30`, `expect focus 2`
-  previews a page without Live.
-- The Dub Loop page's TANK bar is the tank's gain (full at 1.0) and turns from teal to orange whenever Feedback is
-  above 99 %, whether or not the tank acts. The Space page draws the spring's decay on a 0-8 s axis with a Spring Decay
-  handle, and its RETURN bar follows the spring's level.
+- Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It opens
+  on the Tape station every time the window opens. The stage (Echo Field with its BLOOM band from the lowest Feedback
+  the dub loop can grow at, 74 % with Spring Dub Chamber's 30 % Resonance; the tape loop; the five pads THROW, BRAKE,
+  FREEZE, REVERSE, KICK) is always above the deck. The six stations are kit hotspots, not AX buttons: click their
+  labels at window y 440 (editor y 421), x 157 Tape, 350 Heads, 543 Dub Loop, 737 Space, 930 Tone, 1123 Output.
+  `rm-ui-snapshot --script` with `click 543 421`, `tick 30`, `expect focus 2` previews a page without Live.
+- The Dub Loop page's TANK bar is the tank's gain (full at 1.0) and turns from teal to orange whenever Feedback times
+  the dub filter's peak gain is above 0.99 (from 74 % on Spring Dub Chamber), whether or not the tank acts. The Space
+  page draws the spring's decay on a 0-8 s axis with a Spring Decay handle, and its RETURN bar follows the spring's
+  level.
 - Details (2.0 takes, HBA-289): the Dub Loop and Space pages at content px (640, 520), the stage at (560, 2). Covers,
   all in the editor background (0x0c0b0e in the video, 0x09090b in the stills): Dub Loop `[640, 520, 1920, 412]` (the
   stage's foot and the station row), `[640, 1114, 16, 26]` (the description's tail) and `[640, 1520, 176, 62]`
@@ -762,6 +763,13 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   video `[2492, 1118, 114, 38, 0x2a2829]` (the capture badge) and `[4352, 182, 750, 92, 0x303030]` (the Pack Overview
   panel's header and text); gallery `[2494, 1058, 138, 38, 0x2f2e2d]` plus `[2494, 1096, 138, 2, 0x000000]` (the
   badge overflows two rows below the title bar) and `[4352, 122, 750, 92, 0x363636]`.
+- Gallery retake (HBA-291, `v3`, the bloom band from #444): `at` indexes a take's stills, and both their count and
+  bar 1 move between takes (bar 1 fell 1.2 s earlier in the loop take, 0.8 s later in the space take and 0.3 s earlier
+  in the stage take than in `v2`), so the same `at` showed a different bar. Pick each shot by bar, read off Live's
+  position display in the `f-` still of the same time or by matching the still to the take's video: a still's name is
+  when its capture began, and the picture lands up to a second later. The brake is lit for two beats (bar 7 beats 1-2
+  and bar 13 beats 1-2 in the stage take); 07 lands on bar 7's. Live's Info View text at the session box's left edge
+  is masked: `[250, 2262, 208, 56, 0x363636]`.
 - In a recording the editor shows a ramp's value up to a frame or two late, so start and end captioned shots half a
   bar clear of a ramp, and cut between takes on beat 3 so the bar phase carries across.
 - Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping a bar or two before the end so

@@ -61,14 +61,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Dub Loop",
-        alt: "Remanence in Ableton Live 12 on the Hits track: a clip of snare and rim hits with the automation lanes for Feedback and Dub Cutoff, and the editor on Spring Dub Chamber's Dub Loop page with Feedback at 103 %",
+        alt: "Remanence in Ableton Live 12 on the Hits track: a clip of snare and rim hits with the automation lanes for Feedback and Dub Cutoff, and the editor on Spring Dub Chamber's Dub Loop page with Feedback at 95 %, its handle in the Echo Field's bloom band and the tape loop reading blooms",
       },
       {
         src: "/media/remanence/gallery/02-spring-dub-chamber-dub-loop.webp",
         width: 2560,
         height: 1596,
         label: "Spring Dub Chamber",
-        alt: "Spring Dub Chamber on the Dub Loop page with Feedback at 108 %: the Echo Field's handle in the Bloom band and the tape loop reading blooms, over the dub loop filter's response with its tank bar and Dub Cutoff at 1.00 kHz",
+        alt: "Spring Dub Chamber on the Dub Loop page with Feedback at 105 %: the Echo Field's handle in the bloom band, which starts at 74 % with Resonance at 30 %, and the tape loop reading blooms, over the dub loop filter's response with its tank bar and Dub Cutoff at 1.00 kHz",
       },
       {
         src: "/media/remanence/gallery/03-motor-dive-echo-throw.webp",
@@ -83,7 +83,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1080,
         detail: true,
         label: "Dub loop filter",
-        alt: "The Dub Loop page up close: the dub loop filter's response, its low-pass over the loop high-pass, with the tank bar across it, beside Feedback at 108 %, Dub Cutoff at 1.47 kHz, Loop HPF at 180 Hz, Cross-Feed and Resonance",
+        alt: "The Dub Loop page up close: the dub loop filter's response, its low-pass over the loop high-pass, with the tank bar across it, beside Feedback at 108 %, Dub Cutoff at 1.49 kHz, Loop HPF at 180 Hz, Cross-Feed and Resonance",
       },
       {
         src: "/media/remanence/gallery/05-reverse-spring-swell-space.webp",
@@ -106,7 +106,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         height: 1080,
         detail: true,
         label: "Tape brake",
-        alt: "The stage up close mid-brake: the Brake pad lit, the tape loop reading Brake 22 % with the echoes' pitch at -26.4 st, and the Echo Field drawing the pitch drag, above the Dub Loop station reading Braked",
+        alt: "The stage up close mid-brake: the Brake pad lit, the tape loop reading Brake 60 % with the echoes' pitch at -8.6 st, and the Echo Field drawing the pitch drag, above the Dub Loop station reading Braked",
       },
       {
         src: "/media/remanence/gallery/08-live-session-space.webp",
