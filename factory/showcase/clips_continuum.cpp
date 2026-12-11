@@ -140,12 +140,13 @@ void renderContinuumClips(const fs::path& repoRoot, const fs::path& outDir) {
     const fs::path tfDir = repoRoot / "products/tract-form/presets";
 
     {
-        // A reese walking F, D, A, C, two bars each; F major 7 sits over every one of them.
+        // A reese walking F, D, A, C, two bars each; F major 7 sits over every one of them. An octave lower, D's
+        // harmonics fall closer together than the mover's peak picker can tell apart, and D's bars pass unmoved.
         const std::vector<NoteEvent> walk = {
-            {0.0, 7.7, 29, 0.95f, 0.0f},
-            {8.0, 7.7, 26, 0.95f, 0.0f},
-            {16.0, 7.7, 33, 0.95f, 0.0f},
-            {24.0, 7.8, 36, 0.95f, 0.0f},
+            {0.0, 7.7, 41, 0.95f, 0.0f},
+            {8.0, 7.7, 38, 0.95f, 0.0f},
+            {16.0, 7.7, 45, 0.95f, 0.0f},
+            {24.0, 7.8, 48, 0.95f, 0.0f},
         };
         auto reese =
             renderTractSequence(tfDir / "coupled-reese.json", 172.0, 8, walk, [](tf::Params& p, tf::Engine&, double) {
@@ -180,7 +181,7 @@ void renderContinuumClips(const fs::path& repoRoot, const fs::path& outDir) {
                                             setMacro(p, 2, static_cast<float>(0.7 * ramp(t, 0.5, 0.875))); // Quick
                                         });
         emitClip(outDir, "continuum", "02-liquid-fifths-chords", "Liquid Fifths", "Glide", 172.0, "G Minor",
-                 "Held G minor chords: each new chord is heard, then its partials slide into G and D with a 600 ms "
+                 "Held chords in G minor: each new chord is heard, then its partials slide into G and D with a 600 ms "
                  "Glide; Quick shortens the slide over the last four bars",
                  std::move(wet), -15.9);
     }
@@ -257,9 +258,9 @@ void renderContinuumClips(const fs::path& repoRoot, const fs::path& outDir) {
             },
             bass);
         emitClip(outDir, "continuum", "05-harmonic-lens-pad", "Harmonic Lens", "Harmonics", 172.0, "A Minor",
-                 "A saw pad with MIDI notes A, F, D and E held for Follow: its partials gather on each note's "
+                 "A saw pad with the target on MIDI Notes and A, F, D and E held: its partials gather on each note's "
                  "harmonic series, from further away as Spread widens Reach, and Hollow fades the even harmonics "
-                 "out over the last bars",
+                 "down over the last bars",
                  std::move(wet), -16.2);
     }
 
