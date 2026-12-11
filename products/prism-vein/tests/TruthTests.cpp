@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -56,7 +57,7 @@ TEST_CASE("The Lattice plays the response the editor draws: every mode's band-pa
     for (double fs : {44100.0, 48000.0, 96000.0}) {
         const Voices voices = fm9Voices(fs);
         LatticeShape shape;
-        shape.decayMs = 250.0; // short, so the probe's settle covers the ring
+        shape.decayMs = 250.0; // short, so the ring has died away in about a second
         shape.partials = 6.0;
         shape.width = 0.8;
         shape.series = Series::harmonic;
@@ -81,19 +82,25 @@ TEST_CASE("The Lattice plays the response the editor draws: every mode's band-pa
             latticeResponse(modes, hz, fs, l, r);
             peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
         }
+        // One impulse reads both sides at every probe.
+        constexpr double kImpulseLimit = 10.0;
+        const auto sides = probe::impulseResponses(
+            [&](double x) {
+                double ol = 0.0, orr = 0.0;
+                bank->process(x, ol, orr);
+                return std::array<double, 2>{ol, orr};
+            },
+            fs, kImpulseLimit);
+        {
+            INFO("fs " << fs << " still rings after " << kImpulseLimit
+                       << " s: raise kImpulseLimit, or measure this setting with sines");
+            REQUIRE(sides[0].diedAway);
+        }
         for (double hz : probes) {
             std::complex<double> l, r;
             latticeResponse(modes, hz, fs, l, r);
             for (int side = 0; side < 2; ++side) {
-                bank->reset();
-                bank->setModes(modes, 1);
-                const auto measured = probe::responseAt(
-                    [&](double x) {
-                        double ol = 0.0, orr = 0.0;
-                        bank->process(x, ol, orr);
-                        return side == 0 ? ol : orr;
-                    },
-                    hz, fs, 1.5, 64);
+                const auto measured = sides[static_cast<std::size_t>(side)].responseAt(hz);
                 const auto drawn = side == 0 ? l : r;
                 if (std::abs(drawn) < peak * 1.0e-3)
                     continue;
