@@ -2,6 +2,14 @@
 # A press on the ribbon moves the sound and plays nothing until PLAY's chip, which reads TOUCH OFF until it is on, turns Touch Play on; a second
 # click turns it off. Once the tail has died away, HOLD latches a note whatever Touch Play says.
 tick 5
+expect oscABank 0
+down 140 627
+up 140 627
+expect oscABank 1
+expect oscATable 1
+down 80 627
+up 80 627
+expect oscABank 0
 expect touchPlay 0
 down 300 250
 tick 10
