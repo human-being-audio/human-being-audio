@@ -325,6 +325,9 @@ def archive_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
 
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
+# What each plug-in lists last in its FORMATS: AAX only in a build that asks for it with HBA_AAX
+# (cmake/StudioProduct.cmake), which no release does.
+AAX_FORMAT = "${HBA_aax_format}"
 
 # The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
 # (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
@@ -389,6 +392,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
         built: set[str] = set()
         for match in _FORMATS.finditer(text):
             built.update(match.group(1).split())
+        built.discard(AAX_FORMAT)
         if wraps_clap and re.search(r"\bhba_(?:product|clap_plugins)\s*\(", text):
             built.add("CLAP")
         if built - offered:
@@ -397,6 +401,51 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
         if built & set(studio["formatsNotOffered"]):
             gaps.append(f"{name}: builds {', '.join(sorted(built & set(studio['formatsNotOffered'])))}, which "
                         "studio.json's formatsNotOffered says isn't offered")
+    return gaps
+
+
+# The Pro Tools categories an effect can file itself under: JUCE 9.0.6's AAX_CATEGORY names (_juce_aax_categories_to_int
+# in JUCEUtils.cmake) but None, which lists it nowhere, the two generators, which are instruments, WrappedPlugin, and
+# MIDIEffect, which JUCE gives a plug-in with no audio.
+AAX_EFFECT_CATEGORIES = ("EQ", "Dynamics", "PitchShift", "Reverb", "Delay", "Modulation", "Harmonic", "NoiseReduction",
+                         "Dither", "SoundField", "Effect")
+AAX_INSTRUMENT_CATEGORY = "SWGenerators"
+_JUCE_ADD_PLUGIN = re.compile(r"(?m)^[ \t]*juce_add_plugin\((\w+)\s")
+
+
+def aax_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Where a product's plug-in would build no AAX when HBA_AAX asks for one, or would land in the wrong Pro Tools
+    menu: each juce_add_plugin lists ${HBA_aax_format} last in its FORMATS and names its AAX_CATEGORY, SWGenerators
+    for an instrument (IS_SYNTH TRUE) and an effect's own category otherwise. Every AAX reports studio.json's
+    aaxManufacturerCode."""
+    gaps: list[str] = []
+    code = catalog.studio(root).get("aaxManufacturerCode", "")
+    if not (isinstance(code, str) and re.fullmatch(r"[ -~]{4}", code)):
+        gaps.append(f"studio.json: aaxManufacturerCode is {code!r}, not the four characters Avid registered")
+    for slug in slugs:
+        for path in sorted(f for f in files if f.startswith(f"products/{slug}/") and f.endswith("CMakeLists.txt")
+                           and (root / f).is_file()):
+            text = _strip_cmake_comments((root / path).read_text(encoding="utf-8"))
+            for call in _JUCE_ADD_PLUGIN.finditer(text):
+                depth, end = 1, call.end()
+                while depth and end < len(text):
+                    depth += {"(": 1, ")": -1}.get(text[end], 0)
+                    end += 1
+                arguments = text[call.end():end - 1]
+                where = f"{path}: {call[1]}"
+                formats = re.search(r"\bFORMATS\s+([^\n)]*)", arguments)
+                if formats is None or formats[1].split()[-1:] != [AAX_FORMAT]:
+                    gaps.append(f"{where} does not list {AAX_FORMAT} last in its FORMATS")
+                category = re.search(r"\bAAX_CATEGORY\s+(\S+)", arguments)
+                named = category[1].removeprefix("AAX_ePlugInCategory_") if category else None
+                instrument = re.search(r"\bIS_SYNTH\s+TRUE\b", arguments) is not None
+                if named is None:
+                    gaps.append(f"{where} names no AAX_CATEGORY")
+                elif instrument and named != AAX_INSTRUMENT_CATEGORY:
+                    gaps.append(f"{where} is an instrument filed as {category[1]}, not "
+                                f"AAX_ePlugInCategory_{AAX_INSTRUMENT_CATEGORY}")
+                elif not instrument and named not in AAX_EFFECT_CATEGORIES:
+                    gaps.append(f"{where} is an effect filed as {category[1]}, which is no effect's category")
     return gaps
 
 
