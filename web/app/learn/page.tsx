@@ -2,18 +2,21 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+import { course } from "../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
-import { ideas, lessons } from "../../lib/lessons.ts";
+import { lessons } from "../../lib/lessons.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { practice } from "../../lib/practice.ts";
+import { Transport } from "./blind-corner/studio.tsx";
 
 import "./learn.css";
+import "./blind-corner/track.css";
 
 export const metadata: Metadata = {
   ...pageMeta("/learn"),
   title: "Field Guides",
   description:
-    "Hear a technique, try it in a track and read the line of code behind it. Four short films and playable examples from Human Being Audio.",
+    "Build a drum and bass track in Ableton Live, test your ears and explore the code behind eight playable lessons.",
 };
 
 const Hub = () => (
@@ -24,11 +27,64 @@ const Hub = () => (
         <h1>Field Guides</h1>
       </div>
       <p>
-        Start with a short film and a playable loop, or jump to a studio
-        challenge. Choose a take by ear, uncover the settings and try the same
-        edit with the MIDI and backing track.
+        Learn a sound in <a href="#foundations">four short studies</a> or build
+        a track from scratch in Ableton Live. Hear each move, try it in a mix
+        and trace it to the code.
       </p>
     </header>
+    <section
+      className="bc-feature"
+      id="blind-corner"
+      aria-labelledby="bc-title"
+    >
+      <div className="bc-lead">
+        <div>
+          <p className="label">05–08 · Advanced · Drum and bass</p>
+          <h2 id="bc-title">Blind Corner</h2>
+          <p>
+            Can you hear a hat move 15 milliseconds? Play the finished track,
+            then rebuild it from a blank Set. Each chapter ends with a decision
+            you can test blind.
+          </p>
+          <p className="label">171.43 BPM　/　F minor　/　128 bars</p>
+        </div>
+        <Transport />
+      </div>
+      <div className="bc-chapters">
+        {course.map(({ id, slug, title, topic }) => (
+          <Link key={slug} href={`/learn/blind-corner/${slug}`}>
+            <Image
+              src={`/learn/blind-corner/${id}/poster.webp`}
+              width={1920}
+              height={1080}
+              sizes="(max-width: 54rem) 45vw, 22vw"
+              alt=""
+            />
+            <span className="label">
+              {id}　{topic}
+            </span>
+            <h3>
+              {title} <span aria-hidden="true">↗</span>
+            </h3>
+          </Link>
+        ))}
+      </div>
+      <div className="bc-downloads">
+        <a href="/learn/blind-corner/session.zip" download>
+          Live 12 Set + MIDI ↓
+        </a>
+        <a href="/learn/blind-corner/drop.zip" download>
+          Eight-bar Set · No plug-ins ↓
+        </a>
+      </div>
+      <p className="bc-note">
+        The full Set uses Live 12 Standard or Suite and eight Human Being Audio
+        VST3s. The eight-bar Set includes the printed stems from Drop A.
+      </p>
+    </section>
+    <h2 className="bc-foundations" id="foundations">
+      01–04　Foundations
+    </h2>
     <section aria-label="Four field guides" className="guides-grid">
       {lessons.map(({ slug, title, intro, topic }, index) => (
         <article key={slug}>
@@ -69,18 +125,6 @@ const Hub = () => (
         musical decision to the code and a test. Ask a collaborator to explain
         it, then check the answer by ear.
       </p>
-    </section>
-    <section aria-label="Ideas for future chapters" className="guides-next">
-      <p className="label">On the sketchpad · Ideas for chapters 05–08</p>
-      {ideas.map(([name, title, description], i) => (
-        <div key={name}>
-          <span className="mono">
-            0{i + 5}　{name}
-          </span>
-          <h3>{title}</h3>
-          <p>{description}</p>
-        </div>
-      ))}
     </section>
   </main>
 );

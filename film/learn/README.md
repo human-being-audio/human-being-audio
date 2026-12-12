@@ -1,10 +1,14 @@
 # Field Guides
 
-Each guide connects one change you can hear, a small exercise in a track and one line from the plug-in’s engine. The website serves the finished films, English captions, posters a MIDI part and seven synchronised audio files per chapter directly from `web/public/learn`. Viewing the guides and rebuilding the website need no film tools or speech account.
+[Blind Corner · chapters 05–08](track/README.md) follows one drum and bass track from a blank Live Set to the master.
+
+## Foundations · chapters 01–04
+
+Each guide connects one change you can hear, a small exercise in a track and one line from the plug-in’s engine. The website serves the finished films, English captions, posters, a MIDI part and seven synchronised audio files per chapter directly from `web/public/learn`. Viewing the guides and rebuilding the website need no film tools or speech account.
 
 ## Preview and edit
 
-- Run `npm ci` and `npm run dev` from `web/` and open `/learn`. The lesson text, screen index, quoted line, listening prompts and future chapter ideas live in [lessons.ts](../../web/lib/lessons.ts). The guide pages, player and Pole Field experiments live in [app/learn](../../web/app/learn). Set a product’s `learnHref` in [catalog.ts](../../web/lib/catalog.ts) to link its page and manual. The lesson list supplies the static routes and sitemap.
+- Run `npm ci` and `npm run dev` from `web/` and open `/learn`. The lesson text, screen index, quoted line, and listening prompts live in [lessons.ts](../../web/lib/lessons.ts). The guide pages, player and Pole Field experiments live in [app/learn](../../web/app/learn). Set a product’s `learnHref` in [catalog.ts](../../web/lib/catalog.ts) to link its page and manual. The lesson list supplies the static routes and sitemap.
 - [edits.json](edits.json) holds the picture edit. Each card has a title, a listening cue and an optional spoken line. The gallery image shows the starting preset. Use `focus` to centre the push into the image. Keep the shot order in [Study.tsx](../src/Study.tsx) and [teach.py](teach.py) together. Each shot is 168 frames, 268,800 samples or four bars. Seven shots at 30 fps make 39.2 seconds. The first shot previews C, followed by A, B, C, the starting preset over B, a second listen to C and an exercise over C.
 - The A, B and C takes come from the C++ engines. The website plays them and the backing from a common start time. It changes gain over 16 ms, with a fixed 0.74 trim in both solo and mix. The film has its own narration mix. The optional Pole Field experiments use simplified browser models.
 

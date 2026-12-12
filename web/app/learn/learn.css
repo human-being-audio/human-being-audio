@@ -143,22 +143,6 @@
       max-width: 12ch;
     }
   }
-  .guides-next {
-    & > div {
-      display: grid;
-      grid-template-columns: 1fr 1.6fr 2fr;
-      gap: 1.3rem;
-      padding-block: 1.2rem;
-      border-top: 1px solid var(--line);
-      align-items: baseline;
-    }
-    & .mono {
-      font-size: var(--step--1);
-    }
-    & p {
-      color: var(--ink-2);
-    }
-  }
   .guide-opening,
   .guide-part {
     display: grid;
@@ -541,8 +525,7 @@
     .guides-intro,
     .guide-opening,
     .guide-part,
-    .guide-part:is(#studio, #code),
-    .guides-next > div {
+    .guide-part:is(#studio, #code) {
       grid-template-columns: minmax(0, 1fr);
       gap: 1.5rem;
     }
@@ -559,9 +542,6 @@
     .guide-opening h1 {
       max-inline-size: 17ch;
       font-size: clamp(2.8rem, 9.5vw, 5rem);
-    }
-    .guides-next > div {
-      gap: 0.42rem;
     }
     .guide-nav a {
       font-size: var(--step--1);

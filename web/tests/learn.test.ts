@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { buildSitemap } from "../app/sitemap.ts";
 import { PRODUCTS } from "../lib/catalog.ts";
-import { lessons, ideas } from "../lib/lessons.ts";
+import { lessons } from "../lib/lessons.ts";
 
 void test("four playable lessons link from the correct products and sitemap", () => {
   const listed = new Set(
@@ -14,7 +14,6 @@ void test("four playable lessons link from the correct products and sitemap", ()
     lessons.map((l) => l.slug),
     ["pole-field", "tract-form", "cutline", "aperture"]
   );
-  assert.equal(ideas.length, 4);
   for (const { slug, learnHref } of PRODUCTS) {
     const guide = lessons.some((l) => l.slug === slug);
     assert.equal(learnHref, guide ? `/learn/${slug}` : undefined, slug);

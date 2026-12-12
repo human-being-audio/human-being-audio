@@ -199,26 +199,3 @@ export const lessons = [
       "Listen after the hit and compare the level a second later. The long setting should still ring. Decay describes a gradual fade. The tail can still be audible after that time.",
   },
 ] as const satisfies readonly Lesson[];
-
-export const ideas = [
-  [
-    "Datum",
-    "Fit a kick around a bass line",
-    "Choose a kick length by listening to the first bass note after it.",
-  ],
-  [
-    "Livecut Redux",
-    "Turn one break into a reply",
-    "Leave the first half alone and slice an answer into the second.",
-  ],
-  [
-    "Remanence",
-    "Throw one note into an echo",
-    "Send the end of a phrase to a delay and bring the repeats back under control.",
-  ],
-  [
-    "Crestline",
-    "Compare loudness fairly",
-    "Match the playback levels before judging what happened to the snare.",
-  ],
-] as const;

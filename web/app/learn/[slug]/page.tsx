@@ -238,7 +238,9 @@ const Page = async (props: PageProps) => {
           <Link href={`/plugins/${slug}/manual`}>{name} manual</Link>
         </div>
         {next === undefined ? (
-          <Link href="/learn">Back to all guides →</Link>
+          <Link href="/learn/blind-corner/drums">
+            Next · Build a drum and bass track →
+          </Link>
         ) : (
           <Link href={`/learn/${next.slug}`}>Next · {next.title} →</Link>
         )}

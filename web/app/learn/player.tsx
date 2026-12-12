@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { stems } from "../../lib/blind-corner.ts";
 import type { Takes } from "../../lib/lessons.ts";
 import type { Practice, GuideSlug } from "../../lib/practice.ts";
 import { PLAY_EVENT, getPlayEventSlug } from "../showcase-player.tsx";
 import { TakeDiagram } from "./take-diagram.tsx";
 
-const claim = (slug: string) => {
+export const claim = (slug: string) => {
   window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
 };
 
@@ -15,10 +16,12 @@ export const Film = ({
   slug,
   title,
   visual,
+  duration = "0:39",
 }: {
   slug: string;
   title: string;
   visual: string;
+  duration?: string;
 }) => {
   const ref = useRef<HTMLVideoElement>(null);
   const source = `${slug}:lesson`;
@@ -58,7 +61,7 @@ export const Film = ({
         />
       </video>
       <figcaption className="mono">
-        Watch the lesson · 0:39 · English CC
+        Watch the lesson · {duration} · English CC
         <span>{visual}</span>
       </figcaption>
     </figure>
@@ -68,6 +71,7 @@ export const Film = ({
 interface Session {
   context: AudioContext;
   gains: GainNode[];
+  bus: GainNode;
   request: AbortController;
   frame: number;
 }
@@ -75,15 +79,26 @@ interface Session {
 interface Choice {
   take: number;
   mix: boolean;
+  mono?: boolean;
+  audible?: boolean[];
 }
+const takes = ["x", "y", "z"];
 const tracks = {
+  stems: stems.map(([slug]) => slug),
+  master: takes,
+  comparison: [...takes, ...takes.map((id) => `solo-${id}`)],
   loop: ["a", "b", "c", "backing"],
   challenge: ["x", "y", "z", "backing"],
 };
-const level = (index: number, { take, mix }: Choice) =>
-  index === take || (mix && index === 3) ? 0.74 : 0;
+const level = (index: number, { take, mix, audible }: Choice) => {
+  if (audible) {
+    return audible[index] ? 0.9 : 0;
+  }
+  return index === take || (mix && index === 3) ? 0.74 : 0;
+};
 
 const switchTo = (session: Session, choice: Choice) => {
+  session.bus.channelCount = choice.mono === true ? 1 : 2;
   const time = session.context.currentTime;
   for (const [i, gain] of session.gains.entries()) {
     gain.gain.cancelScheduledValues(time);
@@ -103,12 +118,13 @@ interface Exercise {
   practice: Practice;
 }
 
-const useLoop = (slug: string, mode: keyof typeof tracks) => {
+export const useLoop = (slug: string, mode: keyof typeof tracks) => {
   const session = useRef<Session | null>(null);
   const progress = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<Choice>({
     take: 0,
     mix: mode === "challenge",
+    audible: mode === "stems" ? tracks.stems.map(() => true) : undefined,
   });
   const latest = useRef(choice);
   const select = (next: Choice) => {
@@ -170,6 +186,7 @@ const useLoop = (slug: string, mode: keyof typeof tracks) => {
       context: ctx,
       request: new AbortController(),
       gains: [],
+      bus: ctx.createGain(),
       frame: 0,
     };
     session.current = live;
@@ -178,11 +195,13 @@ const useLoop = (slug: string, mode: keyof typeof tracks) => {
       if (session.current !== live) {
         return;
       }
+      const root =
+        mode === "loop" || mode === "challenge" ? `${slug}/audio` : slug;
       const sounds =
         buffers ??
         (await Promise.all(
           tracks[mode].map(async (key) => {
-            const response = await fetch(`/learn/${slug}/audio/${key}.flac`, {
+            const response = await fetch(`/learn/${root}/${key}.flac`, {
               signal: live.request.signal,
             });
             if (!response.ok) {
@@ -195,6 +214,9 @@ const useLoop = (slug: string, mode: keyof typeof tracks) => {
         return;
       }
       setBuffers(sounds);
+      live.bus.channelCountMode = "explicit";
+      live.bus.channelCount = latest.current.mono === true ? 1 : 2;
+      live.bus.connect(ctx.destination);
       const start = ctx.currentTime + 0.04;
       for (const [i, buffer] of sounds.entries()) {
         const voice = ctx.createBufferSource();
@@ -202,7 +224,7 @@ const useLoop = (slug: string, mode: keyof typeof tracks) => {
         voice.loop = true;
         const gain = ctx.createGain();
         gain.gain.value = level(i, latest.current);
-        voice.connect(gain).connect(ctx.destination);
+        voice.connect(gain).connect(live.bus);
         live.gains.push(gain);
         voice.start(start);
       }
