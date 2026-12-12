@@ -12,7 +12,7 @@ add_executable(rc-engine-tests
 hba_build_for_host_only(rc-engine-tests)
 target_link_libraries(rc-engine-tests PRIVATE rc_engine_internal Catch2::Catch2WithMain rc_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(rc-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(rc-engine-tests "~[timing]")
 else()
     catch_discover_tests(rc-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

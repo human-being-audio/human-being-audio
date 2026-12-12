@@ -9,7 +9,7 @@ add_executable(bn_engine_tests engine/EngineTests.cpp engine/PictureTruthTests.c
 hba_build_for_host_only(bn_engine_tests)
 target_link_libraries(bn_engine_tests PRIVATE bn_engine bn_core Catch2::Catch2WithMain bn_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(bn_engine_tests "[engine]")
+    hba_realtime_suite(bn_engine_tests)
 else()
     catch_discover_tests(bn_engine_tests DISCOVERY_MODE PRE_TEST)
 endif()

@@ -15,7 +15,7 @@ add_executable(ap-engine-tests
 hba_build_for_host_only(ap-engine-tests)
 target_link_libraries(ap-engine-tests PRIVATE ap_engine_internal Catch2::Catch2WithMain ap_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(ap-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(ap-engine-tests "~[timing]")
 else()
     catch_discover_tests(ap-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

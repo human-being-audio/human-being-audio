@@ -922,12 +922,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.realtime_suite_gaps(repo_rules.tracked_files())
         if gaps:
             self.fail("RealtimeSanitizer finds a blocking call only in code a test reaches, so it runs every engine "
-                      "test. To make a slow one cheaper there, sample its sweeps with `sweep`, `sweepStep`, "
-                      "`sweepLimit` or `HBA_SWEEP` from `hba/core/test/sweep.h`: the test and its path stay "
-                      "instrumented, and a build at the full depth still plays the whole sweep. Don't leave its tag out of "
-                      "`hba_realtime_suite` (only a clock test's `[timing]` or `[benchmark]`, and Livecut Redux's "
-                      "`[core]` and `[presets]`, which run no engine, are left out), and don't compile code out "
-                      "under `HBA_RTSAN`:\n" + "\n".join(gaps))
+                      "test. Give `hba_realtime_suite` only the tags it leaves out (`hba_realtime_suite(target "
+                      "\"~[timing]\")`, or no spec at all), never a tag a test must have such as `[engine]`: a test "
+                      "tagged only by its feature (`[truth]`, `[dsp]`) would never run there. To make a slow one "
+                      "cheaper there, sample its sweeps with `sweep`, `sweepStep`, `sweepLimit` or `HBA_SWEEP` from "
+                      "`hba/core/test/sweep.h`: the test and its path stay instrumented, and a build at the full depth "
+                      "still plays the whole sweep. Don't leave its tag out of `hba_realtime_suite` (only a clock "
+                      "test's `[timing]` or `[benchmark]`, and Livecut Redux's `[core]` and `[presets]`, which run no "
+                      "engine, are left out), and don't compile code out under `HBA_RTSAN`:\n" + "\n".join(gaps))
 
     def test_no_wrapping_millisecond_counter(self):
         hits = repo_rules.wrapping_millisecond_counter_hits(repo_rules.tracked_files())
@@ -1545,7 +1547,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(repo_rules.product_warning_gaps(files, root),
                              ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"])
 
-    def test_realtime_suite_gaps_catch_a_tag_left_out_and_code_compiled_out(self):
+    def test_realtime_suite_gaps_catch_a_tag_required_or_left_out_and_code_compiled_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = _write_tree(root, {
@@ -1556,6 +1558,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "endif()\n"
                 ),
                 "products/b/tests/CMakeLists.txt": 'hba_realtime_suite(BEngineTests "~[core]~[presets]~[benchmark]")\n',
+                "products/c/tests/CMakeLists.txt": "hba_realtime_suite(c_engine_tests)\n",
+                "products/d/tests/CMakeLists.txt": 'hba_realtime_suite(d_engine_tests "*")\n',
+                "products/e/tests/engine/CMakeLists.txt": (
+                    "hba_realtime_suite(\n"
+                    '    e_engine_tests "~[timing]Every tempo")\n'
+                ),
                 "products/a/tests/EngineTests.cpp": (
                     "// HBA_RTSAN is defined by hba_realtime_suite\n"
                     "#if !defined(HBA_RTSAN)\n"
@@ -1566,8 +1574,11 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 repo_rules.SWEEP_HEADER: "#if defined(HBA_RTSAN)\n#endif\n",
             })
             self.assertEqual(repo_rules.realtime_suite_gaps(files, root), [
+                "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `[engine]`",
                 "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite leaves out [slow]",
                 "products/a/tests/EngineTests.cpp:2: reads HBA_RTSAN",
+                "products/d/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `*`",
+                "products/e/tests/engine/CMakeLists.txt: the RealtimeSanitizer suite runs only `Every tempo`",
             ])
 
     def test_windows_crt_allows_win32_guarded_getenv_and_catches_unguarded(self):
@@ -2220,7 +2231,9 @@ class AptStepTests(unittest.TestCase):
                       "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
                       "`timeout-minutes`, and install with `bash cmake/apt-install.sh <packages>` (or "
                       "`xargs -a <list> bash cmake/apt-install.sh`), never apt-get itself: the script cuts a hung "
-                      "download off, and starts again from fresh package lists when an update leaves none:\n" + "\n".join(gaps))
+                      "download off, and starts again from fresh package lists when an update leaves none. A job "
+                      "that installs on every product's run uses `./.github/actions/apt-packages`, which installs "
+                      "through the script from main's cache of the packages:\n" + "\n".join(gaps))
 
     def test_apt_step_timeout_gaps_name_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2247,7 +2260,13 @@ class AptStepTests(unittest.TestCase):
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
                                            "      - run: cmake --preset ci\n"
-                                           "      - run: bash scripts/playwright-deps.sh chromium\n",
+                                           "      - run: bash scripts/playwright-deps.sh chromium\n"
+                                           "      - uses: ./.github/actions/apt-packages\n"
+                                           "        with:\n"
+                                           "          cache: engine\n"
+                                           "      - name: Cached in time\n"
+                                           "        timeout-minutes: 20\n"
+                                           "        uses: ./.github/actions/apt-packages\n",
                 ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
                                                  "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
@@ -2258,6 +2277,7 @@ class AptStepTests(unittest.TestCase):
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
                 ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
                 ".github/workflows/a.yml:22: - run: bash scripts/playwright-deps.sh chromium",
+                ".github/workflows/a.yml:23: - uses: ./.github/actions/apt-packages",
             ])
 
     def test_no_workflow_has_playwright_install_its_own_ubuntu_packages(self):
@@ -2402,9 +2422,13 @@ class TestParallelismTests(unittest.TestCase):
                       "}\n")
             files = _write_tree(root, {
                 "products/a/tests/CMakeLists.txt": (
+                    "if(HBA_RTSAN)\n"
+                    '    hba_realtime_suite(a_engine_tests "~[timing]")\n'
+                    "else()\n"
                     'catch_discover_tests(a_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)\n'
                     'catch_discover_tests(a_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST\n'
                     "    PROPERTIES RUN_SERIAL TRUE)\n"
+                    "endif()\n"
                     "catch_discover_tests(a_plugin_tests DISCOVERY_MODE PRE_TEST)\n"),
                 "products/a/tests/EngineTests.cpp": (
                     budget % ("fast enough", "[engine][timing]")
@@ -2412,6 +2436,7 @@ class TestParallelismTests(unittest.TestCase):
                       "    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);\n}\n"
                     + budget % ("not alone", "[engine][benchmark]")),
                 "products/b/tests/CMakeLists.txt": (
+                    "hba_realtime_suite(b_engine_tests)\n"
                     "catch_discover_tests(b_engine_tests DISCOVERY_MODE PRE_TEST)\n"
                     "# catch_discover_tests(b_engine_tests TEST_SPEC \"[perf]\" PROPERTIES RUN_SERIAL TRUE)\n"
                     'catch_discover_tests(b_engine_tests TEST_SPEC "[benchmark]" PROPERTIES RUN_SERIAL TRUE)\n'),
@@ -2422,6 +2447,8 @@ class TestParallelismTests(unittest.TestCase):
                 "takes it",
                 "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also with the rest: its "
                 'other catch_discover_tests needs TEST_SPEC "~[benchmark]"',
+                "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also under "
+                'RealtimeSanitizer: its hba_realtime_suite needs "~[benchmark]"',
                 "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
                 "takes it"])
 
@@ -2475,6 +2502,66 @@ class TestParallelismTests(unittest.TestCase):
                 "products/loose/CMakePresets.json: no `dev` test preset",
                 "products/loose/CMakePresets.json: no `check` workflow preset",
                 "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
+
+
+class TestBudgetTests(unittest.TestCase):
+    def test_every_test_fits_the_budget_or_its_allowance(self):
+        gaps = repo_rules.test_budget_gaps(repo_rules.studio_products(), repo_rules.tracked_files())
+        if gaps:
+            self.fail("A test may run for the seconds the `tests` preset in cmake/native-presets.json gives every "
+                      "test; CTest stops it there and ci_summary.py says so. A test that needs longer is listed in "
+                      "cmake/test-budget/allowance.json with its product, its exact name, the seconds it may run "
+                      f"(twice its slowest CI time, at most {repo_rules.MAX_TEST_SECONDS}) and the reason. Rename or "
+                      "remove an entry when its test is renamed, removed or made cheaper, and keep the budget in that "
+                      "one preset:\n" + "\n".join(gaps))
+
+    def test_every_product_reads_the_allowance_after_its_tests(self):
+        macro = (repo_rules.ROOT / "cmake/StudioProject.cmake").read_text(encoding="utf-8")
+        body = macro[macro.index("macro(hba_product_tests"):]
+        body = body[:body.index("endmacro()")]
+        self.assertTrue(body.rstrip().removesuffix("endif()").rstrip().endswith(
+            'add_subdirectory("${HBA_STUDIO_ROOT}/cmake/test-budget" "${PROJECT_BINARY_DIR}/test-budget")'),
+            "hba_product_tests adds cmake/test-budget last: its include sets each allowed test's TIMEOUT, so it "
+            "must run after every test is defined")
+
+    def test_test_budget_gaps_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowance = [
+                {"product": "a", "test": "renders every preset", "seconds": 120, "reason": "every preset"},
+                {"product": "a", "test": "a split name", "seconds": 90, "reason": "split"},
+                {"product": "a", "test": "ui.script.long", "seconds": 90, "reason": "a script"},
+                {"product": "a", "test": "renamed since", "seconds": 90, "reason": "stale"},
+                {"product": "a", "test": "renders every preset", "seconds": 60, "reason": " "},
+                {"product": "gone", "test": "x", "seconds": 90, "reason": "retired"},
+                {"product": "a", "test": "a split name", "seconds": 900, "reason": "too long", "lane": "rtsan"},
+            ]
+            files = _write_tree(root, {
+                "cmake/native-presets.json": json.dumps({"testPresets": [
+                    {"name": "tests", "hidden": True, "execution": {"timeout": 60}},
+                    {"name": "tests-ci", "hidden": True, "inherits": "tests"}]}),
+                "cmake/native-test-presets.json": json.dumps({"testPresets": [
+                    {"name": "ci", "inherits": "tests-ci", "execution": {"jobs": 4, "timeout": 300}}]}),
+                "cmake/test-budget/allowance.json": json.dumps({"allowance": allowance}),
+                "products/a/CMakePresets.json": json.dumps({"include": ["../../cmake/native-test-presets.json"]}),
+                "products/a/tests/EngineTests.cpp": (
+                    'TEST_CASE("renders every preset", "[engine]") {}\n'
+                    'TEST_CASE ("a split "\n          "name") {}\n'
+                    '// TEST_CASE("renamed since") {}\n'),
+                "products/a/tests/CMakeLists.txt": "add_test(NAME ui.script.long COMMAND run)\n",
+            })
+            self.assertEqual(repo_rules.test_budget_gaps(["a"], files, root), [
+                "cmake/native-test-presets.json: test preset `ci` sets its own execution.timeout",
+                f"{repo_rules.TEST_ALLOWANCE} entry 4: a has no test named `renamed since`",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is listed twice",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is allowed 60 s, not over the 60 s "
+                "budget and at most 600 s",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` gives no reason",
+                f"{repo_rules.TEST_ALLOWANCE} entry 6: `gone` is not a product",
+                f"{repo_rules.TEST_ALLOWANCE} entry 7: needs exactly product, test, seconds and reason"])
+            (root / "cmake/native-presets.json").write_text(json.dumps({"testPresets": [{"name": "tests"}]}))
+            self.assertIn("cmake/native-presets.json: the `tests` preset sets no execution.timeout in whole seconds",
+                          repo_rules.test_budget_gaps(["a"], files, root))
 
 
 class WorkflowPinTests(unittest.TestCase):

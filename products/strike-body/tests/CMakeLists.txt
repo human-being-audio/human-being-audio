@@ -12,7 +12,7 @@ target_compile_definitions(sb_engine_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOUR
 hba_build_for_host_only(sb_engine_tests)
 target_link_libraries(sb_engine_tests PRIVATE sb_engine Catch2::Catch2WithMain sb_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(sb_engine_tests "[engine]~[timing]") # a clock means nothing under its instrumentation
+    hba_realtime_suite(sb_engine_tests "~[timing]") # a clock means nothing under its instrumentation
 else()
     catch_discover_tests(sb_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget, so it runs alone: in parallel with other tests it measures the machine's load.

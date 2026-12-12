@@ -16,7 +16,7 @@ hba_build_for_host_only(tg_engine_tests)
 target_link_libraries(tg_engine_tests PRIVATE tg_engine Catch2::Catch2WithMain tg_warnings)
 target_compile_definitions(tg_engine_tests PRIVATE TG_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
-    hba_realtime_suite(tg_engine_tests "[engine]~[timing]") # a clock means nothing under its instrumentation
+    hba_realtime_suite(tg_engine_tests "~[timing]") # a clock means nothing under its instrumentation
 else()
     catch_discover_tests(tg_engine_tests DISCOVERY_MODE PRE_TEST)
 endif()

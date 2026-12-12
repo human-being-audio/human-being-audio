@@ -48,11 +48,13 @@ runs:
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
-    - name: Name the failed tests
-      if: failure() && steps.tests.outcome == 'failure'
+    - name: Report the tests' times and failures
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/rtsan/junit.xml
+      env:
+        OUTCOME: ${{ steps.tests.outcome }}
+      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit --outcome "$OUTCOME" build/rtsan/junit.xml
     - if: failure() && steps.tests.outcome == 'failure'
       uses: actions/upload-artifact@v7
       with:

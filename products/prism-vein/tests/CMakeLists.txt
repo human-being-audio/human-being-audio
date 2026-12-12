@@ -23,7 +23,7 @@ target_compile_features(pv_engine_tests PRIVATE cxx_std_20)
 target_link_libraries(pv_engine_tests PRIVATE pv_engine pv_core Catch2::Catch2WithMain pv_warnings)
 target_compile_definitions(pv_engine_tests PRIVATE PV_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
-    hba_realtime_suite(pv_engine_tests "[engine]~[timing]") # a clock means nothing under its instrumentation
+    hba_realtime_suite(pv_engine_tests "~[timing]") # a clock means nothing under its instrumentation
 else()
     catch_discover_tests(pv_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget, so it runs alone: in parallel with other tests it measures the machine's load.

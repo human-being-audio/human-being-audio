@@ -40,7 +40,9 @@ SHARED_TESTS = re.compile(r"modules/[^/]+/tests/")
 LINUX_TOOLCHAIN = {"cmake/ubuntu-26.04-packages.txt", "cmake/with-window-manager.sh",
                    "factory/release/standalone-linux.py", "factory/release/linux_runtime.py",
                    "factory/release/linux-distros.sh"}
-LINUX_APT = "cmake/apt-install.sh"
+# How every Linux job installs its packages, and the action through which the Ubuntu, RealtimeSanitizer and modules
+# jobs install them from main's cache.
+LINUX_APT = ("cmake/apt-install.sh", ".github/actions/apt-packages/")
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
 # What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
@@ -254,12 +256,12 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
-    linux_apt = LINUX_APT in paths
+    linux_apt = {p for p in paths if p.startswith(LINUX_APT)}
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
     format_settings = paths.intersection(FORMAT_SETTINGS)
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
-                                      {LINUX_APT}, macos_toolchain, format_settings, tidy_settings)
+                                      linux_apt, macos_toolchain, format_settings, tidy_settings)
     native = affected(products, None if changes is None else cross_platform, root)
     macos = [p for p in native if p != "livecut-redux"]
     if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
@@ -345,6 +347,9 @@ CACHE_INPUTS = {
     "cmake/StudioProject.cmake": EVERY_NATIVE_CACHE,
     "cmake/native-presets.json": EVERY_NATIVE_CACHE,
     "cmake/ubuntu-26.04-packages.txt": ("ubuntu",),
+    # The Ubuntu packages' cache key hashes the script, and the action spells the key.
+    "cmake/apt-install.sh": ("ubuntu", "realtime", "modules"),
+    ".github/actions/apt-packages/action.yml": ("ubuntu", "realtime", "modules"),
     "cmake/macos-build-tools.sh": ("macos", "livecut"),
     "cmake/windows-release.ps1": WINDOWS_CACHES,
     "web/package-lock.json": ("website",),

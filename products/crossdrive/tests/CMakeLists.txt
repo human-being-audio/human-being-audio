@@ -13,7 +13,7 @@ catch_discover_tests(xd-core-tests DISCOVERY_MODE PRE_TEST)
 add_executable(xd-engine-tests engine/EngineTests.cpp engine/TruthTests.cpp)
 target_link_libraries(xd-engine-tests PRIVATE xd_engine_internal Catch2::Catch2WithMain xd_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(xd-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(xd-engine-tests "~[timing]")
 else()
     catch_discover_tests(xd-engine-tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget needs the machine to itself.
