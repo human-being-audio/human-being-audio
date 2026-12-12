@@ -389,12 +389,20 @@
       {
         "category": "Clap & Slap",
         "presets": [
+          "Bubble Wrap Snap",
           "Dirty Neuro Clap",
+          "Disco Double Clap",
+          "Drum Machine Clap",
+          "Dungeon Clap",
           "Finger Snap",
+          "Flamenco Hands",
+          "Flashbulb Clap",
           "Hand Slap",
           "Hyperpop Slap",
           "Layered Neuro Clap",
+          "Palm Mute Slap",
           "Soft Bounce Industrial Clap",
+          "Terrace Clap",
           "Thick Body Clap",
           "Tight Stack Clap",
           "Warehouse Rim Clap"
@@ -403,13 +411,23 @@
       {
         "category": "FX & Hats",
         "presets": [
+          "Arcade Coin",
+          "Black Hole Impact",
+          "Cabasa Roll",
+          "Dub Siren",
+          "Footwork Pedal Hat",
+          "Garage Shuffle Hat",
           "Grain Shaker",
+          "Jungle Splash",
+          "Laser Triplet",
           "Laser Zap Perc",
           "Open Trash Hat",
           "Pitch-Drop Impact Boom",
+          "Railway Rewind",
           "Razor Neuro Hat",
           "Rising Pitch Zap",
           "Stutter Blip",
+          "Tambourine Shake",
           "Tight Closed Hat",
           "Wood Block Knock"
         ]
@@ -417,52 +435,84 @@
       {
         "category": "Metallic",
         "presets": [
+          "Clave de Hierro",
           "Cyber Pipe Cowbell",
           "Dark Bell Toll",
           "Digital Wrap Cyber Rim",
+          "Eight Oh Cowbell",
+          "Freight Chain",
           "Glass Bell Perc",
+          "Junkyard Brake Drum",
           "Kirchhoff Anvil Hit",
+          "Last Train Bell",
           "Metallic Bar Gong",
+          "Music Box Tine",
           "Neuro Metal Stab",
+          "Piston Hiss",
           "Ride Bell Ping",
           "Scrap Metal Clang",
+          "Shipyard Gong",
+          "Steel Pan",
+          "Temple Bowl",
           "Tuned Plate Ping"
         ]
       },
       {
         "category": "Snare",
         "presets": [
+          "Break Room Snare",
+          "Breakcore Flare Snare",
+          "Brush Circle Snare",
+          "Cassette Dust Snare",
           "Crunch Neuro Snare",
+          "Dead Centre Snare",
+          "Dub Spring Rim",
           "Folded Grime Snare",
+          "Gatefold Snare",
           "Halftime Brick Snare",
           "Hollow Clank Snare",
+          "Hoover Dam Snare",
           "Liquid Rim Snare",
+          "Marching Band Snare",
           "Neuro Crack 185Hz",
           "Piccolo Ring Snare",
+          "Porcelain Rim",
           "Rectifier Neuro Snare",
           "Rimshot Crack Snare",
           "Roller Snap Snare",
           "Side Stick Click",
           "Soft Wire Snare",
+          "Soundclash Snare",
           "Steel Snap",
           "Studio Acoustic Brass",
+          "Syndicate Snare",
+          "Tin Roof Snare",
+          "Two Step Snare",
           "Wide Air Snare"
         ]
       },
       {
         "category": "Toms",
         "presets": [
+          "Acid Floor Tom",
+          "Bongo Martillo",
+          "Concert Tom",
           "Driven Fill Tom",
+          "Festival Taiko",
+          "Hexagon Tom",
           "High Rack Tom",
           "Low Hand Drum",
           "Sine Drop Tom",
+          "Talking Drum",
           "Techno Jungle Tom",
           "Tensioned Floor Tom",
-          "Timpani Sub Roll"
+          "Timpani Sub Roll",
+          "Udu Pot",
+          "Water Drum"
         ]
       }
     ],
-    "total": 50
+    "total": 100
   },
   "lineage": {
     "categories": [
