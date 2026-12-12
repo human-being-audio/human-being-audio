@@ -887,7 +887,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   dipole: "Dipole",
   panels: "Panels",
   iris: "Iris",
-  spools: "Spools",
+  spools: "Tape loop",
   horizon: "Horizon",
   pendulum: "Pendulum",
   voronoi: "Voronoi",
