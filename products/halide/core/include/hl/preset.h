@@ -10,7 +10,7 @@
 
 namespace hl {
 
-inline constexpr int kPresetSchemaVersion = 1;
+inline constexpr int kPresetSchemaVersion = 2;
 
 struct Preset {
     std::string name{"Init"};

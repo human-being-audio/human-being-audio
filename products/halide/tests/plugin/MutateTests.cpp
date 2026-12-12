@@ -14,9 +14,10 @@ namespace {
 constexpr int kPresses = 10;
 
 constexpr std::array kLeftAlone{
-    hl::ParamId::oscATable, hl::ParamId::outputGain, hl::ParamId::subLevel, hl::ParamId::touchPlay,
-    hl::ParamId::voiceMode, hl::ParamId::glideMode,  hl::ParamId::glideMs,  hl::ParamId::bendRange,
-    hl::ParamId::octave,    hl::ParamId::quality,    hl::ParamId::limit,    hl::ParamId::ceiling,
+    hl::ParamId::oscABank,  hl::ParamId::oscATable, hl::ParamId::outputGain, hl::ParamId::subLevel,
+    hl::ParamId::touchPlay, hl::ParamId::voiceMode, hl::ParamId::glideMode,  hl::ParamId::glideMs,
+    hl::ParamId::bendRange, hl::ParamId::octave,    hl::ParamId::quality,    hl::ParamId::limit,
+    hl::ParamId::ceiling,
 };
 
 struct Session {

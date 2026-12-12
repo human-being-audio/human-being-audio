@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for Halide's 57 factory preset macros and expressive matrix routes.
+"""Single source of truth for Halide's 107 factory preset macros and expressive matrix routes.
 
 Each category and preset gets tailored single-word macro names (<= 9 letters) with level-compensated
 routes engineered so every macro moves the sound clearly across 0% -> 50% -> 100% travel without
@@ -28,6 +28,60 @@ CATEGORY_NAMES: dict[str, list[str]] = {
     "Bass":      ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
     "Chords":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
     "Textures":  ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
+}
+
+
+CONTRAST_NAMES = {
+    "Felt Dynamo": "Tone Hammer Tines Bend Velvet Spark Release Room",
+    "Drawbar Honey": "Shade Stops Chorus Buzz Honey Click Tail Chapel",
+    "Bottle Keys": "Open Shards Chime Tilt Kiss Tap Ring Glass",
+    "Velour Tape": "Light Pulse Flutter Pinch Warmth Hiss Tail Hall",
+    "Porch Clav": "Quack Fret Wire Wrap Bark Pick Pedal Slap",
+    "Reed Cabinet": "Open Bore Air Curl Wood Key Tail Room",
+    "Midnight Gong": "Dusk Alloy Strike Buzz Fire Mallet Damp Tide",
+    "Pocket Arcade": "Shade Bits Pixels Flip Crunch Chip Release Echo",
+    "Choir Loft": "Open Vowel Halo Bend Body Phase Rush Focus",
+    "Slow Pan": "Glow Pulse Mist Roll Honey Swirl Rush Sea",
+    "Ember Strings": "Light Horns Silk Tilt Heat Color Rise Room",
+    "Weather Balloon": "Shade Wind Spark Fray Grain Still Rush Clear",
+    "Ice Cathedral": "Shine Octaves Frost Wrap Glow Swirl Swell Vault",
+    "Reversing Tide": "Crest Shear Mist Wake Foam Calm Rush Bay",
+    "Last Train": "Light Stops Choir Tilt Steam Phase Swell Delay",
+    "Bamboo Relay": "Open Bore Knock Buzz Bite Tap Hold Relay",
+    "Tin Locket": "Dusk Alloy Chime Curl Heat Ring Bloom Echo",
+    "Skip Rope": "Bright Fret Twang Pull Grit Pick Hang Bounce",
+    "Quartz Rain": "Shade Air Icicle Tilt Dust Ring Bloom Rain",
+    "Button Bass": "Open Teeth Donk Wrap Edge Tap Hold Dub",
+    "Coin Fountain": "Spark Bits Ping Flip Bite Metal Hang Spray",
+    "Silk Plectrum": "Light Width Wire Bend Heat Pick Sustain Echo",
+    "Pirate Radio": "Open Sweep Screech Sync Fuzz Peak Slide Echo",
+    "Candy Whistle": "Shine Glass Flute Bend Kiss Peak Glide Sky",
+    "Brass Section": "Open Lip Snarl Tilt Heat Brash Swell Hall",
+    "Talk Box": "Vowel Throat Choir Push Dirt Honk Slide Booth",
+    "Copper Snake": "Open Peaks Venom Wrap Hiss Fang Slide Echo",
+    "Velvet Square": "Light Pulse Silk Buzz Velvet Peak Glide Room",
+    "Arc Welder": "Shade Steel Spark Flip Burn Peak Slide Trail",
+    "Black Rubber": "Open Teeth Growl Bend Heat Sub Punch Width",
+    "Jungle Switch": "Open Pulse Snarl Wrap Drive Weight Hit Spread",
+    "Drainpipe": "Open Bore Rasp Pull Grit Sub Punch Width",
+    "Crooked Smile": "Jaw Vowel Growl Bite Drive Sub Snap Spread",
+    "Underpass": "Open Stops Rumble Buzz Body Weight Knock Width",
+    "Wire Cutter": "Open Sweep Rip Sync Heat Sub Snap Wide",
+    "Stepper Motor": "Open Bits Grind Flip Drive Weight Tap Width",
+    "Fog Warning": "Air Lip Brass Tilt Heat Floor Punch Span",
+    "Friction Dub": "Open Fret Twang Wrap Grit Weight Knock Width",
+    "Hydraulic Jaw": "Open Peaks Growl Bend Drive Sub Bite Spread",
+    "Dub Postcard": "Open Stops Glass Bend Warmth Phase Hold Dub",
+    "Roller Rink": "Glow Width Buzz Curl Edge Phase Swell Hall",
+    "Tower Brass": "Open Lip Snarl Tilt Drive Swirl Decay Echo",
+    "Garage Stairs": "Glow Hammer Chime Buzz Heat Swirl Hold Dub",
+    "Lantern Club": "Shade Alloy Chime Wrap Kiss Still Hold Room",
+    "Tape Parade": "Open Pulse Choir Bend Heat Phase Swell Hall",
+    "Radio Snow": "Shade Wind Hiss Flip Dust Speed Swell Trail",
+    "Bell Diver": "Open Shear Iron Wrap Heat Turn Rush Clear",
+    "Moth Choir": "Open Mouth Choir Tilt Grain Swirl Rush Cloud",
+    "Frozen Gears": "Light Bits Grind Sync Edge Rate Swell Echo",
+    "Semaphore": "Open Sweep Drone Curl Grit Speed Rush Near",
 }
 
 
@@ -281,6 +335,21 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
             add(8, "chorusMix", 0.62)
         add(8, "outputGain", -0.16)
 
+    if params.get("oscABank") == "Contrast":
+        names = CONTRAST_NAMES[preset["name"]].split()
+        if cat in ("Pads", "Chords") and p_mix >= 0.4:
+            # Let the dry voice come forward as the phase sweep retreats.
+            routes = [r for r in routes if r["source"] != "Macro 6"]
+            add(6, "phaserMix", -0.54)
+            add(6, "chorusMix", -0.48)
+            add(6, "filt1Cutoff", -0.48)
+        if cat == "Chords" and amp_dec >= 600 and float(params["ampSustain"]) >= 0.45:
+            routes = [r for r in routes if r["source"] != "Macro 7"]
+            add(7, "ampAttack", 0.62)
+            add(7, "fltAttack", 0.52)
+            add(7, "ampRelease", 0.44)
+        if f1_model == "Phase Warp":
+            add(1, "filt1Shape", 0.58)
     return names, routes + own_routes(preset)
 
 

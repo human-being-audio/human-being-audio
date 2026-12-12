@@ -8,7 +8,7 @@
 
 namespace hl {
 
-inline constexpr std::array<hba::core::ParamHelp, 142> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 143> kParamHelp{{
     // Bank 0: Macros
     {"macro1", "Drives the first programmable performance macro across its matrix routes."},
     {"macro2", "Drives the second programmable performance macro across its matrix routes."},
@@ -20,7 +20,7 @@ inline constexpr std::array<hba::core::ParamHelp, 142> kParamHelp{{
     {"macro8", "Drives the eighth programmable performance macro across its matrix routes."},
 
     // Bank 1: Oscillator A
-    {"oscATable", "Selects one of sixteen band-limited sixteen-frame harmonic wavetable banks."},
+    {"oscATable", "Selects one of sixteen wavetable families in the selected bank."},
     {"oscAPos", "Scans smoothly across the sixteen frames of the selected wavetable."},
     {"oscAModMode", "Chooses the real-time waveform modifier applied to Oscillator A."},
     {"oscAWarp", "Sets the bipolar depth of the selected Oscillator A waveform modifier."},
@@ -175,6 +175,7 @@ inline constexpr std::array<hba::core::ParamHelp, 142> kParamHelp{{
     {"mod4Loop", "Loops the custom curve of Motion modulator 4 while a note is held."},
     {"mod4Feel", "Selects straight, triplet, or dotted timing feel for Motion modulator 4."},
     {"mod4Swing", "Applies rhythmic swing timing offset to Motion modulator 4."},
+    {"oscABank", "Switches Osc A between the Original and Contrast versions of each wavetable family."},
 }};
 
 } // namespace hl

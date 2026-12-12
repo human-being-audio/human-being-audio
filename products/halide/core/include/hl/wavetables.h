@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Band-limited 16x16 mip-mapped wavetable bank & hardware-inspired oscillator modifiers shared by Engine and UI.
+// Band-limited 32x16 mip-mapped wavetable bank & hardware-inspired oscillator modifiers shared by Engine and UI.
 #pragma once
 
 #include "hl/params.h"

@@ -8,6 +8,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <thread>
 #include <vector>
@@ -253,7 +254,17 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     GuiSession s;
     auto& p = *s.proc;
     REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
-    REQUIRE(p.getNumPrograms() >= 50);
+    REQUIRE(p.getNumPrograms() == 107);
+    std::array<bool, hl::kTablesPerBank> used{};
+    for (int i = p.getNumPrograms() - 1; i >= 0; --i) {
+        p.setCurrentProgram(i);
+        const auto params = p.currentParams();
+        REQUIRE(params.choice(hl::ParamId::oscABank) == (i >= 57 ? 1 : 0));
+        if (i >= 57)
+            used[static_cast<std::size_t>(params.choice(hl::ParamId::oscATable))] = true;
+    }
+    for (bool present : used)
+        CHECK(present);
     CHECK(p.getProgramName(-1).isEmpty());
     CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
 
@@ -305,6 +316,13 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
         CHECK(hasAny);
     }
 
+    p.setCurrentProgram(57);
+    juce::MemoryBlock contrast;
+    p.getStateInformation(contrast);
+    p.setCurrentProgram(0);
+    p.setStateInformation(contrast.getData(), static_cast<int>(contrast.getSize()));
+    REQUIRE(p.currentParams().choice(hl::ParamId::oscABank) == 1);
+
     // setStateInformation resets Undo/Redo & A/B and fills missing parameters with defaults
     juce::ValueTree partial("Halide");
     juce::ValueTree onlyOne("PARAM");
@@ -315,6 +333,7 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     if (const auto xml = partial.createXml())
         juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
     p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    CHECK(p.currentParams().choice(hl::ParamId::oscABank) == 0);
 
     CHECK_FALSE(m.canUndo());
     CHECK_FALSE(m.canRedo());
