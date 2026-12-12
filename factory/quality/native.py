@@ -114,10 +114,12 @@ RELEASED_NAME_INPUTS = re.compile(
     r"products/[^/]+/(?:docs/parameters\.json|presets/[^/]+\.json|core/include/[^/]+/renamed\.h)$")
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
-# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), and each
-# plug-in's manual is built from its parameter reference (web/lib/manuals.ts).
+# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), each
+# plug-in's manual is built from its parameter reference (web/lib/manuals.ts), and its changelog and the digest from
+# its release notes (web/lib/changelog-fs.ts).
 WEBSITE_INPUTS = re.compile(
-    r"products/[^/]+/presets/|products/cutline/(patterns|fills)/|products/pole-field/(core|engine)/src/|"
+    r"products/[^/]+/presets/|products/[^/]+/docs/releases/|products/cutline/(patterns|fills)/|"
+    r"products/pole-field/(core|engine)/src/|"
     r"products/[^/]+/(?:docs/parameters\.json|ui/src/theme\.h|LICENSE|README\.md)$|"
     r"products/[^/]+/(?:plugin/)?src/(?:(?:PluginProcessor|Presets)\.(?:h|cpp)|PluginModel\.cpp)$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
