@@ -216,7 +216,7 @@ TEST_CASE("Back from the host's bypass, nothing from before it plays", "[plugin]
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = prepared();
     set(*proc, "echo", 1.0f);
-    set(*proc, "feedback", 0.9f);
+    set(*proc, "echoFeedback", 0.9f);
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
     for (int b = 0; b < 30; ++b) {
@@ -241,6 +241,62 @@ TEST_CASE("Back from the host's bypass, nothing from before it plays", "[plugin]
     CHECK(loudest < 1.0e-6f);
 }
 
+TEST_CASE("Echo Feedback has its own automation lane and controls the second repeat", "[plugin][automation]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    REQUIRE(proc->state.getParameter("feedback") == nullptr);
+    const auto retired = juce::VST3ClientExtensions::convertJuceParameterId("feedback");
+    for (const auto& s : kParams) {
+        auto* param = proc->state.getParameter(hba::host::toJuce(s.key));
+        REQUIRE(param != nullptr);
+        INFO(param->getParameterID().toStdString());
+        CHECK(juce::VST3ClientExtensions::convertJuceParameterId(param->getParameterID()) != retired);
+    }
+    auto* feedback = proc->state.getParameter("echoFeedback");
+    REQUIRE(feedback != nullptr);
+    REQUIRE(feedback->isAutomatable());
+    proc->setRoutes({});
+    set(*proc, "morph", 0.0f);
+    set(*proc, "mix", 0.8f);
+    set(*proc, "guard", 0.0f);
+    set(*proc, "bloom", 300.0f);
+    set(*proc, "echo", 0.75f);
+    set(*proc, "echoTime", 6.0f);
+    set(*proc, "resolve", 0.0f);
+    set(*proc, "pingPong", 0.0f);
+    set(*proc, "echoTilt", 0.0f);
+
+    // Turn Feedback up after the chord stops and before its first quarter-note repeat.
+    const auto secondRepeat = [&](float normalised) {
+        proc->reset();
+        feedback->setValueNotifyingHost(0.0f);
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        const int beat = static_cast<int>(48000.0 * 60.0 / Transport{}.bpm);
+        const int second = proc->getLatencySamples() + 2 * beat;
+        float peak = 0.0f;
+        for (int at = 0; at < second + beat / 2; at += 256) {
+            if (at == 4096)
+                feedback->setValueNotifyingHost(normalised);
+            audio.clear();
+            if (at < 4096)
+                for (int n = 0; n < 256; ++n)
+                    for (int c = 0; c < 2; ++c)
+                        audio.setSample(c, n, chordSample(at + n));
+            proc->processBlock(audio, midi);
+            if (at >= second)
+                peak = std::max(peak, audio.getMagnitude(0, 256));
+        }
+        return peak;
+    };
+    CHECK(secondRepeat(0.0f) < 1.0e-5f);
+    CHECK(secondRepeat(0.8f) > 0.01f);
+    const auto params = proc->currentParams();
+    CHECK(params[ParamId::feedback] == Catch::Approx(0.72f).margin(1e-5f));
+    CHECK(params[ParamId::mix] == Catch::Approx(0.8f).margin(1e-5f));
+    CHECK(params[ParamId::bloom] == Catch::Approx(300.0f).margin(1e-3f));
+}
+
 TEST_CASE("The host is told the echo's real tail, and an endless one while Hold or an audition plays",
           "[plugin][tail]") {
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -253,10 +309,10 @@ TEST_CASE("The host is told the echo's real tail, and an endless one while Hold 
     CHECK(dry < 0.5);
 
     set(*proc, "echo", 0.5f);
-    set(*proc, "feedback", 0.0f);
+    set(*proc, "echoFeedback", 0.0f);
     const double one = proc->getTailLengthSeconds();
     CHECK(one > dry);
-    set(*proc, "feedback", 0.6f);
+    set(*proc, "echoFeedback", 0.6f);
     const double repeats = proc->getTailLengthSeconds();
     CHECK(std::isfinite(repeats));
     CHECK(repeats > one + 1.0);
@@ -308,11 +364,9 @@ TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidecha
     }
 }
 
-TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps what 2.0 kept", "[plugin][recall]") {
-    // factory/release/fixtures: VST3 host sessions, as factory/release/verify_recall.py opens them in the installed
-    // plug-in. continuum-1.0.0.vststate was saved by 1.0.0, whose engines 2.0 replaced: it opens with the parameters
-    // 2.0 kept (Morph among them) and drops the routes and sources that are gone. Its Feedback was Bloom, which 2.0
-    // does not make: that opens at Init's, with no route to it, while a 2.0 session keeps its Feedback.
+TEST_CASE("Continuum recall keeps surviving controls and discards the retired Bloom key and routes",
+          "[plugin][recall]") {
+    // Both VST3 fixtures predate echoFeedback. Only a new save can carry that control.
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto open = [](const char* name) {
         juce::MemoryBlock file;
@@ -324,7 +378,11 @@ TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps wha
         juce::MemoryBlock component;
         REQUIRE(component.fromBase64Encoding(encoded));
         auto proc = prepared();
+        set(*proc, "echoFeedback", 0.1f);
         proc->setStateInformation(component.getData(), static_cast<int>(component.getSize()));
+        const auto state = proc->state.copyState();
+        CHECK_FALSE(state.getChildWithProperty("id", "feedback").isValid());
+        CHECK_FALSE(state["modMatrix"].toString().contains("\"feedback\""));
         return proc;
     };
     const auto value = [](PluginProcessor& proc, const char* id) { return proc.state.getParameter(id)->getValue(); };
@@ -333,18 +391,18 @@ TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps wha
     CHECK(value(*now, "morph") == Catch::Approx(0.73f).margin(1e-6f));
     CHECK(value(*now, "echo") == Catch::Approx(0.62f).margin(1e-6f));
 
-    now->state.getParameter("feedback")->setValueNotifyingHost(0.5f);
-    juce::MemoryBlock saved;
-    now->getStateInformation(saved);
-    auto again = prepared();
-    again->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(value(*again, "feedback") == Catch::Approx(0.5f).margin(1e-6f));
+    CHECK(now->currentParams()[ParamId::feedback] == Catch::Approx(spec(ParamId::feedback).def));
+    for (const auto& route : now->routes())
+        if (route.source != ModSource::off)
+            CHECK(Matrix::destInfo(route.dest).param != ParamId::feedback);
+
+    now->state.getParameter("echoFeedback")->setValueNotifyingHost(0.75f);
+    auto again = saveAndRestore(*now);
+    CHECK(value(*again, "echoFeedback") == Catch::Approx(0.75f).margin(1e-6f));
 
     auto old = open("continuum-1.0.0.vststate");
     CHECK(value(*old, "morph") == Catch::Approx(0.73f).margin(1e-6f));
-    const auto& feedback = spec(ParamId::feedback);
-    CHECK(old->state.getParameter("feedback")->convertFrom0to1(value(*old, "feedback")) ==
-          Catch::Approx(feedback.def).margin(1e-6f));
+    CHECK(old->currentParams()[ParamId::feedback] == Catch::Approx(spec(ParamId::feedback).def));
     std::vector<std::pair<ModSource, ParamId>> kept;
     for (const auto& route : old->routes())
         if (route.source != ModSource::off)
@@ -355,19 +413,15 @@ TEST_CASE("The release's recall sessions open: 2.0's restores, 1.0.0's keeps wha
                                                              {ModSource::macro7, ParamId::outputGain},
                                                              {ModSource::macro8, ParamId::width}});
 
-    // Converted once: what the player sets after opening it, and saves, opens again as they left it.
-    old->state.getParameter("feedback")->setValueNotifyingHost(0.8f);
+    old->state.getParameter("echoFeedback")->setValueNotifyingHost(0.8f);
     auto routes = old->routes();
     const auto free = std::find_if(routes.begin(), routes.end(),
                                    [](const ModRoute& route) { return route.source == ModSource::off; });
     REQUIRE(free != routes.end());
     *free = makeRoute(ModSource::macro2, ParamId::feedback, 0.4f);
     old->setRoutes(routes);
-    juce::MemoryBlock resaved;
-    old->getStateInformation(resaved);
-    auto reopened = prepared();
-    reopened->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
-    CHECK(value(*reopened, "feedback") == Catch::Approx(0.8f).margin(1e-6f));
+    auto reopened = saveAndRestore(*old);
+    CHECK(value(*reopened, "echoFeedback") == Catch::Approx(0.8f).margin(1e-6f));
     const auto reopenedRoutes = reopened->routes();
     CHECK(std::any_of(reopenedRoutes.begin(), reopenedRoutes.end(), [](const ModRoute& route) {
         return route.source == ModSource::macro2 && Matrix::destInfo(route.dest).param == ParamId::feedback;

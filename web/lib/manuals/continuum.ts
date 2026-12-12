@@ -29,7 +29,7 @@ const manual: ProductManual = {
       ],
       listen:
         "Solo the horn and compare the first repeat with the third. Bring the chords back. If the next change still carries the old harmony, cut Feedback to 38% and keep the first reply.",
-      controls: ["morph", "reach", "resolve", "echoTime", "feedback"],
+      controls: ["morph", "reach", "resolve", "echoTime", "echoFeedback"],
     },
     {
       title: "Bend a held vowel through a chord change",
