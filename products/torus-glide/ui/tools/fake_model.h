@@ -8,35 +8,25 @@
 #include "tg/preset.h"
 #include "tg/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace tg::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
 
     float get(ParamId id) const override { return params_.real(id); }
-    // Gestures are counted per parameter, as a host sees them: a second begin on an open one, or an end on a
-    // closed one, is a fault the script reports.
-    void begin(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n > 0 ? 1 : 0;
-        ++n;
-    }
     void set(ParamId id, float real) override;
-    void end(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n <= 0 ? 1 : 0;
-        n = n > 0 ? n - 1 : 0;
-    }
 
     SceneMatrix sceneMatrix() const override { return matrix_; }
-    void beginSceneEdit() override { ++sceneEdits_; }
+    void beginSceneEdit() override { gesture(sceneOpen_, true); }
     void setSceneMatrix(const SceneMatrix& next) override { matrix_ = next; }
-    void endSceneEdit() override { --sceneEdits_; }
+    void endSceneEdit() override { gesture(sceneOpen_, false); }
     void optimizeVoiceLeading() override;
     void resetSceneMatrix() override;
     bool captureHeldChord(int sceneIndex) override;
@@ -77,21 +67,13 @@ class FakeModel final : public Model {
         shapes_ = library;
         return true;
     }
-    void beginCurveEdit() override {}
 
     // Harness controls.
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void note(bool on);
     void setParamLive(ParamId id, float real) { set(id, real); }
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const {
-        int n = std::abs(matrixEdits_) + std::abs(sceneEdits_) + faults_ + (auditioning_ ? 1 : 0);
-        for (int o : open_)
-            n += o;
-        return n;
-    }
+    int openGestures() const { return SnapshotGestures::openGestures() + sceneOpen_ + auditioning_; }
 
   private:
     void load(const PresetData& preset);
@@ -112,8 +94,7 @@ class FakeModel final : public Model {
     int note_ = 41;
     bool gate_ = false, auditioning_ = false;
     ResampleState resample_ = ResampleState::idle;
-    std::array<int, kParamCount> open_{};
-    int faults_ = 0, matrixEdits_ = 0, sceneEdits_ = 0;
+    bool sceneOpen_ = false;
     int renderStep_ = -1;
 };
 
