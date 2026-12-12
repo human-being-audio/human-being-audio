@@ -2440,6 +2440,66 @@ class TestParallelismTests(unittest.TestCase):
                 "products/loose/CMakePresets.json: test preset `ci` does not set execution.jobs"])
 
 
+class TestBudgetTests(unittest.TestCase):
+    def test_every_test_fits_the_budget_or_its_allowance(self):
+        gaps = repo_rules.test_budget_gaps(repo_rules.studio_products(), repo_rules.tracked_files())
+        if gaps:
+            self.fail("A test may run for the seconds the `tests` preset in cmake/native-presets.json gives every "
+                      "test; CTest stops it there and ci_summary.py says so. A test that needs longer is listed in "
+                      "cmake/test-budget/allowance.json with its product, its exact name, the seconds it may run "
+                      f"(twice its slowest CI time, at most {repo_rules.MAX_TEST_SECONDS}) and the reason. Rename or "
+                      "remove an entry when its test is renamed, removed or made cheaper, and keep the budget in that "
+                      "one preset:\n" + "\n".join(gaps))
+
+    def test_every_product_reads_the_allowance_after_its_tests(self):
+        macro = (repo_rules.ROOT / "cmake/StudioProject.cmake").read_text(encoding="utf-8")
+        body = macro[macro.index("macro(hba_product_tests"):]
+        body = body[:body.index("endmacro()")]
+        self.assertTrue(body.rstrip().removesuffix("endif()").rstrip().endswith(
+            'add_subdirectory("${HBA_STUDIO_ROOT}/cmake/test-budget" "${PROJECT_BINARY_DIR}/test-budget")'),
+            "hba_product_tests adds cmake/test-budget last: its include sets each allowed test's TIMEOUT, so it "
+            "must run after every test is defined")
+
+    def test_test_budget_gaps_name_each_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowance = [
+                {"product": "a", "test": "renders every preset", "seconds": 120, "reason": "every preset"},
+                {"product": "a", "test": "a split name", "seconds": 90, "reason": "split"},
+                {"product": "a", "test": "ui.script.long", "seconds": 90, "reason": "a script"},
+                {"product": "a", "test": "renamed since", "seconds": 90, "reason": "stale"},
+                {"product": "a", "test": "renders every preset", "seconds": 60, "reason": " "},
+                {"product": "gone", "test": "x", "seconds": 90, "reason": "retired"},
+                {"product": "a", "test": "a split name", "seconds": 900, "reason": "too long", "lane": "rtsan"},
+            ]
+            files = _write_tree(root, {
+                "cmake/native-presets.json": json.dumps({"testPresets": [
+                    {"name": "tests", "hidden": True, "execution": {"timeout": 60}},
+                    {"name": "tests-ci", "hidden": True, "inherits": "tests"}]}),
+                "cmake/native-test-presets.json": json.dumps({"testPresets": [
+                    {"name": "ci", "inherits": "tests-ci", "execution": {"jobs": 4, "timeout": 300}}]}),
+                "cmake/test-budget/allowance.json": json.dumps({"allowance": allowance}),
+                "products/a/CMakePresets.json": json.dumps({"include": ["../../cmake/native-test-presets.json"]}),
+                "products/a/tests/EngineTests.cpp": (
+                    'TEST_CASE("renders every preset", "[engine]") {}\n'
+                    'TEST_CASE ("a split "\n          "name") {}\n'
+                    '// TEST_CASE("renamed since") {}\n'),
+                "products/a/tests/CMakeLists.txt": "add_test(NAME ui.script.long COMMAND run)\n",
+            })
+            self.assertEqual(repo_rules.test_budget_gaps(["a"], files, root), [
+                "cmake/native-test-presets.json: test preset `ci` sets its own execution.timeout",
+                f"{repo_rules.TEST_ALLOWANCE} entry 4: a has no test named `renamed since`",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is listed twice",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is allowed 60 s, not over the 60 s "
+                "budget and at most 600 s",
+                f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` gives no reason",
+                f"{repo_rules.TEST_ALLOWANCE} entry 6: `gone` is not a product",
+                f"{repo_rules.TEST_ALLOWANCE} entry 7: needs exactly product, test, seconds and reason"])
+            (root / "cmake/native-presets.json").write_text(json.dumps({"testPresets": [{"name": "tests"}]}))
+            self.assertIn("cmake/native-presets.json: the `tests` preset sets no execution.timeout in whole seconds",
+                          repo_rules.test_budget_gaps(["a"], files, root))
+
+
 class WorkflowPinTests(unittest.TestCase):
     def test_release_workflows_take_every_action_by_commit(self):
         files = repo_rules.tracked_files()

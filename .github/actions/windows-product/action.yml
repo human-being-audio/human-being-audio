@@ -53,12 +53,15 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py ccache'
-    - name: Name the failed tests
-      if: failure() && steps.tests.outcome == 'failure'
+    - name: Report the tests' times and failures
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
       shell: bash
       env:
         PRODUCT: ${{ inputs.product }}
-      run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit "products/$PRODUCT/build/*/junit.xml"'
+        OUTCOME: ${{ steps.tests.outcome }}
+      run: >-
+        "$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit --outcome "$OUTCOME"
+        "products/$PRODUCT/build/*/junit.xml"
     - if: failure() && steps.tests.outcome == 'failure'
       uses: actions/upload-artifact@v7
       with:

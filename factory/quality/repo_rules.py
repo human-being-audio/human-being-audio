@@ -2570,6 +2570,72 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
     return gaps
 
 
+TEST_BUDGET_PRESETS = "cmake/native-presets.json"
+TEST_ALLOWANCE = "cmake/test-budget/allowance.json"
+MAX_TEST_SECONDS = 600
+_ADD_TEST = re.compile(r"\badd_test\s*\(\s*NAME\s+(?:\"([^\"$]+)\"|([^\s\")$]+))")
+
+
+def _test_names(slug: str, files: Collection[str], root: Path) -> set[str]:
+    """The names a product's tests are known by that its sources spell out: each TEST_CASE's, and each add_test's."""
+    names: set[str] = set()
+    for path in sorted(files):
+        if not path.startswith(f"products/{slug}/") or not (root / path).is_file():
+            continue
+        if Path(path).suffix in {".cpp", ".mm"}:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"), keep_strings=True)
+            names |= {"".join(re.findall(r'"((?:[^"\\]|\\.)*)"', case.group(1))) for case in _TEST_CASE.finditer(code)}
+        elif Path(path).name == "CMakeLists.txt":
+            code = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            names |= {quoted or bare for quoted, bare in _ADD_TEST.findall(code)}
+    return names
+
+
+def test_budget_gaps(slugs: Collection[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """The test budget as one number and its allowance as tests that still exist: the shared `tests` preset's
+    execution.timeout, which no other preset sets, and each allowance naming a product, a test that product's sources
+    still spell out, the seconds it may run (over the budget, at most MAX_TEST_SECONDS) and the reason."""
+    tests, _ = _test_and_workflow_presets(root / TEST_BUDGET_PRESETS)
+    budget = _preset_field(tests, "tests", "execution", "timeout")
+    gaps: list[str] = []
+    if not isinstance(budget, int) or budget <= 0:
+        gaps.append(f"{TEST_BUDGET_PRESETS}: the `tests` preset sets no execution.timeout in whole seconds")
+        budget = 0
+    for path in sorted(f for f in files if f.startswith(("cmake/", "products/")) and f.endswith("Presets.json")
+                       or f in (TEST_BUDGET_PRESETS, SHARED_TEST_PRESETS)):
+        if not (root / path).is_file():
+            continue
+        for preset in json.loads((root / path).read_text(encoding="utf-8")).get("testPresets", []):
+            if "timeout" in preset.get("execution", {}) and (path, preset["name"]) != (TEST_BUDGET_PRESETS, "tests"):
+                gaps.append(f"{path}: test preset `{preset['name']}` sets its own execution.timeout")
+    try:
+        allowance = json.loads((root / TEST_ALLOWANCE).read_text(encoding="utf-8"))["allowance"]
+    except (OSError, ValueError, KeyError) as error:
+        return gaps + [f"{TEST_ALLOWANCE}: unreadable ({error})"]
+    names: dict[str, set[str]] = {}
+    seen: set[tuple[str, str]] = set()
+    for number, entry in enumerate(allowance, 1):
+        where = f"{TEST_ALLOWANCE} entry {number}"
+        if not isinstance(entry, dict) or set(entry) != {"product", "test", "seconds", "reason"}:
+            gaps.append(f"{where}: needs exactly product, test, seconds and reason")
+            continue
+        product, test, seconds = entry["product"], entry["test"], entry["seconds"]
+        if (product, test) in seen:
+            gaps.append(f"{where}: `{test}` is listed twice")
+        seen.add((product, test))
+        if product not in slugs:
+            gaps.append(f"{where}: `{product}` is not a product")
+            continue
+        if test not in names.setdefault(product, _test_names(product, files, root)):
+            gaps.append(f"{where}: {product} has no test named `{test}`")
+        if not isinstance(seconds, int) or not budget < seconds <= MAX_TEST_SECONDS:
+            gaps.append(f"{where}: `{test}` is allowed {seconds} s, not over the {budget} s budget and at most "
+                        f"{MAX_TEST_SECONDS} s")
+        if not str(entry["reason"]).strip():
+            gaps.append(f"{where}: `{test}` gives no reason")
+    return gaps
+
+
 _TEST_SOURCE = re.compile(r"^(?:products|modules)/.+/(?:tests|testing)/.+\.(?:cpp|h|mm)$")
 _FREE_NAME = re.compile(r"\bgetNonexistent(?:ChildFile|Sibling)\b")
 
