@@ -111,6 +111,7 @@
     "AAX",
     "LV2"
   ],
+  "aaxManufacturerCode": "Hbmu",
   "products": {
     "livecut-redux": {
       "name": "Livecut Redux",
