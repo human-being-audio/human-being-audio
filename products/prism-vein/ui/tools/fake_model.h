@@ -9,28 +9,20 @@
 #include "pv/preset.h"
 #include "pv/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace pv::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
 
     float get(ParamId id) const override { return params_.real(id); }
-    void begin(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n > 0 ? 1 : 0;
-        ++n;
-    }
     void set(ParamId id, float real) override { params_.set(id, real); }
-    void end(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n <= 0 ? 1 : 0;
-        n = n > 0 ? n - 1 : 0;
-    }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
     void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
@@ -65,7 +57,6 @@ class FakeModel final : public Model {
         shapes_ = library;
         return true;
     }
-    void beginCurveEdit() override {}
 
     // Harness controls.
     bool loadFile(const std::string& path);
@@ -73,14 +64,6 @@ class FakeModel final : public Model {
     // Plays the demo loop through it (and, with `chord`, holds a MIDI chord: F A C E).
     void play(bool on, bool chord = false);
     void setParamLive(ParamId id, float real) { set(id, real); }
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const {
-        int n = std::abs(matrixEdits_) + faults_;
-        for (int o : open_)
-            n += o;
-        return n;
-    }
 
   private:
     void load(const PresetData& preset);
@@ -99,8 +82,6 @@ class FakeModel final : public Model {
     std::vector<float> silence_, left_, right_;
     double ppq_ = 0.0;
     bool playing_ = false, chord_ = false;
-    std::array<int, kParamCount> open_{};
-    int faults_ = 0, matrixEdits_ = 0;
 };
 
 } // namespace pv::ui
