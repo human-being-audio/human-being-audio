@@ -73,17 +73,15 @@ class KellyLochbaumTube {
         const int di = static_cast<int>(d);
         const double df = d - static_cast<double>(di);
         constexpr int kMask = kMaxTubeSectionDelay - 1;
-        const int idx0 = (wp_ - di) & kMask;
-        const int idx1 = (wp_ - di - 1) & kMask;
+        const auto idx0 = static_cast<std::size_t>((wp_ - di) & kMask);
+        const auto idx1 = static_cast<std::size_t>((wp_ - di - 1) & kMask);
         const double wl = wallLoss_.value;
         const double rl = rLip_.value;
 
         std::array<double, kTubeSections> fArr{}, bArr{};
         for (std::size_t s = 0; s < kTubeSections; ++s) {
-            const double fRaw =
-                (1.0 - df) * fwd_[s][static_cast<std::size_t>(idx0)] + df * fwd_[s][static_cast<std::size_t>(idx1)];
-            const double bRaw =
-                (1.0 - df) * bwd_[s][static_cast<std::size_t>(idx0)] + df * bwd_[s][static_cast<std::size_t>(idx1)];
+            const double fRaw = (1.0 - df) * fwd_[idx0][s] + df * fwd_[idx1][s];
+            const double bRaw = (1.0 - df) * bwd_[idx0][s] + df * bwd_[idx1][s];
             wallLp_[s] += wallC_ * (fRaw - wallLp_[s]);
             fArr[s] = wl * (0.72 * fRaw + 0.28 * wallLp_[s]);
             bArr[s] = wl * bRaw;
@@ -102,10 +100,8 @@ class KellyLochbaumTube {
         lipState_ += lipC_ * (outRaw - lipState_);
 
         const auto wIdx = static_cast<std::size_t>(wp_);
-        for (std::size_t s = 0; s < kTubeSections; ++s) {
-            fwd_[s][wIdx] = fNext[s];
-            bwd_[s][wIdx] = bNext[s];
-        }
+        fwd_[wIdx] = fNext;
+        bwd_[wIdx] = bNext;
         wp_ = (wp_ + 1) & kMask;
         return lipState_;
     }
@@ -115,8 +111,9 @@ class KellyLochbaumTube {
     double osRate_ = 192000.0;
     double wallC_ = 0.2;
     double lipC_ = 0.1;
-    std::array<std::array<double, kMaxTubeSectionDelay>, kTubeSections> fwd_{};
-    std::array<std::array<double, kMaxTubeSectionDelay>, kTubeSections> bwd_{};
+    // Every junction reads the same two instants. Keep all sections at each instant contiguous.
+    std::array<std::array<double, kTubeSections>, kMaxTubeSectionDelay> fwd_{};
+    std::array<std::array<double, kTubeSections>, kMaxTubeSectionDelay> bwd_{};
     std::array<double, kTubeSections> wallLp_{};
     double lipState_ = 0.0;
     int wp_ = 0;
@@ -246,6 +243,21 @@ struct VocalTractTargets {
         return out;
     }
 };
+
+inline std::array<VocalTractTargets, 2> stereoTractTargets(VocalTractMode mode, double x, double y, double sizeSt,
+                                                           double stereoSt, double focus, double osRate, int vowelA,
+                                                           int vowelB) noexcept TF_NONBLOCKING {
+    const auto a = VocalTractTargets::compute(mode, x, y, sizeSt + stereoSt, focus, osRate, vowelA, vowelB);
+    if (stereoSt == 0.0)
+        return {a, a};
+    if (mode == VocalTractMode::tube) {
+        // Width changes tube length alone. The cross sections and their DC compensation follow the same pad.
+        auto b = a;
+        b.tubeDelay = tubeSectionDelaySamples(sizeSt - stereoSt, osRate);
+        return {a, b};
+    }
+    return {a, VocalTractTargets::compute(mode, x, y, sizeSt - stereoSt, focus, osRate, vowelA, vowelB)};
+}
 
 // One audio channel's complete 3-mode physical/acoustic vocal tract with click-free mode crossfading.
 class VocalTractChannel {
