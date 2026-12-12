@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+cmake_minimum_required(VERSION 3.25)
+project(LearnAudio LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(FILM "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+include("${FILM}/../cmake/StudioHelpers.cmake")
+hba_enable_ccache()
+add_subdirectory("${FILM}/music" music)
+foreach(product cutline recoil torus-glide tessera halide vernier catenary
+                bench conduit continuum coriolis crestline diptych pole-field prism-vein remanence)
+    add_subdirectory("${FILM}/../products/${product}" ${product} EXCLUDE_FROM_ALL)
+endforeach()
+add_executable(print-instrument "${FILM}/series/instruments/engine.cpp")
+target_link_libraries(print-instrument PRIVATE dt_engine sb_engine cl_engine rc_engine tf_engine ln_engine tg_engine
+                      ts_engine hl_engine vn_engine ct_engine vl_engine nlohmann_json::nlohmann_json)
+add_executable(insert "${FILM}/series/effects/insert.cpp")
+target_link_libraries(insert PRIVATE bn_engine cd_engine cn_engine co_engine cr_engine dp_engine pf_engine pv_engine
+                      rm_engine nlohmann_json::nlohmann_json)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pictures.h"
+#include "gallery.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,13 +10,29 @@
 
 namespace dp::ui {
 
-float gridHz(int i) {
-    const float t = static_cast<float>(i) / static_cast<float>(kCurvePoints - 1);
+float gridHz(int i, int points) {
+    const float t = static_cast<float>(i) / static_cast<float>(points - 1);
     return kLowHz * std::pow(kHighHz / kLowHz, t);
 }
 
 namespace {
 float dbOf(std::complex<double> h) { return static_cast<float>(20.0 * std::log10(std::max(std::abs(h), 1.0e-9))); }
+
+// Sample a Vernier resonance at least twice across its bandwidth. Morph interpolates frequency and
+// bandwidth logarithmically, so the highest Q is at an endpoint. Size the grid once per model rather
+// than resizing and resampling at a different spacing every frame while Transform or Morph moves.
+int curvePoints(const Circuit& circuit) {
+    float q = 0.0f;
+    for (const auto& filter : circuit.filter) {
+        const int id = filter.model.instrument();
+        if (id < kFirstVernier)
+            continue;
+        for (const auto& s : vn::zplane::model(id - kFirstVernier).sections)
+            q = std::max({q, s.f0 / s.bw0, s.f1 / s.bw1});
+    }
+    const double sharpest = q / vn::zplane::transformFactor(1.0);
+    return std::max(kCurvePoints, 1 + static_cast<int>(std::ceil(2.0 * sharpest * std::log(kHighHz / kLowHz))));
+}
 
 // Everything a picture reads: the two filters, the circuit and the levels.
 constexpr ParamId kFirstDrawn = ParamId::f1Cutoff;
@@ -26,7 +43,7 @@ std::uint64_t Pictured::keyOf(const Params& params) const {
     Key k;
     for (int id = static_cast<int>(kFirstDrawn); id <= static_cast<int>(kLastDrawn); ++id)
         k(static_cast<double>(params[static_cast<ParamId>(id)]));
-    k(ctx_.model.filterRate());
+    k(params[ParamId::f1Instrument])(params[ParamId::f2Instrument])(ctx_.model.filterRate());
     return k.value();
 }
 
@@ -44,6 +61,7 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
     const Circuit circuit = Circuit::of(params);
     response_.set(circuit, filterRate);
     out.routing = circuit.routing;
+    const int points = curvePoints(circuit);
     for (int f = 0; f < kFilterCount; ++f) {
         const auto i = static_cast<std::size_t>(f);
         const FilterSetting& setting = circuit.filter[i];
@@ -54,15 +72,27 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
         out.handleHz[i] = static_cast<float>(setting.cutoffHz);
         // On its own curve where it is drawn: at the cutoff it shows (Spread moves the curve under it, not the handle).
         out.handleDb[i] = out.hasResponse[i] ? dbOf(response_.filter(f, channel, setting.cutoffHz)) : 0.0f;
-        const auto& model = response_.model(f, channel);
-        out.singsHz[i] = model.selfOscillates() ? static_cast<float>(model.singsAtHz()) : 0.0f;
+        out.singsHz[i] = static_cast<float>(response_.singsAtHz(f, channel));
     }
     for (int channel = 0; channel < 2; ++channel) {
         const auto c = static_cast<std::size_t>(channel);
         out.drawable[c] = response_.drawable(channel);
-        for (int i = 0; i < kCurvePoints; ++i) {
+        if (channel == 1 && sharesChannels(circuit.routing) && circuit.filter[0].spread == 0.0 &&
+            circuit.filter[1].spread == 0.0) {
+            for (auto& filter : out.filter)
+                filter[1] = filter[0];
+            out.total[1] = out.total[0];
+            out.phase[1] = out.phase[0];
+            out.parts = false;
+            return;
+        }
+        for (auto& filter : out.filter)
+            filter[c].resize(static_cast<std::size_t>(points));
+        out.total[c].resize(static_cast<std::size_t>(points));
+        out.phase[c].resize(static_cast<std::size_t>(points));
+        for (int i = 0; i < points; ++i) {
             const auto at = static_cast<std::size_t>(i);
-            const double hz = static_cast<double>(gridHz(i));
+            const double hz = static_cast<double>(gridHz(i, points));
             for (int f = 0; f < kFilterCount; ++f)
                 out.filter[static_cast<std::size_t>(f)][c][at] = dbOf(response_.filter(f, channel, hz));
             const auto total = response_.total(channel, hz);
@@ -71,7 +101,7 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
         }
     }
     out.parts = !sharesChannels(circuit.routing);
-    for (int i = 0; i < kCurvePoints && !out.parts; ++i)
+    for (int i = 0; i < points && !out.parts; ++i)
         out.parts =
             std::abs(out.total[0][static_cast<std::size_t>(i)] - out.total[1][static_cast<std::size_t>(i)]) > 0.02f;
 }
@@ -123,8 +153,24 @@ const char* channelName(Routing routing, int channel) {
     return channel == 0 ? "L" : "R";
 }
 
-const hba::dsp::FilterInfo& modelInfo(const Context& ctx, int filter) {
-    return hba::dsp::filterInfo(modelAt(choiceOf(ctx, filterParam(filter, FilterField::model))));
+hba::dsp::FilterInfo modelInfo(const Context& ctx, int filter) {
+    const auto choice = selected(ctx, filter);
+    const auto id = choice.instrument();
+    if (id == 0)
+        return hba::dsp::filterInfo(choice.studio());
+    hba::dsp::FilterInfo info;
+    info.name = choices::instrument[static_cast<std::size_t>(id)];
+    info.nonlinear = true;
+    if (id >= kFirstVernier) {
+        info.cutoff = "Frequency";
+        info.res = "Transform";
+        info.shape = "Morph";
+    } else {
+        constexpr std::array<std::string_view, kHalideModels.size()> names{"Sine",       "Saturation", "Edge",
+                                                                           "Saturation", "Morph",      "Depth"};
+        info.shape = names[static_cast<std::size_t>(id - 1)];
+    }
+    return info;
 }
 
 } // namespace dp::ui

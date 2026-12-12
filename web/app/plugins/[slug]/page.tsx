@@ -343,7 +343,7 @@ const ProductInstallSection = ({
         )}
         {product.learnHref !== undefined && (
           <li>
-            <Link href={product.learnHref}>Interactive DSP Field Guide →</Link>
+            <Link href={product.learnHref}>Interactive field guide →</Link>
           </li>
         )}
         {product.tier === "paid" && sellsHere(BUNDLE) && (

@@ -16,7 +16,9 @@ import {
 } from "./field-guide-canvases.ts";
 import {
   CPP_SUBLOCK,
+  Choices,
   CodeExcerpt,
+  PlayButton,
   RECIPES,
   SliderControl,
 } from "./guide-primitives.tsx";
@@ -32,24 +34,32 @@ const LAB3_Z_H = 220;
 const LAB3_BODE_W = 360;
 const LAB3_BODE_H = 220;
 
-const TOPOLOGY_LABELS = ["Serial", "Hybrid", "Parallel"] as const;
-const DRIVE_POS_LABELS = ["Pre", "Inter-Stage", "Post"] as const;
+const CUBE_OPTIONS = FACTORY_CUBES.map(
+  (cube, index) => [index, cube.name] as const
+);
+const TOPOLOGY_OPTIONS = [
+  [0, "Serial"],
+  [1, "Hybrid"],
+  [2, "Parallel"],
+] as const;
+const DRIVE_POS_OPTIONS = [
+  [0, "Before"],
+  [1, "Between"],
+  [2, "After"],
+] as const;
 const AUDIO_SOURCE_OPTIONS: readonly (readonly [AudioSourceKind, string])[] = [
-  ["reese", "Neuro Reese"],
-  ["chord", "Minor-9 Saw"],
-  ["drums", "172 Break"],
+  ["reese", "Bass"],
+  ["chord", "Chord"],
+  ["drums", "Break"],
 ];
 const STAGE_COUNT_OPTIONS: readonly (readonly [number, string])[] = [
-  [2, "4P"],
-  [4, "8P"],
-  [6, "12P"],
-  [7, "14P"],
+  [2, "4"],
+  [4, "8"],
+  [6, "12"],
+  [7, "14"],
 ];
 
 const Lab3MorphCube = ({
-  depth,
-  showMusician,
-  showEngineer,
   activeAudioLab,
   toggleLabAudio,
   postAudioState,
@@ -65,7 +75,7 @@ const Lab3MorphCube = ({
   const [drivePos, setDrivePos] = useState(1);
   const [subLock, setSubLock] = useState(true);
   const [audioSource, setAudioSource] = useState<AudioSourceKind>("reese");
-  const [padFocused, setPadFocused] = useState(false);
+
   const lab3PadRef = useRef<HTMLCanvasElement | null>(null);
   const lab3ZRef = useRef<HTMLCanvasElement | null>(null);
   const lab3BodeRef = useRef<HTMLCanvasElement | null>(null);
@@ -113,10 +123,8 @@ const Lab3MorphCube = ({
       lab3PadRef.current,
       LAB3_PAD_W,
       LAB3_PAD_H,
-      cubeIndex,
       morphX,
-      morphY,
-      morphZ
+      morphY
     );
     drawZPlaneCanvas(
       lab3ZRef.current,
@@ -128,7 +136,7 @@ const Lab3MorphCube = ({
     drawBodeCanvas(lab3BodeRef.current, LAB3_BODE_W, LAB3_BODE_H, (hz) =>
       evaluateMagnitudeDb(lab3Lattice, stagesCount, topology, hz, SAMPLE_RATE)
     );
-  }, [cubeIndex, morphX, morphY, morphZ, lab3Lattice, stagesCount, topology]);
+  }, [morphX, morphY, lab3Lattice, stagesCount, topology]);
 
   const handlePadPointer = useCallback(
     (e: PointerEvent<HTMLCanvasElement>, isDown: boolean) => {
@@ -157,7 +165,7 @@ const Lab3MorphCube = ({
       );
       const ny = Math.max(
         0,
-        Math.min(1, (cy - 44) / Math.max(1, LAB3_PAD_H - 64))
+        Math.min(1, (cy - 14) / Math.max(1, LAB3_PAD_H - 28))
       );
       setMorphX(Number(nx.toFixed(3)));
       setMorphY(Number(ny.toFixed(3)));
@@ -207,268 +215,83 @@ const Lab3MorphCube = ({
   }, []);
 
   const currentCube = FACTORY_CUBES[cubeIndex];
+  const face = morphZ >= 0.5 ? 4 : 0;
 
   return (
-    <section className="fg-chapter" id="morph-cube" aria-labelledby="ch3-title">
-      <div className="fg-chapter__head">
-        <span className="fg-chapter__num">
-          03 · The Full 14-Pole Engine Live in Your Browser
-        </span>
-        <h2 id="ch3-title">
-          Seven Dipoles, Three Topologies, One Sub-Locked Cube
-        </h2>
+    <>
+      <p className="pf-task">
+        Play the cube. Drag from Vocal chew to Metal ridge and listen for the
+        vowel turning metallic. Sub Lock routes the lows around the filter.
+        Switch it off and repeat the move.
+      </p>
+      <div className="fg-chips">
+        <PlayButton
+          id="lab3"
+          sound="cube"
+          activeAudioLab={activeAudioLab}
+          toggleLabAudio={toggleLabAudio}
+        />
+        <button
+          type="button"
+          className="fg-chip"
+          aria-pressed={subLock}
+          onClick={() => {
+            setSubLock((v) => !v);
+          }}
+        >
+          Sub Lock {subLock ? "on" : "off"}
+        </button>
       </div>
-
-      <div className="fg-layers" data-depth={depth}>
-        {showMusician && (
-          <article className="fg-layer fg-layer--musician">
-            <span className="fg-layer__tag">Layer 1 · The Musical Ear</span>
-            <p>
-              Stacking <strong>7 pole-zero dipoles</strong> (14 poles + 14
-              zeros) lets a single XY gesture sculpt entire vocal tracts, razor
-              phasers, and metallic ridges at once. Click{" "}
-              <strong>Play 14-Pole Lattice</strong> below and drag inside the
-              Morph Pad — then flip <strong>Sub Lock</strong> off and back on to
-              hear how protecting the mono fundamental below 105 Hz keeps neuro
-              bass club-solid even under extreme filtering.
-            </p>
-          </article>
-        )}
-        {showEngineer && (
-          <article className="fg-layer fg-layer--engineer">
-            <span className="fg-layer__tag">
-              Layer 2 · Under the Hood (Alternating Dipoles &amp; LR4 Sub Lock)
+      <div className="fg-bench__body fg-bench__body--split">
+        <div className="fg-bench__stage">
+          <div className="fg-canvas-box fg-canvas-box--interactive">
+            <span className="fg-canvas-label">
+              {currentCube.name} · drag or use arrows
             </span>
-            <p>
-              Notice two subtle engineering decisions inside Pole Field’s real
-              C++:
-              <br />
-              1. <strong>Alternating dipole orientation:</strong> even stages
-              place the zero <em>above</em> the pole; odd stages place it{" "}
-              <em>below</em>, so cumulative shelf tilts cancel out naturally
-              across all 14 poles.
-              <br />
-              2. <strong>Exact 0.00 dB LR4 Sub Lock:</strong> pre-lattice highs
-              are high-passed so inter-stage drive never creates muddy sub-band
-              intermodulation, while post-lattice Mid sums cleanly with the mono
-              LR4 sub to an exact flat all-pass!
-            </p>
-          </article>
-        )}
-      </div>
-
-      <div className="fg-bench" aria-label="Live 14-pole morph cube bench">
-        <div className="fg-bench__bar">
-          <span className="fg-bench__title">
-            Lab 3 · Live 7-Stage Cytomic TPT Lattice (AudioWorklet)
-          </span>
-          <div className="fg-chips">
-            <button
-              type="button"
-              className="fg-chip fg-chip--play"
-              aria-pressed={activeAudioLab === "lab3"}
-              onClick={() => {
-                toggleLabAudio("lab3");
-              }}
-            >
-              {activeAudioLab === "lab3"
-                ? "■ Stop Lattice"
-                : "▶ Play 14-Pole Lattice"}
-            </button>
-            {RECIPES.map((r) => (
-              <button
-                key={r.name}
-                type="button"
-                className="fg-chip"
-                onClick={() => {
-                  setCubeIndex(r.cubeIndex);
-                  setMorphX(r.morphX);
-                  setMorphY(r.morphY);
-                  setMorphZ(r.morphZ);
-                  setRes(r.res);
-                  setTopology(r.topology);
-                  setStagesCount(r.stages);
-                  setDrive(r.drive);
-                  setDrivePos(r.drivePos);
-                  setAudioSource(r.source);
-                }}
-              >
-                {r.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="fg-bench__body fg-bench__body--split">
-          <div className="fg-bench__stage">
-            <div
-              className="fg-canvas-box fg-canvas-box--interactive"
-              style={
-                padFocused
-                  ? {
-                      outline: "2px solid var(--accent, oklch(0.75 0.16 318))",
-                      outlineOffset: "2px",
-                    }
-                  : undefined
-              }
-            >
-              <span className="fg-canvas-label">
-                XY Morph Pad · {currentCube.name} (drag or use arrow keys)
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(morphX * 100)}
-                aria-label={`Interactive 2D XY morph pad for ${currentCube.name}; use arrow keys to adjust Morph X and Y`}
-                aria-valuetext={`X ${Math.round(morphX * 100)}%, Y ${Math.round(morphY * 100)}%`}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  inlineSize: "100%",
-                  blockSize: "100%",
-                  opacity: 0,
-                  pointerEvents: "none",
-                  margin: 0,
-                }}
-                onFocus={() => {
-                  setPadFocused(true);
-                }}
-                onBlur={() => {
-                  setPadFocused(false);
-                }}
-                onKeyDown={handlePadKeyDown}
-                onChange={(e) => {
-                  setMorphX(Number((Number(e.target.value) / 100).toFixed(3)));
-                }}
-              />
-              <canvas
-                ref={lab3PadRef}
-                width={LAB3_PAD_W}
-                height={LAB3_PAD_H}
-                aria-hidden="true"
-                onPointerDown={(e) => {
-                  handlePadPointer(e, true);
-                }}
-                onPointerMove={(e) => {
-                  handlePadPointer(e, false);
-                }}
-                onPointerUp={() => {
-                  padDraggingRef.current = false;
-                }}
-                onPointerCancel={() => {
-                  padDraggingRef.current = false;
-                }}
-              />
+            <div className="pf-corners">
+              <span>{currentCube.cornerNames[face]}</span>
+              <span>{currentCube.cornerNames[face + 1]}</span>
             </div>
-
-            <div className="fg-canvas-pair">
-              <div className="fg-canvas-box">
-                <span className="fg-canvas-label">
-                  {stagesCount * 2}-Pole Unit Circle
-                </span>
-                <canvas
-                  ref={lab3ZRef}
-                  width={LAB3_Z_W}
-                  height={LAB3_Z_H}
-                  aria-label="14-pole Z-plane unit circle visualization"
-                />
-              </div>
-              <div className="fg-canvas-box">
-                <span className="fg-canvas-label">Live Lattice Magnitude</span>
-                <canvas
-                  ref={lab3BodeRef}
-                  width={LAB3_BODE_W}
-                  height={LAB3_BODE_H}
-                  aria-label="14-pole magnitude curve visualization"
-                />
-              </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(morphX * 100)}
+              aria-label={`Interactive 2D XY morph pad for ${currentCube.name}; use arrow keys to adjust Morph X and Y`}
+              aria-valuetext={`X ${Math.round(morphX * 100)}%, Y ${Math.round(morphY * 100)}%`}
+              className="pf-pad-keyboard"
+              onKeyDown={handlePadKeyDown}
+              onChange={(e) => {
+                setMorphX(Number((Number(e.target.value) / 100).toFixed(3)));
+              }}
+            />
+            <canvas
+              ref={lab3PadRef}
+              width={LAB3_PAD_W}
+              height={LAB3_PAD_H}
+              aria-hidden="true"
+              onPointerDown={(e) => {
+                handlePadPointer(e, true);
+              }}
+              onPointerMove={(e) => {
+                handlePadPointer(e, false);
+              }}
+              onPointerUp={() => {
+                padDraggingRef.current = false;
+              }}
+              onPointerCancel={() => {
+                padDraggingRef.current = false;
+              }}
+            />
+            <div className="pf-corners">
+              <span>{currentCube.cornerNames[face + 2]}</span>
+              <span>{currentCube.cornerNames[face + 3]}</span>
             </div>
           </div>
-
-          <div className="fg-bench__controls">
-            <div>
-              <span
-                className="fg-stat__k"
-                style={{ display: "block", marginBlockEnd: "0.35rem" }}
-              >
-                Cube Bank
-              </span>
-              <fieldset className="fg-chips" aria-label="Filter cube">
-                {FACTORY_CUBES.map((c, idx) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="fg-chip"
-                    aria-pressed={cubeIndex === idx}
-                    onClick={() => {
-                      setCubeIndex(idx);
-                    }}
-                  >
-                    {c.name}
-                  </button>
-                ))}
-              </fieldset>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gap: "0.5rem",
-                gridTemplateColumns: "repeat(auto-fit, minmax(11rem, 1fr))",
-              }}
-            >
-              <div>
-                <span
-                  className="fg-stat__k"
-                  style={{ display: "block", marginBlockEnd: "0.35rem" }}
-                >
-                  Topology
-                </span>
-                <fieldset className="fg-chips" aria-label="Filter topology">
-                  {TOPOLOGY_LABELS.map((name, idx) => (
-                    <button
-                      key={name}
-                      type="button"
-                      className="fg-chip"
-                      aria-pressed={topology === idx}
-                      onClick={() => {
-                        setTopology(idx);
-                      }}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </fieldset>
-              </div>
-              <div>
-                <span
-                  className="fg-stat__k"
-                  style={{ display: "block", marginBlockEnd: "0.35rem" }}
-                >
-                  Test Source
-                </span>
-                <fieldset className="fg-chips" aria-label="Test audio source">
-                  {AUDIO_SOURCE_OPTIONS.map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className="fg-chip"
-                      aria-pressed={audioSource === id}
-                      onClick={() => {
-                        setAudioSource(id);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </fieldset>
-              </div>
-            </div>
-
+          <div className="pf-morph">
             <SliderControl
               id="l3-x"
-              label="Morph X (Left ↔ Right)"
+              label="Morph X"
               min={0}
               max={1}
               step={0.01}
@@ -478,7 +301,7 @@ const Lab3MorphCube = ({
             />
             <SliderControl
               id="l3-y"
-              label="Morph Y (Top ↔ Bottom)"
+              label="Morph Y"
               min={0}
               max={1}
               step={0.01}
@@ -488,7 +311,7 @@ const Lab3MorphCube = ({
             />
             <SliderControl
               id="l3-z"
-              label="Morph Z (Front ↔ Back Face)"
+              label="Morph Z · front to back"
               min={0}
               max={1}
               step={0.01}
@@ -496,77 +319,116 @@ const Lab3MorphCube = ({
               displayValue={`${Math.round(morphZ * 100)}%`}
               onChange={setMorphZ}
             />
-            <SliderControl
-              id="l3-res"
-              label="Resonance"
-              min={0}
-              max={1}
-              step={0.01}
-              value={res}
-              displayValue={`${Math.round(res * 100)}%`}
-              onChange={setRes}
-            />
-            <SliderControl
-              id="l3-drive"
-              label="Saturation Drive"
-              min={0}
-              max={1}
-              step={0.01}
-              value={drive}
-              displayValue={`${Math.round(drive * 100)}%`}
-              onChange={setDrive}
-            />
-
-            <div className="fg-chips">
-              {STAGE_COUNT_OPTIONS.map(([n, lbl]) => (
-                <button
-                  key={lbl}
-                  type="button"
-                  className="fg-chip"
-                  aria-pressed={stagesCount === n}
-                  onClick={() => {
-                    setStagesCount(n);
-                  }}
-                >
-                  {lbl}
-                </button>
-              ))}
-              {DRIVE_POS_LABELS.map((lbl, idx) => (
-                <button
-                  key={lbl}
-                  type="button"
-                  className="fg-chip"
-                  aria-pressed={drivePos === idx}
-                  onClick={() => {
-                    setDrivePos(idx);
-                  }}
-                >
-                  {lbl}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="fg-chip"
-                aria-pressed={subLock}
-                onClick={() => {
-                  setSubLock((v) => !v);
-                }}
-              >
-                Sub Lock: {subLock ? "ON" : "OFF"}
-              </button>
+          </div>
+          <div className="fg-canvas-pair">
+            <div className="fg-canvas-box">
+              <span className="fg-canvas-label">Poles (×) and zeros (○)</span>
+              <canvas
+                ref={lab3ZRef}
+                width={LAB3_Z_W}
+                height={LAB3_Z_H}
+                aria-label={`Positions of ${stagesCount * 2} poles and zeros`}
+              />
+            </div>
+            <div className="fg-canvas-box">
+              <span className="fg-canvas-label">Filter response</span>
+              <canvas
+                ref={lab3BodeRef}
+                width={LAB3_BODE_W}
+                height={LAB3_BODE_H}
+                aria-label="Frequency response of the filter"
+              />
             </div>
           </div>
         </div>
-      </div>
 
-      {showEngineer && (
-        <CodeExcerpt
-          file="products/pole-field/engine/src/engine.cpp"
-          lines="41-46"
-          code={CPP_SUBLOCK}
-        />
-      )}
-    </section>
+        <div className="fg-bench__controls">
+          <fieldset>
+            <legend>Starting sounds</legend>
+            <div className="fg-chips">
+              {RECIPES.map((r) => (
+                <button
+                  key={r.name}
+                  type="button"
+                  className="fg-chip"
+                  onClick={() => {
+                    setCubeIndex(r.cubeIndex);
+                    setMorphX(r.morphX);
+                    setMorphY(r.morphY);
+                    setMorphZ(r.morphZ);
+                    setRes(r.res);
+                    setTopology(r.topology);
+                    setStagesCount(r.stages);
+                    setDrive(r.drive);
+                    setDrivePos(r.drivePos);
+                    setAudioSource(r.source);
+                  }}
+                >
+                  {r.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <Choices
+            label="Sound going in"
+            options={AUDIO_SOURCE_OPTIONS}
+            value={audioSource}
+            onChange={setAudioSource}
+          />
+          <Choices
+            label="Filter cube"
+            options={CUBE_OPTIONS}
+            value={cubeIndex}
+            onChange={setCubeIndex}
+          />
+          <Choices
+            label="Filter routing"
+            options={TOPOLOGY_OPTIONS}
+            value={topology}
+            onChange={setTopology}
+          />
+          <Choices
+            label="Number of poles"
+            options={STAGE_COUNT_OPTIONS}
+            value={stagesCount}
+            onChange={setStagesCount}
+          />
+          <SliderControl
+            id="l3-res"
+            label="Resonance"
+            min={0}
+            max={1}
+            step={0.01}
+            value={res}
+            displayValue={`${Math.round(res * 100)}%`}
+            onChange={setRes}
+          />
+          <SliderControl
+            id="l3-drive"
+            label="Drive"
+            min={0}
+            max={1}
+            step={0.01}
+            value={drive}
+            displayValue={`${Math.round(drive * 100)}%`}
+            onChange={setDrive}
+          />
+          <Choices
+            label="Drive position"
+            options={DRIVE_POS_OPTIONS}
+            value={drivePos}
+            onChange={setDrivePos}
+          />
+        </div>
+      </div>
+      <CodeExcerpt
+        file="products/pole-field/engine/src/engine.cpp"
+        lines="521-527"
+        explanation="Sub Lock sends the low frequencies around the moving filter. This browser example uses a simplified split. The plug-in splits both channels, then combines the lows in mono."
+        prompt="Add a button to hear only the protected low end. When I release it, restore the normal output without a click."
+        code={CPP_SUBLOCK}
+      />
+    </>
   );
 };
 

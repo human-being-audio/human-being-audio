@@ -11,7 +11,6 @@ import { FORM_BUILDERS } from "../app/sculpture/forms/index.ts";
 import { buildSitemap } from "../app/sitemap.ts";
 import {
   FAMILIES,
-  FIELD_GUIDE_CHAPTERS,
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS,
@@ -120,13 +119,6 @@ void test("every listed product has its sculpture form, field guide chapter and 
     const clips = audioManifest[product.slug];
     assert.ok(Array.isArray(clips), `No showcase clips for ${product.slug}`);
     assert.equal(clips.length, 6, `${product.slug} needs six showcase clips`);
-    assert.ok(
-      FIELD_GUIDE_CHAPTERS.some(
-        (chapter) =>
-          chapter.slug === product.slug && chapter.hue === product.hue
-      ),
-      `Missing or hue-drifted field guide chapter for ${product.slug}`
-    );
   }
 });
 

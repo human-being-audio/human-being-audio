@@ -1,0 +1,50 @@
+{
+  "pole-field": {
+    "name":"Pole Field", "preset":"Ocean Phase Halo", "accent":"#f19dff", "screen":"02-ocean-phase-halo.webp", "focus":[0.18,0.34],
+    "cards":[
+      ["Make one note talk","Listen for a change in the vowel","Can you hear a word in this bass note?"],
+      ["Hold the filter still","Morph X  /  Left",""],
+      ["Find the other vowel","Morph X  /  Right","Same note. The filter brings out different harmonics."],
+      ["Move between them","Hear which harmonics get louder",""],
+      ["Move the puck","Phase Razor  /  Morph X","In Pole Field, drag across the cube. Keep the height steady."],
+      ["One sweep per bar","Hear the colour change over the held bass",""],
+      ["Give the bass a reply","Try it at the end of a phrase","Hold still for three bars. Let the fourth one speak."]
+    ]
+  },
+  "tract-form": {
+    "name":"Tract Form", "preset":"Throat Formant", "accent":"#6aefdc", "screen":"02-tract-throat-formant.webp", "focus":[0.8,0.78],
+    "cards":[
+      ["Keep the low note steady","Two parts of one bass sound","Listen underneath the growl. Can you follow the low note?"],
+      ["Start with the sub","Silver  /  Low note only",""],
+      ["Bring in the body","Teal  /  Upper harmonics","The buzz makes the tune easier to hear on small speakers."],
+      ["Change the vowel","Listen below the moving sound",""],
+      ["Move Morph X","Tract  /  Formant  /  Move from u to a","In Tract Form, move sideways through the vowels."],
+      ["Let the top move","Listen for the same low line underneath",""],
+      ["Check it in mono","Then put the kick back in","Bring the kick back. Can you still follow both parts?"]
+    ]
+  },
+  "cutline": {
+    "name":"Cutline", "preset":"Darkstep", "accent":"#ffbd70", "screen":"02-grid-darkstep.webp", "focus":[0.42,0.35],
+    "cards":[
+      ["Write a fill that lands","Count four beats in each bar","Can you tell when the drums are about to start again?"],
+      ["Count the backbeat","Snare  /  Beats two and four",""],
+      ["Add the quiet hits","Density  /  Bring in the other layers","Hear those little taps between the louder snare hits?"],
+      ["Listen to bar four","The last two beats change",""],
+      ["Open Fill below the grid","Fill  /  Length 2 beats  /  Every 4 bars","In Cutline, give the fill two beats every four bars."],
+      ["Count through the fill","Tap on the first beat of the next loop",""],
+      ["Leave a gap before one","Take the final hit out and listen again","Try deleting the last hit. Does the kick land harder?"]
+    ]
+  },
+  "aperture": {
+    "name":"Aperture", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"03-breathing-vault-decay-eq.webp", "focus":[0.81,0.76],
+    "cards":[
+      ["Make room for a chord","Listen between the notes","When the chord stops, how much sound stays behind?"],
+      ["Find the gap","Dry  /  No reverb",""],
+      ["Add a short tail","Decay  /  0.5 seconds","The sound trails off. There’s still room for the next chord."],
+      ["Let the notes overlap","Decay  /  4.6 seconds",""],
+      ["Adjust Decay","Space  /  Decay  /  Keep Mix at 56%","In Aperture, leave the mix alone. Shorten the decay."],
+      ["Hear the long tail again","Listen for the first instant of each chord",""],
+      ["Choose the gap","Try it with the whole track playing","If the next chord gets buried, shorten the tail."]
+    ]
+  }
+}

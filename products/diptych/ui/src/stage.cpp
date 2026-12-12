@@ -5,6 +5,7 @@
 // resonance). On the right the circuit: how the two are wired, with the routing, the balance and the link. Under
 // them the stations, each with a live picture of its part, which open the deck's pages; the modulation sources
 // along the top.
+#include "gallery.h"
 #include "panels.h"
 #include "pictures.h"
 
@@ -62,7 +63,9 @@ std::string filterValue(Context& ctx, int filter) {
     if (!flagOf(ctx, filterParam(filter, FilterField::on)))
         return "Off";
     const ParamId cutoff = filterParam(filter, FilterField::cutoff);
-    return std::string(modelInfo(ctx, filter).name) + "  " + m.format(cutoff, m.get(cutoff));
+    const auto& v = voice(ctx, filter);
+    return std::string(brandName(v.source)) + "  ·  " + std::string(modelInfo(ctx, filter).name) + "  ·  " +
+           m.format(cutoff, m.get(cutoff));
 }
 
 std::string stationValue(Context& ctx, Focus f) {
@@ -103,9 +106,8 @@ class ResponsePicture {
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paint(canvas, graph); };
         g.describe = [this](visage::Point unit) {
             const Pictures& p = pictured_->now();
-            const auto i = static_cast<std::size_t>(std::clamp(
-                static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-            std::string out = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
+            const auto i = p.nearest(unit.x);
+            std::string out = hzText(p.hz(i));
             char buf[48];
             if (p.parts) {
                 for (int c = 0; c < 2; ++c) {
@@ -133,7 +135,7 @@ class ResponsePicture {
         const auto& v = ctx_.model.visuals();
         const bool sounding = ctx_.model.sounding();
         if (sounding) { // what comes in, behind the curves
-            Curve db{};
+            std::array<float, kCurvePoints> db{};
             for (int i = 0; i < kCurvePoints; ++i)
                 db[static_cast<std::size_t>(i)] = spectrumAt(v.inputSpectrumDb, gridHz(i));
             spectrum_.set(db, -84.0f, 0.0f);
@@ -152,7 +154,7 @@ class ResponsePicture {
             auto& trace = own_[i];
             trace.setTint(filterColour(f));
             trace.set(p.filter[i][static_cast<std::size_t>(p.channelOf(f))], kFloorDb, kCeilingDb);
-            trace.draw(canvas, g, Look::light, -1.0f,
+            trace.draw(canvas, g, Look::light, dbUnit(kFloorDb),
                        p.on[i] ? lerp(0.30f, 0.85f, static_cast<float>(std::clamp(p.in[i], 0.0, 1.0))) : 0.14f);
         }
         // What comes out: the second channel behind the first where they differ.
@@ -180,8 +182,14 @@ class ResponsePicture {
                      visage::Font::kLeft, 0.0f, light);
             }
             const auto u = g.unitOf(i);
-            text(canvas, ctx_, std::to_string(f + 1), g.toX(u.x) + g.px(9.0f), g.toY(u.y) - g.px(19.0f), g.px(12.0f),
-                 g.px(13.0f), 10.5f, p.on[i] ? 1.0f : 0.4f, Weight::semibold, visage::Font::kLeft, light);
+            const float x = g.toX(u.x), y = g.toY(u.y);
+            const float cx = x + g.px(u.x > 0.87f ? -16.0f : 16.0f), cy = y + g.px(u.y > 0.88f ? 17.0f : -17.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(light, p.on[i] ? 0.16f : 0.05f));
+            canvas.circle(x - g.px(11), y - g.px(11), g.px(22));
+            canvas.setColor(hba::ui::colour::withAlpha(light, p.on[i] ? 0.96f : 0.4f));
+            canvas.circle(cx - g.px(8), cy - g.px(8), g.px(16));
+            text(canvas, ctx_, std::to_string(f + 1), cx - g.px(8), cy - g.px(8), g.px(16), g.px(16), 10.5f, 1.0f,
+                 Weight::semibold, visage::Font::kCenter, ctx_.theme.bg);
         }
         float x = g.plotX() + g.plotW();
         const auto key = [&](const std::string& label, unsigned colour, float alpha) {
@@ -332,8 +340,10 @@ class CircuitPicture final : public visage::Frame, public Live {
                                           std::max(1.0f, ctx_.px(open ? 1.8f : 1.1f)));
             text(canvas, ctx_, std::to_string(f + 1), box.x + ctx_.px(8.0f), box.y + ctx_.px(4.0f), ctx_.px(12.0f),
                  ctx_.px(14.0f), 10.5f, 0.45f + 0.5f * in, Weight::semibold, visage::Font::kLeft, light);
+            caps(canvas, ctx_, brandName(voice(ctx_, f).source), box.x + ctx_.px(17), box.y + ctx_.px(5), ctx_.px(11),
+                 0.86f, 7.8f, visage::Font::kCenter, box.w - ctx_.px(20), light);
             text(canvas, ctx_, p.on[i] ? std::string(modelInfo(ctx_, f).name) : std::string("Off"), box.x,
-                 box.y + box.h * 0.5f - ctx_.px(4.0f), box.w, ctx_.px(16.0f), 12.0f,
+                 box.y + box.h * 0.5f - ctx_.px(4.0f), box.w, ctx_.px(16.0f), 11.0f,
                  p.on[i] ? 0.55f + 0.42f * in : 0.4f, Weight::medium, visage::Font::kCenter);
         }
     }
@@ -366,9 +376,9 @@ class CircuitPicture final : public visage::Frame, public Live {
     // A filter's plate under a routing: in a row when one feeds the other, one above the other when each has a
     // branch or a channel to itself.
     Box plate(Routing routing, int f) const {
-        const float w = ctx_.px(86.0f), h = ctx_.px(40.0f);
+        const float w = ctx_.px(100.0f), h = ctx_.px(41.0f);
         if (routing == Routing::serial) {
-            const float gap = ctx_.px(26.0f), x0 = (width() - 2.0f * w - gap) * 0.5f;
+            const float gap = ctx_.px(20.0f), x0 = (width() - 2.0f * w - gap) * 0.5f;
             return {x0 + static_cast<float>(f) * (w + gap), height() * 0.5f - h * 0.5f, w, h};
         }
         const float gap = ctx_.px(16.0f), y0 = (height() - 2.0f * h - gap) * 0.5f;
@@ -397,7 +407,7 @@ class CircuitPicture final : public visage::Frame, public Live {
         k(static_cast<double>(p.routing))(p.in[0])(p.in[1])(p.on[0] ? 1.0 : 0.0)(p.on[1] ? 1.0 : 0.0);
         k(lean_.first)(lean_.second)(static_cast<double>(hover_))(static_cast<double>(ctx_.focus));
         for (int f = 0; f < kFilterCount; ++f)
-            k(static_cast<double>(ctx_.model.get(filterParam(f, FilterField::model))));
+            k(selected(ctx_, f).index);
         return k.asFloat();
     }
 
@@ -415,6 +425,9 @@ class Stage final : public Panel {
     Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
         : Panel(ctx), pictured_(std::move(pictured)), response_(ctx, pictured_) {
         setName("Stage");
+        addChild(selectors_.get());
+        addChild(gallery_.get());
+        gallery_->setVisible(false);
         responseGraph_ = &add<Graph>(ctx);
         response_.attach(*responseGraph_);
         responseGraph_->animate = [&ctx] { return ctx.model.sounding(); };
@@ -448,6 +461,8 @@ class Stage final : public Panel {
     }
 
     void resized() override {
+        selectors_->setBounds(px(kMarginX), px(6), px(478), px(38));
+        gallery_->setBounds(px(kMarginX), px(kHeroY), px(kStageW), px(kHeroH));
         responseGraph_->setBounds(px(kResponseX), px(kHeroY), px(kResponseW), px(kHeroH));
         circuit_->setBounds(px(kCircuitX + 8.0f), px(kHeroY + 26.0f), px(kCircuitW - 16.0f), px(122.0f));
         routing_->setBounds(px(kCircuitX + 14.0f), px(kHeroY + 154.0f), px(kCircuitW - 28.0f), px(24.0f));
@@ -461,6 +476,22 @@ class Stage final : public Panel {
     }
 
     void tick() override {
+        if (context_.browsing >= 0 && static_cast<int>(context_.focus) != context_.browsing)
+            context_.browsing = -1;
+        const bool browsing = context_.browsing >= 0;
+        if (browsing != gallery_->isVisible()) {
+            if (!browsing &&
+                (gallery_->hasKeyboardFocus() ||
+                 std::ranges::any_of(gallery_->children(), [](auto* child) { return child->hasKeyboardFocus(); })))
+                parent()->requestKeyboardFocus();
+            gallery_->setVisible(browsing);
+            responseGraph_->setVisible(!browsing);
+            circuit_->setVisible(!browsing);
+            routing_->setVisible(!browsing);
+            link_->setVisible(!browsing);
+            balance_->setVisible(!browsing);
+            redraw();
+        }
         const float k = drawKey();
         if (k != syncedKey_) {
             syncedKey_ = k;
@@ -481,7 +512,7 @@ class Stage final : public Panel {
         for (const auto& [x, w] : {std::pair{kResponseX, kResponseW}, std::pair{kCircuitX, kCircuitW}})
             panelBackground(canvas, context_, px(x), px(kHeroY), px(w), px(kHeroH));
         caps(canvas, context_, "CIRCUIT", px(kCircuitX + 14.0f), px(kHeroY + 10.0f), px(10.0f), 0.5f, 8.5f);
-        drawSummary(canvas);
+
         drawMinis(canvas);
         drawStations(canvas);
     }
@@ -523,8 +554,9 @@ class Stage final : public Panel {
         auto& m = context_.model;
         Key k;
         k(static_cast<double>(context_.focus))(m.wiredKey())(m.sounding() ? 1.0 : 0.0)(pictured_->key());
-        for (const auto id : {ParamId::f1Model, ParamId::f2Model, ParamId::f1On, ParamId::f2On, ParamId::routing,
-                              ParamId::link, ParamId::envSource, ParamId::quality, ParamId::limit})
+        for (const auto id :
+             {ParamId::f1Model, ParamId::f2Model, ParamId::f1Instrument, ParamId::f2Instrument, ParamId::f1On,
+              ParamId::f2On, ParamId::routing, ParamId::link, ParamId::envSource, ParamId::quality, ParamId::limit})
             k(static_cast<double>(m.get(id)));
         // The meters and the follower as they fall after the sound stops, a decibel (and a percent) at a time.
         const auto& v = m.visuals();
@@ -532,28 +564,6 @@ class Stage final : public Panel {
             k(std::round(static_cast<double>(std::max(db, -90.0f))));
         k(std::round(static_cast<double>(v.engine.envLevel) * 100.0));
         return k.asFloat();
-    }
-
-    // What the two are, in a line: "LP 24 into HP 12", "LP 24 beside HP 12", "LP 24 left, HP 12 right".
-    void drawSummary(visage::Canvas& canvas) {
-        const std::string a = flagOf(context_, ParamId::f1On) ? std::string(modelInfo(context_, 0).name) : "Off";
-        const std::string b = flagOf(context_, ParamId::f2On) ? std::string(modelInfo(context_, 1).name) : "Off";
-        std::string line;
-        switch (static_cast<Routing>(choiceOf(context_, ParamId::routing))) {
-        case Routing::serial:
-            line = a + "  into  " + b;
-            break;
-        case Routing::parallel:
-            line = a + "  beside  " + b;
-            break;
-        case Routing::leftRight:
-            line = a + "  left,  " + b + "  right";
-            break;
-        case Routing::midSide:
-            line = a + "  mid,  " + b + "  side";
-            break;
-        }
-        text(canvas, context_, line, px(kMarginX), px(16.0f), px(420.0f), px(18.0f), 13.0f, 0.82f, Weight::medium);
     }
 
     void drawMinis(visage::Canvas& canvas) {
@@ -639,6 +649,7 @@ class Stage final : public Panel {
 
     std::shared_ptr<Pictured> pictured_;
     ResponsePicture response_;
+    std::unique_ptr<Panel> selectors_ = makeSelectors(context_), gallery_ = makeGallery(context_);
     Graph* responseGraph_ = nullptr;
     CircuitPicture* circuit_ = nullptr;
     hba::kit::TokenRow* routing_ = nullptr;
