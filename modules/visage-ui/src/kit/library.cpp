@@ -528,15 +528,17 @@ class Library final : public Panel {
 
     void toggleFavourite(int entry) {
         auto& e = entries_[static_cast<std::size_t>(entry)];
-        auto names = context_.model.favourites(); // the latest list: another instance may have changed it
+        auto& model = context_.model;
         const std::string key = favouriteKey(e);
-        const auto it = std::find(names.begin(), names.end(), key);
-        if (it != names.end())
-            names.erase(it);
-        else
-            names.push_back(key);
-        if (!context_.model.setFavourites(names))
+        if (!model.editFavourites([&](auto& keys) {
+                if (std::erase(keys, key) == 0)
+                    keys.push_back(key);
+            })) {
+            if (model.presetFiles.favouritesFailed)
+                model.presetFiles.favouritesFailed();
             return;
+        }
+        const auto names = model.favourites();
         const std::set<std::string> now(names.begin(), names.end());
         for (auto& other : entries_)
             other.favourite = now.count(favouriteKey(other)) > 0;
