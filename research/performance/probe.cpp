@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <chrono>
 #include <iostream>
 #include <thread>
 
@@ -19,6 +20,20 @@ using namespace juce;
 void require(bool ok, const std::string& reason) {
     if (!ok)
         throw std::runtime_error(reason);
+}
+
+String childHash(const XmlElement& session, const String& name) {
+    const XmlElement* found = nullptr;
+    for (const auto* child : session.getChildIterator())
+        if (child->getTagName() == name) {
+            require(!found, "More than one state child named " + name.toStdString());
+            found = child;
+        }
+    if (!found)
+        return {};
+    const auto xml = found->toString(XmlElement::TextFormat().withoutHeader().singleLine()).toStdString();
+    const auto hash = hba::core::Fnv1a().bytes(xml.data(), xml.size()).value();
+    return String::toHexString(static_cast<int64>(hash)).paddedLeft('0', 16);
 }
 
 struct Memory {
@@ -143,19 +158,50 @@ struct Trial {
         report.setProperty("preset", plugin->getProgramName(program));
     }
 
-    void verifyProgram(DynamicObject& report) {
+    std::unique_ptr<XmlElement> sessionForProgram(const DynamicObject& report) {
         // getCurrentProgram() reads the host's cache. The processor itself records its selection in the session.
         MemoryBlock state, component;
         plugin->getStateInformation(state);
         const auto xml = AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
         const auto* chunk = xml ? xml->getChildByName("IComponent") : nullptr;
         require(chunk && component.fromBase64Encoding(chunk->getAllSubText()), "Missing VST3 component state");
-        const auto session =
-            AudioProcessor::getXmlFromBinary(component.getData(), static_cast<int>(component.getSize()));
+        auto session = AudioProcessor::getXmlFromBinary(component.getData(), static_cast<int>(component.getSize()));
         const int program = report.getProperty("program");
         require(session && session->getIntAttribute("hostProgram", -1) == program &&
                     plugin->getCurrentProgram() == program,
                 "Processor did not retain the selected factory program");
+        return session;
+    }
+
+    void waitForStateChild(const String& name, DynamicObject& report) {
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + std::chrono::seconds(12);
+        String hash;
+        while (Clock::now() < deadline) {
+            hash = childHash(*sessionForProgram(report), name);
+            if (hash.isNotEmpty())
+                break;
+            MessageManager::getInstance()->runDispatchLoopUntil(20);
+        }
+        require(hash.isNotEmpty(), "Timed out after 12 s waiting for state child " + name.toStdString());
+        // Give the audio thread one stopped block to consume the published asset before the first note.
+        audio.clear();
+        midi.clear();
+        plugin->processBlock(audio, midi);
+        report.setProperty("prime_blocks", static_cast<int>(report.getProperty("prime_blocks")) + 1);
+        report.setProperty("state_child", name);
+        report.setProperty("state_child_fnv64", hash);
+    }
+
+    void verifyProgram(DynamicObject& report) {
+        const auto session = sessionForProgram(report);
+        const auto childName = report.getProperty("state_child").toString();
+        if (childName.isNotEmpty()) {
+            const auto hash = childHash(*session, childName);
+            require(hash.isNotEmpty(), "State child disappeared after priming: " + childName.toStdString());
+            require(hash == report.getProperty("state_child_fnv64").toString(),
+                    "State child changed after priming: " + childName.toStdString());
+        }
         report.setProperty("latency_frames", plugin->getLatencySamples());
         for (auto* p : plugin->getParameters()) {
             const auto name = p->getName(100);
@@ -266,6 +312,12 @@ struct Trial {
         report.setProperty("role", String(role));
         report.setProperty("warmup_blocks", warmup);
         report.setProperty("process_cpu_ns", processCpu);
+        // These snapshots already bracket playback. Some kernels leave hardware counters at zero.
+        if (end.usage.ri_instructions > warm.usage.ri_instructions && end.usage.ri_cycles > warm.usage.ri_cycles) {
+            report.setProperty("process_instructions",
+                               static_cast<int64>(end.usage.ri_instructions - warm.usage.ri_instructions));
+            report.setProperty("process_cycles", static_cast<int64>(end.usage.ri_cycles - warm.usage.ri_cycles));
+        }
         if (plugin && !instrument)
             report.setProperty("residual_rms", std::sqrt(residual / output.size()));
         report.setProperty("rms", std::sqrt(energy / output.size()));
@@ -281,7 +333,15 @@ struct Trial {
 } // namespace
 
 int main(int argc, char** argv) try {
-    require(argc == 7, "Usage: vst3-probe PATH|- ROLE RATE BLOCK PROGRAM SECONDS|--check");
+    require(argc == 7 || (argc == 9 && String(argv[7]) == "--wait-for-state-child"),
+            "Usage: vst3-probe PATH|- ROLE RATE BLOCK PROGRAM SECONDS|--check [--wait-for-state-child TAG]");
+    const String child = argc == 9 ? argv[8] : "";
+    if (argc == 9) {
+        const String initial = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+        require(child.isNotEmpty() && initial.containsChar(child[0]) && child.containsOnly(initial + "0123456789.-"),
+                "--wait-for-state-child needs one tag matching [A-Za-z_][A-Za-z0-9_.-]*");
+        require(String(argv[1]) != "-", "--wait-for-state-child requires a plug-in");
+    }
     const bool check = String(argv[6]) == "--check";
     const int rate = std::stoi(argv[3]), block = std::stoi(argv[4]), program = std::stoi(argv[5]),
               seconds = check ? 1 : std::stoi(argv[6]);
@@ -296,6 +356,8 @@ int main(int argc, char** argv) try {
     trial.before.read();
     if (String(argv[1]) != "-")
         trial.load(format, argv[1], program, *report);
+    if (child.isNotEmpty())
+        trial.waitForStateChild(child, *report);
     if (check) {
         require(trial.plugin != nullptr, "Use --check with a plug-in");
         trial.verifyProgram(*report);
