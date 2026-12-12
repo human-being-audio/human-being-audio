@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -26,6 +27,10 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+
+#if defined(__linux__)
+#include <fcntl.h>
+#endif
 
 namespace hba::host {
 
@@ -126,9 +131,29 @@ struct Placed {
     std::string reason;
 };
 
-// Writes `text` as `file`, through a temporary file beside it that is moved over the old one, so a write that fails
-// (a full disk) leaves the earlier file as it was. An existing file is replaced only when `replace` is set.
-// (Where the file system will not move one file over another, the old file is removed first.)
+// The destination may have appeared while we wrote the temporary file. Only the move can decide who won.
+inline std::error_code moveNewFile(const std::filesystem::path& source, const std::filesystem::path& target) {
+#if defined(_WIN32)
+    if (::_wrename(source.c_str(), target.c_str()) == 0)
+        return {};
+    // The CRT also reports access denied for an existing destination.
+    const int code = errno;
+    std::error_code ec;
+    if (std::filesystem::exists(std::filesystem::symlink_status(target, ec)))
+        return std::make_error_code(std::errc::file_exists);
+    return {code, std::generic_category()};
+#elif defined(__APPLE__)
+    if (::renamex_np(source.c_str(), target.c_str(), RENAME_EXCL) != 0)
+        return {errno, std::generic_category()};
+    return {};
+#else
+    if (::renameat2(AT_FDCWD, source.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE) != 0)
+        return {errno, std::generic_category()};
+    return {};
+#endif
+}
+
+// The temporary lives beside the destination. Never unlink the player's original if replacement fails.
 inline Placed placeFile(const std::filesystem::path& file, std::string_view text, bool replace) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -151,13 +176,15 @@ inline Placed placeFile(const std::filesystem::path& file, std::string_view text
         if (out.fail())
             return fail(errnoReason(errno));
     }
-    std::error_code probe;
-    fs::rename(temporary, file, ec);
-    if (ec && replace && fs::exists(temporary, probe) && fs::is_regular_file(file, probe)) {
-        // Only when replacing was asked for and this write's own file is still there to move.
-        std::error_code removed;
-        if (fs::remove(file, removed))
-            fs::rename(temporary, file, ec);
+    if (replace)
+        fs::rename(temporary, file, ec);
+    else
+        ec = moveNewFile(temporary, file);
+    if (!replace && ec == std::errc::file_exists) {
+        fs::remove(temporary, ec);
+        if (ec)
+            return {PresetSaveStatus::writeFailed, ec.message()};
+        return {PresetSaveStatus::exists, {}};
     }
     if (ec)
         return fail(ec.message());

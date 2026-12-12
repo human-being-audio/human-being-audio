@@ -3,11 +3,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <barrier>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -101,6 +103,26 @@ TEST_CASE("An existing preset is replaced only when asked", "[preset-save]") {
     CHECK(readText(scratch.root / "Lead.json") == "first");
     REQUIRE(writeUserPreset(scratch.root, "Lead", "second", true).ok());
     CHECK(readText(scratch.root / "Lead.json") == "second");
+    CHECK(namesIn(scratch.root) == std::vector<std::string>{"Lead.json"});
+}
+
+TEST_CASE("Two simultaneous saves to a new name have one winner and one clash", "[preset-save]") {
+    Scratch scratch;
+    std::barrier start(2);
+    PresetSaveResult first;
+    std::thread writer([&] {
+        start.arrive_and_wait();
+        first = writeUserPreset(scratch.root, "Lead", "first", false);
+    });
+    start.arrive_and_wait();
+    const auto second = writeUserPreset(scratch.root, "Lead", "second", false);
+    writer.join();
+
+    REQUIRE(first.ok() != second.ok());
+    const auto& clash = first.ok() ? second : first;
+    CHECK(clash.status == PresetSaveStatus::exists);
+    CHECK(clash.existing == "Lead");
+    CHECK(readText(clash.file) == (first.ok() ? "first" : "second"));
     CHECK(namesIn(scratch.root) == std::vector<std::string>{"Lead.json"});
 }
 
