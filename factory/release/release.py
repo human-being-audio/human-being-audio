@@ -286,7 +286,7 @@ def from_record(item, metadata):
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 
-def record(item, directory, sha):
+def manifest(item, directory, sha):
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
         raise ValueError("Expected a full source commit SHA")
     downloads = {}
@@ -300,9 +300,15 @@ def record(item, directory, sha):
         sums.append(f"{digest}  {name}")
     found = plugins(item)
     metadata = dict(product=item["slug"], version=item["version"], source=sha,
+                    tier=item["tier"], stage=catalog.stage(item),
                     plugins=[plugin["key"] for plugin in found], formats=found[0]["formats"], downloads=downloads)
+    return metadata, "\n".join(sums) + "\n"
+
+
+def record(item, directory, sha):
+    metadata, sums = manifest(item, directory, sha)
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    (directory / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    (directory / "SHA256SUMS").write_text(sums)
 
 
 def notes(item, sha):

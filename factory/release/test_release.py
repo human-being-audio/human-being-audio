@@ -4,15 +4,12 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
 import release
-import test_bundle
 import verify_product
 
 # The products release.yml releases: a product in development needs none of what a release reads
@@ -77,13 +74,11 @@ class StoreTierTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.from_record(release.product("datum"), metadata)
 
-    def test_publish_workflows_store_files_command_reads_the_drafts_record(self):
+    def test_store_files_command_reads_the_drafts_record(self):
         slug = SOLD[0]
         metadata = {"product": slug, "version": "0.0.1",
                     "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
                                   "linux": {"file": "Old.tar.gz"}}}
-        workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
-        self.assertIn('release.py store-files "${BASH_REMATCH[1]}" --record dist/release.json', workflow)
         with tempfile.TemporaryDirectory() as tmp:
             record = Path(tmp) / "release.json"
             record.write_text(json.dumps(metadata))
@@ -94,22 +89,6 @@ class StoreTierTests(unittest.TestCase):
                 release.main(["store-files", "datum", "--record", str(record)])
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 release.main(["notes", slug, "--record", str(record)])
-
-    def test_drafts_built_before_the_move_verify_under_the_former_owner_only_as_a_fallback(self):
-        # GitHub keeps attestations made before a transfer with the former owner, so publish.yml
-        # tries the current repository first, then the former owner pinned to the former
-        # repository's release workflow and the draft's source commit.
-        here, former = (release.STUDIO[key].removeprefix("https://github.com/")
-                        for key in ("repository", "formerRepository"))
-        self.assertRegex(former, r"^[\w.-]+/[\w.-]+$")
-        self.assertNotEqual(former.split("/")[0], here.split("/")[0])
-        workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
-        current = workflow.index('gh attestation verify "dist/$file" --repo "$GITHUB_REPOSITORY"')
-        fallback = workflow.index('|| gh attestation verify "dist/$file" --owner "${former%%/*}"')
-        self.assertLess(current, fallback)
-        self.assertIn("jq -r '.formerRepository | ltrimstr(\"https://github.com/\")' studio.json", workflow)
-        self.assertIn('--signer-workflow "$former/.github/workflows/release.yml" --source-digest "$target"',
-                      workflow[fallback:])
 
     def test_unknown_tier_is_refused(self):
         item = dict(release.product("datum"), tier="donationware")
@@ -148,18 +127,14 @@ class ReleaseSelectorTests(unittest.TestCase):
         workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
         self.assertIn("    if: needs.publish.outputs.listed == 'true'\n", workflow.split("  verify-downloads:\n", 1)[1],
                       "publish.yml's verify-downloads job runs only when the publish job says the product is listed")
-        if shutil.which("jq") is None:
-            self.skipTest("jq is not installed")
-        script = "\n".join(line.strip() for line in test_bundle.steps("publish.yml", "publish")[
-            "Check the draft and read its record"].splitlines() if line.strip().startswith(("[[ $TAG =~", "jq -r")))
-        studio = {"products": {"ab": {"name": "Ab"}, "cd": {"name": "Cd", "stage": "experiment"}}}
-        for tag, listed in (("ab/v1.0.0", "true"), ("cd/v0.1.0", "false")):
-            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as tmp:
-                (Path(tmp) / "studio.json").write_text(json.dumps(studio))
-                output = Path(tmp) / "output"
-                subprocess.run(["bash", "-euc", script], cwd=tmp, check=True,
-                               env=dict(os.environ, TAG=tag, GITHUB_OUTPUT=str(output)))
-                self.assertEqual(output.read_text(), f"listed={listed}\n")
+        self.assertIn("  workflow_dispatch:", workflow)
+        self.assertIn("  workflow_call:", workflow)
+        self.assertIn("ACTION: ${{ inputs.action }}", workflow)
+        self.assertIn("python3 factory/release/publish.py", workflow)
+        self.assertNotIn("gh release edit", workflow)
+        automatic = (release.ROOT / ".github/workflows/release.yml").read_text().split("  publish:\n")[-1]
+        self.assertIn("uses: ./.github/workflows/publish.yml", automatic)
+        self.assertIn("action: publish", automatic)
 
     def test_a_product_in_development_or_retired_is_refused_before_anything_is_built(self):
         development = dict(release.PRODUCTS["diptych"], stage="development")

@@ -49,6 +49,7 @@ class FakePolar:
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
             self.files[file_id] = {"name": payload["name"], "size": payload["size"], "is_uploaded": False,
+                                   "flagged_malicious_at": None, "service": "downloadable",
                                    "created_at": f"2026-12-06T12:00:{len(self.uploads):02d}Z",
                                    "checksum_sha256_hex": None,
                                    "checksum_sha256_base64": payload["checksum_sha256_base64"]}
@@ -70,7 +71,7 @@ class FakePolar:
         benefit_id = path.split("/")[2]
         if method == "GET":
             files = self.benefit_files.get(benefit_id, [])
-            return 200, {}, json.dumps({"id": benefit_id, "type": "downloadables",
+            return 200, {}, json.dumps({"id": benefit_id, "type": "downloadables", "is_deleted": False,
                                         "properties": {"files": files,
                                                        "archived": self.archived.get(benefit_id, {})}}).encode()
         if method == "PATCH":
@@ -294,7 +295,7 @@ class DeliverTests(unittest.TestCase):
             text = workflow.read_text()
             body = text[text.index("\njobs:\n"):]
             for match in re.finditer(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", body, re.S):
-                if "factory/release/store.py" in match[2]:
+                if re.search(r"factory/release/(store|publish)\.py", match[2]):
                     jobs[workflow.name, match[1]] = match[2][:match[2].index("\n    steps:")]
         self.assertLessEqual({("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open"),
                               ("note.yml", "replace")}, set(jobs))
@@ -316,16 +317,6 @@ class DeliverTests(unittest.TestCase):
                                 "Name a notes folder for its POLAR_BENEFITS key: a paid product's slug or "
                                 "edition-<year>")
                 self.assertEqual([path.suffix for path in folder.iterdir()], [".txt"])
-
-    def test_installers_leave_github_only_after_a_production_delivery(self):
-        text = (release.ROOT / ".github/workflows/publish.yml").read_text()
-        guard = text.index("if [[ $POLAR_SERVER != production ]]; then")
-        rehearsal = text[guard:text.index("\n          fi\n", guard)]
-        self.assertIn("store.py deliver", rehearsal)
-        self.assertIn("exit 0", rehearsal)
-        self.assertNotIn("delete-asset", rehearsal)
-        self.assertLess(guard, text.index("gh release delete-asset"))
-        self.assertEqual(text.count("gh release delete-asset"), 1)
 
     def test_a_release_reaches_every_edition_from_the_products_first(self):
         mapping = {PAID: "product", release.edition_key(YEAR - 1): "older", EDITION: "now",
@@ -440,9 +431,23 @@ class DeliverTests(unittest.TestCase):
         other = next(slug for slug in release.PRODUCTS if slug != PAID)
         self.assertFalse(release.is_store_file(other, name + "-1.0.0.pkg"))
 
-    def test_production_only_when_asked(self):
+    def test_bundle_and_edition_commands_refuse_an_unset_target_before_network_access(self):
+        with mock.patch.dict(os.environ, {"POLAR_ACCESS_TOKEN": "t"}, clear=True), \
+                mock.patch.object(store.Polar, "_urlopen") as send:
+            for args in (["deliver-bundle", "a.pkg"], ["open-edition", str(YEAR)], ["bundle-versions"]):
+                with mock.patch("sys.argv", ["store.py", *args]), self.assertRaisesRegex(ValueError, "POLAR_SERVER"):
+                    store.main()
+            send.assert_not_called()
+
+    def test_clients_and_store_watch_require_an_explicit_server(self):
+        for server in (None, "", "prodution", "production "):
+            with self.subTest(server=server):
+                with self.assertRaisesRegex(ValueError, "POLAR_SERVER"):
+                    store.Polar("t", server)
+                problems, _ = store_watch.watch({"POLAR_SERVER": server}, None, None)
+                self.assertIn("POLAR_SERVER", problems[0])
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")
-        self.assertEqual(store.Polar("t", "").api, "https://sandbox-api.polar.sh/v1")
+        self.assertEqual(store.Polar("t", "sandbox").api, "https://sandbox-api.polar.sh/v1")
         with self.assertRaises(ValueError):
             store.Polar("", "production")
 

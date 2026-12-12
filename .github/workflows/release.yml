@@ -287,7 +287,10 @@ jobs:
           PACKAGE_FILE: ${{ runner.os == 'macOS' && env.MACOS_FILE || runner.os == 'Windows' && env.WINDOWS_FILE || env.LINUX_FILE }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+          # A concurrent manual publish can only start removing installers once the record exists.
+          gh release view "$TAG" --json isDraft,targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" \
+            '.isDraft and .targetCommitish == $sha and all(.assets[]; .name != "release.json")' \
+            || { echo "::error::Use publish.yml to resume an already qualified draft. Never restage it."; exit 1; }
           gh release upload "$TAG" "dist/$PACKAGE_FILE" --clobber
 
   finalize:
@@ -337,3 +340,4 @@ jobs:
     secrets: inherit
     with:
       tag: ${{ needs.finalize.outputs.tag }}
+      action: publish
