@@ -182,7 +182,7 @@ TEST_CASE("Env->Morph responds dynamically to input transients and sidechain duc
     CHECK(engine.telemetry().duckGain < 0.35f);
 }
 
-TEST_CASE("Every factory sound decays after four bars of input and eight bars of silence", "[preset][tail]") {
+TEST_CASE("Every factory sound decays after four bars of input and eight bars of silence", "[engine][preset][tail]") {
     constexpr int sr = 48000, bar = 2 * sr, inputFrames = 4 * bar, frames = inputFrames + 8 * bar;
     const auto signal = co::tools::testSignal(co::tools::Source::mix, inputFrames, sr, 120.0);
     co::Engine engine;
