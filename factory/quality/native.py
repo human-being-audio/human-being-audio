@@ -205,9 +205,7 @@ def before_merge_products(selected, own):
 
 
 def diptych_filter_header(path):
-    return (path == "products/halide/engine/src/halide_filter.h" or
-            (path.startswith(("products/halide/core/include/", "products/vernier/core/include/"))
-             and Path(path).suffix in HEADERS))
+    return path.startswith("products/vernier/core/include/") and Path(path).suffix in HEADERS
 
 
 def affected(products, changes, root=ROOT):
@@ -222,7 +220,8 @@ def affected(products, changes, root=ROOT):
                     or names_shared_test(cmake_text(root / "products" / name), p, "modules/"))
         if name == "livecut-redux" and p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
             return True
-        if name == "diptych" and (diptych_filter_header(p) or p in DIPTYCH_MARKS):
+        if name == "diptych" and (diptych_filter_header(p) or p in DIPTYCH_MARKS
+                                  or p == "products/halide/core/include/hl/params.h"):
             return True
         return (p.startswith(f"products/{name}/") and not p.endswith(".md")
                 and not p.startswith(f"products/{name}/press/") and p != f"products/{name}/LICENSE")
