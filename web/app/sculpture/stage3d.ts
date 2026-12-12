@@ -3,7 +3,6 @@
 // page is in view, the way drei's <View> tracks DOM elements. One full-viewport canvas lives for
 // the whole visit; pages only change the shots it follows.
 
-import type { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { bloom as BloomFn } from "three/addons/tsl/display/BloomNode.js";
 import type {
   Group,
@@ -45,6 +44,7 @@ export interface StartStageOptions {
 
 interface FormEntry {
   readonly group: Group;
+  readonly outlines: readonly Object3D[];
   readonly solid: UniformNode<"float">;
   readonly wire: UniformNode<"float">;
   readonly accent: UniformNode<"color">;
@@ -352,23 +352,45 @@ const createStageHelpers = (
 
 const createLightsAndEnv = (
   THREE: ThreeWebGpuModule,
-  RoomEnvCtor: typeof RoomEnvironment,
   renderer: WebGPURenderer,
   scene: Scene
 ) => {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvCtor();
-  const envTarget = pmrem.fromScene(roomEnv, 0.03);
+  // A pair of narrow strips and broad softboxes, folded into the reflection map just once.
+  const studio = new THREE.Scene();
+  studio.background = new THREE.Color(0x50_53_63);
+  const plane = new THREE.PlaneGeometry();
+  const panels = [
+    [-5, 1, 3, 1.6, 8, 10],
+    [-5, 1, 0.8, 0.32, 8, 8],
+    [4, 1, 4, 2.6, 6, 5],
+    [0, 5, -1, 9, 3.5, 7],
+    [0, 0.8, -5, 8, 0.65, 9],
+    [0, -5, 1, 7, 1.1, 2],
+  ].map(([x, y, z, w, h, power]) => {
+    const material = new THREE.MeshBasicMaterial();
+    material.color.setScalar(power);
+    const panel = new THREE.Mesh(plane, material);
+    panel.position.set(x, y, z);
+    panel.scale.set(w, h, 1);
+    panel.lookAt(0, 0, 0);
+    studio.add(panel);
+    return panel;
+  });
+  const envTarget = pmrem.fromScene(studio, 0.025);
   scene.environment = envTarget.texture;
-  roomEnv.dispose();
+  plane.dispose();
+  for (const panel of panels) {
+    panel.material.dispose();
+  }
   pmrem.dispose();
-  const key = new THREE.DirectionalLight(0xff_ff_ff, 1.6);
+  const key = new THREE.DirectionalLight(0xff_ff_ff, 1.4);
   key.position.set(3.2, 4.2, 5);
   const rim = new THREE.DirectionalLight(0xff_ff_ff, 1.75);
   rim.position.set(-4, 1.6, -3);
   const crown = new THREE.DirectionalLight(0xe4_e8_ff, 0.75);
   crown.position.set(2.5, 4.5, -3.5);
-  const fill = new THREE.DirectionalLight(0xff_ff_ff, 0.42);
+  const fill = new THREE.DirectionalLight(0xff_ff_ff, 0.28);
   fill.position.set(-2.2, -3, 4);
   scene.add(key, rim, crown, fill);
   return { crown, envTarget, rim };
@@ -446,9 +468,7 @@ const buildForms = (
     const wire = TSL.uniform(0);
     const accent = TSL.uniform(new THREE.Color());
     const group = new THREE.Group();
-    const wireOpacity = wire
-      .mul(TSL.float(1).sub(solid.mul(0.9)))
-      .add(U.swell.mul(0.05).mul(solid));
+    const wireOpacity = wire.mul(TSL.float(1).sub(solid));
     const update = build({
       THREE,
       TSL,
@@ -462,11 +482,22 @@ const buildForms = (
       wire,
       wireOpacity,
     });
+    const outlines: Object3D[] = [];
+    group.traverse((object) => {
+      if (
+        object instanceof THREE.Mesh &&
+        object.material instanceof THREE.MeshStandardNodeMaterial &&
+        object.material.wireframe
+      ) {
+        outlines.push(object);
+      }
+    });
     group.visible = false;
     scene.add(group);
     forms[name] = {
       accent,
       group,
+      outlines,
       s: 0,
       size: null,
       solid,
@@ -839,6 +870,10 @@ const stepForms = (
     entry.solid.value = entry.s;
     entry.group.visible = entry.w > 0.003 || entry.s > 0.003;
     if (entry.group.visible) {
+      // A transparent wireframe still costs a draw after the solid has printed.
+      for (const outline of entry.outlines) {
+        outline.visible = entry.s < 0.995;
+      }
       entry.update?.(dt, moving);
       entry.size ??= measureForm(THREE, entry.group);
       entry.group.scale.setScalar((0.88 + 0.12 * entry.s) * entry.size.fit);
@@ -856,14 +891,12 @@ export const startStage = async ({
   reducedMotion,
   signal,
 }: StartStageOptions): Promise<StageApi | null> => {
-  const [THREE, TSL, { bloom }, { RoomEnvironment }, { RoundedBoxGeometry }] =
-    await Promise.all([
-      import("three/webgpu"),
-      import("three/tsl"),
-      import("three/addons/tsl/display/BloomNode.js"),
-      import("three/addons/environments/RoomEnvironment.js"),
-      import("three/addons/geometries/RoundedBoxGeometry.js"),
-    ]);
+  const [THREE, TSL, { bloom }, { RoundedBoxGeometry }] = await Promise.all([
+    import("three/webgpu"),
+    import("three/tsl"),
+    import("three/addons/tsl/display/BloomNode.js"),
+    import("three/addons/geometries/RoundedBoxGeometry.js"),
+  ]);
 
   const canvas = document.querySelector("#stage-canvas");
   const host = document.querySelector("#stage");
@@ -905,12 +938,7 @@ export const startStage = async ({
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  const { crown, envTarget, rim } = createLightsAndEnv(
-    THREE,
-    RoomEnvironment,
-    renderer,
-    scene
-  );
+  const { crown, envTarget, rim } = createLightsAndEnv(THREE, renderer, scene);
 
   // ---- Shared uniforms: the console's macros, the bar clock, the drag springs, the hit.
   const U = createUniforms(TSL, stage);
@@ -943,7 +971,7 @@ export const startStage = async ({
   let baseGlow = 0.85;
   const dark = globalThis.matchMedia("(prefers-color-scheme: dark)");
   const applyTheme = (): void => {
-    baseGlow = dark.matches ? 0.92 : 0.45;
+    baseGlow = dark.matches ? 0.72 : 0.38;
     glow.strength.value = baseGlow;
     gridColor.value.set(dark.matches ? 0xc9_c6_e0 : 0x2b_28_40);
     shadowStrength.value = dark.matches ? 0.55 : 0.22;

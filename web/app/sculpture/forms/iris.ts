@@ -1,6 +1,8 @@
 // Aperture: eight glass iris blades encircling an acoustic core, opening on the bar as the
 // Dark Velvet Noise suction swells and closing like a raised-cosine Choke door.
 
+import type { Node } from "three/webgpu";
+
 import type { FormBuilder } from "./index.ts";
 
 const BLADE_COUNT = 8;
@@ -14,20 +16,10 @@ const iris: FormBuilder = ({
   wireOpacity,
   accent,
   helpers,
+  addons,
 }) => {
-  const {
-    Fn,
-    float,
-    vec3,
-    mix,
-    sin,
-    cos,
-    abs,
-    instanceIndex,
-    positionLocal,
-    TWO_PI,
-  } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { Fn, float, vec3, mix, sin, cos, abs, instanceIndex, TWO_PI } = TSL;
+  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
     helpers;
 
   const cobalt = vec3(0.28, 0.66, 0.96);
@@ -35,14 +27,14 @@ const iris: FormBuilder = ({
   const idx = instanceIndex.toFloat();
   const phase = idx.div(BLADE_COUNT).mul(TWO_PI);
 
-  const breathe = Fn(() => {
+  const breathe = Fn(([p]: [Node<"vec3">]) => {
     const wave = sin(U.bars.mul(TWO_PI.div(4)).add(phase)).mul(
       mix(float(0.05), float(0.16), U.slice)
     );
     const radial = mix(float(0.04), float(0.24), U.open)
       .add(wave)
       .add(U.hit.mul(0.14));
-    const ripple = cos(positionLocal.x.mul(10).add(U.time.mul(1.2)).add(phase))
+    const ripple = cos(p.x.mul(10).add(U.time.mul(1.2)).add(phase))
       .mul(U.chaos)
       .mul(0.035);
     return vec3(
@@ -50,31 +42,30 @@ const iris: FormBuilder = ({
       ripple,
       sin(phase.add(U.formant.mul(TWO_PI))).mul(0.06)
     );
-  })();
+  });
 
-  const pos = deform(positionLocal.add(breathe));
+  const { position, shaded } = displace((p) => breathe(p));
   const mat = glassMaterial({
     color: 0xd8_e8_f6,
-    flatShading: true,
     roughness: 0.12,
   });
-  mat.positionNode = pos;
+  mat.positionNode = shaded;
   mat.iridescenceThicknessNode = filmThickness(220, 820);
   const seam = printIn(mat, solid);
   const tint = mix(cobalt, aqua, sin(phase).mul(0.5).add(0.5));
   mat.emissiveNode = tint
-    .mul(abs(breathe.x).mul(2.4).add(0.05))
+    .mul(abs(breathe(TSL.positionLocal).x).mul(0.8).add(0.04))
     .add(accent.mul(seam.mul(1.6)))
     .add(tint.mul(U.hit.mul(0.45)));
 
-  const bladeGeo = new THREE.BoxGeometry(0.68, 0.24, 0.05, 16, 8, 1);
+  const bladeGeo = new addons.RoundedBoxGeometry(0.68, 0.24, 0.05, 2, 0.021);
   const blades = new THREE.InstancedMesh(bladeGeo, mat, BLADE_COUNT);
   const wire = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.68, 0.24, 0.05, 6, 3, 1),
     wireMaterial(cobalt, wireOpacity),
     BLADE_COUNT
   );
-  wire.material.positionNode = pos;
+  wire.material.positionNode = position;
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
