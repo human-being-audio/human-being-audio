@@ -1,0 +1,17 @@
+# Shore moves both feedback and diffusion. A horizontal drag should only edit the horizontal value.
+focus 6
+param macro8 0.5
+tick 30
+down 577 583
+drag 623 583
+up 623 583
+expect echoFeedback 0.32 0.0001
+expect echoDiffusion 0.85088 0.002
+param echoSync 0
+param echoFeedback 0.32
+tick 20
+down 688 583
+drag 734 583
+up 734 583
+expect echoFeedback 0.32 0.0001
+expect echoTime 528.49 0.2

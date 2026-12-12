@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginEditor.h"
+
+#include <embedded/so_brand.h>
+
+namespace so {
+
+hba::host::StudioAboutConfig aboutConfig() {
+    // Aspect ratio of brand/logo/soliton-logotype-on-dark.svg (width / 334).
+    auto cfg = hba::host::kitAboutConfig(1291.42f / 334.0f);
+    cfg.wordmarkData = ui::brand::soliton_logotype_on_dark_svg.data;
+    cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::soliton_logotype_on_dark_svg.size);
+    cfg.monogramData = ui::brand::soliton_mark_on_dark_svg.data;
+    cfg.monogramSize = static_cast<std::size_t>(ui::brand::soliton_mark_on_dark_svg.size);
+    cfg.accessibilitySuffix = ". Additive polyphonic synthesizer.";
+    cfg.headline = "A still centre in a moving spectrum";
+    cfg.body = "Each note starts with a mono fundamental. Above it, up to 511 partials bend through a prism, "
+               "flow into their neighbours and dissolve into breath. Drag across the field to conduct the wave. "
+               "Drop a WAV or PNG to play its spectrum, then automate Position to travel through it.";
+    return cfg;
+}
+
+PluginEditor::PluginEditor(PluginProcessor& processor)
+    : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
+
+bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
+    return files.size() == 1 && juce::File(files[0]).hasFileExtension("wav;png");
+}
+
+void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
+    model_.dropHover = false;
+    if (!isInterestedInFileDrag(files))
+        return;
+    model_.importFile(juce::File(files[0]));
+    view_.setFocus(1);
+}
+
+} // namespace so
