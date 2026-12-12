@@ -142,6 +142,27 @@ TEST_CASE("ADAA2 asymmetric stage shaper matches static display transfer curve a
     }
 }
 
+TEST_CASE("ADAA2 uses the first divided difference at startup and either repeated input", "[truth][engine]") {
+    // At index 3 the preceding pair is equal. At 4 the outer pair is equal.
+    constexpr std::array<double, 5> input{-0.14, 0.08, 0.08, -0.34, 0.08};
+    for (double drive : {0.12, 0.9}) {
+        const double g = ct::stageDriveGain(drive);
+        const double b = ct::stageAsymBias(drive);
+        const double zero = std::tanh(g * b);
+        const double slope = std::max(0.25, g * (1.0 - zero * zero));
+        std::array<double, input.size()> out{};
+        ct::Engine::measureStageShaperBlock(drive, input.data(), out.data(), static_cast<int>(input.size()));
+        for (std::size_t i : {1u, 3u, 4u}) {
+            CAPTURE(drive, i);
+            const double u = g * (input[i] + b);
+            const double prev = g * (input[i - 1] + b);
+            const double avg = (ct::tanhAntideriv1(u) - ct::tanhAntideriv1(prev)) / (u - prev);
+            const double dry = i == 1 ? 0.5 * (input[0] + input[1]) : input[i - 1];
+            CHECK(out[i] == Catch::Approx(dry * (1.0 - drive) + (avg - zero) / slope * drive).margin(1.0e-12));
+        }
+    }
+}
+
 TEST_CASE("Engine polyphonic rendering, Coupled Resonators, VPM, Formant, and Chamber are finite and RTSan-clean",
           "[engine]") {
     ct::Engine engine;

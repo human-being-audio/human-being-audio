@@ -101,26 +101,36 @@ const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
 
-export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp
+export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:172-201
 for (std::size_t s = 0; s < kNumStages; ++s) {
-    // Trilinear morph in log-frequency & log-Q keeps poles strictly inside |z| < 1
-    const auto pf = logTrilerp(/* 8 cube corners poleHz */, x, y, z);
-    const auto pq = logTrilerp(/* 8 cube corners poleQ  */, x, y, z);
-    const auto zf = logTrilerp(/* 8 cube corners zeroHz */, x, y, z);
-    const auto zq = logTrilerp(/* 8 cube corners zeroQ  */, x, y, z);
-
-    // Alternating binaural stereo shift: even +st, odd -st
-    const double stageStereoSt = ((s & 1u) == 0u) ? stereoOffsetSt : -stereoOffsetSt;
-    const double freqMul = std::pow(2.0, (freqSemitones + stageStereoSt) / 12.0);
-    const double ratio = zf / std::max(pf, 20.0);
-    const double warpedRatio = std::pow(ratio, 1.0 + 0.85 * xform) * std::pow(2.0, 0.35 * xform);
-
-    out.stages[s] = {
-        clamp(pf * freqMul, 30.0, 18500.0),
-        clamp(pq * resScale, 0.55, 45.0),
-        clamp(finalPoleHz * warpedRatio, 30.0, 19500.0),
-        clamp(zq * (0.55 + 0.75 * clampedRes), 0.55, 24.0)
+    const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
+        return std::exp(linTrilerp(corners_[0].stages[s].*field, corners_[1].stages[s].*field,
+                                   corners_[2].stages[s].*field, corners_[3].stages[s].*field,
+                                   corners_[4].stages[s].*field, corners_[5].stages[s].*field,
+                                   corners_[6].stages[s].*field, corners_[7].stages[s].*field, x, y, z));
     };
+    const auto pf = interpolate(&Section::poleHz);
+    const auto pq = interpolate(&Section::poleQ);
+    const auto zf = interpolate(&Section::zeroHz);
+    const auto zq = interpolate(&Section::zeroQ);
+
+    // Alternating binaural spread: even stages shift +stereoOffsetSt, odd stages -stereoOffsetSt,
+    // creating balanced L/R spectral energy and wide 3D Z-plane immersion.
+    const bool even = (s & 1u) == 0u;
+    const double ratio = zf / std::max(pf, 20.0);
+    const double warpedRatio = std::pow(ratio, xformExp) * xformPow;
+    const double finalPoleQ = std::clamp(pq * resScale, 0.55, 45.0);
+    const double finalZeroQ = std::clamp(zq * (0.55 + 0.75 * clampedRes), 0.55, 24.0);
+
+    const auto section = [&](double freqMul) noexcept HBA_NONBLOCKING {
+        const double finalPoleHz = std::clamp(pf * freqMul, 30.0, 18500.0);
+        const double finalZeroHz = std::clamp(finalPoleHz * warpedRatio, 30.0, 19500.0);
+        return SectionSpec{static_cast<float>(finalPoleHz), static_cast<float>(finalPoleQ),
+                           static_cast<float>(finalZeroHz), static_cast<float>(finalZeroQ)};
+    };
+    out.stages[s] = section(even ? freqMulEven : freqMulOdd);
+    if (opposite != nullptr)
+        opposite->stages[s] = section(even ? freqMulOdd : freqMulEven);
 }`;
 
 export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:41-45
