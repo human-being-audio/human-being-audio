@@ -6,12 +6,26 @@
 #include <hba/core/preset_json.h>
 
 #include <cmath>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace hba::core {
+
+// A fingerprint key belongs to a row only until the next scan. Saving over a preset can change
+// the sound without changing its name, position or category.
+struct PresetScan {
+    std::uint64_t revision = 0;
+    std::vector<std::optional<std::uint64_t>> printKeys;
+
+    void changed() {
+        ++revision;
+        printKeys.clear();
+    }
+};
 
 // A drawn shape the player saved, by name. `quarters` is the cycle length it was made for, in quarter notes
 // (16: four bars); 0 when it fits any length.

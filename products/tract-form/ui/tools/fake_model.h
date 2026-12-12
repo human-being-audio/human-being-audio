@@ -5,19 +5,19 @@
 #include "tf/preset.h"
 #include "tf/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <string>
 #include <vector>
 
 namespace tf::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     explicit FakeModel(double time = 1.25);
 
     float get(ParamId id) const override { return params_[id]; }
-    void begin(ParamId) override { ++open_; }
     void set(ParamId id, float real) override { params_[id] = clampValue(spec(id), real); }
-    void end(ParamId) override { --open_; }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
     void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
@@ -63,11 +63,8 @@ class FakeModel final : public Model {
     void note(bool on) { gate_ = on; }
     void setParamLive(ParamId id, float real) { params_[id] = clampValue(spec(id), real); }
     // A held audition note counts as an open gesture: letting go must release it.
-    void setAudition(bool down) override { auditions_ += down ? 1 : -1; }
-    // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const { return open_ + auditions_ + matrixEdits_; }
+    void setAudition(bool down) override { gesture(auditioning_, down); }
+    int openGestures() const { return SnapshotGestures::openGestures() + auditioning_; }
 
   private:
     void compute();
@@ -83,9 +80,7 @@ class FakeModel final : public Model {
     Visuals visuals_{};
     double time_ = 0.0;
     bool gate_ = true;
-    int open_ = 0;
-    int matrixEdits_ = 0;
-    int auditions_ = 0;
+    bool auditioning_ = false;
     int renderStep_ = -1;
 };
 

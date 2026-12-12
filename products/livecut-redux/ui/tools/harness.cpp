@@ -31,7 +31,7 @@ struct Harness::Head final : juce::AudioPlayHead {
     PositionInfo info;
 };
 
-Harness::Harness() : head_(std::make_unique<Head>()), open_(kParamCount, 0) {
+Harness::Harness() : head_(std::make_unique<Head>()) {
     processor_ = std::make_unique<LivecutAudioProcessor>();
     processor_->setPlayConfigDetails(2, 2, kRate, kBlock);
     processor_->prepareToPlay(kRate, kBlock);
@@ -101,35 +101,20 @@ void Harness::refreshVisuals() {
 }
 
 void Harness::begin(ParamId id) {
-    auto& n = open_[static_cast<std::size_t>(id)];
-    faults_ += n > 0 ? 1 : 0;
-    ++n;
+    SnapshotGestures::begin(id);
     inner_->begin(id);
 }
 void Harness::beginNudge(ParamId id) {
-    auto& n = open_[static_cast<std::size_t>(id)];
-    faults_ += n > 0 ? 1 : 0;
-    ++n;
+    SnapshotGestures::begin(id);
     inner_->beginNudge(id);
 }
 void Harness::beginJoined(ParamId id) {
-    auto& n = open_[static_cast<std::size_t>(id)];
-    faults_ += n > 0 ? 1 : 0;
-    ++n;
+    SnapshotGestures::beginJoined(id);
     inner_->beginJoined(id);
 }
 void Harness::end(ParamId id) {
-    auto& n = open_[static_cast<std::size_t>(id)];
-    faults_ += n <= 0 ? 1 : 0;
-    n = n > 0 ? n - 1 : 0;
+    SnapshotGestures::end(id);
     inner_->end(id);
-}
-
-int Harness::openGestures() const {
-    int n = std::abs(matrixEdits_) + faults_ + (cutHeld_ ? 1 : 0);
-    for (const int o : open_)
-        n += o;
-    return n;
 }
 
 void Harness::setParamLive(ParamId id, float real) {

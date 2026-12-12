@@ -8,6 +8,7 @@
 #include "controls.h"
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -56,7 +57,7 @@ class TopBar final : public visage::Frame, public Live {
     TextButton wordmark_, prev_, name_, next_, mutate_, mutateAmount_, slotA_, slotB_, undo_, redo_, size_;
     std::string shownPreset_, category_, number_;
     int shownAmount_ = -1; // the Mutate amount the label shows, in whole percent
-    int filesSeen_ = 0;    // Model::presetFilesChanged when the number was read: a rename or an import renumbers
+    std::uint64_t filesSeen_ = 0; // A rename or an import renumbers the list.
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;
     MeterLook drawnMeter_;
     int shownPercent_ = -1;

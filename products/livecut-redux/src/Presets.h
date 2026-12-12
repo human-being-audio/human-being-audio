@@ -11,6 +11,7 @@
 
 #include <hba/host/curve_store.h>
 #include <hba/host/preset_save.h>
+#include <hba/core/user_library.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -37,6 +38,8 @@ class Presets {
     static constexpr const char* defaultName = "Phrase Player";
 
     std::vector<PresetEntry> entries() const;
+    hba::core::PresetScan libraryScan;
+
     // Every preset, factory and user, in the order entries() lists them.
     const std::vector<lc::PresetData>& all() const { return presets_; }
     std::string currentName() const { return currentName_; }

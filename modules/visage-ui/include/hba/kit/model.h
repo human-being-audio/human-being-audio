@@ -194,10 +194,10 @@ class Model {
 
     // The library's actions on preset files (indices as presets() lists them), set by the plug-in's editor
     // (hba::host::StudioPluginEditor) for every product; each asks and reports in its own dialogs. Unset where
-    // nothing hosts the editor, the library offers none. Only the player's own presets (`owned`) can be renamed,
+    // nothing hosts the editor, the library offers none. Only the player's own presets can be renamed,
     // exported or moved to the trash.
     struct PresetFiles {
-        std::function<bool(int index)> owned;
+        int firstUser = -1;
         std::function<void(int index)> rename;
         std::function<void(int index)> trash;
         std::function<void(int index)> exportFile;
@@ -206,8 +206,8 @@ class Model {
         std::function<void()> favouritesFailed;
     };
     PresetFiles presetFiles;
-    // Counts the changes those actions made to the list of presets, so the library reads it again.
-    int presetFilesChanged = 0;
+    // The processor keeps the scan across editor windows. A snapshot has its own.
+    virtual hba::core::PresetScan& presetScan() { return snapshotScan_; }
 
     virtual int curveCount() const { return 0; }
     virtual std::string curveName(int index) const { return "Curve " + std::to_string(index + 1); }
@@ -353,6 +353,7 @@ class Model {
     bool setRateAndFeel(double quarters, std::span<const double> rates, int rateId, int feelId);
 
   private:
+    hba::core::PresetScan snapshotScan_;
     float mutateAmount_ = hba::core::kMutateDefaultAmount;
     std::uint32_t mutateSeed_ = 0;
 };

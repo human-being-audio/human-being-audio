@@ -6,6 +6,8 @@
 #include "sn/preset.h"
 #include "sn/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,7 +18,7 @@
 
 namespace sn::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel() {
         engine_.prepare(48000.0, 256);
@@ -30,13 +32,10 @@ class FakeModel final : public Model {
     }
 
     float get(ParamId id) const override { return params_[id]; }
-    void begin(ParamId) override { ++openGestures_; }
-    void beginJoined(ParamId) override { ++openGestures_; }
     void set(ParamId id, float real) override {
         params_[id] = clampValue(spec(id), real);
         invalidateRest();
     }
-    void end(ParamId) override { openGestures_ = std::max(0, openGestures_ - 1); }
 
     void setParamLive(ParamId id, float real) {
         params_[id] = clampValue(spec(id), real);
@@ -46,8 +45,6 @@ class FakeModel final : public Model {
     ModRoute modRoute(int slot) const override {
         return (slot >= 0 && slot < kModSlotCount) ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
     }
-    void beginMatrixEdit() override { ++openGestures_; }
-    void endMatrixEdit() override { openGestures_ = std::max(0, openGestures_ - 1); }
     void setModRoute(int slot, const ModRoute& route) override {
         if (slot >= 0 && slot < kModSlotCount) {
             routes_[static_cast<std::size_t>(slot)] = route;
@@ -154,8 +151,6 @@ class FakeModel final : public Model {
         currentIdx_ = hba::core::stepPresetIndex(bank_, presetName_, 0);
     }
 
-    int openGestures() const { return openGestures_; }
-
   private:
     void applyPreset(const Preset& p) {
         params_ = p.params;
@@ -177,7 +172,6 @@ class FakeModel final : public Model {
     std::string presetName_{"Init"};
     std::vector<Preset> bank_;
     int currentIdx_ = 0;
-    int openGestures_ = 0;
     bool playing_ = false;
     bool touching_ = false;
     bool mpeOn_ = false;

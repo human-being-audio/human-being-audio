@@ -5,12 +5,14 @@
 #include "bn/preset.h"
 #include "bn/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <string>
 #include <vector>
 
 namespace bn::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     explicit FakeModel(double time = 0.65);
 
@@ -18,18 +20,13 @@ class FakeModel final : public Model {
     void loadBank(const std::string& samplePresetPath);
     void note(bool on);
     void setParamLive(ParamId id, float real);
-    int openGestures() const noexcept { return std::abs(openGestures_) + std::abs(matrixEdits_); }
 
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId id) override;
-    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
-    void end(ParamId id) override;
 
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
     Curve modCurve(int mod) const override;
     void setModCurve(int mod, const Curve& curve) override;
     void beginCurveEdit() override { pushUndo(); }
@@ -97,8 +94,6 @@ class FakeModel final : public Model {
 
     double time_ = 0.65;
     bool sounding_ = true;
-    int openGestures_ = 0;
-    int matrixEdits_ = 0;
     Params params_ = Params::defaults();
     ModRoutes routes_ = defaultRoutes();
     ModCurves curves_ = defaultModCurves();

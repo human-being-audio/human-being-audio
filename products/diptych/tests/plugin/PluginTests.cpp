@@ -6,6 +6,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/preset_library.h>
+#include <hba/kit/library.h>
 #include <hba/host/render_quality_probe.h>
 
 #include <algorithm>
@@ -956,4 +958,71 @@ TEST_CASE("Diptych bounces at its on-render Quality and plays live as before", "
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("Reopening the library reuses one list and the outstanding fingerprint work until a rescan", "[library]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto processor = makeProcessor();
+    class CountingModel final : public hba::host::StudioPluginModel<dp::ui::Model, dp::PluginProcessor, dp::ParamId> {
+      public:
+        explicit CountingModel(dp::PluginProcessor& p) : StudioPluginModel(p, [](dp::ParamId) { return true; }) {}
+        const dp::ui::Visuals& visuals() const override { return visuals_; }
+        void refreshVisuals() override {}
+        std::vector<hba::kit::PresetInfo> presets() const override {
+            ++lists;
+            return StudioPluginModel::presets();
+        }
+        mutable int lists = 0;
+
+      private:
+        dp::ui::Visuals visuals_{};
+    } model(*processor);
+    juce::Component parent;
+    hba::host::PresetLibrary files(processor->programs, model, parent);
+    hba::kit::Context context(model);
+    int prepared = 0;
+    int version = 1;
+    hba::kit::LibraryPrints prints;
+    prints.prepare = [&](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
+        ++prepared;
+        key = static_cast<std::uint64_t>(version * 100000 + index);
+        job = [] { return hba::kit::Print{}; };
+        return true;
+    };
+    const auto count = static_cast<int>(processor->presets.all().size());
+    REQUIRE(count > 1);
+    auto panel = hba::kit::makeLibrary(context, prints);
+    panel->tick();
+    CHECK(model.lists == 1);
+    CHECK(prepared == count);
+    panel->setDrawing(false);
+    panel->tick();
+    panel->setDrawing(true);
+    panel->tick();
+    CHECK(model.lists == 1);
+    CHECK(prepared == count);
+    REQUIRE(model.presetScan().printKeys.size() == processor->presets.all().size());
+    CHECK(model.presetScan().printKeys.front() == 100000);
+    CountingModel reopened(*processor);
+    CHECK(&reopened.presetScan() == &model.presetScan());
+    ++version;
+    processor->presets.scan();
+    CHECK(reopened.presetScan().printKeys.empty());
+    const auto& children = panel->children();
+    const auto grid =
+        std::find_if(children.begin(), children.end(), [](auto* frame) { return frame->name() == "Presets"; });
+    REQUIRE(grid != children.end());
+    const visage::KeyEvent next(visage::KeyCode::Right, 0, true);
+    const auto previous = model.presetName();
+    (*grid)->keyPress(next);
+    CHECK(model.presetName() == previous);
+    panel->tick();
+    CHECK(model.lists == 2);
+    CHECK(prepared == 2 * count);
+    REQUIRE(model.presetScan().printKeys.size() == processor->presets.all().size());
+    CHECK(model.presetScan().printKeys.front() == 200000);
+    (*grid)->keyPress(next);
+    CHECK(model.presetName() != previous);
+    panel.reset();
+    CHECK(hba::kit::unshownPrints() == 0);
 }

@@ -34,7 +34,7 @@ class PresetLibrary {
     PresetLibrary(HostPrograms& programs, hba::kit::Model& model, juce::Component& over)
         : programs_(programs), model_(model), over_(over) {
         auto& files = model_.presetFiles;
-        files.owned = [this](int index) { return target(index).has_value(); };
+        files.firstUser = programs_.factoryCount();
         files.rename = [this](int index) { rename(index); };
         files.trash = [this](int index) { trash(index); };
         files.exportFile = [this](int index) { exportPreset(index); };
@@ -120,7 +120,6 @@ class PresetLibrary {
         bank.rescan();
         // A product that keeps the shown preset's place in the list finds it again, so the arrows step from it.
         bank.setCurrentName(bank.currentName());
-        ++model_.presetFilesChanged;
     }
 
     void report(const PresetFileResult& result, const char* failedTo, const char* title) {
