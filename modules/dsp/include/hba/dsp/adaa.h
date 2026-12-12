@@ -18,6 +18,7 @@
 #include <hba/dsp/nonblocking.h>
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <concepts>
 #include <cstdint>
@@ -649,9 +650,9 @@ class MultiShaperAdaa2 {
         }
 
         const double offsetCentroid = (offset + offset1_ + offset2_) * (1.0 / 3.0);
-        double wet = tickModel(to, u) - evalShaper(to, offsetCentroid);
+        double wet = tickModel(to, u) - toCentroid_(to, offsetCentroid);
         if (mix < 1.0 && from != to) {
-            const double wetFrom = tickModel(from, u) - evalShaper(from, offsetCentroid);
+            const double wetFrom = tickModel(from, u) - fromCentroid_(from, offsetCentroid);
             wet = mix * wet + (1.0 - mix) * wetFrom;
         } else {
             activeFrom_ = activeTo_;
@@ -665,6 +666,23 @@ class MultiShaperAdaa2 {
     }
 
   private:
+    // The centroid holds still while the offset does: its shaped value is made again only when it or the model moves.
+    struct ShapedCentroid {
+        ShaperModel model = ShaperModel::fold;
+        std::uint64_t bits = std::bit_cast<std::uint64_t>(0.0);
+        double value = evalShaper(ShaperModel::fold, 0.0);
+
+        double operator()(ShaperModel m, double centroid) noexcept HBA_NONBLOCKING {
+            const auto b = std::bit_cast<std::uint64_t>(centroid);
+            if (m != model || b != bits) {
+                model = m;
+                bits = b;
+                value = evalShaper(m, centroid);
+            }
+            return value;
+        }
+    };
+
     void primeModel(ShaperModel model, double u1, double u2) noexcept HBA_NONBLOCKING {
         switch (model) {
         case ShaperModel::fold:
@@ -754,6 +772,9 @@ class MultiShaperAdaa2 {
     Adaa2<SoftBounceShaper> bounce_{};
     Adaa2<TapeShaper> tape_{};
     Adaa2<SoftShaper> soft_{};
+
+    ShapedCentroid toCentroid_{};
+    ShapedCentroid fromCentroid_{};
 
     double x1_ = 0.0;
     double u1_ = 0.0;

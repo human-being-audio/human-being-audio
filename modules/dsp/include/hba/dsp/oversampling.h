@@ -290,19 +290,21 @@ public:
 
     void up(float x, float* out) noexcept HBA_NONBLOCKING {
         out[0] = x;
+        // Not zeroed: each pass reads only the n elements the pass before wrote, and the last writes `out`.
+        std::array<std::array<float, kMaxOversampling>, 2> passes;
+        const float* in = &x;
         int n = 1;
         int rate = domain_;
-        // Not zeroed: each pass reads only the n elements it has just copied in.
-        std::array<float, kMaxOversampling> in;
-        while (n < factor_) {
+        for (std::size_t pass = 0; n < factor_; pass ^= 1) {
             rate *= 2;
-            for (int i = 0; i < n; ++i) in[static_cast<std::size_t>(i)] = out[i];
-            for (int i = 0; i < n; ++i) {
-                const float v = in[static_cast<std::size_t>(i)];
-                if (rate == 4) halfBandUp(up4_, v, out + 2 * i);
-                else if (rate == 8) halfBandUp(up8_, v, out + 2 * i);
-                else halfBandUp(up16_, v, out + 2 * i);
-            }
+            float* const to = 2 * n == factor_ ? out : passes[pass].data();
+            if (rate == 4)
+                upPass(up4_, in, to, n);
+            else if (rate == 8)
+                upPass(up8_, in, to, n);
+            else
+                upPass(up16_, in, to, n);
+            in = to;
             n *= 2;
         }
     }
@@ -322,7 +324,13 @@ public:
         return in[0];
     }
 
-private:
+  private:
+    template <class Stage>
+    static void upPass(Stage& stage, const float* in, float* out, int n) noexcept HBA_NONBLOCKING {
+        for (int i = 0; i < n; ++i)
+            halfBandUp(stage, in[i], out + 2 * i);
+    }
+
     int domain_ = 1, factor_ = 1;
     hiir::Upsampler2xFpu<5> up4_;
     hiir::Upsampler2xFpu<3> up8_;

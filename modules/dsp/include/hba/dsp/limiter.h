@@ -118,15 +118,25 @@ public:
             const double r = (t - centre) / centre;
             return sinc * bessel(beta * std::sqrt(std::max(0.0, 1.0 - r * r))) * invI0Beta;
         };
+        // fir[phase][j] weighs the sample j places after the oldest in an output's window.
+        std::array<std::array<float, kWidth>, kPhases - 1> fir{};
         for (int r = 1; r < kPhases; ++r)
             for (int j = 0; j < kWidth; ++j) {
                 const int m = kWidth - 1 - j;
                 const int t = r + kPhases * m;
-                taps_[static_cast<std::size_t>(r - 1)][static_cast<std::size_t>(j)] = t < length ? static_cast<float>(h(t)) : 0.0f;
+                fir[static_cast<std::size_t>(r - 1)][static_cast<std::size_t>(j)] =
+                    t < length ? static_cast<float>(h(t)) : 0.0f;
             }
+        for (std::size_t phase = 0; phase < fir.size(); ++phase)
+            for (std::size_t i = 0; i < taps_[phase].size(); ++i)
+                taps_[phase][i] = fir[phase][kWidth - 1 - i % kWidth];
         reset();
     }
     void reset() noexcept HBA_NONBLOCKING {
+        for (auto& channel : sums_)
+            for (auto& phase : channel)
+                for (auto& s : phase)
+                    s = 0.0f;
         for (auto& h : history_)
             for (auto& x : h)
                 x = 0.0f;
@@ -134,48 +144,84 @@ public:
     }
 
     double process(double left, double right) noexcept HBA_NONBLOCKING {
-        pos_ = pos_ + 1 == kWidth ? 0 : pos_ + 1;
-        const std::size_t w = static_cast<std::size_t>(pos_);
-        history_[0][w] = history_[0][w + kWidth] = static_cast<float>(std::isfinite(left) ? left : 0.0);
-        history_[1][w] = history_[1][w + kWidth] = static_cast<float>(std::isfinite(right) ? right : 0.0);
-        const auto* l = history_[0].data() + w + 1;
-        const auto* r = history_[1].data() + w + 1;
-        constexpr auto centre = kWidth - 1 - kDelay;
-        float peak = std::max(std::abs(l[centre]), std::abs(r[centre]));
-        // The six sums are independent. Interleave them without reordering a single FIR's taps.
-        std::array<float, kPhases - 1> leftSum{}, rightSum{};
-        for (std::size_t j = 0; j < kWidth; ++j) {
-            for (std::size_t phase = 0; phase < taps_.size(); ++phase) {
-                leftSum[phase] += taps_[phase][j] * l[j];
-                rightSum[phase] += taps_[phase][j] * r[j];
-            }
-        }
+        const std::size_t now = advance();
+        const float l = static_cast<float>(std::isfinite(left) ? left : 0.0);
+        const float r = static_cast<float>(std::isfinite(right) ? right : 0.0);
+        history_[0][now] = l;
+        history_[1][now] = r;
+        const std::size_t centre = (now + kDelay) % kWidth;
+        float peak = std::max(std::abs(history_[0][centre]), std::abs(history_[1][centre]));
+        for (std::size_t phase = 0; phase < taps_.size(); ++phase)
+            addTerm(sums_[0][phase].data(), sums_[1][phase].data(), taps_[phase].data() + (kWidth - now), l, r);
         for (std::size_t phase = 0; phase < taps_.size(); ++phase) {
-            peak = std::max(peak, std::abs(leftSum[phase]));
-            peak = std::max(peak, std::abs(rightSum[phase]));
+            peak = std::max(peak, std::abs(sums_[0][phase][now]));
+            peak = std::max(peak, std::abs(sums_[1][phase][now]));
+            sums_[0][phase][now] = 0.0f;
+            sums_[1][phase][now] = 0.0f;
         }
         return peak;
     }
 
+    // For a detector that only ever hears one channel.
     double processMono(double sample) noexcept HBA_NONBLOCKING {
-        pos_ = pos_ + 1 == kWidth ? 0 : pos_ + 1;
-        const std::size_t w = static_cast<std::size_t>(pos_);
-        auto& h = history_[0];
-        h[w] = h[w + kWidth] = static_cast<float>(std::isfinite(sample) ? sample : 0.0);
-        const float* window = h.data() + w + 1;
-        float peak = std::abs(window[kWidth - 1 - kDelay]);
-        for (const auto& phase : taps_) {
-            float v = 0.0f;
-            for (std::size_t j = 0; j < kWidth; ++j)
-                v += phase[j] * window[j];
-            peak = std::max(peak, std::abs(v));
+        const std::size_t now = advance();
+        const float x = static_cast<float>(std::isfinite(sample) ? sample : 0.0);
+        history_[0][now] = x;
+        float peak = std::abs(history_[0][(now + kDelay) % kWidth]);
+        auto& sums = sums_[0];
+        const std::size_t first = kWidth - now;
+        addTerm(sums[0].data(), sums[1].data(), sums[2].data(), taps_[0].data() + first, taps_[1].data() + first,
+                taps_[2].data() + first, x);
+        for (auto& phase : sums) {
+            peak = std::max(peak, std::abs(phase[now]));
+            phase[now] = 0.0f;
         }
         return peak;
     }
 
-private:
-    std::array<std::array<float, kWidth>, kPhases - 1> taps_ {};
-    std::array<std::array<float, 2 * kWidth + 1>, 2> history_ {};
+  private:
+    std::size_t advance() noexcept HBA_NONBLOCKING {
+        const auto now = static_cast<std::size_t>(pos_);
+        pos_ = pos_ + 1 == kWidth ? 0 : pos_ + 1;
+        return now;
+    }
+
+    // An output's FIR sum adds its terms oldest sample first, one as each sample arrives, so the kWidth sums in
+    // flight are independent of each other. The stereo sums never fuse a multiply and an add, and the mono sums fuse
+    // them where the processor can (arm64, not x86): that is the arithmetic the products' releases play.
+    static void addTerm(float* __restrict left, float* __restrict right, const float* __restrict taps, float l,
+                        float r) noexcept HBA_NONBLOCKING {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
+        for (std::size_t s = 0; s < kWidth; ++s) {
+            left[s] = left[s] + taps[s] * l;
+            right[s] = right[s] + taps[s] * r;
+        }
+    }
+    static void addTerm(float* __restrict a, float* __restrict b, float* __restrict c, const float* __restrict ta,
+                        const float* __restrict tb, const float* __restrict tc, float x) noexcept HBA_NONBLOCKING {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
+        for (std::size_t s = 0; s < kWidth; ++s) {
+#if defined(__FP_FAST_FMAF)
+            a[s] = std::fma(ta[s], x, a[s]);
+            b[s] = std::fma(tb[s], x, b[s]);
+            c[s] = std::fma(tc[s], x, c[s]);
+#else
+            a[s] = a[s] + ta[s] * x;
+            b[s] = b[s] + tb[s] * x;
+            c[s] = c[s] + tc[s] * x;
+#endif
+        }
+    }
+
+    // Reversed and written twice: while slot `now` completes, slot s of the sums takes taps_[phase][kWidth - now + s].
+    std::array<std::array<float, 2 * kWidth>, kPhases - 1> taps_{};
+    // sums_[channel][phase][slot]: the partial sum of the output that completes when `now` reaches slot.
+    std::array<std::array<std::array<float, kWidth>, kPhases - 1>, 2> sums_{};
+    std::array<std::array<float, kWidth>, 2> history_{};
     int pos_ = 0;
 };
 

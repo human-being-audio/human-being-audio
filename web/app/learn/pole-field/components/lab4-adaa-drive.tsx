@@ -174,7 +174,7 @@ const Lab4AdaaDrive = ({
       </div>
       <CodeExcerpt
         file="modules/dsp/include/hba/dsp/adaa.h"
-        lines="464-471"
+        lines="465-472"
         explanation="Distortion can create overtones too high to reproduce. They fold back as new pitches. This part of the plug-in uses three successive samples to reduce those extra tones."
         prompt="Compare the same distortion with and without anti-aliasing at the same volume. Plot the strongest unwanted tone for each version."
         code={CPP_ADAA}
