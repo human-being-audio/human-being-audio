@@ -44,7 +44,7 @@ def audio_graph(items):
         trim = f",volume={episode['trimDb']}dB" if "trimDb" in episode else ""
         clips.append(f"[{i + 2}:a]aformat=sample_fmts=fltp{trim}[a{i}]")
     labels = "".join(f"[a{i}]" for i in range(len(items)))
-    return ";".join([*clips, f"{labels}concat=n={len(items)}:v=0:a=1[mix]"])
+    return ";".join([*clips, f"{labels}concat=n={len(items)}:v=0:a=1,volume=-0.7dB[mix]"])
 
 
 def probe(path):

@@ -36,3 +36,7 @@ class Reel(unittest.TestCase):
         reel.verify_clock("video", [0, 6000, 3000], 3000, 3)
         with self.assertRaisesRegex(ValueError, "audio"):
             reel.verify_clock("audio", [0, 1024, 2049], 1024, 3)
+
+    def test_single_encode_reserves_headroom(self):
+        graph = reel.audio_graph([{}, {"trimDb": -0.9}])
+        self.assertTrue(graph.endswith("concat=n=2:v=0:a=1,volume=-0.7dB[mix]"))

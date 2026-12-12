@@ -31,7 +31,7 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 
 ## Render review copies
 
-Choose a new destination for a new pass. These commands replace files with matching names. The first step writes the mix, measured waveform, captions and 1080p MP4, decodes the AAC and video, and checks stream timing, levels and fast start. The screening page reads the comparison originals from `web/public/media/` in the full repository. The chaptered reel uses the finished pictures and the corresponding PCM mixes.
+Choose a new destination for a new pass. These commands replace files with matching names. The first step writes the mix, measured waveform, captions and 1080p MP4, decodes the AAC and video, and checks stream timing, levels and fast start. The screening page reads the comparison originals from `web/public/media/` in the full repository. The chaptered reel uses the finished pictures and the corresponding PCM mixes. Its continuous AAC encode has an additional 0.7 dB of headroom for peaks that differ from the individual encodes.
 
 ```sh
 dest="$HOME/Movies/HBA - Product Sessions - Next"
