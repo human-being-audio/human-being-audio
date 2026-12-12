@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/dsp/analytic_bank.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/dual_filter.h>
+#include <hba/dsp/ensemble_space.h>
+#include <hba/dsp/log_spectrum.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+TEST_CASE("Independent quadrature rotates every partial by the same angle", "[dsp]") {
+    using Bank = hba::dsp::AnalyticBank<2, 1024, 3, 3, 4, 5>;
+    Bank bank;
+    bank.prepare([](int frame, int h) { return (frame == 0 ? 0.5 : 1.0) / h; });
+    for (double phase : {0.0, 0.174, 0.3125, 0.9999}) {
+        const auto wave = bank.read(phase, 0.5, 10.0);
+        for (double twist : {0.0, 0.39, 1.23, 2.8}) {
+            double ref = 0;
+            for (int h = 3; h <= 5; ++h)
+                ref += 0.75 * std::sin(hba::dsp::kTwoPi * phase * h + twist) / h;
+            CHECK(wave.sine * std::cos(twist) + wave.cosine * std::sin(twist) == Catch::Approx(ref).margin(0.00004));
+        }
+    }
+}
+
+TEST_CASE("Analytic bands fade out before the upper harmonic limit and have no mip discontinuities", "[dsp]") {
+    hba::dsp::AnalyticBank<2, 1024, 3, 3, 4, 5> bank;
+    bank.prepare([](int, int) { return 1.0; });
+    CHECK(bank.read(0, 1, 2.99).cosine == 0);
+    CHECK(bank.read(0, 0, 6.0).cosine == Catch::Approx(3.0));
+    for (double edge : {3, 4, 5, 6}) {
+        CHECK(bank.read(0, 1, edge).cosine == Catch::Approx(edge - 3.0).margin(1e-6));
+        CHECK(bank.read(0, 1, edge + 1e-5).cosine == Catch::Approx(bank.read(0, 1, edge - 1e-5).cosine).margin(3e-5));
+    }
+}
+
+TEST_CASE("A shared dual stage at bypass and a muted ensemble chain preserve stereo", "[dsp]") {
+    using namespace hba::dsp;
+    dual::FilterSpec flat{dual::FilterModel::bypass};
+    dual::DualFilterChannel channel;
+    SymphonicEnsemble ensemble;
+    StereoPhaser6 phaser;
+    HadamardCrystalEcho echo;
+    ensemble.prepare(48000);
+    echo.prepare(48000);
+    double left =
+        channel.process(flat, flat, dual::FilterRouting::series, 0, dual::DriveMode::clean, 0, 48000, 0.15, 0.25);
+    double right = -0.2;
+    ensemble.process(48000, 0, 0.5, 1.0, left, right);
+    phaser.process(48000, 0, 1.0, 0.4, left, right);
+    echo.process(48000, 0, 0.25, 0.4, 0.4, 0.4, left, right);
+    CHECK(left == Catch::Approx(0.4));
+    CHECK(right == Catch::Approx(-0.2));
+}
+
+TEST_CASE("A logarithmic spectrum reports a sustained tone, then fully settles", "[dsp]") {
+    hba::dsp::LogSpectrum<48> analyzer;
+    analyzer.prepare(48000);
+    for (int n = 0; n < 4096; ++n)
+        analyzer.push(static_cast<float>(std::sin(hba::dsp::kTwoPi * 0.1 * n)));
+    const auto& bins = analyzer.smoothed;
+    const auto index = std::max_element(bins.begin(), bins.end()) - bins.begin();
+    CHECK(index == Catch::Approx(47 * std::log(4800.0 / 24.0) / std::log(18000.0 / 24)).margin(0.55));
+    for (int n = 0; n < 16384; ++n)
+        analyzer.push(0.0f);
+    CHECK(*std::max_element(bins.begin(), bins.end()) == 0.0f);
+}
+
+TEST_CASE("A prepared spectrum interpolates coherently across multiple table resolutions", "[dsp]") {
+    hba::dsp::AnalyticBank<4, 256, 1, 1, 2> lower;
+    hba::dsp::AnalyticBank<4, 512, 3, 3, 4> upper;
+    auto series = [](int frame, int) { return 0.25 * frame; };
+    lower.prepare(series);
+    upper.prepare(series);
+    const hba::dsp::AnalyticFrame<4> frame(0.5);
+    CHECK(lower.read(0, frame, 5).cosine == Catch::Approx(0.75));
+    CHECK(upper.read(0, frame, 5).cosine == Catch::Approx(0.75));
+    CHECK(lower.read(-1e-19, frame, 5).cosine == Catch::Approx(0.75));
+}
+
+TEST_CASE("The indicated harmonic roll-off matches the cycle measured at every mip blend", "[dsp]") {
+    using Bank = hba::dsp::AnalyticBank<2, 256, 3, 3, 5, 7>;
+    Bank bank;
+    bank.prepare([](int, int) { return 1.0; });
+    for (double limit : {2.9, 3., 3.5, 5.0, 6.5, 7., 7.5, 8., 16.}) {
+        for (int h = 1; h < 9; ++h) {
+            double measured = 0;
+            for (int i = 0; i < 256; ++i) {
+                const double phase = i / 256.;
+                measured += bank.read(phase, 0.7, limit).sine * std::sin(hba::dsp::kTwoPi * phase * h);
+            }
+            CAPTURE(h, limit);
+            CHECK(measured / 128. == Catch::Approx(Bank::weight(h, limit)).margin(2.e-6));
+        }
+    }
+}
+
+TEST_CASE("Crystal Echo reaches the selected whole note, including slow tempi and high sample rates", "[dsp]") {
+    auto checkTap = [](int sampleRate, int seconds) {
+        CAPTURE(sampleRate, seconds);
+        hba::dsp::HadamardCrystalEcho echo;
+        echo.prepare(sampleRate);
+        int firstLeft = -1, firstRight = -1;
+        const int frames = sampleRate * seconds;
+        for (int n = 0; n <= frames; ++n) {
+            double l = n == 0 ? 0.5 : 0., r = l;
+            echo.process(sampleRate, 1., seconds, 0., 0., 0., l, r);
+            if (n > 0 && l > 0.1 && firstLeft < 0)
+                firstLeft = n;
+            if (n > 0 && r > 0.1 && firstRight < 0)
+                firstRight = n;
+        }
+        CHECK(firstLeft == frames);
+        CHECK(firstRight == frames * 3 / 4);
+    };
+    checkTap(48000, 12);
+    checkTap(192000, 4);
+}
+
+TEST_CASE("One muted sample invalidates both Crystal Echo taps and the diffusion field", "[dsp]") {
+    hba::dsp::HadamardCrystalEcho echo;
+    echo.prepare(48000);
+    for (int n = 0; n < 12000; ++n) {
+        double l = 0.2, r = -0.12;
+        echo.process(48000, 1., 0.04001, 0.6, 0.8, 0.2, l, r);
+    }
+    double peak = 0.;
+    for (int n = 0; n < 4000; ++n) {
+        double l = 0., r = 0.;
+        echo.process(48000, n == 0 ? 0. : 1., 0.04001, 0.6, 0.8, 0.2, l, r);
+        peak = std::max({peak, std::abs(l), std::abs(r)});
+    }
+    CHECK(peak == 0.);
+}
