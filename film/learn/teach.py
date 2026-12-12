@@ -99,12 +99,14 @@ def prepare(slug):
 
 
 def deliver(slug):
+    render(DEST / slug, WEB / slug, BUILD / "masters" / slug, "Study", slug, "c.mp4", 2050, 12)
+
+
+def render(folder, web, folder_out, series, slug, plate, rate, limit):
     import shutil
     import subprocess
 
-    folder = DEST / slug
-    web = WEB / slug
-    folder_out = BUILD / "masters" / slug
+    web.mkdir(exist_ok=True, parents=True)
     folder_out.mkdir(exist_ok=True, parents=True)
     picture = folder_out / "picture.mp4"
     ff = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror", "-nostdin", "-y"]
@@ -112,8 +114,8 @@ def deliver(slug):
         [
             "node_modules/.bin/remotion",
             "render",
-            "src/Study.tsx",
-            "Study-" + slug,
+            f"src/{series}.tsx",
+            series + "-" + slug,
             picture,
             "--muted",
             "--crf=15",
@@ -160,7 +162,7 @@ def deliver(slug):
             "-crf",
             "17",
             "-maxrate",
-            "2050k",
+            f"{rate}k",
             "-bufsize",
             "3000k",
             "-pix_fmt",
@@ -181,13 +183,13 @@ def deliver(slug):
     )
     poster = web / "poster.webp"
     subprocess.run(
-        [*ff, "-ss", "3.7", "-i", folder / "c.mp4", "-frames:v", "1", folder_out / "poster.png"], check=True
+        [*ff, "-ss", "3.7", "-i", folder / plate, "-frames:v", "1", folder_out / "poster.png"], check=True
     )
     subprocess.run(
         ["cwebp", "-quiet", "-sharp_yuv", "-q", "88", folder_out / "poster.png", "-o", poster], check=True
     )
     shutil.copy2(folder / "film.vtt", web / "film.vtt")
-    if movie.stat().st_size > 12 * 1024**2 or poster.stat().st_size > 400 * 1024:
+    if movie.stat().st_size > limit * 1024**2 or poster.stat().st_size > 400 * 1024:
         raise ValueError("Check the lesson media budgets")
     subprocess.run([*ff, "-i", movie, "-f", "null", "-"], check=True)
 
