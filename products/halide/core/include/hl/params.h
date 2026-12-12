@@ -7,6 +7,8 @@
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/dual_response.h>
+#include <hba/dsp/dual_shaper.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
 
@@ -270,26 +272,13 @@ enum class OscBShape : std::uint8_t {
 
 enum class StrikeMode : std::uint8_t { mallet = 0, tine = 1, pluck = 2, breath = 3, bow = 4, lfsrAir = 5, count = 6 };
 
-enum class FilterModel : std::uint8_t {
-    sineLp24 = 0,
-    compLp24 = 1,
-    edgeLp24 = 2,
-    morph12 = 3,
-    diode18 = 4,
-    phaseWarp = 5,
-    combPos = 6,
-    combNeg = 7,
-    bp24 = 8,
-    hp24 = 9,
-    bypass = 10,
-    count = 11
-};
+using hba::dsp::dual::FilterModel;
 inline constexpr int kFilt1ModelCount = 10;
 inline constexpr int kFilt2ModelCount = 11;
 
-enum class FilterRouting : std::uint8_t { series = 0, parallel = 1, split = 2, crossFb = 3, count = 4 };
+using hba::dsp::dual::FilterRouting;
 
-enum class DriveMode : std::uint8_t { clean = 0, quartic = 1, cubic = 2, waveWrap = 3, sineClip = 4, count = 5 };
+using hba::dsp::dual::DriveMode;
 
 enum class VoiceMode : std::uint8_t { poly = 0, mono = 1, legato = 2 };
 enum class GlideMode : std::uint8_t { always = 0, legato = 1 };

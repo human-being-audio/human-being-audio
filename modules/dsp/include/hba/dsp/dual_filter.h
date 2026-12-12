@@ -1,18 +1,17 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// Halide's 10 hardware-inspired nonlinear filter topologies & dual-filter matrix.
-// Small-signal responses match hl/filter_law.h analytically up to Nyquist (verified <= 0.05 dB).
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The 10 hardware-inspired nonlinear filter topologies & dual-filter matrix.
+// Small-signal responses match dual_response.h analytically up to Nyquist (verified <= 0.05 dB).
 #pragma once
 
-#include "hl/filter_law.h"
-#include "hl/shaper_law.h"
-
+#include <hba/dsp/dual_response.h>
+#include <hba/dsp/dual_shaper.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace hl {
+namespace hba::dsp::dual {
 
 // Smooth unit-slope saturator: tanh(a * x) / a -> exact slope 1.0 at x = 0, gentle limiting at large signals.
 inline double unitTanh(double x, double a) noexcept HBA_NONBLOCKING {
@@ -31,7 +30,7 @@ inline double unitSineFb(double x, double b) noexcept HBA_NONBLOCKING {
     return std::sin(b * xc) / b;
 }
 
-struct HalideFilter {
+struct VoiceFilter {
     // 4-pole ladder / 2-stage SVF / 6-stage allpass states
     std::array<double, 6> s{};
     // Non-owning view into sample-rate-sized Comb delay pool allocated in Engine::prepare().
@@ -287,8 +286,8 @@ struct HalideFilter {
 
 // Dual-filter stereo voice stage with inter-stage ADAA1 shaper and 4 routings.
 struct DualFilterChannel {
-    HalideFilter f1;
-    HalideFilter f2;
+    VoiceFilter f1;
+    VoiceFilter f2;
     AdaaShaper shaper;
     double crossState = 0.0;
 
@@ -351,4 +350,4 @@ struct DualFilterChannel {
     }
 };
 
-} // namespace hl
+} // namespace hba::dsp::dual
