@@ -48,3 +48,53 @@
 53 Rising Pitch Zap.json
 54 Wood Block Knock.json
 55 Stutter Blip.json
+56 Break Room Snare.json
+57 Two Step Snare.json
+58 Hoover Dam Snare.json
+59 Cassette Dust Snare.json
+60 Syndicate Snare.json
+61 Tin Roof Snare.json
+62 Gatefold Snare.json
+63 Dub Spring Rim.json
+64 Marching Band Snare.json
+65 Dead Centre Snare.json
+66 Breakcore Flare Snare.json
+67 Porcelain Rim.json
+68 Brush Circle Snare.json
+69 Soundclash Snare.json
+70 Drum Machine Clap.json
+71 Terrace Clap.json
+72 Flashbulb Clap.json
+73 Palm Mute Slap.json
+74 Flamenco Hands.json
+75 Dungeon Clap.json
+76 Bubble Wrap Snap.json
+77 Disco Double Clap.json
+78 Eight Oh Cowbell.json
+79 Temple Bowl.json
+80 Junkyard Brake Drum.json
+81 Music Box Tine.json
+82 Freight Chain.json
+83 Steel Pan.json
+84 Shipyard Gong.json
+85 Clave de Hierro.json
+86 Last Train Bell.json
+87 Piston Hiss.json
+88 Hexagon Tom.json
+89 Concert Tom.json
+90 Talking Drum.json
+91 Acid Floor Tom.json
+92 Bongo Martillo.json
+93 Udu Pot.json
+94 Festival Taiko.json
+95 Water Drum.json
+96 Footwork Pedal Hat.json
+97 Garage Shuffle Hat.json
+98 Jungle Splash.json
+99 Tambourine Shake.json
+100 Cabasa Roll.json
+101 Dub Siren.json
+102 Arcade Coin.json
+103 Railway Rewind.json
+104 Laser Triplet.json
+105 Black Hole Impact.json

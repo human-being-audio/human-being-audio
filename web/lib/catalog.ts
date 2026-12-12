@@ -295,7 +295,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 50 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",

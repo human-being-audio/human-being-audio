@@ -1,0 +1,186 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Hoover Dam Snare",
+    "category": "Snare",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 142.0,
+    "bodyWave": "Sub-Square",
+    "bodyPhase": 90.0,
+    "pitchDrop": 16.0,
+    "pitchCurve": 0.41,
+    "pitchTime": 69.0,
+    "bodyDecay": 1380.0,
+    "bodyFm": 0.32,
+    "bodyFmRatio": 1.5,
+    "bodyLevel": 0.89,
+    "shellModel": "Kirchhoff Plate",
+    "malletType": "Hard Felt",
+    "shellTune": -2.0,
+    "shellTension": 0.69,
+    "strikePos": 0.26,
+    "shellStretch": 0.18,
+    "shellDecay": 1660.0,
+    "shellDamp": 0.58,
+    "shellSpread": 0.62,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.74,
+    "wireColor": "Crushed Metal",
+    "wireBuzz": 0.7,
+    "clickAmt": 0.58,
+    "clickTone": 3400.0,
+    "wireDuck": 0.94,
+    "wireDuckMs": 188.0,
+    "wireTone": 3100.0,
+    "wireDecay": 1740.0,
+    "wireWidth": 0.94,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.88,
+    "humanize": 0.0,
+    "disperserAmt": 0.72,
+    "disperserHz": 190.0,
+    "drive": 0.55,
+    "driveModel": "Asym 7:1",
+    "scoopAmt": 0.21,
+    "roomAmt": 0.39,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -1.5,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Split Sub",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Punch",
+        "Rust",
+        "Rattle",
+        "Clean",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "punch",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "metal",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shellDecay",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "wireDecay",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "drive",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.61
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

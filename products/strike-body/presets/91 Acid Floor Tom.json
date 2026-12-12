@@ -1,0 +1,191 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Acid Floor Tom",
+    "category": "Toms",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 92.5,
+    "bodyWave": "Sub-Square",
+    "bodyPhase": 90.0,
+    "pitchDrop": 18.0,
+    "pitchCurve": 0.32,
+    "pitchTime": 115.0,
+    "bodyDecay": 1720.0,
+    "bodyFm": 0.62,
+    "bodyFmRatio": 3.05,
+    "bodyLevel": 0.72,
+    "shellModel": "Hollow Pipe",
+    "malletType": "Hard Felt",
+    "shellTune": 12.0,
+    "shellTension": 0.29,
+    "strikePos": 0.35,
+    "shellStretch": 0.26,
+    "shellDecay": 1020.0,
+    "shellDamp": 0.44,
+    "shellSpread": 0.62,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.67,
+    "wireColor": "Crushed Metal",
+    "wireBuzz": 0.38,
+    "clickAmt": 0.56,
+    "clickTone": 4960.0,
+    "wireDuck": 0.87,
+    "wireDuckMs": 89.0,
+    "wireTone": 3200.0,
+    "wireDecay": 530.0,
+    "wireWidth": 0.42,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.29,
+    "humanize": 0.0,
+    "disperserAmt": 0.56,
+    "disperserHz": 171.0,
+    "drive": 0.62,
+    "driveModel": "West Fold",
+    "scoopAmt": 0.36,
+    "roomAmt": 0.17,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -4.3,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Split Sub",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Drop",
+        "Clean",
+        "Metal",
+        "Boom",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.87
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireLevel",
+            "amount": 0.95
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "pitchDrop",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 4",
+            "dest": "pitchTime",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "drive",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 6",
+            "dest": "metal",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tight",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}
