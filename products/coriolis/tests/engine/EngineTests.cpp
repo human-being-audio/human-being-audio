@@ -1,4 +1,8 @@
 #include "co/engine.h"
+#include "co/preset.h"
+#include "test_signal.h"
+
+#include <hba/core/preset_canon.h>
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
@@ -8,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <vector>
 
@@ -175,6 +180,80 @@ TEST_CASE("Env->Morph responds dynamically to input transients and sidechain duc
     CHECK(engine.telemetry().envLevel > 0.5f);
     CHECK(engine.telemetry().effectiveMorph > 0.5f);
     CHECK(engine.telemetry().duckGain < 0.35f);
+}
+
+TEST_CASE("Every factory sound decays after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+    constexpr int sr = 48000, bar = 2 * sr, inputFrames = 4 * bar, frames = inputFrames + 8 * bar;
+    const auto signal = co::tools::testSignal(co::tools::Source::mix, inputFrames, sr, 120.0);
+    co::Engine engine;
+    engine.prepare(sr, 128);
+    int files = 0;
+    for (const auto& file : std::filesystem::directory_iterator(CO_PRESET_DIR)) {
+        if (file.path().extension() != ".json")
+            continue;
+        const auto preset = co::parsePreset(hba::core::readPresetText(file.path()));
+        CAPTURE(file.path().filename().string());
+        REQUIRE(preset);
+        engine.reset();
+        engine.setRoutes(preset->routes);
+        engine.setModCurves(preset->curves);
+        std::vector<float> left(frames), right(frames);
+        for (std::size_t i = 0; i < inputFrames; ++i) {
+            left[i] = signal[2 * i];
+            right[i] = signal[2 * i + 1];
+        }
+        processBlocks(engine, preset->params, left, right, sr, 120.0);
+        const auto peak = [&](std::size_t start, std::size_t end) {
+            float value = 0.0f;
+            for (auto i = start; i < end; ++i) {
+                if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
+                    return std::numeric_limits<float>::infinity();
+                value = std::max({value, std::abs(left[i]), std::abs(right[i])});
+            }
+            return value;
+        };
+        const auto driven = peak(0, inputFrames);
+        REQUIRE(std::isfinite(driven));
+        CHECK(driven > 0.01f);
+        const auto tail = peak(frames - bar, frames);
+        CHECK(tail < hba::dsp::dbToGain(-90.0));
+        ++files;
+    }
+    CHECK(files > 0);
+}
+
+TEST_CASE("A live sidechain cannot sustain Van der Pol feedback after transport stops", "[engine][tail]") {
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::envSource, static_cast<float>(co::EnvSource::sidechain));
+    params.set(co::ParamId::topology, static_cast<float>(co::Topology::serial));
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::vanDerPol));
+    params.set(co::ParamId::nodeALevel, 1.0f);
+    params.set(co::ParamId::nodeADepth, 0.9f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::nodeCLevel, 0.0f);
+    params.set(co::ParamId::nodeDLevel, 0.0f);
+    params.set(co::ParamId::fbBtoA, 0.9f);
+    params.set(co::ParamId::mix, 1.0f);
+    for (int sr : {44100, 96000}) {
+        CAPTURE(sr);
+        co::Engine engine;
+        engine.prepare(sr, 128);
+        float left[128]{}, right[128]{}, side[128]{};
+        float tail = 0.0f;
+        for (int pos = 0; pos < 2 * sr; pos += 128) {
+            const bool playing = pos < sr / 8;
+            for (int i = 0; i < 128; ++i) {
+                side[i] = 0.5f;
+                left[i] = right[i] =
+                    playing ? 0.4f * static_cast<float>(std::sin(hba::dsp::kTwoPi * 330 * (pos + i) / sr)) : 0.0f;
+            }
+            engine.process(params, {120.0, std::min(0.25, 2.0 * pos / sr), playing}, left, right, 128, side, side);
+            if (pos >= sr * 3 / 2)
+                for (int i = 0; i < 128; ++i)
+                    tail = std::max({tail, std::abs(left[i]), std::abs(right[i])});
+        }
+        CHECK(tail < hba::dsp::dbToGain(-90.0));
+    }
 }
 
 TEST_CASE("Reported tailSeconds covers empirical -90 dBFS decay", "[engine][tail]") {

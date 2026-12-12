@@ -15,6 +15,8 @@ add_executable(co-engine-tests
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/NonlinearModTests.cpp")
 hba_build_for_host_only(co-engine-tests)
 target_link_libraries(co-engine-tests PRIVATE co_engine_internal Catch2::Catch2WithMain co_warnings)
+target_compile_definitions(co-engine-tests PRIVATE CO_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+target_include_directories(co-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/tools")
 if(HBA_RTSAN)
     hba_realtime_suite(co-engine-tests "[engine]~[timing]")
 else()
