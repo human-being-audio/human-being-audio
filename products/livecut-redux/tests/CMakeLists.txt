@@ -32,6 +32,7 @@ add_executable(LivecutEngineTests
     engine/RecutSelectionTests.cpp
     engine/BlockSizeInvarianceTests.cpp
     engine/PerformTests.cpp
+    engine/PerformanceReaderTests.cpp
     engine/StudioTests.cpp
     engine/TransformSpanTests.cpp
     engine/AllocationCounter.cpp

@@ -145,8 +145,6 @@ TEST_CASE ("Impact Hold stores effected wet while Capture stores the heard mix",
     LivecutAudioProcessor processor, wetReference;
     useLayoutDefaults(processor);
     useLayoutDefaults(wetReference);
-    useClassicSurface (processor);
-    useClassicSurface (wetReference);
     configureImpactProcessor (processor, studio);
     configureImpactProcessor (wetReference, studio);
     setImpactParameter(processor, "mix", .5f);

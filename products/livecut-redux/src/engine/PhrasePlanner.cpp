@@ -40,10 +40,13 @@ CutProcedure& PhrasePlanner::procedureFor(Procedure p) noexcept HBA_NONBLOCKING 
 }
 
 int PhrasePlanner::startPhrase(std::uint32_t seed, std::int64_t bar, Procedure procedure, FractureProcedure family,
-                               const CutParameters& params) noexcept HBA_NONBLOCKING {
+                               const CutParameters& params, bool performing) noexcept HBA_NONBLOCKING {
     // Reseeding on every phrase makes the cuts depend only on the seed and the position.
     random.reseed(phraseSeed(seed, bar));
     impactSeed = seed;
+    cutOrdinal = 0;
+    if (performing)
+        return 4;
     int bars = 1;
     if (family == FractureProcedure::classic)
         bars = procedureFor(procedure).choosePhraseBars(random, params);
@@ -52,14 +55,33 @@ int PhrasePlanner::startPhrase(std::uint32_t seed, std::int64_t bar, Procedure p
         const auto [minimum, maximum] = std::minmax(params.minPhraseBars, params.maxPhraseBars);
         bars = minimum + static_cast<int>(fractureDraw(id, 0x46504852415345ULL) * (maximum - minimum + 1));
     }
-    cutOrdinal = 0;
     return bars;
 }
 
 PlannedBlock PhrasePlanner::choose(const BlockContext& context, Procedure procedure, FractureProcedure family,
                                    const CutParameters& params, const FractureParameters& fracture,
-                                   std::int64_t phraseBar, bool afterSilence) noexcept HBA_NONBLOCKING {
+                                   std::int64_t phraseBar, bool afterSilence,
+                                   const Performance* performance) noexcept HBA_NONBLOCKING {
     PlannedBlock planned;
+    if (performance != nullptr) {
+        // Divide each bar equally even in odd meters. After a seek the remainder of a partial beat stays dry.
+        const double span = context.unitsPerBar * .25;
+        const int beat = std::clamp(static_cast<int>(std::floor(context.unitsDone / span)), 0, 15);
+        const double end = (beat + 1) * span;
+        const auto move = context.unitsDone > beat * span ? PerformanceMove{} : performance->move(beat, impactSeed);
+        tapeSpinUpNext = false;
+        list.clear();
+        Cut cut;
+        cut.units = end - context.unitsDone;
+        cut.fade = false;
+        cut.gate = move.active ? params.dutyCycle : 1.0;
+        list.push_back(cut);
+        planned.kind = list.kind = move.active ? lc::BlockKind::plain : lc::BlockKind::track;
+        planned.end = end;
+        planned.performanceBeat = beat;
+        planned.move = move;
+        return planned;
+    }
     if (family == FractureProcedure::classic) {
         tapeSpinUpNext = false;
         procedureFor(procedure).chooseBlock(random, params, context, list);
@@ -184,24 +206,34 @@ double cutRate(const Cut& cut, std::size_t index, FractureProcedure family, cons
     return pitched ? std::pow(2.0, cut.cents / 1200.0) : 1.0;
 }
 
+std::uint8_t captureProcedure(Procedure procedure, FractureProcedure family,
+                              const Performance& performance) noexcept HBA_NONBLOCKING {
+    if (performance.enabled && performance.mode < Gesture::cutProc11)
+        return static_cast<std::uint8_t>(lc::kProcedureCount + static_cast<int>(performance.mode));
+    if (performance.enabled)
+        return static_cast<std::uint8_t>(static_cast<int>(performance.mode) - static_cast<int>(Gesture::cutProc11));
+    return family == FractureProcedure::grainCut  ? static_cast<std::uint8_t>(lc::Procedure::flip)
+           : family == FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
+                                                  : static_cast<std::uint8_t>(procedure);
+}
+
 void startPhraseReport(lc::PhraseReport& report, std::int64_t bar, int bars, int unitsPerBar, double beatsPerBar,
-                       double startUnits, Procedure procedure, FractureProcedure family) noexcept HBA_NONBLOCKING {
+                       double startUnits, Procedure procedure, FractureProcedure family,
+                       const Performance& performance) noexcept HBA_NONBLOCKING {
     report.bar = bar;
     report.bars = static_cast<std::uint16_t>(std::clamp(bars, 0, 0xffff));
     report.unitsPerBar = static_cast<std::uint16_t>(std::clamp(unitsPerBar, 0, 0xffff));
     report.beatsPerBar = static_cast<float>(beatsPerBar);
     report.startUnits = static_cast<float>(startUnits);
-    report.procedure = family == FractureProcedure::grainCut  ? static_cast<std::uint8_t>(lc::Procedure::grain)
-                       : family == FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
-                                                              : static_cast<std::uint8_t>(procedure);
+    report.procedure = captureProcedure(procedure, family, performance);
     report.reader = static_cast<std::uint8_t>(family);
     report.overflow = 0;
     report.blockCount = 0;
     report.cutCount = 0;
 }
 
-ReportPlace appendBlockReport(lc::PhraseReport& report, double start, double end, std::span<const Cut> cuts,
-                              lc::BlockKind kind, FractureProcedure family, const FractureParameters::Tape& tape,
+ReportPlace appendBlockReport(lc::PhraseReport& report, double start, const PlannedBlock& plan,
+                              std::span<const Cut> cuts, FractureProcedure family, const FractureParameters::Tape& tape,
                               std::uint64_t firstOrdinal, double loopSource, bool planned) noexcept HBA_NONBLOCKING {
     ReportPlace place;
     if (report.blockCount >= lc::kMaxPhraseBlocks) {
@@ -212,12 +244,16 @@ ReportPlace appendBlockReport(lc::PhraseReport& report, double start, double end
     place.firstCut = report.cutCount;
     auto& block = report.blocks[report.blockCount++];
     block.start = static_cast<float>(start);
-    block.end = static_cast<float>(end);
+    block.end = static_cast<float>(plan.end);
     block.firstCut = report.cutCount;
-    block.kind = kind;
-    block.reader = static_cast<std::uint8_t>(family);
+    block.kind = plan.kind;
+    block.reader = plan.usesInput() ? 0 : static_cast<std::uint8_t>(family);
     block.planned = planned ? 1 : 0;
-    block.pad = 0;
+    block.performanceBeat = static_cast<std::int8_t>(plan.performanceBeat);
+    block.gesture = plan.move.active ? static_cast<std::uint8_t>(plan.move.mode) : 0;
+    block.variant = static_cast<std::uint8_t>(plan.move.variant);
+    block.x = plan.move.x;
+    block.y = plan.move.y;
     auto into = 0.0;
     for (std::size_t i = 0; i < cuts.size(); ++i) {
         if (report.cutCount >= lc::kMaxPhraseCuts) {
@@ -226,11 +262,11 @@ ReportPlace appendBlockReport(lc::PhraseReport& report, double start, double end
         }
         const auto& cut = cuts[i];
         const auto at = start + into;
-        // A cut replays its block from its start; a Loops replay reads the phrase's loop; a Tape motion reads from
-        // where it starts, so it continues the track.
+        // A cut replays its block from its start; a Loops replay reads the phrase's loop; Grain and Tape motions
+        // follow the track from each cut's own start.
         const auto replay = cut.loopLevel > 0;
         const auto motion = family == FractureProcedure::tapeCut && cut.tape != TapeMotion::cycle;
-        const auto live = !replay && (i == 0 || motion);
+        const auto live = !replay && (i == 0 || motion || family == FractureProcedure::grainCut);
         auto& out = report.cuts[report.cutCount++];
         out.start = static_cast<float>(at);
         out.units = static_cast<float>(cut.units);

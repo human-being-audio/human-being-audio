@@ -82,7 +82,6 @@ std::string describe(const Setup& s) {
 // sixteen units a bar, no Sub Anchor or limiter; Spectral at local mix 0 (its delay alone) unless the setup says.
 void usePlainPatch(LivecutAudioProcessor& processor, const Setup& setup) {
     useLayoutDefaults(processor);
-    useClassicSurface(processor);
     setParam(processor, P::mode, setup.studio ? 1.0f : 0.0f);
     setParam(processor, P::spectral, setup.spectral ? 1.0f : 0.0f);
     setParam(processor, P::spectralMix, setup.spectralMix);

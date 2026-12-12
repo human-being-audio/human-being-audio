@@ -1353,8 +1353,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       + "\n".join(cap_gaps))
         preset_gaps = repo_rules.preset_macro_gaps(slugs, files, capacities)
         if preset_gaps:
-            self.fail("Factory presets must name eight single capitalised words (<= 9 chars), keep `macro1`..`macro8` "
-                      "at 0, and leave at least 3 of 16 (or 4 of 32) matrix slots free:\n" + "\n".join(preset_gaps))
+            self.fail("Factory presets must name eight single capitalised words (<= 9 chars), keep routed macros "
+                      "at 0, open pad axes at their declared positions, and leave at least 3 of 16 (or 4 of 32) matrix slots free:\n" + "\n".join(preset_gaps))
 
     def test_factory_choice_indices_do_not_need_clamping(self):
         files = repo_rules.tracked_files()

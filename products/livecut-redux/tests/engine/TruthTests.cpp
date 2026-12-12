@@ -6,7 +6,9 @@
 // same in every buffer size.
 #include "TruthRig.h"
 
+#include "engine/AllocationCounter.h"
 #include "engine/LivePlayer.h"
+#include "engine/Performance.h"
 
 #include <hba/core/test/sweep.h>
 
@@ -26,7 +28,7 @@ using P = lc::ParamId;
 namespace {
 constexpr std::array<int, 4> kGridIndexFor{1, 3, 5, 6}; // 8, 16, 24 and 32 units a bar
 
-enum class ReaderCase { cut, grain, tapeCycle, tapeStops };
+enum class ReaderCase { cut, flip, tapeCycle, tapeStops };
 
 Patch patchFor(int procedure, int gridIndex, int seed, ReaderCase reader) {
     Patch patch;
@@ -45,12 +47,13 @@ Patch patchFor(int procedure, int gridIndex, int seed, ReaderCase reader) {
     switch (reader) {
     case ReaderCase::cut:
         break;
-    case ReaderCase::grain:
-        p.set(P::procedure, static_cast<float>(lc::Procedure::grain));
-        p.set(P::grainActivity, 0.7f);
+    case ReaderCase::flip:
+        p.set(P::procedure, static_cast<float>(lc::Procedure::flip));
+        p.set(P::flipChance, 0.7f);
         break;
     case ReaderCase::tapeCycle:
         p.set(P::procedure, static_cast<float>(lc::Procedure::tape));
+        p.set(P::tapeLayout, static_cast<float>(lc::TapeLayout::cycle));
         p.set(P::tapeAlternate, 1.0f);
         p.set(P::tapeStart, 0.9f);
         p.set(P::tapeEnd, 0.2f);
@@ -64,7 +67,7 @@ Patch patchFor(int procedure, int gridIndex, int seed, ReaderCase reader) {
     return patch;
 }
 
-// Grain and Tape are procedures themselves, so patchFor makes one patch of every procedure asked with their reader:
+// Flip and Tape are procedures themselves, so patchFor makes one patch of every procedure asked with their reader:
 // a test plays it for the first alone.
 bool samePatchAgain(int procedure, ReaderCase reader) { return reader != ReaderCase::cut && procedure != 0; }
 
@@ -179,7 +182,7 @@ TEST_CASE("The forecast is the phrase the Cutter plans, for every procedure, gri
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
     const auto grid = HBA_SWEEP(0, 1, 2, 3);
     const auto seed = HBA_SWEEP(1, 77);
-    const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeCycle, ReaderCase::tapeStops);
+    const auto reader = GENERATE(ReaderCase::cut, ReaderCase::flip, ReaderCase::tapeCycle, ReaderCase::tapeStops);
     if (samePatchAgain(procedure, reader))
         return;
     CAPTURE(procedure, kGridIndexFor[static_cast<std::size_t>(grid)], seed, static_cast<int>(reader));
@@ -201,7 +204,7 @@ TEST_CASE("The forecast plans the blocks each procedure and reader names", "[tru
     CHECK((kinds(4, ReaderCase::cut) & bit(K::rush)) != 0);
     CHECK((kinds(4, ReaderCase::cut) & bit(K::track)) != 0);
     CHECK((kinds(5, ReaderCase::cut) & bit(K::loop)) != 0);
-    CHECK(kinds(0, ReaderCase::grain) == bit(K::grain));
+    CHECK(kinds(0, ReaderCase::flip) == (bit(K::track) | bit(K::plain)));
     CHECK(kinds(3, ReaderCase::tapeCycle) == bit(K::tape));
     CHECK(kinds(5, ReaderCase::tapeStops) == bit(K::tape));
 }
@@ -575,7 +578,7 @@ TEST_CASE("An empty route map sends exactly its source times its amount, and no 
     }
     // The runtime with no routes (and with routes that do nothing) plays exactly what the setters play.
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
-    const auto reader = GENERATE(ReaderCase::cut, ReaderCase::grain, ReaderCase::tapeStops);
+    const auto reader = GENERATE(ReaderCase::cut, ReaderCase::flip, ReaderCase::tapeStops);
     if (samePatchAgain(procedure, reader))
         return;
     CAPTURE(procedure, static_cast<int>(reader));
@@ -680,4 +683,150 @@ TEST_CASE("The waves hold each bin's peak over the phrase, and start afresh with
     REQUIRE(report.bars > 0);
     CHECK(telemetry->inputWave[0] == 1.0f);
     CHECK(telemetry->inputWave[static_cast<std::size_t>(lc::kWaveBins - 1)] == 0.0f);
+}
+
+TEST_CASE("Phrase performance keeps the downbeat and repeats a four-bar answer", "[performance]") {
+    const auto gesture = lc::findParam("gesture");
+    REQUIRE(gesture);
+    auto p = lc::Params::defaults();
+    p.set(*gesture, 1.0f);
+    p.set(P::macro1, .5f);
+    p.set(P::macro2, .72f);
+    p.set(P::macro3, .59f);
+    p.set(P::macro4, .79f);
+    const auto plan = performanceFrom(p);
+    for (int i = 0; i < 16; ++i) {
+        INFO(i);
+        const auto m = plan.move(i, 360);
+        REQUIRE(m.active == (i == 3 || i == 7 || i == 9 || i == 15));
+        if (m.active)
+            CHECK(m.mode == (i == 3 || i == 9 ? Gesture::stretch : Gesture::reply));
+        if (i % 4 == 0) {
+            CHECK_FALSE(plan.move(i, 360, true).active);
+            continue;
+        }
+        p.set(pinId(i), static_cast<float>(encodePin(m)));
+    }
+    p.set(P::macro1, 1);
+    p.set(P::gesture, 11);
+    const auto locked = performanceFrom(p);
+    for (int i = 0; i < 16; ++i) {
+        const auto a = plan.move(i, 360), b = locked.move(i, 1);
+        CHECK(a.active == b.active);
+        CHECK(a.mode == b.mode);
+        CHECK(a.variant == b.variant);
+        CHECK(a == b);
+    }
+}
+
+TEST_CASE("Pinning a Reply at a note count boundary keeps the exact same figure", "[performance]") {
+    Performance plan{true, Gesture::reply, 1, .5f, .249f, .18f};
+    const auto played = plan.move(1, 360);
+    plan.pins[0] = encodePin(played);
+    CHECK(plan.move(1, 19) == played);
+    CHECK(encodePin({true, Gesture::tape, 1, 1, 2, false}) == lc::kLastPin);
+    for (int i = 0; i <= static_cast<int>(Gesture::tape); ++i) {
+        plan.mode = static_cast<Gesture>(i);
+        CHECK(lc::choices::captureName(captureProcedure(Procedure::cutProc11, FractureProcedure::classic, plan)) ==
+              lc::choices::gestures[static_cast<std::size_t>(i + 1)]);
+    }
+}
+
+TEST_CASE("Slice shows only the heard output of the last cut in the block", "[truth][slice-wave]") {
+    SlicePeaks peaks;
+    lc::SliceWave wave;
+    lc::SliceCursor cursor{31, 3, 1024, 800, true, 5, 40, 60, true, 2};
+    const float left[] = {1.f, 1.f, -.2f, .3f, .4f, .1f};
+    const float right[] = {1.f, 1.f, .1f, -.8f, .5f, .3f};
+    peaks.add(cursor, left, right, 6);
+    peaks.copyTo(wave);
+    CHECK(wave.cursor.serial == 31);
+    CHECK(wave.cursor.age == 3);
+    CHECK(wave.cursor.frames == 1024);
+    CHECK(wave.cursor.gateFrames == 800);
+    CHECK(wave.cursor.shaped);
+    CHECK(wave.cursor.gesture == 5);
+    CHECK(wave.cursor.performance);
+    CHECK(wave.cursor.repeat == 2);
+    CHECK(wave.cursor.attackFrames == 40);
+    CHECK(wave.cursor.releaseFrames == 60);
+    CHECK(wave.peaks[0] == .8f);
+    CHECK(std::count(wave.peaks.begin(), wave.peaks.end(), 0.f) == 255);
+    cursor.age = 9;
+    peaks.add(cursor, left, nullptr, 6);
+    peaks.copyTo(wave);
+    CHECK(wave.peaks[0] == .8f);
+    CHECK(wave.peaks[1] == 1.f);
+    CHECK(wave.peaks[2] == .4f);
+    CHECK(wave.peaks[3] == 0.f);
+    cursor.serial++;
+    cursor.age = 1;
+    peaks.add(cursor, left, right, 6);
+    peaks.copyTo(wave);
+    CHECK(wave.peaks[0] == .5f);
+    CHECK(std::count(wave.peaks.begin(), wave.peaks.end(), 0.f) == 255);
+    peaks.add({}, left, right, 6);
+    peaks.copyTo(wave);
+    CHECK(wave.cursor.frames == 0);
+    CHECK(std::count(wave.peaks.begin(), wave.peaks.end(), 0.f) == 256);
+}
+
+TEST_CASE("Slice moves observed peaks by sample age when a tempo edit changes the duration", "[truth][slice-wave]") {
+    SlicePeaks peaks;
+    lc::SliceWave wave;
+    lc::SliceCursor cursor{2, 7, 1024, 512};
+    const float body[] = {.1f, .2f, .3f, .6f, .1f, .5f, .1f, .2f};
+    peaks.add(cursor, body, nullptr, 8);
+    cursor.age = 8;
+    cursor.frames = 512;
+    peaks.add(cursor, body, nullptr, 1);
+    peaks.copyTo(wave);
+    CHECK(wave.peaks[1] == .6f);
+    CHECK(wave.peaks[2] == .5f);
+    CHECK(wave.peaks[4] == .1f);
+    cursor.age = 9;
+    cursor.frames = 2048;
+    peaks.add(cursor, body, nullptr, 1);
+    peaks.copyTo(wave);
+    CHECK(wave.peaks[0] == .6f);
+    CHECK(wave.peaks[1] == .1f);
+    CHECK(std::count(wave.peaks.begin(), wave.peaks.end(), 0.f) == 254);
+}
+
+TEST_CASE("Each visible slice bin matches the louder channel through every partial buffer without allocation",
+          "[truth][slice-wave][allocation]") {
+    constexpr int length = 16743;
+    std::vector<float> left(length), right(length);
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const double clock = static_cast<double>(i);
+        left[i] = static_cast<float>(std::sin(clock * .82) * std::cos(clock * .009));
+        right[i] = static_cast<float>(-.8 * std::sin(clock * .088));
+    }
+    for (int block : {1, 137, 1024}) {
+        CAPTURE(block);
+        SlicePeaks peaks;
+        lc::SliceCursor cursor{41, 0, length, length / 2};
+        lc::SliceWave actual;
+        std::array<float, 256> expected{};
+        bool exact = true;
+        std::size_t allocations = 0;
+        {
+            AllocationCounter counter;
+            for (int first = 0; first < length; first += block) {
+                const int end = std::min(first + block, length);
+                cursor.age = end - 1;
+                peaks.add(cursor, left.data() + first, right.data() + first, end - first);
+                peaks.copyTo(actual);
+                for (int i = first; i < end; ++i) {
+                    const auto at = static_cast<std::size_t>(i);
+                    auto& bin = expected[at * 256 / length];
+                    bin = std::max({bin, std::abs(left[at]), std::abs(right[at])});
+                }
+                exact = exact && actual.cursor.age == end - 1 && actual.peaks == expected;
+            }
+            allocations = counter.count();
+        }
+        CHECK(exact);
+        CHECK(allocations == 0);
+    }
 }

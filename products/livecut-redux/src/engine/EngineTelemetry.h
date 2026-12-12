@@ -33,6 +33,23 @@ class PhraseWaves {
     std::uint32_t phrase = 0;
 };
 
+// Only the cut still playing at the end of the host buffer is visible. Use the
+// final output samples so delayed, mixed, limited and auditioned audio all agree.
+class SlicePeaks {
+  public:
+    void add(lc::SliceCursor end, const float* left, const float* right, int frames) noexcept HBA_NONBLOCKING;
+    void clear() noexcept HBA_NONBLOCKING;
+    void copyTo(lc::SliceWave&) const noexcept HBA_NONBLOCKING;
+
+  private:
+    struct Peak {
+        int age = 0;
+        float level = 0;
+    };
+    lc::SliceCursor cursor{};
+    std::array<Peak, lc::SliceWave::bins> peaks{};
+};
+
 // What only the processor knows.
 struct HostFacts {
     bool playing = false;

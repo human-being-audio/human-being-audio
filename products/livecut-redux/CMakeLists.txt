@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Livecut VERSION 2.2.3 LANGUAGES C CXX)
+project(Livecut VERSION 2.3.2 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(LC)
@@ -60,7 +60,7 @@ if(LC_BUILD_PLUGIN)
         src/spectral/JuceFft.cpp)
     target_include_directories(LivecutSpectral PUBLIC src)
     target_compile_features(LivecutSpectral PUBLIC cxx_std_20)
-    target_link_libraries(LivecutSpectral PUBLIC hba_dsp PRIVATE juce::juce_dsp
+    target_link_libraries(LivecutSpectral PUBLIC hba_dsp lc_core PRIVATE juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags lc_warnings)
 
     include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProduct.cmake")
