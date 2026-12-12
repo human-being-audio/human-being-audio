@@ -14,7 +14,8 @@ export interface TestCounts {
   // Those tagged [truth] or kept in a *Truth* file: what the editor draws or forecasts, measured
   // against what the engine plays.
   truth: number;
-  // Those whose names say they null, run against the clock, or fuzz.
+  // Those whose names say they null; those tagged [timing] or [benchmark], the tags that keep
+  // clock-measured tests out of sanitizer runs; those tagged [fuzz] or named for fuzzing.
   nulls: number;
   speed: number;
   fuzz: number;
@@ -61,7 +62,7 @@ export const parseClapValidator = (script: string): Validator => {
 const TEST_CASE =
   /^\s*TEST_CASE\s*\(\s*"(?<name>(?:[^"\\]|\\.)*)"(?<rest>[^)]*)\)/gmu;
 const NULLS = /\bnull/iu;
-const SPEED = /faster than real time|\bbenchmark\b|\bCPU\b/iu;
+const SPEED_TAGS = ["[timing]", "[benchmark]"] as const;
 const FUZZ = /\bfuzz|adversarial/iu;
 
 // Counts the test cases in one plug-in's test sources (everything but the scripts).
@@ -90,8 +91,8 @@ export const countTests = (
       counts.cases += 1;
       counts.truth += truthFile || rest.includes("[truth]") ? 1 : 0;
       counts.nulls += NULLS.test(name) ? 1 : 0;
-      counts.speed += SPEED.test(name) ? 1 : 0;
-      counts.fuzz += FUZZ.test(name) ? 1 : 0;
+      counts.speed += SPEED_TAGS.some((tag) => rest.includes(tag)) ? 1 : 0;
+      counts.fuzz += rest.includes("[fuzz]") || FUZZ.test(name) ? 1 : 0;
     }
   }
   return counts;

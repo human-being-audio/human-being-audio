@@ -83,8 +83,9 @@ const HowWeBuildPage = () => {
               The audio code is compiled with Clang’s nonblocking check (
               <code>-Werror=function-effects</code>): code that could allocate
               memory, wait on a lock or call the system while it plays does not
-              build. Their engine tests also run under RealtimeSanitizer on
-              Linux, which fails the test if any of that happens while it plays.
+              build. Each plugin’s engine tests also run under RealtimeSanitizer
+              on Linux, which fails the test if any of that happens while it
+              plays.
             </li>
             <li>
               On macOS each plugin it touches runs through{" "}
@@ -177,7 +178,7 @@ const HowWeBuildPage = () => {
               <thead>
                 <tr>
                   <th scope="col">Plugin</th>
-                  <th scope="col">Tests</th>
+                  <th scope="col">Test cases</th>
                   <th scope="col">Truth</th>
                   <th scope="col">Null</th>
                   <th scope="col">Speed</th>
@@ -224,7 +225,10 @@ const HowWeBuildPage = () => {
               against the dry signal delayed by its latency.
             </dd>
             <dt>Speed</dt>
-            <dd>Benchmarks that must run faster than real time.</dd>
+            <dd>
+              Tests that time the engine against the clock: benchmarks and
+              real-time budgets.
+            </dd>
             <dt>Fuzz</dt>
             <dd>
               Random settings, notes and block sizes that must give finite,

@@ -140,7 +140,7 @@ void test("pluginval's strictness and version are read from the script every rel
   );
 });
 
-void test("tests are counted per plug-in, truth by tag or file, and tags on a later line count", () => {
+void test("tests are counted per plug-in, truth by tag or file, speed by tag alone, and tags on a later line count", () => {
   const counts = countTests(
     [
       {
@@ -149,7 +149,8 @@ void test("tests are counted per plug-in, truth by tag or file, and tags on a la
           'TEST_CASE("Host bypass nulls against dry audio", "[plugin]") {}',
           'TEST_CASE("The picture is the sound",',
           '          "[engine][truth]") {}',
-          'TEST_CASE("benchmark: runs faster than real time", "[engine]") {}',
+          'TEST_CASE("Runs faster than real time", "[engine][benchmark]") {}',
+          'TEST_CASE("CPU figure reads the block time", "[plugin]") {}',
           '// TEST_CASE("commented out") is not a test',
           'TEST_CASE("Fuzz: random blocks stay finite") {}',
         ].join("\n"),
@@ -162,7 +163,7 @@ void test("tests are counted per plug-in, truth by tag or file, and tags on a la
     3
   );
   assert.deepEqual(counts, {
-    cases: 5,
+    cases: 6,
     fuzz: 1,
     nulls: 1,
     scripts: 3,

@@ -165,8 +165,8 @@ const PressPage = async () => {
           <section aria-labelledby="studio-title">
             <h2 id="studio-title">The studio</h2>
             <p>
-              {first} {rest.join(" ")} He explains why in{" "}
-              <Link href="/about">a note on the About page</Link>, and{" "}
+              {first} {rest.join(" ")} The founder’s{" "}
+              <Link href="/about">note on the About page</Link> says why, and{" "}
               <Link href="/how-we-build">How we build</Link> shows what every
               release is tested with.
             </p>
@@ -189,7 +189,7 @@ const PressPage = async () => {
               Reviewing a plugin? Email{" "}
               <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with a
               link to your channel or publication, and we’ll send you a free
-              copy of the paid plugin for review. Under the US FTC’s{" "}
+              copy of the plugin you’re reviewing. Under the US FTC’s{" "}
               <a href={FTC_ENDORSEMENT_GUIDES}>Endorsement Guides ↗</a>, a free
               copy is a connection to disclose: say that you got it free in the
               video itself, not only in its description or a link (
