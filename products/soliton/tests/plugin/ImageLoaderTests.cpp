@@ -18,16 +18,16 @@
 #include <vector>
 
 TEST_CASE("Dropping PNG uses opacity and luminance, with the highest partial at the top", "[plugin][image]") {
-    juce::Image picture(juce::Image::ARGB, 3, 10, true);
-    picture.setPixelAt(0, 0, juce::Colours::white);
-    picture.setPixelAt(2, 8, juce::Colours::red);
-    picture.setPixelAt(2, 9, juce::Colours::white.withAlpha(.5f));
+    // Use straight RGBA bytes. A JUCE encode/decode round trip premultiplies twice, losing a level of white.
+    // This 3 × 10 PNG has white at (0, 0), transparent white at (2, 0), red at (2, 8), white with alpha 128 at (2, 9).
+    constexpr std::array<unsigned char, 82> encoded{
+        137, 80, 78,  71,  13, 10,  26,  10, 0,   0,   0,   13,  73,  72, 68,  82,  0,   0,   0,   3,  0,
+        0,   0,  10,  8,   6,  0,   0,   0,  113, 39,  228, 119, 0,   0,  0,   25,  73,  68,  65,  84, 120,
+        218, 99, 248, 15,  4,  12,  64,  0,  165, 104, 14,  254, 131, 17, 140, 243, 255, 127, 3,   0,  139,
+        161, 12, 117, 111, 23, 113, 153, 0,  0,   0,   0,   73,  69,  78, 68,  174, 66,  96,  130,
+    };
     juce::TemporaryFile png(".png");
-    {
-        auto stream = png.getFile().createOutputStream();
-        REQUIRE(stream != nullptr);
-        REQUIRE(juce::PNGImageFormat{}.writeImageToStream(picture, *stream));
-    }
+    REQUIRE(png.getFile().replaceWithData(encoded.data(), encoded.size()));
 
     const auto result = so::loadImage(png.getFile());
     INFO(result.error);
