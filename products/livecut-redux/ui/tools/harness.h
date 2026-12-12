@@ -9,6 +9,8 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <juce_events/juce_events.h>
 
 #include <memory>
@@ -17,7 +19,7 @@
 
 namespace lc::ui {
 
-class Harness final : public Model {
+class Harness final : public hba::kit::SnapshotGestures<Model> {
   public:
     Harness();
     ~Harness() override;
@@ -28,7 +30,7 @@ class Harness final : public Model {
     void setPlaying(bool playing) { playing_ = playing; }
     // Plays `frames` frames of audio without drawing.
     void play(int frames);
-    int openGestures() const;
+    int openGestures() const { return SnapshotGestures::openGestures() + cutHeld_; }
     void setParamLive(ParamId id, float real);
 
     float get(ParamId id) const override { return inner_->get(id); }
@@ -40,11 +42,11 @@ class Harness final : public Model {
     ModRoute modRoute(int slot) const override { return inner_->modRoute(slot); }
     void setModRoute(int slot, const ModRoute& route) override { inner_->setModRoute(slot, route); }
     void beginMatrixEdit() override {
-        ++matrixEdits_;
+        SnapshotGestures::beginMatrixEdit();
         inner_->beginMatrixEdit();
     }
     void endMatrixEdit() override {
-        --matrixEdits_;
+        SnapshotGestures::endMatrixEdit();
         inner_->endMatrixEdit();
     }
     hba::dsp::Curve modCurve(int mod) const override { return inner_->modCurve(mod); }
@@ -117,8 +119,6 @@ class Harness final : public Model {
     std::size_t at_ = 0; // where in the break the next frame reads
     double ppq_ = 0.0;   // the host's position at the next frame
     bool playing_ = true;
-    std::vector<int> open_;
-    int faults_ = 0, matrixEdits_ = 0;
     bool cutHeld_ = false; // a Cut the editor holds counts as open until it lets go
     std::vector<std::string> favourites_;
     hba::kit::ShapeLibrary shapes_;

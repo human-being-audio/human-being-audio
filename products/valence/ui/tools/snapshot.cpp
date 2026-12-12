@@ -4,6 +4,7 @@
 #include "vl/ui/editor.h"
 
 #include <hba/kit/script.h>
+#include <hba/kit/snapshot_gestures.h>
 
 #include <array>
 #include <cmath>
@@ -20,7 +21,7 @@
 #include <string>
 
 namespace {
-class SnapshotModel final : public vl::ui::Model {
+class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl::ParamId> {
   public:
     SnapshotModel() {
         // What the processor keeps: an on-render step and MPE in the session, and a steady CPU figure.
@@ -90,13 +91,7 @@ class SnapshotModel final : public vl::ui::Model {
     double sampleRate() const override { return 48000.0; }
 
     float get(vl::ParamId id) const override { return params_[id]; }
-    void begin(vl::ParamId) override { ++open_; }
     void set(vl::ParamId id, float real) override { params_[id] = vl::clampValue(vl::spec(id), real); }
-    void end(vl::ParamId) override { --open_; }
-    // Matrix edits count too: a response or matrix gesture left open fails a script like a parameter's.
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const { return open_ + matrixEdits_; }
     void setParamLive(vl::ParamId id, float real) { params_[id] = vl::clampValue(vl::spec(id), real); }
     void note(bool on) {
         if (!engine_)
@@ -214,8 +209,6 @@ class SnapshotModel final : public vl::ui::Model {
     vl::TelemetrySnapshot vis_{};
     std::unique_ptr<vl::Engine> engine_;
     bool silent_ = false;
-    int open_ = 0;
-    int matrixEdits_ = 0;
     int renderStep_ = -1;
     bool mpe_ = false;
     std::vector<vl::Preset> bank_;

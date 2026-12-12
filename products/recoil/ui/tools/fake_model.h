@@ -5,6 +5,8 @@
 #include "rc/preset.h"
 #include "rc/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -12,22 +14,12 @@
 
 namespace rc::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
 
     float get(ParamId id) const override { return params_[id]; }
-    void begin(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n > 0 ? 1 : 0;
-        ++n;
-    }
     void set(ParamId id, float real) override { params_[id] = clampParam(spec(id), real); }
-    void end(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n <= 0 ? 1 : 0;
-        n = n > 0 ? n - 1 : 0;
-    }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
     void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
@@ -60,7 +52,6 @@ class FakeModel final : public Model {
         shapes_ = library;
         return true;
     }
-    void beginCurveEdit() override {}
     void selectHitSlot(int slot) override {
         if (engine_)
             engine_->selectHitSlot(slot);
@@ -76,14 +67,6 @@ class FakeModel final : public Model {
     int factoryCount() const { return factoryCount_; }
     void play(bool on);
     void setParamLive(ParamId id, float real) { set(id, real); }
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const {
-        int n = std::abs(matrixEdits_) + faults_;
-        for (int o : open_)
-            n += o;
-        return n;
-    }
 
   private:
     void load(const Preset& preset);
@@ -103,8 +86,6 @@ class FakeModel final : public Model {
     std::size_t cursor_ = 0;
     double ppq_ = 0.0;
     bool playing_ = false;
-    std::array<int, kParamCount> open_{};
-    int faults_ = 0, matrixEdits_ = 0;
 };
 
 } // namespace rc::ui

@@ -82,20 +82,16 @@ void FakeModel::pushUndo() {
     redoStack_.clear();
 }
 
-void FakeModel::begin(ParamId) {
-    if (openGestures_ == 0)
+void FakeModel::begin(ParamId id) {
+    if (openParameters() == 0)
         pushUndo();
-    ++openGestures_;
+    SnapshotGestures::begin(id);
 }
-
-void FakeModel::beginJoined(ParamId) { ++openGestures_; }
 
 void FakeModel::set(ParamId id, float real) {
     params_[id] = clampValue(spec(id), real);
     compute();
 }
-
-void FakeModel::end(ParamId) { openGestures_ = std::max(0, openGestures_ - 1); }
 
 ModRoute FakeModel::modRoute(int slot) const {
     if (slot < 0 || slot >= kModSlotCount)

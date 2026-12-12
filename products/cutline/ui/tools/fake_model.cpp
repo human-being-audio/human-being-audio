@@ -83,10 +83,8 @@ void FakeModel::begin(ParamId id) {
         curveOpen_ = false;
         commit();
     }
-    ++open_[static_cast<std::size_t>(id)];
+    SnapshotGestures::begin(id);
 }
-
-void FakeModel::beginJoined(ParamId id) { ++open_[static_cast<std::size_t>(id)]; }
 
 void FakeModel::set(ParamId id, float real) {
     params_[id] = clampValue(spec(id), real);
@@ -95,9 +93,8 @@ void FakeModel::set(ParamId id, float real) {
 }
 
 void FakeModel::end(ParamId id) {
-    auto& n = open_[static_cast<std::size_t>(id)];
-    n = std::max(0, n - 1);
-    if (n == 0 && !isPerformanceParam(id))
+    SnapshotGestures::end(id);
+    if (!isPerformanceParam(id))
         commit();
 }
 
@@ -110,7 +107,7 @@ ModRoute FakeModel::modRoute(int slot) const {
 void FakeModel::setModRoute(int slot, const ModRoute& route) {
     routes_[static_cast<std::size_t>(std::clamp(slot, 0, kModSlotCount - 1))] = route;
     publish();
-    if (!matrixOpen_)
+    if (!editingMatrix())
         commit();
 }
 
@@ -119,11 +116,11 @@ void FakeModel::beginMatrixEdit() {
         curveOpen_ = false;
         commit();
     }
-    matrixOpen_ = true;
+    SnapshotGestures::beginMatrixEdit();
 }
 
 void FakeModel::endMatrixEdit() {
-    matrixOpen_ = false;
+    SnapshotGestures::endMatrixEdit();
     commit();
 }
 
@@ -391,13 +388,5 @@ void FakeModel::toggleAB() {
 }
 
 void FakeModel::copyAB() { other_ = capture(); }
-
-int FakeModel::openGestures() const {
-    int n = matrixOpen_ ? 1 : 0;
-    n += inGrooveEdit_ ? 1 : 0;
-    for (int open : open_)
-        n += open > 0 ? 1 : 0;
-    return n;
-}
 
 } // namespace cl::ui

@@ -9,29 +9,19 @@
 #include "sb/preset.h"
 #include "sb/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <string>
 #include <vector>
 
 namespace sb::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
 
     float get(ParamId id) const override { return params_[id]; }
-    // Gestures are counted per parameter, as a host sees them: a second begin on an open one, or an end on a
-    // closed one, is a fault the script reports.
-    void begin(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n > 0 ? 1 : 0;
-        ++n;
-    }
     void set(ParamId id, float real) override;
-    void end(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n <= 0 ? 1 : 0;
-        n = n > 0 ? n - 1 : 0;
-    }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
     void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
@@ -73,15 +63,6 @@ class FakeModel final : public Model {
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void strike() { triggerAudition(Articulation::main, 1.0f); }
     void setParamLive(ParamId id, float real) { set(id, real); }
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    void beginCurveEdit() override {}
-    int openGestures() const {
-        int n = matrixEdits_ + faults_;
-        for (int o : open_)
-            n += o;
-        return n;
-    }
 
   private:
     void load(const PresetData& preset);
@@ -98,9 +79,6 @@ class FakeModel final : public Model {
     TelemetrySnapshot visuals_{};
     std::shared_ptr<const Anatomy> anatomy_;
     std::vector<float> left_, right_;
-    std::array<int, kParamCount> open_{};
-    int faults_ = 0;
-    int matrixEdits_ = 0;
     int renderStep_ = -1;
 };
 
