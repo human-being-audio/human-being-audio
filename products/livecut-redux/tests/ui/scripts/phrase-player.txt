@@ -1,0 +1,146 @@
+# Open the performance from a Classic patch. Keep its macro assignments intact.
+tick 5
+down 712 77
+up 712 77
+tick 10
+expect gesture 1
+expect playerLocal 1
+expect seed 4
+expect macro1 0
+param seed 360
+expect playerChance 0.5
+expect playerEnd 0.72
+expect playerX 0.59
+expect playerY 0.79
+down 133 77
+up 133 77
+tick 4
+expect gesture 2
+expect playerX 0.25
+expect playerY 0.77
+down 456 587
+drag 484 606
+up 484 606
+expect playerChance 0.5 0.01
+expect playerEnd 0.5 0.01
+down 660 606
+drag 754 550
+up 754 550
+expect playerX 0.5 0.01
+expect playerY 0.8 0.01
+param playerX 0.50
+param playerY 0.80
+tick 3
+down 96 188
+up 96 188
+expect pin1 0
+down 168 188
+up 168 188
+tick 2
+expect pin1 165201
+shot stretch.png
+# Leave and return without losing the pad, pinned beat or classic patch.
+down 651 77
+up 651 77
+tick 4
+expect gesture 0
+expect macro1 0
+expect seed 360
+expect pin1 165201
+down 737 77
+up 737 77
+tick 4
+expect gesture 2
+expect playerX 0.5
+expect playerY 0.8
+expect playerEnd 0.5 0.01
+expect pin1 165201
+down 168 188
+up 168 188
+expect pin1 1
+down 168 188
+up 168 188
+expect pin1 0
+# An armed pass writes only when all 16 beats were actually reported.
+note off
+tick 10
+param playerChance 1
+param playerX 0.5
+param playerY 0.8
+down 135 647
+up 135 647
+tick 2
+note on
+tick 680
+expect pin1 165201
+expect pin12 99152
+shot locked.png
+down 270 649
+up 270 649
+tick 3
+expect pin12 0
+# Change mode on the strip, then open the optional effects from the pads.
+down 553 77
+up 553 77
+tick 8
+expect gesture 10
+expect playerX 0.58
+expect playerY 0.60
+expect samplerMix 0
+expect grainMix 0
+shot flip.png
+down 254 687
+up 254 687
+tick 10
+shot sampler.png
+param samplerMix 0.35
+param grainMix 0.18
+tick 6
+# Glitch power restores both mix positions.
+down 653 401
+up 653 401
+tick 6
+expect glitchBypass 1
+expect samplerMix 0.35
+expect grainMix 0.18
+down 653 401
+up 653 401
+tick 6
+expect samplerMix 0.35
+expect grainMix 0.18
+expect glitchBypass 0
+# Slice stays in view across mode and player changes. A frozen beat at 172 BPM spans 349 ms.
+focus 1 0
+tick 32
+down 100 706
+up 100 706
+tick 4
+down 653 77
+up 653 77
+tick 4
+expect gesture 0
+down 740 77
+up 740 77
+tick 4
+expect gesture 10
+down 638 721
+drag 746 721
+up 746 721
+expect gate .75 .01
+down 439 671
+drag 474 671
+up 474 671
+expect sliceAttack 30 1.5
+down 708 696
+drag 670 696
+up 670 696
+expect sliceRelease 65 2
+shot frozen-slice.png
+down 100 706
+up 100 706
+tick 15
+shot live-slice.png
+note off
+move 800 444
+tick 160
+still 40

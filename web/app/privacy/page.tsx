@@ -24,8 +24,9 @@ export const metadata: Metadata = {
 };
 
 // Each claim here is checked against the code: the analytics events in app/track-clicks.tsx,
-// app/thanks/track-once.tsx and app/api/checkout/route.ts, plug-ins that open no connection, and
-// the email list in lib/email-list.ts, which the page mentions only where the list is configured.
+// app/thanks/track-once.tsx and app/api/checkout/route.ts, the link tags in lib/utm.ts, plug-ins
+// that open no connection, and the email list in lib/email-list.ts, which the page mentions only
+// where the list is configured.
 const PrivacyPage = () => {
   const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
   const list = emailList() !== null;
@@ -59,7 +60,8 @@ const PrivacyPage = () => {
               <li>
                 This site has no accounts, ads or third-party trackers. It
                 counts visits and a few clicks with Vercel Web Analytics, which
-                doesn’t identify you.
+                doesn’t identify you, and notes which post, video or email sent
+                you here when the link says so.
               </li>
               <li>
                 When you buy, Polar takes your payment and your details as the
@@ -92,13 +94,13 @@ const PrivacyPage = () => {
             </p>
             <p>
               We use Vercel Web Analytics to see which pages people read. For
-              each visit it records the page’s address, the site that linked you
-              here, your rough location (country, region and city, worked out
-              from your IP address), and your browser, operating system and kind
-              of device. It uses no third-party cookies. It tells one visitor
-              from another by a code made from the request, which Vercel
-              discards after 24 hours, and it doesn’t follow you across other
-              sites.{" "}
+              each visit it records the page’s address, including any link tags
+              described below, the site that linked you here, your rough
+              location (country, region and city, worked out from your IP
+              address), and your browser, operating system and kind of device.
+              It uses no third-party cookies. It tells one visitor from another
+              by a code made from the request, which Vercel discards after 24
+              hours, and it doesn’t follow you across other sites.{" "}
               <a href={VERCEL_ANALYTICS_PRIVACY}>
                 How Vercel Web Analytics handles privacy ↗
               </a>
@@ -106,10 +108,10 @@ const PrivacyPage = () => {
             <p>We also count four moments, to know whether the store works:</p>
             <ul>
               <li>
-                someone pressed a Buy button, and for which plugin or the
-                bundle;
+                someone pressed a Buy button, for which plugin or the bundle,
+                and the link tag’s source if there is one;
               </li>
-              <li>our server opened a Polar checkout for it;</li>
+              <li>our server opened a Polar checkout for it, with the same;</li>
               <li>Polar sent a buyer back to our thank-you page;</li>
               <li>
                 someone pressed a free download, and for which plugin and
@@ -120,6 +122,16 @@ const PrivacyPage = () => {
               These go to the same Vercel Web Analytics with the same details as
               a visit, and nothing more: no name, email address or payment
               details.
+            </p>
+            <p>
+              Links we post elsewhere carry tags in their address that say where
+              they were posted, such as{" "}
+              <code>?utm_source=youtube&amp;utm_medium=video</code>. If you
+              arrive by one, this browser tab keeps its tags in session storage,
+              not a cookie, until you close the tab, and a Buy button passes
+              them to the checkout. Polar then saves them with your order, so we
+              can see which post, video or email led to a sale. The tags name
+              the link, never you. A visit without them sends none.
             </p>
             <p>
               Fonts, pictures, audio and video all come from this site itself.
@@ -139,9 +151,10 @@ const PrivacyPage = () => {
               <a href={POLAR_PRIVACY}>Polar’s privacy policy ↗</a> covers it.
             </p>
             <p>
-              Polar shows us each order: what was bought, when, and the email
-              address and name it was bought with. We use them only to deliver
-              and support your order and to answer you
+              Polar shows us each order: what was bought, when, the email
+              address and name it was bought with, and the link tags you arrived
+              with, if any. We use them only to deliver and support your order
+              and to answer you
               {list &&
                 ", and, if you ticked the box for our email, to add you to the email list"}
               . We never see your card details.
@@ -204,7 +217,8 @@ const PrivacyPage = () => {
             <p>
               To leave the counting out, block this site’s scripts or turn on
               your browser’s tracker blocking. Buy and download links work
-              without them.
+              without them. To buy without link tags, open the site by its plain
+              address in a new tab.
             </p>
           </section>
 

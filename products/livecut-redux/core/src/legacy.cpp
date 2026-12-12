@@ -239,9 +239,11 @@ Params classic(const LegacyValues& values) {
         p.set(P::declick, read(values, "fade"));
     const int legacyReader = static_cast<int>(read(values, "fractureProcedure"));
     if (legacyReader == 1)
-        p.set(P::procedure, static_cast<float>(Procedure::grain));
-    else if (legacyReader == 2)
+        p.set(P::procedure, static_cast<float>(Procedure::flip));
+    else if (legacyReader == 2) {
         p.set(P::procedure, static_cast<float>(Procedure::tape));
+        p.set(P::tapeLayout, static_cast<float>(TapeLayout::cycle));
+    }
     return p;
 }
 

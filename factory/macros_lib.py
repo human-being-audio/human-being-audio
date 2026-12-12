@@ -247,9 +247,10 @@ def dumps(preset: dict, ascii: bool = False) -> str:
     return json.dumps(preset, indent=4, ensure_ascii=ascii) + "\n"
 
 
-def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Optional[Container] = None) -> list[str]:
+def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Optional[Container] = None,
+                   axes: Sequence[float] = ()) -> list[str]:
     """What breaks the rules every factory preset's macros keep: eight distinct names the macro bar shows whole,
-    each macro resting at 0 and moving something from there, and the slots the player needs left free."""
+    each macro driving a pad axis at its specified value or a route from zero, and the slots the player needs left free."""
     out = []
     names = preset.get("macroNames", [])
     if len(names) != MACROS:
@@ -261,8 +262,9 @@ def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Option
             out.append(f"macro {k} name {word!r} is not one capitalised word of at most nine letters")
     values = values_of(preset)
     for k in range(1, MACROS + 1):
-        if float(values.get(f"macro{k}", 0.0)) != 0.0:
-            out.append(f"macro {k} does not rest at 0")
+        expected = axes[k - 1] if k <= len(axes) else 0
+        if float(values.get(f"macro{k}", 0.0)) != expected:
+            out.append(f"macro {k} does not rest at {expected}")
     matrix = preset.get("modMatrix", [])
     if len(matrix) > slots - free:
         out.append(f"{len(matrix)} routes: leaves fewer than {free} of the matrix's {slots} slots free")
@@ -275,7 +277,9 @@ def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Option
     for k, source in enumerate(SOURCES, 1):
         label = f"macro {k} ({names[k - 1]})" if k <= len(names) else f"macro {k}"
         routes = [r for r in matrix if r.get("source") == source]
-        if not routes:
+        if k <= len(axes) and routes:
+            out.append(f"{label} drives a pad directly and must leave the matrix free")
+        if k > len(axes) and not routes:
             out.append(f"{label} moves nothing")
         seen = set()
         for r in routes:
@@ -304,7 +308,7 @@ def main(presets: Path, rewritten: Callable[[str, dict], dict], *, slots: int, f
          table: Optional[Container] = None, key: str = "stem",
          problems: Optional[Callable[[str, dict], list]] = None, name=NAME, dests: Optional[Container] = None,
          ascii: bool = False, exact: bool = False, default: Optional[str] = "check", errors: Iterable[str] = (),
-         argv: Optional[Sequence[str]] = None) -> int:
+         argv: Optional[Sequence[str]] = None, pad_axes: Optional[Mapping[str, Sequence[float]]] = None) -> int:
     """Runs a product's assign_macros.py. `rewritten(key, preset)` returns the preset as --rewrite writes it (it may
     change the copy it is given); `key` names a preset by its file's "stem" or "name", as `table` lists them.
     --check fails where a rewrite would change a value (`exact`: a byte), or where the preset breaks
@@ -329,7 +333,8 @@ def main(presets: Path, rewritten: Callable[[str, dict], dict], *, slots: int, f
         if mode == "new" and preset.get("macroNames"):
             continue
         want = rewritten(label(path), copy.deepcopy(preset))
-        why = macro_problems(want, slots, free, name, dests) + (problems(label(path), want) if problems else [])
+        axes = pad_axes.get(label(path), ()) if pad_axes else ()
+        why = macro_problems(want, slots, free, name, dests, axes) + (problems(label(path), want) if problems else [])
         out = dumps(want, ascii)
         if mode == "check":
             if want != preset:

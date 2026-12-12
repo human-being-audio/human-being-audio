@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The stage (411 px): one-click 8-mode strip and performance pills across the top, the live phrase and input lanes
+// The stage (411 px): one-click mode strip and performance pills across the top, the live phrase and input lanes
 // beneath them, the Rolling Bar Capture strip (hover-frozen tiles, click-to-audition, pin, multi-bar WAV drag-out),
 // and the six deck stations along the foot with per-station quick-bypass dots.
 #include "deck.h"
 #include "panels.h"
 #include "phrase.h"
+#include "performance.h"
 
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
@@ -43,17 +44,6 @@ constexpr float kStationLine = 338.0f;
 
 constexpr int kVisibleBarTiles = 8;
 constexpr float kTileGap = 6.0f;
-
-constexpr std::array<const char*, kProcedureCount> kShortModeNames{{
-    "Cut11",
-    "Warp",
-    "SQP",
-    "Bounce",
-    "Rush",
-    "Loops",
-    "Grain",
-    "Tape",
-}};
 
 struct Station {
     const char* name;
@@ -97,12 +87,18 @@ std::string joinOn(std::initializer_list<std::pair<bool, const char*>> parts) {
     return s.empty() ? std::string("Off") : s;
 }
 
+bool mixOpen(const Context& ctx, ParamId id) {
+    return ctx.model.get(id) > 0 || ctx.model.played(static_cast<int>(id)) > 0;
+}
+
 bool stationPowerState(const Context& ctx, Focus f) {
     switch (f) {
     case Focus::impact:
         return flagOf(ctx, ParamId::filterOn) || flagOf(ctx, ParamId::driveOn) || flagOf(ctx, ParamId::transientOn);
     case Focus::glitch:
-        return flagOf(ctx, ParamId::crusher) || flagOf(ctx, ParamId::comb) || flagOf(ctx, ParamId::shiftOn);
+        return !flagOf(ctx, ParamId::glitchBypass) &&
+               (flagOf(ctx, ParamId::crusher) || flagOf(ctx, ParamId::comb) || flagOf(ctx, ParamId::shiftOn) ||
+                mixOpen(ctx, ParamId::grainMix) || mixOpen(ctx, ParamId::samplerMix));
     case Focus::resonance:
         return flagOf(ctx, ParamId::resonatorOn) || flagOf(ctx, ParamId::spectral);
     default:
@@ -114,6 +110,10 @@ std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
     case Focus::cut: {
+        if (performanceOn(ctx))
+            return name(ctx, ParamId::gesture) + " · 4 bars";
+        if (fourBarGrid(ctx))
+            return name(ctx, ParamId::procedure) + " · 4 bars";
         const int lo = static_cast<int>(std::lround(m.get(ParamId::phraseMin)));
         const int hi = static_cast<int>(std::lround(m.get(ParamId::phraseMax)));
         const std::string bars =
@@ -135,9 +135,13 @@ std::string stationValue(Context& ctx, Focus f) {
                        {flagOf(ctx, ParamId::driveOn), "Drive"},
                        {flagOf(ctx, ParamId::transientOn), "Transient"}});
     case Focus::glitch:
+        if (flagOf(ctx, ParamId::glitchBypass))
+            return "Bypassed";
         return joinOn({{flagOf(ctx, ParamId::crusher), "Crusher"},
                        {flagOf(ctx, ParamId::comb), "Comb"},
-                       {flagOf(ctx, ParamId::shiftOn), "Shift"}});
+                       {flagOf(ctx, ParamId::shiftOn), "Shift"},
+                       {mixOpen(ctx, ParamId::samplerMix), "Sampler"},
+                       {mixOpen(ctx, ParamId::grainMix), "Grain"}});
     case Focus::resonance:
         return joinOn({{flagOf(ctx, ParamId::resonatorOn), "Resonator"}, {flagOf(ctx, ParamId::spectral), "Spectral"}});
     case Focus::output: {
@@ -203,16 +207,22 @@ class Stage final : public Panel {
         list.push_back(hba::kit::kNoSource);
         sources_ = &add<hba::kit::SourceStrip>(ctx, std::move(list));
 
-        for (int i = 0; i < kProcedureCount; ++i) {
-            modeSpots_.push_back(&add<Hotspot>(
-                ctx,
-                [&ctx, i] {
-                    return std::string(choices::procedure[static_cast<std::size_t>(i)]) + " mode" +
-                           (choiceOf(ctx, ParamId::procedure) == i ? ", active" : "");
-                },
-                [&ctx, i] { setOnce(ctx, ParamId::procedure, static_cast<float>(i)); }));
-            modeSpots_.back()->setRow(&modeSpots_);
+        for (int i = 0; i < kGestures; ++i) {
+            auto* spot = &add<Hotspot>(
+                ctx, [this, i] { return modeLabel(i) + " mode" + (activeMode() == i ? ", active" : ""); },
+                [this, i] { chooseMode(i); });
+            allModes_.push_back(spot);
+            spot->setRow(&modeSpots_);
         }
+        for (int i = 1; i < 16; ++i) {
+            if (i % 4 == 0)
+                continue;
+            auto* spot = &add<Hotspot>(ctx, [&ctx, i] { return beatName(ctx, i); }, [&ctx, i] { cycleBeat(ctx, i); });
+            beats_.push_back(spot);
+            spot->setRow(&beats_);
+        }
+        classic_ = &add<hba::kit::TextButton>(ctx, "Classic", [&ctx] { switchPlayer(ctx, false); });
+        player_ = &add<hba::kit::TextButton>(ctx, "Phrase Player", [&ctx] { switchPlayer(ctx, true); });
 
         // Keyboard/screen-reader reach for Stage-only controls (Seed history, Reseed, Grid, Hold, Play).
         pillSpots_.push_back(&add<Hotspot>(
@@ -342,10 +352,6 @@ class Stage final : public Panel {
     void resized() override {
         sources_->setBounds(px(796.0f), px(kModeY), px(424.0f), px(kModeH));
         layoutModes();
-        for (int i = 0; i < kProcedureCount; ++i) {
-            const auto& r = modeRects_[static_cast<std::size_t>(i)];
-            modeSpots_[static_cast<std::size_t>(i)]->setBounds(r.x, r.y, r.w, r.h);
-        }
         constexpr std::array<Pill, 6> kPillSpotIds{Pill::seedBack, Pill::seed, Pill::seedFwd,
                                                    Pill::grid,     Pill::hold, Pill::play};
         for (std::size_t i = 0; i < pillSpots_.size() && i < kPillSpotIds.size(); ++i) {
@@ -365,6 +371,13 @@ class Stage final : public Panel {
     }
 
     void tick() override {
+        if (showingPlayer_ != performanceOn(context_) || showingGrid_ != fourBarGrid(context_))
+            layoutModes();
+        tickWrite(context_);
+        if (showingPlayer_) {
+            for (auto* b : beats_)
+                b->sync();
+        }
         if (tapLeft_ > 0.0f) {
             tapLeft_ -= context_.dt;
             if (tapLeft_ <= 0.0f) {
@@ -422,7 +435,7 @@ class Stage final : public Panel {
         style.playhead = picture.live ? v.position : -1.0;
         style.presence = picture.live ? 1.0f : 0.8f;
         drawPhrase(canvas, context_, L, picture, style);
-        if (picture.live && !picture.exact)
+        if (!fourBarGrid(context_) && picture.live && !picture.exact)
             caps(canvas, context_, "THE REST, AS IT PLAYS", L.x + L.w - px(220.0f), L.y - px(15.0f), px(12.0f), 0.38f,
                  8.0f, visage::Font::kRight, px(220.0f));
         caps(canvas, context_, "CUTS", px(14.0f), L.y + L.h * 0.5f - px(6.0f), px(12.0f), 0.38f, 8.0f);
@@ -434,7 +447,11 @@ class Stage final : public Panel {
         drawQuickExport(canvas);
         drawStations(canvas);
 
-        if (hoveringPhrase_) {
+        if (hoveringPhrase_ && fourBarGrid(context_)) {
+            const auto beat = beatAt(pointerX_, pointerY_);
+            if (beat >= 0 && beat % 4)
+                hba::kit::drawDescription(canvas, context_, beatName(context_, beat), pointerX_, pointerY_, width());
+        } else if (hoveringPhrase_) {
             const double units = (pointerX_ - L.x) / L.w * L.units;
             if (const auto cut = cutAt(picture.phrase, units))
                 hba::kit::drawDescription(canvas, context_, describeCut(picture.phrase, *cut), pointerX_, pointerY_,
@@ -498,7 +515,10 @@ class Stage final : public Panel {
         } else {
             if (context_.hoverParam >= 0 && hoverPill_ >= 0)
                 context_.hoverParam = -1;
-            if (mode >= 0)
+            if (mode >= 0 && performanceOn(context_))
+                context_.hoverTip(*this, static_cast<int>(ParamId::gesture),
+                                  "Choose the move for unpinned beats. Chance and End bias keep their positions.");
+            else if (mode >= 0)
                 context_.hoverTip(*this, static_cast<int>(ParamId::procedure),
                                   context_.model.param(ParamId::procedure).description);
             else if (power >= 0)
@@ -567,9 +587,14 @@ class Stage final : public Panel {
             return;
         }
 
-        // 1. 1-Click 8-Mode Strip.
+        // 1. Mode Strip.
         if (const int mode = modeAt(x, y); mode >= 0) {
-            setOnce(context_, ParamId::procedure, static_cast<float>(mode));
+            chooseMode(mode);
+            return;
+        }
+
+        if (const int beat = beatAt(x, y); performanceOn(context_) && beat >= 0 && beat % 4) {
+            cycleBeat(context_, beat);
             return;
         }
 
@@ -838,6 +863,10 @@ class Stage final : public Panel {
         const float x = e.position.x, y = e.position.y;
 
         if (modeAt(x, y) >= 0) {
+            if (performanceOn(context_)) {
+                chooseMode(std::clamp(activeMode() - dir, 0, kGestures - 1));
+                return true;
+            }
             const int cur = choiceOf(context_, ParamId::procedure);
             const int next = std::clamp(cur - dir, 0, kProcedureCount - 1);
             if (next != cur) {
@@ -1017,9 +1046,13 @@ class Stage final : public Panel {
         };
         if (f == Focus::impact)
             applyMask({ParamId::filterOn, ParamId::driveOn, ParamId::transientOn}, impactMask_);
-        else if (f == Focus::glitch)
-            applyMask({ParamId::crusher, ParamId::comb, ParamId::shiftOn}, glitchMask_);
-        else if (f == Focus::resonance)
+        else if (f == Focus::glitch) {
+            const bool bypassed = flagOf(context_, ParamId::glitchBypass);
+            if (bypassed || stationPowerState(context_, f))
+                setOnce(context_, ParamId::glitchBypass, bypassed ? 0.f : 1.f);
+            else
+                setOnce(context_, ParamId::crusher, 1.f);
+        } else if (f == Focus::resonance)
             applyMask({ParamId::resonatorOn, ParamId::spectral}, resonanceMask_);
     }
 
@@ -1034,21 +1067,67 @@ class Stage final : public Panel {
         redraw();
     }
 
+    std::string modeLabel(int i) const {
+        if (performanceOn(context_))
+            return std::string(choices::gestures[static_cast<std::size_t>(i + 1)]);
+        return i < kProcedureCount ? std::string(choices::procedure[static_cast<std::size_t>(i)]) : std::string();
+    }
+
+    int activeMode() const {
+        return performanceOn(context_) ? choiceOf(context_, ParamId::gesture) - 1
+                                       : choiceOf(context_, ParamId::procedure);
+    }
+
+    void chooseMode(int i) {
+        if (performanceOn(context_))
+            selectGesture(context_, i);
+        else if (i < kProcedureCount)
+            setOnce(context_, ParamId::procedure, static_cast<float>(i));
+    }
+
+    int beatAt(float x, float y) const {
+        if (!fourBarGrid(context_) || y < px(kLaneY) || y > px(kLaneY + kLaneH) || x < px(kMarginX) ||
+            x >= px(kMarginX + kLaneW))
+            return -1;
+        return static_cast<int>((x - px(kMarginX)) / px(kLaneW / 16));
+    }
+
     void layoutModes() {
+        showingPlayer_ = performanceOn(context_);
+        showingGrid_ = fourBarGrid(context_);
+        const int count = showingPlayer_ ? kGestures : kProcedureCount;
+        modeSpots_.assign(allModes_.begin(), allModes_.begin() + count);
         float x = px(kMarginX);
-        const float y = px(kModeY);
-        const float h = px(kModeH);
-        const float gap = px(4.0f);
-        for (int i = 0; i < kProcedureCount; ++i) {
-            const std::string label(choices::procedure[static_cast<std::size_t>(i)]);
-            const float w = hba::kit::textWidth(context_, label, 11.5f, Weight::semibold) + px(16.0f);
-            modeRects_[static_cast<std::size_t>(i)] = {x, y, w, h};
-            x += w + gap;
+        for (int i = 0; i < kGestures; ++i) {
+            auto* spot = allModes_[static_cast<std::size_t>(i)];
+            spot->setVisible(i < count);
+            if (i >= count)
+                continue;
+            const float w =
+                hba::kit::textWidth(context_, modeLabel(i), 11.5f, Weight::semibold) + px(showingPlayer_ ? 7.f : 16.f);
+            auto& r = modeRects_[static_cast<std::size_t>(i)];
+            r = {x, px(kModeY), w, px(kModeH)};
+            spot->setBounds(r.x, r.y, r.w, r.h);
+            x += w + px(4);
         }
+        classic_->setBounds(px(627), px(kModeY), px(60), px(kModeH));
+        player_->setBounds(px(689), px(kModeY), px(99), px(kModeH));
+        classic_->setActive(!showingPlayer_);
+        player_->setActive(showingPlayer_);
+        std::size_t j = 0;
+        for (int i = 1; i < 16; ++i) {
+            if (i % 4 == 0)
+                continue;
+            auto* spot = beats_[j++];
+            spot->setVisible(showingPlayer_);
+            spot->setBounds(px(kMarginX + kLaneW * static_cast<float>(i) / 16), px(kLaneY), px(kLaneW / 16),
+                            px(kLaneH));
+        }
+        pillSpots_[3]->setVisible(!showingGrid_);
     }
 
     int modeAt(float x, float y) const {
-        for (int i = 0; i < kProcedureCount; ++i)
+        for (int i = 0; i < static_cast<int>(modeSpots_.size()); ++i)
             if (modeRects_[static_cast<std::size_t>(i)].contains(x, y))
                 return i;
         return -1;
@@ -1056,6 +1135,8 @@ class Stage final : public Panel {
 
     int pillAt(float x, float y) const {
         for (int i = 0; i < kPillCount; ++i) {
+            if (showingGrid_ && (i == static_cast<int>(Pill::grid) || i == static_cast<int>(Pill::bars)))
+                continue;
             const auto& r = kPillRects[static_cast<std::size_t>(i)];
             if (x >= px(r.x) && x <= px(r.x + r.w) && y >= px(r.y) && y <= px(r.y + r.h))
                 return i;
@@ -1188,6 +1269,7 @@ class Stage final : public Panel {
     std::uint64_t drawKey() {
         const auto& v = context_.model.visuals();
         Key k;
+        k(context_.writing ? 1. : 0.);
         k(static_cast<double>(forecaster(context_).key(context_)));
         k(v.cutting ? v.position : -1.0)(static_cast<double>(v.status))(v.engaged ? 1.0 : 0.0)(
             static_cast<double>(v.gateGain))(held_ ? 1.0 : 0.0)(static_cast<double>(context_.focus))(
@@ -1207,9 +1289,14 @@ class Stage final : public Panel {
 
     void drawModeStrip(visage::Canvas& canvas) {
         const auto& t = context_.theme;
-        const int active = choiceOf(context_, ParamId::procedure);
+        const int active = activeMode();
+        canvas.setColor(t.inkA(.065f));
+        canvas.roundedRectangle(px(625), px(kModeY - 2), px(165), px(kModeH + 4), px(5));
+        canvas.setColor(t.accentA(.24f));
+        canvas.roundedRectangle(px(showingPlayer_ ? 689 : 627), px(kModeY), px(showingPlayer_ ? 99 : 60), px(kModeH),
+                                px(4));
         const float r = px(3.0f);
-        for (int i = 0; i < kProcedureCount; ++i) {
+        for (int i = 0; i < static_cast<int>(modeSpots_.size()); ++i) {
             const auto& rect = modeRects_[static_cast<std::size_t>(i)];
             const bool isOn = i == active;
             const bool isHover = i == hoverMode_;
@@ -1222,9 +1309,9 @@ class Stage final : public Panel {
                 canvas.setColor(t.inkA(0.06f));
                 canvas.roundedRectangle(rect.x, rect.y, rect.w, rect.h, r);
             }
-            text(canvas, context_, std::string(choices::procedure[static_cast<std::size_t>(i)]), rect.x,
-                 rect.y + px(5.0f), rect.w, px(16.0f), 11.5f, isOn ? 0.98f : (isHover ? 0.85f : 0.50f),
-                 isOn ? Weight::semibold : Weight::medium, visage::Font::kCenter);
+            text(canvas, context_, modeLabel(i), rect.x, rect.y + px(5.0f), rect.w, px(16.0f), 11.5f,
+                 isOn ? 0.98f : (isHover ? 0.85f : 0.50f), isOn ? Weight::semibold : Weight::medium,
+                 visage::Font::kCenter);
         }
     }
 
@@ -1274,14 +1361,19 @@ class Stage final : public Panel {
         drawPillBox(Pill::seedFwd, false, !m.canStepSeed(1), "\xe2\x80\xba");
 
         const int gridUnits = kGridUnits[static_cast<std::size_t>(choiceOf(context_, ParamId::grid))];
-        drawPillBox(Pill::grid, false, false, "GRID", "1/" + std::to_string(gridUnits));
+        if (showingGrid_)
+            caps(canvas, context_, context_.writing ? "WRITING  /  FOUR BARS" : "4 BARS   /   16 BEATS", px(235),
+                 px(kPillY + 6), px(13), .7f, 9);
+        else
+            drawPillBox(Pill::grid, false, false, "GRID", "1/" + std::to_string(gridUnits));
 
         const int lo = static_cast<int>(std::lround(m.get(ParamId::phraseMin)));
         const int hi = static_cast<int>(std::lround(m.get(ParamId::phraseMax)));
         const std::string barsVal =
             lo == hi ? std::to_string(lo)
                      : std::to_string(std::min(lo, hi)) + "\xe2\x80\x93" + std::to_string(std::max(lo, hi));
-        drawPillBox(Pill::bars, false, false, "BARS", barsVal);
+        if (!showingGrid_)
+            drawPillBox(Pill::bars, false, false, "BARS", barsVal);
 
         drawPillBox(Pill::declick, false, false, "DE-CLICK", m.format(ParamId::declick, m.get(ParamId::declick)), true);
         drawPillBox(Pill::hold, flagOf(context_, ParamId::hold), false, "HOLD");
@@ -1412,8 +1504,7 @@ class Stage final : public Panel {
                 std::snprintf(barLbl, sizeof barLbl, "LIVE");
             else
                 std::snprintf(barLbl, sizeof barLbl, "B%lld", static_cast<long long>(tile.bar.hostBar + 1));
-            const int procIdx = std::clamp<int>(tile.bar.procedure, 0, kProcedureCount - 1);
-            const std::string meta = std::string(barLbl) + "  " + kShortModeNames[static_cast<std::size_t>(procIdx)];
+            const std::string meta = std::string(barLbl) + "  " + std::string(choices::captureName(tile.bar.procedure));
             caps(canvas, context_, meta, x + px(6.0f), y + px(5.0f), px(11.0f),
                  tile.bar.recording ? 0.90f : (isAudition || tile.isPin ? 0.92f : 0.60f), 7.8f, visage::Font::kLeft,
                  w - px(24.0f), tile.bar.recording ? t.accent : hba::kit::kInk);
@@ -1510,7 +1601,9 @@ class Stage final : public Panel {
         canvas.rectangle(L.x, L.y - px(14.0f), L.w, one);
         canvas.rectangle(L.x, L.inY + L.inH + px(3.0f), L.w, one);
         caps(canvas, context_,
-             held_ || v.engaged ? (flagOf(context_, ParamId::latch) ? "LATCHED" : "HELD") : "HOLD PHRASE TO CUT",
+             held_ || v.engaged ? (flagOf(context_, ParamId::latch) ? "LATCHED" : "HELD")
+             : showingPlayer_   ? "HOLD INPUT TO CUT"
+                                : "HOLD PHRASE TO CUT",
              L.x + L.w - px(206.0f), L.y + px(4.0f), px(12.0f), held_ || v.engaged ? 0.9f : 0.45f, 8.0f,
              visage::Font::kRight, px(200.0f), held_ || v.engaged ? context_.theme.accent : hba::kit::kInk);
     }
@@ -1550,19 +1643,37 @@ class Stage final : public Panel {
             }
             text(canvas, context_, st.name, nameX, y + px(8.0f), colW - (nameX - x) - px(8.0f), px(16.0f), 11.5f,
                  on ? 0.98f : lerp(0.58f, 0.88f, g), on ? Weight::semibold : Weight::medium);
+            const auto& slice = context_.model.visuals().slice;
+            if (st.focus == Focus::slice && slice.cursor.frames > 0) {
+                const float start = x + px(54), width = colW - px(70);
+                const float step = width / 64;
+                canvas.setColor(t.inkA(on ? .7f : .48f));
+                for (std::size_t bin = 0; bin < 64; ++bin) {
+                    const auto it = slice.peaks.begin() + static_cast<std::ptrdiff_t>(4 * bin);
+                    const float h = px(6) * std::min(1.f, *std::max_element(it, it + 4));
+                    if (h > 0.f)
+                        canvas.rectangle(start + step * static_cast<float>(bin), y + px(16) - h, step, 2 * h);
+                }
+                const float progress =
+                    static_cast<float>(slice.cursor.age + 1) / static_cast<float>(slice.cursor.frames);
+                canvas.setColor(t.accentA(.88f));
+                canvas.rectangle(start + progress * width, y + px(9), one, px(14));
+            }
             text(canvas, context_, stationValue(context_, st.focus), x + px(10.0f), y + px(27.0f), colW - px(16.0f),
                  px(14.0f), 9.5f, on ? 0.72f : 0.42f);
         }
     }
 
     hba::kit::SourceStrip* sources_ = nullptr;
-    std::vector<Hotspot*> modeSpots_;
+    bool showingPlayer_ = false, showingGrid_ = false;
+    hba::kit::TextButton *classic_ = nullptr, *player_ = nullptr;
+    std::vector<Hotspot*> allModes_, modeSpots_, beats_;
     std::vector<Hotspot*> pillSpots_;
     std::vector<Hotspot*> powerSpots_;
     std::vector<int> powerSpotStations_;
     Hotspot *cut_ = nullptr, *barsSpot_ = nullptr;
     std::vector<Hotspot*> stations_;
-    std::array<RectD, kProcedureCount> modeRects_{};
+    std::array<RectD, kGestures> modeRects_{};
     std::array<Smooth, kStationCount> glow_{};
 
     int hoverMode_ = -1, hoverPill_ = -1, hoverStation_ = -1, hoverPower_ = -1;
@@ -1591,7 +1702,7 @@ class Stage final : public Panel {
     int quickSpan_ = 0; // 0: 1B, 1: 2B, 2: 4B, 3: PHR
 
     // Station quick-bypass remembered effect masks (default bit 0: Filter / Crusher / Resonator).
-    std::uint8_t impactMask_ = 1, glitchMask_ = 1, resonanceMask_ = 1;
+    std::uint8_t impactMask_ = 1, resonanceMask_ = 1;
 
     std::uint64_t key_ = 0;
 };

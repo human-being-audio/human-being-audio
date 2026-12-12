@@ -22,16 +22,17 @@ The Perform presets (the old pad's programs) keep their pad's two axes on macros
 continuous parameter. Where an axis was a choice no route reaches (Cut's Density, Tape's Length, Loops' Loop), macro
 1 takes another move.
 
-Every macro rests at 0, so a preset plays as designed until one is turned up. Loops, Rush and Tape cut no per-cut
+Phrase Player drives the two pads directly on 1..4. Every matrix macro rests at 0, so a preset plays as designed until one is turned up. Loops, Rush and Tape cut no per-cut
 gain, pan, pitch or gate and ship with every effect off, so SWITCHES turns on two effects in each at a mix of 0 (the
 engine skips an effect at mix 0, so the render nulls exactly) for their macros to open. The macros take at most 13
 of the matrix's 16 slots, so the player always has three free.
 
 Usage: tools/assign_macros.py [--check | --rewrite] [--presets DIR]   (from products/livecut-redux)
-  --check     every preset carries the table's macros: eight named and routed, at rest, leaving 3 slots free
+  --check     every preset carries the table's macros: eight named, driving a pad or a route, leaving 3 slots free
   --rewrite   write the table's macros (and SWITCHES) into the presets
 """
 
+import json
 import pathlib
 import re
 import sys
@@ -72,7 +73,13 @@ CHOKE = "Choke: gate -1"
 SWING = "Swing: swing 1"
 
 # Preset file name -> its eight macros, "Name: destination amount [response], ...".
+PAD_AXES = json.loads(pathlib.Path(__file__).with_name("pad_axes.json").read_text())
+
 TABLE = {
+    "perform-phrase-player": [
+        "Chance", "End", "Shape", "Depth",
+        "Drive: driveMix 1", "Shift: shiftMix 1", "Punch: transientMix 1", DRY,
+    ],
     "glitch-damped-comb-dub": [
         "Chop: repeatsMax 1, repeatsMin 0.5",
         "Tune: delayMax -1",
@@ -84,14 +91,14 @@ TABLE = {
         DRY,
     ],
     "glitch-grain-cloud": [
-        "Scatter: grainSpread 1",
-        "Fizz: grainSize -1, grainDensity 1",
-        "Pitch: pitchMax 1",
-        CHOKE,
-        "Shimmer: grainPitch 1",
-        "Blur: grainSize 1",
-        SWING,
-        "Width: panMin -1, panMax 1, grainPan 0.8",
+        "Chance: flipChance 1",
+        "Pattern: flipPattern 1",
+        "Reach: flipReach 1",
+        "Later: flipEnd 1",
+        "Sampler: samplerMix 1",
+        "Punch: transientMix 1",
+        "Drive: driveMix 1",
+        DRY,
     ],
     "glitch-rectifier-bode-shift": [
         "Bounce: bounce 1",
@@ -131,6 +138,16 @@ TABLE = {
         "Rush: warpAccel -1",
         SWING,
         "Dive: pitchMin -1, pitchMax -0.5",
+        DRY,
+    ],
+    "jungle-grain-octave-throw": [
+        "Chance: flipChance 1",
+        "Pattern: flipPattern -1",
+        "Reach: flipReach -1",
+        "Earlier: flipEnd -1",
+        "Sampler: samplerMix 1",
+        "Punch: transientMix 1",
+        "Drive: driveMix 1",
         DRY,
     ],
     "jungle-break-chopper": [
@@ -201,6 +218,16 @@ TABLE = {
         "Soft: sliceAttack 0.6, gate -0.2",
         "Ghost: ampMin -1, accent 1",
         "Long: phraseMin 1, phraseMax 1",
+        DRY,
+    ],
+    "neuro-grain-rivet-roll": [
+        "Chance: flipChance 1",
+        "Pattern: flipPattern -1",
+        "Reach: flipReach -1",
+        "Earlier: flipEnd -1",
+        "Sampler: samplerMix 1",
+        "Punch: transientMix 1",
+        "Drive: driveMix 1",
         DRY,
     ],
     "neuro-crunch": [
@@ -419,9 +446,11 @@ def destinations():
 def rewritten(stem, preset):
     preset["params"].update(SWITCHES.get(stem, {}))
     rest(preset["params"])
+    for k, value in enumerate(PAD_AXES.get(stem, ()), 1):
+        preset["params"][f"macro{k}"] = value
     return set_macros(preset, names_of(TABLE[stem]), own_routes(preset) + line_routes(TABLE[stem], RESPONSES))
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, dests=destinations(),
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, pad_axes=PAD_AXES, dests=destinations(),
                   errors=[f"{stem}: switches for a preset not in the table" for stem in SWITCHES if stem not in TABLE]))

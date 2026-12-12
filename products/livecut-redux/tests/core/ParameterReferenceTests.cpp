@@ -24,11 +24,11 @@ std::string sectionOf(const lc::ParamSpec& spec, std::size_t) {
     case Section::bounce:
     case Section::rush:
     case Section::loops:
-    case Section::grain:
     case Section::tape:
         return "Cut";
     case Section::slice:
         return "Slice";
+    case Section::grain:
     case Section::glitch:
         return "Glitch";
     case Section::impact:

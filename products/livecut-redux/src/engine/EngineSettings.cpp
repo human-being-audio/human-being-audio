@@ -41,9 +41,10 @@ template <typename Enum> Enum pick(const lc::Params& p, P id) noexcept HBA_NONBL
 Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     Settings s;
     const auto mode = pick<lc::Procedure>(p, P::procedure);
-    if (mode == lc::Procedure::grain) {
+    s.performance = performanceFrom(p);
+    if (s.performance.enabled) {
         s.procedure = Procedure::cutProc11;
-        s.fracture.procedure = FractureProcedure::grainCut;
+        s.fracture.procedure = FractureProcedure::classic;
     } else if (mode == lc::Procedure::tape) {
         s.procedure = Procedure::cutProc11;
         s.fracture.procedure = FractureProcedure::tapeCut;
@@ -177,6 +178,7 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     s.impact.attackMs = p.real(P::impactAttack);
     s.impact.decayMs = p.real(P::impactDecay);
 
+    s.print = {p.real(P::samplerMix), p.real(P::samplerClock), p.real(P::grainMix)};
     auto& fracture = s.fracture;
     fracture.activity = p.real(P::grainActivity);
     fracture.grain.sizeMs = p.real(P::grainSize);
@@ -217,6 +219,12 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     resonance.mix = p.real(P::resonatorMix);
     s.effectRoute = pick<EffectRoute>(p, P::effectOrder);
 
+    if (p.flag(P::glitchBypass)) {
+        s.print = {};
+        s.crusher.enabled = false;
+        s.comb.enabled = false;
+        s.frequency.enabled = false;
+    }
     s.requestedSpectral = p.flag(P::spectral);
     s.spectralFreeze = p.flag(P::freeze);
     s.spectralSmearMs = p.real(P::smear);
@@ -226,6 +234,7 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
 
 Cutter::CutSideSettings cutSide(const Settings& s) noexcept HBA_NONBLOCKING {
     Cutter::CutSideSettings side;
+    side.performance = s.performance;
     side.cut = s.cut;
     side.crusher = s.crusher;
     side.comb = s.comb;
@@ -240,6 +249,7 @@ Cutter::CutSideSettings cutSide(const Settings& s) noexcept HBA_NONBLOCKING {
 }
 
 void apply(Cutter& cutter, const Settings& s) {
+    cutter.setPerformance(s.performance);
     cutter.setProcedure(s.procedure);
     cutter.setUnitsPerBar(s.unitsPerBar);
     cutter.setSeed(s.seed);
@@ -252,6 +262,7 @@ void apply(Cutter& cutter, const Settings& s) {
     cutter.setComb(s.comb);
     cutter.setImpact(s.impact);
     cutter.setFracture(s.fracture);
+    cutter.setPrint(s.print);
     cutter.setFrequency(s.frequency);
     cutter.setResonator(s.resonance);
     cutter.setEffectRoute(s.effectRoute);

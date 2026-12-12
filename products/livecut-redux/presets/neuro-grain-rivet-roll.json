@@ -1,0 +1,85 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Kick Switch",
+    "category": "Neuro",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "procedure": "Flip",
+        "seed": 29.0,
+        "flipChance": 0.76,
+        "flipEnd": 0.62,
+        "flipPattern": 0.86,
+        "flipReach": 0.9,
+        "samplerClock": 16000.0,
+        "subAnchor": 0.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Drive",
+        "driveDb": 8.0,
+        "driveMix": 0.0,
+        "transientOn": true,
+        "transientAttack": 6.0,
+        "transientMix": 0.0
+    },
+    "macroNames": [
+        "Chance",
+        "Pattern",
+        "Reach",
+        "Earlier",
+        "Sampler",
+        "Punch",
+        "Drive",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "flipChance",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "flipPattern",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "flipReach",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "flipEnd",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "samplerMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "transientMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

@@ -30,3 +30,6 @@ resonance-chordal.json
 resonance-phrygian-bell.json
 resonance-dub-comb-ring.json
 resonance-spectral-smear.json
+jungle-grain-octave-throw.json
+neuro-grain-rivet-roll.json
+perform-phrase-player.json

@@ -437,7 +437,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "catenary", "conduit", "continuum", "coriolis", "crestline", "crossdrive", "cutline",
                       "datum", "diptych", "halide", "lineage", "livecut-redux", "pole-field", "prism-vein", "recoil",
-                      "remanence", "strand", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "vernier")
+                      "remanence", "soliton", "strand", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "vernier")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
@@ -1315,6 +1315,8 @@ def preset_macro_gaps(slugs: Iterable[str], files: Collection[str], capacities: 
     for slug in slugs:
         cap = capacities.get(slug)
         min_free = 3 if cap == 16 else 4
+        pad_file = root / "products" / slug / "tools" / "pad_axes.json"
+        pad_axes = json.loads(pad_file.read_text(encoding="utf-8")) if pad_file.is_file() else {}
         presets = [path for path in sorted(files)
                    if path.startswith(f"products/{slug}/presets/") and path.endswith(".json")
                    and (root / path).is_file()]
@@ -1332,11 +1334,17 @@ def preset_macro_gaps(slugs: Iterable[str], files: Collection[str], capacities: 
                     if not isinstance(name, str) or not _MACRO_WORD.fullmatch(name):
                         gaps.append(f"{path}: macro name {name!r} must be one capitalised word of at most 9 chars")
             values = data["params"] if isinstance(data.get("params"), dict) else data
+            axes = pad_axes.get(Path(path).stem, [])
+            routes = data.get("modMatrix")
+            if len(axes) > 8 or any(not 0 <= x <= 1 for x in axes):
+                gaps.append(f"{path}: each direct pad axis needs a normalised position")
             for i in range(1, 9):
                 key = f"macro{i}"
-                if key in values and float(values[key]) != 0.0:
-                    gaps.append(f"{path}: {key} is {values[key]}, factory presets must rest at 0")
-            routes = data.get("modMatrix")
+                expected = axes[i - 1] if i <= len(axes) else 0
+                if float(values.get(key, 0)) != expected:
+                    gaps.append(f"{path}: {key} must open at {expected}")
+                if i <= len(axes) and any(r.get("source") == f"Macro {i}" for r in (routes or [])):
+                    gaps.append(f"{path}: {key} drives a pad directly and cannot also have a factory route")
             if cap is not None and isinstance(routes, list) and len(routes) > cap - min_free:
                 gaps.append(f"{path}: {len(routes)} routes in a {cap}-slot matrix leaves fewer than {min_free} free")
     return gaps

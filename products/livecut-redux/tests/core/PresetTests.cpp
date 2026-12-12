@@ -180,7 +180,7 @@ TEST_CASE("2.1.x presets migrate reader and fade keys into procedure and declick
             "params": {"procedure": "WarpCut", "reader": "Grain", "fade": 4.5},
             "modMatrix": [{"source": "Macro 1", "dest": "fade", "amount": 0.4}]})");
     REQUIRE(grain.has_value());
-    CHECK(grain->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::grain));
+    CHECK(grain->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::flip));
     CHECK(grain->params[lc::ParamId::declick] == 4.5f);
     CHECK(grain->routes[0] == lc::makeRoute(lc::ModSource::macro1, lc::ParamId::declick, 0.4f));
 
@@ -196,4 +196,20 @@ TEST_CASE("2.1.x presets migrate reader and fade keys into procedure and declick
     REQUIRE(cut.has_value());
     CHECK(cut->params.choice(lc::ParamId::procedure) == static_cast<int>(lc::Procedure::sqPusher));
     CHECK(cut->params[lc::ParamId::declick] == 6.0f);
+}
+
+TEST_CASE("Both old Grain selectors recall Flip with sampler effects silent", "[core][preset]") {
+    const auto old = lc::parsePresetJson(
+        R"({"format":"livecut-redux-preset","version":3,"name":"Old Grain","params":{"procedure":"Grain","gesture":"Grain","grainActivity":1}})");
+    REQUIRE(old.has_value());
+    using Id = lc::ParamId;
+    CHECK(old->params.choice(Id::procedure) == 6);
+    CHECK(old->params.choice(Id::gesture) == 10);
+    const auto saved = lc::serialisePresetJson(*old);
+    CHECK(saved.find("\"Flip\"") != std::string::npos);
+    for (const auto key : {"grainMix", "samplerMix"}) {
+        const auto mix = lc::findParam(key);
+        REQUIRE(mix.has_value());
+        CHECK(old->params.real(*mix) == 0.0f);
+    }
 }
