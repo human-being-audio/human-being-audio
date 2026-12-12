@@ -70,6 +70,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check the store target before staging a delivery
+        if: inputs.deliver || github.event_name == 'schedule'
+        env:
+          POLAR_SERVER: ${{ vars.POLAR_SERVER }}
+        run: |
+          [[ $POLAR_SERVER == production || $POLAR_SERVER == sandbox ]] \
+            || { echo "::error::Set POLAR_SERVER explicitly to production or sandbox"; exit 1; }
       - name: Build what the dispatch asks for
         if: github.event_name != 'schedule'
         run: echo "stale=true" >> "$GITHUB_OUTPUT"

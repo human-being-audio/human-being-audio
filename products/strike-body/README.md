@@ -13,7 +13,7 @@
 - **Modulation:** 8 macros (host parameters 1–8), Punch / Tight / Metal / Smack performance parameters (each moves a fixed set of parameters, listed in `core/include/sb/performance.h`), a 16-slot matrix with a response map per route, two one-shot drawn envelopes restarted by every hit, an LFO (synced, retriggered or free), velocity, note and a random value per hit. Each destination is read when the engine reads it: at the hit (the shell's modes, strike position, start phase, decays), every sample (pitch, drop, FM, levels, click and wire tone), or every block (the punch bus, alignment, output).
 - **Realtime safe:** no allocation, locks or system calls on the audio path; compiles under Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`).
 - **Workflow:** Auto-Align (one undo step), 5 starting points (Snare, Clap, Metal, Tom, Perc), Mutate, per-layer mute and solo, Undo/Redo and A/B, and a sample-0 key-tagged `.wav` bounce and drag.
-- **50 factory presets** across `Snare`, `Clap & Slap`, `Metallic`, `Toms` and `FX & Hats`, each with its own eight macros (Bright, Pitch, Snap, Rattle, Room…; written by `tools/assign_macros.py`, audited with the studio's macro audit).
+- **100 factory presets** across `Snare`, `Clap & Slap`, `Metallic`, `Toms` and `FX & Hats`, each with its own eight macros (Bright, Pitch, Snap, Rattle, Room…; written by `tools/assign_macros.py`, audited with the studio's macro audit).
 
 ## MIDI Modes
 

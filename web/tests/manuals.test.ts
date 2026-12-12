@@ -24,11 +24,57 @@ import {
   PLAYED_CCS,
   quickStartFor,
 } from "../lib/manuals/kit.ts";
+import { FACTORY_PRESETS } from "../lib/presets.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
 const read = (filePath: string): string =>
   readFileSync(new URL(`../../${filePath}`, import.meta.url), "utf-8");
 const KINDS = new Set(["continuous", "toggle", "choice"]);
+
+void test("each manual teaches track examples from shipped sounds and links the controls it uses", () => {
+  for (const { slug } of PRODUCTS) {
+    const examples = MANUALS[slug]?.examples;
+    assert.ok(
+      examples && examples.length >= 2,
+      `Give ${slug} two worked track examples`
+    );
+    const presets = new Set(
+      FACTORY_PRESETS[slug].categories.flatMap((group) => group.presets)
+    );
+    const ids = new Set(
+      PARAMETER_REFERENCES[slug].parameters.map(({ id }) => id)
+    );
+    const anchors = new Set<string>();
+    for (const example of examples) {
+      const where = `${slug} • ${example.title}`;
+      const key = anchor(example.title);
+      assert.ok(key && !anchors.has(key), `Give ${where} a distinct title`);
+      anchors.add(key);
+      assert.ok(
+        presets.has(example.preset),
+        `Start ${where} on a shipped preset. Check "${example.preset}"`
+      );
+      assert.ok(
+        example.setup.trim() &&
+          example.steps.length &&
+          example.steps.every((step) => step.trim()) &&
+          example.listen.trim(),
+        `Give ${where} a setup, steps and a listening check`
+      );
+      assert.ok(
+        example.controls.length &&
+          new Set(example.controls).size === example.controls.length,
+        `Link each control once in ${where}`
+      );
+      for (const id of example.controls) {
+        assert.ok(
+          ids.has(id),
+          `Check the control "${id}" in ${where} against products/${slug}/docs/parameters.json`
+        );
+      }
+    }
+  }
+});
 
 void test("every plug-in has a parameter reference generated for it, readable as the manual lists it", () => {
   assert.deepEqual(

@@ -260,6 +260,16 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "crossdrive": {
+      "name": "Crossdrive",
+      "artifacts": "plugin/Crossdrive_artefacts/Release",
+      "bundle": "com.humanbeingmusic.crossdrive",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Xdrv",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "aperture": {
       "name": "Aperture",
       "artifacts": "plugin/Aperture_artefacts/Release",
@@ -325,6 +335,16 @@
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
+    },
+    "strand": {
+      "name": "Strand",
+      "artifacts": "plugin/Strand_artefacts/Release",
+      "bundle": "com.humanbeingmusic.strand",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Strd",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
     },
     "coriolis": {
       "name": "Coriolis",

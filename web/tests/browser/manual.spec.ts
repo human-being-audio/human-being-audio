@@ -11,6 +11,31 @@ const words = (text: string | null): string =>
 
 const COPY = { newest: false, version: "9.8.7" };
 
+test("a track example takes the player straight to a control in the closed reference", async ({
+  page,
+}) => {
+  await page.goto("/plugins/diptych");
+  await page
+    .locator("#presets")
+    .getByRole("link", { name: /track examples/iu })
+    .click();
+  await expect(page).toHaveURL(/\/plugins\/diptych\/manual#examples$/u);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Contents" })
+      .getByRole("link", { name: "Track examples" })
+  ).toHaveAttribute("href", "#examples");
+  const examples = page.getByRole("region", { name: "Track examples" });
+  await expect(examples.getByRole("heading", { level: 2 })).toBeInViewport();
+  const control = examples.getByRole("link", { name: "Filter 1 Cutoff" });
+  const row = page.locator("tr#param-f1Cutoff");
+  await expect(row).toBeHidden();
+  await control.click();
+  await expect(row).toBeInViewport();
+  await expect(row.getByRole("rowheader")).toHaveText("Filter 1 Cutoff");
+  await expect(row.getByRole("cell").last()).toBeInViewport({ ratio: 0.9 });
+});
+
 // Every installer carries the manual as one HTML file (factory/release/release.py manual). Without the parts
 // only an installer's copy has, it must read exactly as the website's page, word for word; an installer's
 // copy is that page plus those parts, and nothing else.

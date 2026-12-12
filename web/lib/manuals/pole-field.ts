@@ -17,10 +17,42 @@ const manual: ProductManual = {
     "Open the Drive page from its station and choose a shaper. Then open Sub to set where the low end stays clean and mono.",
     "To make the filter follow a bass line, send MIDI to Pole Field: the default Key route moves every pole with the note you play.",
   ],
+  examples: [
+    {
+      title: "Make a bass pronounce two vowels",
+      preset: "Imprint Talkbox",
+      setup:
+        "Put Pole Field after a harmonically rich saw bass playing a two-bar phrase. Record yourself singing a steady “ah” and “ee” on the same pitch. Trim each to the sustained vowel and save them as separate WAV files.",
+      steps: [
+        "On Imprint, load “ah” into A and “ee” into B. The analysis takes the resonances from those recordings. Your bass still supplies the pitch, so try the same shapes on two different bass notes.",
+        "Set Motion to 0% to stop the preset’s two sweeps. Set Morph Y and Z to 0% and Spread to 0%. You’re on the top edge of the front face, with just A and B in play.",
+        "Hold X at 0% for three beats. In Live draw a fast ramp to 100% over the last eighth, then hold it through the downbeat. Compare that quick change with a whole bar of travel.",
+        "Leave Sub Lock on at 115 Hz and add Spread back gradually. Stop when the vowels start to sound different in each ear.",
+      ],
+      listen:
+        "If both ends sound alike, check the two corner plots. Similar peaks call for more distinct vowels. If the plots differ, solo a saw one octave higher to give the peaks more harmonics to catch.",
+      controls: ["morphX", "morphY", "morphZ", "motion", "subSplit"],
+    },
+    {
+      title: "Make a ghost break move the filter",
+      preset: "Sidechain Pump Jaw",
+      setup:
+        "Hold a Reese for two bars at 172 BPM. On a separate track, cut a snare into a loud backbeat and two quiet sixteenths. Feed that track to Pole Field’s sidechain. In Live, take it pre-fader and pull the track fader down.",
+      steps: [
+        "On Follow, check that Sidechain is selected. Change just the ghost pattern. The follower should trace those edits while the held bass keeps playing. A disconnected sidechain makes it follow the bass itself.",
+        "Set Attack to 3 ms and Release to 70 ms. A sixteenth here lasts 87 ms. The follower loses 90% of its excursion in 70 ms of silence, leaving room for the next hit to register.",
+        "Watch Morph X. Raise Sens until the backbeat pushes X just past halfway and the ghosts land around 30–35%. The preset starts at 20% and its Env route can take X to about 57%. The same envelope pushes Drive, so bright hits also get rougher.",
+        "Change Release to 220 ms for the second bar. The ghosts now join into a longer vowel. Print both bars and cut the sustained answer against the first bar’s short accents.",
+      ],
+      listen:
+        "If the quiet hits sound as fierce as the snare, back Sens down 3 dB and compare again. If only the grit betrays the rhythm, halve the Env → Drive amount and listen for the vowel first.",
+      controls: ["envSource", "envSens", "envAttack", "envRelease", "morphX"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage holds three pictures, each drawn from the formulas the engine runs. On the left is the cube, with its eight corners named, the slice at the morph’s depth and the puck you drag. In the middle is the response the fourteen poles and zeros make as it plays, for both channels, with the input’s spectrum behind it and, with Sub lock on, a handle for the sub split. On the right is the z-plane those poles and zeros sit on. The line beside CUBE reads the topology, the poles and the routing.",
     "Under the pictures are the seven stations, Morph, Filter, Drive, Sub, Follow, Imprint and Output, each with a live picture of its part; click one to open its page in the deck. The source strip along the top holds Mod 1 to 4, Env, Key, Bend, Wheel, Slide, AT (aftertouch) and the matrix. Pole Field opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
-    "A new Pole Field, and every factory preset, carries these routes in the matrix: Mod 1 to Morph X and Mod 2 to Morph Y; Key to Freq at +100%, so the poles move one semitone for each semitone played above or below F1; Bend to Freq, by the bent semitones; the mod wheel to Morph Y; slide (CC74) to Morph X, both ways; and aftertouch to Morph Z and Drive. They are ordinary routes: change or remove them as you would any other.",
+    "A new Pole Field starts with Mod 1 moving Morph X and Mod 2 moving Morph Y. Key moves Freq at +100%, one semitone for each semitone played above or below F1. Bend moves Freq by the bent interval. The mod wheel moves Morph Y, slide (CC74) moves Morph X in both directions and aftertouch moves Morph Z and Drive. Factory presets can change these routes. Open the matrix to see what moves the current sound.",
   ],
   pages: [
     {

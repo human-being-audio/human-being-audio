@@ -21,7 +21,7 @@ const std::array<Section, 7> kSections{{
     {"Glide", {"morph", "glide", "reach", "focus", "shift", "stretch", "formant", "detune", "hold"}},
     {"Target", {"target", "root", "notes", "octave", "odd", "follow", "texture", "customNotes"}},
     {"Stack", {"stack", "voicing", "stackRegister", "spread", "bloom", "strum", "drift", "shade"}},
-    {"Echo", {"echo", "echoTime", "feedback", "resolve", "climb", "echoTilt", "pingPong", "duck"}},
+    {"Echo", {"echo", "echoTime", "echoFeedback", "resolve", "climb", "echoTilt", "pingPong", "duck"}},
     {"Output", {"guard", "guardHz", "tilt", "width", "mix", "outputGain", "limit", "ceiling", "audition"}},
     {"Matrix", {"motion"}},
 }};

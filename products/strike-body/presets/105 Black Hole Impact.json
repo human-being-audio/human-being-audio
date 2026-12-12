@@ -1,0 +1,186 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Black Hole Impact",
+    "category": "FX & Hats",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 49.0,
+    "bodyWave": "Warm Sine",
+    "bodyPhase": 90.0,
+    "pitchDrop": 36.0,
+    "pitchCurve": 0.23,
+    "pitchTime": 572.0,
+    "bodyDecay": 4370.0,
+    "bodyFm": 0.57,
+    "bodyFmRatio": 1.42,
+    "bodyLevel": 0.94,
+    "shellModel": "Kirchhoff Plate",
+    "malletType": "Metal Hammer",
+    "shellTune": 12.0,
+    "shellTension": 0.76,
+    "strikePos": 0.24,
+    "shellStretch": 0.47,
+    "shellDecay": 5120.0,
+    "shellDamp": 0.31,
+    "shellSpread": 0.96,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.86,
+    "wireColor": "Crushed Metal",
+    "wireBuzz": 0.66,
+    "clickAmt": 0.88,
+    "clickTone": 3630.0,
+    "wireDuck": 0.87,
+    "wireDuckMs": 238.0,
+    "wireTone": 2340.0,
+    "wireDecay": 3730.0,
+    "wireWidth": 0.91,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.77,
+    "humanize": 0.0,
+    "disperserAmt": 0.83,
+    "disperserHz": 91.0,
+    "drive": 0.58,
+    "driveModel": "Asym 7:1",
+    "scoopAmt": -0.08,
+    "roomAmt": 0.72,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -1.5,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Split Sub",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Choke",
+        "Fall",
+        "Crush",
+        "Clean",
+        "Rattle",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "pitchTime",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 5",
+            "dest": "bodyLevel",
+            "amount": -0.95
+        },
+        {
+            "source": "Macro 5",
+            "dest": "smack",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 6",
+            "dest": "drive",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "wireDecay",
+            "amount": 0.33
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": -0.72
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": 0.18
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

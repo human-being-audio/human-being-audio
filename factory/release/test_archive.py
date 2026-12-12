@@ -611,22 +611,13 @@ class WorkflowTests(unittest.TestCase):
                     self.assertNotIn("continue-on-error", text[:text.index("\n    steps:")], message)
                 self.assertIn("INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}", text)
                 self.assertIn("environment: release", text)
-        self.assertLessEqual({("publish.yml", "publish"), ("bundle.yml", "deliver")}, checked)
-
-    def test_the_rehearsal_keeps_its_installers_on_github_and_archives_nothing(self):
-        text = (WORKFLOWS / "publish.yml").read_text()
-        guard = text.index("if [[ $POLAR_SERVER != production ]]; then")
-        end = text.index("\n          fi\n", guard)
-        keep = text.index(KEEP)
-        self.assertNotIn("archive.py", text[guard:end])
-        self.assertLess(end, keep)
-        self.assertLess(keep, text.index('store.py deliver "$PRODUCT"', end))
+        self.assertIn(("bundle.yml", "deliver"), checked)
 
     def test_every_job_that_writes_the_archive_waits_in_the_store_queue(self):
         found = []
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
             for job, text in jobs(workflow).items():
-                if KEEP in text:
+                if KEEP in text or "factory/release/publish.py" in text:
                     found.append((workflow.name, job))
                     header = text[:text.index("\n    steps:")]
                     with self.subTest(workflow=workflow.name, job=job):

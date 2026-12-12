@@ -367,7 +367,7 @@ class PatienceTests(unittest.TestCase):
                     return 404, {}, b""
 
                 p = patient(answer, clock)
-                store_watch.watch({}, p, TODAY)
+                store_watch.watch({"POLAR_SERVER": "production"}, p, TODAY)
                 self.assertEqual(len(site_calls), p.tries)
                 self.assertEqual(len(clock.slept), p.tries - 1)
 

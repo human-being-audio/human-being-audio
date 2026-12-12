@@ -92,6 +92,9 @@ endmacro()
 function(hba_add_sealed_plugin_tests)
     get_property(_hba_sealed DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_SEALED_PLUGINS)
     foreach(_hba_bundle IN LISTS _hba_sealed)
+        add_test(NAME "${_hba_bundle} isolates its editor classes" COMMAND "${CMAKE_COMMAND}"
+            "-Dbinary=$<TARGET_FILE:${_hba_bundle}>" "-Dproduct=${PROJECT_NAME}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CheckVisageClasses.cmake")
         add_test(NAME "${_hba_bundle} is sealed" COMMAND sh -c "codesign --verify --deep --strict \"$1\" || { echo \
 \"$1 does not verify, so Live will not list it. Build the plug-in again: hba_seal_plugins in cmake/StudioProduct.cmake \
 signs it ad hoc after JUCE's last POST_BUILD step. If it still fails, a step added after that one changed the bundle.\" \

@@ -11,10 +11,48 @@ const manual: ProductManual = {
   quickStart: [
     "Insert Crestline on a master bus, drum bus, bass group or vocal track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
     "A new instance opens on Init in Precision mode (256 samples total latency, 8× clipper oversampling) with the safety limiter active at −0.3 dB and eight loudness-compensated macros ready along the foot of the window.",
-    "Raise Dispersion on the Chirp page while watching the cyan Chirp contour drop inside the Waveform Horizon: unity-magnitude allpass dispersion reduces peak-to-RMS crest factor without changing tonal balance, while Sub Anchor keeps sub-bass phase locked below your chosen frequency.",
-    "Open Multiband to dial in upward-downward OTT density without crossover phase smear, then open Clip to push Perceptual Bark Drive — the 24-band masking meter at top right shows exactly where distortion stays hidden beneath the masking floor.",
+    "Raise Dispersion on the Chirp page. Compare the cyan trace with the input in Waveform Horizon. Some peaks will fall as their harmonics spread out in time. Others can rise if the harmonics line up.",
+    "Open Multiband to dial in upward-downward OTT density without crossover phase smear, then open Clip to push Perceptual Bark Drive — the 24-band display compares the clipping residual with an estimate of what the music can mask. Check the quietest hits by ear.",
     "Toggle Auto-Gain to audition loudness-matched processing against bypassed audio, or switch on Delta to isolate the exact residual Crestline is removing and shaping.",
     "Open the preset library from the top bar to browse 34 factory presets across Master, Drum Bus, Bass / OTT, Vocal and Creative, every one level-matched and ceiling-safe.",
+  ],
+  examples: [
+    {
+      title: "Trade a snare peak for headroom before clipping",
+      preset: "Phase Headroom",
+      setup:
+        "Loop the loudest two bars of your drum group with one bare snare followed by a kick and snare together. Leave the master chain out while you compare. A phase change that helps one hit can raise the next.",
+      steps: [
+        "Keep Mix at 100% and Auto-Gain off. Turn Chirp off, set Multiband Depth to 0% and leave the clipper and limiter in place. If SHAVE stays dark, raise Input until the bare snare loses about 1 dB. On Output, compare SHAVE and LIM GR on both hits.",
+        "Turn Chirp on. Start with Order 8, Focus 340 Hz, Sub Anchor 95 Hz and Dispersion 25%. Follow the cyan peak against the input on the scrolling display. You’re spreading the arrival times of the snare’s harmonics before they reach the clipper.",
+        "Increase Dispersion in small moves toward 60%. Stop at the first setting where SHAVE drops on the snare without extra limiting on the combined hit. Check both bars again with Chirp off.",
+        "Compare the two passes at the same perceived volume using a trim after Crestline. Leave Input fixed so the clipper sees the same drive.",
+      ],
+      listen:
+        "The stick should still feel locked to the hats. If it turns into a soft double hit, lower Order to 4 or reduce Dispersion. If neither peak improves, leave Chirp off for this group.",
+      controls: [
+        "chirpOn",
+        "chirpOrder",
+        "chirpFocus",
+        "dispersion",
+        "subAnchor",
+      ],
+    },
+    {
+      title: "Pull a room sound out of the gaps in a break",
+      preset: "Room Lift",
+      setup:
+        "Loop a break with a quiet room tail, a ghost snare and a full beat of silence. Put Crestline on the break alone. Keep the main kick separate so its decay can’t drive the low band.",
+      steps: [
+        "Turn Chirp and Clipper off. Set Input to 0 dB, Mix to 100%, Multiband Tilt to 0 dB and Depth to 45%. Check Bands as the ghost note passes. The middle band covers 160 Hz to 2.6 kHz here.",
+        "Set Low Up and High Up to −55 dB. Start Mid Up at −40 dB and raise it toward −26 dB. As more of the room falls below that threshold, the quiet part of each snare comes forward.",
+        "Try Attack at 12 ms and Release at 70 ms with Time at 100%. Listen for the lift to let go as the next snare arrives. Use Delta briefly to hear how much of the first stick hit also changed.",
+        "Turn Delta off. Automate Mix from 25% in the verse to 70% in the fill, then pull it back on beat one.",
+      ],
+      listen:
+        "If the space after every snare fills with steady hiss, lower Mid Up by 4 dB and check the empty beat again. If the ghost gets lost at the drop, start the Mix rise one eighth earlier.",
+      controls: ["midUpThresh", "highUpThresh", "ottRelease", "delta", "mix"],
+    },
   ],
   layout: [
     "Crestline follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline summarises the active chain (Chirp order and dispersion, OTT depth, Clipper mode and drive, and Limiter ceiling). On the left sits the Waveform Horizon scrolling over the past three seconds: raw input peak in faint ink, post-Chirp dispersed peak in ice cyan, final limited output in warm amber, and momentary ITU-R BS.1770-4 loudness in emerald, with draggable Clip Threshold and Limiter Ceiling handles right on the trace.",
@@ -25,8 +63,8 @@ const manual: ProductManual = {
     {
       title: "Chirp",
       body: [
-        "Stage 1 conditions peak-to-RMS crest factor before nonlinear dynamics using a cascade of 4, 8, 12 or 16 unity-magnitude biquad allpass sections. Magnitude response stays flat to ±0.001 dB from 20 Hz to 20 kHz, so tonal balance does not change while phase-aligned harmonic spikes spread cleanly in time to reclaim several decibels of headroom.",
-        "Drag the Focus handle on the Group Delay graph sideways for FOCUS (80 Hz to 6 kHz) and up and down for DISPERSION (0% to 100%). Drag the vertical Sub Anchor line sideways for SUB ANCHOR (20 to 250 Hz): frequencies below Sub Anchor stay protected in phase so club kicks and sub bass remain punchy and tight.",
+        "Chirp changes how the frequencies in a sound line up in time. Order selects 4, 8, 12 or 16 allpass sections. Each delays some frequencies more than others while preserving their individual levels. This can change the height and shape of a transient before it reaches the compressor and clipper.",
+        "Drag the Focus handle on the Group Delay graph sideways for FOCUS (80 Hz to 6 kHz) and up and down for DISPERSION (0% to 100%). Drag the vertical Sub Anchor line sideways to move the strongest delays away from the bass. At 100 Hz, the lowest section is centred at 145 Hz or higher. Some phase shift still reaches below that point.",
         "SPREAD widens the frequency span across the allpass poles. CHIRP DIRECTION switches between Down (matched stereo allpass dispersion) and Split (opposing pole offsets across left and right for subtle phase-decorrelated width).",
       ],
       sections: ["Chirp"],

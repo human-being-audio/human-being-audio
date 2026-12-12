@@ -1,0 +1,59 @@
+tick 10
+shot home.png
+note on
+tick 26
+shot live.png
+note off
+tick 65
+# Drag Low+Mid up from 15% to 91%. Inspect the analytic probe too.
+down 285 191
+drag 285 162
+up 285 162
+print lowMid
+expect lowMid 0.91 0.04
+shot moved.png
+# Reduce the Mid + High contribution.
+down 641 166
+drag 641 184
+up 641 184
+print midHigh
+expect midHigh 0.33 0.05
+# A typed percentage on the Low + High tape.
+down 1104 511
+up 1104 511
+type 37
+expect lowHigh 0.37 0.001
+# MIDI learning through the Low + Mid menu.
+right 1
+down 947 511
+up 947 511
+right 0
+choose Learn MIDI CC
+tick 2
+expect learn.waiting 1
+cc 20 0
+expect learn.lowMid 20
+cc 20 127
+expect lowMid 1 0.01
+size 70
+tick 8
+shot compact.png
+# Set the shaper and splits without leaving the Links page.
+size 100
+tick 8
+down 1080 220
+up 1080 220
+type 42
+expect fold 0.42 0.001
+down 947 274
+up 947 274
+type -15
+expect bias -0.15 0.001
+down 947 617
+up 947 617
+type 240
+expect lowSplit 240 0.01
+down 1104 617
+up 1104 617
+type 3.1k
+expect highSplit 3100 0.1

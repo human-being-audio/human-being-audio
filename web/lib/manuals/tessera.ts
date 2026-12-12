@@ -16,6 +16,50 @@ const manual: ProductManual = {
     "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
     "Open the preset library from the top bar to browse 36 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
   ],
+  examples: [
+    {
+      title: "Freeze the Reese and keep the filter rolling",
+      preset: "Neuro Voronoi Reese",
+      setup:
+        "Under a two-bar drum loop, hold MIDI note 29 for four bars. Use the first half to establish a repeatable filter rhythm and the second to let the grain source move underneath it.",
+      steps: [
+        "In TERRAIN turn on Sync Orbit to Tempo. Choose 1 Bar for ORBIT BARS and keep Figure-8. Leave the wheel down so it adds no resonance.",
+        "Turn on Freeze Active Cell. New grains now come from the cell under the main cursor. Open the matrix and find Orbit X feeding Cutoff. The horizontal part of the orbit keeps sweeping the Stagger 5 filter once per bar.",
+        "With Freeze still on, take ORBIT DEPTH from 34% to 0% and back. The sweep should vanish and return. Settle at 45% for the take.",
+        "Automate Freeze off at bar three. Keep Silk and the preset’s 14% RADIUS so each new grain takes the nearest cell as the orbit moves.",
+      ],
+      listen:
+        "Solo the long note across bar three. If a change of cell pulls attention away from the groove, reduce ORBIT DEPTH to 25% and raise the Orbit X route from +34% to +60% to recover most of the filter sweep.",
+      controls: [
+        "orbitSync",
+        "orbitBars",
+        "freeze",
+        "orbitDepth",
+        "filterCutoff",
+      ],
+    },
+    {
+      title: "Keep the chord attack and reverse its tail",
+      preset: "Garage Tine Organ",
+      setup:
+        "Make a two-bar answer to a chopped vocal. Play MIDI notes 56, 60, 63 and 67 together on the offbeat after beat two. Hold for one beat. Repeat in bar two at the same velocity.",
+      steps: [
+        "Set HALO MIX to 0% to expose the Tape Keys grains. Leave ORBIT on Still so both chords start on the same cell. Keep PITCH LOCK at 100% to follow the chord tones.",
+        "On GRAIN change MODE from Silk to Prism. Keep ATTACK SNAP at 72%. Prism takes the first grain from the start of the selected cell and plays it forwards even with REVERSE all the way up.",
+        "Set SIZE to 120 ms and DENSITY to 3×. Automate REVERSE from 0% in bar one to 100% in the gap before bar two. That flips each new grain after the attack.",
+        "Restore HALO MIX to 18% and shorten AMP RELEASE to 90 ms, leaving the end of the bar for the next syllable.",
+      ],
+      listen:
+        "Mute the vocal and compare the two attacks dry. If the backward texture arrives too late, shorten SIZE to 75 ms so the next grains enter sooner.",
+      controls: [
+        "grainMode",
+        "attackSnap",
+        "grainSizeMs",
+        "density",
+        "reverseProb",
+      ],
+    },
+  ],
   layout: [
     "The top bar holds Tessera’s Voronoi mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
     "The stage centers on the 2D Voronoi Timbre Terrain on the left (96 beveled glacial facets colored by brightness and energy, animated when switching Timbre, Pitch, or Time maps) above a live waveform timeline strip showing each active grain’s real sample position. Active grains illuminate their source tiles with glowing curved tendrils, orbit comet trail, and voice note badges, while hovering any tile reads out its analyzed pitch and brightness.",

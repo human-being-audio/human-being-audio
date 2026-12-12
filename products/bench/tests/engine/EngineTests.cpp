@@ -115,6 +115,26 @@ TEST_CASE("3-Way Fuzzy STN reconstructs broadband sines + impulses + noise to < 
     REQUIRE(errDb < -105.0);
 }
 
+TEST_CASE("STN extends the DC and Nyquist bins across the median window", "[engine]") {
+    // With repeated edge bins the time and frequency medians agree once the history fills.
+    // Both edges belong to lane C. Zero padding would move them to lane A.
+    auto p = bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::fast1x);
+    p[bn::ParamId::laneCSolo] = 1.0f;
+    p[bn::ParamId::filterMode] = static_cast<float>(bn::FilterMode::notch);
+    bn::Engine engine;
+    engine.setParams(p);
+    engine.setRoutes({});
+    engine.prepare(48000.0, 73);
+
+    constexpr int count = 8192;
+    std::vector<float> dc(count, 0.5f), nyquist(count, 0.25f), left, right;
+    for (std::size_t i = 1; i < nyquist.size(); i += 2)
+        nyquist[i] = -nyquist[i];
+    runBlock(engine, dc, nyquist, left, right, 73);
+    REQUIRE(rmsSlice(left, count - 1024, 1024) == Approx(0.5).margin(1.0e-5));
+    REQUIRE(rmsSlice(right, count - 1024, 1024) == Approx(0.25).margin(1.0e-5));
+}
+
 TEST_CASE("3-Way Fuzzy STN separates pure sine -> Lane A, sharp impulse -> Lane B, white noise -> Lane C", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int total = 32768;

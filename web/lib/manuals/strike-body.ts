@@ -16,6 +16,38 @@ const manual: ProductManual = {
     "Click Auto-align on the stage to line the shell and the wire up with the body.",
     "Click the stage’s WAV corner to render the hit, then drag the corner onto a track.",
   ],
+  examples: [
+    {
+      title: "Turn a single MIDI lane into two snare strokes",
+      preset: "Roller Snap Snare",
+      setup:
+        "A sampled break has a good shuffle but the backbeat gets lost under the bass. Put Strike Body on a second track and use one pitch for the accents and the quiet strokes between them.",
+      steps: [
+        "At 172 BPM, write MIDI 36 on sixteenths 5 and 13 at velocity 114. Add two more hits on 8 and 10 at velocities 48 and 58. Start with the break muted.",
+        "On Play, keep Kit and set Ghost below to 42%. The first quiet stroke becomes a Ghost. The second still plays Main. Raise the threshold to 50% to hear both turn over.",
+        "Leave Velocity routed to Force. The threshold changes the articulation, shortening the body and softening the click. Force still lets one Ghost answer the other more loudly.",
+        "On Wire, keep Duck at 82% and stretch Duck Time from 40 to 85 ms. Listen for the stick landing first as you bring the break back in.",
+      ],
+      listen:
+        "Loop the two quiet hits alone and switch Ghost below between 42% and 50%. If their hiss runs together, shorten Wire Decay from 520 to 300 ms.",
+      controls: ["keyTrack", "ghostBelow", "force", "wireDuckMs", "wireDecay"],
+    },
+    {
+      title: "Tune a tom run to the returning bass",
+      preset: "Tensioned Floor Tom",
+      setup:
+        "Leave the last two beats of an A minor breakdown to the drums. Write a descending tom line that resolves an octave above the 55 Hz bass when it returns on the next downbeat.",
+      steps: [
+        "Keep Chromatic on Play. Set Body Hz to 110 Hz and solo Body. MIDI 60 now lands on A. The keys count semitones from that tuning.",
+        "At 140 BPM play MIDI 67, 63 and 60 on consecutive eighths starting on beat three. That gives E, C and A with one eighth left clear.",
+        "Bring Drop Time down to 35 ms so you can sing the interval after the attack. Turn Solo off and set Shell Decay to 650 ms. The shell follows each transposition.",
+        "Compare Poly 4 with Split Sub. In Poly 4 the long bodies overlap. Split Sub fades the previous body at each strike and lets the shell ring across the change.",
+      ],
+      listen:
+        "Add the bass and listen through the empty eighth. If the final A hangs over the downbeat, shorten Body Decay to 420 ms. Shortening the MIDI note has no effect on this drum.",
+      controls: ["keyTrack", "bodyHz", "pitchTime", "chokeMode", "bodyDecay"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, rendered and measured from the engine (a Main hit at full velocity), under the lines its formulas draw: the body’s falling pitch, the shell’s modes fading at their own rates, the edges of the wire’s band and the click’s flash. While a hit sounds, a playhead follows it. Handles sit on the lines. Drag Body · decay, where the body’s line ends, for its note and decay; Drop, where it starts, for the drop; Shell · decay for the shell’s tune and decay; Wire · decay for the wire’s tone and decay; and Click for the click’s tone. Hover the picture to read what is there. Opening a layer’s page, or pointing at its station, lights that layer.",
     "On the stage’s right, Line them up shows the first 12 ms of the Sum, Body, Shell and Wire, with the body’s zero crossings drawn through every lane. Lock reads how well the last hit’s body and other layers add below 700 Hz over its first 14 ms: 100% fully in phase, 50% unrelated, 0% cancelling. Drag the Shell or Wire lane sideways to move that layer against the body (Shift for fine moves). Auto-align tries the body’s start phase in 22.5° steps, the shell’s alignment from 0 to 3.2 ms and the wire’s from 0 to 2 ms, each either way up, and keeps what adds best below 700 Hz. It never moves a layer ahead of the body, so the hit stays on the grid, and it is one undo step.",

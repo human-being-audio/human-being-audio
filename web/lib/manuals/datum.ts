@@ -15,6 +15,38 @@ const manual: ProductManual = {
     "Set how it sits in the groove with Length and Tight, then the click and drive.",
     "Drag the stage’s WAV corner onto a track to get the hit as audio. Or open Compose, play a pattern, and drag out its MIDI or a loop.",
   ],
+  examples: [
+    {
+      title: "Give the kick and bass a common downbeat",
+      preset: "Scalpel F1",
+      setup:
+        "A kick sounds big alone and disappears when the bass enters. Loop the first two bars of the drop in Live. Send the bass to Datum’s sidechain and keep both tracks audible.",
+      steps: [
+        "Start with MIDI 36 at velocity 127 on beat one. Retrigger a simple bass note at 49 Hz on the same beat, with the oscillator phase reset on each attack.",
+        "Keep Humanize at 0% and turn off Reference sub on Compose. Watch Bass root in Sub-Link. Once it reads close to 49 Hz, click Tune to root. The kick now settles on G.",
+        "Let the newly tuned kick land again before clicking Match phase. Datum uses the captured hit and bass to choose a Start phase. Compare with Undo and Redo at the same monitor level.",
+        "Restore the bass line and listen through its first pitch change. That phase setting applies to every kick, even where the bass moves.",
+      ],
+      listen:
+        "Mute everything except kick and bass. If the downbeat fills out but the next note loses weight, trim Length from 118 to 95 ms and check the two hits again.",
+      controls: ["tuneHz", "startPhase", "humanize", "refBassMode", "lengthMs"],
+    },
+    {
+      title: "Slip a second kick into one sixteenth",
+      preset: "Roller Piston",
+      setup:
+        "At 172 BPM a sixteenth lasts about 87 ms. Put a pickup just ahead of the downbeat in a two-bar MIDI clip. Keep the beater bright enough to hear through the break and give the pickup a much shorter tail.",
+      steps: [
+        "On Play, keep Kit and Mono. Set Length to 160 ms, Tight to 50% and Morph to 0%. Play MIDI 36 at velocity 112 on each downbeat.",
+        "Add MIDI 38 at the same velocity on the last sixteenth of bar two. This calls up slot C. Matching velocities keeps the preset’s Velocity routes from changing the beater tone between hits.",
+        "Open Compose and drag slot C’s Tune to 0 st, Length to ×0.50, Click to ×1.00 and Level to ×0.75. Leave slot A alone.",
+        "Compare the tails. Tight leaves 79% of Length, so A lasts about 126 ms and C about 63 ms before Zero-X adjusts their endings.",
+      ],
+      listen:
+        "Solo the turn into bar one. If both attacks sound equally accented, reduce C’s Click to ×0.70. Bring back the break and check that the heavier beat is still one.",
+      controls: ["keyTrack", "lengthMs", "tight", "slotMorph", "zeroCross"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Datum opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "With no routes, velocity changes only a hit’s level. The default routes add more: Velocity lowers Force, Beater tone and Noise tone for softer hits, so a soft hit is struck more gently, not just played quieter. A full-velocity hit plays the values as set.",

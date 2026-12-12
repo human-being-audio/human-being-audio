@@ -60,7 +60,7 @@ jobs:
         run: |
           failed=0
           # Installers built before the move to the organization (December 4, 2026) were attested under the
-          # former repository, as in publish.yml.
+          # former repository.
           former=$(jq -r '.formerRepository | ltrimstr("https://github.com/")' studio.json)
           { echo '| Archive release | Files | Result |'; echo '| --- | --- | --- |'; } >> "$GITHUB_STEP_SUMMARY"
           while IFS=$'\t' read -r tag folder; do

@@ -1,0 +1,181 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Cassette Dust Snare",
+    "category": "Snare",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 178.0,
+    "bodyWave": "Warm Sine",
+    "bodyPhase": 90.0,
+    "pitchDrop": 4.0,
+    "pitchCurve": 0.52,
+    "pitchTime": 39.0,
+    "bodyDecay": 540.0,
+    "bodyFm": 0.05,
+    "bodyFmRatio": 1.4,
+    "bodyLevel": 0.67,
+    "shellModel": "Drumhead",
+    "malletType": "Hard Felt",
+    "shellTune": 3.0,
+    "shellTension": 0.16,
+    "strikePos": 0.42,
+    "shellStretch": -0.13,
+    "shellDecay": 610.0,
+    "shellDamp": 0.81,
+    "shellSpread": 0.1,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.64,
+    "wireColor": "Snare Wire",
+    "wireBuzz": 0.32,
+    "clickAmt": 0.32,
+    "clickTone": 2150.0,
+    "wireDuck": 0.26,
+    "wireDuckMs": 56.0,
+    "wireTone": 2180.0,
+    "wireDecay": 870.0,
+    "wireWidth": 0.14,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.93,
+    "humanize": 0.16,
+    "disperserAmt": 0.17,
+    "disperserHz": 294.0,
+    "drive": 0.52,
+    "driveModel": "Parabolic",
+    "scoopAmt": -0.24,
+    "roomAmt": 0.06,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -1.5,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Split Sub",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Thin",
+        "Width",
+        "Warm",
+        "Tail",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "bodyLevel",
+            "amount": -0.74
+        },
+        {
+            "source": "Macro 5",
+            "dest": "wireWidth",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "drive",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 7",
+            "dest": "wireDecay",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.94
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

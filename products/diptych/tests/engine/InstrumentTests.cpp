@@ -13,7 +13,7 @@
 #include <complex>
 
 TEST_CASE("Diptych maps each instrument choice and its three controls to the native filter", "[engine]") {
-    using M = hl::FilterModel;
+    using M = hba::dsp::dual::FilterModel;
     constexpr std::array models{M::sineLp24, M::compLp24, M::edgeLp24, M::diode18, M::morph12, M::phaseWarp};
     for (int id = 1; id <= 6; ++id) {
         const auto spec = dp::InstrumentSpec{id, 1300.0, 0.4, 0.6}.halide();

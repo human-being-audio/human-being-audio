@@ -1,0 +1,19 @@
+# New station. Pull up the parallel return and move between the vowels.
+tick 8
+down 691 438
+up 691 438
+tick 8
+expect vowelMix 0
+down 524 688
+drag 524 586
+up 524 586
+expect vowelMix 0.5 0.015
+expect vowelPosition 0
+expect vowelFocus 0.42 0.001
+down 995 648
+drag 1086 611
+up 1086 611
+expect vowelPosition 0.5 0.012
+expect vowelFocus 0.5 0.012
+tick 100
+still 60

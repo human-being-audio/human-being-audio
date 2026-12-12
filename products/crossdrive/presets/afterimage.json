@@ -1,0 +1,219 @@
+{
+    "format": "crossdrive-preset",
+    "version": 1,
+    "name": "Afterimage",
+    "category": "Movement",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "lowMid": 0.75,
+        "lowHigh": 0.56,
+        "midHigh": 0.17,
+        "trio": 0.31,
+        "drive": 24.0,
+        "edge": 0.53,
+        "bias": -0.41,
+        "fold": 0.53,
+        "lowSplit": 195.0,
+        "highSplit": 3700.0,
+        "lowFeed": 2.0,
+        "midFeed": 6.0,
+        "highFeed": 8.0,
+        "solo": "Mix",
+        "spread": 0.0,
+        "trim": 0.62,
+        "lowOut": -1.0,
+        "midOut": 2.0,
+        "highOut": -1.0,
+        "mix": 0.86,
+        "inputGain": 0.0,
+        "outputGain": 8.9,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 0.55,
+        "envSens": 6.0,
+        "envAttack": 18.42,
+        "envRelease": 322.4,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 41.45,
+        "envSource": "Input",
+        "mod1On": true,
+        "mod1Rate": "1/4",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Drift",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1/2",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Crush",
+        "Lag",
+        "Ghost",
+        "Solid",
+        "Lift",
+        "Impact",
+        "Acid",
+        "Shroud"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "drive",
+            "amount": 0.22
+        },
+        {
+            "source": "Mod 1",
+            "dest": "bias",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highSplit",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highOut",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "mod1Speed",
+            "amount": -0.84
+        },
+        {
+            "source": "Macro 2",
+            "dest": "motion",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 2",
+            "dest": "highFeed",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 3",
+            "dest": "fold",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "bias",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.75
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lowMid",
+            "amount": -0.68
+        },
+        {
+            "source": "Macro 4",
+            "dest": "trio",
+            "amount": -0.31
+        },
+        {
+            "source": "Macro 5",
+            "dest": "lowOut",
+            "amount": -0.95
+        },
+        {
+            "source": "Macro 5",
+            "dest": "lowFeed",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 6",
+            "dest": "edge",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 6",
+            "dest": "lowFeed",
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 7",
+            "dest": "midHigh",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 7",
+            "dest": "midFeed",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -0.59
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spread",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.55
+        }
+    ]
+}

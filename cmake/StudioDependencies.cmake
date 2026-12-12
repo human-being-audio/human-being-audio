@@ -79,6 +79,16 @@ function(hba_add_visage)
         URL_HASH SHA256=${visage_sha256}
         SYSTEM YES
     )
+    if(APPLE)
+        # Hidden symbols still register globally with the host's Objective-C runtime.
+        foreach(class IN ITEMS VisageAppDelegate VisageAppView VisageAppViewDelegate VisageAppWindowDelegate
+                VisageDisplayLinkTarget VisageDraggingSource VisageFilePromiseProvider)
+            target_compile_definitions(VisageWindowing PRIVATE
+                "$<$<COMPILE_LANGUAGE:OBJCXX>:${class}=HBA_${PROJECT_NAME}_${class}>")
+        endforeach()
+        target_compile_definitions(VisageUi PRIVATE
+            "$<$<COMPILE_LANGUAGE:OBJCXX>:PopupMenuTarget=HBA_${PROJECT_NAME}_PopupMenuTarget>")
+    endif()
     file(READ "${visage_SOURCE_DIR}/visage_graphics/shader_compiler/CMakeLists.txt" visage_shader_compiler)
     string(REGEX MATCHALL "GIT_TAG vulkan-sdk-[0-9.]+" visage_shader_tags "${visage_shader_compiler}")
     if(NOT visage_shader_tags STREQUAL "GIT_TAG vulkan-sdk-1.4.341.0;GIT_TAG vulkan-sdk-1.4.341.0")

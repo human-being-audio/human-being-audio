@@ -596,7 +596,7 @@ TEST_CASE("Space FX Phaser and Hadamard Echo flush stale feedback when muted and
     }
     REQUIRE(tailPeak > 0.02);
 
-    // Mute Phaser + Echo for 48 blocks (~256 ms: ~18 ms mix decay + ~85 ms full 262k-sample O(1) ring scrub)
+    // Give the mix smoothers time to reach silence.
     params[hl::ParamId::phaserMix] = 0.0f;
     params[hl::ParamId::echoMix] = 0.0f;
     for (int b = 0; b < 48; ++b)
