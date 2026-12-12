@@ -1,0 +1,41 @@
+# The pitch and rhythm lanes edit separate things. A fast stroke paints skipped cells.
+tick 8
+focus 7
+param arpMode 1
+note on
+tick 10
+down 405 651
+drag 829 703
+up 829 703
+tick 3
+expect arpStep1 5
+expect arpStep4 4
+expect arpStep7 3
+expect arpStep13 1
+expect arpStep16 0
+expect arpGate 0.65
+# Reset, lay down a 3+3+2 pulse and rotate just a seven-step loop.
+down 791 724
+up 791 724
+tick 3
+expect arpStep1 4
+expect arpStep16 4
+down 436 724
+up 436 724
+tick 3
+expect arpStep1 5
+expect arpStep2 0
+expect arpStep4 4
+expect arpStep7 4
+param arpLength 6
+down 615 724
+up 615 724
+tick 3
+expect arpStep1 4
+expect arpStep2 5
+expect arpStep5 4
+expect arpStep8 0
+expect arpStep9 5
+note off
+tick 285
+still 80

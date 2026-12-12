@@ -1,0 +1,21 @@
+# The ARP station opens from its whole label. Dragging the gate changes only duration.
+tick 8
+down 610 440
+up 610 440
+tick 5
+param arpMode 3
+param arpOctaves 1
+param arpRate 2
+note on
+tick 20
+down 512 569
+drag 700 569
+up 700 569
+expect arpGate 0.715 0.005
+expect arpMode 3
+expect arpOctaves 1
+expect arpRate 2
+expect sounding 1
+note off
+tick 285
+still 80

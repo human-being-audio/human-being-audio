@@ -1,0 +1,26 @@
+# The four performance rails must never edit the Shear / Split pad behind them.
+tick 8
+down 1000 338
+drag 1070 338
+up 1070 338
+expect oscAShape 1
+expect oscBShape 0.53 0.001
+size 70
+tick 4
+down 1150 338
+drag 1096 338
+up 1096 338
+expect oscBShape 0 0.02
+focus 3
+tick 8
+down 964 393
+drag 927 393
+up 927 393
+expect filt1Cutoff 20 0.1
+down 1150 393
+drag 1240 393
+up 1240 393
+expect driveAmt 1
+expect shear 0
+expect split 1
+expect sounding 0

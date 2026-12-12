@@ -1,0 +1,477 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Daybreak",
+    "category": "SEQ",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.3333,
+        "oscALevel": 0,
+        "oscBShape": 0.19,
+        "oscBLevel": 0,
+        "oscBPitch": 0,
+        "oscBFine": 0,
+        "detune": 16,
+        "width": 0.9,
+        "split": 0.52,
+        "shear": -0.47,
+        "lowRate": 1,
+        "midRate": 2,
+        "highRate": 4,
+        "lowGain": -3,
+        "midGain": 0,
+        "highGain": -4,
+        "focus": 0.5,
+        "subLevel": 0,
+        "filt1Model": "Morph 12",
+        "filt1Cutoff": 1850,
+        "filt1Res": 0.29,
+        "filt1Shape": 0.14,
+        "filt1EnvAmt": 0,
+        "driveMode": "Quartic",
+        "driveAmt": 0,
+        "filt2Model": "Comb+",
+        "filt2Cutoff": 780,
+        "filt2Res": 0.43,
+        "filt2Shape": 0.34,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.59,
+        "ampAttack": 4,
+        "ampDecay": 480,
+        "ampSustain": 1,
+        "ampRelease": 75,
+        "fltAttack": 4,
+        "fltDecay": 460,
+        "fltSustain": 0.28,
+        "fltRelease": 360,
+        "modAttack": 3,
+        "modDecay": 280,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0.52,
+        "phaserMix": 0,
+        "echoMix": 0.72,
+        "outputGain": -1.6,
+        "chorusDepth": 0.56,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.57,
+        "echoDiffusion": 0.83,
+        "motion": 1,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 42,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 0.97,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.28,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/4T",
+        "echoDamp": 0.37,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Custom",
+        "mod2On": true,
+        "mod2Rate": "1 bar",
+        "mod2Shape": "Custom",
+        "mod3On": true,
+        "mod3Rate": "4 bars",
+        "mod3Shape": "Sine"
+    },
+    "mod1Curve": [
+        [
+            0.0,
+            0.0,
+            0,
+            "hold"
+        ],
+        [
+            0.125,
+            0.5,
+            0,
+            "hold"
+        ],
+        [
+            0.25,
+            0.5833333333333334,
+            0,
+            "hold"
+        ],
+        [
+            0.375,
+            0.7916666666666666,
+            0,
+            "hold"
+        ],
+        [
+            0.4375,
+            0.4583333333333333,
+            0,
+            "hold"
+        ],
+        [
+            0.5,
+            0.375,
+            0,
+            "hold"
+        ],
+        [
+            0.6875,
+            0.16666666666666666,
+            0,
+            "hold"
+        ],
+        [
+            0.875,
+            0.2916666666666667,
+            0,
+            "hold"
+        ]
+    ],
+    "mod2Curve": [
+        [
+            0.0,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.005625,
+            0.92,
+            0,
+            "smooth"
+        ],
+        [
+            0.047025,
+            0.7176,
+            0,
+            "smooth"
+        ],
+        [
+            0.106875,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.125,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.130625,
+            0.78,
+            0,
+            "smooth"
+        ],
+        [
+            0.148375,
+            0.6084,
+            0,
+            "smooth"
+        ],
+        [
+            0.178125,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.25,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.255625,
+            0.94,
+            0,
+            "smooth"
+        ],
+        [
+            0.298675,
+            0.7332,
+            0,
+            "smooth"
+        ],
+        [
+            0.360625,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.375,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.380625,
+            0.81,
+            0,
+            "smooth"
+        ],
+        [
+            0.395075,
+            0.6318,
+            0,
+            "smooth"
+        ],
+        [
+            0.420625,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.4375,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.443125,
+            0.69,
+            0,
+            "smooth"
+        ],
+        [
+            0.456475,
+            0.5382,
+            0,
+            "smooth"
+        ],
+        [
+            0.48062499999999997,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.5,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.505625,
+            0.93,
+            0,
+            "smooth"
+        ],
+        [
+            0.566275,
+            0.7254,
+            0,
+            "smooth"
+        ],
+        [
+            0.650625,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.6875,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.693125,
+            0.87,
+            0,
+            "smooth"
+        ],
+        [
+            0.7348,
+            0.6786,
+            0,
+            "smooth"
+        ],
+        [
+            0.795,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.875,
+            0,
+            0,
+            "smooth"
+        ],
+        [
+            0.880625,
+            0.86,
+            0,
+            "smooth"
+        ],
+        [
+            0.913225,
+            0.6708000000000001,
+            0,
+            "smooth"
+        ],
+        [
+            0.961875,
+            0,
+            0,
+            "smooth"
+        ]
+    ],
+    "macroNames": [
+        "Amber",
+        "Tint",
+        "Sunrise",
+        "Shuffle",
+        "Quiver",
+        "Spark",
+        "Waves",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt1Res",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscBShape",
+            "amount": 0.81
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filtBalance",
+            "amount": 0.86
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filt2Res",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Swing",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod2Swing",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 5",
+            "dest": "split",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shear",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 5",
+            "dest": "lowRate",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "chorusMix",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "driveAmt",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 6",
+            "dest": "focus",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.33
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserFeedback",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": -0.87
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "oscBPitch",
+            "amount": 1
+        },
+        {
+            "source": "Mod 2",
+            "dest": "oscBLevel",
+            "amount": 1
+        },
+        {
+            "source": "Mod 2",
+            "dest": "filt1Cutoff",
+            "amount": 0.26
+        },
+        {
+            "source": "Mod 3",
+            "dest": "filt1Shape",
+            "amount": 0.13
+        },
+        {
+            "source": "Mod 3",
+            "dest": "focus",
+            "amount": 0.24
+        },
+        {
+            "source": "Wheel",
+            "dest": "filtBalance",
+            "amount": 0.55
+        },
+        {
+            "source": "Slide",
+            "dest": "echoMix",
+            "amount": 0.21
+        }
+    ]
+}

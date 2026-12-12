@@ -326,6 +326,16 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "strand": {
+      "name": "Strand",
+      "artifacts": "plugin/Strand_artefacts/Release",
+      "bundle": "com.humanbeingmusic.strand",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Strd",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "coriolis": {
       "name": "Coriolis",
       "artifacts": "plugin/Coriolis_artefacts/Release",
