@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from research.performance.metrics import PROCESS_COUNTERS
-from research.performance.run import CANDIDATE, CONTROL, validate
+from research.performance.run import CANDIDATE, CONTROL, SCHEMA, validate
 
 STATE_FIELDS = ("state_child", "state_child_fnv64", "prime_blocks")
 
@@ -24,7 +24,7 @@ def traces(directory):
     expected = {(r, s, b) for r in range(1, manifest["repeats"] + 1)
                 for s in manifest["cases"] for b in manifest["blocks"]}
     order = list(map(tuple, manifest["order"]))
-    if manifest["schema"] != 1 or not expected or len(order) != len(expected) or set(order) != expected:
+    if manifest["schema"] != SCHEMA or not expected or len(order) != len(expected) or set(order) != expected:
         raise ValueError("Check the protocol version and full repetition matrix in manifest.json")
     children = [case.get("state_child") for slug, case in manifest["cases"].items() if slug != CONTROL]
     if any(child != children[0] for child in children):
@@ -40,7 +40,8 @@ def traces(directory):
 
 def trial(raw, stats, sha):
     fields = ("slug", "version", "preset", "program", "quality", "role", "rate", "block",
-              "repeat", "started", "load1", "warmup_blocks", "latency_frames", "rms", "peak", "output_fnv64")
+              "repeat", "started", "load1", "settle_ms", "warmup_blocks", "latency_frames", "rms", "peak",
+              "output_fnv64")
     row = {key: raw.get(key, "") for key in fields}
     memory = raw["memory"]
     prepared = (memory["prepared"]["footprint_bytes"] - memory["before"]["footprint_bytes"]) / (1 << 20)

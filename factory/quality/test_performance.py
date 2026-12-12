@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from factory import catalog  # noqa: E402
 from research.performance.metrics import summarize  # noqa: E402
 from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial  # noqa: E402
-from research.performance.run import CANDIDATE, CONTROL, ROLES, plan, run, validate  # noqa: E402
+from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, plan, run, validate  # noqa: E402
 
 
 def probe():
@@ -79,8 +79,27 @@ class ProtocolTests(unittest.TestCase):
 
     @staticmethod
     def sample():
-        return dict(probe(), schema=1, warmup_blocks=10, rate=240, repeat=1, slug="test", instrument=False,
+        return dict(probe(), schema=SCHEMA, warmup_blocks=10, rate=240, repeat=1, slug="test", instrument=False,
                     rms=0.1, peak=0.5, residual_rms=0.02, output_fnv64="a123", preset="Factory", role="mix")
+
+    def plugin(self, **changes):
+        raw = dict(self.sample(), name="Lineage", program=1, role="bass", vendor=catalog.studio()["publisher"],
+                   settle_ms=240)
+        return dict(raw, **changes)
+
+    @staticmethod
+    def simulate_run(directory, simulate, repeats=1, tag=None):
+        """Run Lineage's reference and candidate builds, whose paths are their names, against a simulated probe."""
+        def identify(slug, item, directory, program):
+            return directory, dict(name=item["name"], program=program, sha256=directory)
+
+        args = SimpleNamespace(products=["lineage"], blocks=[48], repeats=repeats, seed=2027, role=None, rate=240,
+                               program=1, seconds=1, probe=Path(__file__), output=directory, vst3_dir="reference",
+                               candidate_dir="candidate", wait_for_state_child=tag)
+        with patch("research.performance.run.identify", identify), \
+                patch("research.performance.run.command", return_value="host"), \
+                patch("os.getloadavg", return_value=(1,), create=True), patch("subprocess.run", simulate):
+            run(args)
 
     def test_reject_incorrect_routing_program_or_duration(self):
         for changes in (dict(preset="Init"), dict(blocks=[[1, 2, 3, 4]]), dict(residual_rms=0),
@@ -109,15 +128,45 @@ class ProtocolTests(unittest.TestCase):
             validate(dict(raw, slug=CONTROL), dict(expected, slug=CONTROL), 240, 48, 1)
         validate(dict(raw, prime_blocks=3, program=0), expected, 240, 48, 1)
 
-    def test_runner_waits_for_both_builds_and_leaves_the_control_and_original_protocol_alone(self):
-        def identify(slug, item, directory, program):
-            return directory, dict(name=item["name"], program=program, sha256=directory)
+    def test_a_plugin_records_how_long_it_took_to_go_idle_and_the_empty_host_records_nothing(self):
+        expected = dict(name="Lineage")
+        validate(self.plugin(settle_ms=0), expected, 240, 48, 1)
+        for settle in (None, -1, 0.5, True, "240"):
+            raw = self.plugin(settle_ms=settle)
+            if settle is None:
+                del raw["settle_ms"]
+            with self.subTest(settle=settle), self.assertRaisesRegex(ValueError, "settle_ms"):
+                validate(raw, expected, 240, 48, 1)
+        with self.assertRaisesRegex(ValueError, "settle_ms"):
+            validate(dict(self.sample(), settle_ms=0), {}, 240, 48, 1)
+        with self.assertRaisesRegex(ValueError, "schema"):
+            validate(self.plugin(schema=1), expected, 240, 48, 1)
 
+    def test_runner_stops_when_one_build_renders_differently_across_repetitions(self):
+        for varying in (None, "reference", "candidate"):
+            seen = []
+
+            def simulate(cmd, **kwargs):
+                if cmd[1] == "-":
+                    return SimpleNamespace(returncode=0, stdout=json.dumps(self.sample()))
+                fingerprint = "a" if cmd[1] == "reference" else "b"
+                if cmd[1] == varying:
+                    seen.append(cmd)
+                    fingerprint += str(len(seen))
+                return SimpleNamespace(returncode=0, stdout=json.dumps(self.plugin(output_fnv64=fingerprint)))
+
+            with self.subTest(varying=varying), tempfile.TemporaryDirectory() as td, redirect_stdout(io.StringIO()):
+                if varying is None:
+                    self.simulate_run(Path(td) / "run", simulate, repeats=2)
+                    continue
+                name = "lineage" + (CANDIDATE if varying == "candidate" else "")
+                with self.assertRaisesRegex(SystemExit, f"repetitions: {name} at 48 frames\\. "):
+                    self.simulate_run(Path(td) / "run", simulate, repeats=2)
+
+    def test_runner_waits_for_both_builds_and_leaves_the_control_and_original_protocol_alone(self):
         for tag in (None, "Asset"):
             def simulate(cmd, **kwargs):
-                raw = self.sample()
-                if cmd[1] != "-":
-                    raw.update(name="Lineage", program=1, role="bass", vendor=catalog.studio()["publisher"])
+                raw = self.plugin() if cmd[1] != "-" else self.sample()
                 if tag and cmd[1] != "-":
                     self.assertEqual(cmd[7:], ["--wait-for-state-child", tag])
                     raw.update(state_child=tag, state_child_fnv64="0123456789abcdef", prime_blocks=2)
@@ -127,13 +176,7 @@ class ProtocolTests(unittest.TestCase):
 
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as td, redirect_stdout(io.StringIO()):
                 directory = Path(td) / "run"
-                args = SimpleNamespace(products=["lineage"], blocks=[48], repeats=1, seed=2027, role=None,
-                                       rate=240, program=1, seconds=1, probe=Path(__file__), output=directory,
-                                       vst3_dir="reference", candidate_dir="candidate", wait_for_state_child=tag)
-                with patch("research.performance.run.identify", identify), \
-                        patch("research.performance.run.command", return_value="host"), \
-                        patch("os.getloadavg", return_value=(1,), create=True), patch("subprocess.run", simulate):
-                    run(args)
+                self.simulate_run(directory, simulate, tag=tag)
                 cases = json.loads((directory / "manifest.json").read_text())["cases"]
                 self.assertNotIn("state_child", cases[CONTROL])
                 for key in ("lineage", "lineage" + CANDIDATE):
@@ -169,7 +212,7 @@ class ProtocolTests(unittest.TestCase):
     def test_trace_manifest_requires_all_repetitions_and_rejects_a_copy_of_another(self):
         with tempfile.TemporaryDirectory() as td:
             directory = Path(td)
-            manifest = dict(schema=1, cases={"test": {"preset": "Factory"}}, rate=240, seconds=1, repeats=2,
+            manifest = dict(schema=SCHEMA, cases={"test": {"preset": "Factory"}}, rate=240, seconds=1, repeats=2,
                             blocks=[48], order=[[1, "test", 48], [2, "test", 48]])
             (directory / "manifest.json").write_text(json.dumps(manifest))
             def record(n, raw):
