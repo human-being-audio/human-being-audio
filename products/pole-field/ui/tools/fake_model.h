@@ -9,6 +9,8 @@
 #include "pf/preset.h"
 #include "pf/ui/model.h"
 
+#include <hba/kit/snapshot_gestures.h>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -16,24 +18,12 @@
 
 namespace pf::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
 
     float get(ParamId id) const override { return params_[id]; }
-    // Gestures are counted per parameter, as a host sees them: a second begin on an open one, or an end on a closed
-    // one, is a fault the script reports.
-    void begin(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n > 0 ? 1 : 0;
-        ++n;
-    }
     void set(ParamId id, float real) override { params_.set(id, real); }
-    void end(ParamId id) override {
-        auto& n = open_[static_cast<std::size_t>(id)];
-        faults_ += n <= 0 ? 1 : 0;
-        n = n > 0 ? n - 1 : 0;
-    }
 
     ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
     void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
@@ -73,21 +63,12 @@ class FakeModel final : public Model {
         shapes_ = library;
         return true;
     }
-    void beginCurveEdit() override {}
 
     // Harness controls.
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void play(bool on);
     void setParamLive(ParamId id, float real) { set(id, real); }
-    void beginMatrixEdit() override { ++matrixEdits_; }
-    void endMatrixEdit() override { --matrixEdits_; }
-    int openGestures() const {
-        int n = std::abs(matrixEdits_) + faults_;
-        for (int o : open_)
-            n += o;
-        return n;
-    }
 
   private:
     void load(const Preset& preset);
@@ -108,8 +89,6 @@ class FakeModel final : public Model {
     std::size_t cursor_ = 0;
     double ppq_ = 0.0;
     bool playing_ = false;
-    std::array<int, kParamCount> open_{};
-    int faults_ = 0, matrixEdits_ = 0;
     int renderStep_ = -1;
 };
 
