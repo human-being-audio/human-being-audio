@@ -86,7 +86,20 @@ struct DriveStage {
 };
 DriveStage driveStage(double drive01, double asym01) noexcept HBA_NONBLOCKING;
 // The drive each shaper plays at for Drive at `drive01`: inside the cascade (Between) a little less, by topology.
-double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept HBA_NONBLOCKING;
+// Inline: the lattice asks for it every oversampled sample.
+inline double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept HBA_NONBLOCKING {
+    if (pos != DrivePos::inter)
+        return drive01;
+    switch (topology) {
+    case Topology::serial:
+        return drive01 * 0.78;
+    case Topology::hybrid:
+        return drive01 * 0.80;
+    case Topology::parallel:
+        return drive01 * 0.85;
+    }
+    return drive01;
+}
 // How many shapers a signal passes through in a row (Between in the Serial cascade: two; otherwise one).
 int shapersInSeries(Topology topology, DrivePos pos) noexcept;
 // The shaper's static transfer: what a slow input `x` comes out as, before its DC blocker (the offset's DC removed

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/engine.h"
 
+#include "control_memo.h"
 #include "pole_zero.h"
 
 #include <hba/dsp/control.h>
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -83,7 +85,7 @@ struct Engine::Impl {
 
     // Per-stage log-polar smoothers (L & R) for click-free Cube morphing.
     struct SmoothStage {
-        hba::dsp::Smoother logPoleHz{}, logPoleQ{}, logZeroHz{}, logZeroQ{};
+        dsp::LogSmoother logPoleHz{}, logPoleQ{}, logZeroHz{}, logZeroQ{};
         void reset() noexcept HBA_NONBLOCKING {
             logPoleHz.reset();
             logPoleQ.reset();
@@ -91,6 +93,21 @@ struct Engine::Impl {
             logZeroQ.reset();
         }
     };
+    // The resolved lattice and each section's coefficients, as the control tick last made them.
+    struct ResolveKey {
+        std::array<std::uint32_t, 7> values{};
+        int stages = 0;
+        int topology = 0;
+        friend bool operator==(const ResolveKey&, const ResolveKey&) = default;
+    };
+    ResolveKey resolvedFor{};
+    bool resolvedMade = false;
+    ResolvedLattice resolvedL{}, resolvedR{};
+    std::array<SectionSpec, kNumStages> specL{}, specR{};
+    bool specsMade = false;
+    dsp::Memo<hba::dsp::SvfCoefs> splitMemo{};
+    dsp::Memo<double> attackMemo{}, releaseMemo{}, inGainMemo{}, envSensMemo{}, outGainMemo{}, ceilingMemo{};
+    dsp::Memo<std::array<double, 2>> fitMemo{};
     std::array<SmoothStage, kNumStages> smStagesL{};
     std::array<SmoothStage, kNumStages> smStagesR{};
     hba::dsp::Smoother smMakeupL{}, smMakeupR{};
@@ -173,6 +190,10 @@ struct Engine::Impl {
         for (auto& lat : xfadeLattice)
             lat.prepare(osRate);
         limiter.prepare(sampleRate);
+        specsMade = false;
+        splitMemo.forget();
+        attackMemo.forget();
+        releaseMemo.forget();
         reset();
     }
 
@@ -287,10 +308,11 @@ struct Engine::Impl {
                        double asym01, FoldType foldType, double fmScale, double& outL,
                        double& outR) noexcept HBA_NONBLOCKING {
         if (mode == StereoMode::stereo) {
-            outL = lat[0].process(inL, coefsL, stageMix, activeStageWeight, topo, mkL, drive01, asym01, foldType, dPos,
-                                  fmScale);
-            outR = lat[1].process(inR, coefsR, stageMix, activeStageWeight, topo, mkR, drive01, asym01, foldType, dPos,
-                                  fmScale);
+            std::array<double, 2> io{inL, inR};
+            dsp::PoleZeroLattice::processEach<2>({&lat[0], &lat[1]}, io, {&coefsL, &coefsR}, {mkL, mkR}, stageMix,
+                                                 activeStageWeight, topo, drive01, asym01, foldType, dPos, fmScale);
+            outL = io[0];
+            outR = io[1];
         } else if (mode == StereoMode::mid) {
             const double mid = 0.5 * (inL + inR);
             const double side = 0.5 * (inL - inR);
@@ -330,17 +352,25 @@ struct Engine::Impl {
         played[ParamId::motion] = static_cast<float>(motionPlayed);
         tickClock = clock;
 
-        const double attackSec = static_cast<double>(played[ParamId::envAttack]) * 0.001 / kFollowerTimeConstants;
-        const double releaseSec = static_cast<double>(played[ParamId::envRelease]) * 0.001 / kFollowerTimeConstants;
-        envAtkCoef = hba::dsp::onePoleCoef(std::max(1.0e-4, attackSec), 1.0 / sampleRate);
-        envRelCoef = hba::dsp::onePoleCoef(std::max(1.0e-3, releaseSec), 1.0 / sampleRate);
-        const double fitRadians = hba::dsp::frac(static_cast<double>(played[ParamId::fit]) / 360.0) * hba::dsp::kTwoPi;
-        targetFitCos = std::cos(fitRadians);
-        targetFitSin = std::sin(fitRadians);
-        targetInGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::inputGain]));
-        targetEnvSensGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::envSens]));
-        targetOutGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::outputGain]));
-        targetCeilingGain = hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling]));
+        envAtkCoef = attackMemo.of(played[ParamId::envAttack], [this](double ms) noexcept HBA_NONBLOCKING {
+            const double attackSec = ms * 0.001 / kFollowerTimeConstants;
+            return hba::dsp::onePoleCoef(std::max(1.0e-4, attackSec), 1.0 / sampleRate);
+        });
+        envRelCoef = releaseMemo.of(played[ParamId::envRelease], [this](double ms) noexcept HBA_NONBLOCKING {
+            const double releaseSec = ms * 0.001 / kFollowerTimeConstants;
+            return hba::dsp::onePoleCoef(std::max(1.0e-3, releaseSec), 1.0 / sampleRate);
+        });
+        const auto& fit = fitMemo.of(played[ParamId::fit], [](double degrees) noexcept HBA_NONBLOCKING {
+            const double fitRadians = hba::dsp::frac(degrees / 360.0) * hba::dsp::kTwoPi;
+            return std::array<double, 2>{std::cos(fitRadians), std::sin(fitRadians)};
+        });
+        targetFitCos = fit[0];
+        targetFitSin = fit[1];
+        const auto gain = [](double db) noexcept HBA_NONBLOCKING { return hba::dsp::dbToGain(db); };
+        targetInGain = inGainMemo.of(played[ParamId::inputGain], gain);
+        targetEnvSensGain = envSensMemo.of(played[ParamId::envSens], gain);
+        targetOutGain = outGainMemo.of(played[ParamId::outputGain], gain);
+        targetCeilingGain = ceilingMemo.of(played[ParamId::ceiling], gain);
     }
 
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
@@ -471,13 +501,25 @@ struct Engine::Impl {
                 if (preparedCube != cubeIdx) {
                     cube.prepare(cubeIdx, &imprint);
                     preparedCube = cubeIdx;
+                    resolvedMade = false;
                 }
-                ResolvedLattice rightChannel;
-                const auto latL =
-                    cube.resolve(static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
-                                 static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
-                                 -stereoSt, activeStages, topoIdx, stereoSt == 0.0f ? nullptr : &rightChannel);
-                const auto& latR = stereoSt == 0.0f ? latL : rightChannel;
+                const std::array<float, 7> resolveAt{static_cast<float>(sX),
+                                                     static_cast<float>(sY),
+                                                     static_cast<float>(sZ),
+                                                     static_cast<float>(sFreq),
+                                                     static_cast<float>(sRes),
+                                                     static_cast<float>(sXform),
+                                                     -stereoSt};
+                const ResolveKey key{std::bit_cast<std::array<std::uint32_t, 7>>(resolveAt), activeStages, topoIdx};
+                if (!resolvedMade || key != resolvedFor) {
+                    resolvedL =
+                        cube.resolve(resolveAt[0], resolveAt[1], resolveAt[2], resolveAt[3], resolveAt[4], resolveAt[5],
+                                     resolveAt[6], activeStages, topoIdx, stereoSt == 0.0f ? nullptr : &resolvedR);
+                    resolvedFor = key;
+                    resolvedMade = true;
+                }
+                const auto& latL = resolvedL;
+                const auto& latR = stereoSt == 0.0f ? resolvedL : resolvedR;
 
                 if (snapNewMakeup) {
                     smMakeupL.reset();
@@ -488,22 +530,30 @@ struct Engine::Impl {
                 makeupR = smMakeupR.step(static_cast<double>(latR.makeupLinear), stageMorphCoef);
 
                 for (std::size_t s = 0; s < kNumStages; ++s) {
-                    const auto smooth = [this](SmoothStage& st, const SectionSpec& to) noexcept HBA_NONBLOCKING {
+                    const auto smooth = [this](SmoothStage& st, const SectionSpec& to,
+                                               const SmoothStage* twin) noexcept HBA_NONBLOCKING {
                         return SectionSpec{
-                            static_cast<float>(
-                                std::exp(st.logPoleHz.step(std::log(static_cast<double>(to.poleHz)), stageMorphCoef))),
-                            static_cast<float>(
-                                std::exp(st.logPoleQ.step(std::log(static_cast<double>(to.poleQ)), stageMorphCoef))),
-                            static_cast<float>(
-                                std::exp(st.logZeroHz.step(std::log(static_cast<double>(to.zeroHz)), stageMorphCoef))),
-                            static_cast<float>(
-                                std::exp(st.logZeroQ.step(std::log(static_cast<double>(to.zeroQ)), stageMorphCoef))),
+                            st.logPoleHz.step(to.poleHz, stageMorphCoef, twin ? &twin->logPoleHz : nullptr),
+                            st.logPoleQ.step(to.poleQ, stageMorphCoef, twin ? &twin->logPoleQ : nullptr),
+                            st.logZeroHz.step(to.zeroHz, stageMorphCoef, twin ? &twin->logZeroHz : nullptr),
+                            st.logZeroQ.step(to.zeroQ, stageMorphCoef, twin ? &twin->logZeroQ : nullptr),
                         };
                     };
-                    coefsL[s] = dsp::PoleZeroCoefs::make(smooth(smStagesL[s], latL.stages[s]), osRate);
-                    coefsR[s] = dsp::PoleZeroCoefs::make(smooth(smStagesR[s], latR.stages[s]), osRate);
+                    const SectionSpec specLeft = smooth(smStagesL[s], latL.stages[s], nullptr);
+                    const SectionSpec specRight = smooth(smStagesR[s], latR.stages[s], &smStagesL[s]);
+                    if (!specsMade || !dsp::sameBits(specLeft, specL[s]))
+                        coefsL[s] = dsp::PoleZeroCoefs::make(specLeft, osRate);
+                    if (dsp::sameBits(specRight, specLeft))
+                        coefsR[s] = coefsL[s];
+                    else if (!specsMade || !dsp::sameBits(specRight, specR[s]))
+                        coefsR[s] = dsp::PoleZeroCoefs::make(specRight, osRate);
+                    specL[s] = specLeft;
+                    specR[s] = specRight;
                 }
-                splitCoefs = hba::dsp::butterworth(sSubHz, sampleRate);
+                specsMade = true;
+                splitCoefs = splitMemo.of(sSubHz, [this](double hz) noexcept HBA_NONBLOCKING {
+                    return hba::dsp::butterworth(hz, sampleRate);
+                });
             }
             ++sampleIndex;
 
