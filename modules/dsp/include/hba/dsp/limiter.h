@@ -149,7 +149,7 @@ public:
         const float r = static_cast<float>(std::isfinite(right) ? right : 0.0);
         history_[0][now] = l;
         history_[1][now] = r;
-        const std::size_t centre = (now + kDelay) % kWidth;
+        const std::size_t centre = (now + kWidth - kDelay) % kWidth;
         float peak = std::max(std::abs(history_[0][centre]), std::abs(history_[1][centre]));
         for (std::size_t phase = 0; phase < taps_.size(); ++phase)
             addTerm(sums_[0][phase].data(), sums_[1][phase].data(), taps_[phase].data() + (kWidth - now), l, r);
@@ -167,7 +167,7 @@ public:
         const std::size_t now = advance();
         const float x = static_cast<float>(std::isfinite(sample) ? sample : 0.0);
         history_[0][now] = x;
-        float peak = std::abs(history_[0][(now + kDelay) % kWidth]);
+        float peak = std::abs(history_[0][(now + kWidth - kDelay) % kWidth]);
         auto& sums = sums_[0];
         const std::size_t first = kWidth - now;
         addTerm(sums[0].data(), sums[1].data(), sums[2].data(), taps_[0].data() + first, taps_[1].data() + first,
@@ -187,8 +187,9 @@ public:
     }
 
     // An output's FIR sum adds its terms oldest sample first, one as each sample arrives, so the kWidth sums in
-    // flight are independent of each other. The stereo sums never fuse a multiply and an add, and the mono sums fuse
-    // them where the processor can (arm64, not x86): that is the arithmetic the products' releases play.
+    // flight are independent of each other. Whether a multiply and an add fuse is fixed here, not left to the
+    // optimiser, which fuses `a += b * c` in some inlinings and optimisation levels and not in others: the stereo sums
+    // never fuse, and the mono sums fuse where the processor has FMA (arm64, not x86).
     static void addTerm(float* __restrict left, float* __restrict right, const float* __restrict taps, float l,
                         float r) noexcept HBA_NONBLOCKING {
 #if defined(__clang__)
