@@ -11,6 +11,7 @@
 //   Mid/Side    mid -> [1], side -> [2]       Balance is the width
 #pragma once
 
+#include "dp/instrument.h"
 #include "dp/modulation.h"
 #include "dp/params.h"
 
@@ -107,8 +108,23 @@ template <typename T> constexpr T sideOut(const T& x, const T& y, double on, dou
     return leaning * (x + on * (y - x));
 }
 
+// The host keeps its original 23 equally spaced Model steps. While an instrument is selected,
+// moving that dormant control must not restart the filter or interrupt its tail.
+struct FilterChoice {
+    int index = 0;
+    static constexpr FilterChoice from(int model, int instrument) noexcept {
+        return {instrument == 0 ? model : kModelCount + instrument - 1};
+    }
+    static FilterChoice of(const Params& params, int filter) noexcept HBA_NONBLOCKING {
+        return from(params.choice(filterParam(filter, FilterField::model)), params.choice(instrumentParam(filter)));
+    }
+    constexpr int instrument() const noexcept { return std::max(0, index - kModelCount + 1); }
+    constexpr hba::dsp::FilterModel studio() const noexcept { return modelAt(index); }
+    constexpr bool operator==(const FilterChoice&) const = default;
+};
+
 struct FilterSetting {
-    hba::dsp::FilterModel model = hba::dsp::FilterModel::lp24;
+    FilterChoice model{modelChoice(hba::dsp::FilterModel::lp24)};
     double cutoffHz = 1000.0; // with Link, before Spread
     double res = 0.0;
     double shape = 0.5;
@@ -119,7 +135,7 @@ struct FilterSetting {
 
     // The model's setting in a channel (0 left or mid, 1 right or side).
     hba::dsp::FilterSpec spec(Routing routing, int channel) const noexcept HBA_NONBLOCKING {
-        return {model, channelCutoff(cutoffHz, spread, routing, channel), res, shape, true};
+        return {model.studio(), channelCutoff(cutoffHz, spread, routing, channel), res, shape, true};
     }
     // What a signal too quiet to clip is scaled by, apart from the model's own response.
     double gain() const noexcept HBA_NONBLOCKING { return pre * post; }
@@ -146,7 +162,7 @@ struct Circuit {
                 return static_cast<double>(played[filterParam(f, field)]);
             };
             FilterSetting& s = c.filter[static_cast<std::size_t>(f)];
-            s.model = modelAt(played.choice(filterParam(f, FilterField::model)));
+            s.model = FilterChoice::of(played, f);
             s.cutoffHz = at(FilterField::cutoff);
             s.res = std::clamp(at(FilterField::res), 0.0, 1.0);
             s.shape = std::clamp(at(FilterField::shape), 0.0, 1.0);
@@ -184,7 +200,13 @@ class CircuitResponse {
         }
         for (std::size_t f = 0; f < kFilterCount; ++f)
             for (std::size_t ch = 0; ch < 2; ++ch) {
-                coefs_[f][ch].set(circuit_.filter[f].spec(circuit_.routing, static_cast<int>(ch)), rate_);
+                const auto& setting = circuit_.filter[f];
+                const auto spec = setting.spec(circuit_.routing, static_cast<int>(ch));
+                if (const int id = setting.model.instrument()) {
+                    instrument_[f][ch].set({id, spec.cutoffHz, setting.res, setting.shape}, filterRate);
+                    continue;
+                }
+                coefs_[f][ch].set(spec, rate_);
                 model_[f][ch].set(coefs_[f][ch]);
             }
     }
@@ -194,20 +216,24 @@ class CircuitResponse {
 
     // Whether a filter's model has a response to draw (the frequency shifter has none: it is not a filter).
     bool hasResponse(int which) const noexcept {
-        return hba::dsp::filterInfo(circuit_.filter[index(which)].model).response;
+        const auto model = circuit_.filter[index(which)].model;
+        return model.instrument() != 0 || hba::dsp::filterInfo(model.studio()).response;
     }
     // Whether a filter plays in a channel: under Left/Right and Mid/Side each has one of the two.
     bool playsIn(int which, int channel) const noexcept {
         return sharesChannels(circuit_.routing) || (which != 0) == (channel != 0);
     }
-    // The model's own response in a channel (where it sings, how near the edge it is: FilterResponse).
-    const hba::dsp::FilterResponse& model(int which, int channel) const noexcept {
-        return model_[index(which)][index(channel)];
+    double singsAtHz(int which, int channel) const noexcept {
+        const auto& response = model_[index(which)][index(channel)];
+        return !circuit_.filter[index(which)].model.instrument() && response.selfOscillates() ? response.singsAtHz()
+                                                                                              : 0.0;
     }
 
     // One filter alone: its drive's and its level's gain times its model's response.
     Complex filter(int which, int channel, double hz) const noexcept {
-        return circuit_.filter[index(which)].gain() * model(which, channel)(hz);
+        const auto f = index(which), ch = index(channel);
+        const auto& setting = circuit_.filter[f];
+        return setting.gain() * (setting.model.instrument() ? instrument_[f][ch](hz) : model_[f][ch](hz));
     }
 
     // The circuit, from what it is fed to what it gives, before Mix.
@@ -249,6 +275,7 @@ class CircuitResponse {
     hba::dsp::FilterRate rate_{};
     bool made_ = false;
     std::array<std::array<hba::dsp::FilterCoefs, 2>, kFilterCount> coefs_{};
+    std::array<std::array<InstrumentResponse, 2>, kFilterCount> instrument_{};
     std::array<std::array<hba::dsp::FilterResponse, 2>, kFilterCount> model_{};
 };
 

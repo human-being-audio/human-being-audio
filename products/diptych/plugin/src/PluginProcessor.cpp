@@ -6,19 +6,38 @@
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
+#include <memory>
+#include <span>
 
 namespace dp {
 
 namespace {
 const juce::String kQualityId{"quality"};
+
+// JUCE sorts AU parameters by version, then ID hash. Give the new selectors a higher version so Logic's
+// recorded automation keeps the same indices.
+auto parameterLayout() {
+    constexpr auto original = static_cast<std::size_t>(ParamId::f1Instrument);
+    static_assert(original + kFilterCount == kParams.size(), "Assign new parameters a higher AU version hint");
+    auto layout = hba::host::makeParameterLayout(std::span{kParams}.first(original));
+    for (const auto& s : std::span{kParams}.subspan(original)) {
+        juce::StringArray labels;
+        for (auto label : s.choices)
+            labels.add(toJuce(label));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{toJuce(s.key), 2}, toJuce(s.name), labels, static_cast<int>(s.def),
+            juce::AudioParameterChoiceAttributes().withAutomatable(s.automatable)));
+    }
+    return layout;
 }
+} // namespace
 
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Diptych", hba::host::makeParameterLayout(kParams)),
+      state(*this, nullptr, "Diptych", parameterLayout()),
       curves(state, defaultModCurves(), juce::Identifier("DiptychModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);

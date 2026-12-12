@@ -43,6 +43,7 @@ inline unsigned filterColour(int filter) {
 // frame redraws when one of them moved and not otherwise.
 // What the deck shows: a station, a Motion page, or the library.
 enum class Focus { filter1, filter2, circuit, follow, output, motion, library };
+enum class Source { valence, tract, diptych, halide, vernier };
 inline constexpr int kStationCount = 5;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 // Motion tabs: the four modulators, then the matrix and the responses.
@@ -54,6 +55,10 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
         : StudioContext(m, kHue, {.home = Focus::filter1, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
+
+    int browsing = -1;
+    Source bank = Source::valence;
+    void browse(int filter);
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;

@@ -5,6 +5,7 @@
 // model), Circuit (the routing, the link and the balance, with what comes out in magnitude or phase), Follow (the
 // envelope follower) and Output (levels in and out, the limiter, latency and the voicing). Then the four Motion
 // modulators, the matrix, the responses and the library.
+#include "gallery.h"
 #include "panels.h"
 #include "pictures.h"
 
@@ -52,16 +53,139 @@ std::string upper(std::string_view s) {
     return out;
 }
 
+// A host restore may have changed the active selector since this menu opened.
+// Commit the chosen sound through the same pair of parameters as a tile.
+void bindMenu(Context& ctx, hba::kit::Chooser& chooser, int filter, bool instrument) {
+    auto& down = chooser.onMouseDown();
+    down.set([&ctx, &chooser, filter, instrument, standard = down](const visage::MouseEvent& e) {
+        if (e.shouldTriggerPopup() || e.repeatClickCount() >= 2)
+            return standard.callback(e);
+        ctx.hideTip();
+        visage::PopupMenu menu;
+        const auto& choices = chooser.info().choices;
+        for (std::size_t i = 0; i < choices.size(); ++i)
+            menu.addOption(static_cast<int>(i), std::string(choices[i]));
+        menu.onSelection() = [&ctx, filter, instrument](int index) {
+            const int studio = instrument ? choiceOf(ctx, filterParam(filter, FilterField::model)) : index;
+            selectVoice(ctx, filter, FilterChoice::from(studio, instrument ? index : 0));
+        };
+        ctx.showMenu(menu, chooser);
+    });
+}
+
 std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictured> pictured) {
     const auto id = [filter](FilterField field) { return filterParam(filter, field); };
     const std::string number = std::to_string(filter + 1);
     auto page = std::make_unique<Page>(ctx, "FILTER " + number,
-                                       [&ctx, filter] { return std::string(modelInfo(ctx, filter).name); });
+                                       [&ctx, filter] { return std::string(voice(ctx, filter).title); });
     Page& p = *page;
-    p.setRole(filter == 0 ? "The first of the two: any of the studio's filters, driven, and set apart left and right."
-                          : "The second: after the first, beside it, or with a channel of its own (Circuit).");
-    p.chooser(id(FilterField::model), "MODEL");
-    p.toggle(id(FilterField::on), "On");
+    const auto description = [](FilterChoice choice) {
+        const auto& v = voice(choice);
+        if (v.source == Source::vernier) {
+            constexpr std::array<const char*, vn::kZModelCount> guide{
+                "Turn Morph to trade a low peak for a dip while the upper bands rise.",
+                "Sweep Morph from an open Ah to a bright Ee. Set the vocal register with Frequency.",
+                "Move four deep notches up together. Raise Transform to narrow the cuts.",
+                "Bring high and low bands towards each other with Morph. Try a slow triangle wave.",
+                "Raise Morph to lift the vowel. Use Frequency to transpose the whole voice.",
+                "Open the low-pass into a notch with Morph. Sweep Frequency across a bass line.",
+                "Lift the sub and deepen the cut above it with Morph. Tune the scoop with Frequency.",
+                "Bring two ringing peaks together with Morph. Lower Transform for a broader sound.",
+                "Turn six peaks into six notches. Move Frequency to sweep the comb.",
+                "Sweep Morph from low-pass to high-pass. Frequency sets the centre of the sweep.",
+                "Strike the unevenly spaced peaks with drums. Raise Transform for a longer ring.",
+                "Tune the odd harmonics with Frequency. Raise Morph to shorten the tube.",
+                "Move the vocal peaks with Morph. Try routing the input envelope to it.",
+                "Sweep Morph to raise the growl. Lower Transform to broaden the resonances.",
+                "Raise Morph for a fuller low end and softer highs. Set the roll-off with Frequency.",
+                "Blend with the dry signal to hear four allpasses sweep through cancellation."};
+            return std::string(guide[static_cast<std::size_t>(choice.instrument() - kFirstVernier)]);
+        }
+        if (v.source == Source::halide) {
+            constexpr std::array<const char*, 6> guide{
+                "Shape the feedback with a sine wave. Raise Resonance to bring out its harmonics.",
+                "Push the compensated ladder into saturation while keeping the low end.",
+                "Blend the second pole into the fourth to let more high frequencies through.",
+                "Increase Saturation to soften the feedback in this three-pole ladder.",
+                "Sweep from low-pass through a notch to high-pass. The notch sits at 50%.",
+                "Move six allpass stages together. Depth blends their shifting notches into the dry sound."};
+            return std::string(guide[static_cast<std::size_t>(choice.instrument() - 1)]);
+        }
+        using M = hba::dsp::FilterModel;
+        switch (choice.studio()) {
+        case M::lp12:
+        case M::lp24:
+            return std::string("Roll off the highs. Raise Resonance to bring out a peak just before the cutoff.");
+        case M::hp12:
+        case M::hp24:
+            return std::string("Cut the lows. Raise Resonance to give the new bottom edge more weight.");
+        case M::bp12:
+        case M::bp24:
+            return std::string("Isolate one band. Raise Resonance to narrow the focus around the cutoff.");
+        case M::notch:
+            return std::string("Cut a hole in the sound. Turn up Resonance to make the cut narrower.");
+        case M::peak:
+            return std::string("Sweep the centre of the peak with Cutoff. Resonance tightens the band.");
+        case M::allpass:
+            return std::string("Rotate phase around the cutoff. Blend with a dry signal to hear the cancellation.");
+        case M::morph:
+            return std::string("Sweep from low-pass through band-pass to high-pass. The band sits at 50%.");
+        case M::ladder6:
+        case M::ladder12:
+        case M::ladder18:
+        case M::ladder24:
+            return std::string(v.detail) + " of a saturating ladder. High resonance can sustain a tone on its own.";
+        case M::ms20:
+            return std::string("Drive a two-pole low-pass into saturation. High resonance can sustain a tone.");
+        case M::variLp:
+        case M::variHp:
+            return std::string("Set the slope continuously from 6 to 36 dB per octave. Sweep it with a macro.");
+        case M::variBp:
+            return std::string("Start at a gentle low-pass. Raise Slope to blend in up to three band-pass stages.");
+        case M::vowel:
+            return std::string("Sweep through A, E, I, O and U. Focus sharpens the three formants.");
+        case M::stagger5:
+            return std::string("Sweep five resonant bands together. Resonance brings out the gaps between them.");
+        case M::combPos:
+        case M::combNeg:
+            return std::string("Tune the delay to a note. Add feedback to stretch a short hit into a ringing tone.");
+        case M::freqShift:
+            return std::string("Shift centres at 1 kHz. Feedback widens the stereo detune except in Mid/Side.");
+        case M::thru:
+            break;
+        }
+        return std::string{};
+    };
+    p.setRole(description(selected(ctx, filter)));
+    auto& bypass = p.own<hba::kit::Toggle>(ctx, id(FilterField::on), "On");
+    p.place(bypass, kLeftX, 162, 68, 22);
+    auto& studio = p.own<hba::kit::Chooser>(ctx, id(FilterField::model), "MODEL");
+    auto& instrument = p.own<hba::kit::Chooser>(ctx, instrumentParam(filter), "INSTRUMENT");
+    bindMenu(ctx, studio, filter, false);
+    bindMenu(ctx, instrument, filter, true);
+    p.place(studio, kLeftX + 78, 162, 210, 22);
+    p.place(instrument, kLeftX + 78, 162, 210, 22);
+    auto& browse = p.own<hba::kit::TextButton>(ctx, "Browse filters", [&ctx, filter] { ctx.browse(filter); }, 12.5f);
+    browse.setActive(true);
+    p.place(browse, kLeftX, 207, 158, 36);
+    for (const int direction : {-1, 1}) {
+        auto& button = p.own<hba::kit::TextButton>(
+            ctx, direction < 0 ? "‹" : "›", [&ctx, filter, direction] { stepVoice(ctx, filter, direction); }, 19.0f);
+        button.setActive(true);
+        button.setName(direction < 0 ? "Previous filter model" : "Next filter model");
+        p.place(button, kLeftX + (direction < 0 ? 171.0f : 229.0f), 207, 54, 36);
+    }
+    p.onDraw = [&ctx, filter](visage::Canvas& canvas) {
+        const auto colour = filterColour(filter);
+        const auto& v = voice(ctx, filter);
+        caps(canvas, ctx, brandName(v.source), ctx.px(kLeftX + 83), ctx.px(24), ctx.px(12), 0.96f, 9.5f,
+             visage::Font::kLeft, 0, colour);
+        for (const auto& [left, w] : {std::pair{0, 158}, std::pair{171, 54}, std::pair{229, 54}}) {
+            const float x = ctx.px(kLeftX + static_cast<float>(left)), y = ctx.px(207);
+            canvas.setColor(left == 0 ? hba::ui::colour::withAlpha(colour, 0.11f) : ctx.theme.inkA(0.06f));
+            canvas.roundedRectangle(x, y, ctx.px(static_cast<float>(w)), ctx.px(36), ctx.px(5));
+        }
+    };
 
     auto& g = p.display();
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
@@ -76,11 +200,11 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
         const auto& info = modelInfo(ctx, filter);
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
                            Axis{kFloorDb, kCeilingDb}, dbLines());
-        std::string caption = upper(info.name);
+        std::string caption = upper(voice(ctx, filter).detail);
         if (!now.hasResponse[f])
-            caption += "  \xc2\xb7  NO CURVE: IT MOVES EVERY FREQUENCY";
+            caption += "  \xc2\xb7  NO RESPONSE CURVE";
         else if (info.nonlinear)
-            caption += "  \xc2\xb7  SMALL SIGNAL: IT SATURATES AS IT IS DRIVEN";
+            caption += "  \xc2\xb7  SMALL SIGNAL";
         hba::kit::drawCaption(canvas, graph, caption);
         if (!now.hasResponse[f])
             return;
@@ -129,9 +253,8 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
     g.describe = [pictured, filter](visage::Point unit) {
         const Pictures& now = pictured->now();
         const auto f = static_cast<std::size_t>(filter);
-        const auto i = static_cast<std::size_t>(std::clamp(
-            static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-        const std::string hz = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
+        const auto i = now.nearest(unit.x);
+        const std::string hz = hzText(now.hz(i));
         if (!now.hasResponse[f])
             return hz;
         char buf[32];
@@ -152,15 +275,30 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
     shape.setRelevant([&ctx, filter] { return !modelInfo(ctx, filter).shape.empty(); });
     // Where each filter has a channel to itself there is nothing for Spread to set apart.
     spread.setRelevant([&ctx] { return sharesChannels(static_cast<Routing>(choiceOf(ctx, ParamId::routing))); });
-    p.onTick = [&ctx, filter, &cutoff, &res, &shape, last = -1]() mutable {
-        const int model = choiceOf(ctx, filterParam(filter, FilterField::model));
+    p.onTick = [&ctx, filter, &cutoff, &res, &shape, &p, &browse, &studio, &instrument, description,
+                last = -1]() mutable {
+        const auto choice = selected(ctx, filter);
+        const int model = choice.index;
+        browse.setLabel(ctx.browsing == filter ? "Show response" : "Browse filters");
         if (model == last)
             return false;
         last = model;
+        auto& shown = choice.instrument() ? instrument : studio;
+        auto& hidden = choice.instrument() ? studio : instrument;
+        shown.setVisible(true);
+        if (hidden.hasKeyboardFocus())
+            shown.requestKeyboardFocus();
+        hidden.setVisible(false);
+        p.setRole(description(choice));
+        p.resized();
         const auto& info = modelInfo(ctx, filter);
-        cutoff.setLabel(info.cutoff.empty() ? "CUTOFF" : upper(info.cutoff));
-        res.setLabel(info.res.empty() ? "RESONANCE" : upper(info.res));
-        shape.setLabel(info.shape.empty() ? "SHAPE" : upper(info.shape));
+        const auto label = [filter](hba::kit::Tape& tape, std::string_view name) {
+            tape.setLabel(upper(name));
+            tape.setName("Filter " + std::to_string(filter + 1) + " " + std::string(name));
+        };
+        label(cutoff, info.cutoff.empty() ? "Cutoff" : info.cutoff);
+        label(res, info.res.empty() ? "Resonance" : info.res);
+        label(shape, info.shape.empty() ? "Shape" : info.shape);
         return true;
     };
     return page;
@@ -243,8 +381,8 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
                 if (!now.drawable[c])
                     continue;
                 canvas.setColor(t.inkA(channel == 0 ? 0.9f : 0.4f));
-                for (int i = 0; i < kCurvePoints; ++i) {
-                    const float x = graph.toX(static_cast<float>(i) / static_cast<float>(kCurvePoints - 1));
+                for (int i = 0; i < now.points(); ++i) {
+                    const float x = graph.toX(static_cast<float>(i) / static_cast<float>(now.points() - 1));
                     const float y = graph.toY((now.phase[c][static_cast<std::size_t>(i)] + 180.0f) / 360.0f);
                     canvas.circle(x - dot, y - dot, 2.0f * dot);
                 }
@@ -257,9 +395,8 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
     };
     g.describe = [pictured, view](visage::Point unit) {
         const Pictures& now = pictured->now();
-        const auto i = static_cast<std::size_t>(std::clamp(
-            static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
-        std::string out = hzText(static_cast<double>(gridHz(static_cast<int>(i))));
+        const auto i = now.nearest(unit.x);
+        std::string out = hzText(now.hz(i));
         char buf[48];
         if (now.parts) {
             for (int c = 0; c < 2; ++c) {

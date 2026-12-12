@@ -496,14 +496,13 @@ const PRODUCT_DETAILS = {
     hue: 106,
     bpm: 172,
     form: "panels",
-    tagline:
-      "Any two of twenty-three filters in four circuits, moved by a full matrix.",
+    tagline: "Pair any two of 45 filters in four circuits.",
     alt: "Diptych’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
-    body: "Any two of the studio’s twenty-three filters, wired in series, in parallel, left and right or mid and side, with nothing in front of them but modulation. Drag each filter on the response you hear: every curve is drawn from the engine’s own formulas and measured against it.",
+    body: "Put Halide’s Phase Warp into Vernier’s Neuro Snarl, or let a Valence ladder shape the mid while a Tract Form filter works on the sides. Drag the two handles to hear how the filters interact and see the combined response change.",
     features: [
       [
-        "Twenty-three models, either filter",
-        "Clean state-variable shapes, saturating ladders from 6 to 24 dB and a self-oscillating 12 dB Sallen-Key low-pass, variable-slope filters, a Vowel and the five-band Stagger, tuned combs and a frequency shifter. They are the studio’s shared filter primitive: the same code the other products play, each model naming its own controls.",
+        "Browse by instrument",
+        "Compare response shapes across Valence, Tract Form, Diptych, Halide and Vernier. Pick from 23 studio filters, six Halide models and 16 morphing Z-plane designs. Both slots offer the full collection.",
       ],
       [
         "Four circuits, drawn true",

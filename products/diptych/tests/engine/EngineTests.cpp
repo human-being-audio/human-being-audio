@@ -568,7 +568,16 @@ TEST_CASE("Diptych's reported tail covers a resonant burst's decay to -90 dBFS w
     serial[dp::filterParam(1, dp::FilterField::on)] = 1.0f;
     const float variRes = clearOfSinging(FilterModel::variLp, 100.0f, 1.0f);
     const float staggerRes = clearOfSinging(FilterModel::stagger5, 100.0f, 0.5f);
+    const auto instrument = [](int id, float res = 1.0f) {
+        auto p = alone(FilterModel::ladder24, 20.0f, res);
+        p[dp::ParamId::f1Instrument] = static_cast<float>(id);
+        return p;
+    };
     const std::array cases{
+        Case{"Halide Sine LP 24 at full resonance", instrument(1), 20.0},
+        Case{"Halide Morph 12 with real poles", instrument(5, 0.0f), 20.0},
+        Case{"Halide Phase Warp at full feedback", instrument(6), 75.0},
+        Case{"Vernier Dual Resonator at minimum bandwidth", instrument(14), 79.0},
         Case{"Comb+ on its lowest tooth, full feedback", alone(FilterModel::combPos, 20.0f, 1.0f), 20.0},
         Case{"Comb- on its lowest tooth, full feedback", alone(FilterModel::combNeg, 20.0f, 1.0f), 20.0},
         Case{"LP 12 at 20 Hz, full resonance", alone(FilterModel::lp12, 20.0f, 1.0f), 20.0},

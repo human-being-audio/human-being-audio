@@ -3,11 +3,13 @@
 // the routes, how far a route reaches on each control, what a route's `via` does to it, and that the pictures draw
 // what the engine plays.
 #include "fake_model.h"
+#include "gallery.h"
 #include "pictures.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -116,4 +118,65 @@ TEST_CASE("Playing a saved shape sets its length and feel only on an independent
     CHECK(dp::kModRateQuarters[static_cast<std::size_t>(model.get(rate))] == 1.0);
     CHECK(model.get(feel) == 1.0f);
     CHECK(model.openGestures() == 0);
+}
+
+TEST_CASE("Every gallery choice selects the named filter and refreshes the response without touching the other slot",
+          "[ui]") {
+    using namespace dp;
+    ui::FakeModel model;
+    ui::Context ctx(model);
+    ui::Pictured cached(ctx);
+    for (int f : {0, 1}) {
+        const auto other = ui::selected(ctx, 1 - f);
+        for (std::size_t n = 0; n < ui::kVoices.size(); ++n) {
+            const FilterChoice choice{static_cast<int>(n)};
+            ui::selectVoice(ctx, f, choice);
+            model.refreshVisuals();
+            CAPTURE(f, n);
+            CHECK(ui::selected(ctx, 1 - f) == other);
+            CHECK(ui::selected(ctx, f) == choice);
+            CHECK(model.openGestures() == 0);
+            const auto& v = ui::voice(choice);
+            CHECK_FALSE(v.title.empty());
+            if (const int id = choice.instrument()) {
+                CHECK(v.title == choices::instrument[static_cast<std::size_t>(id)]);
+                CHECK(v.source == (id >= kFirstVernier ? ui::Source::vernier : ui::Source::halide));
+            }
+            const CircuitResponse expected(Circuit::of(model.restParams()), model.filterRate());
+            const auto& picture = cached.rest();
+            REQUIRE(picture.hasResponse[static_cast<std::size_t>(f)] == expected.hasResponse(f));
+            if (!expected.hasResponse(f))
+                continue;
+            for (float x : {0.1f, 0.4f, 0.6f, 0.8f}) {
+                const auto i = picture.nearest(x);
+                const double magnitude = std::abs(expected.filter(f, 0, picture.hz(i)));
+                CHECK(picture.filter[static_cast<std::size_t>(f)][0][i] ==
+                      Catch::Approx(20.0 * std::log10(std::max(1.0e-9, magnitude))).margin(0.001));
+            }
+        }
+    }
+}
+
+TEST_CASE("Vernier's narrow peaks survive the response grid in both the filter and the circuit", "[ui]") {
+    using namespace dp;
+    struct Peak {
+        int instrument;
+        float morph;
+        double hz;
+    };
+    for (const Peak peak : {Peak{14, 1.0f, 800.0}, Peak{17, 0.35f, 691.5}}) {
+        auto params = Params::defaults();
+        params[ParamId::f1Instrument] = static_cast<float>(peak.instrument);
+        params[ParamId::f1Cutoff] = std::sqrt(kCutoffMinHz * kCutoffMaxHz);
+        params[ParamId::f1Res] = 1.0f;
+        params[ParamId::f1Shape] = peak.morph;
+        params[ParamId::f2On] = 0.0f;
+        CircuitResponse response;
+        ui::Pictures picture;
+        ui::fillPictures(picture, params, 192000.0, response);
+        const double db = 20.0 * std::log10(std::abs(response.filter(0, 0, peak.hz)));
+        CAPTURE(peak.instrument, peak.hz);
+        for (const auto* curve : {&picture.filter[0][0], &picture.total[0]})
+            CHECK(*std::max_element(curve->begin(), curve->end()) == Catch::Approx(db).margin(0.8));
+    }
 }

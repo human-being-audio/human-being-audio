@@ -1,15 +1,20 @@
 # Diptych
 
-A dual filter with a modulation matrix, by Human Being Audio: any two of the studio's filters, wired in series, in parallel, left and right or mid and side.
+Diptych pairs any two of 45 filters in series, in parallel, left and right or mid and side. Click either model above the response to browse by instrument. The thumbnails compare filters at a common setting. The page below shows the selected model at your settings and stays playable while you browse.
 
-Both filters are the studio's shared filter primitive (`hba::dsp::Filter`, `modules/dsp/include/hba/dsp/filter.h`): the same code, coefficients and responses that Valence, Bench and the other products play. Diptych is that primitive with nothing in front of it but modulation.
+## The filters
+
+- **Studio** covers the original 23 shared models, grouped by their use in Valence, Tract Form and Diptych. Clean state-variable shapes, four ladder taps, Sallen-Key, variable slopes, Vowel, Stagger 5, tuned combs and a frequency shifter use the same `hba::dsp::Filter` as before.
+- **Halide** brings Sine LP 24, Comp LP 24, Edge LP 24, Diode 18, Morph 12 and Phase Warp with their original feedback and saturation. Try Morph 12 at 50% for a notch, then compare Diptych Morph at 50% for a band-pass.
+- **Vernier** brings all 16 Z-plane models in their 12-pole form. Frequency moves the entire map, Transform changes resonance widths, and Morph travels between two designs. Diptych plays Vernier's coefficients through equivalent state-variable sections to keep fast sweeps stable.
+
+The original Model parameter keeps its 23 host automation steps. Each filter's new Instrument setting selects a Halide or Vernier model or returns to Studio. It saves with the preset and session. Choosing a Studio model in the browser returns control to Model and its automation.
 
 ## What it does
 
-- **Twenty-three models, either filter.** Clean state-variable shapes (LP, HP and BP at 12 and 24 dB, Notch, Peak, Allpass, Morph), saturating ladders at 6, 12, 18 and 24 dB and a self-oscillating 12 dB Sallen-Key low-pass, variable-slope LP, HP and BP, a Vowel formant filter and the five-band Stagger, tuned Comb+ and Comb-, and a frequency shifter. Each model names its own three controls (a comb's are Tune and Feedback, the vowel's Vowel and Focus).
 - **Four circuits.** Serial, Parallel, Left/Right and Mid/Side, with `Balance` leaning the sound on one filter or the other and `Link` making Filter 2 follow Filter 1. `Spread` sets a filter apart left and right.
-- **The response is the control.** The stage draws each filter's own curve and what the whole circuit does in to out, in each channel, from the formulas the engine runs (`core/include/dp/circuit.h`); drag a filter's handle for cutoff and resonance. Tests play sines through the engine and hold every drawn curve to it within 0.05 dB (0.004 dB as measured) (`tests/engine/TruthTests.cpp`).
-- **Modulation.** Four Motion modulators (tempo-synced, retriggered, one-shot or free, with drawn shapes), the envelope follower (`Env`, from the input or the sidechain), MIDI `Key` (glided; +100% on a cutoff tracks the note), `Bend`, the wheel, `Slide` and pressure, and eight macros route to any continuous parameter through a 32-slot matrix. Every route has its own response curve, and any route can be scaled by a second source (`via`: the wheel sets how far Mod 1 sweeps).
+- **The response is the control.** The stage draws each filter's own curve and what the whole circuit does in to out, in each channel, from the formulas the engine runs (`core/include/dp/circuit.h`); drag a filter's handle for cutoff and resonance. Tests compare the small-signal response with measured engine output in magnitude and phase (`tests/engine/TruthTests.cpp` and `InstrumentTests.cpp`).
+- **Modulation.** Four Motion modulators (tempo-synced, retriggered, one-shot or free, with drawn shapes), the envelope follower (`Env`, from the input or the sidechain), MIDI `Key` (glided; +100% moves the cutoff control one octave per octave), `Bend`, the wheel, `Slide` and pressure, and eight macros route to any continuous parameter through a 32-slot matrix. Every route has its own response curve, and any route can be scaled by a second source (`via`: the wheel sets how far Mod 1 sweeps).
 - **Eight macros per preset** (host parameters 1 to 8), named and written for each factory preset.
 - **Output.** Input and output meters, mix, a look-ahead limiter and ceiling, 2x, 4x or 8x oversampling with the latency it reports, 64-step Undo/Redo and A/B.
 

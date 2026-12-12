@@ -152,6 +152,9 @@ enum class ParamId : std::uint8_t {
     mod4Feel,
     mod4Swing,
 
+    f1Instrument,
+    f2Instrument,
+
     count
 };
 
@@ -200,10 +203,14 @@ constexpr ParamId filterParam(int filter, FilterField field) noexcept {
                                 std::clamp(filter, 0, kFilterCount - 1) * kFilterFieldCount + static_cast<int>(field));
 }
 
-// The models a filter can be: the studio's whole catalogue (hba/dsp/filter.h) but Thru, which is what On is for.
-// A preset names its model ("LP 24"); a host's automation counts along this list, so after the first release a
-// new model goes on the end.
+// Hosts store Model automation as index / 22. Even appending a choice would retune recorded moves.
+// Instrument selects a different circuit, or Studio to follow that automated Model.
+constexpr ParamId instrumentParam(int filter) noexcept {
+    return filter <= 0 ? ParamId::f1Instrument : ParamId::f2Instrument;
+}
+inline constexpr int kInstrumentCount = 23;
 inline constexpr int kModelCount = hba::dsp::kFilterModelCount - 1;
+static_assert(kModelCount == 23, "Keep the recorded Model steps fixed and add new choices to Instrument");
 static_assert(static_cast<int>(hba::dsp::FilterModel::thru) == kModelCount, "Thru is the catalogue's last model");
 constexpr hba::dsp::FilterModel modelAt(int choice) noexcept {
     return static_cast<hba::dsp::FilterModel>(std::clamp(choice, 0, kModelCount - 1));
@@ -242,6 +249,11 @@ inline constexpr std::array<std::string_view, kModelCount> model = [] {
         names[static_cast<std::size_t>(i)] = hba::dsp::filterInfo(modelAt(i)).name;
     return names;
 }();
+inline constexpr std::array<std::string_view, kInstrumentCount> instrument{
+    "Studio",        "Sine LP 24", "Comp LP 24",     "Edge LP 24",   "Diode 18",     "Morph 12",
+    "Phase Warp",    "Peak Morph", "Vocal Ah-Ee",    "Phase Shift",  "Wing Phaser",  "Swept Formant",
+    "Acid 24-Notch", "Sub Scoop",  "Dual Resonator", "Flange Comb",  "Liquid LP-HP", "Metal Cavity",
+    "Hollow Tube",   "Talkbox",    "Neuro Snarl",    "Warm Tape LP", "Allpass Warp"};
 inline constexpr std::array<std::string_view, 4> routing{"Serial", "Parallel", "Left/Right", "Mid/Side"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 // The oversampling factor the filters and their drive run at.
@@ -487,11 +499,17 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             detail::ranged(P::glide, "glide", "Glide", 0.0f, 700.0f, 41.45f, Unit::ms, 3.0f, S::setup))),
         detail::setup(detail::choice(P::envSource, "envSource", "Env Source", choices::envSource, 0, S::follow)),
     };
+    constexpr std::array instruments{
+        detail::choice(P::f1Instrument, "f1Instrument", "Filter 1 Instrument", choices::instrument, 0, S::filter1,
+                       false),
+        detail::choice(P::f2Instrument, "f2Instrument", "Filter 2 Instrument", choices::instrument, 0, S::filter2,
+                       false),
+    };
     return hba::core::joinRows(std::to_array(fixed),
                                // Mod 1 starts on, a bar long (it sweeps Filter 1: dp/modulation.h); the others off.
                                detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 6, .phase = 90.0f}),
                                detail::lane(2, {.rate = 7, .phase = 180.0f}),
-                               detail::lane(3, {.rate = 8, .phase = 270.0f}));
+                               detail::lane(3, {.rate = 8, .phase = 270.0f}), instruments);
 }
 } // namespace detail
 

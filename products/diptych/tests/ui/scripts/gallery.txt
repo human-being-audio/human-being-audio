@@ -1,0 +1,132 @@
+# Open the first model, browse Halide, select Sine LP 24. Filter 2 stays put.
+focus 0
+shot init.png
+tick 12
+down 152 80
+up 152 80
+tick 12
+down 135 284
+up 135 284
+tick 4
+down 360 173
+up 360 173
+tick 12
+expect f1Instrument 1
+expect f2Model 2
+shot halide.png
+down 380 80
+up 380 80
+tick 12
+down 103 330
+up 103 330
+# Automation may move the dormant studio menu while browsing, without replacing the open bank.
+param f2Model 8
+tick 5
+down 570 324
+up 570 324
+tick 18
+expect f2Instrument 20
+expect f1Instrument 1
+shot vernier.png
+down 1160 121
+up 1160 121
+tick 15
+shot new.png
+# The arrows move between models without changing the tuning or the wiring.
+down 307 690
+up 307 690
+tick 3
+expect f2Instrument 21
+expect f2Cutoff 150 0.1
+down 257 690
+up 257 690
+tick 3
+expect f2Instrument 20
+# Return to an automated Studio model via the deck. Clear the override and set the studio choice together.
+down 130 693
+up 130 693
+tick 6
+down 100 207
+up 100 207
+tick 3
+shot tract.png
+down 340 171
+up 340 171
+tick 12
+expect f2Instrument 0
+expect f2Model 5
+expect f1Instrument 1
+key Escape
+tick 15
+# The routing tokens beneath the gallery are usable again.
+down 984 268
+up 984 268
+expect routing 1
+tick 70
+still 30
+size 70
+tick 12
+down 152 80
+up 152 80
+tick 15
+down 100 158
+up 100 158
+tick 5
+shot small.png
+down 322 158
+up 322 158
+tick 15
+expect f1Model 0
+expect f1Instrument 0
+expect f2Model 5
+tick 70
+still 30
+# Arrows follow the visible bank order, even where the DAW's original indices interleave.
+size 100
+down 307 690
+up 307 690
+tick 5
+expect f1Model 1
+down 307 690
+up 307 690
+tick 5
+expect f1Model 2
+down 307 690
+up 307 690
+tick 5
+expect f1Model 4
+# Moving from Halide to Vernier reveals the new bank. Automation still leaves the bank alone.
+param f1Instrument 6
+tick 5
+down 307 690
+up 307 690
+tick 6
+expect f1Instrument 7
+down 354 165
+up 354 165
+tick 5
+expect f1Instrument 7
+# Escape works after a deck control takes focus.
+down 307 690
+up 307 690
+tick 6
+key Escape
+tick 5
+down 1043 268
+up 1043 268
+expect routing 2
+# A menu open across a host restore selects the filter the user picked.
+param f1Instrument 0
+tick 5
+down 230 640
+up 230 640
+tick 4
+param f1Instrument 6
+tick 4
+choose LP 12
+tick 5
+expect f1Model 0
+expect f1Instrument 0
+expect f2Model 5
+tick 70
+still 30
