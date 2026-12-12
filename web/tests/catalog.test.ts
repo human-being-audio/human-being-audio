@@ -156,7 +156,7 @@ void test("each plug-in has its own sculpture, glyph, family and one-line taglin
   }
 });
 
-void test("the sitemap lists every plug-in page, support, the FAQ, about, the press kit and the policies, and robots.txt points at it", () => {
+void test("the sitemap lists every plug-in page, support, the FAQ, about, the press kit, how we build and the policies, and robots.txt points at it", () => {
   const urls = buildSitemap([]).map(({ url }) => new URL(url));
   for (const { slug } of PRODUCTS) {
     assert.ok(
@@ -169,6 +169,7 @@ void test("the sitemap lists every plug-in page, support, the FAQ, about, the pr
     "/faq",
     "/about",
     "/press",
+    "/how-we-build",
     "/terms",
     "/privacy",
   ]) {

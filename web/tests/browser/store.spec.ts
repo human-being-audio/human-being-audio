@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PRODUCTS, STUDIO, studioProfiles } from "../../lib/catalog.ts";
+import { PRODUCTS, STUDIO, STUDIO_CHANNELS } from "../../lib/catalog.ts";
 import {
   POLAR_BUYER_TERMS,
   POLAR_PRIVACY,
@@ -14,6 +14,7 @@ import {
 } from "../../lib/legal.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
 import {
+  allowPerPage,
   fitsTheScreen,
   requireBoundingBox,
   requireViewport,
@@ -94,6 +95,7 @@ const PAGES = [
   "/faq",
   "/about",
   "/press",
+  "/how-we-build",
   "/terms",
   "/privacy",
 ] as const;
@@ -133,11 +135,23 @@ test("every page's header leads to support and about, and its footer to the buye
       footer.getByRole("link", { name: "Studio source ↗" }),
       path
     ).toHaveAttribute("href", STUDIO.repository);
-    // The YouTube channel and Discussions appear only once their URLs are set in lib/catalog.ts.
     await expect(
-      footer.locator('a[href*="youtube.com"], a[href$="/discussions"]'),
+      footer.getByRole("link", { exact: true, name: "How we build" }),
       path
-    ).toHaveCount(studioProfiles().length);
+    ).toHaveAttribute("href", "/how-we-build");
+    // Each of the studio's channels, and none while lib/catalog.ts lists none.
+    await Promise.all(
+      STUDIO_CHANNELS.map(async ({ href, name }) => {
+        await expect(
+          footer.getByRole("link", { exact: true, name: `${name} ↗` }),
+          path
+        ).toHaveAttribute("href", href);
+      })
+    );
+    await expect(
+      footer.locator('a[href*="discord"], a[href*="youtube.com"]'),
+      path
+    ).toHaveCount(STUDIO_CHANNELS.length);
   });
 });
 
@@ -332,6 +346,7 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
   page,
   request,
 }) => {
+  allowPerPage(PRODUCTS.length);
   await page.goto("/press");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Press kit");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
@@ -340,12 +355,11 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
   );
   const main = page.locator("main");
   await expect(main).toContainText(
-    `${STUDIO.publisher} makes open-source audio plugins`
+    `${STUDIO.publisher}’s plugins are written with AI coding agents`
   );
-  await expect(main.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute(
-    "href",
-    `mailto:${SUPPORT_EMAIL}`
-  );
+  await expect(
+    main.getByRole("link", { name: SUPPORT_EMAIL }).first()
+  ).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
   const markLinks = await main
     .locator("#mark-title + .press-mark a")
     .evaluateAll((links) =>
@@ -401,8 +415,8 @@ test("every page carries the AI-assistance note, pinned on desktop and resting b
       "Like much modern software, our plugins are written with AI assistance"
     );
     await expect(
-      note.getByRole("link", { name: "How we work" })
-    ).toHaveAttribute("href", "/about#open");
+      note.getByRole("link", { name: "How we build" })
+    ).toHaveAttribute("href", "/how-we-build");
     if (isMobile) {
       expect(
         await note.evaluate((element) => getComputedStyle(element).position),
@@ -575,4 +589,23 @@ test("a plug-in page's buy bar sits clear of the AI note and keeps phone sticky 
   expect(Math.round(footerBox.y + footerBox.height)).toBeLessThanOrEqual(
     Math.round(noteBox.y) + 1
   );
+});
+
+test("the press kit's screenshots download as PNGs and How we build lists every plugin's tests", async ({
+  page,
+}) => {
+  await page.goto("/press");
+  const png = page
+    .getByRole("definition")
+    .filter({ has: page.locator('a[href^="/press/"][href$=".png"]') })
+    .first()
+    .getByRole("link")
+    .first();
+  const href = await png.getAttribute("href");
+  expect(href).not.toBeNull();
+  const response = await page.request.get(href ?? "");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("image/png");
+  await page.goto("/how-we-build");
+  await expect(page.locator("tr[data-evidence]")).toHaveCount(PRODUCTS.length);
 });

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { GET as getLogo } from "../app/logo.png/route.ts";
 import { buildSitemap } from "../app/sitemap.ts";
+import StudioChannels from "../app/studio-channels.ts";
 import {
   PRODUCTS,
   PRODUCTS_BY_SLUG,
   STUDIO,
-  studioProfiles,
+  STUDIO_CHANNELS,
 } from "../lib/catalog.ts";
 import { UPDATED } from "../lib/legal.ts";
 import { readCatalog } from "../lib/releases.ts";
@@ -79,24 +83,29 @@ void test("readCatalog tracks firstDate from the earliest public release and dat
   assert.equal(releases[0]?.date, "2026-12-06");
 });
 
-void test("the footer and sameAs name the YouTube channel and Discussions only once their URL is set", () => {
-  const youtube = "https://www.youtube.com/@humanbeingaudio";
-  const discussions = `${STUDIO.repository}/discussions`;
-  assert.deepEqual(studioProfiles({}), []);
-  assert.deepEqual(studioProfiles({ discussions: "", youtube: "" }), []);
-  assert.deepEqual(organizationSameAs({}), [STUDIO.repository]);
-  assert.deepEqual(studioProfiles({ discussions, youtube }), [
-    { href: youtube, name: "YouTube" },
-    { href: discussions, name: "Discussions" },
-  ]);
-  assert.deepEqual(organizationSameAs({ discussions, youtube }), [
+void test("a channel listed in STUDIO_CHANNELS is linked in the footer and named in the Organization's sameAs", () => {
+  const discord = { href: "https://discord.gg/example", name: "Discord" };
+  const footer = (channels?: readonly (typeof discord)[]) =>
+    renderToStaticMarkup(
+      createElement(StudioChannels, channels === undefined ? {} : { channels })
+    );
+  assert.equal(footer([]), "");
+  assert.deepEqual(organizationSameAs([]), [STUDIO.repository]);
+  assert.equal(footer([discord]), `<a href="${discord.href}">Discord ↗</a>`);
+  assert.deepEqual(organizationSameAs([discord]), [
     STUDIO.repository,
-    youtube,
-    discussions,
+    discord.href,
   ]);
-  assert.deepEqual(organizationSameAs({ youtube }), [
+  // The site itself renders the canonical list: every channel listed there, and nothing else.
+  assert.equal(
+    footer(),
+    STUDIO_CHANNELS.map(
+      ({ href, name }) => `<a href="${href}">${name} ↗</a>`
+    ).join("")
+  );
+  assert.deepEqual(organizationSameAs(), [
     STUDIO.repository,
-    youtube,
+    ...STUDIO_CHANNELS.map(({ href }) => href),
   ]);
 });
 
