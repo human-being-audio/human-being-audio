@@ -160,6 +160,22 @@ TEST_CASE("hba::dsp::PhaseRotator rotates 20-400 Hz by exact 0..360 deg with fla
     }
 }
 
+TEST_CASE("Stereo true peaks follow both independent mono detectors across wraps and resets", "[dsp]") {
+    hba::dsp::TruePeakDetector stereo, left, right;
+    for (int i = 0; i < 2048; ++i) {
+        if (i == 853) {
+            stereo.reset();
+            left.reset();
+            right.reset();
+        }
+        const double a = i == 240 ? std::numeric_limits<double>::quiet_NaN() : std::sin(1.71 * i) * 0.92;
+        const double b = i == 927 ? std::numeric_limits<double>::infinity() : std::cos(2.12 * i) * 0.97;
+        const double expected = std::max(left.processMono(a), right.processMono(b));
+        CAPTURE(i);
+        CHECK(stereo.process(a, b) == Catch::Approx(expected).margin(2e-6));
+    }
+}
+
 TEST_CASE("hba::dsp::Limiter holds true peaks under ceiling and maintains zero box-sum drift", "[dsp][engine]") {
     using namespace hba::dsp;
     Limiter lim;
