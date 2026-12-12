@@ -6,6 +6,7 @@ import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { UPDATED } from "../../lib/legal.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import { PORTAL } from "../../lib/store.ts";
+import { organizationSameAs } from "../../lib/structured-data.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 interface ViolationRecord {
@@ -115,7 +116,7 @@ test("structured data includes Organization logo, Offer availability and dates, 
       url: new URL("/logo.png", STUDIO.website).href,
     },
     name: STUDIO.publisher,
-    sameAs: [STUDIO.repository],
+    sameAs: organizationSameAs(),
   });
 
   await page.goto("/plugins/tract-form");
