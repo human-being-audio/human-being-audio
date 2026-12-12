@@ -50,24 +50,44 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     void push(const Snapshot& beforeChange) {
         lastCoalesceTag_ = 0;
         auto& h = active();
-        h.redo.clear();
+        taken_.emplace();
+        taken_->redo.swap(h.redo);
         if (!h.undo.empty() && h.undo.back() == beforeChange)
             return;
-        pushCapped(h.undo, beforeChange);
+        if (h.undo.size() >= kMaxDepth) {
+            taken_->oldest = std::move(h.undo.front());
+            h.undo.pop_front();
+        }
+        h.undo.push_back(beforeChange);
+        taken_->pushed = true;
     }
 
     // Closes an edit that ended where it began (a click on a control that moved nothing, a depth
-    // dragged back to zero): the step its begin recorded goes, so Undo never does nothing.
+    // dragged back to zero): the step its begin recorded goes, so Undo never does nothing, and the
+    // redo and oldest step that its push took come back, so Undo and Redo are as they were.
     // A burst of nudges that came back where it began loses its step here, so the next nudge starts a new one rather
     // than joining a step that is gone.
     // True when a step went.
     bool dropIfUnchanged(const Snapshot& current) {
         auto& h = active();
-        if (h.undo.empty() || !(h.undo.back() == current))
+        if (h.undo.empty() || !(h.undo.back() == current)) {
+            // A burst of nudges goes on, so the push that opened it can still be given back.
+            if (lastCoalesceTag_ == 0)
+                taken_.reset();
             return false;
-        h.undo.pop_back();
+        }
         lastCoalesceTag_ = 0;
-        return true;
+        // A push that found its step already on top recorded nothing, so nothing of the stack goes.
+        const bool recorded = !taken_ || taken_->pushed;
+        if (recorded)
+            h.undo.pop_back();
+        if (taken_) {
+            h.redo = std::move(taken_->redo);
+            if (taken_->oldest)
+                h.undo.push_front(std::move(*taken_->oldest));
+            taken_.reset();
+        }
+        return recorded;
     }
 
     // Coalesces rapid continuous edits sharing the same non-zero `tag` within `windowMs` of the previous call
@@ -86,6 +106,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
 
     std::optional<Snapshot> undo(const Snapshot& current) {
         lastCoalesceTag_ = 0;
+        taken_.reset();
         auto& h = active();
         if (h.undo.empty())
             return std::nullopt;
@@ -97,6 +118,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
 
     std::optional<Snapshot> redo(const Snapshot& current) {
         lastCoalesceTag_ = 0;
+        taken_.reset();
         auto& h = active();
         if (h.redo.empty())
             return std::nullopt;
@@ -110,6 +132,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     // from A (so the user starts tweaking from their current sound) with an empty B history.
     Snapshot toggleAB(const Snapshot& current) {
         lastCoalesceTag_ = 0;
+        taken_.reset();
         const std::size_t from = activeSlot_;
         const std::size_t to = 1u - from;
         slots_[from].snapshot = current;
@@ -125,6 +148,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     // untouched. Copying into a slot that was never visited just initialises it.
     void copyActiveToOther(const Snapshot& current) {
         lastCoalesceTag_ = 0;
+        taken_.reset();
         auto& self = slots_[activeSlot_];
         auto& other = slots_[1u - activeSlot_];
         self.snapshot = current;
@@ -143,6 +167,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     // Drops the undo/redo stacks of both slots (e.g. after loading a session). A/B snapshots stay.
     void clearHistory() noexcept {
         lastCoalesceTag_ = 0;
+        taken_.reset();
         for (auto& slot : slots_) {
             slot.undo.clear();
             slot.redo.clear();
@@ -156,6 +181,13 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
         std::optional<Snapshot> snapshot; // the slot's sound while the other slot is active
     };
 
+    // What the last push took from the active slot, which a step dropped unchanged gives back.
+    struct Taken {
+        std::deque<Snapshot> redo;
+        std::optional<Snapshot> oldest;
+        bool pushed = false;
+    };
+
     Slot& active() noexcept { return slots_[activeSlot_]; }
 
     static void pushCapped(std::deque<Snapshot>& stack, const Snapshot& value) {
@@ -165,6 +197,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     }
 
     std::array<Slot, 2> slots_{};
+    std::optional<Taken> taken_;
     std::uint64_t lastCoalesceTag_ = 0;
     std::int64_t lastCoalesceMs_ = 0;
     std::size_t activeSlot_ = 0;

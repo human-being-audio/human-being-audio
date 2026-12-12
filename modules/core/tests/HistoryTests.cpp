@@ -275,3 +275,63 @@ TEST_CASE("A nudge burst that comes back where it began, then goes on, is still 
     REQUIRE(h.canUndo());
     CHECK(h.undo(value) == 5);
 }
+
+TEST_CASE("A step dropped unchanged gives back the redo and the oldest step its push took", "[history]") {
+    SECTION("Redo survives a press that moves nothing") {
+        IntHistory h;
+        h.push(1);
+        REQUIRE(h.undo(2) == 1);
+        h.push(1);
+        CHECK_FALSE(h.canRedo());
+        CHECK(h.dropIfUnchanged(1));
+        CHECK_FALSE(h.canUndo());
+        REQUIRE(h.canRedo());
+        CHECK(h.redo(1) == 2);
+    }
+    SECTION("A full history keeps its oldest step") {
+        hba::core::History<int, 3> h;
+        h.push(0);
+        h.push(1);
+        h.push(2);
+        h.push(3);
+        CHECK(h.dropIfUnchanged(3));
+        CHECK(h.undo(3) == 2);
+        CHECK(h.undo(2) == 1);
+        CHECK(h.undo(1) == 0);
+        CHECK_FALSE(h.canUndo());
+    }
+    SECTION("A push that found its step already on top takes no step away") {
+        IntHistory h;
+        h.push(4);
+        h.push(5);
+        REQUIRE(h.undo(6) == 5); // now at 5, with 4 to undo and 6 to redo
+        h.push(4);               // the sound went back to 4 unrecorded, so this press records nothing
+        CHECK_FALSE(h.dropIfUnchanged(4));
+        REQUIRE(h.canUndo());
+        CHECK(h.undo(4) == 4);
+        CHECK(h.redo(4) == 4);
+        CHECK(h.redo(4) == 6);
+    }
+    SECTION("A burst of nudges that comes back gives back the redo it took") {
+        IntHistory h;
+        h.push(1);
+        REQUIRE(h.undo(2) == 1);
+        h.pushCoalesced(1, 7u, 1000);
+        CHECK_FALSE(h.dropIfUnchanged(2));
+        h.pushCoalesced(2, 7u, 1040);
+        CHECK(h.dropIfUnchanged(1));
+        CHECK_FALSE(h.canUndo());
+        REQUIRE(h.canRedo());
+        CHECK(h.redo(1) == 2);
+    }
+    SECTION("Undo between the push and the drop keeps what it made") {
+        IntHistory h;
+        h.push(1);
+        REQUIRE(h.undo(2) == 1);
+        h.push(1);
+        REQUIRE(h.undo(1) == 1);
+        CHECK_FALSE(h.dropIfUnchanged(1));
+        CHECK(h.redo(1) == 1);
+        CHECK_FALSE(h.canRedo());
+    }
+}

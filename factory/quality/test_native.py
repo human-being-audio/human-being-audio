@@ -232,7 +232,8 @@ class NativeQualityTests(unittest.TestCase):
                          ["website", "factory"])
         self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
                          ["website", "factory"])
-        self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"], ["factory"])
+        self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"],
+                         ["website", "factory"])
         plan = native.plan_checks(self.products, ["products/future-instrument/core/new.cpp"])
         self.assertEqual(plan["products"], ["future-instrument"])
         self.assertEqual(plan["macos"], ["future-instrument"])
@@ -246,7 +247,8 @@ class NativeQualityTests(unittest.TestCase):
                 plan = native.plan_checks(CATALOGUE, [path])
                 self.assertIn("website", plan["jobs"])
                 self.assertEqual(plan["products"], [slug])
-        self.assertNotIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
+        # The website's changelog and digest are read from release notes.
+        self.assertIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
 
     def test_a_change_to_a_manual_or_requirements_input_runs_the_website(self):
         for path in ("products/datum/README.md", "products/datum/plugin/src/PluginModel.cpp",
@@ -261,7 +263,7 @@ class NativeQualityTests(unittest.TestCase):
     def test_version_only_changes_keep_release_checks_and_real_native_changes(self):
         product = "products/tract-form/CMakeLists.txt"
         paths = [product, "products/tract-form/docs/releases/1.1.2.md"]
-        self.assertEqual(native.plan_checks(self.products, paths, {product})["jobs"], ["factory"])
+        self.assertEqual(native.plan_checks(self.products, paths, {product})["jobs"], ["website", "factory"])
         mixed = native.plan_checks(self.products, [*paths, "products/pole-field/engine.cpp"], {product})
         self.assertEqual(mixed["products"], ["pole-field"])
         self.assertIn("factory", mixed["jobs"])

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Undo, Redo and A/B on each product's open editor (hba/host/parameter_gestures.h, hba/core/history.h), built by
 // hba_product_tests against its plug-in and driven as a player edits. One edit is one step; two axes moved together
-// are one step; a burst of nudges is one step, even one that passes back through where it began; an edit the history
-// leaves out records no step and removes none. Undo, Redo and A/B tell the host of the parameters they move, each
-// inside its own gesture, and of no others.
+// are one step; a burst of nudges is one step, even one that passes back through where it began; a press that moves
+// nothing leaves Undo and Redo as they were; an edit the history leaves out records no step and removes none. Undo,
+// Redo and A/B tell the host of the parameters they move, each inside its own gesture, and of no others.
 #include <hba/host/plugin_editor.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -223,6 +223,31 @@ TEST_CASE("A burst of nudges is one step, even one that passes back through wher
     model.undo();
     CHECK(model.get(id) == was);
     CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("A press that moves nothing leaves Undo and Redo as they were", "[history]") {
+    const auto ids = recordedParams(1);
+    if (ids.empty())
+        SKIP("the product records no continuous parameter in its history");
+    const int id = ids.front();
+    Session s;
+    auto& model = *s.model;
+    INFO("parameter " << model.param(id).key);
+    const float was = model.get(id);
+    edit(model, id, farEnd(model.param(id), was));
+    const float now = model.get(id);
+    model.undo();
+    REQUIRE(model.canRedo());
+
+    model.begin(id);
+    model.end(id);
+    model.beginNudge(id);
+    model.set(id, was);
+    model.end(id);
+    CHECK_FALSE(model.canUndo());
+    REQUIRE(model.canRedo());
+    model.redo();
+    CHECK(model.get(id) == now);
 }
 
 TEST_CASE("An edit the history leaves out records no step and removes none", "[history]") {
