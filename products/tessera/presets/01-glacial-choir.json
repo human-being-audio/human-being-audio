@@ -60,7 +60,7 @@
         "octave": 0,
         "limit": true,
         "ceiling": -0.5,
-        "outputGain": -1.0,
+        "outputGain": -2.5,
         "motion": 1.0
     },
     "macroNames": [

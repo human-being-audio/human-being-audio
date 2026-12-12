@@ -36,12 +36,15 @@ const nonEmpty = (value: string | undefined): string | undefined =>
   value !== undefined && value.length > 0 ? value : undefined;
 
 // `price` is the catalogue price (studio.json), whether or not this deployment's store is open:
-// free plug-ins offer at 0, paid ones at their price. Ratings are intentionally omitted until real
-// user reviews exist.
+// free plug-ins offer at 0, paid ones at their price. It is offered as its card offers it: with a
+// public release, or while the release feed can't be read (an outage never takes Buy away). With
+// no release there is no offer, as nothing is sold as a pre-order. Ratings are intentionally
+// omitted until real user reviews exist.
 export const productJsonLd = (
   product: Product,
   release: ProductRelease | undefined,
-  image: string | undefined
+  image: string | undefined,
+  unavailable = false
 ): Record<string, unknown> => {
   const url = absolute(pluginPath(product.slug));
   const modified = nonEmpty(release?.date);
@@ -59,16 +62,16 @@ export const productJsonLd = (
     isAccessibleForFree: product.tier === "free",
     license: `https://spdx.org/licenses/${product.license}.html`,
     name: product.name,
-    offers: {
-      "@type": "Offer",
-      availability:
-        release === undefined
-          ? "https://schema.org/PreOrder"
-          : "https://schema.org/InStock",
-      price: product.tier === "free" ? "0" : String(product.price),
-      priceCurrency: STUDIO.store.currency,
-      url,
-    },
+    offers:
+      release !== undefined || unavailable
+        ? {
+            "@type": "Offer",
+            availability: "https://schema.org/InStock",
+            price: product.tier === "free" ? "0" : String(product.price),
+            priceCurrency: STUDIO.store.currency,
+            url,
+          }
+        : undefined,
     operatingSystem: Object.values(PLATFORMS).join(", "),
     publisher,
     sameAs: `${STUDIO.repository}/tree/main/products/${product.slug}`,

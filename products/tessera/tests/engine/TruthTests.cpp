@@ -12,7 +12,9 @@
 #include "ts/params.h"
 #include "ts/preset.h"
 
+#include <hba/core/mutate.h>
 #include <hba/core/preset_canon.h>
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
@@ -23,8 +25,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
+#include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 using Catch::Approx;
@@ -618,4 +624,75 @@ TEST_CASE("Shade and Filter darken a held note across both halves of their trave
         CHECK(half < 0.8 * rest);
         CHECK(full < 0.8 * half);
     }
+}
+
+TEST_CASE("Factory presets play one chord within 6 dB of each other at their loudest", "[engine][preset][level]") {
+    // Louder reads as better, so stepping through the bank compares presets by how loud they play. The chord is
+    // ts-render's default (Fm9 then Dbmaj7), so the hba-preset-macros audit measures what this test does.
+    struct Note {
+        double start, end;
+        int note;
+        float velocity;
+    };
+    constexpr std::array<Note, 9> chord{{{0.0, 3.7, 41, 0.84f},
+                                         {0.0, 3.7, 53, 0.76f},
+                                         {0.0, 3.7, 56, 0.74f},
+                                         {0.0, 3.7, 60, 0.75f},
+                                         {0.0, 3.7, 63, 0.72f},
+                                         {4.0, 7.7, 49, 0.84f},
+                                         {4.0, 7.7, 56, 0.76f},
+                                         {4.0, 7.7, 60, 0.75f},
+                                         {4.0, 7.7, 65, 0.78f}}};
+    constexpr double sr = 48000.0, framesPerBeat = sr / 2.0, maxSpreadDb = 6.0;
+    constexpr int frames = static_cast<int>(10.0 * framesPerBeat);
+
+    std::vector<std::filesystem::path> files;
+    for (const auto& entry : std::filesystem::directory_iterator(TS_PRESET_DIR))
+        if (entry.path().extension() == ".json")
+            files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    REQUIRE(files.size() > 1);
+
+    // Engines share the built-in terrains only while one holds them, so this one spares each preset a rebuild.
+    ts::Engine terrains;
+    terrains.prepare(sr, 64);
+    std::vector<std::pair<float, std::string>> levels;
+    const auto step = static_cast<std::size_t>(hba::core::test::sweepStep(9));
+    for (std::size_t i = 0; i < files.size(); i += step) {
+        const auto preset = ts::parsePreset(hba::core::readPresetText(files[i]));
+        REQUIRE(preset);
+        ts::Engine engine;
+        engine.prepare(sr, 64);
+        engine.setRoutes(preset->routes);
+        engine.setModCurves(preset->curves);
+        std::vector<float> left(frames), right(frames);
+        std::array<bool, chord.size()> on{}, off{};
+        const ts::Expression expr{};
+        for (int pos = 0; pos < frames; pos += 64) {
+            const double beat = pos / framesPerBeat;
+            for (std::size_t n = 0; n < chord.size(); ++n) {
+                if (!on[n] && beat >= chord[n].start) {
+                    engine.noteOn(chord[n].note, chord[n].velocity);
+                    on[n] = true;
+                }
+                if (!off[n] && beat >= chord[n].end) {
+                    engine.noteOff(chord[n].note);
+                    off[n] = true;
+                }
+            }
+            const ts::Transport transport{120.0, beat, true};
+            engine.process(preset->params, transport, expr, left.data() + pos, right.data() + pos,
+                           std::min(64, frames - pos));
+        }
+        levels.emplace_back(hba::core::measureLevel(left, right, sr).loudestDb, files[i].stem().string());
+    }
+    std::sort(levels.begin(), levels.end());
+    const float median = levels[levels.size() / 2].first;
+    std::ostringstream bank;
+    for (const auto& [db, name] : levels)
+        bank << name << ' ' << db - median << " dB\n";
+    INFO("Each preset's loudest 100 ms against the bank's median:\n"
+         << bank.str()
+         << "Bring the loudest and quietest toward the median with their Output (outputGain), not their sound.");
+    CHECK(levels.back().first - levels.front().first <= maxSpreadDb);
 }

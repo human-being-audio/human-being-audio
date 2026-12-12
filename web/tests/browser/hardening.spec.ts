@@ -127,12 +127,12 @@ test("structured data includes Organization logo, Offer availability and dates, 
   const productLd: unknown = JSON.parse(productLdText ?? "[]");
   const app: unknown = Array.isArray(productLd) ? productLd[0] : undefined;
   expect(isRecord(app)).toBe(true);
-  if (isRecord(app) && isRecord(app.offers)) {
-    expect([
-      "https://schema.org/InStock",
-      "https://schema.org/PreOrder",
-    ]).toContain(app.offers.availability);
+  if (isRecord(app)) {
     expect(app.aggregateRating).toBeUndefined();
+    // Offered as Buy is: in stock with a release or while the feed is down, and never as a pre-order.
+    if (isRecord(app.offers)) {
+      expect(app.offers.availability).toBe("https://schema.org/InStock");
+    }
   }
 });
 

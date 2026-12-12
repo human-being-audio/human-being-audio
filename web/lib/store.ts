@@ -64,6 +64,10 @@ export const EDITION_SLUGS: ProductSlug[] = PAID_SLUGS.filter((slug) => {
   return "firstEdition" in meta && meta.firstEdition <= EDITION;
 });
 
+// A paid plug-in in the edition on sale: the only kind whose page offers the bundle.
+export const inEdition = (slug: ProductSlug): boolean =>
+  EDITION_SLUGS.includes(slug);
+
 export const bundleSummary = (): BundleSummary => {
   const separateTotal = EDITION_SLUGS.reduce(
     (sum, slug) => sum + priceOf(slug),
@@ -186,7 +190,8 @@ export const sellsHere = (
 // What a product's card offers. `buy` and `bundle` are checkout links whenever this deployment
 // sells them and either a public release exists or the release feed is temporarily unreachable
 // (so a GitHub outage never breaks checkout). A paid product whose feed answered cleanly with no
-// release yet suppresses plain Buy links so it never sells as an unannounced pre-order.
+// release yet suppresses plain Buy links so it never sells as an unannounced pre-order. Only a
+// plug-in in the edition on sale offers the bundle.
 // `linked(asset)` says whether the card links one of a release's downloads: it has a url, and
 // the store doesn't sell it here.
 export const productOffer = (
@@ -197,7 +202,7 @@ export const productOffer = (
   const { hasRelease = true, unavailable = false } = options;
   const releasedOrUncertain = hasRelease || unavailable;
   const sold = product.tier === "paid" && sellsHere(product.slug, env);
-  const bundleSold = product.tier === "paid" && sellsHere(BUNDLE, env);
+  const bundleSold = inEdition(product.slug) && sellsHere(BUNDLE, env);
   return {
     bundle: bundleSold && releasedOrUncertain ? checkoutHref(BUNDLE) : null,
     buy: sold && releasedOrUncertain ? checkoutHref(product.slug) : null,
