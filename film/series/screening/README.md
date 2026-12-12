@@ -1,6 +1,6 @@
 # Product Sessions screening room
 
-Open `index.html` directly in a browser. Keep it next to `Sessions/` and `Current/`. Playback, captions, fonts and notes all work offline. Drafts show new music alongside footage recorded separately in Ableton Live. The current cuts are copies of the website films for comparison.
+Open `index.html` directly in a browser. Keep it next to `Sessions/` and `Current/`. Playback, captions, fonts and notes all work offline. Drafts show new music alongside footage recorded separately in Ableton Live. The labels reflect the original review. **Current** holds the website films that preceded Product Sessions. **Draft** plays the new cuts.
 
 **Play all** starts at the first ready draft and plays the new cuts in sequence. Choose a product to leave the queue. **A** and **B** switch between Draft and Current. Each remembers its own playhead while the page is open. Use **1–6** for chapters, the left and right arrows for products, and **?** for help. Browser controls take over the arrow keys when the video has focus.
 
@@ -8,11 +8,24 @@ Open `index.html` directly in a browser. Keep it next to `Sessions/` and `Curren
 
 ## Build
 
-Run from `film/` in a checkout with the prepared mark and fonts in `public/`. The generator uses Python 3.12 and the standard library. Run it with `--preview` and refresh the browser to include newly completed drafts during rendering. The final build checks for a nonempty MP4, JPG, VTT and SRT per draft. It writes `index.html` and copies current movies and posters from `web/public/media/` into `Current/`. It leaves `Sessions/` untouched.
+Run from `film/` with the prepared mark and fonts in `public/`. The generator uses Python 3.12 and the standard library. To refresh an existing screening, point it at the folder containing `Current/` and `Sessions/`. It replaces `index.html` and leaves both media folders unchanged.
 
 ```sh
-dest="$HOME/Movies/HBA - Product Sessions"
-python3 series/screening/screening.py --preview "$dest"
+archive="$HOME/Movies/HBA - Product Sessions"
+python3 series/screening/screening.py "$archive"
+```
+
+For a new screening, supply the original comparison folder once. The generator copies the archived `<slug>.mp4` and `<slug>.webp` files into a new `Current/`. It rejects `--originals` if that folder already exists. If any original is empty or missing, restore it from the archive. The website media can change independently.
+
+```sh
+dest="$HOME/Movies/HBA - Product Sessions - Next"
+python3 series/screening/screening.py "$dest" --originals "$archive/Current" --preview
+```
+
+While drafts render, repeat the first command below and refresh the browser. Omit `--preview` when all films are ready to require a nonempty MP4, JPG, VTT and SRT per draft. Both modes require the complete comparison set.
+
+```sh
+python3 series/screening/screening.py "$dest" --preview
 python3 series/screening/screening.py "$dest"
 python3 -m unittest discover -s series/screening
 node series/screening/verify.cjs "$dest"

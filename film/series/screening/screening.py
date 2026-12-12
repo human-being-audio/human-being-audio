@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Create the offline Product Sessions screening page without touching the new cuts."""
+"""Build the offline screening page against a fixed archive of comparison cuts."""
 
 import argparse
 import base64
 import json
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -64,20 +65,38 @@ def playlist(dest, preview):
     return result
 
 
-def build(dest, preview):
-    items = playlist(dest, preview)
+def prepare_current(dest, items, originals):
     current = dest / "Current"
-    current.mkdir(parents=True, exist_ok=True)
-    for item in items:
-        slug = item["slug"]
-        folder = ROOT / "web/public/media" / slug
-        for ext, suffix in (("webp", "-demo-poster.webp"), ("mp4", "-demo.mp4")):
-            src, dst = folder / (slug + suffix), current / f"{slug}.{ext}"
-            if not dst.exists() or (src.stat().st_size, src.stat().st_mtime_ns) != (
-                dst.stat().st_size,
-                dst.stat().st_mtime_ns,
-            ):
-                shutil.copy2(src, dst)
+    if originals is None and not current.is_dir():
+        raise ValueError(
+            "For a new screening, supply --originals /path/to/archive/Current"
+        )
+    if originals is not None and current.exists():
+        raise FileExistsError(
+            f"{current} already exists. Omit --originals to refresh the page."
+        )
+    source = current if originals is None else originals
+    files = [
+        source / f"{item['slug']}.{ext}" for item in items for ext in ("mp4", "webp")
+    ]
+    missing = [p.name for p in files if not p.is_file() or not p.stat().st_size]
+    if missing:
+        raise ValueError(
+            f"Restore the missing originals in {source}: " + ", ".join(missing)
+        )
+    if originals is None:
+        return
+    dest.mkdir(parents=True, exist_ok=True)
+    # A failed copy must leave no partial archive for future refreshes.
+    with TemporaryDirectory(dir=dest) as temp:
+        for p in files:
+            shutil.copy2(p, temp)
+        Path(temp).rename(current)
+
+
+def build(dest, preview, originals=None):
+    items = playlist(dest, preview)
+    prepare_current(dest, items, originals)
     html = (HERE / "layout.html").read_text()
     for key, value in {
         "CSS": (HERE / "style.css").read_text(),
@@ -102,6 +121,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Keep current films available while drafts render",
     )
+    parser.add_argument(
+        "--originals",
+        type=Path,
+        help="Seed a new screening from the archived Current directory of MP4s and posters",
+    )
     args = parser.parse_args()
-    count, total = build(args.destination, args.preview)
+    count, total = build(args.destination, args.preview, args.originals)
     print(f"{count}/{total} drafts ready at {args.destination / 'index.html'}")

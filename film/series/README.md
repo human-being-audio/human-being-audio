@@ -1,8 +1,8 @@
 # Product Sessions
 
-These 23 screening cuts each tell one product’s story in 40 bars. The current site videos remain in place. There are no changes to plug-in releases or website playback.
+These 23 screening cuts each tell one product’s story in 40 bars. The screening archive keeps the previous website videos for comparison with the approved Product Sessions.
 
-Open `~/Movies/HBA - Product Sessions/index.html` in Chrome or Safari. **A** selects the draft and **B** selects the existing cut. **N** starts a private timestamped note. Export notes before switching browsers. See the [screening guide](screening/README.md) for playlist controls and the offline browser test.
+Open `~/Movies/HBA - Product Sessions/index.html` in Chrome or Safari. **A** selects the Product Sessions cut labelled Draft and **B** selects the earlier website cut labelled Current. **N** starts a private timestamped note. Export notes before switching browsers. See the [screening guide](screening/README.md) for playlist controls and the offline browser test.
 
 ## Open an edit
 
@@ -31,16 +31,29 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 
 ## Render review copies
 
-Choose a new destination for a new pass. These commands replace files with matching names. The first step writes the mix, measured waveform, captions and 1080p MP4, decodes the AAC and video, and checks stream timing, levels and fast start. The screening page reads the comparison originals from `web/public/media/` in the full repository. The chaptered reel uses the finished pictures and the corresponding PCM mixes. Its continuous AAC encode has an additional 0.7 dB of headroom for peaks that differ from the individual encodes.
+Choose a new destination for a new pass. These commands replace files with matching names. The first step writes the mix, measured waveform, captions and 1080p MP4, decodes the AAC and video, and checks stream timing, levels and fast start. For a new screening, seed `Current/` once from the original delivery archive. Omit `--originals` on subsequent refreshes to preserve the comparison set. The chaptered reel uses the finished pictures and the corresponding PCM mixes. Its continuous AAC encode has an additional 0.7 dB of headroom for peaks that differ from the individual encodes.
 
 ```sh
+archive="$HOME/Movies/HBA - Product Sessions"
 dest="$HOME/Movies/HBA - Product Sessions - Next"
 .venv/bin/python series/deliver_sessions.py "$dest" all
-.venv/bin/python series/screening/screening.py "$dest"
+.venv/bin/python series/screening/screening.py "$dest" --originals "$archive/Current"
 .venv/bin/python series/reel.py "$dest"
 ```
 
 For one film replace `all` with e.g. `aperture` and use `--preview` on the screening command while other films are pending. To refresh only the Studio audio and waveform, use `.venv/bin/python series/sessions.py mix aperture`. Use delivery’s `--mux-only` only if the cached picture and prepared mix already match the edit. A change to music requires a fresh picture. Check the contact sheets and measurements in `Checks/`. Use the draft render script for internal review only.
+
+## Encode for product pages
+
+From `film/` on the matching edit, restore the archive and verify its checksums first. With FFmpeg (libx264, libvpx-vp9 and libopus) and cwebp installed, run
+
+```sh
+.venv/bin/python series/web_encode.py "$archive" all
+```
+
+Use a slug in place of `all` for one product. The encoder verifies the screening MP4 against `Checks/` and replaces the matching poster, MP4 and WebM in `web/public/media/<slug>/`. MP4 keeps the original AAC stream. WebM uses the matching `public/sessions/<slug>/mix.wav` and final trim. Keep those mixes and the approved masters together. Use `--formats webp` to update just the poster.
+
+Update the English `<slug>-demo.vtt` file alongside the videos when a line or listening cue changes. The product page description, artwork text and duration live in `web/lib/media.ts`. Run `npm test`, `npm run build` and `npx playwright test tests/browser/product-media.spec.ts` from `web/` and check playback on desktop and mobile.
 
 ## Checks
 
