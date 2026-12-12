@@ -36,7 +36,7 @@ const AiNote = () => {
       <p className="wrap">
         Like much modern software, our plugins are written with AI assistance,
         then tested and maintained by people.{" "}
-        <Link href="/about#open">How we work</Link>
+        <Link href="/how-we-build">How we build</Link>
       </p>
     </aside>
   );

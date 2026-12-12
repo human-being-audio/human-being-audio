@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PRODUCTS, STUDIO, studioProfiles } from "../lib/catalog.ts";
+import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
@@ -12,6 +12,7 @@ import SiteAnalytics from "./analytics.tsx";
 
 import "./globals.css";
 import SculptureMount from "./sculpture-mount.tsx";
+import StudioChannels from "./studio-channels.ts";
 import { markImage } from "./studio-mark.ts";
 import TrackClicks from "./track-clicks.tsx";
 
@@ -93,16 +94,13 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           <Link href="/about">About</Link>
           <Link href="/press">Press</Link>
+          <Link href="/how-we-build">How we build</Link>
           <Link href="/#notes">Release notes</Link>
           <Link href="/#install">Install notes</Link>
           <Link href="/learn">Field Guides</Link>
           <a href={STUDIO.repository}>Studio source ↗</a>
           <a href={`${STUDIO.repository}/issues`}>Report a problem ↗</a>
-          {studioProfiles().map(({ href, name }) => (
-            <a href={href} key={href}>
-              {name} ↗
-            </a>
-          ))}
+          <StudioChannels />
           <Link href="/terms">Terms of sale</Link>
           <Link href="/privacy">Privacy</Link>
         </div>
