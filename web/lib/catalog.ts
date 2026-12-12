@@ -129,11 +129,11 @@ const PRODUCT_DETAILS = {
     tagline:
       "Re-edits a live break into jungle cuts, in time with your host’s bars.",
     alt: "Livecut Redux 2.1’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
-    body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by six cutting procedures. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
+    body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by eight cutting modes. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
       [
-        "Six procedures, Always or Held",
-        "CutProc11, WarpCut and SQPusher from Nick Collins’ BBCut, with Bounce, Rush and Loops, each on its own page. Play Always cuts while the host plays; Held cuts while Cut is held on the stage, by a MIDI note or from a host parameter, and lets go on the next beat or bar.",
+        "Phrase Player and eight classic modes",
+        "Stretch the decay of a drum and answer it with a pitched hit. Two pads control where edits land and how they sound. Pin individual beats or write a four-bar pass. Classic presets include CutProc11, WarpCut and SQPusher from Nick Collins’ BBCut, with Bounce, Rush, Loops, Flip and Tape. Flip swaps intact drum hits between beats. Add grain tails or 12-bit sampler colour in Glitch. Always cuts while the host plays. Held cuts while you hold Cut, a MIDI note or the host parameter and lets go on the next beat or bar.",
       ],
       [
         "The phrase as it is cut",
@@ -145,7 +145,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 32 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
+      "Includes 35 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
   },
   "tract-form": {
     learnHref: "/learn/tract-form",

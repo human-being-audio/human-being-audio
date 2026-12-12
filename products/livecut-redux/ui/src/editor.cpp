@@ -61,7 +61,7 @@ void Editor::setFocus(int focus, int tab) {
         c.impactTab = std::clamp(tab, 0, 2);
         break;
     case Focus::glitch:
-        c.glitchTab = std::clamp(tab, 0, 1);
+        c.glitchTab = std::clamp(tab, 0, 2);
         break;
     case Focus::resonance:
         c.resonanceTab = std::clamp(tab, 0, 2);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "SpectralKernel.h"
+#include <lc/slice_cursor.h>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -92,6 +93,7 @@ struct Packet
     Controls spectral;
     OutputContext output;
     DisplaySnapshot display;
+    lc::SliceCursor slice{};
     Events<4> before;
     Events<1> after; // exclusive sourceFrame+1, even with no next source sample
 };

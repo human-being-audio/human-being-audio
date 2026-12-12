@@ -40,7 +40,7 @@ inline void setOnce(Context& ctx, ParamId id, float value) {
     ctx.model.end(id);
 }
 
-std::unique_ptr<Page> grainCutPage(Context& ctx);
+std::unique_ptr<Page> samplerPage(Context& ctx);
 std::unique_ptr<Page> tapeCutPage(Context& ctx);
 std::unique_ptr<Page> slicePage(Context& ctx, int tab);
 std::unique_ptr<Page> impactPage(Context& ctx, int tab);

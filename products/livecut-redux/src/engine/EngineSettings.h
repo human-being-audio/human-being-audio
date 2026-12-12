@@ -34,6 +34,8 @@ enum class ProcessingMode : std::uint8_t { live, studio };
 
 struct Settings {
     // What cuts.
+    Performance performance;
+    PrintParameters print;
     Procedure procedure = Procedure::cutProc11;
     int unitsPerBar = 8;
     std::uint32_t seed = 1;
@@ -71,6 +73,9 @@ struct Settings {
     // The spectral engine.
     bool requestedSpectral = false, spectralFreeze = false;
     float spectralSmearMs = 0.0f, spectralMix = 1.0f;
+    std::uint8_t captureMode() const noexcept HBA_NONBLOCKING {
+        return captureProcedure(procedure, fracture.procedure, performance);
+    }
     LIVECUT_EXACT_EQUALITY(Settings)
 };
 

@@ -1,0 +1,294 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Pulse Check",
+    "category": "Pulses",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.16,
+        "tilt": -0.19,
+        "odd": 0,
+        "detune": 2,
+        "subLevel": 0.49,
+        "width": 0.61,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.18,
+        "viscosity": 0.09,
+        "prism": 0,
+        "stretch": 0,
+        "breath": 0.015,
+        "grain": 0.29,
+        "ripple": 0.12,
+        "phase": 0.25,
+        "cutoff": 1570,
+        "resonance": 0.22,
+        "highpass": 20,
+        "fltEnvAmt": 0,
+        "phaserMix": 0.95,
+        "phaserRate": 0,
+        "phaserOffset": 0.48,
+        "phaserSpacing": 0.62,
+        "ampAttack": 11,
+        "ampDecay": 720,
+        "ampSustain": 0.94,
+        "ampRelease": 180,
+        "fltAttack": 3,
+        "fltDecay": 385,
+        "fltSustain": 0.15,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 230,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.69,
+        "echoMix": 0.06,
+        "echoTime": 375,
+        "echoFeedback": 0.32,
+        "echoDiffusion": 0.46,
+        "chorusMix": 0.08,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.25,
+        "focus": 0.38,
+        "formantMix": 0,
+        "orbit": 0.04,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 55,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Custom",
+        "outputGain": -2.3
+    },
+    "mod1Curve": [
+        [
+            0.0,
+            0.9,
+            0,
+            "smooth"
+        ],
+        [
+            0.125,
+            -0.68,
+            0,
+            "smooth"
+        ],
+        [
+            0.25,
+            -0.77,
+            0,
+            "smooth"
+        ],
+        [
+            0.375,
+            0.38,
+            0,
+            "smooth"
+        ],
+        [
+            0.5,
+            -0.41,
+            0,
+            "smooth"
+        ],
+        [
+            0.625,
+            0.85,
+            0,
+            "smooth"
+        ],
+        [
+            0.75,
+            0.94,
+            0,
+            "smooth"
+        ],
+        [
+            0.875,
+            -0.97,
+            0,
+            "smooth"
+        ]
+    ],
+    "macroNames": [
+        "Blaze",
+        "Pearl",
+        "Vessel",
+        "Boil",
+        "Warp",
+        "Chisel",
+        "Ring",
+        "Shore"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": 0.5209
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": 0.5937
+        },
+        {
+            "source": "Macro 1",
+            "dest": "resonance",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shape",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 2",
+            "dest": "odd",
+            "amount": -0.4562
+        },
+        {
+            "source": "Macro 3",
+            "dest": "formantMix",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 3",
+            "dest": "formant",
+            "amount": 0.37
+        },
+        {
+            "source": "Macro 4",
+            "dest": "advection",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 4",
+            "dest": "viscosity",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 4",
+            "dest": "breath",
+            "amount": 0.645
+        },
+        {
+            "source": "Macro 5",
+            "dest": "stretch",
+            "amount": -0.42,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "ripple",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 6",
+            "dest": "advection",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ripple",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phase",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 1
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": 0.9288
+        },
+        {
+            "source": "Macro 7",
+            "dest": "echoMix",
+            "amount": 0.4222
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.7333
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.2375
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": -0.4222
+        },
+        {
+            "source": "Wheel",
+            "dest": "cutoff",
+            "amount": 0.44
+        },
+        {
+            "source": "Pressure",
+            "dest": "advection",
+            "amount": 0.47
+        },
+        {
+            "source": "Slide",
+            "dest": "phase",
+            "amount": 0.46
+        },
+        {
+            "source": "Mod Env",
+            "dest": "tilt",
+            "amount": 0.31,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "phaserOffset",
+            "amount": 0.43
+        }
+    ]
+}
