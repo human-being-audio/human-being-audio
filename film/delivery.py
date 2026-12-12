@@ -31,10 +31,10 @@ REMOTION = ["node_modules/.bin/remotion"]
 PICTURE = Path("build/picture.mp4")
 
 
-def verify_streams(streams):
+def verify_streams(streams, profile=OUTPUT):
     if len(streams) != 2:
         raise ValueError("Deliver exactly one video and one audio stream")
-    for actual, expected in zip(streams, OUTPUT):
+    for actual, expected in zip(streams, profile):
         for key, value in expected.items():
             if actual.get(key) != value:
                 raise ValueError(f"{key}: got {actual.get(key)}, expected {value}")
@@ -45,15 +45,15 @@ def loudness(output):
     return report
 
 
-def check(path):
+def check(path, profile=OUTPUT):
     info = json.loads(
         subprocess.check_output(
             ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path]
         )
     )
-    verify_streams(info["streams"])
+    verify_streams(info["streams"], profile)
     for stream in info["streams"]:
-        if abs(float(stream["duration"]) - FRAMES / 30) > 0.001:
+        if abs(float(stream["duration"]) - int(profile[0]["nb_frames"]) / 30) > 0.001:
             raise ValueError(f"Incorrect duration in {path}")
     with path.open("rb") as f:
         header = f.read(1024 * 1024)

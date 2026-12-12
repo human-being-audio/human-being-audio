@@ -1,3 +1,4 @@
+import { Session, slugs } from "./Sessions";
 import { Film } from "./Composition";
 import { Composition, Still } from "remotion";
 import { Thumbnail } from "./Design";
@@ -29,5 +30,17 @@ export const RemotionRoot = () => (
       fps={30}
       defaultProps={{ index: 0 }}
     />
+    {slugs.map((slug) => (
+      <Composition
+        key={slug}
+        id={"Session-" + slug}
+        component={Session}
+        width={1920}
+        height={1080}
+        durationInFrames={1680}
+        fps={30}
+        defaultProps={{ slug }}
+      />
+    ))}
   </>
 );

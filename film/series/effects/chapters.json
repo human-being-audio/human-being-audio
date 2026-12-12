@@ -1,0 +1,310 @@
+{
+  "aperture": [
+    {
+      "title": "Half-Bar Inhale",
+      "detail": "A reverse swell between drum hits",
+      "source": "Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Breathing Vault",
+      "detail": "One mono line in a stereo hall",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Nonlinear Cathedral",
+      "detail": "Shimmer rises an octave above the chords",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Into the vault",
+      "detail": "Three spaces in one liquid break",
+      "source": "Full mix"
+    }
+  ],
+  "bench": [
+    {
+      "title": "Drum Bus Snap",
+      "detail": "Split tone, transients and noise",
+      "source": "Datum + Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Reese Z-Plane Furnace",
+      "detail": "Drive the middle band through a pedal",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "West Coast Fold",
+      "detail": "Fold the chords on a parallel bus",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Back on the bus",
+      "detail": "Three processed stems in the break",
+      "source": "Full mix"
+    }
+  ],
+  "conduit": [
+    {
+      "title": "Kick and sub",
+      "detail": "Pull the sub into phase with the kick",
+      "source": "Tract Form + Datum",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Neuro Break Carve",
+      "detail": "Carve the bass around the drums",
+      "source": "Lineage + drums",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Chord Curtain",
+      "detail": "Move competing mids out to the sides",
+      "source": "Valence + lead",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Room for both",
+      "detail": "Three pairs of tracks share the mix",
+      "source": "Full mix"
+    }
+  ],
+  "continuum": [
+    {
+      "title": "Chord Snap",
+      "detail": "Pull the partials towards a new chord",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Chord Echo",
+      "detail": "Retune each repeat of a short stab",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Strummed Glass",
+      "detail": "Fan a single melody into staggered voices",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Another harmony",
+      "detail": "The moved chords meet the strummed lead",
+      "source": "Full mix"
+    }
+  ],
+  "coriolis": [
+    {
+      "title": "Phaser-DDL",
+      "detail": "Sweep moving notches across a reese",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Acid Cavity",
+      "detail": "Cross-feed three nodes on open fifths",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Slow Orbit Halo",
+      "detail": "Turn short chords into swells",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "In orbit",
+      "detail": "Three moving layers over a broken beat",
+      "source": "Full mix"
+    }
+  ],
+  "crestline": [
+    {
+      "title": "Dispersive Weight",
+      "detail": "Shift each frequency in time",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Neuro Snap",
+      "detail": "Compress the break in three bands",
+      "source": "Datum + Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Streaming Glue",
+      "detail": "Hear the chain at matched loudness",
+      "source": "Full mix",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Under the ceiling",
+      "detail": "The full groove through Streaming Glue",
+      "source": "Full mix"
+    }
+  ],
+  "diptych": [
+    {
+      "title": "Hot Ladder",
+      "detail": "Run a reese through two ladders in series",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Twin Choir",
+      "detail": "A different vowel in each ear",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Halo Sides",
+      "detail": "A low-pass on the mid, a comb on the sides",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "A circuit in stereo",
+      "detail": "Bring all three filter pairs together",
+      "source": "Full mix"
+    }
+  ],
+  "livecut-redux": [
+    {
+      "title": "Break Chopper",
+      "detail": "Cut a new phrase from the same drums",
+      "source": "Datum + Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "WarpCut Drill",
+      "detail": "Short rolls decay into the groove",
+      "source": "Datum + Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Rush Drop",
+      "detail": "Pitch the rush into the bar line",
+      "source": "Drums + bass",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Cut to the beat",
+      "detail": "Switch cuts under the lead",
+      "source": "Full mix"
+    }
+  ],
+  "pole-field": [
+    {
+      "title": "Ocean Phase Halo",
+      "detail": "Move a reese through the Phase Razor cube",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Free Drift Choir",
+      "detail": "Slow modulation on a held chord",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Side Phase Halo",
+      "detail": "Send open fifths through Flange Jaw",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "All eight corners",
+      "detail": "Layer the three moving filter fields",
+      "source": "Full mix"
+    }
+  ],
+  "prism-vein": [
+    {
+      "title": "Iridescent Nines",
+      "detail": "Ring the bass at the tones of a chord",
+      "source": "Lineage",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Endless Cloud",
+      "detail": "Hold a chord in a spectral cloud",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Talking Reese",
+      "detail": "Drive a comb on every chord note",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Prismatic harmony",
+      "detail": "MIDI chords lead the resonators",
+      "source": "Full mix"
+    }
+  ],
+  "remanence": [
+    {
+      "title": "Motor Dive Echo",
+      "detail": "Slow the tape under a lead line",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Spring Dub Chamber",
+      "detail": "Send rim hits back around the loop",
+      "source": "Strike Body",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Reverse Spring Swell",
+      "detail": "Play the echoes backwards through springs",
+      "source": "Valence",
+      "before": "Dry",
+      "after": "Processed"
+    },
+    {
+      "title": "Return to tape",
+      "detail": "Let the three delay lines play together",
+      "source": "Full mix"
+    }
+  ]
+}

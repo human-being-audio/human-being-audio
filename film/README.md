@@ -2,6 +2,8 @@
 
 A 72.8-second Human Being Audio film. Seven instruments and effects make one drum & bass track. The editor cutaways are earlier Live 12 performances on matching factory sounds. The new music comes from the same products’ engines, with its own notes, automation and mix. The scrolling waveforms come from this score. The metal sculpture moves to the beat.
 
+The [Product Sessions](series/README.md) branch of this project includes separate 56-second films for all 23 products. Its media archive includes the Signal Matter inputs too.
+
 ## Start with the saved edit
 
 Git holds the production source. The approved recordings, renders and music live in the local delivery archive at `~/Movies/HBA - Signal Matter`. Keep its `Source/` folder with the masters. It includes the catalog and mark from revision `36623cad8`, so you can preview or deliver the approved cut from a duplicate of that folder.
