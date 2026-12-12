@@ -312,6 +312,13 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product8 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+      - name: ${{ steps.batch.outputs.product9 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product9 }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
@@ -526,6 +533,12 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product24 }}
+      - name: ${{ steps.batch.outputs.product25 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product25 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product25 }}
 
   # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
   # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.

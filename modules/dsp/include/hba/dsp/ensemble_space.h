@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// Halide output Space chain:
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Stereo output effects:
 //   1. Three-phase (0 / 120 / 240 deg) Symphonic Stereo Ensemble Chorus
 //   2. Six-stage stereo cascaded allpass Phaser
 //   3. Eight-tap Hadamard Crystal Diffusion Stereo Echo
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <vector>
 
-namespace hl {
+namespace hba::dsp {
 
 inline int nextPow2Clamped(int needed, int lo, int hi) noexcept {
     int p = lo;
@@ -275,21 +275,40 @@ struct StereoPhaser6 {
 };
 
 struct HadamardCrystalEcho {
-    std::vector<float> mainL;
-    std::vector<float> mainR;
+    static constexpr double kRightTime = 0.75;
+    static constexpr double kReturnGain = 0.68;
+    static constexpr double kDirectFade = 0.65;
+    struct Tap {
+        std::vector<float> data;
+        int cursor = 0;
+
+        int size() const noexcept HBA_NONBLOCKING { return static_cast<int>(data.size()); }
+        void push(double sample) noexcept HBA_NONBLOCKING {
+            data[static_cast<std::size_t>(cursor)] = static_cast<float>(sample);
+            if (++cursor == size())
+                cursor = 0;
+        }
+
+        double read(double delay, int available) const noexcept HBA_NONBLOCKING {
+            const int whole = static_cast<int>(std::floor(delay));
+            if (whole > available)
+                return 0.;
+            const double f = delay - whole;
+            const int first = cursor >= whole ? cursor - whole : cursor - whole + size();
+            const int second = first > 0 ? first - 1 : size() - 1;
+            const double older = whole == available ? 0. : data[static_cast<std::size_t>(second)];
+            return (1. - f) * data[static_cast<std::size_t>(first)] + f * older;
+        }
+    };
+    Tap mainL, mainR;
     std::array<std::vector<float>, 8> diff;
-    int mainSize = 0;
-    int mainMask = 0;
     int diffSize = 0;
     int diffMask = 0;
     std::array<int, 8> diffWrite{};
-    int mainWrite = 0;
+    int history = 0;
     double dampL = 0.0;
     double dampR = 0.0;
     double smoothDelay = 0.0;
-    bool delayInit = false;
-    bool activeTail = false;
-    int clearedSamples = 0;
     double cachedSr = 48000.0;
     double delayAlpha = 0.002;
     double lastDamp = -1.0;
@@ -304,12 +323,11 @@ struct HadamardCrystalEcho {
         delayAlpha = 1.0 - std::exp(-1.0 / (0.0104 * fs));
         lastDamp = -1.0;
         lastDampSr = -1.0;
-        // Up to 4.10 s so 1/1 synced delays stay unclamped down to ~59 BPM across 24..192 kHz.
-        const int needMain = static_cast<int>(std::ceil(fs * 4.10)) + 16;
-        mainSize = nextPow2Clamped(needMain, 65536, 524288);
-        mainMask = mainSize - 1;
-        mainL.assign(static_cast<std::size_t>(mainSize), 0.0f);
-        mainR.assign(static_cast<std::size_t>(mainSize), 0.0f);
+        // One whole note at 20 BPM. Size the two taps independently to avoid
+        // padding both to a power of two, especially at high sample rates.
+        constexpr double longest = 4. * 60. / 20.;
+        mainL.data.assign(static_cast<std::size_t>(std::ceil(fs * longest)) + 8, 0.f);
+        mainR.data.assign(static_cast<std::size_t>(std::ceil(fs * longest * kRightTime)) + 8, 0.f);
 
         const int needDiff = static_cast<int>(std::ceil(1500.0 * fs / 48000.0)) + 16;
         diffSize = nextPow2Clamped(needDiff, 2048, 8192);
@@ -320,89 +338,42 @@ struct HadamardCrystalEcho {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        float* ml = mainL.data();
-        float* mr = mainR.data();
-        for (int i = 0; i < mainSize; ++i) {
-            ml[i] = 0.0f;
-            mr[i] = 0.0f;
-        }
-        for (auto& d : diff) {
-            float* dp = d.data();
-            for (int i = 0; i < diffSize; ++i)
-                dp[i] = 0.0f;
-        }
-        for (auto& x : diffWrite)
-            x = 0;
-        mainWrite = 0;
-        dampL = 0.0;
-        dampR = 0.0;
-        smoothDelay = 0.0;
-        delayInit = false;
-        activeTail = false;
-        clearedSamples = 0;
-    }
-
-    double readMain(const std::vector<float>& buf, int wp, double delay) const noexcept HBA_NONBLOCKING {
-        const double d = std::clamp(delay, 4.0, static_cast<double>(mainSize - 4));
-        const int di = static_cast<int>(std::floor(d));
-        const double f = d - static_cast<double>(di);
-        const int i0 = (wp - di) & mainMask;
-        const int i1 = (wp - di - 1) & mainMask;
-        return (1.0 - f) * static_cast<double>(buf[static_cast<std::size_t>(i0)]) +
-               f * static_cast<double>(buf[static_cast<std::size_t>(i1)]);
+        // Every tap checks its age, so one mute invalidates even the oldest
+        // samples immediately without touching megabytes on the audio thread.
+        history = 0;
+        mainL.cursor = mainR.cursor = 0;
+        for (auto& position : diffWrite)
+            position = 0;
+        dampL = dampR = 0.;
+        smoothDelay = 0.;
     }
 
     void process(double sampleRate, double mix, double delaySec, double feedback, double diffusion, double damp,
                  double& ioL, double& ioR) noexcept HBA_NONBLOCKING {
-        if (mainSize < 64 || diffSize < 64)
+        if (mainL.size() < 64 || diffSize < 64)
             return;
         const double m = std::clamp(mix, 0.0, 1.0);
         if (m <= 1.0e-5) {
-            if (!activeTail)
-                return;
-            // Bounded O(1)-per-sample backward scrub clears active delay tail first (~16 ms/s) and finishes the full
-            // 262k-sample ring in ~85 ms @ 48 kHz without an audio-thread memset spike or stale re-enable bursts.
-            constexpr int kScrubStride = 64;
-            for (int k = 0; k < kScrubStride && clearedSamples < mainSize; ++k) {
-                const int idx = (mainWrite - 1 - clearedSamples) & mainMask;
-                mainL[static_cast<std::size_t>(idx)] = 0.0f;
-                mainR[static_cast<std::size_t>(idx)] = 0.0f;
-                if (clearedSamples < diffSize) {
-                    for (int i = 0; i < 8; ++i) {
-                        const int didx = (diffWrite[static_cast<std::size_t>(i)] - 1 - clearedSamples) & diffMask;
-                        diff[static_cast<std::size_t>(i)][static_cast<std::size_t>(didx)] = 0.0f;
-                    }
-                }
-                ++clearedSamples;
-            }
-            dampL = 0.0;
-            dampR = 0.0;
-            delayInit = false;
-            if (clearedSamples >= mainSize) {
-                activeTail = false;
-                clearedSamples = 0;
-            }
+            if (history > 0)
+                reset();
             return;
         }
-        activeTail = true;
-        clearedSamples = 0;
 
         const double fs = std::max(8000.0, sampleRate);
         if (fs != cachedSr) {
             cachedSr = fs;
             delayAlpha = 1.0 - std::exp(-1.0 / (0.0104 * fs));
         }
-        const double targetDelay = std::clamp(delaySec * fs, 16.0, static_cast<double>(mainSize - 8));
-        if (!delayInit) {
+        const double targetDelay = std::clamp(delaySec * fs, 16.0, static_cast<double>(mainL.size() - 8));
+        if (history == 0) {
             smoothDelay = targetDelay;
-            delayInit = true;
         } else {
             smoothDelay += delayAlpha * (targetDelay - smoothDelay);
         }
 
         // Read stereo ping-pong main delay taps (slight 1.00 : 0.75 stereo rhythm offset for wide space)
-        const double tapL = readMain(mainL, mainWrite, smoothDelay);
-        const double tapR = readMain(mainR, mainWrite, smoothDelay * 0.75);
+        const double tapL = mainL.read(smoothDelay, history);
+        const double tapR = mainR.read(smoothDelay * kRightTime, history);
 
         // 8-tap Hadamard orthogonal diffusion network
         std::array<double, 8> h{};
@@ -410,6 +381,8 @@ struct HadamardCrystalEcho {
         for (int i = 0; i < 8; ++i) {
             const int len =
                 std::clamp(static_cast<int>(kDiffLens[static_cast<std::size_t>(i)] * srScale), 8, diffSize - 4);
+            if (len > history)
+                continue;
             const int wp = diffWrite[static_cast<std::size_t>(i)];
             const int rp = (wp - len) & diffMask;
             h[static_cast<std::size_t>(i)] =
@@ -445,8 +418,8 @@ struct HadamardCrystalEcho {
 
         const double cloudL = 0.5 * (h[0] + h[2] - h[4] + h[6]) * kInvSqrt8;
         const double cloudR = 0.5 * (h[1] - h[3] + h[5] + h[7]) * kInvSqrt8;
-        const double wetL = tapL * (1.0 - 0.65 * diffAmt) + cloudL * (0.85 * diffAmt);
-        const double wetR = tapR * (1.0 - 0.65 * diffAmt) + cloudR * (0.85 * diffAmt);
+        const double wetL = tapL * (1.0 - kDirectFade * diffAmt) + cloudL * (0.85 * diffAmt);
+        const double wetR = tapR * (1.0 - kDirectFade * diffAmt) + cloudR * (0.85 * diffAmt);
 
         // Sample-rate-invariant warm 1-pole damping in feedback path (cached per damp/sample-rate)
         const double clampedDamp = std::clamp(damp, 0.0, 1.0);
@@ -461,13 +434,13 @@ struct HadamardCrystalEcho {
 
         const double fb = std::clamp(feedback, 0.0, 0.90);
         // Cross-fed ping-pong write
-        mainL[static_cast<std::size_t>(mainWrite)] = static_cast<float>(std::tanh(ioL + fb * dampR));
-        mainR[static_cast<std::size_t>(mainWrite)] = static_cast<float>(std::tanh(ioR + fb * dampL));
-        mainWrite = (mainWrite + 1) & mainMask;
+        mainL.push(std::tanh(ioL + fb * dampR));
+        mainR.push(std::tanh(ioR + fb * dampL));
+        history = std::min(history + 1, mainL.size());
 
-        ioL += wetL * m * 0.68;
-        ioR += wetR * m * 0.68;
+        ioL += wetL * m * kReturnGain;
+        ioR += wetR * m * kReturnGain;
     }
 };
 
-} // namespace hl
+} // namespace hba::dsp

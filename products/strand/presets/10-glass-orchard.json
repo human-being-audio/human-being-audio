@@ -1,0 +1,243 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Glass Orchard",
+    "category": "Pads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.94,
+        "oscALevel": 0.85,
+        "oscBShape": 0.27,
+        "oscBLevel": 0.31,
+        "oscBPitch": 19,
+        "oscBFine": -4,
+        "detune": 8,
+        "width": 0.92,
+        "split": 0.86,
+        "shear": 0.66,
+        "lowRate": 1,
+        "midRate": 2,
+        "highRate": 7,
+        "lowGain": -4,
+        "midGain": 3,
+        "highGain": -2,
+        "focus": 0.42,
+        "subLevel": 0,
+        "filt1Model": "Sine LP 24",
+        "filt1Cutoff": 1700,
+        "filt1Res": 0.24,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.35,
+        "driveMode": "Quartic",
+        "driveAmt": 0.13,
+        "filt2Model": "Comb+",
+        "filt2Cutoff": 525,
+        "filt2Res": 0.48,
+        "filt2Shape": 0.34,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.44,
+        "ampAttack": 480,
+        "ampDecay": 1680,
+        "ampSustain": 0.7,
+        "ampRelease": 4390,
+        "fltAttack": 1500,
+        "fltDecay": 1850,
+        "fltSustain": 0.54,
+        "fltRelease": 3100,
+        "modAttack": 3,
+        "modDecay": 280,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0.34,
+        "phaserMix": 0,
+        "echoMix": 0.57,
+        "outputGain": -6,
+        "chorusDepth": 0.64,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.63,
+        "echoDiffusion": 0.58,
+        "motion": 1,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 42,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 1,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.22,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/4",
+        "echoDamp": 0.42,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1Rate": "4 bars",
+        "mod2On": true,
+        "mod2Rate": "2 bars"
+    },
+    "macroNames": [
+        "Shroud",
+        "Chimes",
+        "Wind",
+        "Ripen",
+        "Chorus",
+        "Chapel",
+        "Pluck",
+        "Distant"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt2Res",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscBShape",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscBLevel",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 3",
+            "dest": "split",
+            "amount": -0.84
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBFine",
+            "amount": -0.81
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shear",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 4",
+            "dest": "oscAShape",
+            "amount": -0.68
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lowGain",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 5",
+            "dest": "chorusMix",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 5",
+            "dest": "chorusRate",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filtBalance",
+            "amount": 0.63
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Res",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampAttack",
+            "amount": -0.94
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampSustain",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "phaserMix",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "focus",
+            "amount": -0.35
+        },
+        {
+            "source": "Mod 1",
+            "dest": "filtBalance",
+            "amount": 0.19
+        },
+        {
+            "source": "Mod 2",
+            "dest": "oscAShape",
+            "amount": -0.1
+        },
+        {
+            "source": "Wheel",
+            "dest": "midGain",
+            "amount": 0.26
+        },
+        {
+            "source": "Pressure",
+            "dest": "echoMix",
+            "amount": 0.31
+        },
+        {
+            "source": "Slide",
+            "dest": "shear",
+            "amount": -0.57
+        },
+        {
+            "source": "Voice Rnd",
+            "dest": "oscBFine",
+            "amount": 0.11
+        }
+    ]
+}

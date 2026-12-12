@@ -7,6 +7,7 @@
 #include "dp/preset.h"
 #include "dp/renamed.h"
 
+#include <hl/params.h>
 #include <hba/core/test/renamed.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

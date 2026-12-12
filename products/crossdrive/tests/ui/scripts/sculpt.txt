@@ -1,0 +1,45 @@
+# One pad per band. The centre pad addresses Mid only, across for Feed and up for Wet.
+focus 1
+tick 8
+down 616 606
+up 616 606
+tick 3
+expect midFeed -3 0.4
+expect midWet 0.5 0.014
+expect highWet 1 0.001
+expect lowWet 1 0.001
+expect lowSplit 165 1
+expect highSplit 2150 1
+# A live pass follows the moving shape and becomes still after the input ends.
+note on
+tick 25
+shot pads.png
+note off
+tick 185
+still 80
+# The captions and the axis beneath a pad are labels, never coordinates.
+down 554 490
+up 554 490
+down 671 491
+up 671 491
+wheel 560 715 1
+expect midFeed -3 0.4
+expect midWet 0.5 0.014
+# At the end of its range, the upper tag stays inside the active plot.
+param highSplit 14000
+tick 6
+down 831 246
+drag 748 246
+up 748 246
+expect highSplit 6570 28
+# Monitoring the residue does not create a solo or move Mix.
+down 1130 370
+up 1130 370
+tick 8
+expect monitor 2
+expect solo 0
+expect mix 1
+down 1078 370
+up 1078 370
+tick 6
+expect monitor 1

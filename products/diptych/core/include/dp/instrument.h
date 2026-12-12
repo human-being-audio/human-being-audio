@@ -3,10 +3,10 @@
 
 #include "dp/params.h"
 
-#include <hl/filter_law.h>
 #include <vn/zplane_law.h>
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/dual_response.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -16,11 +16,12 @@
 #include <cstddef>
 
 namespace dp {
+namespace dual = hba::dsp::dual;
 
 // Choice zero leaves the studio selector in charge. The next six are Halide, then Vernier in its own order.
 inline constexpr std::array kHalideModels{
-    hl::FilterModel::sineLp24, hl::FilterModel::compLp24, hl::FilterModel::edgeLp24,
-    hl::FilterModel::diode18,  hl::FilterModel::morph12,  hl::FilterModel::phaseWarp,
+    dual::FilterModel::sineLp24, dual::FilterModel::compLp24, dual::FilterModel::edgeLp24,
+    dual::FilterModel::diode18,  dual::FilterModel::morph12,  dual::FilterModel::phaseWarp,
 };
 inline constexpr int kFirstVernier = 1 + static_cast<int>(kHalideModels.size());
 
@@ -34,7 +35,7 @@ struct InstrumentSpec {
 
     friend bool operator==(const InstrumentSpec&, const InstrumentSpec&) = default;
 
-    hl::FilterSpec halide() const noexcept HBA_NONBLOCKING {
+    dual::FilterSpec halide() const noexcept HBA_NONBLOCKING {
         return {kHalideModels[static_cast<std::size_t>(instrument - 1)], cutoffHz, res, shape, true};
     }
 
@@ -60,7 +61,7 @@ class InstrumentResponse {
     // Parallel routing sums complex gains. Vernier's magnitude alone would lose the cancellation between paths.
     std::complex<double> operator()(double hz) const noexcept {
         if (!vernier_)
-            return hl::filterComplex(halide_, hz, rate_);
+            return dual::filterComplex(halide_, hz, rate_);
         const auto z = std::polar(1.0, -hba::dsp::kTwoPi * hz / rate_);
         const auto z2 = z * z;
         std::complex<double> gain = 1.0;
@@ -72,7 +73,7 @@ class InstrumentResponse {
   private:
     double rate_ = 48000.0;
     bool vernier_ = false;
-    hl::FilterSpec halide_{};
+    dual::FilterSpec halide_{};
     vn::zplane::Design design_{};
 };
 
