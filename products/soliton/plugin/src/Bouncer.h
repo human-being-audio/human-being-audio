@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Background stereo WAV bounce for drag-out from Soliton straight onto a DAW timeline or sampler track.
+#pragma once
+
+#include "so/engine.h"
+#include "so/ui/model.h"
+
+#include <hba/host/offline_export.h>
+
+#include <string>
+
+namespace so {
+
+struct BounceRequest {
+    ImagePtr image;
+    Params params{};
+    ModRoutes routes{};
+    ModCurves curves = defaultModCurves();
+    double sampleRate = 48000.0;
+    double barQuarters = 4.0;
+    double bpm = 120.0;
+    int oversampling = 1;
+    ui::Audition audition{};
+    bool operator==(const BounceRequest&) const = default;
+};
+
+class Bouncer {
+  public:
+    Bouncer();
+
+    bool start(const BounceRequest& req, const std::string& presetName);
+    void invalidate() noexcept { worker_.invalidate(); }
+    ui::BounceState state() const noexcept { return worker_.state(); }
+    juce::File file() const { return worker_.file(); }
+
+  private:
+    static std::vector<float> renderAudio(const BounceRequest& req, const hba::host::RenderCancel& cancel);
+
+    hba::host::OfflineWavWorker<BounceRequest, ui::BounceState> worker_;
+};
+
+} // namespace so

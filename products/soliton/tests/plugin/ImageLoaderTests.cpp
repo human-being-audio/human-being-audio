@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ImageLoader.h"
+#include "PluginModel.h"
+
+#include <hba/core/wav.h>
+#include <juce_graphics/juce_graphics.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <numbers>
+#include <thread>
+#include <vector>
+
+TEST_CASE("Dropping PNG uses opacity and luminance, with the highest partial at the top", "[plugin][image]") {
+    juce::Image picture(juce::Image::ARGB, 3, 10, true);
+    picture.setPixelAt(0, 0, juce::Colours::white);
+    picture.setPixelAt(2, 8, juce::Colours::red);
+    picture.setPixelAt(2, 9, juce::Colours::white.withAlpha(.5f));
+    juce::TemporaryFile png(".png");
+    {
+        auto stream = png.getFile().createOutputStream();
+        REQUIRE(stream != nullptr);
+        REQUIRE(juce::PNGImageFormat{}.writeImageToStream(picture, *stream));
+    }
+
+    const auto result = so::loadImage(png.getFile());
+    INFO(result.error);
+    REQUIRE(result.image);
+    CHECK(result.image->name == png.getFile().getFileNameWithoutExtension().toStdString());
+    CHECK(result.image->amplitude(512, 0.f) == 1.f);
+    CHECK(result.image->amplitude(512, 1.f) == 0.f);
+    CHECK(result.image->amplitude(2, 1.f) == Catch::Approx(.2126f).margin(.004f));
+    CHECK(result.image->amplitude(1, 1.f) == Catch::Approx(.5f).margin(.004f));
+}
+
+TEST_CASE("Dropping WAV detects the second partial and rejects an overlong clip without truncation",
+          "[plugin][image]") {
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> samples(48000);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        const double angle = 2 * std::numbers::pi * 123.45 * static_cast<double>(i) / 48000;
+        samples[i] = static_cast<float>(.5 * std::sin(angle) + .2 * std::sin(2 * angle));
+    }
+    const auto path = wav.getFile().getFullPathName().toStdString();
+    REQUIRE(hba::core::writeWavFloat(path, samples, 1, 48000));
+    const auto result = so::loadImage(wav.getFile());
+    INFO(result.error);
+    REQUIRE(result.image);
+    CHECK(result.image->amplitude(2, .5f) == Catch::Approx(.4f).margin(.015f));
+    samples.resize(48000 * so::kMaxImageSeconds + 1);
+    REQUIRE(hba::core::writeWavFloat(path, samples, 1, 48000));
+    const auto rejected = so::loadImage(wav.getFile());
+    CHECK_FALSE(rejected.image);
+    CHECK_FALSE(rejected.error.empty());
+}
+
+TEST_CASE("Soliton refuses unrecognised, damaged and over-sized pictures before import", "[plugin][image]") {
+    const auto refuse = [](const juce::File& file) {
+        const auto rejected = so::loadImage(file);
+        CHECK_FALSE(rejected.image);
+        CHECK_FALSE(rejected.error.empty());
+        return rejected.error;
+    };
+    juce::TemporaryFile unknown(".txt");
+    refuse(unknown.getFile());
+    juce::TemporaryFile png(".png");
+    REQUIRE(png.getFile().replaceWithText("Not a PNG"));
+    refuse(png.getFile());
+    constexpr std::array<unsigned char, 24> header{
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 1, 0, 0, 0, 1, 0, 0,
+    };
+    REQUIRE(png.getFile().replaceWithData(header.data(), header.size()));
+    CHECK(refuse(png.getFile()).find("16 megapixels") != std::string::npos);
+}
+
+TEST_CASE("Only the newest import can replace an image, and a preset change cancels a pending drop",
+          "[plugin][image]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    so::PluginModel model(*proc);
+    juce::TemporaryFile png(".png");
+    {
+        juce::Image image(juce::Image::RGB, 4, 4, true);
+        image.setPixelAt(2, 1, juce::Colours::white);
+        auto stream = png.getFile().createOutputStream();
+        REQUIRE(stream != nullptr);
+        REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, *stream));
+    }
+    juce::TemporaryFile missing(".wav");
+    const auto completed = [&model] {
+        const auto pending = model.importStatus();
+        for (int i = 0; i < 400; ++i) {
+            model.refreshVisuals();
+            if (model.importStatus() != pending)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    model.importFile(missing.getFile());
+    model.importFile(png.getFile());
+    REQUIRE(completed());
+    REQUIRE(model.importStatus().empty());
+    const auto first = model.image();
+    REQUIRE(first);
+    model.importFile(missing.getFile());
+    REQUIRE(completed());
+    CHECK_FALSE(model.importStatus().empty());
+    CHECK(model.image() == first);
+    model.importFile(png.getFile());
+    model.loadPreset(1);
+    model.refreshVisuals();
+    CHECK(model.importStatus().empty());
+    CHECK_FALSE(model.image());
+}
+
+TEST_CASE("Undoing an image replacement ramps into the recalled spectrum on a held note", "[plugin][image]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto band = [](int row) {
+        std::array<float, 10> pixels{};
+        pixels[static_cast<std::size_t>(row)] = 1.f;
+        return so::analysePixels("Band", pixels, 1, 10).image;
+    };
+    const auto low = band(8), high = band(5);
+    REQUIRE(low);
+    REQUIRE(high);
+    const auto play = [&](bool undo) {
+        auto proc = std::make_unique<so::PluginProcessor>();
+        so::PluginModel model(*proc);
+        proc->modulation.setRoutes({});
+        model.set(so::ParamId::quality, 0.f);
+        model.set(so::ParamId::ampAttack, 1.f);
+        model.set(so::ParamId::ampSustain, 1.f);
+        model.set(so::ParamId::cutoff, 18000.f);
+        model.set(so::ParamId::highpass, 20.f);
+        model.set(so::ParamId::fltEnvAmt, 0.f);
+        model.setImage(low);
+        model.setImage(high);
+        proc->prepareToPlay(48000., 128);
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 40, .8f), 0);
+        for (int i = 0; i < 8; ++i)
+            proc->processBlock(audio, midi);
+        if (undo)
+            model.undo();
+        REQUIRE(model.image() == (undo ? low : high));
+        proc->processBlock(audio, midi);
+        std::array<float, 128> out{};
+        std::copy_n(audio.getReadPointer(0), out.size(), out.begin());
+        return out;
+    };
+    const auto steady = play(false), switched = play(true);
+    CHECK(steady.front() == Catch::Approx(switched.front()).margin(1.e-6f));
+    float difference = 0.f;
+    for (std::size_t i = 32; i < steady.size(); ++i)
+        difference = std::max(difference, std::abs(steady[i] - switched[i]));
+    CHECK(difference > .005f);
+}
+
+TEST_CASE("A damaged image rejects the entire preset or session, preserving the playing state", "[plugin][image]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    so::PluginModel model(*proc);
+    so::Preset preset;
+    preset.image = so::analysePixels("Colour", std::array{1.f, .7f, .2f, .1f}, 2, 2).image;
+    REQUIRE(preset.image);
+    const auto encoded = so::serializeImage(*preset.image);
+    auto text = so::serializePreset(preset);
+    const auto offset = text.find(encoded);
+    REQUIRE(offset != std::string::npos);
+    text[offset + 200] = '!';
+    std::string error;
+    CHECK_FALSE(so::parsePreset(text, &error));
+    CHECK_FALSE(error.empty());
+
+    model.setImage(preset.image);
+    juce::MemoryBlock data;
+    proc->getStateInformation(data);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize()));
+    REQUIRE(xml != nullptr);
+    xml->setAttribute("spectralImage", "damaged");
+    juce::AudioProcessor::copyXmlToBinary(*xml, data);
+    model.clearImage();
+    model.set(so::ParamId::width, .123f);
+    const auto before = model.get(so::ParamId::width);
+    proc->setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+    CHECK(model.get(so::ParamId::width) == before);
+    CHECK_FALSE(model.image());
+}

@@ -129,6 +129,12 @@ jobs:
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product8 }}
+      - name: ${{ steps.batch.outputs.product9 }} · macOS
+        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/macos-plugin
+        with:
+          product: ${{ steps.batch.outputs.product9 }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
