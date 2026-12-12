@@ -14,6 +14,7 @@ import {
 } from "../../lib/legal.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
 import {
+  allowPerPage,
   fitsTheScreen,
   requireBoundingBox,
   requireViewport,
@@ -345,6 +346,7 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
   page,
   request,
 }) => {
+  allowPerPage(PRODUCTS.length);
   await page.goto("/press");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Press kit");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(

@@ -3,7 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { GET as getPng } from "../app/press/[slug]/[shot]/route.ts";
+import {
+  GET as getPng,
+  HEAD as headPng,
+} from "../app/press/[slug]/[shot]/route.ts";
 import { PRODUCTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
 import { PRODUCT_CREDITS, SHARED_CREDITS } from "../lib/credits.ts";
 import { readEvidence, readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
@@ -25,10 +28,15 @@ const web = path.resolve(import.meta.dirname, "..");
 const page = (route: string): string =>
   readFileSync(path.join(web, "app", route, "page.tsx"), "utf-8");
 
-const png = async (slug: string, shot: string): Promise<Response> =>
-  await getPng(new Request(`https://example.com/press/${slug}/${shot}`), {
-    params: Promise.resolve({ shot, slug }),
-  });
+const png = async (
+  slug: string,
+  shot: string,
+  method: "GET" | "HEAD" = "GET"
+): Promise<Response> =>
+  await (method === "GET" ? getPng : headPng)(
+    new Request(`https://example.com/press/${slug}/${shot}`, { method }),
+    { params: Promise.resolve({ shot, slug }) }
+  );
 
 void test("the press kit's studio paragraph leads with AI assistance and open source, from the catalogue", () => {
   const [first = "", ...rest] = studioDescription();
@@ -112,6 +120,50 @@ void test("every listed plug-in has screenshots, each downloadable as a PNG, and
       ["ligature", "01-live-session-neuro.png"],
     ].map(async ([slug = "", shot = ""]) => {
       const answer = await png(slug, shot);
+      return answer.status;
+    })
+  );
+  assert.deepEqual(missing, [404, 404, 404]);
+});
+
+void test("a HEAD of a press PNG answers as its GET does, without converting the picture", async () => {
+  const [lead] = pressShots("datum");
+  assert.ok(lead !== undefined);
+  const file = path.posix.basename(pngPath("datum", lead));
+  const [get, head] = await Promise.all([
+    png("datum", file),
+    png("datum", file, "HEAD"),
+  ]);
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+  assert.deepEqual(
+    [...head.headers],
+    [...get.headers].filter(([name]) => name !== "content-length")
+  );
+  const answers = await Promise.all(
+    PRODUCTS.flatMap(({ slug }) =>
+      pressShots(slug).map(async (shot) => {
+        const answer = await png(
+          slug,
+          path.posix.basename(pngPath(slug, shot)),
+          "HEAD"
+        );
+        return `${slug} ${shot.src} ${answer.status}`;
+      })
+    )
+  );
+  assert.ok(answers.length > PRODUCTS.length);
+  assert.deepEqual(
+    answers.filter((answer) => !answer.endsWith(" 200")),
+    []
+  );
+  const missing = await Promise.all(
+    [
+      ["datum", "missing.png"],
+      ["datum", "..%2F..%2Fpackage.json"],
+      ["ligature", "01-live-session-neuro.png"],
+    ].map(async ([slug = "", shot = ""]) => {
+      const answer = await png(slug, shot, "HEAD");
       return answer.status;
     })
   );
