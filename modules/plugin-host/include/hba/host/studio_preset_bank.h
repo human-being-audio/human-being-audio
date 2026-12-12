@@ -40,6 +40,7 @@
 #include <hba/host/preset_bank.h>
 #include <hba/host/preset_files.h>
 #include <hba/host/preset_save.h>
+#include <hba/core/user_library.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <studio/Product.h>
 
@@ -107,7 +108,10 @@ template <class Traits> class StudioPresetBank {
             appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
                               userOrder() == PresetOrder::byName);
         selected_ = selected ? indexOf(selected->first, selected->second) : -1;
+        libraryScan.changed();
     }
+
+    hba::core::PresetScan libraryScan;
 
     // Every preset, the factory's first, in the library's order.
     const std::vector<Preset>& all() const noexcept { return presets_; }

@@ -118,9 +118,9 @@ TopBar::~TopBar() { std::erase(context_.live, static_cast<Live*>(this)); }
 
 void TopBar::tick() {
     auto current = context_.model.presetName();
-    if (current != shownPreset_ || context_.model.presetFilesChanged != filesSeen_) {
+    if (current != shownPreset_ || context_.model.presetScan().revision != filesSeen_) {
         shownPreset_ = std::move(current);
-        filesSeen_ = context_.model.presetFilesChanged;
+        filesSeen_ = context_.model.presetScan().revision;
         category_.clear();
         number_.clear();
         const auto list = context_.model.presets();

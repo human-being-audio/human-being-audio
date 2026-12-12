@@ -52,9 +52,7 @@ class UserFolder {
         read();
 
         auto& files = model_.presetFiles;
-        files.owned = [this](int index) {
-            return index >= model_.factoryCount() && index < static_cast<int>(model_.presets().size());
-        };
+        files.firstUser = model_.factoryCount();
         files.rename = [this](int index) {
             if (const auto file = find(index))
                 hba::host::renameUserPreset(*file, model_.presets()[static_cast<std::size_t>(index)].name + " Renamed",
@@ -109,7 +107,7 @@ class UserFolder {
             }
         }
         model_.setUserPresets(user);
-        ++model_.presetFilesChanged;
+        model_.presetScan().changed();
     }
 
     std::optional<fs::path> find(int index) const {
