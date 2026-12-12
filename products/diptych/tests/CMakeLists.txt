@@ -27,7 +27,8 @@ else()
 endif()
 
 if(DP_BUILD_PLUGIN)
-    add_executable(dp-plugin-tests plugin/PluginTests.cpp)
+    add_executable(dp-plugin-tests plugin/PluginTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
+    target_include_directories(dp-plugin-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/tools")
     hba_build_for_host_only(dp-plugin-tests)
     if(APPLE)
         target_sources(dp-plugin-tests PRIVATE plugin/MacAboutTests.mm) # no file drop: Diptych imports no audio
