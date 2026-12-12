@@ -8,6 +8,7 @@
 #include "fold.h"
 #include "harmonic.h"
 #include "limiter.h"
+#include "ramp_bank.h"
 #include "squash.h"
 #include "vocal_tract.h"
 #include "voice.h"
@@ -288,7 +289,7 @@ struct Engine::Impl {
     bool subDownOct = false;
     FoldType foldFrom = FoldType::fold, foldTo = FoldType::fold;
     double foldMix = 1.0, foldMixStep = 1.0;
-    std::array<detail::Ramp, detail::osCount> os{};
+    detail::RampBank<detail::osCount> os{};
 
     // Base rate.
     detail::Lr4Highpass growlHpL, growlHpR;
@@ -310,7 +311,7 @@ struct Engine::Impl {
     detail::Limiter subLimiter;        // on the sub, idle unless the sub alone exceeds the ceiling
     detail::MovingMinimum subPeakHold; // of -|sub|: a moving maximum
     double subEnvelope = 0.0, subEnvelopeRelease = 1.0;
-    std::array<detail::Ramp, detail::baseCount> base{};
+    detail::RampBank<detail::baseCount> base{};
 
     // Control.
     std::array<detail::Smoother, detail::smCount> smooth{};
@@ -324,6 +325,7 @@ struct Engine::Impl {
     std::array<detail::Smoother, detail::srcSmCount> sourceSmooth{};
     std::array<double, kParamCount> eff{};
     bool effPrimed = false;
+    bool unmodulatedStale = true; // the parameters that are not destinations, in `eff`, need this call's values
     ModRoutes routes{}; // none until setRoutes(): the parameters play as set
     ModCurves modCurves = defaultModCurves();
     ModulationState ui{};
