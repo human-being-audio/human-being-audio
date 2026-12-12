@@ -855,11 +855,8 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
         const int preSteps = snapPre ? 0 : controlOs;
         const int postSteps = snapPost ? 0 : controlOs;
         const auto applyMode = [&](VocalTractMode mode) noexcept TF_NONBLOCKING {
-            const auto targetsA =
-                VocalTractTargets::compute(mode, effTractX, effTractY, sizeSt + stereoSt, focus, fo, vA, vB);
-            const auto targetsB = stereoSt == 0.0 ? targetsA
-                                                  : VocalTractTargets::compute(mode, effTractX, effTractY,
-                                                                               sizeSt - stereoSt, focus, fo, vA, vB);
+            const auto [targetsA, targetsB] =
+                stereoTractTargets(mode, effTractX, effTractY, sizeSt, stereoSt, focus, fo, vA, vB);
             if (preUsed) {
                 tractPreA.applyTargets(mode, targetsA, preSteps, snapPre);
                 tractPreB.applyTargets(mode, targetsB, preSteps, snapPre);

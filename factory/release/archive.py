@@ -459,7 +459,7 @@ def main():
         print(summary(*free(args.tag, GitHub(os.environ.get("INSTALLER_ARCHIVE_TOKEN")),
                                  GitHub(os.environ.get("GH_TOKEN"), PUBLIC, variable="GH_TOKEN"), args.directory)))
         return
-    polar = store.Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    polar = store.Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER"))
     folders, problems = fetch(args.customer, args.directory, polar, json.loads(os.environ.get("POLAR_BENEFITS") or "{}"))
     for name, folder in sorted(folders.items()):
         print(f"{name}\t{folder}")

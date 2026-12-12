@@ -1,0 +1,274 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Switchblade",
+    "category": "Arpeggios",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.33,
+        "oscALevel": 0.85,
+        "oscBShape": 0.82,
+        "oscBLevel": 0.56,
+        "oscBPitch": 0,
+        "oscBFine": 14,
+        "detune": 17,
+        "width": 0.66,
+        "split": 0.43,
+        "shear": 0.44,
+        "lowRate": 2,
+        "midRate": 5,
+        "highRate": 8,
+        "lowGain": 5,
+        "midGain": 6,
+        "highGain": -4,
+        "focus": 0.62,
+        "subLevel": 0,
+        "filt1Model": "Edge LP 24",
+        "filt1Cutoff": 1320,
+        "filt1Res": 0.42,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.15,
+        "driveMode": "WaveWrap",
+        "driveAmt": 0.33,
+        "filt2Model": "BP 24",
+        "filt2Cutoff": 975,
+        "filt2Res": 0.42,
+        "filt2Shape": 0.34,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.32,
+        "ampAttack": 1.7,
+        "ampDecay": 91,
+        "ampSustain": 0.45,
+        "ampRelease": 65,
+        "fltAttack": 4,
+        "fltDecay": 61,
+        "fltSustain": 0.05,
+        "fltRelease": 360,
+        "modAttack": 3,
+        "modDecay": 280,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0,
+        "phaserMix": 0.19,
+        "echoMix": 0,
+        "outputGain": -0.4,
+        "chorusDepth": 0.45,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.35,
+        "echoDiffusion": 0.46,
+        "motion": 1,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 42,
+        "bendRange": "±2 st",
+        "octave": -1,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 0.45,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.55,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.42,
+        "limit": true,
+        "ceiling": -0.5,
+        "arpMode": "Down",
+        "arpRate": "1/16T",
+        "arpOctaves": "1",
+        "arpGate": 0.51,
+        "mod1Rate": "1/2",
+        "mod1Shape": "Custom"
+    },
+    "mod1Curve": [
+        [
+            0.0,
+            0.86,
+            0,
+            "smooth"
+        ],
+        [
+            0.16666666666666666,
+            -0.72,
+            0,
+            "smooth"
+        ],
+        [
+            0.3333333333333333,
+            -0.33,
+            0,
+            "smooth"
+        ],
+        [
+            0.5,
+            0.71,
+            0,
+            "smooth"
+        ],
+        [
+            0.6666666666666666,
+            -0.23,
+            0,
+            "smooth"
+        ],
+        [
+            0.8333333333333334,
+            -0.82,
+            0,
+            "smooth"
+        ]
+    ],
+    "macroNames": [
+        "Slash",
+        "Nasal",
+        "Pulse",
+        "Trip",
+        "Crush",
+        "Throb",
+        "Flare",
+        "Tunnel"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt2Cutoff",
+            "amount": -0.47
+        },
+        {
+            "source": "Macro 1",
+            "dest": "focus",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filtBalance",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filt2Res",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscAShape",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBShape",
+            "amount": -0.72
+        },
+        {
+            "source": "Macro 4",
+            "dest": "arpGate",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "ampAttack",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 4",
+            "dest": "ampRelease",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveAmt",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 5",
+            "dest": "midGain",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": 0.61
+        },
+        {
+            "source": "Macro 6",
+            "dest": "oscBLevel",
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.11
+        },
+        {
+            "source": "Macro 7",
+            "dest": "split",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 7",
+            "dest": "shear",
+            "amount": -0.84
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.42
+        },
+        {
+            "source": "Mod 1",
+            "dest": "filt1Cutoff",
+            "amount": 0.23
+        },
+        {
+            "source": "Mod 1",
+            "dest": "filt2Cutoff",
+            "amount": -0.28
+        },
+        {
+            "source": "Wheel",
+            "dest": "filtBalance",
+            "amount": 0.51
+        },
+        {
+            "source": "Pressure",
+            "dest": "driveAmt",
+            "amount": 0.52
+        },
+        {
+            "source": "Slide",
+            "dest": "arpGate",
+            "amount": 0.4
+        }
+    ]
+}

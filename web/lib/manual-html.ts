@@ -53,6 +53,35 @@ ${heading(2, id, title)}
 ${body}
 </section>`;
 
+const steps = (items: readonly string[]): string =>
+  `<ol class="steps">
+${items.map((step) => `<li>${escape(step)}</li>`).join("\n")}
+</ol>`;
+
+const trackExamples = ({ examples }: ManualDocument): string => {
+  if (examples === undefined) {
+    return "";
+  }
+  const tracks = examples.tracks.map(
+    ({ controls, id, listen, preset, setup, steps: moves, title }) =>
+      `<article class="track" aria-labelledby="${escape(id)}">
+<div class="work">
+<h3 id="${escape(id)}">${link(`#${id}`, title)}</h3>
+<p class="mono">${escape(preset)}</p>
+<p>${escape(setup)}</p>
+${steps(moves)}
+</div>
+<div class="check">
+<h4>${escape(examples.listen)}</h4>
+<p>${escape(listen)}</p>
+<h4>${escape(examples.controls)}</h4>
+<ul>${controls.map(({ href, text }) => `<li>${link(href, text)}</li>`).join("")}</ul>
+</div>
+</article>`
+  );
+  return section(examples.id, examples.title, tracks.join("\n"));
+};
+
 const reference = ({ reference: ref }: ManualDocument): string => {
   const head = ref.columns
     .map((column) => `<th scope="col">${escape(column)}</th>`)
@@ -67,7 +96,7 @@ const reference = ({ reference: ref }: ManualDocument): string => {
           const described = ref.described
             ? `<td>${escape(parameter.description ?? "")}</td>`
             : "";
-          return `<tr id="${escape(parameter.id)}"><th scope="row">${escape(parameter.name)}${tag}</th><td class="mono">${escape(parameter.range)}</td><td class="mono">${escape(parameter.default)}</td>${described}</tr>`;
+          return `<tr id="${escape(parameter.id)}"><th scope="row">${escape(parameter.name)}${tag}</th><td class="mono" data-label="${escape(ref.columns[1])}">${escape(parameter.range)}</td><td class="mono" data-label="${escape(ref.columns[2])}">${escape(parameter.default)}</td>${described}</tr>`;
         })
         .join("\n");
       return `<details class="ref" id="${escape(id)}" open>
@@ -169,6 +198,18 @@ nav ol { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0; padding
 .body > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; }
 .steps { display: grid; gap: 0.75rem; max-width: 68ch; margin: 0; padding-left: 1.5rem; }
 .steps li::marker { color: var(--accent-ink); }
+.track { display: grid; gap: 1.5rem; align-items: start; border-top: 1px solid var(--line); padding: 1.5rem 0; }
+@media screen and (min-width: 60rem) {
+  .track { grid-template-columns: 2fr 1fr; gap: 3rem; }
+}
+.track h3 a { color: inherit; text-decoration: none; }
+.track h3 a:hover { text-decoration: underline; }
+.work, .check { display: grid; gap: 0.75rem; }
+.work .mono { font-size: 0.8rem; color: var(--accent-ink); }
+.check { padding-left: 1rem; border-left: 2px solid var(--accent); font-size: 0.9rem; }
+.check h4 { margin: 0; }
+.check ul { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; }
+tr:target { background: var(--wash); scroll-margin-top: 2rem; }
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding-top: 1rem; }
 .page-ref { font-size: 0.9rem; }
 .ref { border-bottom: 1px solid var(--line); }
@@ -189,8 +230,16 @@ td:last-child:not(.mono) { min-width: 18rem; color: var(--ink-2); }
 .requirements dt { font-weight: 650; }
 .requirements dd { margin: 0; color: var(--ink-2); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media screen and (max-width: 52rem) {
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  tbody tr { display: grid; gap: 0.5rem; padding: 0.75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  tbody :is(th, td, td.mono, td:last-child:not(.mono)) { min-width: 0; max-width: none; white-space: normal; padding: 0; border: 0; }
+  td[data-label] { display: grid; grid-template-columns: 9ch 1fr; }
+  td[data-label]::before { content: attr(data-label); color: var(--ink-2); }
+}
 @media print {
   header { border-top: 0; }
+  .track { break-inside: avoid; }
   .ref summary { min-height: 0; }
   a { color: inherit; }
 }
@@ -259,13 +308,8 @@ ${doc.contents.map(({ href, text }) => `<li>${link(href, text)}</li>`).join("\n"
 </nav>
 </header>
 <div class="body">
-${section(
-  doc.quickStart.id,
-  doc.quickStart.title,
-  `<ol class="steps">
-${doc.quickStart.steps.map((step) => `<li>${escape(step)}</li>`).join("\n")}
-</ol>`
-)}
+${section(doc.quickStart.id, doc.quickStart.title, steps(doc.quickStart.steps))}
+${trackExamples(doc)}
 ${pages}
 ${doc.shared.map(({ id, title, body }) => section(id, title, paragraphs(body))).join("\n")}
 ${reference(doc)}

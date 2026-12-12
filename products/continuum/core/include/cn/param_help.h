@@ -58,7 +58,7 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"echo", "Sends the moved sound into the echo; turned down, the repeats already going ring out."},
     {"echoTime", "Sets the time between repeats in note values at the host's tempo, from one analysis window (about 85 "
                  "ms) to 4 s."},
-    {"feedback", "Sets how much of each repeat comes round again, up to 90%."},
+    {"echoFeedback", "Sets how much of each repeat comes round again, up to 90%."},
     {"resolve", "Moves each repeat further toward the target and fades its non-partial sound faster, so the echoes "
                 "settle."},
     {"climb", "Shifts each repeat by this many semitones, so the echoes climb or fall."},

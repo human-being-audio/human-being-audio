@@ -16,6 +16,50 @@ const manual: ProductManual = {
     "On a kick and bass, open Sub Phase and raise Sub Lock: the phase radar turns toward 0° as the sub falls into line with the kick.",
     "Click DRAG WAV to render two bars of the demo scene through your settings; when it reads Drag WAV · 2 bars, drag it onto a track.",
   ],
+  examples: [
+    {
+      title: "Find out why the second kick loses weight",
+      preset: "0-Deg Kick-Sub Lock",
+      setup:
+        "Let two identical kicks land over one sustained bass note. Insert Conduit on the bass and feed the kick to its sidechain. Keep the kick audible through its own track. Leave Hear off so you hear it only once.",
+      steps: [
+        "On Sub Phase, keep Sub Split at 115 Hz. Zero Sub Gain, Sub Duck, Phase Trim and Sub Lock. Turn Auto Makeup down to 0% so the plug-in won’t compensate for the level change as you compare the hits.",
+        "Raise Sub Lock to 100%. Watch the before and after needles as each kick lands. The aim is a similar combined weight on both hits. Check the bus peak too, since adding the waves together can cost headroom.",
+        "Move the second kick over a different bass note. Watch Coherence. Below its threshold the previous correction holds. Try a slower Servo Speed of 55 ms if the reading jumps around during the kick’s pitch sweep.",
+        "Compare that result with Sub Lock off and Sub Duck at 10%, Sub Release at 65 ms. This makes a dip of up to 2.4 dB even when the pitches drift apart.",
+      ],
+      listen:
+        "Check the attack and the sustained note separately. If the kick lands cleanly but the dip lasts into the next sixteenth, shorten Sub Release to 35 ms. Keep the version that survives the pitch change.",
+      controls: [
+        "subLock",
+        "phaseConf",
+        "phaseSpeed",
+        "subDuck",
+        "subDuckRelMs",
+      ],
+    },
+    {
+      title: "Clear one vocal through two competing parts",
+      preset: "Lead Vocal Corridor",
+      setup:
+        "A short vocal hook disappears under a wide pad and a narrow synth riff. In a host that runs the three Conduits in the same process, use one Peer bus to send the same dry vocal to both instruments.",
+      steps: [
+        "Insert Conduit on the vocal before its delay, with Demo off. Pick an idle bus, say P1. Click SEND there and set THRU so Mix reads 0%. The delay throws stay out of the key signal.",
+        "Load the starting preset on both instruments and click KEY on P1 in each. Play one line followed by a gap. Both Key meters should follow the words and fall during the delay tail.",
+        "On the pad, set Force to −20%, Parting to 55% and Part Floor to 900 Hz. Leave Center Out selected. The upper chord moves aside while its lower notes stay near the centre.",
+        "On the riff, remove the Collision → Parting route, then set Parting to 0%. Keep Force at −62% and narrow Focus Low and High to 1.2 and 4 kHz. This cuts a pocket around the consonants.",
+      ],
+      listen:
+        "Fold the chorus to mono. If the pad goes hollow, halve Parting and move its Force toward −35%. If the riff stays dull between words, shorten its Release from 105 to 65 ms.",
+      controls: [
+        "peerSendBus",
+        "triggerSource",
+        "parting",
+        "partFreqHz",
+        "force",
+      ],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage’s top strip holds KEY (the Trigger source), DEMO (the audition scene), Hear (Monitor Key), Delta and the source strip: Mod 1 to 6, Key Env, Collision, Phase Err, Centroid, Flux and the matrix. The large field display draws, across the spectrum, the track, the Key and the Field, with the focus band and the Sub Split and Part Floor marked; drag on it for Field X and Y, and DRAG WAV sits at its top right. On its right are the 0° sub phase radar, which opens the Sub Phase page, and the Peer Field Bus panel. Along the bottom are the stations, Field, Parting, Sub Phase, STN & Glue, Peer Bus, Master and Motion.",
     "While the track plays and no Key is coming in, the field display offers quick fixes: Use This Track (Self); Link P1 to P4, naming a Conduit already sending; or Send Key → P1, which makes this track a sender; and Play 2-Track Demo. On a sender with its Mix at 0%, Resume FX puts the Mix back to 100%.",

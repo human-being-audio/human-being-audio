@@ -1,0 +1,450 @@
+{
+    "format": "crossdrive-preset",
+    "version": 1,
+    "name": "Relay Race",
+    "category": "SEQ",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "lowMid": 0.17,
+        "lowHigh": 0.5,
+        "midHigh": 0.31,
+        "trio": 0.12,
+        "drive": 21.0,
+        "edge": 0.73,
+        "bias": 0.04,
+        "fold": 0.27,
+        "lowSplit": 98.0,
+        "highSplit": 1680.0,
+        "lowFeed": -5.0,
+        "midFeed": 4.0,
+        "highFeed": 5.0,
+        "solo": "Mix",
+        "spread": 0.0,
+        "trim": 0.65,
+        "lowOut": 1.0,
+        "midOut": 0.0,
+        "highOut": -3.0,
+        "mix": 0.94,
+        "inputGain": 0.0,
+        "outputGain": -1.5,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 0.92,
+        "envSens": 6.0,
+        "envAttack": 18.42,
+        "envRelease": 322.4,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 41.45,
+        "envSource": "Input",
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Custom",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": true,
+        "mod2Rate": "1 bar",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Custom",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Bark",
+        "Clutch",
+        "Cross",
+        "Swerve",
+        "Rush",
+        "Rest",
+        "Sub",
+        "Flank"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "lowHigh",
+            "amount": 0.54
+        },
+        {
+            "source": "Mod 1",
+            "dest": "drive",
+            "amount": -0.19
+        },
+        {
+            "source": "Mod 1",
+            "dest": "fold",
+            "amount": 0.24
+        },
+        {
+            "source": "Mod 1",
+            "dest": "midOut",
+            "amount": 0.4
+        },
+        {
+            "source": "Mod 2",
+            "dest": "midHigh",
+            "amount": 0.62
+        },
+        {
+            "source": "Mod 2",
+            "dest": "bias",
+            "amount": 0.29
+        },
+        {
+            "source": "Mod 2",
+            "dest": "trio",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 1",
+            "dest": "midFeed",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highFeed",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.17
+        },
+        {
+            "source": "Macro 2",
+            "dest": "fold",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 2",
+            "dest": "lowMid",
+            "amount": 0.37
+        },
+        {
+            "source": "Macro 3",
+            "dest": "highSplit",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 3",
+            "dest": "highFeed",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "bias",
+            "amount": -0.92
+        },
+        {
+            "source": "Macro 4",
+            "dest": "midHigh",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 4",
+            "dest": "highOut",
+            "amount": -0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mod1Speed",
+            "amount": 0.93
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mod2Speed",
+            "amount": 0.93
+        },
+        {
+            "source": "Macro 6",
+            "dest": "motion",
+            "amount": -0.89
+        },
+        {
+            "source": "Macro 6",
+            "dest": "highFeed",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 6",
+            "dest": "highOut",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 7",
+            "dest": "lowOut",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 7",
+            "dest": "lowFeed",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.31
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spread",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 8",
+            "dest": "highOut",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.15
+        }
+    ],
+    "mod1Curve": [
+        [
+            0.0,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.0625,
+            -0.8,
+            0.0,
+            "hold"
+        ],
+        [
+            0.125,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.1875,
+            0.6,
+            0.0,
+            "hold"
+        ],
+        [
+            0.25,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.3125,
+            -0.6,
+            0.0,
+            "hold"
+        ],
+        [
+            0.375,
+            0.9,
+            0.0,
+            "hold"
+        ],
+        [
+            0.4375,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5,
+            0.4,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5625,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.625,
+            0.85,
+            0.0,
+            "hold"
+        ],
+        [
+            0.6875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.75,
+            -0.95,
+            0.0,
+            "hold"
+        ],
+        [
+            0.8125,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.9375,
+            -0.2,
+            0.0,
+            "hold"
+        ]
+    ],
+    "mod2Curve": [
+        [
+            0.0,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.0625,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.125,
+            0.4,
+            0.0,
+            "hold"
+        ],
+        [
+            0.1875,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.25,
+            -0.6,
+            0.0,
+            "hold"
+        ],
+        [
+            0.3125,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.375,
+            -0.7,
+            0.0,
+            "hold"
+        ],
+        [
+            0.4375,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5,
+            1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.5625,
+            -0.6,
+            0.0,
+            "hold"
+        ],
+        [
+            0.625,
+            -0.9,
+            0.0,
+            "hold"
+        ],
+        [
+            0.6875,
+            0.35,
+            0.0,
+            "hold"
+        ],
+        [
+            0.75,
+            -0.95,
+            0.0,
+            "hold"
+        ],
+        [
+            0.8125,
+            -1.0,
+            0.0,
+            "hold"
+        ],
+        [
+            0.875,
+            0.72,
+            0.0,
+            "hold"
+        ],
+        [
+            0.9375,
+            -1.0,
+            0.0,
+            "hold"
+        ]
+    ]
+}

@@ -4,6 +4,8 @@ add_test(NAME preset.canon COMMAND "${CMAKE_COMMAND}" "-DRENDER=$<TARGET_FILE:dp
 
 add_executable(dp-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(dp-core-tests)
+# Compare the six instrument names with Halide's menu.
+target_include_directories(dp-core-tests PRIVATE "${PROJECT_SOURCE_DIR}/../halide/core/include")
 target_link_libraries(dp-core-tests PRIVATE hba_core_testing dp_core Catch2::Catch2WithMain dp_warnings)
 # The website's manual lists the reference; the test generates it from the table and compares.
 target_compile_definitions(dp-core-tests PRIVATE DP_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"

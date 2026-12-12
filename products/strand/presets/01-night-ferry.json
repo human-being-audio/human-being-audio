@@ -1,0 +1,223 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Night Ferry",
+    "category": "Bass",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.37,
+        "oscALevel": 0.85,
+        "oscBShape": 0.81,
+        "oscBLevel": 0.39,
+        "oscBPitch": 12,
+        "oscBFine": 0,
+        "detune": 6,
+        "width": 0.76,
+        "split": 1,
+        "shear": 0.28,
+        "lowRate": 2,
+        "midRate": 5,
+        "highRate": 8,
+        "lowGain": 4,
+        "midGain": 8,
+        "highGain": 4,
+        "focus": 0.68,
+        "subLevel": 0.23,
+        "filt1Model": "Edge LP 24",
+        "filt1Cutoff": 1830,
+        "filt1Res": 0.48,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.22,
+        "driveMode": "Quartic",
+        "driveAmt": 0.14,
+        "filt2Model": "Phase Warp",
+        "filt2Cutoff": 820,
+        "filt2Res": 0.64,
+        "filt2Shape": 0.66,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.33,
+        "ampAttack": 3,
+        "ampDecay": 310,
+        "ampSustain": 0.82,
+        "ampRelease": 136,
+        "fltAttack": 4,
+        "fltDecay": 285,
+        "fltSustain": 0.28,
+        "fltRelease": 360,
+        "modAttack": 3,
+        "modDecay": 280,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0,
+        "phaserMix": 0,
+        "echoMix": 0.13,
+        "outputGain": -2.5,
+        "chorusDepth": 0.45,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.35,
+        "echoDiffusion": 0.73,
+        "motion": 1,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 42,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 0.45,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.55,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/8",
+        "echoDamp": 0.42,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Sine",
+        "mod1On": true
+    },
+    "macroNames": [
+        "Mouth",
+        "Current",
+        "Unravel",
+        "Chisel",
+        "Roar",
+        "Keel",
+        "Punch",
+        "Halo"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt1Res",
+            "amount": 0.33
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt2Cutoff",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shear",
+            "amount": -0.92
+        },
+        {
+            "source": "Macro 3",
+            "dest": "split",
+            "amount": -1
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 4",
+            "dest": "oscAShape",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 4",
+            "dest": "oscBShape",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveAmt",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 5",
+            "dest": "midGain",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.12
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 6",
+            "dest": "focus",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampSustain",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fltDecay",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 7",
+            "dest": "oscBLevel",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 8",
+            "dest": "phaserMix",
+            "amount": 0.29
+        },
+        {
+            "source": "Mod 1",
+            "dest": "filt2Cutoff",
+            "amount": 0.27
+        },
+        {
+            "source": "Mod 1",
+            "dest": "filt1Cutoff",
+            "amount": -0.17
+        },
+        {
+            "source": "Wheel",
+            "dest": "shear",
+            "amount": -0.74
+        },
+        {
+            "source": "Pressure",
+            "dest": "driveAmt",
+            "amount": 0.31
+        },
+        {
+            "source": "Slide",
+            "dest": "focus",
+            "amount": 0.32
+        }
+    ]
+}

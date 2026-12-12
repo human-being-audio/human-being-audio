@@ -16,6 +16,50 @@ const manual: ProductManual = {
     "Click REC on the stage to capture live 2D Strike Position and Force gestures into Lanes 1–2 of the 4-lane tempo-synced Free EG Gesture Looper, or drag the WAV chip straight onto your DAW timeline or desktop to export a stereo chord stem.",
     "Open the preset library from the top bar to browse 74 factory presets across Init, Techno, Sequences (1-, 2-, and 4-bar tempo-synced patterns), Bass, Keys, Percussion, Pads, and Leads, each with eight custom performance macros.",
   ],
+  examples: [
+    {
+      title: "Turn one bass note into a two-bar conversation",
+      preset: "Talking Formant Bass",
+      setup:
+        "Leave a two-bar hole in the main Reese and hold MIDI note 41 through it. Start exactly on beat one. Use a single note so the Free EG can finish its return trip.",
+      steps: [
+        "Open the matrix and trace the two formant routes. Mod 1 moves Formant Vowel. Free 4 shifts the formants together. Leave the wheel down to keep Morph out of the comparison.",
+        "On MORPH·EG, switch FREE EG MODE to Off. Count four rising vowel sweeps across two bars from Mod 1’s half-note ramp.",
+        "Select F4 · FORM. Set GESTURE LENGTH to 1 Bar, FREE RATE to ×1 and the mode to Ping-Pong. Draw low across the first half, climb sharply on beat three and finish high. Bar two reads that drawing backwards while the vowel ramp keeps rising.",
+        "Split the MIDI note at the bar line for one pass. The second attack restarts the gesture. Join the notes again to recover the reply.",
+      ],
+      listen:
+        "Solo the bass and compare the first and last beats. If the middle sounds pinched, reduce the Free 4 to Formant Shift route from +42% to +20%.",
+      controls: [
+        "formantVowel",
+        "formantShift",
+        "mod1Rate",
+        "freeEgLength",
+        "freeEgMode",
+      ],
+    },
+    {
+      title: "Put a pitched metal pickup before the snare",
+      preset: "Coupled Plate Clang",
+      setup:
+        "At 172 BPM, put two short hits on the two sixteenths immediately before the snare on beat four. Use MIDI note 65 at velocities 48 and 112. Make each note a thirty-second long.",
+      steps: [
+        "On SPACE, zero MICRO ROOM and GLIDE TANK. In EXCITER turn VPM DIR down to 0%. Leave VPM to Body at 78% so that oscillator still drives the resonators.",
+        "Keep the Coupled routing. In RESONATOR lower COUPLING to 35%, then in EXCITER set HARDNESS to 45%. Velocity raises both. Lower starting values let the second strike hit harder and feed more of the steel sheet’s vibration back into the tube.",
+        "Set BODY DECAY to 180 ms and WG DECAY to 320 ms. In VOICING set AMP RELEASE to 70 ms to trim both tails as the snare comes in.",
+        "Bring the break back. Move both hits up seven semitones if the pickup needs a higher answer in the second bar.",
+      ],
+      listen:
+        "Mute the snare for one pass. If the two hits merge, shorten AMP RELEASE to 35 ms and keep the stronger second velocity.",
+      controls: [
+        "vpmDirect",
+        "vpmToRes",
+        "wgCoupling",
+        "excHardness",
+        "ampRelease",
+      ],
+    },
+  ],
   layout: [
     "The top bar holds Catenary’s suspended catenary mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
     "The stage pairs the 3D Catenary Waveguide and Chladni Plate chamber on the left (incandescent cerise catenary ribbon, ice-teal 2D standing-wave nodal grid, voice telemetry, TOUCH / HOLD / REC / WAV controls, and the amber MORPH bar) with the Formant Skirt & Sculpt Filter spectrum at top right (live 48-band output spectrum overlaid with analytical formant, filter, and composite response curves).",

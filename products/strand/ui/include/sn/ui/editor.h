@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Strand's editor built on hba::kit::Shell: TopBar, harmonic display, 6 live Deck pages,
+// Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
+#pragma once
+
+#include "sn/ui/model.h"
+
+#include <hba/kit/editor.h>
+
+#include <functional>
+#include <memory>
+
+namespace sn::ui {
+
+inline constexpr int kDefaultWidth = 1280;
+inline constexpr int kDefaultHeight = 800;
+
+class Editor : public hba::kit::EditorBase {
+  public:
+    explicit Editor(Model& model, std::function<void()> showAbout = {});
+    ~Editor();
+
+    // For screenshots and scripted tests:
+    //   0 = Harmonic clocks
+    //   1 = Additive oscillators
+    //   2 = Filter 1 & Drive
+    //   3 = Filter 2 & Dual Routing
+    //   4 = Envelopes & Voicing
+    //   5 = Space & Output
+    //   6 = Motion overlay (tab 0..3 Mod 1..4, 4 Matrix, 5 Responses)
+    //   7 = Preset Library overlay
+    void setFocus(int focus, int tab = 0);
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace sn::ui

@@ -15,6 +15,44 @@ const manual: ProductManual = {
     "Open the library from the preset name to explore all 48 factory presets across Dub Echo, Experimental, Slap & Room, Tape Bus, Multi-Tap and Lo-Fi & Drift.",
     "To play Remanence from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse: Spring Kick knocks the spring on every note, and the others act while a note is held.",
   ],
+  examples: [
+    {
+      title: "Throw one rimshot across the bar line",
+      preset: "MIDI Dub Throw",
+      setup:
+        "Insert Remanence on a percussion loop with a rim on beat two and a shaker on the following offbeat. Route a separate MIDI track to the effect. Catch only the rim, then decide whether its fourth tap or the kick gets the downbeat.",
+      steps: [
+        "On Dub Loop, change MIDI Door from Freeze to Send Throw. Set Feedback and Resonance to 0%. You can now hear the four playback heads without regeneration.",
+        "Turn off Tape Bus for a clean original and set Mix to 35%. Draw one MIDI note starting just before the rim and ending a sixteenth later. Leave Throw off.",
+        "On Heads, keep sync on and change Division to 1/4. Dotted spaces the heads three sixteenths apart. Count three, six, nine and twelve sixteenths from the rim.",
+        "Set Head 4 to 0% to leave the downbeat free for the kick. Bring Feedback up to 30% and hear the first head feed the loop again.",
+      ],
+      listen:
+        "Solo the percussion. If the shaker repeats, shorten the MIDI note. If the downbeat fills up again, reduce Feedback. The head levels control what comes out, independently of the loop.",
+      controls: [
+        "midiMode",
+        "headBeats",
+        "headPattern",
+        "head4Level",
+        "feedback",
+      ],
+    },
+    {
+      title: "Get more note out of a short bass",
+      preset: "Ferric Bus Glue",
+      setup:
+        "Put Remanence after a bass instrument. Play a held A at 55 Hz, then three short notes on A, C and D. Listen alongside a kick on a separate track. The second harmonic of A at 110 Hz can help that short note carry.",
+      steps: [
+        "Keep Tape Bus on and set Mix to 0%. Only the dry path is audible, and it runs through the tape. On Tone, keep Mono Sub Anchor on at 90 Hz so the bottom octave stays centred.",
+        "Set Head Bump to 0%. Compare Drive at 20% and 55%, trimming Output to match the apparent level. Listen for the short notes gaining an edge before the attack starts to flatten.",
+        "On Tape, open Tape EQ. Set Head Bump to 40% and compare 15 IPS with 30 IPS. The peak moves from 108 to 148 Hz. Pick the speed by ear with the kick playing.",
+        "At 15 IPS try Gap Loss at 45% to soften the upper buzz without moving that peak.",
+      ],
+      listen:
+        "Check the phrase in mono. If A swamps its neighbours, halve Head Bump to 20%. If every note loses definition, back Drive down to 35%.",
+      controls: ["tapeInDry", "subAnchor", "drive", "speed", "headBump"],
+    },
+  ],
   layout: [
     "The window follows the studio layout: the top bar, the stage, the deck of pages and the macro bar. The stage is played live. On its left is the Echo Field, echo time across and Feedback up, with the heads' times marked along its floor and Sync, Pattern and Routing in its header: click one to change it.",
     "In the middle the tape loop turns: the tape carries what has been recorded, the record head writes at the top and the four playback heads sit at their echo times around it, with the time, Feedback and how long the echoes ring at its centre. On the right are the five perform pads: Throw, Kick, Reverse, Freeze and Brake.",

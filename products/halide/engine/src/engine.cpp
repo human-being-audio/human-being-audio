@@ -2,16 +2,17 @@
 // Halide 12-voice polyphonic Wavetable / Thru-Zero FM & Dual Nonlinear-Filter Engine.
 #include "hl/engine.h"
 
-#include "halide_filter.h"
 #include "hl/preset.h"
 #include "hl/wavetables.h"
-#include "space.h"
 
 #include <hba/core/motion.h>
 #include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/dual_filter.h>
+#include <hba/dsp/ensemble_space.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/log_spectrum.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
@@ -27,11 +28,16 @@
 
 namespace hl {
 
+using hba::dsp::HadamardCrystalEcho;
+using hba::dsp::nextPow2Clamped;
+using hba::dsp::StereoPhaser6;
+using hba::dsp::SymphonicEnsemble;
+using hba::dsp::dual::DualFilterChannel;
+
 namespace {
 
 inline constexpr int kMaxUnison = 5;
 inline constexpr int kControlBlock = 32;
-inline constexpr int kSpecFftSize = 256;
 
 // PolyBLEP residual for clean band-limited Saw and Pulse on Oscillator B.
 inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
@@ -296,102 +302,6 @@ struct Voice {
     }
 };
 
-// Lightweight log-spaced 48-bin DFT spectrum analyzer (20 Hz .. 18 kHz) updated every 256 samples.
-struct LogSpectrum {
-    std::array<float, kSpecFftSize> ring{};
-    std::array<float, kTelemetrySpecBins> smoothed{};
-    std::array<double, kTelemetrySpecBins> cosStep{};
-    std::array<double, kTelemetrySpecBins> sinStep{};
-    std::array<float, kSpecFftSize> hann{};
-    int writePos = 0;
-    int sinceUpdate = 0;
-    float curHopPeak = 0.0f;
-    float prevHopPeak = 0.0f;
-    bool settled = true;
-
-    void prepare(double sr) noexcept HBA_NONBLOCKING {
-        const double fs = std::max(8000.0, sr);
-        for (int n = 0; n < kSpecFftSize; ++n) {
-            hann[static_cast<std::size_t>(n)] = static_cast<float>(
-                0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(n) / static_cast<double>(kSpecFftSize - 1)));
-        }
-        for (int b = 0; b < kTelemetrySpecBins; ++b) {
-            const double t = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
-            const double hz = 24.0 * std::pow(18000.0 / 24.0, t);
-            const double w = kTwoPi * std::min(hz, 0.48 * fs) / fs;
-            cosStep[static_cast<std::size_t>(b)] = std::cos(w);
-            sinStep[static_cast<std::size_t>(b)] = std::sin(w);
-        }
-        reset();
-    }
-
-    void reset() noexcept HBA_NONBLOCKING {
-        for (auto& x : ring)
-            x = 0.0f;
-        for (auto& x : smoothed)
-            x = 0.0f;
-        writePos = 0;
-        sinceUpdate = 0;
-        curHopPeak = 0.0f;
-        prevHopPeak = 0.0f;
-        settled = true;
-    }
-
-    void push(float mono) noexcept HBA_NONBLOCKING {
-        ring[static_cast<std::size_t>(writePos)] = mono;
-        writePos = (writePos + 1) & (kSpecFftSize - 1);
-        curHopPeak = std::max(curHopPeak, std::abs(mono));
-        ++sinceUpdate;
-        if (sinceUpdate >= 128) {
-            sinceUpdate = 0;
-            const float windowPeak = std::max(prevHopPeak, curHopPeak);
-            prevHopPeak = curHopPeak;
-            curHopPeak = 0.0f;
-            if (windowPeak > 1.0e-5f) {
-                settled = false;
-                compute();
-            } else if (!settled) {
-                float maxBin = 0.0f;
-                for (float& cur : smoothed) {
-                    cur *= 0.84f;
-                    maxBin = std::max(maxBin, cur);
-                }
-                if (maxBin < 1.0e-4f) {
-                    for (auto& x : smoothed)
-                        x = 0.0f;
-                    settled = true;
-                }
-            }
-        }
-    }
-
-    void compute() noexcept HBA_NONBLOCKING {
-        for (int b = 0; b < kTelemetrySpecBins; ++b) {
-            const double c = cosStep[static_cast<std::size_t>(b)];
-            const double s = sinStep[static_cast<std::size_t>(b)];
-            double wr = 1.0;
-            double wi = 0.0;
-            double re = 0.0;
-            double im = 0.0;
-            for (int n = 0; n < kSpecFftSize; ++n) {
-                const int idx = (writePos + n) & (kSpecFftSize - 1);
-                const double x = static_cast<double>(ring[static_cast<std::size_t>(idx)]) *
-                                 static_cast<double>(hann[static_cast<std::size_t>(n)]);
-                re += x * wr;
-                im -= x * wi;
-                const double nextWr = wr * c - wi * s;
-                wi = wr * s + wi * c;
-                wr = nextWr;
-            }
-            const double mag = std::sqrt(re * re + im * im) * (2.0 / static_cast<double>(kSpecFftSize));
-            const double db = 20.0 * std::log10(std::max(1.0e-5, mag));
-            const float norm = static_cast<float>(std::clamp((db + 66.0) / 60.0, 0.0, 1.0));
-            auto& cur = smoothed[static_cast<std::size_t>(b)];
-            cur = norm > cur ? (cur + 0.55f * (norm - cur)) : (cur + 0.16f * (norm - cur));
-        }
-    }
-};
-
 // Symmetrical stereo detune & pan layouts for 1, 2, 3, and 5 unison voices.
 constexpr std::array<std::array<double, kMaxUnison>, 4> kUnisonDetuneTable{{
     {0.0, 0.0, 0.0, 0.0, 0.0},
@@ -474,7 +384,7 @@ struct Engine::Impl {
     bool spaceSmoothInit = false;
 
     // Live telemetry buffers
-    LogSpectrum spectrum;
+    hba::dsp::LogSpectrum<kTelemetrySpecBins> spectrum;
     TelemetrySnapshot telemetry{};
     std::array<float, kTelemetryWavePts> waveRingL{};
     std::array<float, kTelemetryWavePts> waveRingR{};

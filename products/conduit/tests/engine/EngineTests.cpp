@@ -127,6 +127,46 @@ TEST_CASE("Conduit unity STFT reconstruction and Mix=0% / Mix=50% null across sa
     }
 }
 
+TEST_CASE("Conduit applies each STN trim on the first active hop, including history gathered while idle",
+          "[engine][stn]") {
+    for (int quality : {0, 1}) {
+        CAPTURE(quality);
+        const auto neutral = unityParams(quality);
+        const int hop = cd::stftSizeFor(neutral) / 4;
+        const auto n = static_cast<std::size_t>(hop);
+        std::vector<float> tone(n), pulse(n), silence(n), left(n), right(n);
+        pulse[n / 2] = 0.5f;
+        for (std::size_t i = 0; i < n; ++i)
+            tone[i] = static_cast<float>(0.25 * std::sin(2.0 * cd::law::kPi * static_cast<double>(i) / 16.0));
+
+        const auto firstGain = [&](const std::vector<float>& input, int warmHops, int period) {
+            cd::Engine eng;
+            eng.setRoutes({});
+            eng.setParams(neutral);
+            eng.prepare(48000.0, hop);
+            const auto play = [&](const std::vector<float>& block) {
+                eng.process(block.data(), block.data(), left.data(), right.data(), hop, {}, {});
+            };
+            for (int h = 0; h < warmHops; ++h)
+                play(h % period == 0 ? input : silence);
+            auto trimmed = neutral;
+            trimmed[cd::ParamId::sineGain] = -6.0f;
+            trimmed[cd::ParamId::transGain] = 6.0f;
+            trimmed[cd::ParamId::noiseGain] = -3.0f;
+            eng.setParams(trimmed);
+            play(input);
+            // The 2700–3150 Hz band contains the 3 kHz tone. Its meter moves 35% per hop.
+            return eng.telemetry().barkGainDb[15] / 0.35f;
+        };
+
+        // A lone pulse has zero time median. One per FFT window repeats the same four Hann
+        // weights, so the ninth frame breaks the tie and both medians agree (the noise mask).
+        REQUIRE(firstGain(pulse, 0, 4) == Catch::Approx(6.0f).margin(0.001f));
+        REQUIRE(firstGain(pulse, 12, 4) == Catch::Approx(-3.0f).margin(0.001f));
+        REQUIRE(firstGain(tone, 12, 1) == Catch::Approx(-6.0f).margin(0.001f));
+    }
+}
+
 TEST_CASE("Conduit engine is block-size invariant and NaN/Inf resilient", "[engine]") {
     auto p = cd::Params::defaults();
     p[cd::ParamId::auditionScene] = static_cast<float>(cd::AuditionScene::kickSub);

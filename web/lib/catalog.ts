@@ -295,7 +295,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 50 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
   lineage: {
     kind: "Resampling bass synth",
@@ -887,7 +887,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   dipole: "Dipole",
   panels: "Panels",
   iris: "Iris",
-  spools: "Spools",
+  spools: "Tape loop",
   horizon: "Horizon",
   pendulum: "Pendulum",
   voronoi: "Voronoi",

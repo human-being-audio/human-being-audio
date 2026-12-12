@@ -1,15 +1,20 @@
+from contextlib import redirect_stdout
+import csv
 import gzip
+import io
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from factory import catalog  # noqa: E402
 from research.performance.metrics import summarize  # noqa: E402
-from research.performance.report import aggregate, hop_cost, overruns, pairs, traces, trial  # noqa: E402
-from research.performance.run import CANDIDATE, CONTROL, ROLES, plan, validate  # noqa: E402
+from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial  # noqa: E402
+from research.performance.run import CANDIDATE, CONTROL, ROLES, plan, run, validate  # noqa: E402
 
 
 def probe():
@@ -83,6 +88,84 @@ class ProtocolTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 validate(dict(self.sample(), **changes), {"preset": "Factory", "role": "mix"}, 240, 48, 1)
 
+    def test_state_child_requires_a_matching_tag_fingerprint_and_extra_prime(self):
+        expected = dict(state_child="Asset")
+        raw = dict(self.sample(), **expected, state_child_fnv64="0123456789abcdef", prime_blocks=2)
+        for field in ("state_child", "state_child_fnv64", "prime_blocks"):
+            with self.subTest(missing=field), self.assertRaisesRegex(ValueError, field):
+                validate({k: v for k, v in raw.items() if k != field}, expected, 240, 48, 1)
+        for changes in (dict(state_child="asset"), dict(prime_blocks=1), dict(prime_blocks=3),
+                        dict(state_child_fnv64=123), dict(state_child_fnv64="0123"),
+                        dict(state_child_fnv64="0123456789abcdeg")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate(dict(raw, **changes), expected, 240, 48, 1)
+        for name in ("", "1Asset", "Asset/Child", "Asset Child", None):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "state_child"):
+                validate(dict(raw, state_child=name), dict(state_child=name), 240, 48, 1)
+        for key in ("state_child", "state_child_fnv64"):
+            with self.subTest(unexpected=key), self.assertRaisesRegex(ValueError, "Unexpected"):
+                validate(dict(self.sample(), **{key: raw[key]}), {}, 240, 48, 1)
+        with self.assertRaisesRegex(ValueError, "state_child"):
+            validate(dict(raw, slug=CONTROL), dict(expected, slug=CONTROL), 240, 48, 1)
+        validate(dict(raw, prime_blocks=3, program=0), expected, 240, 48, 1)
+
+    def test_runner_waits_for_both_builds_and_leaves_the_control_and_original_protocol_alone(self):
+        def identify(slug, item, directory, program):
+            return directory, dict(name=item["name"], program=program, sha256=directory)
+
+        for tag in (None, "Asset"):
+            def simulate(cmd, **kwargs):
+                raw = self.sample()
+                if cmd[1] != "-":
+                    raw.update(name="Lineage", program=1, role="bass", vendor=catalog.studio()["publisher"])
+                if tag and cmd[1] != "-":
+                    self.assertEqual(cmd[7:], ["--wait-for-state-child", tag])
+                    raw.update(state_child=tag, state_child_fnv64="0123456789abcdef", prime_blocks=2)
+                else:
+                    self.assertEqual(len(cmd), 7)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(raw))
+
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as td, redirect_stdout(io.StringIO()):
+                directory = Path(td) / "run"
+                args = SimpleNamespace(products=["lineage"], blocks=[48], repeats=1, seed=2027, role=None,
+                                       rate=240, program=1, seconds=1, probe=Path(__file__), output=directory,
+                                       vst3_dir="reference", candidate_dir="candidate", wait_for_state_child=tag)
+                with patch("research.performance.run.identify", identify), \
+                        patch("research.performance.run.command", return_value="host"), \
+                        patch("os.getloadavg", return_value=(1,), create=True), patch("subprocess.run", simulate):
+                    run(args)
+                cases = json.loads((directory / "manifest.json").read_text())["cases"]
+                self.assertNotIn("state_child", cases[CONTROL])
+                for key in ("lineage", "lineage" + CANDIDATE):
+                    self.assertEqual(cases[key].get("state_child"), tag)
+                for mode in ("trials", "summary", "pairs"):
+                    with redirect_stdout(io.StringIO()) as stream:
+                        report(directory, mode)
+                    rows = list(csv.DictReader(io.StringIO(stream.getvalue())))
+                    self.assertEqual(len(rows), 1 if mode == "pairs" else 3)
+                    for row in rows:
+                        if tag:
+                            control = row["slug"] == CONTROL
+                            self.assertEqual(row["state_child"], "" if control else tag)
+                            self.assertEqual(row["state_child_fnv64"], "" if control else "0123456789abcdef")
+                            self.assertEqual(row["prime_blocks"], "" if control else "2")
+                        else:
+                            self.assertNotIn("state_child", row)
+
+    def test_state_must_match_across_builds_and_repetitions_even_when_pcm_matches(self):
+        raw = dict(self.sample(), state_child="Asset", state_child_fnv64="0123456789abcdef", prime_blocks=2)
+        a = trial(raw, summarize(raw), "a")
+        b = dict(a, slug="test" + CANDIDATE)
+        for field, change in (("state_child", "Other"), ("state_child_fnv64", "fedcba9876543210"), ("prime_blocks", 3)):
+            with self.subTest(field=field):
+                later = dict(a, repeat=2, **{field: change})
+                with self.assertRaisesRegex(ValueError, field):
+                    list(aggregate([a, later]))
+                with self.assertRaisesRegex(ValueError, field):
+                    list(pairs([a, dict(b, **{field: change})]))
+                with self.assertRaisesRegex(ValueError, field):
+                    list(pairs([a, b, later, dict(later, slug=b["slug"])]))
+
     def test_trace_manifest_requires_all_repetitions_and_rejects_a_copy_of_another(self):
         with tempfile.TemporaryDirectory() as td:
             directory = Path(td)
@@ -114,6 +197,24 @@ class ProtocolTests(unittest.TestCase):
         rows[2]["preset"] = "Other"
         with self.assertRaisesRegex(ValueError, "preset"):
             list(aggregate(rows))
+
+    def test_process_counters_are_optional_and_require_both_readings(self):
+        raw = self.sample()
+        measured = dict(raw, process_instructions=800, process_cycles=400)
+        a = trial(measured, summarize(measured), "a")
+        b = dict(a, slug="test" + CANDIDATE, process_instructions=600, process_cycles=350)
+        comparison, = pairs([a, b])
+        self.assertEqual(comparison["process_instructions_saved_pct"], 25)
+        self.assertEqual(comparison["process_cycles_saved_pct"], 12.5)
+        summary, = aggregate([a, dict(a, repeat=2, process_cycles=300)])
+        self.assertEqual(summary["process_cycles"], 350)
+        legacy = trial(raw, summarize(raw), "legacy")
+        self.assertNotIn("process_cycles", next(aggregate([a, legacy])))
+        self.assertNotIn("process_cycles_saved_pct", next(pairs([legacy, b])))
+        for bad in (dict(raw, process_instructions=800), dict(measured, process_cycles=0),
+                    dict(measured, process_instructions=-1)):
+            with self.assertRaisesRegex(ValueError, "process_"):
+                summarize(bad)
 
     def test_hop_boundary_counts_both_priming_and_warmup(self):
         raw = self.sample()

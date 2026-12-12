@@ -460,24 +460,15 @@ const GLYPHS: Record<SculptureFormId, ReactNode> = {
   ),
   spools: (
     <>
-      <circle cx="5.2" cy="6.6" fill="none" r="3.2" strokeWidth="1.4" />
-      <circle cx="5.2" cy="6.6" r="0.9" />
-      <circle
-        cx="10.8"
-        cy="6.6"
+      <path
+        d="M1.5 9.1Q3 1.4 7.6 3.7C13 5.8 15 8 14.6 10.7Q14.2 13.5 8 13C3.5 12.9 1 12.4 1.5 9.1Z"
         fill="none"
-        opacity="0.55"
-        r="3.2"
-        strokeWidth="1.4"
+        strokeWidth="1.25"
       />
-      <circle cx="10.8" cy="6.6" opacity="0.55" r="0.9" />
-      <line
+      <path
+        d="M4.3 10.1 5.5 6.2 M6.6 10.3 7.6 7.1 M8.9 10.4 9.6 8.1 M11.1 10.5 11.6 9"
         strokeLinecap="round"
-        strokeWidth="1.4"
-        x1="3.4"
-        x2="12.6"
-        y1="12.6"
-        y2="12.6"
+        strokeWidth="1.35"
       />
     </>
   ),

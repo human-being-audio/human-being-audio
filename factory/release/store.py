@@ -31,7 +31,7 @@ order), N percent (at least LOYALTY_FLOOR) off edition NEW until the end of the 
 owner an earlier run gave one; it prints each owner's email and code.
 Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write; for `credit` and
 `loyalty`, customers:read, orders:read, products:read, discounts:read and discounts:write), POLAR_SERVER
-("production"; anything else is the sandbox) and POLAR_BENEFITS, a JSON object mapping each paid
+("production" or "sandbox") and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
 """
 import argparse
@@ -119,11 +119,17 @@ class PolarError(RuntimeError):
         self.status = status
 
 
+def server_name(server):
+    if server not in APIS:
+        raise ValueError("Set POLAR_SERVER explicitly to production or sandbox")
+    return server
+
+
 class Polar:
     def __init__(self, token, server, send=None):
         if not token:
             raise ValueError("POLAR_ACCESS_TOKEN is not set")
-        self.api = APIS.get(server, APIS["sandbox"])
+        self.api = APIS[server_name(server)]
         self.token = token
         self.send = send or self._urlopen
 
@@ -200,9 +206,16 @@ class Polar:
     def downloadables(self, benefit_id):
         """A downloadables benefit's properties: its file ids, and which of them are archived."""
         benefit = self.call("GET", f"/benefits/{benefit_id}")
+        if benefit.get("id") != benefit_id or benefit.get("is_deleted") is not False:
+            raise RuntimeError(f"Polar did not confirm active benefit {benefit_id}")
         if benefit.get("type") != "downloadables":
             raise RuntimeError(f"Benefit {benefit_id} is {benefit.get('type')!r}, not downloadables")
-        return benefit.get("properties") or {}
+        properties = benefit.get("properties") or {}
+        files, archived = properties.get("files"), properties.get("archived")
+        if (not isinstance(files, list) or not all(isinstance(key, str) and key for key in files)
+                or not isinstance(archived, dict) or not all(isinstance(flag, bool) for flag in archived.values())):
+            raise RuntimeError(f"Polar did not confirm files and archive status for benefit {benefit_id}")
+        return properties
 
     def attach(self, benefit_id, file_ids, arrange=True):
         """Add file_ids to a benefit, keeping its files. With `arrange`, the write also puts the list
@@ -685,7 +698,7 @@ def main():
     loyal.add_argument("--dry-run", action="store_true", help="print who would get a code and create nothing")
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
-    polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER", "sandbox"))
+    polar = Polar(os.environ.get("POLAR_ACCESS_TOKEN"), os.environ.get("POLAR_SERVER"))
     if args.command == "loyalty":
         issue_loyalty(args.old, args.new, polar, mapping, args.ends, args.percent, args.dry_run)
         return

@@ -1,0 +1,229 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Skylark",
+    "category": "Leads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.065,
+        "oscALevel": 0.85,
+        "oscBShape": 0.65,
+        "oscBLevel": 0.29,
+        "oscBPitch": 12,
+        "oscBFine": 2,
+        "detune": 7,
+        "width": 0.6,
+        "split": 0.83,
+        "shear": 0,
+        "lowRate": 0,
+        "midRate": 2,
+        "highRate": 4,
+        "lowGain": 0,
+        "midGain": 0,
+        "highGain": -6,
+        "focus": 0.36,
+        "subLevel": 0,
+        "filt1Model": "Sine LP 24",
+        "filt1Cutoff": 2010,
+        "filt1Res": 0.19,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.31,
+        "driveMode": "Quartic",
+        "driveAmt": 0.08,
+        "filt2Model": "Bypass",
+        "filt2Cutoff": 2600,
+        "filt2Res": 0.18,
+        "filt2Shape": 0.34,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Series",
+        "filtBalance": 0,
+        "ampAttack": 48,
+        "ampDecay": 467,
+        "ampSustain": 0.68,
+        "ampRelease": 614,
+        "fltAttack": 27,
+        "fltDecay": 132,
+        "fltSustain": 0.07,
+        "fltRelease": 360,
+        "modAttack": 3,
+        "modDecay": 193,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0.32,
+        "phaserMix": 0,
+        "echoMix": 0.59,
+        "outputGain": -3.8,
+        "chorusDepth": 0.28,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.58,
+        "echoDiffusion": 0.78,
+        "motion": 1,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 93,
+        "bendRange": "±7 st",
+        "octave": 0,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 0.45,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.55,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.37,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1Mode": "Free",
+        "mod1Hz": 5.4,
+        "mod1Depth": 0.15
+    },
+    "macroNames": [
+        "Velvet",
+        "Breath",
+        "Pipe",
+        "Vibrato",
+        "Glare",
+        "Pick",
+        "Halo",
+        "Near"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt1Res",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscAShape",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 2",
+            "dest": "lowGain",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBLevel",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBShape",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Depth",
+            "amount": 0.87
+        },
+        {
+            "source": "Macro 4",
+            "dest": "oscBFine",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveAmt",
+            "amount": 0.69
+        },
+        {
+            "source": "Macro 5",
+            "dest": "focus",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.19
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampAttack",
+            "amount": -0.81
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampDecay",
+            "amount": -0.47
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampSustain",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 7",
+            "dest": "chorusMix",
+            "amount": 0.7
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": -0.39
+        },
+        {
+            "source": "Mod Env",
+            "dest": "oscAShape",
+            "amount": 0.28,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "oscBFine",
+            "amount": 0.35
+        },
+        {
+            "source": "Mod 1",
+            "dest": "oscALevel",
+            "amount": 0.23
+        },
+        {
+            "source": "Wheel",
+            "dest": "mod1Depth",
+            "amount": 0.72
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBLevel",
+            "amount": 0.46
+        },
+        {
+            "source": "Slide",
+            "dest": "focus",
+            "amount": 0.48
+        }
+    ]
+}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/unison.h>
@@ -349,4 +350,58 @@ TEST_CASE("chooseVoice: a tuple cost ranks by its first element, then the next",
     CHECK(hba::dsp::chooseVoice(voices, never, cost) == 2);
     voices = {Slot{false, 1.0, 5}, Slot{false, 0.4, 2}, Slot{false, 0.2, 2}, Slot{false, 0.2, 8}};
     CHECK(hba::dsp::chooseVoice(voices, never, cost) == 1);
+}
+
+TEST_CASE("A held note remembers its member channel, pressure and velocity across other notes", "[dsp][voice]") {
+    hba::dsp::MemberNotes keys;
+    CHECK(keys.top().note == -1);
+    keys.push(64, 2, 0.4f);
+    keys.push(64, 9, 0.7f);
+    keys.push(67, 9, 0.6f);
+    keys.setPressure(64, 0.8f);
+    CHECK_FALSE(keys.release(67, 2));
+    REQUIRE(keys.release(67, 9));
+    CHECK(keys.top().channel == 9);
+    CHECK(keys.top().velocity == 0.7f);
+    CHECK(keys.top().pressure == 0.8f);
+    keys.clearPressures();
+    REQUIRE(keys.release(64, 9));
+    CHECK(keys.top().channel == 2);
+    CHECK(keys.top().velocity == 0.4f);
+    CHECK(keys.top().pressure == 0.f);
+    keys.clear();
+    CHECK(keys.top().note == -1);
+}
+
+TEST_CASE("Last-note priority survives filling every member and releasing keys out of order", "[dsp][voice]") {
+    hba::dsp::MemberNotes keys;
+    for (int note = 0; note <= 127; ++note)
+        for (int ch = 1; ch <= 16; ++ch)
+            keys.push(note, ch, 0.5f);
+    keys.push(-1, 2, 0.6f);
+    keys.push(65, 17, 0.6f);
+    keys.push(128, 1, 0.6f);
+    CHECK(keys.top().note == 127);
+    CHECK(keys.top().channel == 16);
+    CHECK(keys.release(33, 4));
+    CHECK_FALSE(keys.release(33, 4));
+    keys.push(21, 5, 0.9f);
+    REQUIRE(keys.top().note == 21);
+    REQUIRE(keys.release(21, 5));
+    CHECK(keys.top().note == 127);
+    CHECK(keys.top().channel == 16);
+}
+
+TEST_CASE("A member-only pressure reset and note clear preserve other fingers on the same pitch", "[dsp][voice]") {
+    hba::dsp::MemberNotes keys;
+    keys.push(64, 2, 0.4f);
+    keys.push(64, 3, 0.8f);
+    keys.setPressure(64, 0.5f, 3);
+    keys.setPressure(64, 0.8f, 2);
+    CHECK(keys.top().pressure == 0.5f);
+    keys.clearPressures(3);
+    CHECK(keys.top().pressure == 0.f);
+    keys.clearMidi(3);
+    CHECK(keys.top().channel == 2);
+    CHECK(keys.top().pressure == 0.8f);
 }

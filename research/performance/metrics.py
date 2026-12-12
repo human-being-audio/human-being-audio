@@ -3,6 +3,7 @@
 import math
 
 MIB = 1 << 20
+PROCESS_COUNTERS = ("process_instructions", "process_cycles")
 
 
 def _count(value, field, minimum=0):
@@ -21,6 +22,9 @@ def summarize(raw):
     budget = _count(raw.get("block"), "block", 1) * 1_000_000_000 / rate
     _count(raw.get("warmup_blocks"), "warmup_blocks")
     process = _count(raw.get("process_cpu_ns"), "process_cpu_ns")
+    counters = {}
+    if any(key in raw for key in PROCESS_COUNTERS):
+        counters = {key: _count(raw.get(key), key, 1) for key in PROCESS_COUNTERS}
     blocks = raw.get("blocks")
     if not isinstance(blocks, list) or not blocks:
         raise ValueError("Expected a nonempty list of active blocks")
@@ -68,4 +72,5 @@ def summarize(raw):
         "peak_mib": (end["peak_footprint_bytes"] - before["footprint_bytes"]) / MIB,
         "growth_mib": (end["footprint_bytes"] - warm["footprint_bytes"]) / MIB,
         "rss_mib": (end["rss_bytes"] - before["rss_bytes"]) / MIB,
+        **counters,
     }

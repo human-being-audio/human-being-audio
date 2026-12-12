@@ -724,13 +724,13 @@ Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
         const double radius = vn::zplane::maxPoleRadius(design);
         return {-1.0 / (rate * std::log(radius)), vn::zplane::kStageCeiling, design.count, false};
     }
-    using M = hl::FilterModel;
+    using M = dual::FilterModel;
     const auto h = spec.halide();
-    const double g = hl::filterTptG(h.cutoffHz, rate);
+    const double g = dual::filterTptG(h.cutoffHz, rate);
     const auto pole = [g](std::complex<double> s) { return std::abs((1.0 + g * s) / (1.0 - g * s)); };
     if (h.model == M::morph12) {
         // s² + 2Rs + 1. At low resonance the two poles are real and decay at different rates.
-        const double r = hl::svfDampingR(h.resonance);
+        const double r = dual::svfDampingR(h.resonance);
         const auto d = std::sqrt(std::complex<double>{r * r - 1.0, 0.0});
         const double slowest = std::max(pole(-r + d), pole(-r - d));
         return {-1.0 / (rate * std::log(slowest)), kAnalogBound, 2, false};
@@ -741,7 +741,7 @@ Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
     const int n = warp ? 6 : (diode ? 3 : 4);
     const double feedback =
         warp ? 0.84 * h.resonance
-             : (diode ? hl::diode18FeedbackK(h.resonance) : hl::ladderFeedbackK(h.model, h.resonance));
+             : (diode ? dual::diode18FeedbackK(h.resonance) : dual::ladderFeedbackK(h.model, h.resonance));
     const double radius = std::pow(feedback, 1.0 / n);
     double slowest = 0.0;
     for (int i = 0; i < (n + 1) / 2; ++i) {

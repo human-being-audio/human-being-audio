@@ -16,6 +16,38 @@ const manual: ProductManual = {
     "Open the library from the preset name. Every factory preset across Rollers, Classic, Vocal, Reese, Sub and Pluck & Stab has its own eight macros; move them first.",
     "On the Output page, click Bounce WAV to render four bars of the last note you played. When it is ready, drag the WAV onto a track.",
   ],
+  examples: [
+    {
+      title: "Keep a Reese rolling through an octave jump",
+      preset: "Two Saw Roller",
+      setup:
+        "Loop a two-bar drop at 172 BPM. Play MIDI 29 for the first bar and 41 for the second, both at velocity 100. Listen for the beating speeding up as the line jumps an octave.",
+      steps: [
+        "Open Matrix and pull Motion to 0%. On Voices set Drift to 0%. Leave both saws at ratio 1× and Osc mix at 50% so you can hear them moving against each other.",
+        "On Play switch on Beat lock and set Beat to 50%. Open Voices again. Both readouts should say 1/2, with one voice about 0.72 Hz flat and the other 0.72 Hz sharp.",
+        "The gap between them now stays about 1.43 Hz on either note. Count two cycles per bar against the snare. Try Beat at 62.5% for a quarter-note roll.",
+        "Return to 50% and bring Motion up to 25% to hear the vowel travel over that slower pulse.",
+      ],
+      listen:
+        "Mute the drums across the octave jump. If a second wobble makes the pulse hard to follow, turn Dimension down from 22% to 0% on Sculpt.",
+      controls: ["beatLock", "beat", "drift", "motion", "chorus"],
+    },
+    {
+      title: "Play a slide and a fresh syllable in one bar",
+      preset: "Silky Vocal Glide",
+      setup:
+        "Fit a rising bass answer between two vocal lines at 170 BPM. Use three notes of equal velocity. The first two share a single vowel gesture and the third should speak again.",
+      steps: [
+        "In Live, start MIDI 29 on beat one and MIDI 36 on beat two. Extend 29 one sixteenth into 36. End 36 one sixteenth before beat three, then play 32 on beat three.",
+        "On Play leave Voice on Legato and change Portamento from Always to Legato. Set Glide to 95 ms. The overlap carries the pitch up while the gap lets the third note start on pitch.",
+        "Set Env 2 decay to 180 ms and sustain to 10%. Keep the preset’s Env 2 route to Morph X. The envelope now moves the vowel across the field while Env → Tract opens it vertically.",
+        "Shorten the first note to leave a gap before beat two. Hear the extra attack, then restore the overlap.",
+      ],
+      listen:
+        "Solo the phrase and count the two attacks. If the rise swallows beat two against the drums, shorten Glide to 55 ms and leave the overlap in place.",
+      controls: ["playMode", "glideMode", "glide", "fEnvDecay", "fEnvTract"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage holds two periods of the sound over a live 10-section vocal-tract tube silhouette, read from a rising zero crossing of the master: the sub in ink, the body faint and the output lit, with the spectrum under them. The reticle on it shows Morph X and Morph Y as set (a ring) and as played (a dot). Along the stage are the eight stations, each with its value line and a small picture; click one to open its page. The source strip is captioned Motion and holds Mod 1 to 6, Env 2, Pad X, Pad Y, Vel, Note, Wheel, Press, Slide, Rand and the matrix.",
     "The macro bar’s right end sums up the voicing and opens the Play page, where it lives. Tract Form opens on the Voices page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",

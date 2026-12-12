@@ -1,0 +1,186 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Festival Taiko",
+    "category": "Toms",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 73.42,
+    "bodyWave": "Warm Sine",
+    "bodyPhase": 90.0,
+    "pitchDrop": 9.0,
+    "pitchCurve": 0.61,
+    "pitchTime": 89.0,
+    "bodyDecay": 2720.0,
+    "bodyFm": 0.16,
+    "bodyFmRatio": 1.48,
+    "bodyLevel": 0.89,
+    "shellModel": "Drumhead",
+    "malletType": "Wood Stick",
+    "shellTune": 7.0,
+    "shellTension": 0.61,
+    "strikePos": 0.34,
+    "shellStretch": 0.12,
+    "shellDecay": 3530.0,
+    "shellDamp": 0.52,
+    "shellSpread": 0.75,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.94,
+    "wireColor": "Snare Wire",
+    "wireBuzz": 0.43,
+    "clickAmt": 0.74,
+    "clickTone": 2490.0,
+    "wireDuck": 0.51,
+    "wireDuckMs": 72.0,
+    "wireTone": 2700.0,
+    "wireDecay": 1090.0,
+    "wireWidth": 0.65,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.41,
+    "humanize": 0.0,
+    "disperserAmt": 0.47,
+    "disperserHz": 119.0,
+    "drive": 0.39,
+    "driveModel": "Asym 7:1",
+    "scoopAmt": -0.11,
+    "roomAmt": 0.54,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -1.0,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Chromatic",
+    "ghostBelow": 0.36,
+    "chokeMode": "Poly 4",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Skin",
+        "Punch",
+        "Grit",
+        "Boom",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shellDecay",
+            "amount": 0.63
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shellTune",
+            "amount": 0.18
+        },
+        {
+            "source": "Macro 5",
+            "dest": "punch",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "drive",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tight",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

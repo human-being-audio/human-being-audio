@@ -96,6 +96,10 @@ class Graph final : public visage::Frame, public Live {
     // pointer over the plot and away from the handles: the picture explains itself. Empty: nothing to say there.
     std::function<std::string(visage::Point unit)> describe;
 
+    // Keep captions and scales inert on pads whose empty plot is itself a control.
+    // A handle on the boundary can still be grabbed by its visible outer half.
+    bool plotOnly = false;
+
     // Space around the plot for labels, in design pixels.
     void setInsets(float left, float top, float right, float bottom);
 

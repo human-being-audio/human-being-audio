@@ -37,7 +37,7 @@
         "shade": 0.0,
         "echo": 0.0,
         "echoTime": "1/8.",
-        "feedback": 0.45,
+        "echoFeedback": 0.45,
         "resolve": 0.5,
         "climb": 0.0,
         "echoTilt": -3.0,
@@ -233,7 +233,7 @@
         },
         {
             "source": "Macro 6",
-            "dest": "feedback",
+            "dest": "echoFeedback",
             "amount": 0.444
         },
         {
@@ -273,7 +273,7 @@
         },
         {
             "source": "Macro 7",
-            "dest": "feedback",
+            "dest": "echoFeedback",
             "amount": 0.333
         },
         {

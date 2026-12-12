@@ -14,6 +14,7 @@
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
+#include <hba/dsp/stn.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
 
@@ -28,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <vector>
 
 TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly", "[dsp][engine]") {
@@ -481,6 +483,49 @@ TEST_CASE("Publishing supersedes unread samples and preserves both playback gene
     }
 }
 
+TEST_CASE("STN time and frequency medians agree with sorting and extend only the active edges", "[dsp][engine]") {
+    constexpr std::size_t capacity = 33;
+    std::array<std::array<float, capacity>, 9> history{};
+    std::array<float, capacity + 8> scratch{};
+    std::array<float, capacity> time{}, frequency{};
+    // All binary inputs exercise the selection network, including ties on either side of the median.
+    for (unsigned pattern = 0; pattern < 512; ++pattern) {
+        std::array<float, 9> values{};
+        for (std::size_t i = 0; i < values.size(); ++i)
+            history[i][0] = values[i] = static_cast<float>((pattern >> i) & 1U);
+        hba::dsp::stnMedians(history, history[3], 1, scratch, time, frequency);
+        std::sort(values.begin(), values.end());
+        REQUIRE(time[0] == values[4]);
+        REQUIRE(frequency[0] == history[3][0]);
+    }
+
+    for (std::size_t i = 0; i < history.size(); ++i)
+        for (std::size_t k = 0; k < capacity; ++k)
+            history[i][k] = static_cast<float>((i * 13 + k * 7 + i * k) % 31);
+    for (int bins : {33, 17, 5, 2, 0}) {
+        time.fill(-1.0f);
+        frequency.fill(-1.0f);
+        const auto& current = history[5];
+        hba::dsp::stnMedians(history, current, bins, scratch, time, frequency);
+        for (int k = 0; k < bins; ++k) {
+            const auto bin = static_cast<std::size_t>(k);
+            std::array<float, 9> column{}, row{};
+            for (std::size_t f = 0; f < column.size(); ++f) {
+                column[f] = history[f][bin];
+                row[f] = current[static_cast<std::size_t>(std::clamp(k + static_cast<int>(f) - 4, 0, bins - 1))];
+            }
+            std::sort(column.begin(), column.end());
+            std::sort(row.begin(), row.end());
+            REQUIRE(time[bin] == column[4]);
+            REQUIRE(frequency[bin] == row[4]);
+        }
+        if (static_cast<std::size_t>(bins) < capacity) {
+            REQUIRE(time[static_cast<std::size_t>(bins)] == -1.0f);
+            REQUIRE(frequency[static_cast<std::size_t>(bins)] == -1.0f);
+        }
+    }
+}
+
 TEST_CASE("hba::dsp::RealFft and StereoStft achieve exact unity COLA reconstruction and latency", "[dsp][engine]") {
     using namespace hba::dsp;
 
@@ -551,6 +596,40 @@ TEST_CASE("hba::dsp::RealFft and StereoStft achieve exact unity COLA reconstruct
     CHECK(allHadSidechain);
     CHECK(checkedFrames >= 8);
     CHECK(maxScDiff < 1.0e-6f);
+}
+
+TEST_CASE("RealFft resets its permutation on every size change and puts complex impulses in phase", "[dsp][engine]") {
+    // The largest supported transform can exhaust a Windows test thread's stack.
+    auto fft = std::make_unique<hba::dsp::RealFft<65536>>();
+    for (int requested : {65536, 0, 8192, 128, 32768, 256, 512, 1024, 2048, 4096, 16384, 65, 65537}) {
+        CAPTURE(requested);
+        fft->prepare(requested);
+        const int n = requested == 65 ? 128 : std::clamp(requested, 64, 65536);
+        REQUIRE(fft->size() == n);
+        REQUIRE(fft->numBins() == n / 2 + 1);
+        std::vector<float> re(static_cast<std::size_t>(n)), im(re.size());
+        re[1] = 1.0f;
+        im[re.size() - 1] = 0.5f;
+        fft->transformComplex(re.data(), im.data(), false);
+        double error = 0.0;
+        const auto check = [&](std::size_t i, double real, double imaginary) {
+            if (!std::isfinite(re[i]) || !std::isfinite(im[i]))
+                FAIL("Nonfinite FFT output at " << i);
+            error = std::max(error, std::max(std::abs(re[i] - real), std::abs(im[i] - imaginary)));
+        };
+        for (std::size_t k = 0; k < re.size(); ++k) {
+            const double angle = hba::dsp::kTwoPi * static_cast<double>(k) / n;
+            const double c = std::cos(angle);
+            const double s = std::sin(angle);
+            check(k, c - 0.5 * s, 0.5 * c - s);
+        }
+        REQUIRE(error < 2.0e-6);
+        fft->transformComplex(re.data(), im.data(), true);
+        error = 0.0;
+        for (std::size_t i = 0; i < re.size(); ++i)
+            check(i, i == 1 ? 1.0 : 0.0, i + 1 == re.size() ? 0.5 : 0.0);
+        REQUIRE(error < 2.0e-6);
+    }
 }
 
 TEST_CASE("hba::dsp::TransientSplit maintains exact unity sum and isolates attacks from sustain", "[dsp][engine]") {

@@ -1,0 +1,297 @@
+{
+    "format": "strand-preset",
+    "version": 1,
+    "name": "Murmuration",
+    "category": "Pads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscAShape": 0.32,
+        "oscALevel": 0.85,
+        "oscBShape": 0.62,
+        "oscBLevel": 0.39,
+        "oscBPitch": 12,
+        "oscBFine": 6,
+        "detune": 11,
+        "width": 0.86,
+        "split": 0.69,
+        "shear": -0.38,
+        "lowRate": 1,
+        "midRate": 3,
+        "highRate": 5,
+        "lowGain": 1,
+        "midGain": -1,
+        "highGain": -6,
+        "focus": 0.46,
+        "subLevel": 0,
+        "filt1Model": "Comp LP 24",
+        "filt1Cutoff": 2510,
+        "filt1Res": 0.18,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.24,
+        "driveMode": "Quartic",
+        "driveAmt": 0.08,
+        "filt2Model": "Bypass",
+        "filt2Cutoff": 2600,
+        "filt2Res": 0.18,
+        "filt2Shape": 0.34,
+        "filt2EnvAmt": 0,
+        "filtRouting": "Series",
+        "filtBalance": 0,
+        "ampAttack": 398,
+        "ampDecay": 1960,
+        "ampSustain": 0.74,
+        "ampRelease": 3900,
+        "fltAttack": 730,
+        "fltDecay": 1790,
+        "fltSustain": 0.36,
+        "fltRelease": 1800,
+        "modAttack": 3,
+        "modDecay": 280,
+        "modSustain": 0,
+        "modRelease": 250,
+        "chorusMix": 0.44,
+        "phaserMix": 0,
+        "echoMix": 0.49,
+        "outputGain": -9.8,
+        "chorusDepth": 0.58,
+        "phaserRate": 0.34,
+        "echoTime": 375,
+        "echoFeedback": 0.61,
+        "echoDiffusion": 0.92,
+        "motion": 1,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 42,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "oscAOctave": 0,
+        "filt1KeyTrack": 0.55,
+        "filt2KeyTrack": 0.45,
+        "filtGainComp": true,
+        "velToAmp": 0.6,
+        "velToFilt": 0.2,
+        "chorusRate": 0.24,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/4D",
+        "echoDamp": 0.42,
+        "limit": true,
+        "ceiling": -0.5,
+        "vowelPosition": 0.49,
+        "vowelFocus": 0.54,
+        "vowelMix": 0.64,
+        "mod1Rate": "2 bars",
+        "mod2On": true,
+        "mod2Rate": "4 bars",
+        "mod1Shape": "Custom"
+    },
+    "mod1Curve": [
+        [
+            0.0,
+            0.74,
+            0,
+            "smooth"
+        ],
+        [
+            0.125,
+            0.93,
+            0,
+            "smooth"
+        ],
+        [
+            0.25,
+            0.37,
+            0,
+            "smooth"
+        ],
+        [
+            0.375,
+            -0.88,
+            0,
+            "smooth"
+        ],
+        [
+            0.5,
+            -0.19,
+            0,
+            "smooth"
+        ],
+        [
+            0.625,
+            -0.91,
+            0,
+            "smooth"
+        ],
+        [
+            0.75,
+            0.39,
+            0,
+            "smooth"
+        ],
+        [
+            0.875,
+            0.58,
+            0,
+            "smooth"
+        ]
+    ],
+    "macroNames": [
+        "Mouth",
+        "Throat",
+        "Velvet",
+        "Rush",
+        "Rust",
+        "Glance",
+        "Flock",
+        "Close"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "vowelPosition",
+            "amount": -0.53
+        },
+        {
+            "source": "Macro 1",
+            "dest": "vowelMix",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 1",
+            "dest": "vowelFocus",
+            "amount": 0.37
+        },
+        {
+            "source": "Macro 1",
+            "dest": "focus",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 2",
+            "dest": "vowelMix",
+            "amount": -0.66
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filt1Cutoff",
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscAShape",
+            "amount": -0.33
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBShape",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Speed",
+            "amount": 0.86
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Swing",
+            "amount": 0.71
+        },
+        {
+            "source": "Macro 4",
+            "dest": "chorusRate",
+            "amount": 0.88
+        },
+        {
+            "source": "Macro 4",
+            "dest": "chorusDepth",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveAmt",
+            "amount": 0.79
+        },
+        {
+            "source": "Macro 5",
+            "dest": "midGain",
+            "amount": 0.37
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampAttack",
+            "amount": -0.92
+        },
+        {
+            "source": "Macro 6",
+            "dest": "ampRelease",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 7",
+            "dest": "split",
+            "amount": -0.67
+        },
+        {
+            "source": "Macro 7",
+            "dest": "detune",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": -0.58
+        },
+        {
+            "source": "Mod 1",
+            "dest": "vowelPosition",
+            "amount": 0.43
+        },
+        {
+            "source": "Mod 2",
+            "dest": "oscBLevel",
+            "amount": 0.27
+        },
+        {
+            "source": "Wheel",
+            "dest": "vowelFocus",
+            "amount": 0.38
+        },
+        {
+            "source": "Pressure",
+            "dest": "vowelMix",
+            "amount": 0.35
+        },
+        {
+            "source": "Slide",
+            "dest": "vowelPosition",
+            "amount": 0.36
+        },
+        {
+            "source": "Voice Rnd",
+            "dest": "shear",
+            "amount": 0.14
+        }
+    ]
+}

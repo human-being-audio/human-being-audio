@@ -139,6 +139,47 @@ TEST_CASE("vocal tract modes stay finite, stable, and sub-locked across the 2D X
     }
 }
 
+TEST_CASE("stereo tract targets match independent channels during automation and mode crossfades",
+          "[engine][dsp][tract]") {
+    constexpr double rate = 192000.0;
+    constexpr int steps = 16;
+    constexpr auto tube = VocalTractMode::tube;
+    const auto side = GENERATE(0u, 1u);
+    VocalTractChannel shared, independent;
+    shared.prepare(rate);
+    independent.prepare(rate);
+
+    auto from = tube;
+    for (const auto to : {tube, VocalTractMode::formant, tube, VocalTractMode::cavity, tube}) {
+        if (from != to) {
+            shared.resetMode(to);
+            independent.resetMode(to);
+        }
+        for (int tick = 0; tick < 64; ++tick) {
+            const double x = static_cast<double>(tick) / 63.0;
+            const double y = 1.0 - x;
+            const double size = 16.0 * x - 8.0;
+            const double spread = 0.28 * x;
+            const int vowel = tick < 32 ? 2 : 4;
+            const bool snap = tick == 0 && from == to;
+            const auto apply = [&](VocalTractMode mode) {
+                const auto pair = stereoTractTargets(mode, x, y, size, spread, y, rate, 5, vowel);
+                shared.applyTargets(mode, pair[side], steps, snap);
+            };
+            apply(to);
+            if (from != to)
+                apply(from);
+            independent.update(from, to, x, y, side == 0 ? size + spread : size - spread, y, steps, snap, 5, vowel);
+            for (int i = 0; i < steps; ++i) {
+                const double input = 0.25 * std::sin(0.07 * (tick * steps + i));
+                const double expected = independent.process(from, to, x, 1.0, input);
+                REQUIRE(shared.process(from, to, x, 1.0, input) == expected);
+            }
+        }
+        from = to;
+    }
+}
+
 TEST_CASE("vocal tract modes remain stable down to 8 kHz and Glottal oscillator has zero DC", "[dsp][tract]") {
     const double fs = 8000.0;
     for (const auto mode : {VocalTractMode::tube, VocalTractMode::formant, VocalTractMode::cavity}) {
