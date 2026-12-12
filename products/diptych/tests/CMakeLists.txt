@@ -22,7 +22,7 @@ add_executable(dp-engine-tests
 hba_build_for_host_only(dp-engine-tests)
 target_link_libraries(dp-engine-tests PRIVATE dp_engine_internal Catch2::Catch2WithMain dp_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(dp-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(dp-engine-tests "~[timing]")
 else()
     catch_discover_tests(dp-engine-tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget needs the machine to itself.

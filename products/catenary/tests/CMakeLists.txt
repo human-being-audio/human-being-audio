@@ -8,7 +8,7 @@ add_executable(ct_engine_tests engine/TruthTests.cpp)
 hba_build_for_host_only(ct_engine_tests)
 target_link_libraries(ct_engine_tests PRIVATE ct_engine Catch2::Catch2WithMain ct_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(ct_engine_tests "[engine]")
+    hba_realtime_suite(ct_engine_tests "~[benchmark]")
 else()
     catch_discover_tests(ct_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget needs the machine to itself.

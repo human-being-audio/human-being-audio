@@ -1090,11 +1090,12 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
 # and Livecut Redux's preset and factory-bank checks, which run no engine.
 REALTIME_LEFT_OUT = {"timing", "benchmark", "core", "presets"}
 SWEEP_HEADER = "modules/core/testing/include/hba/core/test/sweep.h"
-_REALTIME_SUITE = re.compile(r'\bhba_realtime_suite\s*\(\s*\S+\s+"([^"]*)"')
+_REALTIME_SUITE = re.compile(r'\bhba_realtime_suite\s*\(\s*([^\s)]+)([^)]*)\)')
 
 
 def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Where a product keeps a test or its code from RealtimeSanitizer: a tag its suite leaves out beyond
+    """Where a product keeps a test or its code from RealtimeSanitizer: a suite that runs only the tests it names (a
+    tag a test must have, a name, or Catch's "*", which runs the hidden ones too), a tag it leaves out beyond
     REALTIME_LEFT_OUT, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
     gaps: list[str] = []
     for path in sorted(files):
@@ -1102,9 +1103,12 @@ def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         if Path(path).name == "CMakeLists.txt":
             text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
-            gaps += [f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
-                     for suite in _REALTIME_SUITE.finditer(text)
-                     for tag in re.findall(r"~\[([^\]]+)\]", suite.group(1)) if tag not in REALTIME_LEFT_OUT]
+            for suite in _REALTIME_SUITE.finditer(text):
+                spec = suite.group(2).strip().strip('"')
+                if named := re.sub(r"~\[[^\]]+\]", "", spec).strip():
+                    gaps.append(f"{path}: the RealtimeSanitizer suite runs only `{named}`")
+                gaps += [f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
+                         for tag in re.findall(r"~\[([^\]]+)\]", spec) if tag not in REALTIME_LEFT_OUT]
         elif Path(path).suffix in _C_SUFFIXES and path != SWEEP_HEADER:
             text = (root / path).read_text(encoding="utf-8", errors="replace")
             if "HBA_RTSAN" in text:
@@ -2532,7 +2536,7 @@ def _spec_tags(arguments: str) -> tuple[set[str], set[str]]:
 def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Product tests that hold the engine to a wall-clock budget while other tests share the machine: a TEST_CASE that
     measures elapsed time and carries no tag its product discovers RUN_SERIAL, and a serial tag that the same
-    target's other discovery does not leave out."""
+    target's other discovery, or its RealtimeSanitizer suite, does not leave out."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/tests/"
@@ -2540,8 +2544,9 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
         for path in sorted(files):
             if not path.startswith(prefix) or Path(path).name != "CMakeLists.txt" or not (root / path).is_file():
                 continue
-            calls = [(match.group(1), match.group(2)) for match in _DISCOVERY.finditer(
-                _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace")))]
+            text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            calls = [(match.group(1), match.group(2)) for match in _DISCOVERY.finditer(text)]
+            suites = {match.group(1): match.group(2) for match in _REALTIME_SUITE.finditer(text)}
             for target, arguments in calls:
                 if not _SERIAL.search(arguments):
                     continue
@@ -2551,6 +2556,10 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
                          f"catch_discover_tests needs TEST_SPEC \"~[{tag}]\""
                          for other, others in calls if other == target and not _SERIAL.search(others)
                          for tag in sorted(wanted - _spec_tags(others)[1])]
+                if target in suites:
+                    gaps += [f"{path}: `{target}` runs [{tag}] alone and also under RealtimeSanitizer: its "
+                             f"hba_realtime_suite needs \"~[{tag}]\""
+                             for tag in sorted(wanted - set(re.findall(r"~\[([^\]]+)\]", suites[target])))]
         for path in sorted(files):
             if not path.startswith(prefix) or Path(path).suffix != ".cpp" or not (root / path).is_file():
                 continue

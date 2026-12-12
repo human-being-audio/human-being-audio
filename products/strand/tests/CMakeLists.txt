@@ -9,7 +9,7 @@ target_compile_definitions(sn_engine_tests PRIVATE SN_PRESET_DIR="${PROJECT_SOUR
 hba_build_for_host_only(sn_engine_tests)
 target_link_libraries(sn_engine_tests PRIVATE sn_engine hba_core_testing Catch2::Catch2WithMain sn_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(sn_engine_tests "*")
+    hba_realtime_suite(sn_engine_tests "~[benchmark]")
 else()
     catch_discover_tests(sn_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
     # A wall-clock budget needs the machine to itself.

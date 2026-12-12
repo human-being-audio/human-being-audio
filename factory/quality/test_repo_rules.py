@@ -922,12 +922,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.realtime_suite_gaps(repo_rules.tracked_files())
         if gaps:
             self.fail("RealtimeSanitizer finds a blocking call only in code a test reaches, so it runs every engine "
-                      "test. To make a slow one cheaper there, sample its sweeps with `sweep`, `sweepStep`, "
-                      "`sweepLimit` or `HBA_SWEEP` from `hba/core/test/sweep.h`: the test and its path stay "
-                      "instrumented, and a build at the full depth still plays the whole sweep. Don't leave its tag out of "
-                      "`hba_realtime_suite` (only a clock test's `[timing]` or `[benchmark]`, and Livecut Redux's "
-                      "`[core]` and `[presets]`, which run no engine, are left out), and don't compile code out "
-                      "under `HBA_RTSAN`:\n" + "\n".join(gaps))
+                      "test. Give `hba_realtime_suite` only the tags it leaves out (`hba_realtime_suite(target "
+                      "\"~[timing]\")`, or no spec at all), never a tag a test must have such as `[engine]`: a test "
+                      "tagged only by its feature (`[truth]`, `[dsp]`) would never run there. To make a slow one "
+                      "cheaper there, sample its sweeps with `sweep`, `sweepStep`, `sweepLimit` or `HBA_SWEEP` from "
+                      "`hba/core/test/sweep.h`: the test and its path stay instrumented, and a build at the full depth "
+                      "still plays the whole sweep. Don't leave its tag out of `hba_realtime_suite` (only a clock "
+                      "test's `[timing]` or `[benchmark]`, and Livecut Redux's `[core]` and `[presets]`, which run no "
+                      "engine, are left out), and don't compile code out under `HBA_RTSAN`:\n" + "\n".join(gaps))
 
     def test_no_wrapping_millisecond_counter(self):
         hits = repo_rules.wrapping_millisecond_counter_hits(repo_rules.tracked_files())
@@ -1508,7 +1510,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(repo_rules.product_warning_gaps(files, root),
                              ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"])
 
-    def test_realtime_suite_gaps_catch_a_tag_left_out_and_code_compiled_out(self):
+    def test_realtime_suite_gaps_catch_a_tag_required_or_left_out_and_code_compiled_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = _write_tree(root, {
@@ -1519,6 +1521,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "endif()\n"
                 ),
                 "products/b/tests/CMakeLists.txt": 'hba_realtime_suite(BEngineTests "~[core]~[presets]~[benchmark]")\n',
+                "products/c/tests/CMakeLists.txt": "hba_realtime_suite(c_engine_tests)\n",
+                "products/d/tests/CMakeLists.txt": 'hba_realtime_suite(d_engine_tests "*")\n',
+                "products/e/tests/engine/CMakeLists.txt": (
+                    "hba_realtime_suite(\n"
+                    '    e_engine_tests "~[timing]Every tempo")\n'
+                ),
                 "products/a/tests/EngineTests.cpp": (
                     "// HBA_RTSAN is defined by hba_realtime_suite\n"
                     "#if !defined(HBA_RTSAN)\n"
@@ -1529,8 +1537,11 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 repo_rules.SWEEP_HEADER: "#if defined(HBA_RTSAN)\n#endif\n",
             })
             self.assertEqual(repo_rules.realtime_suite_gaps(files, root), [
+                "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `[engine]`",
                 "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite leaves out [slow]",
                 "products/a/tests/EngineTests.cpp:2: reads HBA_RTSAN",
+                "products/d/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `*`",
+                "products/e/tests/engine/CMakeLists.txt: the RealtimeSanitizer suite runs only `Every tempo`",
             ])
 
     def test_windows_crt_allows_win32_guarded_getenv_and_catches_unguarded(self):
@@ -2374,9 +2385,13 @@ class TestParallelismTests(unittest.TestCase):
                       "}\n")
             files = _write_tree(root, {
                 "products/a/tests/CMakeLists.txt": (
+                    "if(HBA_RTSAN)\n"
+                    '    hba_realtime_suite(a_engine_tests "~[timing]")\n'
+                    "else()\n"
                     'catch_discover_tests(a_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)\n'
                     'catch_discover_tests(a_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST\n'
                     "    PROPERTIES RUN_SERIAL TRUE)\n"
+                    "endif()\n"
                     "catch_discover_tests(a_plugin_tests DISCOVERY_MODE PRE_TEST)\n"),
                 "products/a/tests/EngineTests.cpp": (
                     budget % ("fast enough", "[engine][timing]")
@@ -2384,6 +2399,7 @@ class TestParallelismTests(unittest.TestCase):
                       "    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);\n}\n"
                     + budget % ("not alone", "[engine][benchmark]")),
                 "products/b/tests/CMakeLists.txt": (
+                    "hba_realtime_suite(b_engine_tests)\n"
                     "catch_discover_tests(b_engine_tests DISCOVERY_MODE PRE_TEST)\n"
                     "# catch_discover_tests(b_engine_tests TEST_SPEC \"[perf]\" PROPERTIES RUN_SERIAL TRUE)\n"
                     'catch_discover_tests(b_engine_tests TEST_SPEC "[benchmark]" PROPERTIES RUN_SERIAL TRUE)\n'),
@@ -2394,6 +2410,8 @@ class TestParallelismTests(unittest.TestCase):
                 "takes it",
                 "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also with the rest: its "
                 'other catch_discover_tests needs TEST_SPEC "~[benchmark]"',
+                "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also under "
+                'RealtimeSanitizer: its hba_realtime_suite needs "~[benchmark]"',
                 "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
                 "takes it"])
 

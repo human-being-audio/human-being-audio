@@ -15,7 +15,7 @@ target_link_libraries(tf_engine_tests PRIVATE tf_engine_internal tf_engine tf_co
                       Catch2::Catch2WithMain tf_warnings)
 target_compile_definitions(tf_engine_tests PRIVATE TF_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
-    hba_realtime_suite(tf_engine_tests "[engine]~[benchmark]")
+    hba_realtime_suite(tf_engine_tests "~[benchmark]")
 else()
     catch_discover_tests(tf_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
     catch_discover_tests(tf_engine_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
