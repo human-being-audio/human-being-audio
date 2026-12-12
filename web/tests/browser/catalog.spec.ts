@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import manifest from "../../app/audioManifest.json" with { type: "json" };
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
+import { PRODUCT_MEDIA } from "../../lib/media.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
@@ -65,6 +66,15 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     );
     await expect(card).toContainText(tagline);
     const picture = card.locator("img.card__shot");
+    if (PRODUCT_MEDIA[slug]?.video) {
+      const src = await picture.getAttribute("src");
+      expect(decodeURIComponent(src ?? "")).toContain(
+        `/media/${slug}/${slug}-card.webp`
+      );
+    }
+    await expect(card.getByRole("heading", { name, exact: true })).toHaveCount(
+      1
+    );
     await picture.scrollIntoViewIfNeeded();
     await expect
       .poll(async () => await picture.evaluate(readNaturalWidth))
@@ -177,6 +187,12 @@ test("every plug-in page states its facts, offer, files, structured data and ins
       `${STUDIO.repository}/tree/main/products/${slug}`
     );
     const picture = page.locator("main img.studio-interface").first();
+    const video = PRODUCT_MEDIA[slug]?.video;
+    if (video) {
+      expect(
+        decodeURIComponent((await picture.getAttribute("src")) ?? "")
+      ).toContain(video.poster);
+    }
     // The demo's poster or screenshot is the page's largest picture: it must not wait to be scrolled to.
     await expect(picture).toHaveAttribute("loading", "eager");
     await picture.scrollIntoViewIfNeeded();
