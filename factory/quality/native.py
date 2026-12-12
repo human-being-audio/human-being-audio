@@ -272,10 +272,9 @@ def _selected_checks(products, changes, version_only, root, *, pull_request):
         jobs.append("modules")
     if windows:
         jobs.append("windows")
-    macos_tests = products
     livecut_macos = "livecut-redux" in native or (not pull_request and bool(macos_toolchain))
     if pull_request:
-        macos = macos_tests = []
+        macos = []
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval and clap-validator through their scripts on macOS and
@@ -307,10 +306,10 @@ def _selected_checks(products, changes, version_only, root, *, pull_request):
             p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests):
         jobs.append("factory")
     if pull_request and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
-        macos = windows = macos_tests = []
+        macos = windows = []
         windows_editor_only = livecut_windows_only = False
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
-    return with_batches({"products": ubuntu, "macos": macos, "macos_tests": macos_tests, "windows": windows,
+    return with_batches({"products": ubuntu, "macos": macos, "windows": windows,
                          "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
                          "research_gain": research_gain, "jobs": jobs})
 
@@ -383,7 +382,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return with_batches({"products": products if stale & {"ubuntu", "realtime"} else [],
-                         "macos": plugins if "macos" in stale else [], "macos_tests": products,
+                         "macos": plugins if "macos" in stale else [],
                          "windows": plugins if "windows" in stale else [],
                          "windows_editor_only": False, "livecut_windows_only": livecut_windows_only,
                          "research_gain": False, "jobs": [job for job in order if job in stale]})
@@ -402,7 +401,7 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
     jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
-    return with_batches({"products": union("products"), "macos": union("macos"), "macos_tests": products,
+    return with_batches({"products": union("products"), "macos": union("macos"),
                          "windows": windows,
                          "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
                          "livecut_windows_only": "livecut" in jobs and not livecut_macos,

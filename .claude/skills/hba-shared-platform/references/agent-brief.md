@@ -57,8 +57,8 @@ Export these in every shell that builds, so ccache hits across worktrees:
 - If presets, `parameters.json` or quoted code move: run `npm test` in `web/`.
 - Always run the repo rules: `python3 -m unittest discover -s factory/quality`.
 - Format only the lines you changed, with clang-format 22, against `<base>` (the command is in `AGENTS.md`).
-- Linux alone builds your change before it merges, except for the products whose own files it touches and a small
-  sample. With `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only` and the flags from `compile_commands.json`,
+- The queue builds all affected products on Linux, Windows and macOS. Check shared headers before pushing.
+  With `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only` and the flags from `compile_commands.json`,
   syntax-check a translation unit that includes each header you changed, in a product you touched and in one you
   did not.
 

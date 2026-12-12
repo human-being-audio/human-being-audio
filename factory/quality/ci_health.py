@@ -125,8 +125,7 @@ def summarize_runs(runs, products):
                  for name in ("ubuntu", "macos")}
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
         full = len(built["ubuntu"]) >= 0.8 * len(products)
-        # Before merge macOS builds a sample even where Linux builds everything, so only a run that builds (nearly)
-        # every product on macOS (main's build) ranks the macOS order.
+        # Rank only runs that cover nearly the entire catalogue on macOS.
         if len(built["macos"]) >= 0.8 * len(products):
             for product, took in built["macos"]:
                 mac_minutes.setdefault(product, []).append(took)

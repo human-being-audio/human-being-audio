@@ -354,7 +354,6 @@ class NativeQualityTests(unittest.TestCase):
                 queue = native.plan_checks(CATALOGUE, changes, event="merge_group")
                 self.assertEqual(queue["windows"], plugins)
                 self.assertEqual(queue["macos"], native.longest_first(plugins))
-                self.assertEqual(queue["macos_tests"], CATALOGUE)
                 self.assertLessEqual({"ubuntu", "realtime", "macos", "windows", "livecut"}, set(queue["jobs"]))
                 self.assertFalse(queue["windows_editor_only"] or queue["livecut_windows_only"])
 
@@ -385,8 +384,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.main_checks(CATALOGUE, ["README.md"])["jobs"], [])
         everything = native.main_checks(CATALOGUE, None)
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        self.assertEqual((everything["products"], everything["windows"], everything["macos"], everything["macos_tests"]),
-                         (CATALOGUE, plugins, native.longest_first(plugins), CATALOGUE),
+        self.assertEqual((everything["products"], everything["windows"], everything["macos"]),
+                         (CATALOGUE, plugins, native.longest_first(plugins)),
                          "With no green build to start from, main's build builds every product on every platform")
         self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows", "macos", "livecut",
                                               "website", "factory"])
@@ -396,9 +395,11 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
                          "A build that refreshes every Windows cache builds Torus Glide whole, shared target included")
 
-    def test_main_refreshes_the_macos_tests_of_every_product(self):
-        self.assertEqual(native.refresh_checks(self.products, ["cmake/native-presets.json"])["macos_tests"],
-                         self.products)
+    def test_every_selected_livecut_mac_build_runs_its_tests(self):
+        workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
+        self.assertIn("-DLC_BUILD_TESTS=ON\n          cmake --build --preset dev\n          ctest --preset dev\n",
+                      workflow, "Every Livecut build on macOS must run its tests, including cache refreshes")
+        self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
         for own in (["datum"], ["torus-glide"], ["conduit", "continuum", "bench", "cutline", "tract-form"]):
@@ -420,7 +421,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotIn("macos", plan["jobs"])
         if "livecut" in plan["jobs"]:
             self.assertTrue(plan["livecut_windows_only"], "Livecut's macOS runner belongs to the merge queue")
-        self.assertEqual((plan["macos"], plan["macos_batches"], plan["macos_tests"]), ([], [], []))
+        self.assertEqual((plan["macos"], plan["macos_batches"]), ([], []))
         self.assertEqual("windows" in plan["jobs"], bool(plan["windows"]))
         return plan
 
@@ -589,10 +590,7 @@ class NativeQualityTests(unittest.TestCase):
         plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
         self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
                       "and cancels its own run when the merge queue has dropped the build")
-        self.assertRegex(workflow, r"uses: \./\.github/workflows/livecut\.yml\n    with:\n(?:      .*\n)*"
-                                   r"      macos_tests: \$\{\{ contains\(fromJSON\(needs\.plan\.outputs\."
-                                   r"macos_tests\), 'livecut-redux'\) \}\}",
-                         "native.yml must pass livecut.yml whether the plan's macos_tests lists livecut-redux")
+        self.assertIn("      windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}\n", workflow)
         self.assertRegex(workflow, r"      matrix:\n        products: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_batches\) "
                                    r"\}\}\n    uses: \./\.github/workflows/macos-product\.yml\n    with:\n"
                                    r"      products: \$\{\{ matrix\.products \}\}\n",

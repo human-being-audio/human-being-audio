@@ -6,9 +6,6 @@ on:
       windows_only:
         type: boolean
         default: false
-      macos_tests:
-        type: boolean
-        default: true
 
 permissions:
   actions: write
@@ -136,15 +133,13 @@ jobs:
         if: runner.os == 'macOS'
         run: tests/release/PreinstallTests.sh
 
-      - name: Configure, build, and test (macOS; a pull request builds only, the merge queue tests)
+      - name: Configure, build, and test (macOS)
         id: mac
         if: runner.os == 'macOS'
-        env:
-          TESTS: ${{ inputs.macos_tests && 'ON' || 'OFF' }}
         run: |
-          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" -DLC_BUILD_TESTS="$TESTS"
+          cmake --preset dev -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" -DLC_BUILD_TESTS=ON
           cmake --build --preset dev
-          if [[ "$TESTS" == ON ]]; then ctest --preset dev; fi
+          ctest --preset dev
 
       - name: Configure, build, and test (Windows)
         id: windows
@@ -160,7 +155,7 @@ jobs:
       - name: Report the tests' times and failures
         if: >-
           ${{ !cancelled() && (runner.os == 'Windows' && steps.windows.outcome != 'skipped'
-          || runner.os == 'macOS' && inputs.macos_tests && steps.mac.outcome != 'skipped') }}
+          || runner.os == 'macOS' && steps.mac.outcome != 'skipped') }}
         env:
           OUTCOME: ${{ runner.os == 'macOS' && steps.mac.outcome || steps.windows.outcome }}
         run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py junit --outcome "$OUTCOME" build/dev/junit.xml'

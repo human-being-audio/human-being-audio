@@ -58,7 +58,7 @@ A retired product's slug, name, bundle ID and plug-in codes, its companions' inc
 ## Real-Time Audio Safety & Compiler Rules
 - Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`, Linux only).
 - RealtimeSanitizer runs every engine test. A slow one samples its sweeps there with `hba/core/test/sweep.h`; none is left out of `hba_realtime_suite` or compiled out under `HBA_RTSAN`.
-- A sweep those helpers mark is also sampled on Windows and macOS before a merge, where CI sets `HBA_TEST_DEPTH=quick`. Ubuntu plays every sweep on the same commit before it merges, and main's build plays them all on every platform. `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
+- Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue and main run at full depth, with the same RealtimeSanitizer sampling described above. `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
 - Processor owns Undo/Redo & A/B `hba::core::History` so history persists across closing/reopening the editor.
 
 ## Rules are tests

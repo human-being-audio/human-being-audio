@@ -32,7 +32,6 @@ jobs:
       realtime_batches: ${{ steps.plan.outputs.realtime_batches }}
       windows_batches: ${{ steps.plan.outputs.windows_batches }}
       macos_batches: ${{ steps.plan.outputs.macos_batches }}
-      macos_tests: ${{ steps.plan.outputs.macos_tests }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
       research_gain: ${{ steps.plan.outputs.research_gain }}
@@ -772,7 +771,6 @@ jobs:
     uses: ./.github/workflows/livecut.yml
     with:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}
-      macos_tests: ${{ contains(fromJSON(needs.plan.outputs.macos_tests), 'livecut-redux') }}
 
   website:
     needs: plan
