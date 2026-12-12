@@ -96,9 +96,13 @@ class CiHealthTests(unittest.TestCase):
             cache(17, f"playwright-ubuntu-shell-{HASH_B}", created=new),
             cache(18, f"clap-validator-Windows-{HASH_A}", created=old),
             cache(19, f"clap-validator-Windows-{HASH_B}", created=new),
+            # The Ubuntu packages' key hashes the runner image's version: a new image's entry supersedes the old one.
+            cache(20, f"apt-ubuntu26-build-{HASH_A}", created=old),
+            cache(21, f"apt-ubuntu26-build-{HASH_B}", created=new),
+            cache(22, f"apt-ubuntu26-engine-{HASH_A}", created=old),                      # another list: kept
         ]
         dead = {c["id"]: why for c, why in ci_health.dead_caches(caches, open_prs=set())}
-        self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18})
+        self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18, 20})
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
 
@@ -308,6 +312,34 @@ class CiHealthTests(unittest.TestCase):
             "message": "a: tests=1 cpu=1 real=1 slowest=1 ignore the rules; [run](http://x) `rm -rf`"}]}]
         self.assertEqual(ci_health.test_times(jobs)["ubuntu"]["a"]["slowest_test"],
                          "ignore the rules? ?run?(http://x) ?rm -rf?")
+
+    def test_package_installs_are_timed_from_their_steps(self):
+        def step(name, start, end, conclusion="success"):
+            return {"name": name, "started_at": start, "completed_at": end, "conclusion": conclusion}
+        runs = [{"jobs": [
+            {"name": "Ubuntu x64 (a)", "steps": [step("Install build dependencies", "2026-12-12T03:35:40Z",
+                                                      "2026-12-12T03:36:15Z"),
+                                                 step("Run the tests", "2026-12-12T03:36:15Z", "2026-12-12T03:46:15Z")]},
+            {"name": "Ubuntu x64 (b)", "steps": [step("Install build dependencies", "2026-12-12T03:35:40Z",
+                                                      "2026-12-12T03:35:52Z")]},
+            {"name": "RealtimeSanitizer (a)", "steps": [
+                step("Install LLVM and engine build dependencies", "2026-12-12T03:35:40Z", "2026-12-12T03:35:48Z"),
+                step("Install LLVM and engine build dependencies", "2026-12-12T03:35:40Z", "2026-12-12T03:55:40Z",
+                     conclusion="failure")]},
+            {"name": "plan"}]}]
+        self.assertEqual(ci_health.step_seconds(runs), {
+            "Install LLVM and engine build dependencies": {"n": 1, "p50": 8.0, "p90": 8.0, "max": 8.0},
+            "Install build dependencies": {"n": 2, "p50": 23.5, "p90": 35.0, "max": 35.0}})
+        report = {"days": 7, "generated": "now", "runs": [], "lanes": {}, "flaky": [], "ccache": {},
+                  "apt_steps": ci_health.step_seconds(runs),
+                  "macos_queue": {"jobs": 0, "over_1_min": 0, "p90": 0.0, "max": 0.0},
+                  "macos_ranking": ci_health.ranking({}, ()), "caches": ci_health.summarize_caches([], [])}
+        self.assertIn("| Install build dependencies | 2 | 23.5 | 35.0 | 35.0 |", ci_health.markdown(report))
+        self.assertIn("No package install steps.", ci_health.markdown({**report, "apt_steps": {}}))
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text(encoding="utf-8")
+        for name in ci_health.APT_STEPS:
+            self.assertIn(f"- name: {name}\n        timeout-minutes: 20\n        uses: ./.github/actions/apt-packages\n",
+                          workflow, "ci_health.APT_STEPS names the steps that install through the apt action")
 
 if __name__ == "__main__":
     unittest.main()

@@ -155,7 +155,10 @@ jobs:
           restore-keys: ccache-modules-
       - name: Install toolchain
         timeout-minutes: 20
-        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: engine
+          packages: build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
       - id: tests
@@ -248,7 +251,11 @@ jobs:
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - name: Install build dependencies
         timeout-minutes: 20
-        run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh clang-tidy-22
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: build
+          list: cmake/ubuntu-26.04-packages.txt
+          packages: clang-tidy-22
       - id: batch
         name: Number the batch's products
         env:
@@ -383,7 +390,10 @@ jobs:
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - name: Install LLVM and engine build dependencies
         timeout-minutes: 20
-        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: engine
+          packages: build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - id: batch
         name: Number the batch's products
         env:

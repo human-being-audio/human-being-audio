@@ -11,9 +11,9 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
 Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
 them), per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
 picks the newest, so the older ones are never read again), and likewise older content-hashed entries (the npm, CPM,
-pluginval and macOS ccache-tool caches) once their inputs have changed. Entries saved on a merge-queue branch that
-GitHub has since deleted (it does once the entry merges or leaves the queue) can't be restored either; the report counts
-them on a line of their own and nothing deletes them yet.
+pluginval, macOS ccache-tool and Ubuntu package caches) once their inputs have changed. Entries saved on a merge-queue
+branch that GitHub has since deleted (it does once the entry merges or leaves the queue) can't be restored either; the
+report counts them on a line of their own and nothing deletes them yet.
 """
 import argparse
 import json
@@ -34,13 +34,14 @@ CACHE_QUOTA = 10 * 1024**3
 PR_REF = re.compile(r"^refs/pull/(\d+)/merge$")
 QUEUE_REF = re.compile(r"^refs/heads/gh-readonly-queue/")
 PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
-# Keys named by a hash of their inputs (hashFiles, or setup-node's hash of the lockfile). A newer entry of a family on
-# the same ref was saved from newer inputs: setup-node and the pluginval, clap-validator and ccache-tool steps have no
-# restore keys, and the CPM cache's restore key is its family, which picks the newest. Only a branch that predates the
-# change still asks for the older entry, by its exact key, and without it that run fills the cache again. A family is
-# everything before the hash, so another OS, architecture or runner image is another family.
+# Keys named by a hash of their inputs (hashFiles, setup-node's hash of the lockfile, or apt-install.sh --cache-key).
+# A newer entry of a family on the same ref was saved from newer inputs: setup-node and the pluginval, clap-validator,
+# ccache-tool and Ubuntu package steps have no restore keys, and the CPM cache's restore key is its family, which picks
+# the newest. Only a branch that predates the change still asks for the older entry, by its exact key, and without it
+# that run fills the cache again. A family is everything before the hash, so another OS, architecture or runner image
+# is another family, except for the Ubuntu packages, whose hash holds the image's version.
 CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
-                            r"macos-ccache-tool-.+-)"
+                            r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-)"
                             r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
@@ -55,6 +56,8 @@ TEST_RUNS = 3
 TESTS_NOTICE = re.compile(r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
                           r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$", re.M)
 TEST_RISE_PCT = 20
+# The steps that install a Linux job's Ubuntu packages through .github/actions/apt-packages.
+APT_STEPS = ("Install build dependencies", "Install LLVM and engine build dependencies", "Install toolchain")
 
 
 UNSAFE = re.compile(r"[^A-Za-z0-9._/@()· :+-]")
@@ -151,6 +154,20 @@ def summarize_runs(runs, products):
     known = {p: v for p, v in mac_minutes.items() if p in products}
     return {"runs": summaries, "lanes": stats, "macos_queue": queue,
             "macos_ranking": ranking(known, native.MACOS_LONGEST_FIRST)}
+
+
+def step_seconds(runs, names=APT_STEPS):
+    """Each named step's seconds over every run's jobs where it succeeded: its count, median, p90 and max."""
+    took = {}
+    for run in runs:
+        for job in run["jobs"]:
+            for step in job.get("steps") or []:
+                if step.get("name") in names and step.get("conclusion") == "success" and step.get("started_at") \
+                        and step.get("completed_at"):
+                    took.setdefault(step["name"], []).append(
+                        (parse_time(step["completed_at"]) - parse_time(step["started_at"])).total_seconds())
+    return {name: {"n": len(v), "p50": round(statistics.median(v), 1), "p90": round(percentile(v, 0.9), 1),
+                   "max": round(max(v), 1)} for name, v in sorted(took.items())}
 
 
 def ranking(mac_minutes, current, min_samples=3):
@@ -374,6 +391,11 @@ def markdown(report):
             + [f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
                for name, s in report["ccache"].items()] if report["ccache"] else ["No ccache notices."]) + [""]
     out += [f"## Test time per product (newest {TEST_RUNS} main builds)", ""] + test_lines(report.get("tests")) + [""]
+    steps = report.get("apt_steps")
+    out += ["## Ubuntu package installs", ""] + (
+        ["| Step | Runs | p50 s | p90 s | max s |", "|---|--:|--:|--:|--:|"]
+        + [f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in steps.items()]
+        if steps else ["No package install steps."]) + [""]
     c = report["caches"]
     out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
             f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
@@ -412,7 +434,7 @@ def main():
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
               **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
-              "tests": test_times(tested, previous),
+              "tests": test_times(tested, previous), "apt_steps": step_seconds(runs),
               "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))}
     if args.delete_dead_caches:
         for cache, _ in dead:

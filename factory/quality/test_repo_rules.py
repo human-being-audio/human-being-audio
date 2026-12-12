@@ -2183,7 +2183,9 @@ class AptStepTests(unittest.TestCase):
                       "pull request's checks to the job's 45-minute limit (2026-12-07). Give the step its own "
                       "`timeout-minutes`, and install with `bash cmake/apt-install.sh <packages>` (or "
                       "`xargs -a <list> bash cmake/apt-install.sh`), never apt-get itself: the script cuts a hung "
-                      "download off, and starts again from fresh package lists when an update leaves none:\n" + "\n".join(gaps))
+                      "download off, and starts again from fresh package lists when an update leaves none. A job "
+                      "that installs on every product's run uses `./.github/actions/apt-packages`, which installs "
+                      "through the script from main's cache of the packages:\n" + "\n".join(gaps))
 
     def test_apt_step_timeout_gaps_name_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2210,7 +2212,13 @@ class AptStepTests(unittest.TestCase):
                                            "        run: bash cmake/apt-install.sh clang-22\n"
                                            "      # apt-get is not run here\n"
                                            "      - run: cmake --preset ci\n"
-                                           "      - run: bash scripts/playwright-deps.sh chromium\n",
+                                           "      - run: bash scripts/playwright-deps.sh chromium\n"
+                                           "      - uses: ./.github/actions/apt-packages\n"
+                                           "        with:\n"
+                                           "          cache: engine\n"
+                                           "      - name: Cached in time\n"
+                                           "        timeout-minutes: 20\n"
+                                           "        uses: ./.github/actions/apt-packages\n",
                 ".github/workflows/release.yml": "    steps:\n      - timeout-minutes: 20\n"
                                                  "        run: xargs -a cmake/p.txt bash cmake/apt-install.sh\n",
                 "cmake/a.yml": "    steps:\n      - run: sudo apt-get update\n",
@@ -2221,6 +2229,7 @@ class AptStepTests(unittest.TestCase):
                 ".github/workflows/a.yml:14: - run: bash cmake/apt-install.sh clang-22",
                 ".github/workflows/a.yml:15: - name: Install in time calls apt-get itself",
                 ".github/workflows/a.yml:22: - run: bash scripts/playwright-deps.sh chromium",
+                ".github/workflows/a.yml:23: - uses: ./.github/actions/apt-packages",
             ])
 
     def test_no_workflow_has_playwright_install_its_own_ubuntu_packages(self):

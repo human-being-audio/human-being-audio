@@ -2412,7 +2412,7 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
-_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b|\.github/actions/apt-packages\b")
 _APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
 _PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install-deps\b|install\b[^;&|]*?\s--with-deps\b)")
