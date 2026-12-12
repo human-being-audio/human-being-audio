@@ -23,10 +23,11 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   // The changelog pages revalidate with the release data and read the notes again when they do, and the monthly
-  // email reads them when it runs.
+  // email reads them when it runs. The press kit's PNGs are made from the gallery's WebP files on request.
   outputFileTracingIncludes: {
     "/api/email/digest": ["../products/*/docs/releases/*.md"],
     "/plugins/\\[slug\\]/changelog": ["../products/*/docs/releases/*.md"],
+    "/press/\\[slug\\]/\\[shot\\]": ["./public/media/*/gallery/*.webp"],
   },
   outputFileTracingRoot: root,
   poweredByHeader: false,
