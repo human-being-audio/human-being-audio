@@ -16,6 +16,38 @@ const manual: ProductManual = {
     "In Copedent or Möbius, open the Chords page and drag a chord’s note up or down to change it. Or hold a chord on your keyboard and click Cap A to Cap D to capture it.",
     "Click WAV beside the world to bounce one cycle, then drag it onto a track. Drag MIDI for the five voices as an MPE clip.",
   ],
+  examples: [
+    {
+      title: "Make the last eighth before the drop count",
+      preset: "Phrygian Riser 8Bar",
+      setup:
+        "In a 172 BPM arrangement in F, bring in Torus Glide at bar 25 for a drop at 33. Keep the existing bass playing until the final beat. Draw one sustained MIDI note 41 with DRONE off.",
+      steps: [
+        "Leave Retrigger off in PLAY. On SPIRAL keep CYCLE at 8 Bars and PHASE at 0%. Bar 25 lands exactly three cycles into the song, so the rise and the preset’s eight-bar filter sweep start together.",
+        "On SUB lower SUB-ANCHOR to 0%. The gate dips the body much further than the sub, so a second bass underneath would soften the gaps.",
+        "Automate RISSET GATE from 0% at bar 29 to 90% at bar 32. Pull SPACE from 28% to 0% during bar 32’s first two beats. That clears the reverb filling the gaps as the pulses quicken.",
+        "Set RELEASE to 120 ms and end the note an eighth before bar 33. That leaves about 174 ms for the fade and a breath.",
+      ],
+      listen:
+        "Mute the drums across the edit. If the rise still covers the first kick, move note-off one sixteenth earlier and check that DRONE stayed off.",
+      controls: ["loopBars", "subAnchor", "rissetGate", "space", "releaseMs"],
+    },
+    {
+      title: "Spread a D minor ninth across a bar",
+      preset: "Unison to Min9 Bloom",
+      setup:
+        "Give a singer two bars of open octaves, then reveal the harmony under the held vowel at the end of the line. On a fresh Torus Glide track, sustain MIDI note 38 across four bars with DRONE off.",
+      steps: [
+        "On CHORDS, right-click MORPH and remove the Mod 1 route. Keep the mod wheel down. Copedent follows Morph directly, so this puts the timing in your hands.",
+        "Set GRAVITY and STAGGER to 0%. In Live, hold MORPH at 0% for two bars, ramp to 33.3% across bar three, then hold there. The four chords divide the travel into thirds. Scene B gives you D, A, E, F and C.",
+        "Keep Outside In and raise STAGGER to 80%. The low D stays put. The highest voice starts climbing towards C while the middle voices are still gathered on D.",
+        "Raise GRAVITY to 35% in Hybrid mode to hear the bends linger near pitches on the way through.",
+      ],
+      listen:
+        "Solo the transition. Compare STAGGER at 0% and 80% against the vocal entry. If the inner voices arrive too late, lower it to 40% and leave the automation endpoints alone.",
+      controls: ["morph", "voicingPack", "gravity", "staggerOrder", "stagger"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. Along the stage’s top are the note readout, DRONE, the six world tabs (Spiral, Möbius, Copedent, Abyss, Risset and Void) and the source strip, captioned Motion: M1 to M4 (the modulators), Env, Vel, Key, Whl, AT, Sld, Rnd, PadX, PadY and Matrix. A modulator’s chip opens its page, and the others open the matrix.",
     "Below them is the world, and beside it a panel. In Spiral the panel draws the bell. In Copedent and Möbius it shows the four chords, A to D, with Auto-lead, Reset and Cap A to Cap D. The WAV and MIDI tiles sit at its foot. Along the stage’s bottom are the eight stations, in this order: Play, Spiral, Chords, Sound, Sub, Shape, Space and Output. Each has a small live picture and its value line; click one to open its page in the deck.",

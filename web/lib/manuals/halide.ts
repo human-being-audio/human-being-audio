@@ -16,6 +16,44 @@ const manual: ProductManual = {
     "Drag the WAV chip onto your DAW timeline or desktop to bounce and export a stereo chord stem directly from the live patch.",
     "Open the preset library from the top bar to browse 57 factory presets across Init, Keys, Pads, Plucks, Leads, Bass, Chords, and Textures, each with eight custom performance macros.",
   ],
+  examples: [
+    {
+      title: "Get three hits from one chord",
+      preset: "Dub Quartz Stab",
+      setup:
+        "At 160 BPM, strip the last two beats of a jungle break back to a hat. Put a single sixteenth on beat three in Halide, stacking MIDI notes 56, 60, 63 and 67 over an F bass.",
+      steps: [
+        "In ENV, shorten AMP RELEASE to 65 ms. Pull the mod wheel down. The preset sends the wheel to both filter cutoff and echo feedback, which can disguise the rhythm.",
+        "In SPACE, keep Sync Echo to Tempo on and change ECHO DIVISION from 1/8D to 1/4. Set ECHO MIX to 38%, DIFFUSE to 0% and ECHO FB to 0%.",
+        "Count sixteenths from the stab. The right tap takes three quarters of the selected time, so it answers on the last sixteenth of beat three. The left tap lands on four.",
+        "Bring ECHO FB up to 22% for a quieter reply across the stereo field. Let the break resume on the next downbeat.",
+      ],
+      listen:
+        "Solo the chord and count the two replies with feedback at zero. If the second one blurs into the first, shorten AMP RELEASE to 30 ms before adding feedback again.",
+      controls: [
+        "ampRelease",
+        "echoDiv",
+        "echoMix",
+        "echoDiffusion",
+        "echoFeedback",
+      ],
+    },
+    {
+      title: "Give a sustained bass a short FM knock",
+      preset: "Zero House Bass",
+      setup:
+        "Loop a two-bar break at 172 BPM. In the first bar put a long F on MIDI note 29 just after the kick. In the second, break that note into three separate eighths at the same velocity.",
+      steps: [
+        "On OSC B, turn OSC B LEVEL and STRIKE LVL down to 0%. That takes out the direct sine and the pluck. B still drives A through the FM circuit.",
+        "With the mod wheel down, reduce TZ-FM DEPTH from 42% to 8%. Open the matrix and find the preset’s positive Mod Env route to Thru-Zero FM. Leave it in place.",
+        "Set MOD DECAY in ENV to 65 ms. The envelope starts fast and sustains at just 4%, so the extra harmonics recede while the note keeps playing.",
+        "Automate TZ-FM DEPTH up to 24% for the last eighth, then back to 8% before the loop turns. The last note keeps more bite after the envelope falls.",
+      ],
+      listen:
+        "Mute the drums. Compare the first attack with the middle of the long F. If it stays raspy, lower TZ-FM DEPTH to 3% there and keep the short decay.",
+      controls: ["oscBLevel", "strikeLevel", "oscBFmAmt", "modDecay"],
+    },
+  ],
   layout: [
     "The top bar holds Halide’s octahedral crystal mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
     "The stage pairs the 3D Wavetable Crystal Ribbon on the left (16 isometric slices morphing between electric amethyst and glacial cyan, live modulated crest, voice note badges, TOUCH / HOLD / WAV audition controls) with the Dual Filter Refraction canvas at top right (live 48-band output spectrum overlaid with analytical Filter 1, Filter 2, and Composite response curves and draggable orbs).",

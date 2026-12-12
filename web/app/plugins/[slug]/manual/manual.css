@@ -45,13 +45,15 @@
 
   .manual-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-7);
     padding-block: var(--space-6) var(--space-8);
     & > section {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
       align-content: start;
-      scroll-margin-block-start: var(--space-7);
+      scroll-margin-block-start: var(--space-4);
     }
     & h2 {
       font-size: var(--step-2);
@@ -73,6 +75,56 @@
       font-size: var(--step--1);
     }
   }
+  .manual-track {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+    border-block-start: 1px solid var(--line);
+    padding-block: var(--space-5);
+    @media (min-width: 60rem) {
+      grid-template-columns: minmax(0, 68ch) minmax(18rem, 36ch);
+      column-gap: clamp(2rem, 5vw, 6rem);
+    }
+    & h3 {
+      font-size: var(--step-1);
+      font-stretch: 112%;
+      text-wrap: balance;
+      & a {
+        color: inherit;
+        text-decoration: none;
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
+  }
+  .manual-track__work {
+    display: grid;
+    gap: var(--space-3);
+    & .mono {
+      color: var(--accent-ink);
+      font-size: var(--step--2);
+    }
+  }
+  .manual-track__check {
+    display: grid;
+    gap: var(--space-2);
+    padding-inline-start: var(--space-4);
+    border-inline-start: 2px solid var(--accent-line);
+    font-size: var(--step--1);
+    & p {
+      color: var(--ink-2);
+      margin-block-end: var(--space-3);
+    }
+    & ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-4);
+      padding: 0;
+      list-style: none;
+    }
+  }
   .manual-page {
     display: grid;
     gap: var(--space-3);
@@ -87,6 +139,7 @@
   }
 
   .manual-ref {
+    min-inline-size: 0;
     border-block-end: 1px solid var(--line);
     scroll-margin-block-start: var(--space-7);
     &:first-of-type {
@@ -114,6 +167,10 @@
     inline-size: 100%;
     border-collapse: collapse;
     font-size: var(--step--1);
+    & tr:target {
+      background: var(--accent-wash);
+      scroll-margin-block-start: var(--space-6);
+    }
     & th,
     & td {
       padding: var(--space-2) var(--space-3);
@@ -145,6 +202,37 @@
     & td:last-child:not(.mono) {
       min-inline-size: 18rem;
       color: var(--ink-2);
+    }
+    @media (width < 52rem) {
+      & thead {
+        position: absolute;
+        clip-path: inset(50%);
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+      }
+      & tbody tr {
+        display: grid;
+        padding: var(--space-3);
+        gap: var(--space-2);
+        border-block-start: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      & tbody :is(th, td, td.mono, td:last-child:not(.mono)) {
+        min-inline-size: 0;
+        max-inline-size: none;
+        white-space: normal;
+        padding: 0;
+        border: 0;
+      }
+      & td[data-label] {
+        display: grid;
+        grid-template-columns: 9ch 1fr;
+        &::before {
+          content: attr(data-label);
+          color: var(--ink-2);
+        }
+      }
     }
   }
   .manual-ref__tag {

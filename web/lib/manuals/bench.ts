@@ -37,6 +37,50 @@ const manual: ProductManual = {
     "Open the library from the preset name and move the eight macros along the bottom to hear each preset’s main moves.",
     "Click DRAG WAV at the analyser’s top right to render two bars of the audition loop through your settings. When it reads Drag WAV · 2 bars, drag it onto a track.",
   ],
+  examples: [
+    {
+      title: "Let the snare push the cymbal wash aside",
+      preset: "Break Transient Scalpel",
+      setup:
+        "Loop two bars of a break with a ride over the snare. In the second bar, keep a softer ghost note just before the backbeat. Use that quieter hit to decide how much of the break should trigger the effect.",
+      steps: [
+        "Keep STN and solo lane B. Switch Trans Chirp to Bypass while you listen to the split. At 70% Split Focus you should hear short attacks. If the ghost is missing, try 50%. Solo C instead to check what’s left of the ride.",
+        "Restore Trans Chirp on B. Set Punch to 45% and Dispersion to 20%. Turn off all solos. This puts a short edge back on the transient while C still carries the shifted, crushed wash.",
+        "Open the matrix. The preset routes Env B to Lane C Gain at −22%. Compare zero with −40%. Each attack in B now turns down the wash. Env B reads the lane before its effects, so you can change Punch without changing the trigger.",
+        "Bring the kick and bass back and choose the shallowest cut that lets the ghost lead into the snare.",
+      ],
+      listen:
+        "Listen between the two snares. If the ride vanishes on every hat, raise Split Focus and check B again. If the ride dips too far on the backbeat alone, pull the route back toward −22%.",
+      controls: [
+        "splitFocus",
+        "laneBSolo",
+        "laneBAmt1",
+        "laneBChar1",
+        "laneCGain",
+      ],
+    },
+    {
+      title: "Answer a centred bass riff with moving sides",
+      preset: "Sub-Locked Growl Rack",
+      setup:
+        "Loop four bars of a detuned stereo bass. Repeat exactly the same two-bar riff twice. Keep its centre line playing through the drop and let the wide, filtered answer arrive on the repeat.",
+      steps: [
+        "Keep M/S + Sub and Low Split at 125 Hz. Solo A for the bottom octave, B for the centre above the split and C for the left–right difference. If C is silent, check the source in stereo before adding any effects.",
+        "On A, set slot 1 to Bypass to take the waveshaper off the bass foundation. On Master, set Mono Below to 125 Hz with Sub Shield on. Low Split chooses what reaches each lane. Mono Below catches lows created later by the effects.",
+        "Clear the solos and mute C. Shape B’s Post-P1 Cutoff until you can follow the riff over the kick. Leave the second slot’s Pedal Drive in place.",
+        "Unmute C. Automate Lane C Gain from −18 dB to 0 dB across the last beat of bar two. Mod 2 already moves Z-Plane Morph before the phaser, so the new width has a rhythm of its own.",
+      ],
+      listen:
+        "Check in mono. You should still recognise the repeat. If all the character lives at the edges, raise B’s Topology from 62% to 70% for a stronger vowel and reduce C Width from 140% toward 100%.",
+      controls: [
+        "splitLowHz",
+        "subSplit",
+        "laneBTone1",
+        "laneCGain",
+        "laneCWidth",
+      ],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage’s top strip holds the split, AUD (the audition loop) and the source strip: Mod 1 to 6, Env A, Env B, Env C, Centroid, Flux and the matrix. Below it the analyser draws each lane’s spectrum live, with the Morph puck over it, the mono sub region when Sub Shield is on, and the cross-lane feedback while Bus Feedback is up. Under the analyser are the three lane rows, each with its modules, its level, and M and S to mute and solo it. Along the bottom are the stations, Split, Lane A, Lane B, Lane C, LUT Lab, Master and Motion; click one to open its page in the deck.",
     "Bench opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. The macro bar’s right end reads the oversampling, the latency and the split, and opens the Master page. Bench’s latency is the same in every split, so a 50% Mix never comb-filters; Quality changes it.",

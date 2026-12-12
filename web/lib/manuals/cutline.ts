@@ -17,6 +17,38 @@ const manual: ProductManual = {
     "Strike a lane from the pads on the Play page to hear its drum, with the transport stopped too; its note goes out as well.",
     "Drag MIDI or WAV from the stage’s bottom right corner onto a track to take the scene as a clip.",
   ],
+  examples: [
+    {
+      title: "Walk the hat accent across a two-bar break",
+      preset: "Liquid",
+      setup:
+        "A straight hat pattern has started to sound predictable. Give the closed hat a five-step loop against scene A’s 32 steps. Cutline’s own kit lets you hear the result with no second instrument.",
+      steps: [
+        "Loop the first two bars in Live at 172 BPM. In Groove, set Swing to 0% and leave Rate at 1×. Solo the closed hat using S beside its lane.",
+        "On that lane, keep step 3 and clear steps 1, 2, 4 and 5. Right-click the lane name and set its loop to 5 steps. Watch the lit hits on steps 3, 8 and 13 of bar one.",
+        "Count again from one in the second bar. The accents now land on 2, 7 and 12. The lane starts over when the two-bar pattern wraps.",
+        "Release solo. On Lanes set the hat’s Pocket to 5 ms late. Restore Swing to 18% and hear how the even-numbered steps slip further back.",
+      ],
+      listen:
+        "Tap the snare through both bars. If the hat masks the second snare in bar one, select Closed Hat on Kit and lower its Level from −8 to −11 dB.",
+      controls: ["scene", "seqRate", "swing", "voice5Level"],
+    },
+    {
+      title: "Split a held chord into bass and stabs",
+      preset: "Slicer: Neuro Bass + Stab",
+      setup:
+        "Write a two-bar answer to a drum break using one chord. Put Cutline VST3 on a MIDI track in Live and start with its own sound. Leave the break on a separate track.",
+      steps: [
+        "Start the transport in scene A and play MIDI 29, 53, 56 and 60 together. Hold MIDI is on, so the F minor chord keeps playing through the gate after you release it.",
+        "On Slicer keep Bass / Stab and set Density to 0%. The lowest F follows the kick pattern on steps 1 and 11 of each bar. The upper notes skip step 1 even though its gate is lit.",
+        "Raise Density to 50%. Listen for the extra bass hit on step 12 of bar two. The chord still answers on 4, 8, 11 and 13 of both bars.",
+        "Click gate step 11 to clear it. The low note keeps its place. With Swing at 0%, shorten Gate to 15%. The bass on step 12 now ends just before the chord on step 13.",
+      ],
+      listen:
+        "Solo Cutline and count the extra low hit before beat four. If that pair of bass notes crowds the snare, return Density to 0% and leave the chord rhythm intact.",
+      controls: ["slicerStyle", "slicerLatch", "density", "gateLen"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage is the grid. Along its top are the scene letters A to D, the grid’s tools, and the Motion strip, whose MO1 and MO2 chips open the two modulators’ pages and whose Matrix chip opens the matrix. Along its foot are the seven stations (Groove, Fill, Lanes, Kit, Play, Slicer and Output), each with a line of what it is doing, and the MIDI and WAV drag-out. Click a station to open its page in the deck. Cutline opens on the Groove page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "The macro bar’s right end reads where the host is (“Bar 5.3”, or Stopped), the scene playing, the scene it is heading to, and Fill on a bar that fills. The top bar’s meter reads the kit. In the library, a preset’s strip is its rhythm: the notes of the first one and a half bars of its scene A at its own Density, sixteenth by sixteenth.",
