@@ -82,6 +82,7 @@ class PluginModel final
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
+    hba::core::PresetScan& presetScan() override { return processor_.presets.libraryScan; }
     std::string presetName() const override { return processor_.presets.currentName(); }
     std::vector<lc::ui::PresetEntry> presets() const override;
     void loadPreset(int index) override;
@@ -96,12 +97,12 @@ class PluginModel final
 
     // The player's favourites and saved shapes, kept in their user library across sessions.
     std::vector<std::string> favourites() const override {
-        return library_.favourites(lc::kRenamedFavourites, presets());
+        return library_.favourites(lc::kRenamedFavourites, processor_.presets.all());
     }
     bool editFavourites(const hba::kit::Model::FavouriteEdit& edit) override {
         return library_.editFavourites([&](auto& keys) {
             if (!lc::kRenamedFavourites.empty())
-                keys = hba::core::favouritesNow(std::move(keys), lc::kRenamedFavourites, presets());
+                keys = hba::core::favouritesNow(std::move(keys), lc::kRenamedFavourites, processor_.presets.all());
             edit(keys);
         });
     }
