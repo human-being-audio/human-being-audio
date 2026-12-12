@@ -423,7 +423,7 @@ inline constexpr ParamSpec kFixedRows[]{
     // Bank 4 (32..39): Echo
     makeCont(ParamId::echo, "echo", "Echo", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent),
     makeChoice(ParamId::echoTime, "echoTime", "Echo Time", Section::echo, choices::echoTime, 4),
-    makeCont(ParamId::feedback, "feedback", "Feedback", Section::echo, 0.0f, 0.9f, 0.45f, Unit::percent),
+    makeCont(ParamId::feedback, "echoFeedback", "Feedback", Section::echo, 0.0f, 0.9f, 0.45f, Unit::percent),
     makeCont(ParamId::resolve, "resolve", "Resolve", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent),
     makeCont(ParamId::climb, "climb", "Climb", Section::echo, -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f, true,
              ModScale::linear, 12.0f),

@@ -28,7 +28,7 @@ REACH = {
     "morph": (0.5, 0.0, 1.0), "glide": (1000.0, 0.0, 2000.0), "focus": (0.5, 0.0, 1.0),
     "shift": (24.0, -24.0, 24.0), "stretch": (1.0, -1.0, 1.0), "formant": (0.5, 0.0, 1.0),
     "detune": (25.0, 0.0, 50.0), "odd": (0.5, 0.0, 1.0), "texture": (0.5, 0.0, 1.0), "echo": (0.5, 0.0, 1.0),
-    "feedback": (0.45, 0.0, 0.9), "resolve": (0.5, 0.0, 1.0), "climb": (12.0, -12.0, 12.0),
+    "echoFeedback": (0.45, 0.0, 0.9), "resolve": (0.5, 0.0, 1.0), "climb": (12.0, -12.0, 12.0),
     "echoTilt": (12.0, -12.0, 12.0), "pingPong": (0.5, 0.0, 1.0), "duck": (0.5, 0.0, 1.0),
     "tilt": (12.0, -12.0, 12.0), "width": (1.0, 0.0, 2.0), "mix": (0.5, 0.0, 1.0), "outputGain": (18.0, -24.0, 12.0),
     "stack": (0.5, 0.0, 1.0), "spread": (0.5, 0.0, 1.0), "bloom": (2000.0, 0.0, 4000.0), "strum": (250.0, 0.0, 500.0),
@@ -137,10 +137,10 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
             return "Tighten", [("detune", room(p, "detune", -float(p["detune"]))), ("width", -0.15)]
         return "Detune", [("detune", room(p, "detune", 20.0)), ("width", 0.2)]
     if key == "echo":
-        return "Echo", [("echo", room(p, "echo", 0.6), EARLY), ("feedback", room(p, "feedback", 0.2)),
+        return "Echo", [("echo", room(p, "echo", 0.6), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.2)),
                         ("resolve", room(p, "resolve", 0.3))]
     if key == "climb":
-        sends = [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("feedback", room(p, "feedback", 0.15))]
+        sends = [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.15))]
         if float(p["climb"]) == 0.0:
             return "Climb", [("climb", room(p, "climb", 7.0))] + sends
         step = abs(float(p["climb"]))
@@ -162,7 +162,7 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
         return "Wide", [("width", room(p, "width", 0.6)), ("detune", room(p, "detune", 10.0)), ("outputGain", -0.08)]
     if key == "space":
         return "Space", [("echo", room(p, "echo", 0.5), EARLY), ("pingPong", toward(p, "pingPong", 0.5)),
-                         ("feedback", room(p, "feedback", 0.25))]
+                         ("echoFeedback", room(p, "echoFeedback", 0.25))]
     if key == "bells":
         size = 0.4 if float(p["stretch"]) >= 0.0 else -0.4
         return "Bells", [("stretch", room(p, "stretch", size))]
@@ -187,7 +187,7 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
             return "Amount", [("mix", room(p, "mix", 1.0 - float(p["mix"]))), ("outputGain", -0.1)]
         return "Blend", [("mix", room(p, "mix", -0.6))]
     if key == "repeats":
-        return "Repeats", [("feedback", room(p, "feedback", 0.3)), ("echo", room(p, "echo", 0.3))]
+        return "Repeats", [("echoFeedback", room(p, "echoFeedback", 0.3)), ("echo", room(p, "echo", 0.3))]
     if key == "resolve":
         if float(p["resolve"]) <= 0.5:
             return "Resolve", [("resolve", room(p, "resolve", 1.0 - float(p["resolve"]))),
@@ -196,7 +196,7 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
     if key == "dub":
         if float(p["echoTilt"]) <= -6.0:
             return "Bright", [("echoTilt", room(p, "echoTilt", -float(p["echoTilt"])))]
-        return "Dub", [("echoTilt", room(p, "echoTilt", -9.0), EVEN), ("feedback", room(p, "feedback", 0.25))]
+        return "Dub", [("echoTilt", room(p, "echoTilt", -9.0), EVEN), ("echoFeedback", room(p, "echoFeedback", 0.25))]
     if key == "bounce":
         return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [
             ("pingPong", toward(p, "pingPong", 0.9))]
@@ -230,7 +230,7 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
                           ("detune", room(p, "detune", 8.0)), ("outputGain", -0.06)]
     if key == "duck":
         return "Duck", [("duck", toward(p, "duck", 0.9), EARLY), ("echo", room(p, "echo", 0.5)),
-                        ("feedback", room(p, "feedback", 0.25))]
+                        ("echoFeedback", room(p, "echoFeedback", 0.25))]
     raise KeyError(key)
 
 
