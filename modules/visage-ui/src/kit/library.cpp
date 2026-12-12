@@ -16,6 +16,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 
@@ -54,8 +55,7 @@ std::atomic<int> unshownPrints_{0};
 struct Entry {
     int index = 0; // position in the model's preset list
     std::string name, category;
-    std::uint64_t key = 0;
-    bool hasParams = false;
+    std::optional<std::uint64_t> pendingKey;
     bool hasPrint = false;
     bool favourite = false;
     bool owned = false; // one of the player's own preset files
@@ -114,7 +114,7 @@ class Grid final : public Panel {
     }
 
     std::function<void(int entry)> onToggleFavourite;
-    std::function<void(int entry)> onPicked;                 // loaded from the list: what the file actions act on
+    std::function<void(int entry)> onPicked;
     std::function<void(int entry, visage::Point at)> onMenu; // right-clicked, where
     std::function<bool()> onRename, onTrash; // F2, and Delete or Backspace: false when there is nothing to act on
 
@@ -291,7 +291,6 @@ class Grid final : public Panel {
 
   private:
     void pick(int entry) {
-        context_.model.loadPreset((*all_)[static_cast<std::size_t>(entry)].index);
         if (onPicked)
             onPicked(entry);
     }
@@ -342,7 +341,12 @@ class Library final : public Panel {
             filter();
         });
         grid_.onToggleFavourite = [this](int entry) { toggleFavourite(entry); };
-        grid_.onPicked = [this](int entry) { select(entry); };
+        grid_.onPicked = [this](int entry) {
+            if (filesSeen_ != context_.model.presetScan().revision)
+                return;
+            context_.model.loadPreset(entries_[static_cast<std::size_t>(entry)].index);
+            select(entry);
+        };
         grid_.onMenu = [this](int entry, visage::Point at) { openMenu(entry, at); };
         grid_.onRename = [this] { return act(files().rename); };
         grid_.onTrash = [this] { return act(files().trash); };
@@ -383,15 +387,21 @@ class Library final : public Panel {
         if (opened)
             showActions();
         const std::string current = context_.model.presetName();
-        const bool filesChanged = context_.model.presetFilesChanged != filesSeen_;
+        auto& scan = context_.model.presetScan();
+        const bool filesChanged = scan.revision != filesSeen_;
         if (opened || filesChanged || current != current_) {
             current_ = current;
-            filesSeen_ = context_.model.presetFilesChanged;
-            // Each opening re-reads the bank (a preset may have been saved over); measured
-            // fingerprints are cached by content, so this only measures what actually changed.
-            if (opened || filesChanged || !known(current)) {
-                rebuild();
+            if (filesChanged) {
+                filesSeen_ = scan.revision;
+                rebuild(scan);
+            }
+            if (opened || filesChanged) {
+                refreshFavourites();
+                filter();
                 selected_ = -1;
+                // The worker keeps measuring while hidden. A script waits only for an open library.
+                setPending(static_cast<int>(std::count_if(entries_.begin(), entries_.end(),
+                                                          [](const auto& e) { return e.pendingKey.has_value(); })));
             }
             if (selected_ < 0 || entries_[static_cast<std::size_t>(selected_)].name != current)
                 select(firstNamed(current));
@@ -404,7 +414,8 @@ class Library final : public Panel {
         // Collect fingerprints as the worker finishes them.
         if (pending_ > 0) {
             for (auto& e : entries_) {
-                if (e.hasParams && !e.hasPrint && PrintCache::instance().get(e.key, e.print)) {
+                if (e.pendingKey && PrintCache::instance().get(*e.pendingKey, e.print)) {
+                    e.pendingKey.reset();
                     e.hasPrint = true;
                     setPending(pending_ - 1);
                     grid_.markDirty();
@@ -473,7 +484,8 @@ class Library final : public Panel {
 
     // Runs a file action on the preset picked; false when it is not one of the player's.
     bool act(const std::function<void(int)>& action) {
-        if (!action || selected_ < 0 || !entries_[static_cast<std::size_t>(selected_)].owned)
+        if (!action || filesSeen_ != context_.model.presetScan().revision || selected_ < 0 ||
+            !entries_[static_cast<std::size_t>(selected_)].owned)
             return false;
         action(entries_[static_cast<std::size_t>(selected_)].index);
         return true;
@@ -492,13 +504,12 @@ class Library final : public Panel {
             menu.addOption(4, "Import\u2026");
             menu.addOption(5, "Show Folder");
         }
-        menu.onSelection() = [this, entry](int option) {
-            if (entry >= static_cast<int>(entries_.size()))
+        // A file action must never follow the same row number into a different scan.
+        menu.onSelection() = [this, entry, scan = filesSeen_](int option) {
+            if (scan != context_.model.presetScan().revision || entry >= static_cast<int>(entries_.size()))
                 return;
-            const int index = entries_[static_cast<std::size_t>(entry)].index;
             if (option == 0) {
-                context_.model.loadPreset(index);
-                select(entry);
+                grid_.onPicked(entry);
                 grid_.markDirty();
                 return;
             }
@@ -518,14 +529,6 @@ class Library final : public Panel {
         context_.showMenu(menu, grid_, at);
     }
 
-    bool known(const std::string& name) const {
-        for (const auto& e : entries_) {
-            if (e.name == name)
-                return true;
-        }
-        return false;
-    }
-
     void toggleFavourite(int entry) {
         auto& e = entries_[static_cast<std::size_t>(entry)];
         auto& model = context_.model;
@@ -538,15 +541,19 @@ class Library final : public Panel {
                 model.presetFiles.favouritesFailed();
             return;
         }
-        const auto names = model.favourites();
-        const std::set<std::string> now(names.begin(), names.end());
-        for (auto& other : entries_)
-            other.favourite = now.count(favouriteKey(other)) > 0;
-        updateTabs();
+        refreshFavourites();
         if (category_ == 1)
             filter(); // the Favourites tab itself changed
         else
             grid_.markDirty(); // keep the place in the list
+    }
+
+    void refreshFavourites() {
+        const auto names = context_.model.favourites();
+        const std::set<std::string> starred(names.begin(), names.end());
+        for (auto& entry : entries_)
+            entry.favourite = starred.contains(favouriteKey(entry));
+        updateTabs();
     }
 
     void updateTabs() {
@@ -560,43 +567,42 @@ class Library final : public Panel {
         categories_.setItems(std::move(tabs));
     }
 
-    void rebuild() {
-        const auto list = context_.model.presets();
-        const auto favourites = context_.model.favourites();
-        const std::set<std::string> starred(favourites.begin(), favourites.end());
+    void rebuild(hba::core::PresetScan& scan) {
+        auto list = context_.model.presets();
+        auto& keys = scan.printKeys;
+        keys.resize(list.size());
         entries_.clear();
-        std::vector<std::pair<std::string, int>> counts;
+        entries_.reserve(list.size());
+        counts_.clear();
         std::vector<std::pair<std::uint64_t, std::function<Print()>>> todo;
         for (std::size_t i = 0; i < list.size(); ++i) {
             Entry e;
             e.index = static_cast<int>(i);
-            e.name = list[i].name;
-            e.category = list[i].category;
-            e.favourite = starred.count(favouriteKey(e)) > 0;
-            e.owned = context_.model.presetFiles.owned && context_.model.presetFiles.owned(e.index);
+            e.name = std::move(list[i].name);
+            e.category = std::move(list[i].category);
+            e.owned = files().firstUser >= 0 && e.index >= files().firstUser;
+            std::uint64_t key = 0;
             std::function<Print()> job;
-            if (prints_.prepare && prints_.prepare(e.index, e.key, job)) {
-                e.hasParams = true;
-                e.hasPrint = PrintCache::instance().get(e.key, e.print);
-                if (!e.hasPrint && job)
-                    todo.emplace_back(e.key, std::move(job));
+            if (keys[i] && PrintCache::instance().get(*keys[i], e.print)) {
+                e.hasPrint = true;
+            } else if (prints_.prepare && prints_.prepare(e.index, key, job)) {
+                keys[i] = key;
+                e.hasPrint = PrintCache::instance().get(key, e.print);
+                if (!e.hasPrint && job) {
+                    e.pendingKey = key;
+                    todo.emplace_back(key, std::move(job));
+                }
             }
-            auto it = std::find_if(counts.begin(), counts.end(), [&](const auto& c) { return c.first == e.category; });
-            if (it == counts.end())
-                counts.emplace_back(e.category, 1);
+            auto it =
+                std::find_if(counts_.begin(), counts_.end(), [&](const auto& c) { return c.first == e.category; });
+            if (it == counts_.end())
+                counts_.emplace_back(e.category, 1);
             else
                 ++it->second;
             entries_.push_back(std::move(e));
         }
-        categoryNames_.clear();
-        for (const auto& [name, n] : counts)
-            categoryNames_.push_back(name);
-        counts_ = counts;
-        updateTabs();
-        category_ = std::clamp(category_, 0, static_cast<int>(categoryNames_.size()) + 1);
-        filter();
+        category_ = std::clamp(category_, 0, static_cast<int>(counts_.size()) + 1);
 
-        setPending(static_cast<int>(todo.size()));
         if (!todo.empty()) {
             stop_.store(true);
             if (worker_.joinable())
@@ -623,9 +629,8 @@ class Library final : public Panel {
         std::vector<int> shown;
         for (std::size_t i = 0; i < entries_.size(); ++i) {
             const auto& e = entries_[i];
-            const bool inTab =
-                category_ == 0 || (category_ == 1 && e.favourite) ||
-                (category_ >= 2 && e.category == categoryNames_[static_cast<std::size_t>(category_ - 2)]);
+            const bool inTab = category_ == 0 || (category_ == 1 && e.favourite) ||
+                               (category_ >= 2 && e.category == counts_[static_cast<std::size_t>(category_ - 2)].first);
             if (inTab && matches(e, search_text_))
                 shown.push_back(static_cast<int>(i));
         }
@@ -644,9 +649,8 @@ class Library final : public Panel {
     EditField& search_;
     TextButton &import_, &export_, &rename_, &trash_, &folder_;
     int selected_ = -1; // the entry the file actions act on: the preset last picked
-    int filesSeen_ = 0;
+    std::optional<std::uint64_t> filesSeen_;
     std::vector<Entry> entries_;
-    std::vector<std::string> categoryNames_;
     std::vector<std::pair<std::string, int>> counts_;
     std::string search_text_;
     bool empty_ = false;

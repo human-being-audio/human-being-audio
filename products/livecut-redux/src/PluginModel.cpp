@@ -302,7 +302,8 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
 
 std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
     std::vector<lc::ui::PresetEntry> out;
-    for (const auto& e : processor_.presets.entries())
+    out.reserve(processor_.presets.all().size());
+    for (const auto& e : processor_.presets.all())
         out.push_back({e.name, e.category});
     return out;
 }

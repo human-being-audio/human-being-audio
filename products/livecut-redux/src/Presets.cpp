@@ -59,6 +59,7 @@ void Presets::scan() {
     // As the host will hold them, so a preset's values are the values it plays.
     for (auto& preset : presets_)
         preset.params = settled(preset.params);
+    libraryScan.changed();
     syncIndexFromName();
 }
 

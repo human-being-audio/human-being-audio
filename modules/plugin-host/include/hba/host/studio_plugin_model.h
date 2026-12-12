@@ -125,6 +125,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             return nullptr;
     }
 
+    hba::core::PresetScan& presetScan() override { return processor_.presets.libraryScan; }
     std::string presetName() const override { return processor_.presets.currentName(); }
 
     std::vector<hba::kit::PresetInfo> presets() const override {
@@ -157,12 +158,13 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void savePreset() override { savePresetAs({}); }
 
     std::vector<std::string> favourites() const override {
-        return renamedFavourites_.empty() ? library_.favourites() : library_.favourites(renamedFavourites_, presets());
+        return renamedFavourites_.empty() ? library_.favourites()
+                                          : library_.favourites(renamedFavourites_, processor_.presets.all());
     }
     bool editFavourites(const hba::kit::Model::FavouriteEdit& edit) override {
         return library_.editFavourites([&](auto& keys) {
             if (!renamedFavourites_.empty())
-                keys = hba::core::favouritesNow(std::move(keys), renamedFavourites_, presets());
+                keys = hba::core::favouritesNow(std::move(keys), renamedFavourites_, processor_.presets.all());
             edit(keys);
         });
     }
