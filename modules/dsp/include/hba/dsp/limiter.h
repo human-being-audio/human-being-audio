@@ -136,18 +136,23 @@ public:
     double process(double left, double right) noexcept HBA_NONBLOCKING {
         pos_ = pos_ + 1 == kWidth ? 0 : pos_ + 1;
         const std::size_t w = static_cast<std::size_t>(pos_);
-        float peak = 0.0f;
-        const double in[2] = {std::isfinite(left) ? left : 0.0, std::isfinite(right) ? right : 0.0};
-        for (std::size_t c = 0; c < 2; ++c) {
-            auto& h = history_[c];
-            h[w] = h[w + kWidth] = static_cast<float>(in[c]);
-            const float* window = h.data() + w + 1;
-            peak = std::max(peak, std::abs(window[kWidth - 1 - kDelay]));
-            for (const auto& phase : taps_) {
-                float v = 0.0f;
-                for (std::size_t j = 0; j < kWidth; ++j) v += phase[j] * window[j];
-                peak = std::max(peak, std::abs(v));
+        history_[0][w] = history_[0][w + kWidth] = static_cast<float>(std::isfinite(left) ? left : 0.0);
+        history_[1][w] = history_[1][w + kWidth] = static_cast<float>(std::isfinite(right) ? right : 0.0);
+        const auto* l = history_[0].data() + w + 1;
+        const auto* r = history_[1].data() + w + 1;
+        constexpr auto centre = kWidth - 1 - kDelay;
+        float peak = std::max(std::abs(l[centre]), std::abs(r[centre]));
+        // The six sums are independent. Interleave them without reordering a single FIR's taps.
+        std::array<float, kPhases - 1> leftSum{}, rightSum{};
+        for (std::size_t j = 0; j < kWidth; ++j) {
+            for (std::size_t phase = 0; phase < taps_.size(); ++phase) {
+                leftSum[phase] += taps_[phase][j] * l[j];
+                rightSum[phase] += taps_[phase][j] * r[j];
             }
+        }
+        for (std::size_t phase = 0; phase < taps_.size(); ++phase) {
+            peak = std::max(peak, std::abs(leftSum[phase]));
+            peak = std::max(peak, std::abs(rightSum[phase]));
         }
         return peak;
     }

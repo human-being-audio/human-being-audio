@@ -22,7 +22,7 @@ from research.performance.metrics import summarize
 
 ROLES = {
     "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand"),
-    "chord": ("catenary", "halide", "tessera"),
+    "chord": ("catenary", "halide", "soliton", "tessera"),
     "kick": ("datum",),
     "snare": ("strike-body",),
     "sequence": ("cutline",),

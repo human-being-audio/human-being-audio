@@ -1,0 +1,264 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Gravel Pit",
+    "category": "Bass",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.29,
+        "tilt": 0.33,
+        "odd": 0,
+        "detune": 2,
+        "subLevel": 0.89,
+        "width": 0.42,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.18,
+        "viscosity": 0.09,
+        "prism": 0.27,
+        "stretch": 0,
+        "breath": 0.42,
+        "grain": 0.71,
+        "ripple": 0.12,
+        "phase": 0.25,
+        "cutoff": 2800,
+        "resonance": 0.22,
+        "highpass": 20,
+        "fltEnvAmt": 0.18,
+        "phaserMix": 0,
+        "phaserRate": 0.24,
+        "phaserOffset": 0.1,
+        "phaserSpacing": 0.45,
+        "ampAttack": 3,
+        "ampDecay": 277,
+        "ampSustain": 0.36,
+        "ampRelease": 118,
+        "fltAttack": 3,
+        "fltDecay": 245,
+        "fltSustain": 0.15,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 230,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.39,
+        "echoMix": 0.02,
+        "echoTime": 375,
+        "echoFeedback": 0.32,
+        "echoDiffusion": 0.46,
+        "chorusMix": 0.07,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.25,
+        "focus": 0.38,
+        "formantMix": 0,
+        "orbit": 0.04,
+        "voiceMode": "Mono",
+        "glideMode": "Legato",
+        "glideMs": 55,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1/4",
+        "mod1Shape": "Ramp Down",
+        "outputGain": -6.1
+    },
+    "macroNames": [
+        "Shade",
+        "Blade",
+        "Clear",
+        "Quake",
+        "Warp",
+        "Mouth",
+        "Decay",
+        "Dub"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.6687
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": -0.2895
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": 0.2375
+        },
+        {
+            "source": "Macro 2",
+            "dest": "ripple",
+            "amount": 0.79
+        },
+        {
+            "source": "Macro 3",
+            "dest": "breath",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "prism",
+            "amount": -0.27,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": -0.05
+        },
+        {
+            "source": "Macro 4",
+            "dest": "phaserMix",
+            "amount": 0.98
+        },
+        {
+            "source": "Macro 4",
+            "dest": "phaserRate",
+            "amount": 0.872
+        },
+        {
+            "source": "Macro 4",
+            "dest": "phaserSpacing",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 5",
+            "dest": "stretch",
+            "amount": -0.42,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "ripple",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 6",
+            "dest": "formant",
+            "amount": -0.23
+        },
+        {
+            "source": "Macro 6",
+            "dest": "formantMix",
+            "amount": 0.98
+        },
+        {
+            "source": "Macro 6",
+            "dest": "focus",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": 1
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fltDecay",
+            "amount": 0.9404
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 1
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.6778
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.5125
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDamp",
+            "amount": 0.2824
+        },
+        {
+            "source": "Wheel",
+            "dest": "phaserMix",
+            "amount": 0.67
+        },
+        {
+            "source": "Pressure",
+            "dest": "detune",
+            "amount": 0.42
+        },
+        {
+            "source": "Slide",
+            "dest": "stretch",
+            "amount": 0.17
+        },
+        {
+            "source": "Mod Env",
+            "dest": "breath",
+            "amount": 0.46,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "breath",
+            "amount": 0.29
+        }
+    ]
+}

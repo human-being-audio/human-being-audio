@@ -42,6 +42,49 @@ void PhraseWaves::copyTo(lc::Telemetry& telemetry) const noexcept HBA_NONBLOCKIN
     telemetry.outputWave = output;
 }
 
+void SlicePeaks::clear() noexcept HBA_NONBLOCKING {
+    if (cursor.frames > 0) {
+        cursor = {};
+        peaks = {};
+    }
+}
+
+void SlicePeaks::add(lc::SliceCursor end, const float* left, const float* right, int frames) noexcept HBA_NONBLOCKING {
+    if (end.age < 0 || end.age >= end.frames || frames <= 0) {
+        clear();
+        return;
+    }
+    const auto retain = [&](int age, float level) {
+        const auto index = static_cast<std::uint64_t>(age) * peaks.size() / static_cast<unsigned>(end.frames);
+        auto& bin = peaks[static_cast<std::size_t>(index)];
+        if (level > bin.level)
+            bin = {age, level};
+    };
+    const int count = std::min(frames, end.age + 1);
+    if (cursor.serial != end.serial || cursor.age != end.age - count) {
+        peaks = {};
+    } else if (cursor.frames != end.frames) {
+        // A tempo edit moves bin boundaries. Reposition measured maxima at
+        // their original sample ages without interpolating unobserved peaks.
+        const auto heard = peaks;
+        peaks = {};
+        for (const auto& peak : heard)
+            if (peak.level > 0)
+                retain(peak.age, peak.level);
+    }
+    cursor = end;
+    for (int i = frames - count; i < frames; ++i) {
+        const auto peak = std::abs(left[i]);
+        retain(end.age - (frames - 1 - i), right ? std::max(peak, std::abs(right[i])) : peak);
+    }
+}
+
+void SlicePeaks::copyTo(lc::SliceWave& wave) const noexcept HBA_NONBLOCKING {
+    wave.cursor = cursor;
+    for (std::size_t i = 0; i < peaks.size(); ++i)
+        wave.peaks[i] = peaks[i].level;
+}
+
 double modClockOf(const lc::ModConfigs& mods, int mod, const lc::PhraseClock& at) noexcept HBA_NONBLOCKING {
     const auto time = lc::modTime(mods, mod);
     switch (time.mode) {

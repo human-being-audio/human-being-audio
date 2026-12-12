@@ -3,6 +3,7 @@
 // Ported from Livecut, Copyright 2003-2004 Remy Muller.
 
 #include "engine/Cutter.h"
+#include "engine/PerformanceReader.h"
 
 #include <lc/telemetry.h>
 #include "engine/RealtimeAssert.h"
@@ -70,6 +71,9 @@ void Cutter::prepare (double newSampleRate, std::int64_t latencyFrames)
     bitCrusher.prepare (sampleRate);
     combFilter.prepare (sampleRate);
     fractureReader.prepare (sampleRate);
+    printEffects.prepare(sampleRate);
+    performanceReader = std::make_unique<PerformanceReader>();
+    performanceReader->prepare(sampleRate);
     tapeTailFrames = std::max (1, static_cast<int> (std::lround (.005 * sampleRate)));
     rushJoinFrames = std::max (1, static_cast<int> (std::lround (.002 * sampleRate)));
     legacyGateStep = 1.0f / static_cast<float>(std::max(1, static_cast<int>(std::lround(.002 * sampleRate))));
@@ -215,8 +219,12 @@ void Cutter::resetRendering() noexcept HBA_NONBLOCKING {
     queueHead = queued = 0;
     hasActivePlan = false;
     processingError = Error::none;
+    cursor = {};
     livePlayer.resetRendering();
     fractureReader.reset();
+    printEffects.reset();
+    if (performanceReader)
+        performanceReader->reset();
     routeRack.reset();
     crusherGate = 0.0f;
     combGate = 0.0f;
@@ -490,8 +498,11 @@ void Cutter::drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING
     cutting = false;
     queueHead = queued = 0;
     hasActivePlan = false;
+    performanceReader->reset();
+    printEffects.reset();
     planner.forgetSpinUp(); // what follows a drop starts on the track
     tapeRunOn.reset();
+    cursor = {};
     livePlayer.resetRendering();
     if (processingError == Error::planOverflow || processingError == Error::sourceUnavailable)
         processingError = Error::none;
@@ -592,6 +603,7 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
             startEffectsCut();
     }
 
+    performanceFrames = 0;
     renderTiming = timing;
     renderBar = bar;
     renderBeats = beats;
@@ -608,6 +620,7 @@ Position Cutter::renderPosition() const noexcept HBA_NONBLOCKING {
 
 void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sampleOffset,
                        Observer* observer) noexcept HBA_NONBLOCKING {
+    cursor = {};
     if (! renderContextActive || frame != renderCursor || frame >= nextInputFrame())
     {
         processingError = Error::renderDiscontinuity;
@@ -765,8 +778,8 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
         // Swing waits for the next phrase; Grid changes land on the next bar line; Mode and Seed changes switch
         // cleanly on the next beat that falls on the grid.
         const auto gridChange = pendingUnitsPerBar != unitsPerBar;
-        const auto ideaChange =
-            pendingProcedure != procedure || fractureParams.procedure != fractureProcedure || pendingSeed != seed;
+        const auto ideaChange = pendingProcedure != procedure || fractureParams.procedure != fractureProcedure ||
+                                (!performing && pendingSeed != seed) || performing != performanceParams.enabled;
         const auto beatBoundary = std::ceil(beats - halfSampleBeats);
         const auto onBeat = beatBoundary < beats + halfSampleBeats;
         const auto beatUnitsExact = beatBoundary * unitsPerBar / timing.beatsPerBar;
@@ -834,6 +847,12 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
         {
             processingError = Error::sourceUnavailable;
             transforms.reason = TransformReason::sourceLost;
+        }
+
+        if (activePlan.planned.performanceBeat >= 0) {
+            left = dryLeft;
+            right = dryRight;
+            renderPerformance(left, right, bar, beats);
         }
 
         mixTail (rushEntry, rushEntryAge, tapeTailFrames, left, right);
@@ -922,8 +941,14 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     }
     rushJoinFrame = frame + 1;
 
-    if (processingError != Error::none)
+    if (cutting && hasActivePlan && processingError == Error::none &&
+        !printEffects.process(left, right, activePlan.fracture, activePlan.impactSeed, bar, beats, beatsPerSample,
+                              timing.beatsPerBar))
+        processingError = Error::sourceUnavailable;
+    if (processingError != Error::none) {
         left = right = 0.0f;
+        cursor = {};
+    }
     if (observer != nullptr)
         observer->processOutput (sampleOffset, dryLeft, dryRight, left, right);
 
@@ -1031,6 +1056,10 @@ void Cutter::applyStructuralChanges(bool allowGridChange) noexcept HBA_NONBLOCKI
     if (blockSettings == nullptr)
         swing = pendingSwing;
     fractureProcedure = fractureParams.procedure;
+    if (performing != performanceParams.enabled) {
+        performing = performanceParams.enabled;
+        performanceReader->reset();
+    }
 }
 
 void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing,
@@ -1060,7 +1089,7 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
     carry.fractureOrdinal = planner.nextFractureOrdinal();
     carry.loopHeard = true;
     phraseBar = bar;
-    phraseBars = planner.startPhrase(seed, bar, procedure, fractureProcedure, *lengths);
+    phraseBars = planner.startPhrase(seed, bar, procedure, fractureProcedure, *lengths, performing);
     loop = {}; // a new phrase captures a new loop
     hold = {};
     LC_ASSERT(phraseBars >= 1);
@@ -1071,7 +1100,7 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
     loopSourceUnits = 0.0;
     ++phraseIdentity;
     startPhraseReport(*phraseLog, bar, phraseBars, unitsPerBar, timing.beatsPerBar, unitsIntoBar, procedure,
-                      fractureProcedure);
+                      fractureProcedure, performanceParams);
     ++phraseLog->serial;
     blockEnd = unitsIntoBar;
     planBlock (timing);
@@ -1079,6 +1108,10 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
 
 void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     blockStart = blockEnd;
+    if (performing) {
+        seed = pendingSeed;
+        planner.setPerformanceSeed(seed);
+    }
 
     BlockContext context;
     context.unitsDone = blockStart;
@@ -1110,8 +1143,9 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     const auto afterSilence = tapeSilentFrame >= 0 && planningSource.firstFrame == tapeSilentFrame + 1;
     if (blockStart == phraseStartUnits && phraseLog->blockCount == 0)
         carry.tapeSpinUp = planner.spinUpDue() || afterSilence;
-    const auto planned =
-        planner.choose(context, procedure, fractureProcedure, cutParams, fracture, phraseBar, afterSilence);
+    const auto& performance = side != nullptr ? side->performance : performanceParams;
+    const auto planned = planner.choose(context, procedure, fractureProcedure, cutParams, fracture, phraseBar,
+                                        afterSilence, performing ? &performance : nullptr);
     if (planned.overflow)
         processingError = Error::planOverflow;
     const auto& cuts = planner.cuts();
@@ -1123,9 +1157,9 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
         return;
     }
     auto& plan = plans[(queueHead + queued) % plans.size()];
+    plan.planned = planned;
     plan.count = cuts.size();
     plan.start = blockStart;
-    plan.end = blockEnd;
     plan.source = planningSource;
     plan.phraseBar = phraseBar;
     plan.unitsPerBar = unitsPerBar;
@@ -1139,7 +1173,9 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     }
     // Rush's and Loops' cuts are the track, its rolls and its loops, unaccented and
     // untransformed, even while Classic's settings, which carry both, wait for their bar line.
-    plan.transform = seamless(plan) ? TransformParameters{} : side != nullptr ? side->transform : transformParameters;
+    plan.transform = seamless(plan) || planned.usesInput() ? TransformParameters{}
+                     : side != nullptr                     ? side->transform
+                                                           : transformParameters;
     plan.transformSeed = seed;
     plan.fracture = fracture;
     plan.fracture.procedure = fractureProcedure;
@@ -1162,18 +1198,18 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     plan.beatsPerBar = timing.beatsPerBar;
     plan.activationBeat = *SwingGrid::toPhysical (std::clamp (intoBar * timing.beatsPerBar / unitsPerBar, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
     const auto& comb = side != nullptr ? side->comb : combParams;
-    const auto committed = planner.commit(
-        {plan.cuts.data(), plan.cuts.size()}, fractureProcedure, side != nullptr ? side->accent : accent,
-        cutParams.repeatDecay, seamless(plan), seed, phraseBar, side != nullptr ? side->crusher : crusherParams, comb);
+    const auto committed =
+        planner.commit({plan.cuts.data(), plan.cuts.size()}, fractureProcedure, side != nullptr ? side->accent : accent,
+                       cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
+                       side != nullptr ? side->crusher : crusherParams, comb);
     plan.firstCutOrdinal = committed.firstOrdinal;
     plan.effects = committed.effects;
     plan.comb = comb;
     plan.impact = side != nullptr ? side->impact : impactParams;
     plan.impactSeed = planner.phraseImpactSeed();
-    plan.kind = planned.kind;
     const auto place =
-        appendBlockReport(*phraseLog, blockStart, blockEnd, {plan.cuts.data(), plan.count}, planned.kind,
-                          fractureProcedure, plan.fracture.tape, plan.firstCutOrdinal, loopSourceUnits, true);
+        appendBlockReport(*phraseLog, blockStart, planned, {plan.cuts.data(), plan.count}, fractureProcedure,
+                          plan.fracture.tape, plan.firstCutOrdinal, loopSourceUnits, true);
     ++phraseLog->serial;
     plan.reportPhrase = phraseIdentity;
     plan.reportBlock = place.block;
@@ -1195,10 +1231,15 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
     context.identity={activePlan.impactSeed,activePlan.phraseBar,activePlan.start,playing.logicalStart,index,livePlayer.cuts().size()};
     context.cut=playing.requested;
     context.outputFrames=playing.soundingFrames;
+    const int edge = activePlan.fracture.procedure == FractureProcedure::grainCut
+                         ? std::min(declickFrames, static_cast<int>(std::ceil(.0003 * sampleRate)))
+                         : declickFrames;
+    fractureEnvelope = {context.outputFrames, std::max(attackFrames, edge), std::max(releaseFrames, declickFrames),
+                        sliceEnvelope.curve};
     context.declickFrames = declickFrames;
     context.attackFrames = attackFrames;
     context.releaseFrames = releaseFrames;
-    context.curve = sliceEnvelope.curve;
+    context.curve = fractureEnvelope.curve;
     context.transportEpoch=activePlan.transportEpoch;
     context.ordinal=activePlan.firstCutOrdinal+index;
     context.source=activePlan.source;
@@ -1218,27 +1259,22 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
         return;
     }
     const auto grain=activePlan.fracture.procedure==FractureProcedure::grainCut;
-    std::int64_t required=1;
-    if(grain)
-    {
-        required=FractureReader::grainPoolFrames(activePlan.fracture.grain,context.cut.cents,sampleRate);
-        context.source.firstFrame=std::max(bounds->first,activePlan.source.firstFrame+1-required);
-        context.source.frameCount=required;
-    }
-    else
-    {
-        TapeTrajectory trajectory;
-        const auto speeds = tapeCurveFor (activePlan.fracture.tape, context.cut.tape, context.ordinal);
-        trajectory.start (speeds.from, speeds.to, context.outputFrames, speeds.curve);
-        required=trajectory.sourceFrames();
-        context.source.frameCount=bounds->end ? *bounds->end-context.source.firstFrame
-                                  :std::numeric_limits<std::int64_t>::max()-context.source.firstFrame;
-    }
-    if(context.source.firstFrame<bounds->first || (bounds->end && (context.source.firstFrame>=*bounds->end
-        || (grain && required>*bounds->end-context.source.firstFrame))))
-    {
+    // Grain follows the track through each subdivision. Only a backwards repeat
+    // reaches back to the beat's opening slice, which Live has already heard.
+    if (grain)
+        context.source.firstFrame = frame;
+    const auto origin = context.source.firstFrame;
+    if (origin < bounds->first || (bounds->end && origin >= *bounds->end)) {
         invalid(FractureState::sourceLost);
         return;
+    }
+    context.source.frameCount = bounds->end.value_or(std::numeric_limits<std::int64_t>::max()) - origin;
+    std::int64_t required = std::max(context.outputFrames, 1);
+    if (!grain) {
+        TapeTrajectory trajectory;
+        const auto speeds = tapeCurveFor(activePlan.fracture.tape, context.cut.tape, context.ordinal);
+        trajectory.start(speeds.from, speeds.to, context.outputFrames, speeds.curve);
+        required = trajectory.sourceFrames();
     }
     // A transform would move a motion's read off the track, and its joins would splice.
     if (motion)
@@ -1254,7 +1290,7 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
         return start>=bounds->first && (!bounds->end || (start<*bounds->end && count<=*bounds->end-start))
             && livePlayer.sourceAvailable({activePlan.source.epoch,start,count});
     };
-    auto selectedStart=context.source.firstFrame;
+    auto selectedStart = grain && reverse ? activePlan.source.firstFrame : origin;
     auto transformReady=true;
     if(transform.attackAlign)
     {
@@ -1262,6 +1298,9 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
         transforms.reason=TransformReason::analysisError;
         if(onsetDetector!=nullptr)
         {
+            if (grain)
+                activePlan.attacks.reset(selectedStart, bounds->epoch, bounds->first, sampleRate,
+                                         transform.thresholdDb);
             const auto state=activePlan.attacks.update(*onsetDetector,bounds->end);
             if(state==AttackCandidates::State::ready)
             {
@@ -1275,24 +1314,17 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
             else transforms.reason=state==AttackCandidates::State::pending?TransformReason::searchPending:TransformReason::analysisError;
         }
     }
-    // Grain's complete fixed pool may arrive later. Tape transforms need the
-    // complete frozen trajectory now; a rejected optional transform is explicit.
-    if(!grain && (reverse || transform.attackAlign) && !eligible(selectedStart,required))
-    {
+    if (transformReady && (reverse || transform.attackAlign) && !eligible(selectedStart, required)) {
         transformReady=false;
         transforms.reason=TransformReason::sourceIncomplete;
     }
     if(transformReady)
     {
         context.reverse=reverse;
-        if(transform.attackAlign || (!grain && reverse))
-        {
+        if (transform.attackAlign || reverse) {
             context.source.firstFrame=selectedStart;
             context.source.frameCount=required;
-            context.completeTapeSource=!grain;
-        }
-        if(transform.attackAlign || reverse)
-        {
+            context.completeSource = true;
             ++transforms.eligible;
             transforms.attackAligned+=transform.attackAlign?1:0;
             transforms.reversed+=reverse?1:0;
@@ -1302,15 +1334,61 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
             transformedCut = index;
             transformedSource = context.source.firstFrame;
             transformedReversed = reverse;
-        }
-        else transforms.reason=TransformReason::off;
+        } else
+            transforms.reason = TransformReason::off;
     }
     else ++transforms.ineligible;
     fractureReader.startCut(context);
 }
 
+void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, double beats) noexcept HBA_NONBLOCKING {
+    const auto& move = activePlan.planned.move;
+    // Follow the physical grid, including swing, and only re-time the part of a gate not already heard.
+    if (performanceAge == 0 || performanceFrames == 0) {
+        const auto remaining = [&](double at) noexcept HBA_NONBLOCKING {
+            const auto distance = physicalDistance(at, bar, beats, renderTiming);
+            return static_cast<int>(std::lround(distance / renderBeatsPerSample));
+        };
+        performanceFrames = performanceAge + std::max(1, remaining(activePlan.planned.end));
+        if (performanceAge == 0 || performanceAge < performanceGate) {
+            const auto& cut = activePlan.cuts.front();
+            const auto closes = activePlan.start + cut.units * cut.gate;
+            performanceGate = cut.gate >= 1 ? performanceFrames : performanceAge + std::max(0, remaining(closes));
+        }
+    }
+    cursor.serial = playedTotal;
+    cursor.performance = true;
+    cursor.age = performanceAge;
+    cursor.frames = performanceFrames;
+    cursor.gateFrames = performanceGate;
+    cursor.shaped = move.active;
+    float gain = 1;
+    if (move.active) {
+        cursor.gesture = static_cast<std::uint8_t>(move.mode);
+        cursor.curve = static_cast<std::uint8_t>(sliceEnvelope.curve);
+        cursor.attackFrames = attackFrames;
+        cursor.releaseFrames = releaseFrames;
+        // An open beat already joins the next one on the track. Only a shortened gate needs a new edge.
+        if (performanceGate < performanceFrames)
+            cursor.releaseFrames =
+                std::max(std::max(releaseFrames, declickFrames), static_cast<int>(std::ceil(.0003 * sampleRate)));
+        gain = lc::sliceEnvelope(cursor.age, cursor.attackFrames, cursor.releaseFrames, performanceGate,
+                                 sliceEnvelope.curve);
+    }
+    const auto played =
+        performanceReader->processShaped({left, right}, move, performanceAge++, performanceFrames, gain, declickFrames);
+    left = played.left;
+    right = played.right;
+}
+
 void Cutter::renderSource(std::int64_t frame, float& left, float& right,
                           bool advanceBySamples) noexcept HBA_NONBLOCKING {
+    if (activePlan.planned.usesInput()) {
+        startImpactCut();
+        noteCutStart(frame);
+        livePlayer.advanceFrame(advanceBySamples);
+        return;
+    }
     if(activePlan.fracture.procedure==FractureProcedure::classic)
     {
         // The player lays a block out in samples from its first frame, but the next
@@ -1454,9 +1532,12 @@ void Cutter::renderSource(std::int64_t frame, float& left, float& right,
         const auto bounds=sourceContext->sourceBoundsAt(frame);
         if(!bounds || bounds->epoch!=diagnostics.transportEpoch || diagnostics.source.firstFrame<bounds->first)
             fractureReader.fail(FractureState::sourceLost);
-        else if(activePlan.fracture.procedure==FractureProcedure::grainCut && bounds->end
-                && diagnostics.source.frameCount>*bounds->end-diagnostics.source.firstFrame)
-            fractureReader.fail(FractureState::sourceLost);
+        else if (activePlan.fracture.procedure == FractureProcedure::grainCut && bounds->end) {
+            const bool fixed = transformedActivation == activations && transformedCut == livePlayer.currentCut();
+            const auto needed = fixed ? diagnostics.source.frameCount : static_cast<std::int64_t>(age) + 1;
+            if (needed > *bounds->end - diagnostics.source.firstFrame)
+                fractureReader.fail(FractureState::sourceLost);
+        }
     }
     if(fractureReader.process(livePlayer,age,sounding,left,right))
         startImpactCut();
@@ -1491,8 +1572,9 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
             tapeTailAge = 0;
         }
         const bool classicToClassic =
-            hasActivePlan && !switchTailCaptured && activePlan.fracture.procedure == FractureProcedure::classic &&
-            !seamless(activePlan) && next.fracture.procedure == FractureProcedure::classic && !seamless(next);
+            hasActivePlan && !switchTailCaptured && !activePlan.planned.usesInput() && !next.planned.usesInput() &&
+            activePlan.fracture.procedure == FractureProcedure::classic && !seamless(activePlan) &&
+            next.fracture.procedure == FractureProcedure::classic && !seamless(next);
         if (classicToClassic && declickFrames > 0) {
             std::optional<LivePlayer::Tail> outTail;
             if (classicRunOn)
@@ -1516,6 +1598,7 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         }
         switchTailCaptured = false;
         activePlan = next;
+        performanceAge = 0;
         ++activations;
         // A Rush block reads from the frame it starts on, so its first cut is the
         // input itself. Where a bar line or a beat falls exactly half a sample
@@ -1557,7 +1640,10 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         const auto& fx = activePlan.effects;
         bitCrusher.setBlock (fx[0], fx[1], fx[2], fx[3]);
         combFilter.setBlock (activePlan.comb, fx[4], fx[5]);
-        fractureReader.setParameters (activePlan.fracture);
+        if (activePlan.planned.usesInput())
+            fractureReader.setParameters({});
+        else
+            fractureReader.setParameters(activePlan.fracture);
         routeRack.setParameters ({ activePlan.impact, activePlan.frequency, activePlan.resonator });
         impactCut.reset();
         fractureCut.reset();
@@ -1719,18 +1805,45 @@ void Cutter::startImpactCut() noexcept HBA_NONBLOCKING {
 void Cutter::noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING {
     const auto index = livePlayer.currentCut();
     const auto& playing = livePlayer.cuts();
-    if (index >= playing.size() || livePlayer.currentCutAge() != 0 ||
-        (notedActivation == activations && notedCut == index))
+    if (index >= playing.size())
         return;
-    notedActivation = activations;
-    notedCut = index;
     const auto& cut = playing[index];
     const auto family = activePlan.fracture.procedure;
     const auto transformed = transformedActivation == activations && transformedCut == index;
     const auto motion = family == FractureProcedure::tapeCut && cut.requested.tape != TapeMotion::cycle;
+    const int age = livePlayer.currentCutAge();
+    const bool starts = age == 0 && !(notedActivation == activations && notedCut == index);
+    if (!activePlan.planned.usesInput()) {
+        const bool classic = family == FractureProcedure::classic;
+        const auto env = classic ? livePlayer.currentEnvelope() : fractureEnvelope;
+        const int gate = classic       ? env.frames
+                         : transformed ? std::min(env.frames, cut.soundingFrames)
+                                       : cut.soundingFrames;
+        // Swing recalculates the remaining duration every sample. A gate already closed stays where it closed.
+        if (starts)
+            closedGate = -1;
+        if (closedGate < 0 && gate <= age)
+            closedGate = gate;
+        cursor.serial = playedTotal + (starts ? 1U : 0U);
+        cursor.age = age;
+        cursor.frames = cut.size;
+        cursor.gateFrames = std::min(cut.size, closedGate >= 0 ? closedGate : gate);
+        cursor.repeat = static_cast<int>(cut.index);
+        cursor.shaped = !motion && cut.requested.fade && !seamless(activePlan);
+        if (cursor.shaped) {
+            cursor.curve = static_cast<std::uint8_t>(env.curve);
+            cursor.attackFrames = env.attack;
+            cursor.releaseFrames = env.release;
+        }
+    }
+    if (!starts)
+        return;
+    notedActivation = activations;
+    notedCut = index;
     PlayedCut played;
     played.outputFrame = frame;
-    played.sourceFrame = transformed ? transformedSource : motion ? frame : activePlan.source.firstFrame;
+    const auto followsTrack = motion || family == FractureProcedure::grainCut;
+    played.sourceFrame = transformed ? transformedSource : followsTrack ? frame : activePlan.source.firstFrame;
     played.rate = family == FractureProcedure::classic
                       ? (cut.pitched ? cut.rate : 1.0)
                       : cutRate(cut.requested, cut.index, family, activePlan.fracture.tape,
@@ -1759,7 +1872,9 @@ void Cutter::noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING {
     const auto aligned = transformed && activePlan.transform.attackAlign;
     logged.flags = static_cast<std::uint8_t>(logged.flags | lc::kCutStarted | (played.reversed ? lc::kCutReversed : 0) |
                                              (aligned ? lc::kCutAligned : 0));
-    if (aligned)
+    if (transformed && family == FractureProcedure::grainCut)
+        logged.flags &= static_cast<std::uint8_t>(~lc::kCutLive);
+    if (aligned || (transformed && family == FractureProcedure::grainCut))
         logged.source = static_cast<float>(activePlan.start +
                                            static_cast<double>(played.sourceFrame - activePlan.source.firstFrame) /
                                                samplesPerUnit(renderTiming));

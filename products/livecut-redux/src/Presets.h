@@ -35,7 +35,7 @@ class Presets {
     Presets(juce::AudioProcessorValueTreeState& state, CurveStore& curves, RouteStore& routes);
 
     // The preset a new instance starts on.
-    static constexpr const char* defaultName = "Cut Breaks";
+    static constexpr const char* defaultName = "Phrase Player";
 
     std::vector<PresetEntry> entries() const;
     hba::core::PresetScan libraryScan;

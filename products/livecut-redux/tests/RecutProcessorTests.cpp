@@ -929,7 +929,6 @@ TEST_CASE ("Studio transforms feed one delayed mixer and final-output capture wi
     auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
     useLayoutDefaults(processor);
-    useClassicSurface (processor);
     for (const auto* id : {"mode", "attackAlign", "phraseMin", "phraseMax", "warpSlices"})
         setRecut (processor, id, 1.0f);
     setRecut(processor, "reverse", reverse ? 1.0f : 0.0f);

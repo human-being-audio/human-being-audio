@@ -94,9 +94,11 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
     bool cancellable() const noexcept { return cancellable_; }
 
     StateT state() const noexcept {
+        // The render publishes its result before JUCE finishes thread cleanup.
+        // Report completion only when start() can accept another request.
+        if (isThreadRunning())
+            return StateT::rendering;
         const auto result = state_.load(std::memory_order_acquire);
-        if (result == StateT::rendering)
-            return result;
         return activeGen_.load(std::memory_order_acquire) == generation_.load(std::memory_order_acquire) ? result
                                                                                                          : StateT::idle;
     }

@@ -136,6 +136,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void beginRenderBlock(const livecut::RenderContext& context, std::int64_t renderFrame, bool newEpoch);
     void applyRenderSettings(const livecut::engine::Settings& settings);
     void publishDisplay();
+    void clearSliceDisplay();
     void publishTransformDisplay();
     // `now`: whatever the throttle says (a fault).
     void publishTelemetry(const juce::AudioBuffer<float>& output, bool now);
@@ -167,6 +168,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     livecut::engine::PadGate gate; // Play: Held
     livecut::engine::ModulationRuntime runtime;
     livecut::engine::PhraseWaves waves;
+    livecut::engine::SlicePeaks slicePeaks;
     lc::ModRoutes audioRoutes = lc::defaultRoutes();
     lc::ModCurves audioCurves = lc::defaultModCurves();
     livecut::engine::Settings renderSettings;

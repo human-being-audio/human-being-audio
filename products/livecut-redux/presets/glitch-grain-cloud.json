@@ -1,7 +1,7 @@
 {
     "format": "livecut-redux-preset",
     "version": 3,
-    "name": "Grain Cloud Chop",
+    "name": "Side Exchange",
     "category": "Glitch",
     "params": {
         "macro1": 0.0,
@@ -13,7 +13,7 @@
         "macro7": 0.0,
         "macro8": 0.0,
         "play": "Always",
-        "procedure": "Grain",
+        "procedure": "Flip",
         "grid": "8",
         "seed": 10.0,
         "declick": 3.0,
@@ -24,73 +24,65 @@
         "grainDensity": 2.8,
         "grainSpread": 55.0,
         "grainPitch": 450.0,
-        "grainPan": 0.6
+        "grainPan": 0.6,
+        "driveOn": true,
+        "driveMode": "Drive",
+        "driveDb": 8.0,
+        "driveMix": 0.0,
+        "transientOn": true,
+        "transientAttack": 6.0,
+        "transientMix": 0.0
     },
     "macroNames": [
-        "Scatter",
-        "Fizz",
-        "Pitch",
-        "Choke",
-        "Shimmer",
-        "Blur",
-        "Swing",
-        "Width"
+        "Chance",
+        "Pattern",
+        "Reach",
+        "Later",
+        "Sampler",
+        "Punch",
+        "Drive",
+        "Dry"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "grainSpread",
+            "dest": "flipChance",
             "amount": 1.0
         },
         {
             "source": "Macro 2",
-            "dest": "grainSize",
-            "amount": -1.0
-        },
-        {
-            "source": "Macro 2",
-            "dest": "grainDensity",
+            "dest": "flipPattern",
             "amount": 1.0
         },
         {
             "source": "Macro 3",
-            "dest": "pitchMax",
+            "dest": "flipReach",
             "amount": 1.0
         },
         {
             "source": "Macro 4",
-            "dest": "gate",
-            "amount": -1.0
+            "dest": "flipEnd",
+            "amount": 1.0
         },
         {
             "source": "Macro 5",
-            "dest": "grainPitch",
+            "dest": "samplerMix",
             "amount": 1.0
         },
         {
             "source": "Macro 6",
-            "dest": "grainSize",
+            "dest": "transientMix",
             "amount": 1.0
         },
         {
             "source": "Macro 7",
-            "dest": "swing",
+            "dest": "driveMix",
             "amount": 1.0
         },
         {
             "source": "Macro 8",
-            "dest": "panMin",
+            "dest": "mix",
             "amount": -1.0
-        },
-        {
-            "source": "Macro 8",
-            "dest": "panMax",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 8",
-            "dest": "grainPan",
-            "amount": 0.8
         }
     ]
 }

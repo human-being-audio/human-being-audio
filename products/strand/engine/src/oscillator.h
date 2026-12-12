@@ -95,6 +95,13 @@ struct Stereo {
     double r = 0;
 };
 
+struct OscillatorBands {
+    decltype(OscillatorBank::core)::Band core;
+    decltype(OscillatorBank::low)::Band low;
+    decltype(OscillatorBank::mid)::Band mid;
+    decltype(OscillatorBank::high)::Band high;
+};
+
 struct Oscillator {
     double phase = 0;
     double detunePhase = 0;
@@ -114,27 +121,31 @@ struct Oscillator {
         }
     }
 
-    Stereo tick(const OscillatorBank& bank, double inc, double harmonicLimit, hba::dsp::AnalyticFrame<4> shape,
+    OscillatorBands prepareBands(const OscillatorBank& bank, double limit, double drift) noexcept HBA_NONBLOCKING {
+        lastLimit = limit;
+        lastBudget = limit / (1.0 + drift);
+        return {bank.core.select(limit), bank.low.select(lastBudget), bank.mid.select(lastBudget),
+                bank.high.select(lastBudget)};
+    }
+
+    Stereo tick(const OscillatorBank& bank, double inc, const OscillatorBands& bands, hba::dsp::AnalyticFrame<4> shape,
                 double level, const Tone& tone, const std::array<Rotation, 3>& clocks) noexcept HBA_NONBLOCKING {
         phase = hba::dsp::frac(phase + inc);
         detunePhase = hba::dsp::frac(detunePhase + inc * tone.drift);
-        lastLimit = harmonicLimit;
-        lastBudget = harmonicLimit / (1.0 + tone.drift);
-        if (level < 1.e-8 || harmonicLimit <= 1)
+        if (level < 1.e-8 || !bands.core.active())
             return {};
-        const double locked = bank.core.read(phase, shape, harmonicLimit).sine;
+        const double locked = bank.core.read(phase, shape, bands.core).sine;
         double mid = locked;
         double side = 0;
         const double freePhase = hba::dsp::frac(phase + detunePhase);
         // The moving side crossfades between a conventionally detuned duplicate and
         // a quadrature rotation. Each rotating group shares one offset in Hz.
-        const double budget = lastBudget;
-        auto add = [&](const auto& table, std::size_t band) noexcept HBA_NONBLOCKING {
-            const auto anchor = table.read(phase, shape, budget);
+        auto add = [&](const auto& table, auto selection, std::size_t band) noexcept HBA_NONBLOCKING {
+            const auto anchor = table.read(phase, shape, selection);
             const auto& clock = clocks[band];
             double moving = clock.cosine * anchor.sine + clock.sine * anchor.cosine;
             if (tone.split < 1.0 - 1.e-8) {
-                const double free = table.read(freePhase, shape, budget).sine;
+                const double free = table.read(freePhase, shape, selection).sine;
                 moving = free + tone.split * (moving - free);
             }
             const double weight = 0.5 * tone.gains[band];
@@ -143,12 +154,12 @@ struct Oscillator {
         };
         if (shape.index() == 0 && shape.blend() == 0)
             return {mid * level, mid * level};
-        if (budget > 3)
-            add(bank.low, 0);
-        if (budget > 8)
-            add(bank.mid, 1);
-        if (budget > 21)
-            add(bank.high, 2);
+        if (bands.low.active())
+            add(bank.low, bands.low, 0);
+        if (bands.mid.active())
+            add(bank.mid, bands.mid, 1);
+        if (bands.high.active())
+            add(bank.high, bands.high, 2);
         side *= tone.width;
         return {(mid + side) * level, (mid - side) * level};
     }

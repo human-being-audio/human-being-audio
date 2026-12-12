@@ -9,11 +9,11 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Insert Livecut Redux on a track or bus with a drum break and press play in your host. It cuts while the host plays; stopped, the input passes through dry and you can click any captured bar to audition it.",
-    "Switch between all eight modes in one click along the top of the stage (CutProc11, WarpCut, SQPusher, Bounce, Rush, Loops, Grain and Tape) — mode and seed switches crossfade cleanly on the next beat.",
+    "Start with Phrase Player and let four bars play. The first pad sets Chance and End bias. The second shapes the selected gesture. Click Classic for the eight original cutting modes. Click Phrase Player to return with your pins, pad settings, seed and effects intact.",
     "Tap SEED on the stage (or use the ‹ and › seed history arrows) to try new rhythmic variations, tap Mutate in the top bar for level-checked patch variations, and tap or hold HOLD to lock the current bar or phrase.",
-    "Adjust DE-CLICK on the stage (or open Slice → Envelope) to eliminate zero-crossing clicks on rapid repeats, shape slice attack and release, or add Repeat Decay so rolls naturally tail off.",
+    "Open Slice → Envelope and drag the Attack, Release or Gate rails under the current slice. Use Freeze view to edit against one cut while the music keeps playing.",
     "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, PHR) straight into your DAW as a WAV.",
-    "Open the library from the preset name to explore the 32 factory presets and move their eight macros.",
+    "Open the library from the preset name to explore the 35 factory presets and move their eight macros.",
   ],
   examples: [
     {
@@ -55,16 +55,19 @@ const manual: ProductManual = {
   ],
   layout: [
     "The window follows the studio layout: the top bar (preset library, Mutate with adjustable amount, A/B, Undo/Redo, level meter and editor scale), the stage, the deck of pages and the macro bar.",
-    "Across the top of the stage sit the one-click eight-mode strip and the modulation source strip (Mod 1, Mod 2, Phrase, Random, Wheel, AT, Slide and Matrix). Beneath them is the live performance strip: seed back/reseed/forward, Grid, Bars, De-click, Hold (tap to latch, press-and-hold for momentary hold), Mix and Play (Always or Held).",
+    "In a classic preset, across the top of the stage sit the one-click eight-mode strip and the modulation source strip (Mod 1, Mod 2, Phrase, Random, Wheel, AT, Slide and Matrix). Beneath them is the live performance strip: seed back/reseed/forward, Grid, Bars, De-click, Hold (tap to latch, press-and-hold for momentary hold), Mix and Play (Always or Held).",
     "In the centre of the stage, the live Cuts and Input lanes draw each block as a band and each cut as a card holding the waveform slice it replays, with repeats in Livecut’s light threaded to their source below and the rest of the phrase drawn fainter as an exact forecast. Beneath the lanes sits the Rolling Bar Capture strip (up to 16 recent bars plus 4 pinned clips) beside the Quick Export corner (1B, 2B, 4B, PHR). Along the stage’s foot are six stations — Cut, Slice, Impact, Glitch, Resonance and Output — with clickable power dots on Impact, Glitch and Resonance for instant one-click bypass.",
-    "With Play set to Held, press and hold the phrase lane (or hold any MIDI note, or automate Cut) to cut on demand; release lets go on the next beat or bar. Livecut Redux opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size menu scales from 70 % to 200 %.",
+    "With Play set to Held, press and hold the input lane (or hold any MIDI note, or automate Cut) to cut on demand; release lets go on the next beat or bar. Livecut Redux opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size menu scales from 70 % to 200 %.",
   ],
   pages: [
     {
       title: "Cut",
       body: [
-        "The Cut station holds two tabs: Mode (which automatically displays the active mode’s controls with no extra confirmation click) and Phrase. Switching modes on the stage switches the Mode tab immediately and crossfades on the next beat.",
-        "CutProc11 (from BBCut) plays odd-length cuts and repeats them, with a stutter roll near the end of each phrase. WarpCut (BBCut) plays plain slices or rolls that run even, speed up or slow down by Accel and Ritard. SQPusher (BBCut) plays quavers and semiquavers scaled by Activity with a fill on the last bar. Bounce plays straight hits, triplet bounces, a climbing ratchet and the odd halftime bar. Rush plays the track straight and rolls its last beats into every bar line. Loops plays a pass, then folds it into its half, quarter and eighth. Grain plays each cut as a cloud of short grains around the read head. Tape varispeeds each cut across a Cycle, or brakes the track to a halt on the grid and spins it back up (Stops).",
+        "Switch between Classic and Phrase Player above the grid without changing presets or closing the station you’re editing. Switching to Classic cancels an armed recording. The Perform preset uses macros 1 to 4 for pad automation. If you start from a Classic preset, its macros keep their assignments. To automate the independent pads, route a macro to Player Chance, Player End Bias, Player Shape X or Player Shape Y in Matrix.",
+        "In Phrase Player, Stretch leaves the first 6 to 60 ms intact and lengthens the decay by up to seven times. Reply samples an accent for a pitched answer. Every downbeat stays clean. Choose Flip to exchange hits at their original speed. Open Sampler FX to add grain tails or 12-bit sampler colour to the finished cuts. Both mixes start at zero.",
+        "Tap a beat to pin a gesture and its pad settings. Tap again to leave the beat clean and once more to follow the seed. Write next pass records the decisions over the next complete four bars with the editor open. Leave the transport running through all four bars. Recent Bars keeps the rendered audio.",
+        "In the classic presets the Cut station holds two tabs: Mode (which automatically displays the active mode’s controls with no extra confirmation click) and Phrase. Switching modes on the stage switches the Mode tab immediately and crossfades on the next beat.",
+        "CutProc11 (from BBCut) plays odd-length cuts and repeats them, with a stutter roll near the end of each phrase. WarpCut (BBCut) plays plain slices or rolls that run even, speed up or slow down by Accel and Ritard. SQPusher (BBCut) plays quavers and semiquavers scaled by Activity with a fill on the last bar. Bounce plays straight hits, triplet bounces, a climbing ratchet and the odd halftime bar. Rush plays the track straight and rolls its last beats into every bar line. Loops plays a pass, then folds it into its half, quarter and eighth. Flip keeps the first hit and draws slices from earlier beats. Pattern chooses one of five rhythms and Reach sets how far back to look. Try Turn the Break for a four-bar example. Tape opens on Splice. Set Rhythm to place repeats, then raise Brake to slow each copy after its first 24 ms. Classic Tape also offers Cycle and Stops.",
         "The Phrase tab controls bar length (drag Shortest and Longest across the three-phrase forecast), Grid (6 to 32 units a bar), Play (Always or Held, with Beat/Bar release quantization and Latch), Seed, Swing, Straight (even divisions with no triplets) and Hold the loop (which locks on the next bar line even before a multi-bar phrase finishes).",
       ],
       sections: ["Cut"],
@@ -72,7 +75,8 @@ const manual: ProductManual = {
     {
       title: "Slice",
       body: [
-        "The Slice station has two tabs: Envelope and Scatter. Envelope shapes each cut’s amplitude directly from the same curve the engine runs: De-click sets the overlap crossfade and micro-fade floor (default 3.0 ms) that removes clicks on repeats without a zero-sample notch; Attack and Release shape each slice’s onset and fade-out along a Smooth (raised cosine), Tight (exponential) or Linear curve; Repeat Decay steps down successive repeats in a block so stutters and rolls breathe naturally; Gate and Fill Gate set the sounding share of regular and fill slices; Accent lifts downbeats and softens ghost notes. Drag Attack, Release and Gate right on the envelope graph.",
+        "Envelope shows the peaks of the current stereo output cut. The playhead shows how much you’ve heard. Freeze view holds the picture until you click Follow live. The trace shows an edit preview while you drag. In Phrase Player, Flip and Tape Splice the envelope shapes edited beats only. Clean beats play through. Classic Rush, Loops and Tape Stops bypass the envelope.",
+        "Envelope shapes each cut’s amplitude directly from the same curve the engine runs: De-click sets the overlap crossfade and micro-fade floor (default 3.0 ms) that removes clicks on repeats without a zero-sample notch; Attack and Release shape each slice’s onset and fade-out along a Smooth (raised cosine), Tight (exponential) or Linear curve; Repeat Decay steps down successive repeats in a block so stutters and rolls breathe naturally; Gate and Fill Gate set the sounding share of regular and fill slices; Accent lifts downbeats and softens ghost notes. Drag Attack, Release and Gate right on the envelope graph.",
         "Scatter draws each cut’s gain, pan and pitch between two bounds (a block’s first cut keeps its pitch). Drag the low and high corners of the pan-by-pitch box while watching this phrase’s cuts appear inside it.",
       ],
       sections: ["Slice"],
@@ -120,7 +124,7 @@ const manual: ProductManual = {
     "macro{n}":
       "The first eight host parameters, so a controller’s first bank holds them.",
     procedure:
-      "CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Grain and Tape are peer modes.",
+      "CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Flip and Tape are peer modes.",
     declick:
       "Overlap crossfade and micro-fade floor removing slice boundary clicks.",
     sliceCurve:

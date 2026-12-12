@@ -1,0 +1,247 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Tidal Glass",
+    "category": "Keys",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.58,
+        "tilt": -0.12,
+        "odd": 0.12,
+        "detune": 2,
+        "subLevel": 0.51,
+        "width": 0.78,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.23,
+        "viscosity": 0.09,
+        "prism": 0.017,
+        "stretch": 0,
+        "breath": 0.015,
+        "grain": 0.29,
+        "ripple": 0.53,
+        "phase": 0.25,
+        "cutoff": 2550,
+        "resonance": 0.22,
+        "highpass": 20,
+        "fltEnvAmt": 0.38,
+        "phaserMix": 0.17,
+        "phaserRate": 0.24,
+        "phaserOffset": 0.1,
+        "phaserSpacing": 0.45,
+        "ampAttack": 7,
+        "ampDecay": 2120,
+        "ampSustain": 0.19,
+        "ampRelease": 1450,
+        "fltAttack": 3,
+        "fltDecay": 385,
+        "fltSustain": 0.03,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 230,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.86,
+        "echoMix": 0.25,
+        "echoTime": 375,
+        "echoFeedback": 0.32,
+        "echoDiffusion": 0.75,
+        "chorusMix": 0.22,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.25,
+        "focus": 0.38,
+        "formantMix": 0,
+        "orbit": 0.11,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 55,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "2 bars",
+        "mod1Shape": "Sine",
+        "outputGain": -8.6,
+        "mod2On": true,
+        "mod2Rate": "8 bars",
+        "mod2Shape": "Drift"
+    },
+    "macroNames": [
+        "Shade",
+        "Chime",
+        "Tide",
+        "Reed",
+        "Gasp",
+        "Rotor",
+        "Ring",
+        "Shore"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.3875
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": -0.267
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shape",
+            "amount": -0.04
+        },
+        {
+            "source": "Macro 2",
+            "dest": "prism",
+            "amount": 0.213,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "advection",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 3",
+            "dest": "phaserMix",
+            "amount": 0.61
+        },
+        {
+            "source": "Macro 3",
+            "dest": "phaserRate",
+            "amount": 0.048
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shape",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 4",
+            "dest": "odd",
+            "amount": 0.4562
+        },
+        {
+            "source": "Macro 4",
+            "dest": "resonance",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 5",
+            "dest": "breath",
+            "amount": 0.855
+        },
+        {
+            "source": "Macro 6",
+            "dest": "orbit",
+            "amount": 0.8967
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 6",
+            "dest": "chorusMix",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 0.5126
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": 0.3056
+        },
+        {
+            "source": "Macro 7",
+            "dest": "echoMix",
+            "amount": 0.2111
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.5222
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.2375
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": -0.7444
+        },
+        {
+            "source": "Wheel",
+            "dest": "advection",
+            "amount": 0.52
+        },
+        {
+            "source": "Pressure",
+            "dest": "tilt",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "odd",
+            "amount": 0.4
+        },
+        {
+            "source": "Mod Env",
+            "dest": "prism",
+            "amount": 0.06,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "phase",
+            "amount": 0.22
+        },
+        {
+            "source": "Mod 2",
+            "dest": "advection",
+            "amount": 0.14
+        }
+    ]
+}
