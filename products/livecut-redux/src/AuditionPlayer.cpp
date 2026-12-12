@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <new>
 #include <numbers>
 #include <utility>
 
@@ -14,10 +15,25 @@ struct AuditionPlayer::Storage {
     enum class Cmd : std::uint32_t { none = 0, play = 1, stop = 2 };
 
     struct Slot {
-        std::array<std::vector<float>, 2> audio;
+        std::array<std::unique_ptr<float[]>, 2> audio;
+        std::size_t capacity = 0;
         std::size_t length = 0;
         std::uint64_t id = 0;
         bool isPin = false;
+
+        // Only the UI-owned slot can grow. The writer fills both channels before publishing it.
+        bool reserve(std::size_t frames) {
+            if (frames <= capacity)
+                return true;
+            try {
+                audio = {std::make_unique_for_overwrite<float[]>(frames),
+                         std::make_unique_for_overwrite<float[]>(frames)};
+            } catch (const std::bad_alloc&) {
+                return false;
+            }
+            capacity = frames;
+            return true;
+        }
     };
 
     double sampleRate = 48000.0;
@@ -122,10 +138,6 @@ AuditionPlayer::Prepared AuditionPlayer::prepareStorage(double sampleRate, std::
             : static_cast<std::size_t>(std::min(std::ceil(kMaxSeconds * sampleRate), static_cast<double>(kMaxFrames)));
     prepared->capacity = std::max<std::size_t>(desired, 64u);
     prepared->fadeFrames = std::max(1, static_cast<int>(std::lround(0.002 * sampleRate)));
-    for (auto& slot : prepared->slots) {
-        slot.audio[0].assign(prepared->capacity, 0.0f);
-        slot.audio[1].assign(prepared->capacity, 0.0f);
-    }
     prepared->outgoingTail[0].assign(static_cast<std::size_t>(prepared->fadeFrames), 0.0f);
     prepared->outgoingTail[1].assign(static_cast<std::size_t>(prepared->fadeFrames), 0.0f);
     Prepared result;
@@ -147,7 +159,7 @@ void AuditionPlayer::prepare(double sampleRate, std::size_t capacityFrames) {
 }
 
 bool AuditionPlayer::play(const CapturedPhrase& phrase, std::uint64_t id, bool isPin) {
-    if (phrase.size() == 0 || id == 0)
+    if (phrase.size() == 0 || phrase.channels[1].size() != phrase.size() || id == 0)
         return false;
     std::shared_ptr<Storage> dst;
     {
@@ -159,14 +171,19 @@ bool AuditionPlayer::play(const CapturedPhrase& phrase, std::uint64_t id, bool i
 
     const std::lock_guard uiLock(dst->uiMutex);
     auto& slot = dst->slots[static_cast<std::size_t>(dst->writeSlot)];
-    std::size_t count = 0;
-    if (phrase.sampleRate > 0.0 && std::abs(phrase.sampleRate - dst->sampleRate) > 1.0) {
-        const double ratio = phrase.sampleRate / dst->sampleRate;
-        const std::size_t outLen = std::min<std::size_t>(
-            dst->capacity,
-            static_cast<std::size_t>(std::max(1.0, std::floor(static_cast<double>(phrase.size()) / ratio))));
+    const bool resample = phrase.sampleRate > 0.0 && std::abs(phrase.sampleRate - dst->sampleRate) > 1.0;
+    const double ratio = resample ? phrase.sampleRate / dst->sampleRate : 1.0;
+    if (!std::isfinite(ratio) || ratio <= 0.0)
+        return false;
+    const std::size_t count =
+        resample ? static_cast<std::size_t>(std::clamp(std::floor(static_cast<double>(phrase.size()) / ratio), 1.0,
+                                                       static_cast<double>(dst->capacity)))
+                 : std::min(phrase.size(), dst->capacity);
+    if (!slot.reserve(count))
+        return false;
+    if (resample) {
         const std::size_t srcLast = phrase.size() - 1u;
-        for (std::size_t i = 0; i < outLen; ++i) {
+        for (std::size_t i = 0; i < count; ++i) {
             const double pos = static_cast<double>(i) * ratio;
             const std::size_t i0 = std::min(srcLast, static_cast<std::size_t>(pos));
             const std::size_t i1 = std::min(srcLast, i0 + 1u);
@@ -174,11 +191,9 @@ bool AuditionPlayer::play(const CapturedPhrase& phrase, std::uint64_t id, bool i
             slot.audio[0][i] = phrase.channels[0][i0] + f * (phrase.channels[0][i1] - phrase.channels[0][i0]);
             slot.audio[1][i] = phrase.channels[1][i0] + f * (phrase.channels[1][i1] - phrase.channels[1][i0]);
         }
-        count = outLen;
     } else {
-        count = std::min(phrase.size(), dst->capacity);
-        std::copy_n(phrase.channels[0].data(), count, slot.audio[0].data());
-        std::copy_n(phrase.channels[1].data(), count, slot.audio[1].data());
+        std::copy_n(phrase.channels[0].data(), count, slot.audio[0].get());
+        std::copy_n(phrase.channels[1].data(), count, slot.audio[1].get());
     }
     slot.length = count;
     slot.id = id;

@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cmath>
 #include <future>
+#include <new>
 #include <thread>
 
 using livecut::PhraseCapture;
@@ -424,6 +425,76 @@ TEST_CASE("CaptureService pins up to 4 bars, survives rolling overwrite, and exp
     REQUIRE(afterRe.rolling.size() == 1);
     CHECK(afterRe.rolling[0].serial > beforeRe);
     CHECK_FALSE(afterRe.rolling[0].pinned);
+}
+
+TEST_CASE("AuditionPlayer reserves only the previewed frames and reuses each slot", "[capture][audition]") {
+    livecut::AuditionPlayer audition;
+    std::size_t preparedBytes = 0;
+    {
+        livecut::engine::testing::AllocationCounter counter;
+        audition.prepare(48000.0);
+        audition.stop();
+        preparedBytes = counter.bytes();
+    }
+    // Room for the mailbox, fade tails and allocator bookkeeping, even in debug builds.
+    CHECK(preparedBytes < 64 * 1024);
+
+    livecut::CapturedPhrase clip;
+    clip.channels[0].assign(512, 0.25f);
+    clip.channels[1].assign(512, -0.5f);
+    for (const double rate : {48000.0, 24000.0, 96000.0}) {
+        clip.sampleRate = rate;
+        const int frames = static_cast<int>(512 * 48000.0 / rate);
+        for (std::uint64_t id = 1; id <= 3; ++id) {
+            bool queued = false;
+            std::size_t bytes = 0;
+            {
+                livecut::engine::testing::AllocationCounter counter;
+                queued = audition.play(clip, id, false);
+                bytes = counter.bytes();
+            }
+            REQUIRE(queued);
+            if (frames == 256)
+                CHECK(bytes == 0);
+            else
+                CHECK(bytes <= 2 * sizeof(float) * static_cast<std::size_t>(frames) + 256);
+            std::array<float, 128> l{}, r{};
+            audition.render(l.data(), r.data(), 128, false);
+            CHECK_THAT(l.back(), WithinAbs(0.25, 1e-6));
+            CHECK_THAT(r.back(), WithinAbs(-0.5, 1e-6));
+            audition.render(nullptr, nullptr, frames - 129, false);
+            CHECK(audition.activeId() == id);
+            audition.render(nullptr, nullptr, 1, false);
+            CHECK_FALSE(audition.isPlaying());
+        }
+    }
+}
+
+TEST_CASE("AuditionPlayer keeps a pending command when a new slot cannot be filled", "[capture][audition]") {
+    livecut::AuditionPlayer audition;
+    audition.prepare(48000.0, 512);
+    livecut::CapturedPhrase clip;
+    clip.sampleRate = 24000.0;
+    clip.channels[0].assign(400, 0.25f);
+    clip.channels[1].assign(400, -0.5f);
+    REQUIRE(audition.play(clip, 1, true));
+    bool queued = true;
+    {
+        livecut::engine::testing::NextAllocation fail([](void*) { throw std::bad_alloc(); }, nullptr);
+        queued = audition.play(clip, 2, false);
+    }
+    CHECK_FALSE(queued);
+    clip.channels[1].clear();
+    CHECK_FALSE(audition.play(clip, 3, false));
+    audition.render(nullptr, nullptr, 511, false);
+    CHECK(audition.activeId() == 1);
+    CHECK(audition.activeIsPin());
+    audition.render(nullptr, nullptr, 1, false);
+    CHECK_FALSE(audition.isPlaying());
+    clip.channels[1].assign(400, -0.5f);
+    REQUIRE(audition.play(clip, 4, false));
+    audition.render(nullptr, nullptr, 1, false);
+    CHECK(audition.activeId() == 4);
 }
 
 TEST_CASE("AuditionPlayer plays lock-free with zero allocations and fades out when transport starts",

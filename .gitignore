@@ -43,5 +43,6 @@ __pycache__/
 /research/*
 !/research/README.md
 !/research/gain/
+!/research/performance/
 !/research/ligature-2-design.html
 !/research/ligature-2-assets/
