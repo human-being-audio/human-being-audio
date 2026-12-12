@@ -564,7 +564,7 @@ TEST_CASE("Built-in terrain banks are shared across activations and instances at
     REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) == ptrA);
 }
 
-TEST_CASE("Shade and Filter darken a held note across both halves of their travel", "[preset][macro]") {
+TEST_CASE("Shade and Filter darken a held note across both halves of their travel", "[engine][preset][macro]") {
     for (const char* file : {"11-jungle-glass-stabs.json", "20-ukg-velvet-chords.json"}) {
         CAPTURE(file);
         const auto preset = ts::parsePreset(hba::core::readPresetText(std::filesystem::path(TS_PRESET_DIR) / file));
