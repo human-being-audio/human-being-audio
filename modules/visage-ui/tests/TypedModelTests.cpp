@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // hba::kit::TypedModel on a small product: the int forwarding, the values at rest and their cache, storing through the
 // routes, and the Motion modulators' follow chains.
+#include <hba/kit/snapshot_gestures.h>
 #include <hba/kit/typed_model.h>
 
 #include <catch2/catch_approx.hpp>
@@ -55,8 +56,17 @@ inline constexpr int kLanes = 3;
 inline constexpr int kFields = static_cast<int>(ModField::count);
 
 // Macro 1, Gain (linear), Cutoff (logarithmic), Angle (degrees, wrapping), Flag, Motion, then the lanes' fields.
-enum class ParamId : std::uint8_t { macro1, gain, cutoff, angle, flag, motion, lanes };
-inline constexpr int kParamCount = static_cast<int>(ParamId::lanes) + kLanes * kFields;
+enum class ParamId : std::uint8_t {
+    macro1,
+    gain,
+    cutoff,
+    angle,
+    flag,
+    motion,
+    lanes,
+    count = lanes + kLanes * kFields
+};
+inline constexpr int kParamCount = static_cast<int>(ParamId::count);
 
 constexpr ParamId modParam(int lane, ModField field) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::lanes) + lane * kFields + static_cast<int>(field));
@@ -150,7 +160,7 @@ struct Kit {
     }
 };
 
-class Model final : public hba::kit::TypedModel<Model, Kit> {
+class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     Model() {
         for (std::size_t i = 0; i < kParams.size(); ++i)
@@ -219,6 +229,63 @@ hba::kit::ParamInfo range(float min, float max, float skew = 1.0f) {
     p.max = max;
     p.skew = skew;
     return p;
+}
+
+TEST_CASE("Snapshot gestures can join parameter pairs, curves and matrix edits", "[kit][snapshot]") {
+    hba::kit::SnapshotGestures<tp::Model> model;
+    hba::kit::Model& kit = model;
+    constexpr auto gain = static_cast<int>(ParamId::gain);
+    constexpr auto cutoff = static_cast<int>(ParamId::cutoff);
+
+    kit.beginPair(gain, cutoff);
+    CHECK(model.openGestures() == 2);
+    kit.endPair(gain, cutoff);
+    kit.beginCurveEdit();
+    kit.beginJoined(gain);
+    kit.end(gain);
+    kit.beginMatrixEdit();
+    kit.beginJoined(cutoff);
+    CHECK(model.openGestures() == 2);
+    kit.endMatrixEdit();
+    kit.end(cutoff);
+    CHECK(model.openGestures() == 0);
+}
+
+TEST_CASE("Snapshot gestures must close on the same parameter or matrix they opened", "[kit][snapshot]") {
+    hba::kit::SnapshotGestures<tp::Model> model;
+    hba::kit::Model& kit = model;
+    constexpr auto gain = static_cast<int>(ParamId::gain);
+    constexpr auto cutoff = static_cast<int>(ParamId::cutoff);
+
+    SECTION("Ending another parameter does not close the first") {
+        kit.begin(gain);
+        kit.end(cutoff);
+        CHECK(model.openGestures() == 2);
+        kit.end(gain);
+    }
+    SECTION("A matrix edit cannot end a parameter") {
+        kit.begin(gain);
+        kit.endMatrixEdit();
+        kit.end(gain);
+    }
+    SECTION("Ending before beginning is a fault") { kit.end(gain); }
+    SECTION("Two begins on one parameter cannot cancel with two ends") {
+        kit.begin(gain);
+        kit.beginJoined(gain);
+        kit.end(gain);
+        kit.end(gain);
+    }
+    SECTION("The matrix cannot end before beginning") { kit.endMatrixEdit(); }
+    SECTION("The matrix cannot be opened twice") {
+        kit.beginMatrixEdit();
+        kit.beginMatrixEdit();
+        kit.endMatrixEdit();
+        kit.endMatrixEdit();
+    }
+    SECTION("An invalid parameter cannot index the gesture table") { kit.begin(tp::kParamCount); }
+    kit.beginNudge(gain);
+    kit.end(gain);
+    CHECK(model.openGestures() > 0);
 }
 
 TEST_CASE("throughRoutes finds the stored value that plays the target, either way the routes run") {
