@@ -1,0 +1,48 @@
+name: Ubuntu packages
+description: Installs Ubuntu packages through cmake/apt-install.sh from main's cache of their .deb files and lists.
+
+inputs:
+  cache:
+    description: >-
+      The cache's name, one lowercase word: the same wherever jobs install the same packages, so they share one entry.
+    required: true
+  list:
+    description: A file of packages, one a line.
+    default: ""
+  packages:
+    description: Packages besides the list's, separated by spaces.
+    default: ""
+
+# The key is the runner image's, the packages' and the script's (apt-install.sh --cache-key), with no restore-keys:
+# another image or list fetches as a job without the cache does, and main saves the new entry, which supersedes the old
+# one for ci_health.py's sweep. The cache is near the repository's 10 GB, so only main saves, a few entries in all.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        CACHE: ${{ inputs.cache }}
+        LIST: ${{ inputs.list }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        { [ -z "$LIST" ] || cat "$LIST"; echo "$PACKAGES"; } | xargs bash cmake/apt-install.sh --cache-key "$CACHE" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v6
+      id: restore
+      if: steps.key.outputs.key != ''
+      with:
+        path: ${{ runner.temp }}/apt-cache
+        key: ${{ steps.key.outputs.key }}
+    - name: Install the packages
+      shell: bash
+      env:
+        HBA_APT_CACHE: ${{ steps.key.outputs.key != '' && format('{0}/apt-cache', runner.temp) || '' }}
+        LIST: ${{ inputs.list }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        { [ -z "$LIST" ] || cat "$LIST"; echo "$PACKAGES"; } | xargs bash cmake/apt-install.sh
+    - if: github.ref == 'refs/heads/main' && steps.key.outputs.key != '' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/apt-cache
+        key: ${{ steps.key.outputs.key }}

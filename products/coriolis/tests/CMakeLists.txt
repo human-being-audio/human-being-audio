@@ -18,7 +18,7 @@ target_link_libraries(co-engine-tests PRIVATE co_engine_internal Catch2::Catch2W
 target_compile_definitions(co-engine-tests PRIVATE CO_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 target_include_directories(co-engine-tests PRIVATE "${PROJECT_SOURCE_DIR}/tools")
 if(HBA_RTSAN)
-    hba_realtime_suite(co-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(co-engine-tests "~[timing]")
 else()
     catch_discover_tests(co-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

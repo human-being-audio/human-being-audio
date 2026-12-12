@@ -69,9 +69,9 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 - **New products** — register the slug in `studio.json` and include `cmake/native-test-presets.json`
   from the product presets; its tests then run four at a time, so a test that holds the engine to a wall-clock
   budget is discovered `RUN_SERIAL`, as Datum's is. Mark the real DSP render entry point `[[clang::nonblocking]]`.
-  In the test CMakeLists, when `HBA_RTSAN` is on, call `hba_realtime_suite(target "Catch2 filter")`
-  in place of ordinary Catch2 discovery for the existing engine tests. CI discovers products from the catalogue.
-  The real-time preset fails when the filter selects no tests.
+  In the test CMakeLists, when `HBA_RTSAN` is on, call `hba_realtime_suite(target)` in place of ordinary Catch2
+  discovery for the engine tests, or `hba_realtime_suite(target "~[timing]")` to leave out the tests that read a
+  clock. CI discovers products from the catalogue. The real-time preset fails when it discovers no tests.
 
 ## Working across the studio
 

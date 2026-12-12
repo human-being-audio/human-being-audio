@@ -158,9 +158,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py ccache'
 
-      - name: Name the failed tests
-        if: failure() && (steps.mac.outcome == 'failure' || steps.windows.outcome == 'failure')
-        run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py junit build/dev/junit.xml'
+      - name: Report the tests' times and failures
+        if: >-
+          ${{ !cancelled() && (runner.os == 'Windows' && steps.windows.outcome != 'skipped'
+          || runner.os == 'macOS' && inputs.macos_tests && steps.mac.outcome != 'skipped') }}
+        env:
+          OUTCOME: ${{ runner.os == 'macOS' && steps.mac.outcome || steps.windows.outcome }}
+        run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py junit --outcome "$OUTCOME" build/dev/junit.xml'
 
       - if: failure() && (steps.mac.outcome == 'failure' || steps.windows.outcome == 'failure')
         uses: actions/upload-artifact@v7

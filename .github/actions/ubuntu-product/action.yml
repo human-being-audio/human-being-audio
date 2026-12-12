@@ -62,11 +62,13 @@ runs:
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
-    - name: Name the failed tests
-      if: failure() && steps.tests.outcome == 'failure'
+    - name: Report the tests' times and failures
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit build/ci/junit.xml
+      env:
+        OUTCOME: ${{ steps.tests.outcome }}
+      run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit --outcome "$OUTCOME" build/ci/junit.xml
     - if: failure() && steps.tests.outcome == 'failure'
       uses: actions/upload-artifact@v7
       with:

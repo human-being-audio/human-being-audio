@@ -1,0 +1,238 @@
+{
+  "allowance": [
+    {
+      "product": "coriolis",
+      "test": "Every factory sound decays after four bars of input and eight bars of silence",
+      "seconds": 420,
+      "reason": "Plays every factory sound for twelve bars at 48 kHz; RealtimeSanitizer checks each call of every block, so it takes three times as long there."
+    },
+    {
+      "product": "cutline",
+      "test": "Every factory kit plays at the bank's loudness, with headroom",
+      "seconds": 120,
+      "reason": "Renders every voice of every factory kit; RealtimeSanitizer runs it since HBA-319: 21 s on a 16-core machine, about 52 s estimated on a CI runner, where Ubuntu takes 17 s."
+    },
+    {
+      "product": "cutline",
+      "test": "Truth: every note-on the engine emits is a cell resolveBar reports as sounding",
+      "seconds": 90,
+      "reason": "Plays 24 random patterns through the engine and checks every note-on against resolveBar; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "datum",
+      "test": "Match phase lines up the hit that was heard: its velocity and its Chromatic note",
+      "seconds": 90,
+      "reason": "Renders five strikes through the sidechain link and lines each up; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "diptych",
+      "test": "Truth: every model in the circuit is the model drawn, at every Quality",
+      "seconds": 180,
+      "reason": "Measures every filter model through the oversampled engine at 2x, 4x and 8x; RealtimeSanitizer runs it since HBA-319: 31 s on a 16-core machine, about 80 s estimated on a CI runner, where the other lanes take 14 s."
+    },
+    {
+      "product": "diptych",
+      "test": "Truth: the circuit drawn is the circuit played, in every routing, 0.05 dB",
+      "seconds": 150,
+      "reason": "Measures the whole circuit in every routing against its picture; RealtimeSanitizer runs it since HBA-319: 28 s on a 16-core machine, about 70 s estimated on a CI runner, where the other lanes take 14 s."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "At any tempo, Loops' track pass is the input and its repeats are the capture, at 96 kHz",
+      "seconds": 90,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: every tempo at 96 kHz; slowest on Windows."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "At every half-sample tie tempo, Loops' track pass is the input, for every buffer size",
+      "seconds": 180,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: every half-sample tie tempo in every buffer size; slowest on Windows."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "Classic Fracture and the built programs are deterministic through restarts, idle and tempo changes",
+      "seconds": 90,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: plays every program through restarts, idle and tempo changes; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "Every cut is heard on the host's grid, the reported latency later, in every mode, rate and block size",
+      "seconds": 90,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: every mode, rate and block size."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "In 3/4, 5/4, 7/4, 5/8, 7/8 and 13/8, Loops' passes land",
+      "seconds": 90,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: six meters; slowest on Windows."
+    },
+    {
+      "product": "livecut-redux",
+      "test": "On drums and bass, Loops stays near the track's level and never peaks above it",
+      "seconds": 90,
+      "reason": "One of Livecut Redux's slow suites, which HBA-274 makes cheaper: three sources at 12 spots over 16 bars, for every loop length and depth; slowest on Windows."
+    },
+    {
+      "product": "pole-field",
+      "test": "Truth: X, Y, Z and Freq swept slowly by the host play what the picture draws all the way, never a step",
+      "seconds": 90,
+      "reason": "Sweeps X, Y, Z and Freq slowly through the engine and measures each step against the picture; RealtimeSanitizer runs it since HBA-319: 13 s on a 16-core machine, about 31 s estimated on a CI runner."
+    },
+    {
+      "product": "pole-field",
+      "test": "Truth: the whole effect's response is what Engine::process plays, 0.05 dB and 1 degree",
+      "seconds": 90,
+      "reason": "Measures the whole effect's response through Engine::process; RealtimeSanitizer runs it since HBA-319: 12 s on a 16-core machine, about 31 s estimated on a CI runner."
+    },
+    {
+      "product": "remanence",
+      "test": "In every routing and head pattern the loop never grows before Feedback times the dub filter's peak passes 100%: one head grows right there, and several by half again",
+      "seconds": 150,
+      "reason": "Sweeps Feedback in every routing and head pattern to find where the loop starts to grow; slowest on Windows."
+    },
+    {
+      "product": "remanence",
+      "test": "Neither Smear nor Spring lifts the loop past Feedback",
+      "seconds": 90,
+      "reason": "Renders 16 s of the loop for each Smear and Spring setting; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "remanence",
+      "test": "The loop rings as long as the Echo Field draws, in every routing, and without resonance blooms only above 100%",
+      "seconds": 150,
+      "reason": "Rings the loop to its drawn length in every routing at several Feedback settings; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "strike-body",
+      "test": "An anatomy is keyed by what it was rendered from, its sum normalised",
+      "seconds": 180,
+      "reason": "Renders the anatomy of every factory preset; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "strike-body",
+      "test": "Each layer falls 60 dB when the formulas say",
+      "seconds": 150,
+      "reason": "Renders each layer of every factory preset alone and measures its decay; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "strike-body",
+      "test": "The anatomy measures what it says",
+      "seconds": 180,
+      "reason": "Measures seven sines, white noise and every layer of a hit through the anatomy grid; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "strike-body",
+      "test": "The next hit the editor draws is the hit the engine plays",
+      "seconds": 90,
+      "reason": "Renders every factory preset's next hit through the editor's model and through the engine, and compares them."
+    },
+    {
+      "product": "strike-body",
+      "test": "The wire's average spectrum falls 6 dB at the band's edges; the click centres where clickHz says",
+      "seconds": 150,
+      "reason": "Averages 32 hits for each of nine wire settings, as one hit's noise wanders too far; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "tract-form",
+      "test": "aliasing: inharmonic energy is 70 dB under the harmonics at 4x",
+      "seconds": 150,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: measures the inharmonic energy at 4x oversampling; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "tract-form",
+      "test": "ceiling with limit off: only the output soft clip bounds the peaks",
+      "seconds": 180,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders 40 random patches with random curves and measures each at 4x true peak."
+    },
+    {
+      "product": "tract-form",
+      "test": "ceiling: the 4x true peak never exceeds the ceiling with limit on",
+      "seconds": 180,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders 40 random patches with random curves and measures each at 4x true peak."
+    },
+    {
+      "product": "tract-form",
+      "test": "determinism: the same input twice gives identical output",
+      "seconds": 120,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders the same input twice."
+    },
+    {
+      "product": "tract-form",
+      "test": "each modulator reports the time it plays, and its phase is that time's phase",
+      "seconds": 120,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every lane length from 32 bars to a 32nd, in every mode; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "tract-form",
+      "test": "every destination is moved, audibly and within range, by a modulator and by a macro",
+      "seconds": 120,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every modulation destination, by a modulator and by a macro."
+    },
+    {
+      "product": "tract-form",
+      "test": "every factory preset renders with a steady sub under the ceiling",
+      "seconds": 210,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders every factory preset; RealtimeSanitizer runs it since HBA-319: 32 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "every factory preset's growl is harmonic and weighted to the bottom",
+      "seconds": 210,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders every factory preset; RealtimeSanitizer runs it since HBA-319: 32 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "every filter type stays finite and bounded at full resonance and drive",
+      "seconds": 150,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: six filter types, before and after the growl, at full resonance and drive; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "tract-form",
+      "test": "every voice model and stack size stays on the harmonics with detune removed",
+      "seconds": 120,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every voice model and stack size."
+    },
+    {
+      "product": "tract-form",
+      "test": "the Dual-Filter routings (Serial, Parallel, Split) match DualFilterLaw",
+      "seconds": 150,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: three routings against four second filters at 4x oversampling; RealtimeSanitizer runs it since HBA-319: 19 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "the Filter page draws what each type plays",
+      "seconds": 120,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every filter type at three cutoffs, three resonances and two drives at every rate; RealtimeSanitizer runs it since HBA-319: 15 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "the Fold page's sine is what the fold plays",
+      "seconds": 180,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every fold type at three drives, two asymmetries, three sines and every rate, each settled for a quarter second; RealtimeSanitizer runs it since HBA-319: 25 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "the Sub page's FIT is the sub the output plays",
+      "seconds": 210,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: measures the sub at every rate, two notes, three Warmth and two FIT settings; RealtimeSanitizer runs it since HBA-319: 31 s on a 16-core machine, about three times that on a CI runner."
+    },
+    {
+      "product": "tract-form",
+      "test": "the growl clipper's inharmonic products, default and hot growl",
+      "seconds": 90,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: measures the clipper's products at two growl settings."
+    },
+    {
+      "product": "tract-form",
+      "test": "the growl leaves the sub band alone: sub band with and without the growl",
+      "seconds": 90,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders the sub band with and without the growl."
+    },
+    {
+      "product": "tract-form",
+      "test": "the sub stays steady whatever the modulators move in the growl",
+      "seconds": 90,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every growl modulator against the sub."
+    }
+  ]
+}

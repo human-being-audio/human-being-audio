@@ -126,9 +126,12 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(plan["jobs"], ["ubuntu", "factory"] if path.startswith("factory/") else ["ubuntu"])
                 self.assertEqual(plan["products"], self.products)
                 self.assertEqual((plan["macos"], plan["windows"]), ([], []))
-        apt = native.plan_checks(self.products, ["cmake/apt-install.sh"])
-        self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "website", "factory"])
-        self.assertEqual((apt["macos"], apt["windows"]), ([], []))
+        for path in ("cmake/apt-install.sh", ".github/actions/apt-packages/action.yml"):
+            with self.subTest(path=path):
+                apt = native.plan_checks(self.products, [path])
+                self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "website", "factory"])
+                self.assertEqual((apt["macos"], apt["windows"]), ([], []))
+                self.assertEqual(native.refresh_checks(self.products, [path])["jobs"], ["ubuntu", "realtime", "modules"])
 
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}

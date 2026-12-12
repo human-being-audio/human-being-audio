@@ -155,11 +155,15 @@ jobs:
           restore-keys: ccache-modules-
       - name: Install toolchain
         timeout-minutes: 20
-        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: engine
+          packages: build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
+      # The 60 s each test has in the products' test presets (cmake/native-presets.json); these run without one.
       - id: tests
-        run: ctest --test-dir modules/build --output-on-failure --output-junit junit.xml
+        run: ctest --test-dir modules/build --output-on-failure --timeout 60 --output-junit junit.xml
       - name: Configure and build with ASan + UBSan
         env:
           CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
@@ -171,10 +175,12 @@ jobs:
         run: python3 factory/quality/ci_summary.py ccache
       - id: san_tests
         name: Test with ASan + UBSan
-        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --output-junit junit-san.xml
-      - name: Name the failed tests
-        if: failure() && (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure')
-        run: python3 factory/quality/ci_summary.py junit "modules/build*/junit*.xml"
+        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
+      - name: Report the tests' times and failures
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        env:
+          OUTCOME: ${{ (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure') && 'failure' || 'success' }}
+        run: python3 factory/quality/ci_summary.py junit --outcome "$OUTCOME" "modules/build*/junit*.xml"
       - if: failure() && (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure')
         uses: actions/upload-artifact@v7
         with:
@@ -246,7 +252,11 @@ jobs:
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - name: Install build dependencies
         timeout-minutes: 20
-        run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh clang-tidy-22
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: build
+          list: cmake/ubuntu-26.04-packages.txt
+          packages: clang-tidy-22
       - id: batch
         name: Number the batch's products
         env:
@@ -353,6 +363,8 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
+      # Where each product's step leaves its `tests` line for the last step's one notice (ci_summary.py).
+      HBA_TESTS_NOTICES: ${{ github.workspace }}/.tests-notices.txt
     steps:
       - uses: actions/checkout@v7
         with:
@@ -379,7 +391,10 @@ jobs:
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - name: Install LLVM and engine build dependencies
         timeout-minutes: 20
-        run: bash cmake/apt-install.sh build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
+        uses: ./.github/actions/apt-packages
+        with:
+          cache: engine
+          packages: build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - id: batch
         name: Number the batch's products
         env:
@@ -545,6 +560,10 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product26 }}
+      # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
+      - name: Report the batch's test times
+        if: ${{ !cancelled() }}
+        run: python3 factory/quality/ci_summary.py tests
 
   # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
   # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.

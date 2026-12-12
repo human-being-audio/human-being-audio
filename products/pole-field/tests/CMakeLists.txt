@@ -8,7 +8,7 @@ target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE
 catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 
 # The shared DSP tests also run here: the modules job builds them only on Linux, so this is where they meet macOS,
-# Windows and RealtimeSanitizer (their [engine] cases join the realtime suite).
+# Windows and RealtimeSanitizer.
 add_executable(pf-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp
@@ -19,7 +19,7 @@ add_executable(pf-engine-tests
 hba_build_for_host_only(pf-engine-tests)
 target_link_libraries(pf-engine-tests PRIVATE pf_engine_internal Catch2::Catch2WithMain pf_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(pf-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(pf-engine-tests "~[timing]")
 else()
     catch_discover_tests(pf-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

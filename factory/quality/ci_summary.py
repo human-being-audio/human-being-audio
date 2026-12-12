@@ -1,12 +1,20 @@
-"""Write a CI job's ccache hit rate and failed tests to its GitHub step summary.
+"""Write a CI job's ccache hit rate and its tests' times and failures to its GitHub step summary.
 
-    python3 factory/quality/ci_summary.py ccache                               # after the build
-    python3 factory/quality/ci_summary.py junit 'products/<p>/build/*/junit.xml'  # after tests fail
+    python3 factory/quality/ci_summary.py ccache                                      # after the build
+    python3 factory/quality/ci_summary.py junit 'products/<p>/build/*/junit.xml'      # after the tests, pass or fail
+    python3 factory/quality/ci_summary.py junit --outcome failure build/ci/junit.xml  # says so if none failed
+    python3 factory/quality/ci_summary.py tests                                       # a batch's lines, one notice
 
 Both always exit 0, so a job that broke before it compiled or tested still finishes its summary, saying so. The ccache
 numbers are this job's alone: every job sets CCACHE_STATSLOG, and ccache logs each compilation there, so the counters
 saved in the restored cache never mix in. The hit rate is also printed as a notice, which ci_health.py reads back, and
 a job whose rate cannot be read says why in a warning.
+
+`junit` writes each suite's test count, the sum of its tests' times, its real time and its slowest tests, and prints
+them as a `tests` notice, which ci_health.py reads back too. A test that ran out of its time (the test presets'
+budget, or its allowance in cmake/test-budget/allowance.json) is an error that says what to do. GitHub keeps 50
+annotations a job, so a job of more products than that allows sets HBA_TESTS_NOTICES: each `junit` adds its lines to
+that file, and `tests` prints them as one notice at the job's end.
 
 `ccache` then evicts every entry this build did not use, when the job set HBA_CCACHE_SINCE (the Unix time it cleared
 its ccache) before restoring it: ccache marks an entry used on each hit, so what main saves is one build's entries, not
@@ -15,6 +23,7 @@ every entry it ever restored.
 import argparse
 import glob
 import html
+import json
 import math
 import os
 import re
@@ -23,10 +32,18 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 NOTICE_TITLE = "ccache"
+TESTS_TITLE = "tests"
+BUDGET_TITLE = "test budget"
 MAX_LISTED = 50
+SLOWEST_LISTED = 10
 OUTPUT_LINES = 30
+ROOT = Path(__file__).resolve().parents[2]
+PRESETS = ROOT / "cmake/native-presets.json"
+ALLOWANCE = ROOT / "cmake/test-budget/allowance.json"
+GATHERED = "HBA_TESTS_NOTICES"
 
 
 def find_ccache(env=os.environ):
@@ -129,37 +146,143 @@ def keep_this_build(ccache, since, directory, run=subprocess.run, now=time.time)
     return f"\nKept this build's {megabytes(directory):.0f} MB of the cache's {before:.0f} MB.\n", None
 
 
-def junit_report(paths):
-    """Markdown naming every failed test in CTest's JUnit files."""
+def test_budget(presets=PRESETS, allowance=ALLOWANCE):
+    """The seconds a test may run (the shared test presets' execution.timeout) and each allowed test's own:
+    {(product, test): seconds}. Either is None or empty when its file cannot be read."""
+    try:
+        tests = {p["name"]: p for p in json.loads(presets.read_text(encoding="utf-8")).get("testPresets", [])}
+        budget = tests.get("tests", {}).get("execution", {}).get("timeout")
+    except (OSError, ValueError):
+        budget = None
+    try:
+        allowed = {(a["product"], a["test"]): a["seconds"]
+                   for a in json.loads(allowance.read_text(encoding="utf-8"))["allowance"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        allowed = {}
+    return budget, allowed
+
+
+def suite_label(path):
+    """What a JUnit file's tests belong to: products/<product>/build/<preset>/junit.xml is <product>; the modules job's
+    modules/build<suffix>/ is modules<suffix>."""
+    resolved = Path(path).resolve().as_posix()
+    product = re.search(r"/products/([^/]+)/build/", resolved)
+    if product:
+        return product.group(1)
+    modules = re.search(r"/modules/build([^/]*)/", resolved)
+    return f"modules{modules.group(1)}" if modules else Path(path).parent.name
+
+
+def cell(text):
+    return html.escape(text).replace("|", "&#124;")
+
+
+def command_data(text):
+    """Text a workflow command prints as it is."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def read_cases(suite):
+    """(name, seconds, failure message or None, last lines of output) for each test case of a JUnit suite."""
+    cases = []
+    for case in suite.iter("testcase"):
+        problem = case.find("failure")
+        if problem is None:
+            problem = case.find("error")
+        message = None
+        if problem is not None or case.get("status") == "fail":
+            message = problem.get("message", "") if problem is not None else "Failed"
+        output = (case.findtext("system-out") or "").rstrip().splitlines()[-OUTPUT_LINES:]
+        try:
+            seconds = float(case.get("time", 0))
+        except ValueError:
+            seconds = 0.0
+        cases.append((case.get("name", "?"), seconds, message, "\n".join(output)))
+    return cases
+
+
+def over_budget(label, name, took, budget, allowed):
+    """What to do about a test CTest stopped at its time."""
+    allowance = allowed.get((label, name))
+    where = (f"its allowance of {allowance:g} s in cmake/test-budget/allowance.json" if allowance else
+             f"the {budget:g} s every test has (cmake/native-presets.json)" if budget else "its time")
+    return (f"{label}: “{name}” ran past {where} and was stopped after {took:.0f} s. Make it cheaper (sample its sweep "
+            "with hba/core/test/sweep.h, render less), split it into tests that each fit, or "
+            + ("raise its allowance" if allowance else "add it to cmake/test-budget/allowance.json")
+            + " with the reason it needs longer.")
+
+
+def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWANCE):
+    """The step summary's markdown and the lines to print: for each of CTest's JUnit files, its test count, the sum of
+    its tests' times, its real time and its slowest tests (also printed as a `tests` notice), and every failed test,
+    with an error saying what to do about one stopped at its time. `outcome` is the test step's: with "failure" and no
+    failed test, the summary says the step failed elsewhere."""
     if not paths:
-        return "### Failed tests\n\nNo JUnit results: the tests did not run.\n"
-    total, failed = 0, []
+        return "### Tests\n\nNo JUnit results: the tests did not run.\n", []
+    budget, allowed = test_budget(budget_file, allowance_file)
+    markdown, lines, total, failed = [], [], 0, []
     for path in paths:
+        label = suite_label(path)
         try:
             suite = ET.parse(path).getroot()
         except (ET.ParseError, OSError) as error:
             failed.append((path, f"unreadable JUnit file: {error}", ""))
             continue
-        for case in suite.iter("testcase"):
-            total += 1
-            problem = case.find("failure")
-            if problem is None:
-                problem = case.find("error")
-            if problem is not None or case.get("status") == "fail":
-                message = problem.get("message", "") if problem is not None else "Failed"
-                output = (case.findtext("system-out") or "").rstrip().splitlines()[-OUTPUT_LINES:]
-                failed.append((case.get("name", "?"), message, "\n".join(output)))
-    if not failed:
-        return f"### Failed tests\n\nNone of {total} tests failed: the job failed elsewhere.\n"
-    lines = [f"### Failed tests\n\n{len(failed)} of {total} tests failed.\n"]
-    for name, message, output in failed[:MAX_LISTED]:
-        lines.append(f"- **{html.escape(name)}**: {html.escape(message)}")
-        if output:
-            lines.append(f"  <details><summary>Last lines of its output</summary><pre>{html.escape(output)}</pre>"
-                         "</details>")
-    if len(failed) > MAX_LISTED:
-        lines.append(f"- and {len(failed) - MAX_LISTED} more: see the uploaded JUnit file.")
-    return "\n".join(lines) + "\n"
+        cases = read_cases(suite)
+        total += len(cases)
+        for name, took, message, output in cases:
+            if message is None:
+                continue
+            failed.append((name, message, output))
+            if message == "Timeout":
+                advice = over_budget(label, name, took, budget, allowed)
+                lines.append(f"::error title={BUDGET_TITLE}::{command_data(advice)}")
+        if not cases:
+            markdown.append(f"### Tests: {html.escape(label)}\n\nThe JUnit file lists no tests.\n")
+            continue
+        cpu = sum(took for _, took, _, _ in cases)
+        real = suite.get("time", "?")
+        slowest = sorted(cases, key=lambda case: -case[1])[:SLOWEST_LISTED]
+        rows = [f"| {took:.1f} | {allowed.get((label, name), budget) or '?'} | {cell(name)} |"
+                for name, took, _, _ in slowest]
+        markdown.append(f"### Tests: {html.escape(label)}\n\n{len(cases)} tests ran for {cpu:.1f} s between them, "
+                        f"in {real} s.\n\n| Seconds | Budget | Slowest tests |\n|--:|--:|---|\n"
+                        + "\n".join(rows) + "\n")
+        name, took = slowest[0][0], slowest[0][1]
+        notice = f"{label}: tests={len(cases)} cpu={cpu:.1f} real={real} slowest={took:.1f} {name}"
+        lines.append(f"::notice title={TESTS_TITLE}::{command_data(notice)}")
+    if failed:
+        out = [f"### Failed tests\n\n{len(failed)} of {total} tests failed.\n"]
+        for name, message, output in failed[:MAX_LISTED]:
+            out.append(f"- **{html.escape(name)}**: {html.escape(message)}")
+            if output:
+                out.append(f"  <details><summary>Last lines of its output</summary><pre>{html.escape(output)}</pre>"
+                           "</details>")
+        if len(failed) > MAX_LISTED:
+            out.append(f"- and {len(failed) - MAX_LISTED} more: see the uploaded JUnit file.")
+        markdown.append("\n".join(out) + "\n")
+    elif outcome == "failure":
+        markdown.append(f"### Failed tests\n\nNone of {total} tests failed: the step failed elsewhere.\n")
+    return "\n".join(markdown), lines
+
+
+def gather(lines, path):
+    """`lines` to print, less the `tests` notices, which are added to `path`'s when it is set."""
+    if not path:
+        return lines
+    prefix = f"::notice title={TESTS_TITLE}::"
+    with open(path, "a", encoding="utf-8") as gathered:
+        gathered.writelines(line.removeprefix(prefix) + "\n" for line in lines if line.startswith(prefix))
+    return [line for line in lines if not line.startswith(prefix)]
+
+
+def gathered_notice(path):
+    """The `tests` lines gathered in `path` as one notice, a line each, or None."""
+    try:
+        bodies = [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line] if path else []
+    except FileNotFoundError:
+        bodies = []
+    return f"::notice title={TESTS_TITLE}::" + "%0A".join(bodies) if bodies else None
 
 
 def write_summary(markdown, env=os.environ):
@@ -176,7 +299,10 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("ccache")
     junit = actions.add_parser("junit")
+    junit.add_argument("--outcome", help="the test step's outcome: with failure, a summary with no failed test says "
+                       "the step failed elsewhere")
     junit.add_argument("patterns", nargs="+", help="JUnit files or glob patterns")
+    actions.add_parser("tests", help=f"print the `tests` lines gathered in {GATHERED} as one notice")
     args = parser.parse_args(argv)
     try:
         if args.action == "ccache":
@@ -187,9 +313,18 @@ def main(argv=None):
             for line in (notice, warning or kept.strip()):
                 if line:
                     print(line)
+        elif args.action == "tests":
+            markdown = None
+            notice = gathered_notice(os.environ.get(GATHERED))
+            if notice:
+                print(notice)
         else:
-            markdown = junit_report(sorted({p for pattern in args.patterns for p in glob.glob(pattern)}))
-        write_summary(markdown)
+            markdown, lines = junit_report(sorted({p for pattern in args.patterns for p in glob.glob(pattern)}),
+                                           args.outcome)
+            for line in gather(lines, os.environ.get(GATHERED)):
+                print(line)
+        if markdown is not None:
+            write_summary(markdown)
     except Exception as error:  # The summary is a courtesy: it must never be the reason a job fails.
         print(f"::warning::ci_summary.py {args.action}: {error}", file=sys.stderr)
     return 0

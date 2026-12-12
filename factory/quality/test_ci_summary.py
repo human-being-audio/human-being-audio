@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -125,38 +126,115 @@ class KeepThisBuildTests(unittest.TestCase):
         self.assertEqual(warning, "::warning title=ccache::ccache --evict-older-than 10s failed: unknown option")
 
 
+def budget_files(tmp, budget=60, allowance=()):
+    presets, allowed = Path(tmp) / "presets.json", Path(tmp) / "allowance.json"
+    presets.write_text(json.dumps({"testPresets": [{"name": "tests", "execution": {"timeout": budget}}]}))
+    allowed.write_text(json.dumps({"allowance": [{"product": p, "test": t, "seconds": s, "reason": "r"}
+                                                 for p, t, s in allowance]}))
+    return presets, allowed
+
+
 class JunitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.junit = Path(self.tmp.name) / "products" / "datum" / "build" / "ci" / "junit.xml"
+        self.junit.parent.mkdir(parents=True)
+        self.junit.write_text(JUNIT)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def report(self, outcome=None, allowance=()):
+        return ci_summary.junit_report([str(self.junit)], outcome, *budget_files(self.tmp.name, 60, allowance))
+
     def test_names_each_failed_test_with_its_reason_and_last_output(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "junit.xml"
-            path.write_text(JUNIT)
-            markdown = ci_summary.junit_report([str(path)])
+        markdown, _ = self.report()
         self.assertIn("2 of 3 tests failed.", markdown)
         self.assertIn("- **Tail &lt;covers&gt; the decay**: Failed", markdown)
         self.assertIn("REQUIRE( tail &gt;= 2.0 ) failed", markdown)
         self.assertIn("- **ui.script.timeout**: Timeout", markdown)
-        self.assertNotIn("engine renders", markdown)
+        self.assertNotIn("- **engine renders**", markdown)
+
+    def test_a_passing_suite_reports_its_count_times_and_slowest_tests_as_a_notice(self):
+        self.junit.write_text(JUNIT.replace('status="fail"', 'status="run"').replace("<failure", "<properties"))
+        markdown, lines = self.report(allowance=[("datum", "ui.script.timeout", 120)])
+        self.assertIn("### Tests: datum\n\n3 tests ran for 60.3 s between them, in 2 s.", markdown)
+        self.assertIn("| 60.0 | 120 | ui.script.timeout |\n| 0.2 | 60 | Tail &lt;covers&gt; the decay |\n"
+                      "| 0.1 | 60 | engine renders |", markdown)
+        self.assertNotIn("Failed tests", markdown)
+        self.assertEqual(lines, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"])
+        title, message = lines[0].removeprefix("::notice title=").split("::", 1)
+        self.assertEqual(title, ci_summary.TESTS_TITLE)
+
+    def test_a_test_stopped_at_its_time_is_an_error_that_says_what_to_do(self):
+        _, lines = self.report()
+        self.assertEqual(lines[0], "::error title=test budget::datum: “ui.script.timeout” ran past the 60 s every test has "
+                         "(cmake/native-presets.json) and was stopped after 60 s. Make it cheaper (sample its sweep with "
+                         "hba/core/test/sweep.h, render less), split it into tests that each fit, or add it to "
+                         "cmake/test-budget/allowance.json with the reason it needs longer.")
+        _, allowed = self.report(allowance=[("datum", "ui.script.timeout", 120)])
+        self.assertIn("ran past its allowance of 120 s in cmake/test-budget/allowance.json", allowed[0])
+        self.assertIn("or raise its allowance with the reason it needs longer.", allowed[0])
+        self.assertTrue(lines[1].startswith("::notice title=tests::datum: tests=3"), lines)
+
+    def test_the_budget_is_read_from_the_test_presets_and_the_allowance(self):
+        budget, allowed = ci_summary.test_budget()
+        self.assertIsInstance(budget, int, "cmake/native-presets.json's `tests` preset sets execution.timeout")
+        self.assertTrue(all(seconds > budget for seconds in allowed.values()))
+        self.assertEqual(ci_summary.test_budget(Path(self.tmp.name) / "none", Path(self.tmp.name) / "none"), (None, {}))
+
+    def test_each_suite_is_named_by_its_product_or_modules_build(self):
+        self.assertEqual(ci_summary.suite_label(str(self.junit)), "datum")
+        self.assertEqual(ci_summary.suite_label("D:/a/r/r/products/tract-form/build/windows-editor/junit.xml"),
+                         "tract-form")
+        self.assertEqual(ci_summary.suite_label("/w/modules/build-san/junit-san.xml"), "modules-san")
+        self.assertEqual(ci_summary.suite_label("/w/modules/build/junit.xml"), "modules")
+        self.assertEqual(ci_summary.command_data("a%b\nc"), "a%25b%0Ac")
 
     def test_missing_or_passing_results_say_what_happened(self):
-        self.assertIn("the tests did not run", ci_summary.junit_report([]))
-        with tempfile.TemporaryDirectory() as tmp:
-            passing = Path(tmp) / "junit.xml"
-            passing.write_text(JUNIT.replace('status="fail"', 'status="run"').replace("<failure", "<properties"))
-            self.assertIn("None of 3 tests failed", ci_summary.junit_report([str(passing)]))
-            broken = Path(tmp) / "broken.xml"
-            broken.write_text("<testsuite>")
-            self.assertIn("unreadable JUnit file", ci_summary.junit_report([str(broken)]))
+        self.assertEqual(ci_summary.junit_report([]), ("### Tests\n\nNo JUnit results: the tests did not run.\n", []))
+        self.junit.write_text(JUNIT.replace('status="fail"', 'status="run"').replace("<failure", "<properties"))
+        self.assertIn("None of 3 tests failed: the step failed elsewhere", self.report("failure")[0])
+        self.assertNotIn("None of 3 tests failed", self.report("success")[0])
+        broken = Path(self.tmp.name) / "broken.xml"
+        broken.write_text("<testsuite>")
+        self.assertIn("unreadable JUnit file", ci_summary.junit_report([str(broken)])[0])
+        broken.write_text('<testsuite tests="0" time="0"></testsuite>')
+        self.assertIn("The JUnit file lists no tests.", ci_summary.junit_report([str(broken)])[0])
 
     def test_the_command_writes_the_step_summary_and_never_fails(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            summary = Path(tmp) / "summary.md"
-            with unittest.mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
-                self.assertEqual(ci_summary.main(["junit", str(Path(tmp) / "*" / "junit.xml")]), 0)
-                with unittest.mock.patch("ci_summary.junit_report", side_effect=RuntimeError("boom")), \
-                        unittest.mock.patch("sys.stderr") as stderr:
-                    self.assertEqual(ci_summary.main(["junit", "x.xml"]), 0)
-                self.assertIn("boom", "".join(str(c) for c in stderr.mock_calls))
-            self.assertIn("the tests did not run", summary.read_text())
+        summary = Path(self.tmp.name) / "summary.md"
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+            self.assertEqual(ci_summary.main(["junit", str(Path(self.tmp.name) / "*" / "junit.xml")]), 0)
+            with unittest.mock.patch("sys.stdout") as stdout:
+                self.assertEqual(ci_summary.main(["junit", "--outcome", "failure",
+                                                  str(Path(self.tmp.name) / "products" / "*" / "build" / "*" / "junit.xml")]), 0)
+            self.assertIn("::notice title=tests::datum: tests=3", "".join(str(c) for c in stdout.mock_calls))
+            with unittest.mock.patch("ci_summary.junit_report", side_effect=RuntimeError("boom")), \
+                    unittest.mock.patch("sys.stderr") as stderr:
+                self.assertEqual(ci_summary.main(["junit", "x.xml"]), 0)
+            self.assertIn("boom", "".join(str(c) for c in stderr.mock_calls))
+        self.assertIn("the tests did not run", summary.read_text())
+        self.assertIn("2 of 3 tests failed.", summary.read_text())
+
+    def test_a_batch_gathers_its_tests_lines_into_one_notice(self):
+        gathered = Path(self.tmp.name) / "tests-notices.txt"
+        pattern = str(Path(self.tmp.name) / "products" / "*" / "build" / "*" / "junit.xml")
+        env = {"GITHUB_STEP_SUMMARY": str(Path(self.tmp.name) / "summary.md"), "HBA_TESTS_NOTICES": str(gathered)}
+        with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("sys.stdout") as stdout:
+            self.assertEqual(ci_summary.main(["tests"]), 0, "nothing gathered yet")
+            ci_summary.main(["junit", pattern])
+            ci_summary.main(["junit", pattern])
+        printed = "".join(str(c) for c in stdout.mock_calls)
+        self.assertNotIn("::notice title=tests::", printed, "each step leaves its line in the file")
+        self.assertIn("::error title=test budget::", printed, "errors are still printed where they happen")
+        self.assertEqual(len(gathered.read_text().splitlines()), 2)
+        notice = ci_summary.gathered_notice(str(gathered))
+        self.assertTrue(notice.startswith("::notice title=tests::datum: tests=3"))
+        self.assertEqual(notice.count("%0A"), 1, "one notice, a line each")
+        self.assertIsNone(ci_summary.gathered_notice(str(Path(self.tmp.name) / "none.txt")))
+        self.assertIsNone(ci_summary.gathered_notice(None))
+        self.assertEqual(ci_summary.gather(["::notice title=tests::x"], None), ["::notice title=tests::x"])
 
 
 if __name__ == "__main__":

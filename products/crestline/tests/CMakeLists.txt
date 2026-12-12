@@ -11,7 +11,7 @@ add_executable(cr-engine-tests
 hba_build_for_host_only(cr-engine-tests)
 target_link_libraries(cr-engine-tests PRIVATE cr_engine_internal Catch2::Catch2WithMain cr_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(cr-engine-tests "[engine]~[timing]")
+    hba_realtime_suite(cr-engine-tests "~[timing]")
 else()
     catch_discover_tests(cr-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

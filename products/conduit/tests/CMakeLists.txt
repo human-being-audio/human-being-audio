@@ -10,7 +10,7 @@ add_executable(cd_engine_tests engine/EngineTests.cpp engine/PictureTruthTests.c
 hba_build_for_host_only(cd_engine_tests)
 target_link_libraries(cd_engine_tests PRIVATE cd_engine cd_core Catch2::Catch2WithMain cd_warnings)
 if(HBA_RTSAN)
-    hba_realtime_suite(cd_engine_tests "[engine]")
+    hba_realtime_suite(cd_engine_tests)
 else()
     catch_discover_tests(cd_engine_tests DISCOVERY_MODE PRE_TEST)
 endif()

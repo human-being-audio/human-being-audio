@@ -26,7 +26,7 @@ target_compile_definitions(cl-engine-tests PRIVATE
     CL_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
     CL_FILLS_DIR="${PROJECT_SOURCE_DIR}/fills")
 if(HBA_RTSAN)
-    hba_realtime_suite(cl-engine-tests "[engine]")
+    hba_realtime_suite(cl-engine-tests)
 else()
     catch_discover_tests(cl-engine-tests DISCOVERY_MODE PRE_TEST)
 endif()

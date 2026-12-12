@@ -1139,11 +1139,12 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
 # and Livecut Redux's preset and factory-bank checks, which run no engine.
 REALTIME_LEFT_OUT = {"timing", "benchmark", "core", "presets"}
 SWEEP_HEADER = "modules/core/testing/include/hba/core/test/sweep.h"
-_REALTIME_SUITE = re.compile(r'\bhba_realtime_suite\s*\(\s*\S+\s+"([^"]*)"')
+_REALTIME_SUITE = re.compile(r'\bhba_realtime_suite\s*\(\s*([^\s)]+)([^)]*)\)')
 
 
 def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Where a product keeps a test or its code from RealtimeSanitizer: a tag its suite leaves out beyond
+    """Where a product keeps a test or its code from RealtimeSanitizer: a suite that runs only the tests it names (a
+    tag a test must have, a name, or Catch's "*", which runs the hidden ones too), a tag it leaves out beyond
     REALTIME_LEFT_OUT, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
     gaps: list[str] = []
     for path in sorted(files):
@@ -1151,9 +1152,12 @@ def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         if Path(path).name == "CMakeLists.txt":
             text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
-            gaps += [f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
-                     for suite in _REALTIME_SUITE.finditer(text)
-                     for tag in re.findall(r"~\[([^\]]+)\]", suite.group(1)) if tag not in REALTIME_LEFT_OUT]
+            for suite in _REALTIME_SUITE.finditer(text):
+                spec = suite.group(2).strip().strip('"')
+                if named := re.sub(r"~\[[^\]]+\]", "", spec).strip():
+                    gaps.append(f"{path}: the RealtimeSanitizer suite runs only `{named}`")
+                gaps += [f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
+                         for tag in re.findall(r"~\[([^\]]+)\]", spec) if tag not in REALTIME_LEFT_OUT]
         elif Path(path).suffix in _C_SUFFIXES and path != SWEEP_HEADER:
             text = (root / path).read_text(encoding="utf-8", errors="replace")
             if "HBA_RTSAN" in text:
@@ -2461,7 +2465,7 @@ def ctest_parallel_hits(files: Iterable[str], root: Path = ROOT,
 
 # release.yml is edited by the owner only, and test_bundle.py holds bundle.yml's build steps to it.
 _WORKFLOW_STEP = re.compile(r"^(\s*)- ")
-_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b")
+_APT_INSTALL = re.compile(r"\bapt-get\b|\bapt-install\.sh\b|\bplaywright-deps\.sh\b|\.github/actions/apt-packages\b")
 _APT_GET = re.compile(r"\bapt-get\b")
 _STEP_TIMEOUT = re.compile(r"^\s*(?:- )?timeout-minutes:\s*\d")
 _PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install-deps\b|install\b[^;&|]*?\s--with-deps\b)")
@@ -2581,7 +2585,7 @@ def _spec_tags(arguments: str) -> tuple[set[str], set[str]]:
 def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Product tests that hold the engine to a wall-clock budget while other tests share the machine: a TEST_CASE that
     measures elapsed time and carries no tag its product discovers RUN_SERIAL, and a serial tag that the same
-    target's other discovery does not leave out."""
+    target's other discovery, or its RealtimeSanitizer suite, does not leave out."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/tests/"
@@ -2589,8 +2593,9 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
         for path in sorted(files):
             if not path.startswith(prefix) or Path(path).name != "CMakeLists.txt" or not (root / path).is_file():
                 continue
-            calls = [(match.group(1), match.group(2)) for match in _DISCOVERY.finditer(
-                _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace")))]
+            text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            calls = [(match.group(1), match.group(2)) for match in _DISCOVERY.finditer(text)]
+            suites = {match.group(1): match.group(2) for match in _REALTIME_SUITE.finditer(text)}
             for target, arguments in calls:
                 if not _SERIAL.search(arguments):
                     continue
@@ -2600,6 +2605,10 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
                          f"catch_discover_tests needs TEST_SPEC \"~[{tag}]\""
                          for other, others in calls if other == target and not _SERIAL.search(others)
                          for tag in sorted(wanted - _spec_tags(others)[1])]
+                if target in suites:
+                    gaps += [f"{path}: `{target}` runs [{tag}] alone and also under RealtimeSanitizer: its "
+                             f"hba_realtime_suite needs \"~[{tag}]\""
+                             for tag in sorted(wanted - set(re.findall(r"~\[([^\]]+)\]", suites[target])))]
         for path in sorted(files):
             if not path.startswith(prefix) or Path(path).suffix != ".cpp" or not (root / path).is_file():
                 continue
@@ -2616,6 +2625,72 @@ def clock_test_gaps(slugs: Iterable[str], files: Collection[str], root: Path = R
                     name = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', case.group(1)))
                     gaps.append(f"{path}:{code.count(chr(10), 0, case.start()) + 1}: `{name}` measures elapsed time "
                                 "and no RUN_SERIAL discovery takes it")
+    return gaps
+
+
+TEST_BUDGET_PRESETS = "cmake/native-presets.json"
+TEST_ALLOWANCE = "cmake/test-budget/allowance.json"
+MAX_TEST_SECONDS = 600
+_ADD_TEST = re.compile(r"\badd_test\s*\(\s*NAME\s+(?:\"([^\"$]+)\"|([^\s\")$]+))")
+
+
+def _test_names(slug: str, files: Collection[str], root: Path) -> set[str]:
+    """The names a product's tests are known by that its sources spell out: each TEST_CASE's, and each add_test's."""
+    names: set[str] = set()
+    for path in sorted(files):
+        if not path.startswith(f"products/{slug}/") or not (root / path).is_file():
+            continue
+        if Path(path).suffix in {".cpp", ".mm"}:
+            code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"), keep_strings=True)
+            names |= {"".join(re.findall(r'"((?:[^"\\]|\\.)*)"', case.group(1))) for case in _TEST_CASE.finditer(code)}
+        elif Path(path).name == "CMakeLists.txt":
+            code = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            names |= {quoted or bare for quoted, bare in _ADD_TEST.findall(code)}
+    return names
+
+
+def test_budget_gaps(slugs: Collection[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """The test budget as one number and its allowance as tests that still exist: the shared `tests` preset's
+    execution.timeout, which no other preset sets, and each allowance naming a product, a test that product's sources
+    still spell out, the seconds it may run (over the budget, at most MAX_TEST_SECONDS) and the reason."""
+    tests, _ = _test_and_workflow_presets(root / TEST_BUDGET_PRESETS)
+    budget = _preset_field(tests, "tests", "execution", "timeout")
+    gaps: list[str] = []
+    if not isinstance(budget, int) or budget <= 0:
+        gaps.append(f"{TEST_BUDGET_PRESETS}: the `tests` preset sets no execution.timeout in whole seconds")
+        budget = 0
+    for path in sorted(f for f in files if f.startswith(("cmake/", "products/")) and f.endswith("Presets.json")
+                       or f in (TEST_BUDGET_PRESETS, SHARED_TEST_PRESETS)):
+        if not (root / path).is_file():
+            continue
+        for preset in json.loads((root / path).read_text(encoding="utf-8")).get("testPresets", []):
+            if "timeout" in preset.get("execution", {}) and (path, preset["name"]) != (TEST_BUDGET_PRESETS, "tests"):
+                gaps.append(f"{path}: test preset `{preset['name']}` sets its own execution.timeout")
+    try:
+        allowance = json.loads((root / TEST_ALLOWANCE).read_text(encoding="utf-8"))["allowance"]
+    except (OSError, ValueError, KeyError) as error:
+        return gaps + [f"{TEST_ALLOWANCE}: unreadable ({error})"]
+    names: dict[str, set[str]] = {}
+    seen: set[tuple[str, str]] = set()
+    for number, entry in enumerate(allowance, 1):
+        where = f"{TEST_ALLOWANCE} entry {number}"
+        if not isinstance(entry, dict) or set(entry) != {"product", "test", "seconds", "reason"}:
+            gaps.append(f"{where}: needs exactly product, test, seconds and reason")
+            continue
+        product, test, seconds = entry["product"], entry["test"], entry["seconds"]
+        if (product, test) in seen:
+            gaps.append(f"{where}: `{test}` is listed twice")
+        seen.add((product, test))
+        if product not in slugs:
+            gaps.append(f"{where}: `{product}` is not a product")
+            continue
+        if test not in names.setdefault(product, _test_names(product, files, root)):
+            gaps.append(f"{where}: {product} has no test named `{test}`")
+        if not isinstance(seconds, int) or not budget < seconds <= MAX_TEST_SECONDS:
+            gaps.append(f"{where}: `{test}` is allowed {seconds} s, not over the {budget} s budget and at most "
+                        f"{MAX_TEST_SECONDS} s")
+        if not str(entry["reason"]).strip():
+            gaps.append(f"{where}: `{test}` gives no reason")
     return gaps
 
 
