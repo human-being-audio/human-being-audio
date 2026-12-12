@@ -921,3 +921,61 @@ TEST_CASE("A hand on the target lets go of the chord MIDI Notes kept, even onto 
     e.letGoOfHeld();
     CHECK(run(0.1).classes == (1u << 4));
 }
+
+TEST_CASE("Detune let go leaves each side's partials where Detune turned them; never detuned, the sides play alike",
+          "[engine]") {
+    // A mono A (on the A minor target, so it stays put) with Detune held for a second and then let go: the sides'
+    // phases parted while it was held, and with no Detune each turns alike from where it is.
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::morph] = 1.0f;
+    constexpr int block = 64;
+    const int n = frames(2.5);
+    Stereo in = silence(n);
+    addSine(in, 440.0, 0.25);
+    const auto play = [&](float heldCents) {
+        Engine e;
+        e.prepare(kSr, block);
+        Transport tr{kBpm, 0.0, true};
+        Stereo out = in;
+        for (int at = 0; at < n; at += block) {
+            p[ParamId::detune] = at < frames(1.0) ? heldCents : 0.0f;
+            e.process(p, tr, out.l.data() + at, out.r.data() + at, std::min(block, n - at));
+        }
+        std::vector<float> apart(out.l.size());
+        for (std::size_t i = 0; i < apart.size(); ++i)
+            apart[i] = out.l[i] - out.r[i];
+        const int from = frames(2.0);
+        const int len = frames(0.4);
+        return db(rms(apart, from, len) / rms(out.l, from, len));
+    };
+    CHECK(play(0.0f) < -100.0);
+    CHECK(play(30.0f) > -40.0);
+}
+
+TEST_CASE("With more copies than arcs to show, telemetry shows the loudest", "[engine]") {
+    // Twelve loud partials spread among sixty 40 dB quieter: far more copies than arcs, and each loud partial keeps
+    // its arcs however late in the frame its copies are noted.
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::morph] = 1.0f;
+    Engine e;
+    e.prepare(kSr, 512);
+    Transport tr{kBpm, 0.0, true};
+    const int total = frames(1.0);
+    Stereo s = silence(total);
+    std::vector<double> loud;
+    for (int k = 0; k < 72; ++k) {
+        const double hz = 300.0 + 113.0 * k;
+        const bool isLoud = k % 6 == 0;
+        addSine(s, hz, isLoud ? 0.05 : 0.0005);
+        if (isLoud)
+            loud.push_back(hz);
+    }
+    e.process(p, tr, s.l.data(), s.r.data(), total);
+    const auto& t = e.telemetry();
+    REQUIRE(t.arcCount == static_cast<int>(t.arc.size()));
+    for (const double hz : loud) {
+        INFO("loud partial at " << hz << " Hz");
+        CHECK(std::any_of(t.arc.begin(), t.arc.end(),
+                          [hz](const auto& arc) { return std::abs(static_cast<double>(arc.fromHz) - hz) < 2.0; }));
+    }
+}

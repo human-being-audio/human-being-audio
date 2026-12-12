@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +27,26 @@ namespace cn {
 
 namespace {
 using Stft = hba::dsp::StereoStft<law::kMaxFft>;
+
+// dbToGain of the last level it was asked for. The played levels change once a control tick, and are read every
+// sample: the gain is made again only for a level it was not just made for, bit for bit.
+class GainOf {
+  public:
+    double of(double db) noexcept HBA_NONBLOCKING {
+        const auto bits = std::bit_cast<std::uint64_t>(db);
+        if (!made_ || bits != db_) {
+            gain_ = hba::dsp::dbToGain(db);
+            db_ = bits;
+            made_ = true;
+        }
+        return gain_;
+    }
+
+  private:
+    double gain_ = 1.0;
+    std::uint64_t db_ = 0;
+    bool made_ = false;
+};
 
 constexpr double kSmoothSeconds = 0.02;
 constexpr double kEchoGlideSeconds = 0.08;
@@ -74,6 +95,7 @@ struct Engine::Impl {
     double echoTiltDb = std::numeric_limits<double>::quiet_NaN();
     double echoTiltWanted = 0.0;
     std::array<std::pair<int, int>, kSpectrumBins> bands{};
+    std::vector<double> magnitudes; // spectrum()'s, a bin each
 
     // The echo loop: what goes round is written here and read back an echo's time, less the STFT's latency, later.
     std::vector<float> loopL, loopR;
@@ -125,6 +147,7 @@ struct Engine::Impl {
 
     bool primed = false;
     double smMix = 1.0, smOut = 1.0, smWidth = 1.0, smSend = 0.0, smFeedback = 0.0, smPing = 0.0, smCeiling = 1.0;
+    GainOf outGain, ceilingGain;
     double smDuck = 1.0;
     double env = 0.0;
     double envIn = 0.0;
@@ -149,6 +172,7 @@ struct Engine::Impl {
         listener.prepare(n, sr);
         audition.prepare(sr);
         echoTiltTable.assign(static_cast<std::size_t>(bins), 1.0f);
+        magnitudes.assign(static_cast<std::size_t>(bins), 0.0);
         echoTiltDb = std::numeric_limits<double>::quiet_NaN();
         echoTiltWanted = 0.0;
         tiltDb = std::numeric_limits<double>::quiet_NaN();
@@ -285,24 +309,28 @@ struct Engine::Impl {
         return law::guardSplitBin(static_cast<double>(q[ParamId::guardHz]), sr);
     }
 
-    void spectrum(const Stft::FrameBuffers& fb, std::array<float, kSpectrumBins>& out) const noexcept HBA_NONBLOCKING {
+    void spectrum(const Stft::FrameBuffers& fb, std::array<float, kSpectrumBins>& out) noexcept HBA_NONBLOCKING {
         // A full-scale sine's peak bin under a Hann window of n points holds n/4. A sine between bins reads up to
         // 1.4 dB less there, so a band whose loudest bin is a peak reads the sine that makes it: the offset from the
         // ratio of the two largest bins, and the level the Hann kernel loses at that offset put back.
         const double scale = 20.0 * std::log10(4.0 / n);
-        const auto magnitude = [&fb](int k) {
-            return std::sqrt(0.5 * static_cast<double>(fb.reL[k] * fb.reL[k] + fb.imL[k] * fb.imL[k] +
-                                                       fb.reR[k] * fb.reR[k] + fb.imR[k] * fb.imR[k]));
-        };
+        // Each bin's magnitude once, from the first band's bin below to the last band's bin above: the bands share
+        // their edges, and a band's top looks at the bins either side.
+        const int lowest = std::max(bands.front().first - 1, 0);
+        const int highest = std::min(bands.back().second + 1, bins - 1);
+        for (int k = lowest; k <= highest; ++k)
+            magnitudes[static_cast<std::size_t>(k)] =
+                std::sqrt(0.5 * static_cast<double>(fb.reL[k] * fb.reL[k] + fb.imL[k] * fb.imL[k] +
+                                                    fb.reR[k] * fb.reR[k] + fb.imR[k] * fb.imR[k]));
+        const auto magnitude = [this](int k) { return magnitudes[static_cast<std::size_t>(k)]; };
         for (std::size_t b = 0; b < out.size(); ++b) {
             int top = bands[b].first;
             double a = magnitude(top);
             for (int k = bands[b].first + 1; k <= bands[b].second; ++k) {
                 const double m = magnitude(k);
-                if (m > a) {
-                    a = m;
-                    top = k;
-                }
+                const bool louder = m > a;
+                a = louder ? m : a;
+                top = louder ? k : top;
             }
             if (top > 1 && top < bins - 2) {
                 const double lo = magnitude(top - 1);
@@ -617,12 +645,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         const Params& p = d.played;
         const double mix = std::clamp(finiteOr(p[ParamId::mix], 1.0), 0.0, 1.0);
-        const double out = hba::dsp::dbToGain(std::clamp(finiteOr(p[ParamId::outputGain], 0.0), -24.0, 12.0));
+        const double out = d.outGain.of(std::clamp(finiteOr(p[ParamId::outputGain], 0.0), -24.0, 12.0));
         const double width = std::clamp(finiteOr(p[ParamId::width], 1.0), 0.0, 2.0);
         const double send = std::clamp(finiteOr(p[ParamId::echo], 0.0), 0.0, 1.0);
         const double feedback = std::clamp(finiteOr(p[ParamId::feedback], 0.0), 0.0, 0.9);
         const double ping = std::clamp(finiteOr(p[ParamId::pingPong], 0.0), 0.0, 1.0);
-        const double ceiling = hba::dsp::dbToGain(std::clamp(finiteOr(p[ParamId::ceiling], -0.3), -12.0, 0.0));
+        const double ceiling = d.ceilingGain.of(std::clamp(finiteOr(p[ParamId::ceiling], -0.3), -12.0, 0.0));
         if (!d.primed) {
             d.primed = true;
             d.smMix = mix;
