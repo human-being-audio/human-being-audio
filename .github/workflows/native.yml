@@ -161,8 +161,9 @@ jobs:
           packages: build-essential ca-certificates ccache clang-22 cmake git libclang-rt-22-dev ninja-build
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
+      # The 60 s each test has in the products' test presets (cmake/native-presets.json); these run without one.
       - id: tests
-        run: ctest --test-dir modules/build --output-on-failure --output-junit junit.xml
+        run: ctest --test-dir modules/build --output-on-failure --timeout 60 --output-junit junit.xml
       - name: Configure and build with ASan + UBSan
         env:
           CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
@@ -174,7 +175,7 @@ jobs:
         run: python3 factory/quality/ci_summary.py ccache
       - id: san_tests
         name: Test with ASan + UBSan
-        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --output-junit junit-san.xml
+        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
       - name: Report the tests' times and failures
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         env:
