@@ -1,0 +1,266 @@
+{
+  "datum": [
+    {
+      "title": "Cut through",
+      "detail": "Bring the beater forward",
+      "source": "01-neuro-core-52"
+    },
+    {
+      "title": "Add teeth",
+      "detail": "Push the drive into asymmetry",
+      "source": "06-asym-bitten"
+    },
+    {
+      "title": "Let the shell ring",
+      "detail": "Trade the click for more body",
+      "source": "28-birch-22-studio"
+    },
+    {
+      "title": "Kick against bass",
+      "detail": "Three kicks answer one bass line",
+      "source": "Neuro Core 52, Asym Bitten, Birch 22 Studio"
+    }
+  ],
+  "strike-body": [
+    {
+      "title": "Crack",
+      "detail": "Sharpen the backbeat",
+      "source": "01 Neuro Crack 185Hz"
+    },
+    {
+      "title": "Snap",
+      "detail": "Give the snare a steel edge",
+      "source": "02 Steel Snap"
+    },
+    {
+      "title": "Ring",
+      "detail": "Stretch the metal into a note",
+      "source": "15 Kirchhoff Anvil Hit"
+    },
+    {
+      "title": "Steel and skin",
+      "detail": "Trade snare accents with the anvil",
+      "source": "All three percussion voices"
+    }
+  ],
+  "cutline": [
+    {
+      "title": "Darkstep",
+      "detail": "Bring the ghost hits up",
+      "source": "darkstep"
+    },
+    {
+      "title": "Electro",
+      "detail": "Pitch the kick and drive the kit",
+      "source": "electro"
+    },
+    {
+      "title": "Ragga",
+      "detail": "Play repeats and fills on the pad",
+      "source": "ragga"
+    },
+    {
+      "title": "Kit change",
+      "detail": "Switch grooves under the same riff",
+      "source": "Darkstep, Electro, Ragga"
+    }
+  ],
+  "recoil": [
+    {
+      "title": "Find the note",
+      "detail": "Accelerate the hits into a growl",
+      "source": "neuro-f2-drop"
+    },
+    {
+      "title": "Feed a break",
+      "detail": "Turn drum hits into a pitched line",
+      "source": "jungle-break-fusion"
+    },
+    {
+      "title": "Move the grain",
+      "detail": "Shift the start of the captured sound",
+      "source": "liquid-shimmer-rise"
+    },
+    {
+      "title": "Break into bass",
+      "detail": "Drop the rising tone over the beat",
+      "source": "Break Fusion, Neuro F2 Drop, Liquid Rise"
+    }
+  ],
+  "tract-form": [
+    {
+      "title": "Make it speak",
+      "detail": "Move between vowels on held notes",
+      "source": "throat-formant-post"
+    },
+    {
+      "title": "Bounce",
+      "detail": "Give the Reese a pulse",
+      "source": "soft-bounce-neuro-reese"
+    },
+    {
+      "title": "Open the filter",
+      "detail": "Move the notch through a rolling bass",
+      "source": "dark-techstep-roller"
+    },
+    {
+      "title": "Call and response",
+      "detail": "Trade vowels for growls on the break",
+      "source": "Throat Formant, Soft Bounce Reese, Dark Techstep Roller"
+    }
+  ],
+  "lineage": [
+    {
+      "title": "Detune",
+      "detail": "Pull the oscillators apart",
+      "source": "14-bristol-chest-roller"
+    },
+    {
+      "title": "Freeze the print",
+      "detail": "Stretch the bass into a glassy tone",
+      "source": "04-strata-glass-freeze"
+    },
+    {
+      "title": "Fold",
+      "detail": "Drive the riff into sharper harmonics",
+      "source": "24-west-fold-iron-fang"
+    },
+    {
+      "title": "Change the guard",
+      "detail": "Swap the bass voice every two bars",
+      "source": "Bristol Chest Roller, Glass Freeze, West Fold Iron Fang"
+    }
+  ],
+  "torus-glide": [
+    {
+      "title": "Glass spiral",
+      "detail": "Let the bell tones keep climbing",
+      "source": "29 Glass Bell Shepard Halo"
+    },
+    {
+      "title": "Bend the choir",
+      "detail": "Move the chord across the pad",
+      "source": "23 Velvet Choir Space Bloom"
+    },
+    {
+      "title": "Organ in motion",
+      "detail": "Turn the spiral with the pad",
+      "source": "30 Super Organ Risset Cathedral"
+    },
+    {
+      "title": "Orbit the beat",
+      "detail": "Set the rise against a steady pulse",
+      "source": "Glass Bell Shepard Halo, Velvet Choir Space Bloom, Super Organ Risset Cathedral"
+    }
+  ],
+  "tessera": [
+    {
+      "title": "Open the choir",
+      "detail": "Let air into the chord",
+      "source": "01-glacial-choir"
+    },
+    {
+      "title": "Fracture",
+      "detail": "Pull a snarl out of the bass",
+      "source": "13-fracture-roller"
+    },
+    {
+      "title": "Crystal grains",
+      "detail": "Scatter notes across the terrain",
+      "source": "14-micro-crystal-loom"
+    },
+    {
+      "title": "Join the layers",
+      "detail": "Weave the crystals through the choir",
+      "source": "Glacial Choir, Fracture Roller, Micro Crystal Loom"
+    }
+  ],
+  "halide": [
+    {
+      "title": "Scan the wave",
+      "detail": "Sweep the wavetable under a chord",
+      "source": "56-crystalline-horizon"
+    },
+    {
+      "title": "Chimes",
+      "detail": "Raise the depth of through-zero FM",
+      "source": "22-tzfm-chimes"
+    },
+    {
+      "title": "Acid",
+      "detail": "Open the filter and push the drive",
+      "source": "34-diode-acid"
+    },
+    {
+      "title": "Acid and glass",
+      "detail": "Set the chimes against a bass riff",
+      "source": "Crystalline Horizon, Zero Chimes, Diode Acid"
+    }
+  ],
+  "vernier": [
+    {
+      "title": "Clock the break",
+      "detail": "Slow the converter clock",
+      "source": "10-twelve-bit-rollers"
+    },
+    {
+      "title": "Scan the source",
+      "detail": "Move the sample start under a chord",
+      "source": "26-crystal-field"
+    },
+    {
+      "title": "Bend the filter",
+      "detail": "Morph the poles of the z-plane filter",
+      "source": "03-steel-snarl"
+    },
+    {
+      "title": "Slices and steel",
+      "detail": "Make the break carry the bass",
+      "source": "Twelve Bit Rollers, Crystal Field, Steel Snarl"
+    }
+  ],
+  "catenary": [
+    {
+      "title": "Steel strings",
+      "detail": "Change the dispersion of the string",
+      "source": "08-steel-tension-arp"
+    },
+    {
+      "title": "Clav",
+      "detail": "Push the VPM index into a harder attack",
+      "source": "29-glossy-vpm-clav"
+    },
+    {
+      "title": "Breath",
+      "detail": "Change the vowel under a held chord",
+      "source": "41-breath-formant-choir"
+    },
+    {
+      "title": "The ensemble",
+      "detail": "Let the strings dance around the choir",
+      "source": "Steel Tension Arp, Glossy VPM Clav, Breath Formant Choir"
+    }
+  ],
+  "valence": [
+    {
+      "title": "Saw stack",
+      "detail": "Spread the voices across the chord",
+      "source": "43-saw-stack-cathedral"
+    },
+    {
+      "title": "Choir",
+      "detail": "Shift the vowel as the chord drifts",
+      "source": "47-formant-choir-drift"
+    },
+    {
+      "title": "Split the lead",
+      "detail": "Shift the balance of the two filters",
+      "source": "45-split-horizon-lead"
+    },
+    {
+      "title": "Lift the melody",
+      "detail": "Set the lead above the wide chords",
+      "source": "Saw Stack Cathedral, Formant Choir Drift, Split Horizon Lead"
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "datum": {
+    "xy": [2480, 1118],
+    "focus": [154, 196, 1624, 616],
+    "detail": "05-harmonic-core-sweep.webp",
+    "shots": [
+      {"file": "datum/takes/neuro.mov", "onset": 1.547757, "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc", "bar": 5},
+      {"file": "datum/takes/bitten.mov", "onset": 1.527735, "sha256": "39c26bfaa519ae9ddae5481c32f9ce642fbf62afed4dd9fbde5a56685c54c183", "bar": 3},
+      {"file": "datum/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
+    ]
+  },
+  "aperture": {
+    "xy": [2480, 1118],
+    "focus": [110, 198, 1650, 510],
+    "detail": "05-space-envelope-suction.webp",
+    "shots": [
+      {"file": "aperture/takes/inhale.mov", "onset": 4.127092, "sha256": "365eb3cbcb5790e02e1314d121af325aa0cc5efedcc420e2b4af5b0c0220e794", "bar": 5},
+      {"file": "aperture/takes/hall.mov", "onset": 4.259783, "sha256": "d087da6af6255e3be95060262939e2dbda51585b50c8abc7885ba62644856b9d", "bar": 5},
+      {"file": "aperture/takes/halo.mov", "onset": 1.554331, "sha256": "2f093c202face84777f4354bd6be73163d1617d41e5a40b751bce096aedef890", "bar": 5}
+    ]
+  },
+  "tract-form": {
+    "xy": [2480, 1118],
+    "focus": [246, 200, 2068, 484],
+    "detail": "05-vocal-field.webp",
+    "shots": [
+      {"file": "tract-form/v2/takes/tract.mov", "onset": 1.296011, "sha256": "496735b62c722a5df80175371100f651a60d2f6a2b831d2a15f17ef775ff0889", "bar": 5},
+      {"file": "tract-form/v2/takes/sub.mov", "onset": 1.476725, "sha256": "4171b0f121246dbc8ece0d3745ca720027db92774d64956e6e1620ba1f129778", "bar": 5},
+      {"file": "tract-form/v2/takes/matrix.mov", "onset": 1.323277, "sha256": "463951e29085b33960465480f409d5ee62a5ffa9543739ddbca9a19918125dd4", "bar": 5}
+    ]
+  },
+  "bench": {
+    "xy": [2480, 1118],
+    "focus": [48, 202, 2464, 616],
+    "detail": "05-stn-masks-and-lanes.webp",
+    "shots": [
+      {"file": "bench/takes/stn.mov", "onset": 4.033496, "sha256": "69b0fb9ec5a6d90668070a5efe9011a1ac8c72c3fa5d7516d1cb5474f2c2edad", "bar": 5},
+      {"file": "bench/takes/lane.mov", "onset": 4.027185, "sha256": "7c487e2c89859962b18584a2a4848dd76aeadff5879b7c223b2bad7b3741fccb", "bar": 5},
+      {"file": "bench/takes/lut.mov", "onset": 4.285671, "sha256": "653304a2e3a3fced3969a3b1cb6498604fd43753399d28c15f023f7d5f3a1291", "bar": 5}
+    ]
+  },
+  "catenary": {
+    "xy": [2480, 1156],
+    "focus": [42, 130, 1150, 714],
+    "detail": "07-formant-vowel-and-shift.webp",
+    "shots": [
+      {"file": "catenary/v1/takes/strings.mov", "onset": 2.502821, "sha256": "1fe4bf01f0f389a142c2a859f4ff76f604270dd9c48c32f34613426e0b41ae5d", "bar": 5},
+      {"file": "catenary/v1/takes/vpm.mov", "onset": 2.142263, "sha256": "d90659c2f17a4ce1bd64654c30e5891bc8d625a5ac39915b977f7663bef8c099", "bar": 5},
+      {"file": "catenary/v1/takes/formant.mov", "onset": 2.17165, "sha256": "e3a7c441701c078275290268381b744b65b547885b8905557a8ed4e33baa391b", "bar": 5}
+    ]
+  },
+  "conduit": {
+    "xy": [2480, 1118],
+    "focus": [42, 202, 1820, 604],
+    "detail": "05-sub-phase-radar-locked.webp",
+    "shots": [
+      {"file": "conduit/takes/lock.mov", "onset": 4.374301, "sha256": "cf039d2721f87ee36c3d4a09436ed5517530c896f76f43874a923fd0f493caea", "bar": 5},
+      {"file": "conduit/takes/carve.mov", "onset": 4.200382, "sha256": "b1f58b87413b19d49972a6dbd0ae7d87cc636f3b1d2d8158c1373dec8302fd72", "bar": 5},
+      {"file": "conduit/takes/part.mov", "onset": 3.929003, "sha256": "e5f957f4a018bd29ed61d8ce1b52a6035d9e6564e07cdf02cec6189187c4544e", "bar": 5}
+    ]
+  },
+  "continuum": {
+    "xy": [2228, 1156],
+    "focus": [172, 194, 2254, 508],
+    "detail": "05-field-and-glide-values.webp",
+    "shots": [
+      {"file": "continuum/v2/takes/glide.mov", "onset": 2.615076, "sha256": "bcb9e78e807c34aedd7bbee07a810189d9a2142fbc0e83e574c652cdbb3248f2", "bar": 3},
+      {"file": "continuum/v2/takes/echo.mov", "onset": 2.574693, "sha256": "a7d4b1e9020ec25a14077dfbf51eeb6b35d06ff62616795a8f7418e8f1e374a6", "bar": 5},
+      {"file": "continuum/v2/takes/stack.mov", "onset": 2.346504, "sha256": "fb5649e341b2a530dc0325ced1f70d28bcb11c0ce1a65c21812f849e83556b4f", "bar": 5}
+    ]
+  },
+  "coriolis": {
+    "xy": [2480, 1118],
+    "focus": [96, 174, 1728, 558],
+    "detail": "05-orbital-morph-arena.webp",
+    "shots": [
+      {"file": "coriolis/takes/phaser.mov", "onset": 1.512724, "sha256": "f85e4cbdcda47d94960a9ce804749f8adf858f8599a3574fc837a721e1dcc789", "bar": 5},
+      {"file": "coriolis/takes/cavity.mov", "onset": 1.532868, "sha256": "549ca4341c7149e489dbcd56ee38255e2dcbb0d76457e6f5857c9979005ee525", "bar": 5},
+      {"file": "coriolis/takes/halo.mov", "onset": 1.586327, "sha256": "d942d1cbacf0feca90432231b0dbdd368f8ffa926a375c7e72a9a359df41cd71", "bar": 5}
+    ]
+  },
+  "crestline": {
+    "xy": [2480, 1118],
+    "focus": [110, 186, 1646, 534],
+    "detail": "04-bark-masking-auto-gain.webp",
+    "shots": [
+      {"file": "crestline/takes/chirp.mov", "onset": 3.881022, "sha256": "1980ac1f2e86197d04917cb43bb26f9ab69ff70d82ebac87dcf1823b766e4adc", "bar": 5},
+      {"file": "crestline/takes/ott.mov", "onset": 3.549697, "sha256": "2c20b50e234f803d4eec837fda60ca66b81f94822be92893caf49f4458a6adc8", "bar": 5},
+      {"file": "crestline/takes/master.mov", "onset": 3.498726, "sha256": "250ccaf90a1af0ab491a3c95c397daefab57b67014334cf17a705244b4ea688f", "bar": 3}
+    ]
+  },
+  "cutline": {
+    "xy": [2350, 1156],
+    "focus": [84, 204, 2392, 574],
+    "detail": "05-grid-up-close.webp",
+    "shots": [
+      {"file": "cutline/v3/takes/grid.mov", "onset": 2.36788, "sha256": "9d8e859a313aa2568e467b8fb3c34f1d015f7981a7f2072e70f328c80d0464a0", "bar": 5},
+      {"file": "cutline/v3/takes/kit.mov", "onset": 2.32382, "sha256": "3b9232e2d793625b403b4735878ba37d3bdf7c1b3942ea9c65522570b33218b0", "bar": 5},
+      {"file": "cutline/v3/takes/play.mov", "onset": 2.290153, "sha256": "e469564b7fe910deff56db3c528a23a915028bd76b092ae7742b28de082b5766", "bar": 5}
+    ]
+  },
+  "diptych": {
+    "xy": [2480, 1118],
+    "focus": [110, 190, 1684, 536],
+    "detail": "06-left-right-circuit.webp",
+    "shots": [
+      {"file": "diptych/takes/ladder.mov", "onset": 3.872439, "sha256": "ead3737654d45bd1e65c0ffe262754fcf8c158a2ffa945210f851391653227c9", "bar": 5},
+      {"file": "diptych/takes/choir.mov", "onset": 4.721405, "sha256": "1e6bf02c73d7eaf4799503c4a4993829da60d81acbf53f38ea92954bf34ae66f", "bar": 5},
+      {"file": "diptych/takes/halo.mov", "onset": 3.623584, "sha256": "931d52797381c4ce40e631d78d477de1b2f27952eaa83ea1fea522a1af59b9dd", "bar": 5}
+    ]
+  },
+  "halide": {
+    "xy": [2480, 1118],
+    "focus": [32, 122, 2500, 716],
+    "detail": "05-wavetable-and-warp.webp",
+    "shots": [
+      {"file": "halide/takes/wave.mov", "onset": 4.044879, "sha256": "2a8b2a5129d41efcf78188efd9b4091674ba9d3eaa4a77fdbac12faede8fce83", "bar": 5},
+      {"file": "halide/takes/fm.mov", "onset": 1.655636, "sha256": "dfc4458510bde45b7621af0c3ca1ebe274aaa8e5a29b52112be6b9d07c8b9382", "bar": 3},
+      {"file": "halide/takes/acid.mov", "onset": 1.627996, "sha256": "fdede0a0d6ddbb6be2502ec2b211d4db4542566674f40817e27deb1a06efc99d", "bar": 5}
+    ]
+  },
+  "lineage": {
+    "xy": [2480, 1118],
+    "focus": [108, 202, 1640, 504],
+    "detail": "07-freeze-grains.webp",
+    "shots": [
+      {"file": "lineage/v2/takes/reese.mov", "onset": 1.37666, "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597", "bar": 5},
+      {"file": "lineage/v2/takes/strata.mov", "onset": 1.356592, "sha256": "0db8e7e3bbcbe1735b5c8253764656bd0f0bd111ccd4e9d4d9926c979bf623f4", "bar": 5},
+      {"file": "lineage/v2/takes/fang.mov", "onset": 1.369751, "sha256": "0ac9fa0b40d751ffce0f6b2cadcfe88fcf93c8f03e53fe0cae2bcef12e45610d", "bar": 5}
+    ]
+  },
+  "livecut-redux": {
+    "xy": [2480, 1118],
+    "focus": [102, 242, 2360, 530],
+    "detail": "05-mode-strip-recent-bars.webp",
+    "shots": [
+      {"file": "livecut-redux/v2/takes/modes.mov", "onset": 1.568643, "sha256": "8d79eacde3c61db2a3225f43d13498f739eb0769e64ee0df37e276886b64d679", "bar": 5},
+      {"file": "livecut-redux/v2/takes/slice.mov", "onset": 1.518716, "sha256": "54bba7762fdab475e48753ea57ddf64a755c819a450e1e3c3842ae6100618958", "bar": 3},
+      {"file": "livecut-redux/v2/takes/rush.mov", "onset": 1.367663, "sha256": "5870281c6e35f5dc5999c8af6b6572a0e14d65d404e31078cff3cc4f60922632", "bar": 3}
+    ]
+  },
+  "pole-field": {
+    "xy": [2480, 1118],
+    "focus": [822, 196, 1650, 534],
+    "detail": "05-morph-response-z-plane.webp",
+    "shots": [
+      {"file": "pole-field/takes/halo.mov", "onset": 5.342734, "sha256": "0631625850297a0c51c6d6afe464a4de98d3a71e7ed0fb4bdc7cd0ec2432aac2", "bar": 5},
+      {"file": "pole-field/takes/choir.mov", "onset": 11.216477, "sha256": "d24e1eefa61ecba3310ea25e113fee7c875a7def60ed47981701c82d37b4a034", "bar": 3},
+      {"file": "pole-field/takes/sidephase.mov", "onset": 5.249514, "sha256": "3798dc9a38f0669cab8d155087c5389d135f4b7adfa36bb259c1d6692f676ff9", "bar": 5}
+    ]
+  },
+  "prism-vein": {
+    "xy": [2480, 1118],
+    "focus": [48, 212, 1708, 504],
+    "detail": "06-freeze-held-partials.webp",
+    "shots": [
+      {"file": "prism-vein/takes/lattice.mov", "onset": 1.568686, "sha256": "092fa7debca7006d7cea4c19c2a1bbdda3fd85109e258cb79426735cba58b5b5", "bar": 5},
+      {"file": "prism-vein/takes/freeze.mov", "onset": 1.561664, "sha256": "6a2cff4e973d5280b47ba53f1dd5b9d314289d22923a70a62dbdc4ceea2c84c1", "bar": 5},
+      {"file": "prism-vein/takes/comb.mov", "onset": 1.536224, "sha256": "6439b7bdf4823f6e2e6d732f65ed7d3be0a563a76db18852b720f0a2388a4e69", "bar": 5}
+    ]
+  },
+  "recoil": {
+    "xy": [2480, 1118],
+    "focus": [108, 202, 1570, 506],
+    "detail": "05-rate-trajectory-dynamics.webp",
+    "shots": [
+      {"file": "recoil/takes/drop.mov", "onset": 1.516507, "sha256": "563893e8c03b12f65bb1c6786f22f73bd4b6ec89cf66408eb275bf91efcaa700", "bar": 5},
+      {"file": "recoil/takes/break.mov", "onset": 1.519999, "sha256": "1768c6ac6350e806a24553596b50a36d0ad5229eb857c908f53914f15dcd8a66", "bar": 3},
+      {"file": "recoil/takes/capture.mov", "onset": 1.559143, "sha256": "a2589f2a28d93c494996b5c1a512d95502a35b47c88cc903821b47e8067542b2", "bar": 5}
+    ]
+  },
+  "remanence": {
+    "xy": [2480, 1156],
+    "focus": [190, 198, 2000, 512],
+    "detail": "07-tape-loop-brake.webp",
+    "shots": [
+      {"file": "remanence/v3/takes/stage.mov", "onset": 2.664243, "sha256": "68fd3f7b751cec5ccef344a40bfd19e570c17479d477bd81cb6bfa82b20b07bf", "bar": 3},
+      {"file": "remanence/v3/takes/loop.mov", "onset": 1.345507, "sha256": "991aea36017ea7b8eac7617156f75b10d62ee62f71f49e0899bce5abde649d8e", "bar": 7},
+      {"file": "remanence/v3/takes/space.mov", "onset": 2.828977, "sha256": "04decd2984dd71e62d7982d210bb744e29cf3e536b7e4e1dd9da66582aac8e5e", "bar": 5}
+    ]
+  },
+  "strike-body": {
+    "xy": [2480, 1118],
+    "focus": [154, 196, 1624, 616],
+    "detail": "05-lined-up-first-12-ms.webp",
+    "shots": [
+      {"file": "strike-body/v2/takes/snare.mov", "onset": 1.34561, "sha256": "dbfbedb565dc570f13bd45ad108a642553e7eb8f4abee2cd44a9266f73a8eac2", "bar": 5},
+      {"file": "strike-body/v2/takes/punch.mov", "onset": 1.274717, "sha256": "5dae47ff195177667713023b8d11ca4d8be53f13db53f6a2f0cb5a909d208427", "bar": 5},
+      {"file": "strike-body/v2/takes/metal.mov", "onset": 1.298578, "sha256": "b83f9fe63811f5ddcd6ef87e4357bc53ec909ad9e9afb39ef6aaa8de323f07ab", "bar": 5}
+    ]
+  },
+  "tessera": {
+    "xy": [2480, 1118],
+    "focus": [44, 126, 1660, 708],
+    "detail": "03-terrain-orbit-detail.webp",
+    "shots": [
+      {"file": "tessera/takes/choir.mov", "onset": 1.52881, "sha256": "e448aec4ef3b97a45bf382f6b32e083caf3b067898d039cc64f365515cbd4268", "bar": 3},
+      {"file": "tessera/takes/roller.mov", "onset": 1.590428, "sha256": "f09ee50a5b28c115b8080b049476596ccf74ad21ee667ac24166fd647bbfdcc5", "bar": 3},
+      {"file": "tessera/takes/loom.mov", "onset": 1.537937, "sha256": "c6605bba0ee0bcb28500819160d369fadc5892cbc206fb51728a1f691bfaedcf", "bar": 5}
+    ]
+  },
+  "torus-glide": {
+    "xy": [2480, 1118],
+    "focus": [100, 198, 1650, 522],
+    "detail": "05-spiral-world-and-bell.webp",
+    "shots": [
+      {"file": "torus-glide/takes/spiral.mov", "onset": 1.544104, "sha256": "a8fa51acbcbc83cc31b5bd759162c46244f83e87961f48d5fba21da15a7d40de", "bar": 5},
+      {"file": "torus-glide/takes/matrix.mov", "onset": 1.57352, "sha256": "a511a27a6e254c1218f651f17619a46797a97dbc461a4b27d4a5ff4b318eed0e", "bar": 5},
+      {"file": "torus-glide/takes/motion.mov", "onset": 1.551512, "sha256": "8b3975ad68b778a4b2f7a371f70350f192c729a18c304b55560af277620d8323", "bar": 5}
+    ]
+  },
+  "valence": {
+    "xy": [2480, 1118],
+    "focus": [42, 126, 2468, 662],
+    "detail": "05-filter1-ladder.webp",
+    "shots": [
+      {"file": "valence/v2/takes/cathedral.mov", "onset": 1.311233, "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790", "bar": 5},
+      {"file": "valence/v2/takes/choir.mov", "onset": 1.342296, "sha256": "afdff62b0ca551638f06af430544e957da2b10db085359d2ee6376642961ae9d", "bar": 5},
+      {"file": "valence/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
+    ]
+  },
+  "vernier": {
+    "xy": [2480, 1156],
+    "focus": [32, 122, 2500, 716],
+    "detail": "06-z-plane-pole-map.webp",
+    "shots": [
+      {"file": "vernier/v1/takes/converter.mov", "onset": 2.087444, "sha256": "522da47f519690c5bbfe2f9464e1717df42dde7bafd0086c73b76443aef65b2c", "bar": 5},
+      {"file": "vernier/v1/takes/scan.mov", "onset": 0.839719, "sha256": "d6955965c44cefa632b00882dd2ad0fcf41bcb85c697b482eab3bb0583aaf6ac", "bar": 3},
+      {"file": "vernier/v1/takes/zplane.mov", "onset": 2.207136, "sha256": "1e04d9af4c994b6d2e3f64b3c1725d6a5646a01bd2515cec0df85ffd4530a5ba", "bar": 5}
+    ]
+  }
+}

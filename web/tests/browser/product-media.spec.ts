@@ -16,7 +16,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   });
   const videoRequests: string[] = [];
   page.on("request", (req) => {
-    if (/\.(?:mp4|webm)(?:\?|$)/u.test(req.url())) {
+    if (/\.(?:mp4|webm|vtt)(?:\?|$)/u.test(req.url())) {
       videoRequests.push(req.url());
     }
   });
@@ -24,7 +24,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   await page.goto("/plugins/livecut-redux");
   const card = page.locator('article[data-plugin="livecut-redux"]');
   const play = card.getByRole("link", {
-    name: /^Play the \d:\d\d Livecut Redux demo video, with sound$/u,
+    name: "Play the 0:56 Livecut Redux demo video, with sound",
   });
   await play.scrollIntoViewIfNeeded();
   await expect(play).toHaveAttribute(
@@ -54,14 +54,42 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   expect(
     await video.evaluate(
       (element: HTMLVideoElement) =>
-        !element.paused && !element.muted && element.duration > 35
+        !element.paused &&
+        !element.muted &&
+        Math.abs(element.duration - 56) < 0.1
     )
   ).toBe(true);
+  const captions = video.locator(
+    'track[kind="captions"][srclang="en"][label="English"]'
+  );
+  await expect(captions).toHaveAttribute(
+    "src",
+    "/media/livecut-redux/livecut-redux-demo.vtt"
+  );
+  await captions.evaluate((element: HTMLTrackElement) => {
+    element.track.mode = "showing";
+  });
+  await expect
+    .poll(
+      async () =>
+        await captions.evaluate(
+          (element: HTMLTrackElement) =>
+            element.readyState === HTMLTrackElement.LOADED
+        )
+    )
+    .toBe(true);
+  const cues = await captions.evaluate((element: HTMLTrackElement) =>
+    [...(element.track.cues ?? [])]
+      .filter((cue) => cue instanceof VTTCue)
+      .map((cue) => cue.text)
+  );
+  expect(cues).toContain("Catch a piece of the break. Turn it inside out.");
+  expect(cues).toContain("Human Being Audio.");
   await expect(deck).toHaveAttribute("data-playing", "false");
   // Media keys and the lock screen now drive the video, not the deck that played before it.
   expect(
     await page.evaluate(() => navigator.mediaSession.metadata?.title)
-  ).toBe("Livecut Redux in Ableton Live 12");
+  ).toBe("Livecut Redux · Product Sessions");
 
   await deck.locator(".showcase__play").click();
   await expect
@@ -153,6 +181,13 @@ test("every product with media shows its demo link and screenshot thumbnails", a
     const card = page.locator(`article[data-plugin="${slug}"]`);
     const { name } = PRODUCTS_BY_SLUG[slug];
     if (media.video !== undefined) {
+      await expect(card.locator(".product-video__poster img")).toHaveAttribute(
+        "alt",
+        media.video.posterAlt
+      );
+      await expect(card.locator(".product-video__caption")).toHaveText(
+        media.video.caption
+      );
       const mp4 = media.video.sources.find((source) =>
         source.src.endsWith(".mp4")
       )?.src;

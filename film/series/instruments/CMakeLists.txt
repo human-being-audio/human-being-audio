@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+cmake_minimum_required(VERSION 3.25)
+project(InstrumentPrints LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
+include("${STUDIO_ROOT}/cmake/StudioHelpers.cmake")
+hba_enable_ccache()
+foreach(product datum strike-body cutline recoil tract-form lineage torus-glide tessera halide vernier catenary valence)
+    add_subdirectory("${STUDIO_ROOT}/products/${product}" ${product} EXCLUDE_FROM_ALL)
+endforeach()
+add_executable(print-instrument engine.cpp)
+target_link_libraries(print-instrument PRIVATE dt_engine sb_engine cl_engine rc_engine tf_engine ln_engine tg_engine
+                      ts_engine hl_engine vn_engine ct_engine vl_engine nlohmann_json::nlohmann_json)

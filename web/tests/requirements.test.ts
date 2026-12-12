@@ -109,11 +109,13 @@ void test("the tested hosts name every runner release.yml tests on", () => {
     assert.ok(hosts.includes(name), runner);
   }
   assert.ok(hosts.includes("Ableton Live 12 on macOS"));
+  assert.match(hosts, /editor footage/u);
+  assert.doesNotMatch(hosts, /demo was recorded/u);
   for (const product of Object.values(PRODUCTS_BY_SLUG)) {
     assert.equal(
       testedHosts(product).join(" ").includes("Ableton"),
       PRODUCT_MEDIA[product.slug]?.video !== undefined,
-      `${product.slug}: a host is named only where a demo was recorded in it`
+      `${product.slug}: a host is named only where the editor was recorded in it`
     );
   }
 });

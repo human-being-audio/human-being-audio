@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>Product Sessions · Human Being Audio</title>
+  <link rel="icon" href="{{MARK}}">
+  <style>{{CSS}}</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img alt="" src="{{MARK}}"><b>Human Being <span>Audio</span></b></div>
+    <strong>Product Sessions</strong>
+    <div class="spacer"></div>
+    <span class="status" id="status"></span>
+    <button id="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+    <button id="all"><svg viewBox="0 0 20 20"><path d="M4 2l13 8-13 8z"/></svg><span>Play all</span></button>
+  </header>
+  <main>
+    <section class="viewer" aria-label="Film">
+      <div class="heading">
+        <div class="title"><h1></h1><span id="role"></span></div>
+        <div class="versions" role="group" aria-label="Compare versions">
+          <button id="draft" title="Draft (A)">Draft</button>
+          <button id="current" title="Current (B)">Current</button>
+        </div>
+        <div class="nav">
+          <button id="prev" title="Previous film (←)" aria-label="Previous film"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
+          <button id="next" title="Next film (→)" aria-label="Next film"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div class="picture"><video controls playsinline preload="metadata" aria-label="Product film"></video></div>
+      <div role="alert" id="error" hidden></div>
+      <nav id="chapters" aria-label="Jump to a draft chapter"></nav>
+      <div id="detail"></div>
+      <footer>Private screening copy. The drafts pair new music with editor footage from separate Ableton Live sessions.</footer>
+    </section>
+    <aside>
+      <div class="library">
+        <label for="filter" id="count"></label>
+        <select aria-label="Filter films" id="filter">
+          <option value="all">All products</option><option value="instruments">Instruments</option>
+          <option value="effects">Effects</option><option value="notes">With notes</option>
+        </select>
+      </div>
+      <div id="list" aria-label="Products"></div>
+      <section class="notes">
+        <div class="toolbar">
+          <label for="note" id="label"></label>
+          <button id="stamp" title="Insert the version and playhead time (N)"></button>
+        </div>
+        <textarea id="note" placeholder="What would you change?" spellcheck="true" rows="4"></textarea>
+        <div class="toolbar">
+          <small id="saved" role="status"></small>
+          <button id="export" title="Save notes for all films as a Markdown file">Export notes ↓</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog aria-label="Keyboard shortcuts">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2>Keyboard shortcuts</h2>
+    <p><kbd>Space</kbd> Play or pause</p>
+    <p><kbd>← →</kbd> Previous or next film</p>
+    <p><kbd>A B</kbd> Draft or current</p>
+    <p><kbd>1–6</kbd> Jump to a draft chapter</p>
+    <p><kbd>N</kbd> Add a timecode to the notes</p>
+    <p><kbd>Esc</kbd> Leave the notes or close help</p>
+    <small>Each version remembers its own playback position. Notes stay in this browser. Export a copy before moving the page.</small>
+  </dialog>
+  <script type="application/json" id="films">{{FILMS}}</script>
+  <script>{{SCRIPT}}</script>
+</body>
+</html>

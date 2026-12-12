@@ -1,0 +1,141 @@
+{
+  "datum": {
+    "role": "Kick synth",
+    "tint": "#bdee72",
+    "metal": "pulse",
+    "say": "Listen to the pitch fall, right after the click."
+  },
+  "strike-body": {
+    "trimDb": -0.9,
+    "role": "Percussion synth",
+    "tint": "#ff86c2",
+    "metal": "pulse",
+    "say": "Take that snare from skin to steel."
+  },
+  "cutline": {
+    "role": "Drum machine",
+    "tint": "#8abaff",
+    "metal": "pulse",
+    "say": "One grid. Eight lanes. Now play the pattern."
+  },
+  "recoil": {
+    "role": "Rhythm to pitch",
+    "tint": "#ff7495",
+    "metal": "pulse",
+    "say": "When does a rhythm become a note?"
+  },
+  "tract-form": {
+    "role": "Neuro bass synth",
+    "tint": "#84f5e3",
+    "metal": "fold",
+    "say": "Give the bass a mouth."
+  },
+  "lineage": {
+    "role": "Reese synth",
+    "tint": "#86fabe",
+    "metal": "fold",
+    "say": "Print the bass. Then freeze it."
+  },
+  "torus-glide": {
+    "role": "Pitch glide synth",
+    "tint": "#87ecf7",
+    "metal": "orbit",
+    "say": "How far can a chord climb?"
+  },
+  "tessera": {
+    "role": "Granular synth",
+    "tint": "#6afacf",
+    "metal": "bloom",
+    "say": "Every point on this map has a sound."
+  },
+  "halide": {
+    "role": "Wavetable and FM",
+    "tint": "#b8a5ff",
+    "metal": "flare",
+    "say": "Listen for the shimmer at the edge of the note."
+  },
+  "vernier": {
+    "role": "Sampler synth",
+    "tint": "#8fc4ff",
+    "metal": "fold",
+    "say": "Pull the sample apart. Play the pieces."
+  },
+  "catenary": {
+    "role": "Physical modelling",
+    "tint": "#fc95de",
+    "metal": "drift",
+    "say": "A string, a body, and a hint of a voice."
+  },
+  "valence": {
+    "role": "Polyphonic synth",
+    "tint": "#ff96a8",
+    "metal": "flare",
+    "say": "Run that chord through both filters."
+  },
+  "aperture": {
+    "role": "Reverb",
+    "tint": "#71e6fc",
+    "metal": "bloom",
+    "say": "Listen to the room after the chord stops."
+  },
+  "bench": {
+    "role": "Modular effects",
+    "tint": "#82d7ff",
+    "metal": "fold",
+    "say": "Take the drums apart, right down to the noise."
+  },
+  "conduit": {
+    "role": "Cross-track mixing",
+    "tint": "#89fda7",
+    "metal": "orbit",
+    "say": "Two sounds, sharing the same space. Make room."
+  },
+  "continuum": {
+    "role": "Spectral harmony",
+    "tint": "#ffe47d",
+    "metal": "drift",
+    "say": "Hear the harmonics slip into a chord."
+  },
+  "coriolis": {
+    "role": "Modulation effects",
+    "tint": "#c5aeff",
+    "metal": "orbit",
+    "say": "Send the sound into orbit."
+  },
+  "crestline": {
+    "role": "Loudness processor",
+    "tint": "#ffad70",
+    "metal": "pulse",
+    "say": "Listen to the attack as the peaks come down."
+  },
+  "diptych": {
+    "role": "Dual filter",
+    "tint": "#edee74",
+    "metal": "drift",
+    "say": "Two filters. Hear how they move together."
+  },
+  "livecut-redux": {
+    "role": "Beat slicer",
+    "tint": "#ff865a",
+    "metal": "flare",
+    "say": "Catch a piece of the break. Turn it inside out."
+  },
+  "pole-field": {
+    "role": "Morphing filterbank",
+    "tint": "#f0a1fd",
+    "metal": "drift",
+    "say": "Hold the note. Let the filter do the playing."
+  },
+  "prism-vein": {
+    "role": "Chord resonator",
+    "tint": "#83efff",
+    "metal": "bloom",
+    "say": "There's a chord hiding inside that sound."
+  },
+  "remanence": {
+    "role": "Tape echo",
+    "tint": "#ffc65e",
+    "metal": "orbit",
+    "say": "Slow the tape. Hear the pitch fall."
+  }
+}

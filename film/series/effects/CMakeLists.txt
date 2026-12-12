@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+cmake_minimum_required(VERSION 3.25)
+project(SoloEffects LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
+include("${STUDIO_ROOT}/cmake/StudioHelpers.cmake")
+hba_enable_ccache()
+foreach(product bench conduit continuum coriolis crestline diptych pole-field prism-vein remanence)
+    add_subdirectory("${STUDIO_ROOT}/products/${product}" ${product} EXCLUDE_FROM_ALL)
+endforeach()
+add_executable(insert insert.cpp)
+target_link_libraries(insert PRIVATE bn_engine cd_engine cn_engine co_engine cr_engine dp_engine pf_engine pv_engine rm_engine nlohmann_json::nlohmann_json)
+
+add_subdirectory("../../music" music)
