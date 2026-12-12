@@ -3,11 +3,11 @@
 
 #include "xd/ui/preset_print.h"
 
+#include <hba/core/preset_order.h>
 #include <hba/core/test_signals.h>
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -112,15 +112,7 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& presetPath) {
-    bank_.clear();
-    std::vector<std::filesystem::path> files;
-    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(presetPath).parent_path()))
-        if (entry.path().extension() == ".json")
-            files.push_back(entry.path());
-    std::sort(files.begin(), files.end());
-    for (const auto& file : files)
-        if (auto parsed = parsePreset(readFile(file.string())))
-            bank_.push_back(std::move(*parsed));
+    bank_ = hba::core::snapshotBank<hba::core::InitFirst>(presetPath, parsePreset);
 }
 
 void FakeModel::loadPreset(int index) {
@@ -128,14 +120,6 @@ void FakeModel::loadPreset(int index) {
         load(bank_[static_cast<std::size_t>(index)]);
 }
 
-void FakeModel::stepPreset(int delta) {
-    if (bank_.empty())
-        return;
-    int at = 0;
-    for (std::size_t i = 0; i < bank_.size(); ++i)
-        if (bank_[i].name == name_)
-            at = static_cast<int>(i);
-    loadPreset((at + delta + static_cast<int>(bank_.size())) % static_cast<int>(bank_.size()));
-}
+void FakeModel::stepPreset(int delta) { loadPreset(hba::core::stepPresetIndex(bank_, name_, delta)); }
 
 } // namespace xd::ui
