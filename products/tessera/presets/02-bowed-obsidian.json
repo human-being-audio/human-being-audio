@@ -132,7 +132,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",

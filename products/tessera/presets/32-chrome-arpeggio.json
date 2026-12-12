@@ -81,13 +81,13 @@
         },
         {
             "source": "Macro 1",
-            "dest": "filterCutoff",
-            "amount": 0.55
+            "dest": "attackSnap",
+            "amount": 0.22
         },
         {
             "source": "Macro 1",
-            "dest": "attackSnap",
-            "amount": 0.4
+            "dest": "grainSizeMs",
+            "amount": -0.4
         },
         {
             "source": "Macro 2",
@@ -98,6 +98,11 @@
             "source": "Macro 2",
             "dest": "warmth",
             "amount": 0.42
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 3",

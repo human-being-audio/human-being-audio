@@ -102,12 +102,12 @@
         {
             "source": "Macro 3",
             "dest": "filterEnvAmt",
-            "amount": 0.5
+            "amount": 0.3
         },
         {
             "source": "Macro 3",
-            "dest": "attackSnap",
-            "amount": 0.4
+            "dest": "filterCutoff",
+            "amount": 0.14
         },
         {
             "source": "Macro 4",
@@ -127,12 +127,17 @@
         {
             "source": "Macro 6",
             "dest": "subSplitHz",
-            "amount": 0.45
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filterCutoff",
+            "amount": -0.35
         },
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.32
+            "amount": -0.52
         },
         {
             "source": "Macro 8",

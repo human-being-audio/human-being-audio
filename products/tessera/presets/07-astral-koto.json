@@ -87,17 +87,27 @@
         {
             "source": "Macro 1",
             "dest": "cursorX",
-            "amount": 0.4
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 2",
             "dest": "filterRes",
-            "amount": 0.45
+            "amount": 0.42
         },
         {
             "source": "Macro 2",
-            "dest": "filterShape",
-            "amount": 0.4
+            "dest": "filterCutoff",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.14
         },
         {
             "source": "Macro 3",
@@ -135,9 +145,19 @@
             "amount": 0.48
         },
         {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
             "source": "Macro 7",
             "dest": "ampRelease",
-            "amount": 0.45
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 7",
+            "dest": "haloDecay",
+            "amount": 0.52
         },
         {
             "source": "Macro 8",

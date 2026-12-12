@@ -97,12 +97,17 @@
         {
             "source": "Macro 2",
             "dest": "filterRes",
-            "amount": 0.48
+            "amount": 0.5
         },
         {
             "source": "Macro 2",
             "dest": "filterShape",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterCutoff",
+            "amount": -0.37
         },
         {
             "source": "Macro 3",
@@ -142,17 +147,22 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.08
         },
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.42
+            "amount": 0.63
         },
         {
             "source": "Macro 8",
             "dest": "haloDamp",
-            "amount": -0.35
+            "amount": -0.4
         }
     ]
 }

@@ -82,12 +82,12 @@
         {
             "source": "Macro 1",
             "dest": "attackSnap",
-            "amount": 0.45
+            "amount": 0.21
         },
         {
             "source": "Macro 1",
-            "dest": "filterCutoff",
-            "amount": 0.45
+            "dest": "grainSizeMs",
+            "amount": -0.36
         },
         {
             "source": "Macro 2",
@@ -132,22 +132,32 @@
         {
             "source": "Macro 6",
             "dest": "warmth",
-            "amount": 0.48
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.11
         },
         {
             "source": "Macro 7",
             "dest": "ampRelease",
-            "amount": 0.45
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 7",
+            "dest": "haloDecay",
+            "amount": 0.48
         },
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.5
+            "amount": 0.43
         },
         {
             "source": "Macro 8",
             "dest": "haloDecay",
-            "amount": 0.42
+            "amount": 0.36
         }
     ]
 }

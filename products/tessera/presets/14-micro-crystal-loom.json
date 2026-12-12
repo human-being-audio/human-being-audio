@@ -122,12 +122,27 @@
         {
             "source": "Macro 5",
             "dest": "filterCutoff",
-            "amount": 0.52
-        },
-        {
-            "source": "Macro 5",
-            "dest": "filterRes",
-            "amount": 0.35
+            "amount": -0.72,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

@@ -117,17 +117,27 @@
         {
             "source": "Macro 5",
             "dest": "pitchLock",
-            "amount": 0.5
+            "amount": -0.64
         },
         {
             "source": "Macro 6",
             "dest": "shimmer",
-            "amount": 0.55
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 6",
+            "dest": "haloShimmer",
+            "amount": 0.54
         },
         {
             "source": "Macro 7",
             "dest": "warmth",
             "amount": 0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.07
         },
         {
             "source": "Macro 8",

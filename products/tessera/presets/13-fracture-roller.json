@@ -109,6 +109,11 @@
             "amount": 0.48
         },
         {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
             "source": "Macro 3",
             "dest": "cursorX",
             "amount": 0.52
@@ -141,22 +146,32 @@
         {
             "source": "Macro 6",
             "dest": "stereoSpread",
-            "amount": 0.52
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "haloWidth",
+            "amount": 0.34
         },
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.45
+            "amount": 0.62
         },
         {
             "source": "Macro 8",
             "dest": "haloDecay",
-            "amount": 0.35
+            "amount": 0.38
         }
     ]
 }

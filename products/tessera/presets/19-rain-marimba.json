@@ -82,12 +82,37 @@
         {
             "source": "Macro 1",
             "dest": "attackSnap",
-            "amount": 0.45
+            "amount": 0.12
         },
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.48
+            "amount": -0.84,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterEnvAmt",
+            "amount": 0.12
         },
         {
             "source": "Macro 2",
@@ -122,7 +147,12 @@
         {
             "source": "Macro 5",
             "dest": "warmth",
-            "amount": 0.5
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.14
         },
         {
             "source": "Macro 6",

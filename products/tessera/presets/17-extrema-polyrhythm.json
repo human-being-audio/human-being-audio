@@ -106,7 +106,7 @@
         {
             "source": "Macro 2",
             "dest": "filterCutoff",
-            "amount": 0.52
+            "amount": -0.62
         },
         {
             "source": "Macro 2",
@@ -151,7 +151,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.48
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.11
         },
         {
             "source": "Macro 8",
