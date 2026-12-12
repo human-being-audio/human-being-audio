@@ -10,6 +10,7 @@
 //   8. Sample-rate invariance (44.1 / 48 / 96 kHz) & getTailLengthSeconds -90 dBFS coverage
 #include "ts/engine.h"
 #include "ts/params.h"
+#include "ts/preset.h"
 
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/extrema_ola.h>
@@ -251,6 +252,26 @@ TEST_CASE("Wait-free SampleExchange terrain swap mid-note stays finite and glitc
             REQUIRE(std::abs(L[static_cast<std::size_t>(i)]) <= 2.0f);
         }
     }
+}
+
+TEST_CASE("Glacial Choir's Mod Wheel and Aftertouch routes move the cursor and filter", "[engine][truth]") {
+    const auto preset = ts::parsePreset(R"({"modMatrix":[
+        {"source":"Mod Wheel","dest":"cursorX","amount":0.35},
+        {"source":"Aftertouch","dest":"filterCutoff","amount":0.32}
+    ]})");
+    REQUIRE(preset);
+    ts::Engine engine;
+    engine.prepare(48000.0, 64);
+    engine.setRoutes(preset->routes);
+    engine.noteOn(60, 0.85f, 1);
+    float left[64]{}, right[64]{};
+    ts::TelemetrySnapshot rest, played;
+    engine.process(preset->params, {}, {}, left, right, 64, &rest);
+    engine.process(preset->params, {}, {.modWheel = 0.5f, .pressure = 0.75f}, left, right, 64, &played);
+    CHECK(played.modSends[0] == Approx(0.175));
+    CHECK(played.modSends[1] == Approx(0.24));
+    CHECK(played.modulated[ts::ParamId::cursorX] > rest.modulated[ts::ParamId::cursorX]);
+    CHECK(played.modulated[ts::ParamId::filterCutoff] > rest.modulated[ts::ParamId::filterCutoff]);
 }
 
 TEST_CASE("MPE per-channel expression moves voice pitch and timbre independently", "[engine][truth]") {
