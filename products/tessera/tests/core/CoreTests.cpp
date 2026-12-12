@@ -4,10 +4,16 @@
 #include "ts/preset.h"
 #include "ts/terrain.h"
 
+#include <hba/core/preset_json.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
 
@@ -31,6 +37,37 @@ TEST_CASE("Tessera parameter table fits Live 64-param budget and round-trips tex
         REQUIRE(parsed.has_value());
         REQUIRE(*parsed == Approx(s.def).margin(std::max(0.05f, 0.02f * std::abs(s.max - s.min))));
     }
+}
+
+TEST_CASE("Tessera loads every written factory route, including wheel and aftertouch", "[core][preset]") {
+    int files = 0;
+    for (const auto& file : std::filesystem::directory_iterator(TS_PRESET_DIR)) {
+        if (file.path().extension() != ".json")
+            continue;
+        std::ifstream in(file.path());
+        const std::string json{std::istreambuf_iterator<char>(in), {}};
+        std::string error;
+        const auto preset = ts::parsePreset(json, &error);
+        CAPTURE(file.path().filename().string(), error);
+        REQUIRE(preset);
+        const auto routes = hba::core::Json::parse(json).at("modMatrix");
+        const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
+                                        [](const ts::ModRoute& route) { return route.active(); });
+        CHECK(static_cast<std::size_t>(used) == routes.size());
+        ++files;
+    }
+    CHECK(files > 0);
+}
+
+TEST_CASE("Tessera rejects broken preset routes while a session keeps what it can read", "[core][preset]") {
+    const std::string routes = R"([{"source":"Velocity","dest":"filterCutoff","amount":-1,"via":"Unknown"}])";
+    std::string error;
+    CHECK_FALSE(ts::parsePreset(R"({"modMatrix":)" + routes + "}", &error));
+    CHECK(error.find("route 1") != std::string::npos);
+    CHECK(ts::parseRoutes(routes)[0].source == ts::ModSource::vel);
+    CHECK_FALSE(ts::parsePreset(R"({"modMatrix":[{"source":"Typo","dest":"cursorX","amount":0.2}]})"));
+    CHECK_FALSE(ts::parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"typo","amount":0.2}]})"));
+    CHECK_FALSE(ts::parsePreset(R"({"modMatrix":[{"source":"Wheel","dest":"cursorX","amount":0.2,"map":0}]})"));
 }
 
 TEST_CASE("Preset JSON serialization round-trips parameters, routes, curves, and macro names", "[core]") {
