@@ -18,7 +18,7 @@ namespace ln {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = ln::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -32,13 +32,10 @@ struct PresetTraits {
         std::function<void(bool& hasPrint, int& rootMidi, int& stacks)> printMeta;
     };
     static constexpr const char* nameProperty = "LineagePresetName";
-    static constexpr std::string_view opening = "";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
     static constexpr auto userOrder = hba::host::PresetOrder::byName;
     static constexpr auto& renamed = kRenamedPresets;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
     // Its parameters (not Quality or the pad's touch and hold), curves, routes, macro names and print.

@@ -20,7 +20,7 @@ namespace tf {
 // edited on the message thread, and reach the audio thread through the store's mailbox.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = tf::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -28,14 +28,9 @@ struct PresetTraits {
         Matrix& matrix;
     };
     static constexpr const char* nameProperty = "presetName";
-    // The factory preset the parameters' defaults already are.
-    static constexpr std::string_view opening = "Coupled Reese";
-    static constexpr bool loadsOpening = false;
-    static constexpr auto order = hba::host::PresetOrder::byName;
     static constexpr auto& renamed = kRenamedPresets;
 
     static hba::host::FactoryPresets factory();
-    static std::ptrdiff_t categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
     // Its parameters (not Quality, a machine setting), curves, routes and macro names.

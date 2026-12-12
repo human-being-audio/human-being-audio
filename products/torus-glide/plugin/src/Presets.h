@@ -18,7 +18,7 @@ namespace tg {
 // The Motion modulators' drawn curves.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = PresetData;
     struct Stores {
         Stores(juce::AudioProcessorValueTreeState& s, CurveStore& c, MatrixStore& m, RouteStore& r)
@@ -34,11 +34,8 @@ struct PresetTraits {
         std::atomic<int>* pendingPack = nullptr;
     };
     static constexpr const char* nameProperty = "TorusGlidePresetName";
-    static constexpr std::string_view opening = "";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) {
         return parsePresetJson(json, error);
     }

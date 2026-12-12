@@ -19,11 +19,19 @@
 
 #include <hba/dsp/envelope_curve.h>
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace dt {
+
+inline constexpr std::array<std::string_view, 5> kPresetCategories{
+    "Neurofunk", "Analog Twin-T", "Halftime & UKG", "Techno & Industrial", "Acoustic & Reference",
+};
+using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 struct Preset {
     std::string name = "Datum Neuro 52Hz";

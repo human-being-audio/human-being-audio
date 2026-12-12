@@ -9,11 +9,22 @@
 #include "cl/modulation.h"
 #include "cl/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace cl {
+
+inline constexpr std::array<std::string_view, 8> kPresetCategories{
+    "Drum & Bass", "Halftime", "Jungle", "Breaks", "Club", "Bass Music", "Strike Body", "MIDI Slicer"};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
+    // The parameters' defaults with an empty grid, which the session shows by this name.
+    static constexpr std::string_view opening = "Default Beat";
+    static constexpr bool loadsOpening = false;
+};
 
 struct Preset {
     std::string name;

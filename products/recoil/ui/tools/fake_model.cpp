@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
+#include <hba/core/preset_order.h>
+
 #include <hba/core/hash.h>
 #include <hba/dsp/gain.h>
 
@@ -107,18 +109,7 @@ void FakeModel::loadPreset(int index) {
         load(bank_[static_cast<std::size_t>(index)]);
 }
 
-void FakeModel::stepPreset(int delta) {
-    if (bank_.empty())
-        return;
-    int cur = 0;
-    for (int i = 0; i < static_cast<int>(bank_.size()); ++i)
-        if (bank_[static_cast<std::size_t>(i)].name == name_) {
-            cur = i;
-            break;
-        }
-    const int n = static_cast<int>(bank_.size());
-    loadPreset(((cur + delta) % n + n) % n);
-}
+void FakeModel::stepPreset(int delta) { loadPreset(hba::core::stepPresetIndex(bank_, name_, delta)); }
 
 bool FakeModel::loadFile(const std::string& path) {
     auto parsed = parsePreset(readText(path));
@@ -129,18 +120,7 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& presetPath) {
-    bank_.clear();
-    const auto dir = std::filesystem::path(presetPath).parent_path();
-    std::vector<std::filesystem::path> files;
-    if (std::filesystem::exists(dir)) {
-        for (const auto& entry : std::filesystem::directory_iterator(dir))
-            if (entry.path().extension() == ".json")
-                files.push_back(entry.path());
-    }
-    std::sort(files.begin(), files.end());
-    for (const auto& f : files)
-        if (auto p = parsePreset(readText(f)))
-            bank_.push_back(std::move(*p));
+    bank_ = hba::core::snapshotBank<hba::core::InitFirst>(presetPath, parsePreset);
     factoryCount_ = static_cast<int>(bank_.size());
 }
 

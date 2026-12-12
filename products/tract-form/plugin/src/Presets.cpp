@@ -3,20 +3,10 @@
 #include <BinaryData.h>
 #include <hba/host/parameters.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace tf {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {BinaryData::namedResourceList, nullptr, BinaryData::namedResourceListSize, BinaryData::getNamedResource};
-}
-
-std::ptrdiff_t PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Rollers", "Classic", "Vocal",
-                                                            "Reese",   "Sub",     "Pluck & Stab"};
-    return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

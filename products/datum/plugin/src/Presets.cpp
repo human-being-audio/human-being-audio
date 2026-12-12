@@ -5,22 +5,11 @@
 
 #include <hba/host/parameters.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace dt {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {DatumPresetsData::namedResourceList, DatumPresetsData::originalFilenames,
             DatumPresetsData::namedResourceListSize, DatumPresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 5> kOrder{
-        "Neurofunk", "Analog Twin-T", "Halftime & UKG", "Techno & Industrial", "Acoustic & Reference",
-    };
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
