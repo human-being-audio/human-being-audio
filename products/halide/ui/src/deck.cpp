@@ -94,7 +94,8 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "OSC A  ·  WAVETABLE", [&ctx] { return choiceText(ctx, ParamId::oscATable); });
     Page& p = *page;
-    p.setRole("16 mip-mapped wavetables with phase/amplitude modifiers and equal-power unison.");
+    p.setRole("32 mip-mapped wavetables with phase/amplitude modifiers and equal-power unison.");
+    p.tokens(ParamId::oscABank, "BANK", 11.5f, 14.0f);
     p.chooser(ParamId::oscATable, "WAVETABLE");
     p.chooser(ParamId::oscAModMode, "MODIFIER");
     p.tokens(ParamId::unisonVoices, "UNISON VOICES", 11.5f, 14.0f);
@@ -120,6 +121,7 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());
+        k.add(ctx.model.get(ParamId::oscABank));
         k.add(ctx.model.get(ParamId::oscATable));
         k.add(ctx.model.get(ParamId::oscAPos));
         k.add(ctx.model.get(ParamId::oscAModMode));
@@ -131,7 +133,7 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
     g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Params played = ctx.model.playedParams();
-        const int tableIdx = played.choice(ParamId::oscATable);
+        const int tableIdx = played.wavetableIndex();
         const auto modMode = static_cast<OscModMode>(played.choice(ParamId::oscAModMode));
         const float pos = std::clamp(played[ParamId::oscAPos], 0.0f, 1.0f);
         const float warp = std::clamp(played[ParamId::oscAWarp], -1.0f, 1.0f);
@@ -139,7 +141,7 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
 
         char cap[96];
         std::snprintf(cap, sizeof cap, "%s  ·  POS %.0f%%  ·  %s  ·  DRAG POS / WARP",
-                      upper(choices::wavetable[static_cast<std::size_t>(tableIdx)]).c_str(),
+                      upper(choices::wavetable[static_cast<std::size_t>(tableIdx % kTablesPerBank)]).c_str(),
                       static_cast<double>(pos * 100.0f),
                       upper(choices::oscModMode[static_cast<std::size_t>(modMode)]).c_str());
         hba::kit::drawCaption(canvas, graph, cap);
@@ -238,6 +240,11 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());
+        k.add(ctx.model.get(ParamId::oscABank));
+        k.add(ctx.model.get(ParamId::oscATable));
+        k.add(ctx.model.get(ParamId::oscAPos));
+        k.add(ctx.model.get(ParamId::oscAWarp));
+        k.add(ctx.model.get(ParamId::oscAModMode));
         k.add(ctx.model.get(ParamId::oscBShape));
         k.add(ctx.model.get(ParamId::oscBPitch));
         k.add(ctx.model.get(ParamId::oscBFine));
@@ -295,7 +302,7 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         // Resulting Thru-Zero FM modulated carrier in amethyst-white
         {
             std::array<float, kN> wave{};
-            sampleOscDisplayWave(wave, played.choice(ParamId::oscATable), played[ParamId::oscAPos],
+            sampleOscDisplayWave(wave, played.wavetableIndex(), played[ParamId::oscAPos],
                                  static_cast<OscModMode>(played.choice(ParamId::oscAModMode)),
                                  played[ParamId::oscAWarp], shape, fm, ring, visRatio, fb);
             float ox = 0.0f, oy = 0.0f;

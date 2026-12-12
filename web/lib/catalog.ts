@@ -653,10 +653,10 @@ const PRODUCT_DETAILS = {
     tagline:
       "Crystalline wavetables, thru-zero linear FM, ten nonlinear filters and Hadamard space.",
     alt: "Halide wavetable and thru-zero linear FM polyphonic synthesizer showing its 3D wavetable crystal ribbon, dual nonlinear filter refraction spectrum, ADAA1 shaper curve, stereo bloom vectorscope and deck controls",
-    body: "Twelve polyphonic and MPE voices pair 16 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation and six Strike transient exciters. Sculpt through ten nonlinear filter topologies in Series, Parallel, Split or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, clean pitch-locked sub anchor and three-stage Stereo Space.",
+    body: "Twelve polyphonic and MPE voices pair 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation and six Strike transient exciters. Sculpt through ten nonlinear filter topologies in Series, Parallel, Split or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, clean pitch-locked sub anchor and three-stage Stereo Space.",
     features: [
       [
-        "16 mip-mapped wavetables, modifiers & thru-zero linear FM",
+        "32 mip-mapped wavetables, modifiers & thru-zero linear FM",
         "Scan 16-frame mip-mapped wavetables with PhaseBend, HardSync, WaveWrap, EdgeXOR and Tilt modifiers, equal-power stereo unison, pitch-stable thru-zero linear FM from Oscillator B, ring modulation and six velocity-shaped Strike transient exciters.",
       ],
       [
@@ -669,7 +669,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 57 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 107 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   coriolis: {
     kind: "Cross-feedback modulation & morphing space FX",

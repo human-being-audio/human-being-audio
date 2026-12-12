@@ -5,16 +5,16 @@ import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Halide is a 12-voice polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer. Each voice combines 16 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation, and six physical or digital Strike transient exciters.",
+    "Halide is a 12-voice polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer. Each voice combines 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation, and six physical or digital Strike transient exciters.",
     "Signals pass through two nonlinear filter stages offering ten exact small-signal-verified topologies in Series, Parallel, Split, or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, followed by a clean pitch-locked sub anchor and a three-stage Stereo Space chain (3-phase Symphonic Ensemble, 6-stage Stereo Phaser, and 8-tap Hadamard Crystal Echo).",
   ],
   quickStart: [
     "Load Halide on a MIDI instrument track. A new instance opens on Init (Crystal Glass through parallel Sine LP 24 and Comb+ filters).",
     "Play from a keyboard or MPE controller and drag on the ribbon to move the sound. To audition with the mouse, click TOUCH OFF on the stage: a press on the ribbon then plays a note or chord (Shift-click the chip or scroll over it for Note, Min7, Maj7 or 9th; right-click it for its menu). Click HOLD to latch it hands-free while sculpting, whether Touch Play is on or not.",
-    "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position vertically across the 16 slices (Y) and Modifier Warp horizontally (X), hold Shift + drag horizontally for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through all 16 wavetable banks.",
+    "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position vertically across the 16 slices (Y) and Modifier Warp horizontally (X), hold Shift + drag horizontally for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through the 16 families in the selected bank.",
     "Drag either glowing pole orb (1 or 2) directly across the Dual Filter Refraction spectrum to sweep Cutoff and Resonance, click SERIES / PARALLEL / SPLIT / CROSS-FB to switch filter routing, and drag across the Opal Gold Shaper card for Inter-Stage Drive × Audio-Rate Filter FM.",
     "Drag the WAV chip onto your DAW timeline or desktop to bounce and export a stereo chord stem directly from the live patch.",
-    "Open the preset library from the top bar to browse 57 factory presets across Init, Keys, Pads, Plucks, Leads, Bass, Chords, and Textures, each with eight custom performance macros.",
+    "Open the preset library from the top bar to browse 107 factory presets across Init, Keys, Pads, Plucks, Leads, Bass, Chords, and Textures, each with eight custom performance macros.",
   ],
   examples: [
     {
@@ -64,7 +64,8 @@ const manual: ProductManual = {
     {
       title: "Osc A (Wavetable & Unison)",
       body: [
-        "Choose from 16 band-limited mip-mapped wavetables (Analog Pure, Crystal Glass, Tine Electric, Hollow Organ, Formant Choir, Brass Horn, Resonant Sweep, Digital Glaze, Pluck String, Metallic Bell, Sync Edge, Woody Reed, Sub Fold, Pulse Lush, Transwave Air, and Liquid Metal), each holding 16 frames of 256 samples with smooth linear morphing.",
+        "Use BANK to switch between Original and Contrast. Each of the 16 families has a different wavetable in each bank. The ribbon marks Contrast with II. The bank is saved in presets and sessions, while Wavetable automation selects the same family in either bank.",
+        "Choose from 16 band-limited mip-mapped wavetables per bank (Analog Pure, Crystal Glass, Tine Electric, Hollow Organ, Formant Choir, Brass Horn, Resonant Sweep, Digital Glaze, Pluck String, Metallic Bell, Sync Edge, Woody Reed, Sub Fold, Pulse Lush, Transwave Air, and Liquid Metal), each holding 16 frames of 256 samples with smooth linear morphing.",
         "MODIFIER reshapes phase or amplitude in Clean, PhaseBend, HardSync, WaveWrap, EdgeXOR, or Tilt mode, controlled by WARP. UNISON stacks 1, 2, 3, or 5 detuned strands with equal-power stereo panning that holds exact 0 dB center unity.",
       ],
       sections: ["Oscillators"],
@@ -114,7 +115,7 @@ const manual: ProductManual = {
     "macro{n}":
       "The first eight host parameters so hardware controllers map all eight performance macros on Bank 1.",
     oscAPos:
-      "Scans smoothly across all 16 band-limited frames in the active wavetable bank.",
+      "Scans smoothly across all 16 band-limited frames in the active wavetable.",
     oscAWarp:
       "Controls the depth and polarity of the selected phase or amplitude modifier on Oscillator A.",
     oscBFmAmt:

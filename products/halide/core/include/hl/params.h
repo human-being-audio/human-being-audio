@@ -203,6 +203,7 @@ enum class ParamId : std::uint8_t {
     mod4Loop,
     mod4Feel,
     mod4Swing,
+    oscABank,
 
     count
 };
@@ -283,7 +284,8 @@ using hba::dsp::dual::DriveMode;
 enum class VoiceMode : std::uint8_t { poly = 0, mono = 1, legato = 2 };
 enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
 
-inline constexpr int kWavetableCount = 16;
+inline constexpr int kTablesPerBank = 16;
+inline constexpr int kWavetableCount = 2 * kTablesPerBank;
 
 struct ParamSpec {
     ParamId id{};
@@ -306,7 +308,8 @@ struct ParamSpec {
 
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, kWavetableCount> wavetable{
+inline constexpr std::array<std::string_view, 2> wavetableBank{"Original", "Contrast"};
+inline constexpr std::array<std::string_view, kTablesPerBank> wavetable{
     "Analog Pure",    "Crystal Glass", "Tine Electric", "Hollow Organ",  "Formant Choir", "Brass Horn",
     "Resonant Sweep", "Digital Glaze", "Pluck String",  "Metallic Bell", "Sync Edge",     "Woody Reed",
     "Sub Fold",       "Pulse Lush",    "Transwave Air", "Liquid Metal",
@@ -708,7 +711,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRow
     std::to_array(detail::kFixedRows),
     // Non-automatable 4 Motion Modulators
     detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
-    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}));
+    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
+    std::array{
+        detail::ch(ParamId::oscABank, "oscABank", "Wave Bank", choices::wavetableBank, 0, Section::osc, 0.0f, false)});
 
 static_assert(
     [] {
@@ -755,6 +760,10 @@ struct Params {
     float& operator[](ParamId id) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
     float operator[](ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
     bool on(ParamId id) const noexcept HBA_NONBLOCKING { return (*this)[id] >= 0.5f; }
+    int wavetableIndex() const noexcept HBA_NONBLOCKING {
+        return choice(ParamId::oscABank) * kTablesPerBank + choice(ParamId::oscATable);
+    }
+
     int choice(ParamId id) const noexcept HBA_NONBLOCKING {
         const auto& s = spec(id);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
