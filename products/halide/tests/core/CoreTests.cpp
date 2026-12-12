@@ -6,6 +6,8 @@
 #include "hl/shaper_law.h"
 #include "hl/wavetables.h"
 
+#include <hba/dsp/stft.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -65,11 +67,21 @@ TEST_CASE("Preset imports report the bad slot and reject an oversized matrix", "
     CHECK_FALSE(hl::parsePreset(R"({"modMatrix":{}})"));
 }
 
+TEST_CASE("Legacy presets open on Original and new presets must identify their bank", "[core][preset]") {
+    const auto original = hl::parsePreset(R"({"schemaVersion":1,"params":{"oscATable":"Liquid Metal"}})");
+    REQUIRE(original);
+    CHECK(original->params.wavetableIndex() == 15);
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":2,"params":{}})"));
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":2,"params":{"oscABank":"Missing"}})"));
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":3})"));
+}
+
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
     hl::Preset p;
     p.name = "Silver Prism";
     p.category = "Keys";
     p.params[hl::ParamId::oscATable] = 2.0f;
+    p.params[hl::ParamId::oscABank] = 1.0f;
     p.params[hl::ParamId::oscAPos] = 0.64f;
     p.params[hl::ParamId::oscBFmAmt] = 0.42f;
     p.params[hl::ParamId::filt1Cutoff] = 1850.0f;
@@ -90,6 +102,7 @@ TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and
     const auto back = hl::parsePreset(json, &err);
     INFO(err);
     REQUIRE(back.has_value());
+    CHECK(back->params.wavetableIndex() == 18);
     CHECK(back->name == p.name);
     CHECK(back->category == p.category);
     CHECK(back->params[hl::ParamId::oscATable] == Catch::Approx(2.0f));
@@ -102,8 +115,9 @@ TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and
     CHECK(back->routes[0].map.count == 3);
 }
 
-TEST_CASE("All 16 wavetables are finite, zero-mean, bounded, and octave mip-limited", "[core]") {
+TEST_CASE("All 32 wavetables are finite, zero-mean, bounded, and octave mip-limited", "[core]") {
     const auto& bank = hl::wavetableBank();
+    REQUIRE(bank.tables.size() == 32);
     for (int ti = 0; ti < hl::kWavetableCount; ++ti) {
         for (int fi = 0; fi < hl::kWtFrames; ++fi) {
             const auto& mip0 =
@@ -122,6 +136,46 @@ TEST_CASE("All 16 wavetables are finite, zero-mean, bounded, and octave mip-limi
             CHECK(rms > 0.20);
             CHECK(rms < 0.72);
             CHECK(mip0[hl::kWtSamples] == mip0[0]);
+        }
+    }
+}
+
+TEST_CASE("Contrast tables have distinct spectra and a moving scan", "[core]") {
+    const auto& tables = hl::wavetableBank().tables;
+    const auto distance = [](const hl::WavetableFrame& a, const hl::WavetableFrame& b) {
+        double power = 0;
+        for (std::size_t n = 0; n < hl::kWtSamples; ++n) {
+            const double delta = a.mips[0].data[n] - b.mips[0].data[n];
+            power += delta * delta;
+        }
+        return std::sqrt(power / hl::kWtSamples);
+    };
+    for (std::size_t i = hl::kTablesPerBank; i < tables.size(); ++i) {
+        const auto& frames = tables[i].frames;
+        CAPTURE(i);
+        CHECK(distance(frames.front(), frames.back()) > 0.1);
+        for (std::size_t j = 0; j < i; ++j) {
+            CAPTURE(j);
+            CHECK(distance(frames[hl::kWtFrames / 2], tables[j].frames[hl::kWtFrames / 2]) > 0.05);
+        }
+    }
+}
+
+TEST_CASE("Every mip removes harmonics above its octave limit", "[core]") {
+    const hba::dsp::RealFft<hl::kWtSamples> fft;
+    for (const auto& table : hl::wavetableBank().tables) {
+        for (const auto& frame : table.frames) {
+            for (std::size_t m = 1; m < frame.mips.size(); ++m) {
+                auto real = frame.mips[m].data;
+                CHECK(real.front() == real.back());
+                std::array<float, hl::kWtSamples> imag{};
+                fft.transformComplex(real.data(), imag.data(), false);
+                const std::size_t nyquist = hl::kWtSamples / 2;
+                double residual = std::abs(real[0]);
+                for (std::size_t k = (nyquist >> m) + 1; k <= nyquist; ++k)
+                    residual += std::abs(real[k]) + std::abs(imag[k]);
+                CHECK(residual / hl::kWtSamples < 1.0e-5);
+            }
         }
     }
 }

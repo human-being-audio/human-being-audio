@@ -632,10 +632,10 @@ TEST_CASE("Adversarial deterministic DSP fuzz across all filters, routings, shap
         eng.setOversamplingOverride(1);
         std::array<float, 256> l{}, r{};
 
-        // 24 extreme patches per sample rate = 120 adversarial combinations covering every filter, routing, and shaper!
-        for (int c = 0; c < 24; ++c) {
+        for (int c = 0; c < hl::kWavetableCount; ++c) {
             hl::Params p;
-            p[hl::ParamId::oscATable] = static_cast<float>(c % hl::kWavetableCount);
+            p[hl::ParamId::oscATable] = static_cast<float>(c % hl::kTablesPerBank);
+            p[hl::ParamId::oscABank] = static_cast<float>(c / hl::kTablesPerBank);
             p[hl::ParamId::oscAPos] = static_cast<float>(nextU());
             p[hl::ParamId::oscAModMode] = static_cast<float>(c % static_cast<int>(hl::OscModMode::count));
             p[hl::ParamId::oscAWarp] = static_cast<float>(nextU() * 2.0 - 1.0);

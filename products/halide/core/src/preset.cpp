@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -22,7 +23,8 @@ struct RouteFormat {
 std::string serializePreset(const Preset& preset) {
     using hba::core::Json;
     Json root;
-    root["schemaVersion"] = kPresetSchemaVersion;
+    const bool original = preset.params.choice(ParamId::oscABank) == 0;
+    root["schemaVersion"] = original ? 1 : kPresetSchemaVersion;
     root["product"] = "halide";
     root["name"] = preset.name;
     root["category"] = preset.category;
@@ -30,7 +32,7 @@ std::string serializePreset(const Preset& preset) {
     Json params = Json::object();
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto& spec = kParams[i];
-        if (!presetCarries(spec.id))
+        if (!presetCarries(spec.id) || (original && spec.id == ParamId::oscABank))
             continue;
         const float v = clampValue(spec, preset.params[spec.id]);
         if (spec.kind == ParamKind::toggle) {
@@ -101,6 +103,15 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error)
             if (error)
                 *error = "preset requires a newer version of Halide";
             return std::nullopt;
+        }
+        if (sv == 2) {
+            const auto params = root.find("params");
+            const auto bank = params == root.end() ? std::string{} : hba::core::jsonStringOr(*params, "oscABank");
+            if (std::ranges::find(choices::wavetableBank, bank) == choices::wavetableBank.end()) {
+                if (error)
+                    *error = "preset requires a known Osc A bank";
+                return std::nullopt;
+            }
         }
     }
 

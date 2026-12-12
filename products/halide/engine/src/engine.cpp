@@ -789,7 +789,7 @@ struct Engine::Impl {
         double peakFltEnv = 0.0;
         double peakModEnv = 0.0;
 
-        const int oscATable = params.choice(ParamId::oscATable);
+        const int oscATable = params.wavetableIndex();
         const auto oscAMod = static_cast<OscModMode>(params.choice(ParamId::oscAModMode));
         const int uniIdx = params.choice(ParamId::unisonVoices);
         const int uniCount = kUnisonCounts[static_cast<std::size_t>(uniIdx)];
