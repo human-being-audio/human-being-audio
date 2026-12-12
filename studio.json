@@ -347,6 +347,16 @@
       "tier": "paid",
       "stage": "development"
     },
+    "soliton": {
+      "name": "Soliton",
+      "artifacts": "plugin/Soliton_artefacts/Release",
+      "bundle": "com.humanbeingmusic.soliton",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Sltn",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "coriolis": {
       "name": "Coriolis",
       "artifacts": "plugin/Coriolis_artefacts/Release",

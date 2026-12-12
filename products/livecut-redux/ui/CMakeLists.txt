@@ -9,6 +9,8 @@ add_library(lc_ui STATIC
     src/effects.cpp
     src/kit_model.cpp
     src/pages.cpp
+    src/performance.h
+    src/performance.cpp
     src/panels.h
     src/phrase.cpp
     src/phrase.h

@@ -1,0 +1,32 @@
+# Play a two-axis automation gesture, then exercise each page while sound is live.
+tick 6
+expect touchPlay 0
+down 260 308
+drag 480 198
+up 480 198
+expect prism 0.282 0.01
+expect advection 0.749 0.01
+expect sounding 0
+note on
+tick 8
+focus 1
+tick 5
+focus 2
+tick 5
+focus 3
+tick 5
+focus 4
+tick 5
+focus 5
+tick 5
+focus 6
+tick 5
+focus 7 4
+tick 5
+focus 7 5
+tick 5
+note off
+size 70
+focus 0
+tick 135
+still 60

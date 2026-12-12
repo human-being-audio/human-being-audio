@@ -52,14 +52,16 @@ using hba::core::Unit;
 enum class ParamKind : std::uint8_t { continuous, choice, toggle };
 
 // The eight cutting modes: three classic procedures (CutProc11, WarpCut, SQPusher), Bounce, Rush, Loops,
-// Grain and Tape.
-enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops, grain, tape };
+// Flip and Tape.
+enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops, flip, tape };
 inline constexpr int kProcedureCount = 8;
+inline constexpr int kPadPositions = 257; // both ends and every binary division through 1/256
+inline constexpr int kLastPin = 1 + 10 * 3 * kPadPositions * kPadPositions;
 // Always: Livecut cuts while the host plays. Held: it cuts while Cut is held (the stage, a MIDI note, the Cut
 // parameter) or latched, from the next unit of its grid, and lets go on the next beat or bar (Quantize).
 enum class Play : std::uint8_t { always, held };
 enum class FilterType : std::uint8_t { lowPass, bandPass, highPass, suction, sweep };
-enum class TapeLayout : std::uint8_t { cycle, stops };
+enum class TapeLayout : std::uint8_t { cycle, stops, splice };
 
 using ModMode = hba::dsp::LaneMode;
 using ModShape = hba::dsp::LaneWaveform;
@@ -269,6 +271,37 @@ enum class ParamId : std::uint8_t {
     mod2Loop,
     mod2Feel,
     mod2Swing,
+    gesture,
+    pin1,
+    pin2,
+    pin3,
+    pin4,
+    pin5,
+    pin6,
+    pin7,
+    pin8,
+    pin9,
+    pin10,
+    pin11,
+    pin12,
+    flipChance,
+    flipEnd,
+    flipPattern,
+    flipReach,
+    samplerMix,
+    samplerClock,
+    grainMix,
+    spliceChance,
+    spliceEnd,
+    splicePattern,
+    spliceBrake,
+    glitchBypass,
+    returnGesture,
+    playerLocal,
+    playerChance,
+    playerEnd,
+    playerX,
+    playerY,
 
     count
 };
@@ -323,9 +356,17 @@ struct ParamSpec {
 };
 
 namespace choices {
+inline constexpr std::array<std::string_view, 12> gestures{
+    "Off", "Phrase", "Stretch", "Reply", "CutProc11", "WarpCut", "SQPusher", "Bounce", "Rush", "Loops", "Flip", "Tape"};
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher", "Bounce",
-                                                                         "Rush",      "Loops",   "Grain",    "Tape"};
+                                                                         "Rush",      "Loops",   "Flip",     "Tape"};
+// The first eight capture IDs stay in procedure order, followed by the three performance-only modes.
+constexpr std::string_view captureName(std::size_t code) noexcept {
+    if (code < procedure.size())
+        return procedure[code];
+    return code < procedure.size() + 3 ? gestures[1 + code - procedure.size()] : "Unknown";
+}
 // Units a bar: the grid every cut is a whole number of.
 inline constexpr std::array<std::string_view, 7> grid{"6", "8", "12", "16", "18", "24", "32"};
 inline constexpr std::array<std::string_view, 2> play{"Always", "Held"};
@@ -337,7 +378,7 @@ inline constexpr std::array<std::string_view, 2> combType{"Feedforward", "Feedba
 inline constexpr std::array<std::string_view, 5> filterType{"Low-pass", "Band-pass", "High-pass", "Suction", "Sweep"};
 inline constexpr std::array<std::string_view, 6> driveMode{"Drive",     "Wavefold",    "Digital Wrap",
                                                            "Rectifier", "Soft Bounce", "Asym 4:1"};
-inline constexpr std::array<std::string_view, 2> tapeLayout{"Cycle", "Stops"};
+inline constexpr std::array<std::string_view, 3> tapeLayout{"Cycle", "Stops", "Splice"};
 inline constexpr std::array<std::string_view, 2> tapeCurve{"Linear", "Smooth"};
 inline constexpr std::array<std::string_view, 4> beats{"1/2 beat", "1 beat", "2 beats", "4 beats"};
 inline constexpr std::array<std::string_view, 2> shiftMode{"Ring", "Shift"};
@@ -723,7 +764,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(
             detail::ranged(P::impactDecay, "impactDecay", "Mod Decay", 5.0f, 1000.0f, 80.0f, U::ms, 0.0f, S::impact)),
 
-        // Grain and Tape cutting modes, and the ring / frequency shift (Glitch).
+        // Grain effect, Tape cutting mode, and the ring / frequency shift (Glitch).
         detail::vary(detail::setup(detail::amount(P::grainActivity, "grainActivity", "Activity", 0.5f, S::grain)),
                      0.5f),
         detail::vary(detail::setup(detail::ranged(P::grainSize, "grainSize", "Size", 10.0f, 160.0f, 40.0f, U::ms, 0.0f,
@@ -739,7 +780,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
                                                   U::cents, 1.0f, S::grain)),
                      0.35f),
         detail::vary(detail::setup(detail::amount(P::grainPan, "grainPan", "Pan Spread", 0.3f, S::grain)), 0.4f),
-        detail::setup(detail::choice(P::tapeLayout, "tapeLayout", "Tape", choices::tapeLayout, 0, S::tape)),
+        detail::setup(detail::choice(P::tapeLayout, "tapeLayout", "Tape", choices::tapeLayout, 2, S::tape)),
         detail::vary(detail::setup(detail::ranged(P::tapeStart, "tapeStart", "Start Speed", 0.0f, 1.0f, 1.0f, U::ratio,
                                                   1.0f, S::tape)),
                      0.4f),
@@ -788,10 +829,49 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(
             detail::perBlock(detail::amount(P::spectralMix, "spectralMix", "Spectral Mix", 1.0f, S::resonance))),
     };
+    const ParamSpec performance[] = {
+        detail::setup(detail::choice(P::gesture, "gesture", "Gesture", choices::gestures, 0, S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::pin1, "pin1", "Pin 1.2", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin2, "pin2", "Pin 1.3", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin3, "pin3", "Pin 1.4", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin4, "pin4", "Pin 2.2", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin5, "pin5", "Pin 2.3", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin6, "pin6", "Pin 2.4", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin7, "pin7", "Pin 3.2", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin8, "pin8", "Pin 3.3", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::unrouted(detail::whole(P::pin9, "pin9", "Pin 3.4", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(
+            detail::unrouted(detail::whole(P::pin10, "pin10", "Pin 4.2", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(
+            detail::unrouted(detail::whole(P::pin11, "pin11", "Pin 4.3", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(
+            detail::unrouted(detail::whole(P::pin12, "pin12", "Pin 4.4", 0, kLastPin, 0, U::none, S::phrase))),
+        detail::setup(detail::amount(P::flipChance, "flipChance", "Flip Chance", .62f, S::phrase)),
+        detail::setup(detail::amount(P::flipEnd, "flipEnd", "Flip End Bias", .70f, S::phrase)),
+        detail::setup(detail::amount(P::flipPattern, "flipPattern", "Flip Pattern", .58f, S::phrase)),
+        detail::setup(detail::amount(P::flipReach, "flipReach", "Flip Reach", .60f, S::phrase)),
+        detail::setup(detail::perBlock(detail::amount(P::samplerMix, "samplerMix", "Sampler Mix", 0.f, S::glitch))),
+        detail::setup(detail::perBlock(detail::ranged(P::samplerClock, "samplerClock", "Sampler Clock", 8000.f, 48000.f,
+                                                      24000.f, U::hz, 1.f, S::glitch))),
+        detail::setup(detail::perBlock(detail::amount(P::grainMix, "grainMix", "Grain Mix", 0.f, S::grain))),
+        detail::setup(detail::amount(P::spliceChance, "spliceChance", "Splice Chance", .6f, S::tape)),
+        detail::setup(detail::amount(P::spliceEnd, "spliceEnd", "Splice End Bias", .72f, S::tape)),
+        detail::setup(detail::amount(P::splicePattern, "splicePattern", "Splice Rhythm", .42f, S::tape)),
+        detail::setup(detail::amount(P::spliceBrake, "spliceBrake", "Splice Brake", .55f, S::tape)),
+        detail::setup(detail::toggle(P::glitchBypass, "glitchBypass", "Glitch Bypass", false, S::glitch)),
+        detail::setup(
+            detail::choice(P::returnGesture, "returnGesture", "Last Gesture", choices::gestures, 0, S::phrase)),
+        detail::setup(detail::toggle(P::playerLocal, "playerLocal", "Independent Pads", false, S::phrase)),
+        detail::setup(detail::amount(P::playerChance, "playerChance", "Player Chance", .50f, S::phrase)),
+        detail::setup(detail::amount(P::playerEnd, "playerEnd", "Player End Bias", .72f, S::phrase)),
+        detail::setup(detail::amount(P::playerX, "playerX", "Player Shape X", .59f, S::phrase)),
+        detail::setup(detail::amount(P::playerY, "playerY", "Player Shape Y", .79f, S::phrase)),
+    };
     return hba::core::joinRows(
         std::to_array(fixed),
         // Mod 1: a bar's sine; Mod 2: a four-bar rise. Neither moves anything until a route reaches for it.
-        detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.on = 1.0f, .rate = 3, .shape = 2}));
+        detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.on = 1.0f, .rate = 3, .shape = 2}),
+        std::to_array(performance));
 }
 } // namespace detail
 

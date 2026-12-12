@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "phrase.h"
+#include "performance.h"
 
 #include "engine/EngineTelemetry.h"
 #include "engine/Forecast.h"
@@ -302,7 +303,8 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
     const double unitsPerBeat = static_cast<double>(upb) / beatsPerBar;
     const float laneBottom = L.y + L.h;
 
-    if (style.ruler) {
+    const bool performance = fourBarGrid(ctx) && L.inH > 0;
+    if (style.ruler && !performance) {
         for (int bar = 0; bar <= bars; ++bar) {
             const float x = L.unitX(static_cast<double>(bar * upb));
             vline(canvas, x, L.y, L.h, one, theme.inkA(0.20f * a));
@@ -335,6 +337,10 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
         }
     }
 
+    if (performance) {
+        drawPerformance(canvas, ctx, L, picture);
+        return;
+    }
     const double recorded = picture.live ? t.position : -1.0;
     const auto current = style.playhead >= 0.0 ? cutAt(phrase, style.playhead) : std::nullopt;
 

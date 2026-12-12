@@ -1,0 +1,52 @@
+# Audition the selected key and chord, then move the held chord without touching the patch.
+tick 6
+down 888 85
+up 888 85
+choose G2
+down 942 85
+up 942 85
+choose Minor 7
+down 1003 85
+up 1003 85
+choose 4 bars
+down 1150 85
+up 1150 85
+tick 18
+expect audition.low 43
+expect audition.high 53
+expect export.note 43
+expect export.chord 1
+expect export.bars 4
+down 888 85
+up 888 85
+choose Octave 3
+tick 65
+expect audition.low 55
+expect audition.high 65
+expect export.note 55
+expect touchPlay 0
+down 1150 85
+up 1150 85
+tick 320
+expect sounding 0
+still 75
+tick 5
+down 888 85
+up 888 85
+choose F3
+shift 1
+wheel 888 85 3
+tick 5
+expect export.note 65
+wheel 888 85 -5
+shift 0
+tick 5
+expect export.note 29
+
+# The chosen chord is remembered for Poly but mono plays and exports the root.
+param voiceMode 1
+tick 4
+expect export.chord 0
+param voiceMode 0
+tick 4
+expect export.chord 1

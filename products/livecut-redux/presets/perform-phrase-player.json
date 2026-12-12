@@ -1,0 +1,71 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Phrase Player",
+    "category": "Perform",
+    "params": {
+        "macro1": 0.5,
+        "macro2": 0.72,
+        "macro3": 0.59,
+        "macro4": 0.79,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 4.0,
+        "phraseMax": 4.0,
+        "procedure": "CutProc11",
+        "seed": 360.0,
+        "grid": "16",
+        "quantize": "Bar",
+        "straight": false,
+        "subAnchor": 0.0,
+        "limiter": true,
+        "driveOn": true,
+        "driveMode": "Digital Wrap",
+        "driveDb": 12.0,
+        "driveMix": 0.0,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftHz": 135.0,
+        "shiftRepeat": 600.0,
+        "shiftMix": 0.0,
+        "gesture": "Phrase",
+        "transientOn": true,
+        "transientAttack": 9.0,
+        "transientMix": 0.0
+    },
+    "macroNames": [
+        "Chance",
+        "End",
+        "Shape",
+        "Depth",
+        "Drive",
+        "Shift",
+        "Punch",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 5",
+            "dest": "driveMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "transientMix",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

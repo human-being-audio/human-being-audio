@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { isProductSlug, STUDIO } from "./catalog.ts";
 import type { StoreEnv, StoreItem } from "./store.ts";
 import { BUNDLE, nameOf, polarApi, SUPPORT_EMAIL } from "./store.ts";
+import type { Utm } from "./utm.ts";
 
 export interface CheckoutInput {
   productId: string;
@@ -10,6 +11,7 @@ export interface CheckoutInput {
   origin: string;
   ip?: string | null;
   nonce?: string | null;
+  utm?: Utm | null;
 }
 
 export interface PolarCheckout {
@@ -74,9 +76,17 @@ export const buyerCookie = (nonce: string, secure: boolean): string =>
   `${BUYER_COOKIE}=${nonce}; Path=/thanks; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 
 // Polar checkout for one store item, what a buyer sees when the store can't take the order, and
-// the order /thanks shows when Polar returns the buyer.
+// the order /thanks shows when Polar returns the buyer. The visit's utm_* go in the checkout's
+// metadata under their own names, which Polar copies to the order, as its checkout links do.
 export const createCheckout = async (
-  { productId, item, origin, ip = null, nonce = null }: CheckoutInput,
+  {
+    productId,
+    item,
+    origin,
+    ip = null,
+    nonce = null,
+    utm = null,
+  }: CheckoutInput,
   env: StoreEnv = process.env,
   send: FetchLike = fetch
 ): Promise<PolarCheckout> => {
@@ -84,6 +94,7 @@ export const createCheckout = async (
     body: JSON.stringify({
       ...(ip !== null && ip.length > 0 ? { customer_ip_address: ip } : {}),
       metadata: {
+        ...utm,
         item,
         ...(nonce !== null && nonce.length > 0 ? { buyer: nonce } : {}),
       },

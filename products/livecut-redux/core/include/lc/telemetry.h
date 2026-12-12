@@ -7,17 +7,18 @@
 //
 // Positions are in units of the phrase's grid (Grid: units a bar), counted from the phrase's first bar line, before
 // swing: the same musical time the procedures plan in. A cut's source is where its read begins, in the same time: a
-// cut replays its block from the block's start, so its source is the block's start unless a transform (Studio's
-// attack align) moved it.
+// repeat normally replays the block's start. Grain follows the input at each subdivision unless transformed.
 #pragma once
 
 #include "lc/modulation.h"
 #include "lc/modulators.h"
 #include "lc/params.h"
+#include "lc/slice_cursor.h"
 
 #include <hba/dsp/lane_math.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <type_traits>
@@ -51,7 +52,7 @@ enum class BlockKind : std::uint8_t {
     rush,       // Rush: the roll into the bar line
     loop,       // Loops: a replay of the loop (its level in the cut's loopLevel)
     tape,       // Tape: a stop or a cycle
-    grain,      // Grain: a cloud of grains over the block
+    grain,      // Grain: a fresh strike and its pitched tail on each subdivision
     count
 };
 
@@ -60,8 +61,8 @@ inline constexpr std::array<std::string_view, static_cast<std::size_t>(BlockKind
     "Straight", "Bounce", "Ratchet", "Halftime", "Track", "Rush",  "Loop",   "Tape",    "Grain"};
 
 // A cut's flags.
-inline constexpr std::uint8_t kCutLive = 1;     // it plays the input as it arrives (a block's first cut)
-inline constexpr std::uint8_t kCutReversed = 2; // it reads backwards (Studio)
+inline constexpr std::uint8_t kCutLive = 1;     // it plays the input as it arrives
+inline constexpr std::uint8_t kCutReversed = 2; // it reads backwards
 inline constexpr std::uint8_t kCutAligned = 4;  // Studio's attack align moved its source
 inline constexpr std::uint8_t kCutStarted = 8;  // the engine has started playing it
 
@@ -88,7 +89,10 @@ struct BlockReport {
     BlockKind kind = BlockKind::plain;
     std::uint8_t reader = 0;  // internal engine family (0 classic, 1 grain, 2 tape)
     std::uint8_t planned = 1; // 1: the engine planned it; 0: a forecast
-    std::uint8_t pad = 0;
+    std::int8_t performanceBeat = -1; // 0..15 in a performance, -1 for ordinary cuts
+    std::uint8_t gesture = 0;         // 0 leaves the beat intact
+    std::uint8_t variant = 0;
+    float x = 0, y = 0;
 };
 
 struct PhraseReport {
@@ -99,7 +103,7 @@ struct PhraseReport {
     std::uint16_t unitsPerBar = 8;
     float beatsPerBar = 4.0f;   // quarter notes a bar (3.5 in 7/8)
     float startUnits = 0.0f;    // a phrase started mid-bar (after a transport start) begins this far in
-    std::uint8_t procedure = 0; // lc::Procedure (0..7: includes Grain and Tape)
+    std::uint8_t procedure = 0; // choices::captureName, including Phrase, Stretch and Reply
     std::uint8_t reader = 0;    // internal engine family (0 classic, 1 grain, 2 tape)
     std::uint8_t overflow = 0;  // more blocks or cuts than fit: the last ones are left out
     std::uint8_t pad = 0;
@@ -130,6 +134,12 @@ enum class CutStatus : std::uint8_t {
     error,    // the stream stopped (a source unavailable, a plan overflowed, the spectral engine fell behind)
 };
 
+struct SliceWave {
+    SliceCursor cursor{};
+    static constexpr std::size_t bins = 256;
+    std::array<float, bins> peaks{};
+};
+
 struct Telemetry {
     // The transport, as the engine last read it.
     bool playing = false;
@@ -151,6 +161,7 @@ struct Telemetry {
     // phrase read it, and what Livecut sent out at that moment.
     std::array<float, kWaveBins> inputWave{};
     std::array<float, kWaveBins> outputWave{};
+    SliceWave slice{};
 
     // The meters: sample peaks over the last block, before and after Livecut, and the limiter's gain reduction (dB).
     float inPeakL = 0.0f, inPeakR = 0.0f;

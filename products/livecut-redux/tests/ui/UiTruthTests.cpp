@@ -5,6 +5,7 @@
 #include "harness.h"
 #include "lc/ui/editor.h"
 #include "phrase.h"
+#include "performance.h"
 #include "theme.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -139,4 +140,114 @@ TEST_CASE("Pointing at a cut says what it is and what it plays", "[ui][truth]") 
 TEST_CASE("The editor opens in the family's 1280 x 800 frame", "[ui]") {
     STATIC_REQUIRE(lc::ui::kDefaultWidth == 1280);
     STATIC_REQUIRE(lc::ui::kDefaultHeight == 800);
+}
+
+TEST_CASE("Flip previews macro-routed hits without offering pins on the classic strip", "[ui][truth]") {
+    auto harness = std::make_unique<lc::ui::Harness>();
+    REQUIRE(harness->loadFile(presetPath("jungle-grain-octave-throw.json")));
+    harness->setParamLive(lc::ParamId::macro1, 1.f);
+    harness->refreshVisuals();
+    lc::ui::Context ctx(*harness);
+    for (int i = 1; i < 16; ++i) {
+        if (i % 4 == 0)
+            continue;
+        const auto label = lc::ui::beatName(ctx, i);
+        CAPTURE(i, label);
+        CHECK(label.find("Flip") != std::string::npos);
+        CHECK(label.find("pin") == std::string::npos);
+    }
+}
+
+TEST_CASE("Switching players keeps the patch, the open station and the pads in one undo step", "[ui][player]") {
+    using P = lc::ParamId;
+    for (bool classic : {true, false}) {
+        CAPTURE(classic);
+        auto h = std::make_unique<lc::ui::Harness>();
+        REQUIRE(h->loadFile(presetPath(classic ? "jungle-break-chopper.json" : "perform-phrase-player.json")));
+        lc::ui::Context ctx(*h);
+        ctx.setFocus(lc::ui::Focus::slice);
+        h->setParamLive(P::samplerMix, .23f);
+        h->setParamLive(P::macro3, .31f);
+        h->refreshVisuals();
+        const auto title = h->presetName();
+        const auto mode = h->get(P::procedure);
+        if (classic) {
+            lc::ui::switchPlayer(ctx, true);
+            CHECK(h->get(P::playerLocal) == 1.f);
+            h->undo();
+            CHECK(h->get(P::gesture) == 0.f);
+            CHECK(h->get(P::playerLocal) == 0.f);
+            h->redo();
+            CHECK(h->get(P::playerLocal) == 1.f);
+        }
+        REQUIRE(h->get(P::gesture) == 1.f);
+        lc::ui::selectGesture(ctx, 9);
+        lc::ui::cycleBeat(ctx, 1);
+        const float pin = h->get(P::pin1);
+        CHECK(pin > 1.f);
+        ctx.writing = true;
+        lc::ui::switchPlayer(ctx, false);
+        CHECK_FALSE(ctx.writing);
+        CHECK(h->get(P::gesture) == 0.f);
+        CHECK(h->get(P::procedure) == mode);
+        h->undo();
+        CHECK(h->get(P::gesture) == 10.f);
+        CHECK(h->get(P::returnGesture) == 0.f);
+        h->redo();
+        lc::ui::switchPlayer(ctx, true);
+        CHECK(h->get(P::gesture) == 10.f);
+        CHECK(h->get(P::pin1) == pin);
+        CHECK(std::abs(h->get(classic ? P::playerX : P::macro3) - .58f) < 1.e-5f);
+        if (classic)
+            CHECK(std::abs(h->get(P::macro3) - .31f) < 1.e-5f);
+        CHECK(std::abs(h->get(P::samplerMix) - .23f) < 1.e-5f);
+        CHECK(h->presetName() == title);
+        CHECK(ctx.focus == lc::ui::Focus::slice);
+    }
+}
+
+TEST_CASE("Slice follows different audible beats at 172 BPM and clears its cursor at stop", "[ui][slice]") {
+    auto h = std::make_unique<lc::ui::Harness>();
+    REQUIRE(h->loadFile(presetPath("perform-phrase-player.json")));
+    h->setParamLive(lc::ParamId::gesture, 10);
+    h->setParamLive(lc::ParamId::macro1, 1);
+    h->play(96);
+    h->refreshVisuals();
+    const auto a = h->visuals().slice;
+    REQUIRE(a.cursor.performance);
+    CHECK(std::abs(a.cursor.frames - 16744) <= 1);
+    CHECK(*std::max_element(a.peaks.begin(), a.peaks.end()) > 0.01f);
+    h->play(20);
+    h->refreshVisuals();
+    const auto b = h->visuals().slice;
+    CHECK(b.cursor.serial != a.cursor.serial);
+    CHECK(b.peaks != a.peaks);
+    h->setPlaying(false);
+    h->refreshVisuals();
+    CHECK(h->visuals().slice.cursor.frames == 0);
+}
+
+TEST_CASE("Independent pads forecast and pin the values played through the matrix", "[ui][player]") {
+    using P = lc::ParamId;
+    auto h = std::make_unique<lc::ui::Harness>();
+    REQUIRE(h->loadFile(presetPath("jungle-break-chopper.json")));
+    lc::ui::Context ctx(*h);
+    lc::ui::switchPlayer(ctx, true);
+    lc::ui::selectGesture(ctx, 9);
+    h->setParamLive(P::playerChance, .5f);
+    h->setParamLive(P::macro1, 1);
+    h->beginMatrixEdit();
+    h->setModRoute(0, lc::makeRoute(lc::ModSource::macro1, P::playerChance, 1));
+    h->setModRoute(1, lc::makeRoute(lc::ModSource::macro1, P::playerX, 1));
+    h->endMatrixEdit();
+    h->setPlaying(false);
+    h->refreshVisuals();
+    const auto expected = livecut::engine::performanceFrom(h->playedParams()).move(3, 4);
+    CAPTURE(h->get(P::playerLocal), h->get(P::gesture), h->get(P::macro1), h->playedParams()[P::playerChance],
+            h->playedParams()[P::playerX]);
+    REQUIRE(expected.active);
+    REQUIRE(expected.x > .99f);
+    CHECK(lc::ui::beatName(ctx, 3).find("Flip") != std::string::npos);
+    lc::ui::cycleBeat(ctx, 3);
+    CHECK(h->get(P::pin3) == static_cast<float>(livecut::engine::encodePin(expected)));
 }

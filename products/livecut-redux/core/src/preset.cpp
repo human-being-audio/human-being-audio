@@ -2,6 +2,7 @@
 #include "lc/preset.h"
 
 #include "lc/legacy.h"
+#include "lc/renamed.h"
 
 #include <hba/core/preset_codec.h>
 
@@ -13,6 +14,7 @@ namespace lc {
 namespace {
 struct Format {
     static constexpr const auto& kParams = kParamSpecs;
+    static constexpr std::span<const hba::core::Renamed> kRenamed = kRenamedLabels;
     static constexpr int kIndent = 4;
     static constexpr auto kFloats = hba::core::Floats::shortest;
     static constexpr auto kVia = hba::core::Via::refused;
@@ -76,13 +78,13 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
             if (val.is_string()) {
                 const auto s = val.get<std::string>();
                 if (s == "Grain")
-                    readerOverride = Procedure::grain;
+                    readerOverride = Procedure::flip;
                 else if (s == "Tape")
                     readerOverride = Procedure::tape;
             } else if (val.is_number()) {
                 const int idx = static_cast<int>(std::lround(val.get<double>()));
                 if (idx == 1)
-                    readerOverride = Procedure::grain;
+                    readerOverride = Procedure::flip;
                 else if (idx == 2)
                     readerOverride = Procedure::tape;
             }
@@ -100,6 +102,10 @@ std::optional<PresetData> parsePresetJson(std::string_view json, std::string* er
     }
     if (readerOverride)
         data.params.set(ParamId::procedure, static_cast<float>(*readerOverride));
+
+    if (data.params.choice(ParamId::procedure) == static_cast<int>(Procedure::tape) &&
+        !paramsObj.contains("tapeLayout"))
+        data.params.set(ParamId::tapeLayout, static_cast<float>(TapeLayout::cycle));
 
     if (!Codec::readMatrix(*root, data, error) || !Codec::readCurves(*root, data.curves, error))
         return std::nullopt;

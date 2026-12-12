@@ -88,7 +88,7 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 # an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
-BATCH = {"ubuntu": 9, "realtime": 25, "windows": 12, "macos": 8}
+BATCH = {"ubuntu": 9, "realtime": 26, "windows": 13, "macos": 9}
 # The plan's products that each lane's batches are dealt from.
 BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
 # Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its

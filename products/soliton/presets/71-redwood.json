@@ -1,0 +1,264 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Redwood",
+    "category": "Winds",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.26,
+        "tilt": -0.31,
+        "odd": 0.52,
+        "detune": 2,
+        "subLevel": 0.51,
+        "width": 0.4,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.18,
+        "viscosity": 0.09,
+        "prism": 0,
+        "stretch": 0,
+        "breath": 0.15,
+        "grain": 0.34,
+        "ripple": 0.12,
+        "phase": 0.25,
+        "cutoff": 2240,
+        "resonance": 0.22,
+        "highpass": 20,
+        "fltEnvAmt": 0.18,
+        "phaserMix": 0,
+        "phaserRate": 0.24,
+        "phaserOffset": 0.1,
+        "phaserSpacing": 0.45,
+        "ampAttack": 82,
+        "ampDecay": 720,
+        "ampSustain": 0.85,
+        "ampRelease": 483,
+        "fltAttack": 94,
+        "fltDecay": 385,
+        "fltSustain": 0.15,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 96,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.69,
+        "echoMix": 0.18,
+        "echoTime": 375,
+        "echoFeedback": 0.32,
+        "echoDiffusion": 0.46,
+        "chorusMix": 0.1,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.8,
+        "focus": 0.38,
+        "formantMix": 0.46,
+        "orbit": 0.04,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 55,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "2 bars",
+        "mod1Shape": "Sine",
+        "outputGain": -4.1
+    },
+    "macroNames": [
+        "Blaze",
+        "Pearl",
+        "Spring",
+        "Mist",
+        "Siren",
+        "Notch",
+        "Stab",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": 0.4354
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": 0.6687
+        },
+        {
+            "source": "Macro 1",
+            "dest": "resonance",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shape",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 2",
+            "dest": "odd",
+            "amount": -0.7812
+        },
+        {
+            "source": "Macro 3",
+            "dest": "stretch",
+            "amount": 0.47,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "prism",
+            "amount": 0.02,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "breath",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 4",
+            "dest": "chorusMix",
+            "amount": 0.6111
+        },
+        {
+            "source": "Macro 5",
+            "dest": "formant",
+            "amount": -0.29
+        },
+        {
+            "source": "Macro 5",
+            "dest": "formantMix",
+            "amount": 0.47
+        },
+        {
+            "source": "Macro 5",
+            "dest": "tilt",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserMix",
+            "amount": 0.98
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserOffset",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserSpacing",
+            "amount": 0.16
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": -0.9645
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampSustain",
+            "amount": -0.7294
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fltDecay",
+            "amount": -0.5756
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.4667
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.325
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.4889
+        },
+        {
+            "source": "Wheel",
+            "dest": "chorusMix",
+            "amount": 0.54
+        },
+        {
+            "source": "Pressure",
+            "dest": "cutoff",
+            "amount": 0.33
+        },
+        {
+            "source": "Slide",
+            "dest": "tilt",
+            "amount": 0.32
+        },
+        {
+            "source": "Mod Env",
+            "dest": "breath",
+            "amount": 0.28,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shape",
+            "amount": 0.08
+        }
+    ]
+}

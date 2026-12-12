@@ -539,6 +539,12 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product25 }}
+      - name: ${{ steps.batch.outputs.product26 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product26 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product26 }}
 
   # Each job is a batch of products that one runner builds, tests and checks in turn (native.py BATCH). A product's
   # step has the time its own job had, and the merge queue gives an entry 180 minutes in all.
@@ -700,6 +706,13 @@ jobs:
         uses: ./.github/actions/windows-product
         with:
           product: ${{ steps.batch.outputs.product12 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product13 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product13 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product13 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product13 }}
           editor-only: ${{ needs.plan.outputs.windows_editor_only }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
