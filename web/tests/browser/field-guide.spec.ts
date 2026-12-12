@@ -1,68 +1,125 @@
 import { expect, test } from "@playwright/test";
 
-import { noSideScroll } from "./helpers.ts";
+import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
+import { lessons } from "../../lib/lessons.ts";
+import { noSideScroll, runSequentially } from "./helpers.ts";
 
-test("navigate to Field Guides hub and open Pole Field interactive masterclass", async ({
+test("four field guides connect listening, studio practice and source", async ({
+  page,
+}) => {
+  await page.goto("/learn");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Field Guides"
+  );
+  await expect(page.locator(".guide-card")).toHaveCount(4);
+  await noSideScroll(page);
+  await runSequentially(lessons, async ({ slug, title }) => {
+    await expect(
+      page.locator(`a[href="/learn/${slug}"]`).first()
+    ).toBeVisible();
+    await page.goto(`/learn/${slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await runSequentially(["listen", "studio", "code"], async (id) => {
+      await expect(page.locator(`a[href="#${id}"]`)).toBeVisible();
+      await expect(page.locator(`#${id}`)).toBeVisible();
+    });
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      new RegExp(`/learn/${slug}$`, "u")
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      new RegExp(`/learn/${slug}/poster[.]webp$`, "u")
+    );
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+      "content",
+      new RegExp(PRODUCTS_BY_SLUG[slug].name, "u")
+    );
+    await expect(
+      page.getByRole("link", { name: `Get ${PRODUCTS_BY_SLUG[slug].name}` })
+    ).toHaveAttribute("href", `/plugins/${slug}#offer`);
+    await expect(page.locator("#code pre")).not.toBeVisible();
+    await page.locator("#code summary").click();
+    await expect(page.locator("#code pre")).toContainText(";");
+    await noSideScroll(page);
+    await page.goto("/learn");
+  });
+});
+for (const { slug, takes, clues } of lessons) {
+  test(`${slug} plays aligned examples on demand and stops when the film starts`, async ({
+    page,
+  }) => {
+    const media: string[] = [];
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("request", (r) => {
+      if (/\.(?:flac|mp4|vtt)$/u.test(r.url())) {
+        media.push(r.url());
+      }
+    });
+    await page.goto(`/learn/${slug}`);
+    const loop = page.getByRole("button", { name: "Play loop" });
+    await loop.scrollIntoViewIfNeeded();
+    expect(media).toEqual([]);
+    await loop.click();
+    const stop = page.getByRole("button", { name: "Stop loop" });
+    await expect(stop).toBeVisible();
+    await expect(page.locator(".listen-line > div")).toHaveAttribute(
+      "style",
+      /scaleX\(0\./u
+    );
+    await runSequentially(takes, async (take, i) => {
+      const button = page.getByRole("button", { name: take, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.getByText(clues[i] ?? "", { exact: true })
+      ).toBeVisible();
+    });
+    const mix = page.getByRole("switch", { name: "In the mix" });
+    await expect(mix).toHaveAttribute("aria-checked", "false");
+    await mix.click();
+    await expect(mix).toHaveAttribute("aria-checked", "true");
+    await expect(stop).toBeVisible();
+    await mix.click();
+    await expect(mix).toHaveAttribute("aria-checked", "false");
+    expect(media.filter((s) => s.endsWith(".flac"))).toHaveLength(4);
+    const backing = page.getByRole("link", { name: /Download the backing/u });
+    await expect(backing).toHaveAttribute(
+      "href",
+      `/learn/${slug}/audio/backing.flac`
+    );
+    await expect(backing).toHaveAttribute(
+      "download",
+      `hba-${slug}-backing.flac`
+    );
+    await page
+      .locator(".guide-film video")
+      .evaluate(async (v: HTMLVideoElement) => {
+        v.muted = true;
+        await v.play();
+      });
+    await expect(loop).toBeVisible();
+    await loop.click();
+    await expect(stop).toBeVisible();
+    expect(
+      await page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)
+    ).toBe(true);
+    await stop.click();
+    expect(errors).toEqual([]);
+  });
+}
+test("all five Pole Field experiments work without choosing a reader role", async ({
   page,
 }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => {
-    errors.push(error.message);
-  });
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      errors.push(message.text());
-    }
-  });
-
-  await page.goto("/learn");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "DSP Field Guides."
-  );
-  await page
-    .getByRole("link", { name: /Open Interactive Field Guide/iu })
-    .click();
-  await expect(page).toHaveURL(/\/learn\/pole-field$/u);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Painting With Poles."
-  );
-  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-    "content",
-    /\/learn\/pole-field$/u
-  );
-  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
-    "content",
-    /^Painting With Poles/u
-  );
-
-  // Depth switcher toggles Layer 1 / Layer 2 cleanly
-  await expect(
-    page.getByText("Layer 1 · The Musical Ear").first()
-  ).toBeVisible();
-  await expect(
-    page.getByText("Layer 2 · Under the Hood").first()
-  ).toBeVisible();
-
-  await page.getByRole("button", { exact: true, name: "Musician" }).click();
-  await expect(
-    page.getByText("Layer 1 · The Musical Ear").first()
-  ).toBeVisible();
-  await expect(page.getByText("Layer 2 · Under the Hood")).toHaveCount(0);
-
-  await page.getByRole("button", { exact: true, name: "DSP Engineer" }).click();
-  await expect(page.getByText("Layer 1 · The Musical Ear")).toHaveCount(0);
-  await expect(
-    page.getByText("Layer 2 · Under the Hood").first()
-  ).toBeVisible();
-
-  await page.getByRole("button", { exact: true, name: "Both Layers" }).click();
-
-  // Lab 1: slider adjusts Pole Frequency live
-  const poleSlider = page.locator("#l1-phz");
-  await poleSlider.fill("1850");
-  await expect(poleSlider).toHaveAttribute("aria-valuetext", "1850 Hz");
-
-  // Lab 3: one-click Producer Recipe updates cube & topology, and XY Morph Pad responds to keyboard arrows
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/learn/pole-field");
+  await expect(page.locator(".pf-experiments > details")).toHaveCount(5);
+  const open = async (name: string) => {
+    await page.getByText(name, { exact: true }).first().click();
+  };
+  await open("Move the filter");
   await page.getByRole("button", { name: "Hollow Phase Razor" }).click();
   await expect(
     page.getByRole("button", { exact: true, name: "Phase Razor" })
@@ -70,42 +127,41 @@ test("navigate to Field Guides hub and open Pole Field interactive masterclass",
   await expect(
     page.getByRole("button", { exact: true, name: "Hybrid" })
   ).toHaveAttribute("aria-pressed", "true");
-  const morphPad = page.getByRole("slider", {
-    name: /Interactive 2D XY morph pad/iu,
-  });
-  await morphPad.focus();
-  await page.keyboard.press("ArrowRight");
+  await page
+    .getByRole("slider", { name: /Interactive 2D XY morph pad/iu })
+    .press("ArrowRight");
   await expect(page.locator("#l3-x")).toHaveAttribute("aria-valuetext", "73%");
-
-  // Lab 4: AudioWorklet ADAA2 tone starts cleanly without minification/scope ReferenceErrors
-  const adaaPlay = page.getByRole("button", { name: /Hear Aliasing A\/B/iu });
-  await adaaPlay.click();
-  await expect(
-    page.getByRole("button", { name: /Stop Tone/iu })
-  ).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: /Stop Tone/iu }).click();
-
-  // Lab 5: live Burg LPC extraction switches targets without error
+  await open("Shape one peak");
+  const slider = page.locator("#l1-phz");
+  await slider.fill("1850");
+  await expect(slider).toHaveAttribute("aria-valuetext", "1850 Hz");
+  await open("Follow the sweep");
+  await expect(page.locator("#l2-t")).toBeVisible();
+  await open("Clean up distortion");
+  await page.getByRole("button", { name: "Play tone" }).click();
+  await expect(page.getByRole("button", { name: "Stop tone" })).toBeVisible();
+  await page.getByRole("button", { name: "Play loop" }).click();
+  await expect(page.getByRole("button", { name: "Play tone" })).toBeVisible();
+  await open("Borrow a sound");
   await page.getByRole("button", { name: "Glass Bell" }).click();
-  await expect(page.getByText("Lab 5 · Glass Bell (built-in)")).toBeVisible();
-
-  // Zero horizontal overflow at current & 320px mobile width
+  await expect(page.locator("output.pf-imprint")).toHaveText("Glass Bell");
   await noSideScroll(page);
-
-  // Closing download CTA opens Pole Field's plug-in page directly at its downloads/offer section
-  const downloadCta = page.getByRole("link", {
-    name: /Download Signed macOS \/ Win \/ Linux Build/iu,
-  });
-  await expect(downloadCta).toHaveAttribute(
-    "href",
-    "/plugins/pole-field#offer"
-  );
-  await downloadCta.click();
-  await expect(page).toHaveURL(/\/plugins\/pole-field#offer$/u);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Pole Field"
-  );
+  await page.locator('a[href="/plugins/pole-field#offer"]').click();
   await expect(page.locator("#offer")).toBeVisible();
-
   expect(errors).toEqual([]);
+});
+
+test("a device unable to open audio gives a clear error and lets the reader try again", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "AudioContext", { value: undefined });
+  });
+  await page.goto("/learn/tract-form");
+  const play = page.getByRole("button", { name: "Play loop" });
+  await play.click();
+  await expect(page.locator("#listen").getByRole("alert")).toContainText(
+    "audio"
+  );
+  await expect(play).toBeVisible();
 });

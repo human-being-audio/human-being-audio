@@ -263,7 +263,7 @@ export const manualDocument = (
     learn:
       product.learnHref === undefined
         ? undefined
-        : { href: product.learnHref, text: "Interactive DSP Field Guide →" },
+        : { href: product.learnHref, text: "Interactive field guide →" },
     name,
     note:
       manual === undefined

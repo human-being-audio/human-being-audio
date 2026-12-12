@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import { test } from "node:test";
+
+import { buildSitemap } from "../app/sitemap.ts";
+import { PRODUCTS } from "../lib/catalog.ts";
+import { lessons, ideas } from "../lib/lessons.ts";
+
+void test("four playable lessons link from the correct products and sitemap", () => {
+  const listed = new Set(
+    buildSitemap([]).map(({ url }) => new URL(url).pathname)
+  );
+  assert.deepEqual(
+    lessons.map((l) => l.slug),
+    ["pole-field", "tract-form", "cutline", "aperture"]
+  );
+  assert.equal(ideas.length, 4);
+  for (const { slug, learnHref } of PRODUCTS) {
+    const guide = lessons.some((l) => l.slug === slug);
+    assert.equal(learnHref, guide ? `/learn/${slug}` : undefined, slug);
+    assert.equal(listed.has(`/learn/${slug}`), guide, slug);
+  }
+});
+for (const lesson of lessons) {
+  const { slug } = lesson;
+  void test(`${slug} teaches the audible change, a session and the actual implementation`, () => {
+    assert.equal(lesson.takes.length, 3);
+    assert.equal(lesson.steps.length, 3);
+    const engine = readFileSync(
+      new URL(`../../products/${slug}/engine/src/engine.cpp`, import.meta.url),
+      "utf-8"
+    ).split("\n");
+    assert.equal(engine[lesson.line - 1]?.trim(), lesson.code, slug);
+    assert.ok(lesson.prompt.includes("?"), slug);
+  });
+  void test(`${slug} includes the real loop comparison, film and timed captions`, () => {
+    const folder = new URL(`../public/learn/${slug}/`, import.meta.url);
+    for (const id of ["a", "b", "c", "backing"]) {
+      const f = readFileSync(new URL(`audio/${id}.flac`, folder));
+      assert.equal(f.toString("ascii", 0, 4), "fLaC");
+      assert.equal(Math.floor(f.readUIntBE(18, 3) / 16), 48_000);
+      assert.equal(f.readUIntBE(21, 5) % 2 ** 36, 268_800);
+    }
+    for (const [name, limit] of [
+      ["film.mp4", 12 * 1024 * 1024],
+      ["poster.webp", 400 * 1024],
+    ] as const) {
+      const { size } = statSync(new URL(name, folder));
+      assert.ok(size > 0 && size <= limit, name);
+    }
+    const text = readFileSync(new URL("film.vtt", folder), "utf-8");
+    assert.match(text, /^WEBVTT\s/u);
+    assert.equal(text.split("-->").length, 8);
+  });
+}

@@ -1,5 +1,4 @@
 import {
-  FACTORY_CUBES,
   SAMPLE_RATE,
   compareCartesianVsPolar,
   stageZPoint,
@@ -80,8 +79,8 @@ export const drawBodeCanvas = (
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
-    ctx.fillStyle = "rgba(205,212,232,0.52)";
-    ctx.font = '10px "Martian Mono", monospace';
+    ctx.fillStyle = "rgba(205,212,232,0.8)";
+    ctx.font = '12px "Martian Mono", monospace';
     ctx.textAlign = "center";
     ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : `${hz}`, x, H - 7);
   }
@@ -93,8 +92,8 @@ export const drawBodeCanvas = (
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
-    ctx.fillStyle = "rgba(205,212,232,0.52)";
-    ctx.font = '9.5px "Martian Mono", monospace';
+    ctx.fillStyle = "rgba(205,212,232,0.8)";
+    ctx.font = '12px "Martian Mono", monospace';
     ctx.textAlign = "right";
     ctx.fillText(db > 0 ? `+${db}` : `${db}`, padL - 6, y + 3);
   }
@@ -196,14 +195,14 @@ export const drawZPlaneCanvas = (
   ctx.stroke();
 
   // Frequency landmarks
-  ctx.fillStyle = "rgba(205,212,232,0.52)";
-  ctx.font = '9.5px "Martian Mono", monospace';
+  ctx.fillStyle = "rgba(205,212,232,0.8)";
+  ctx.font = '12px "Martian Mono", monospace';
   ctx.textAlign = "left";
   ctx.fillText("0 Hz", cx + R + 5, cy + 3);
   ctx.textAlign = "right";
-  ctx.fillText("Nyq", cx - R - 5, cy + 3);
+  ctx.fillText("24k", cx - R - 5, cy + 3);
   ctx.textAlign = "center";
-  ctx.fillText("fs/4", cx, cy - R - 5);
+  ctx.fillText("12k", cx, cy - R - 5);
 
   const count = Math.min(activeStages, stages.length);
   for (let i = 0; i < count; i += 1) {
@@ -326,34 +325,25 @@ export const drawLab2TrajectoryCanvas = (
   ctx.stroke();
   ctx.setLineDash([]);
 
-  const drawDot = (
-    pt: PolarComparisonPoint,
-    color: string,
-    label: string
-  ): void => {
+  const drawDot = (pt: PolarComparisonPoint, color: string): void => {
     const x = cx + pt.r * R * Math.cos(pt.theta);
     const y = cy - pt.r * R * Math.sin(pt.theta);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = '10px "Martian Mono", monospace';
-    ctx.fillText(label, x + 9, y + 3);
   };
-  drawDot(lab2Data.polar, "#38d9a9", "Log-Polar");
-  drawDot(lab2Data.cartesian, "#ff6b6b", "Cartesian");
+  drawDot(lab2Data.polar, "#38d9a9");
+  drawDot(lab2Data.cartesian, "#ff6b6b");
 };
 
-/** Draws the Lab 3 2D XY Morph Pad with corner labels and glowing puck. */
+/** Draws the Lab 3 2D XY Morph Pad with glowing puck. */
 export const drawLab3MorphPadCanvas = (
   canvas: HTMLCanvasElement | null,
   logicalW: number,
   logicalH: number,
-  cubeIndex: number,
   morphX: number,
-  morphY: number,
-  morphZ: number
+  morphY: number
 ): void => {
   const ctx = prepareHiDpiCanvas(canvas, logicalW, logicalH);
   if (ctx === null) {
@@ -362,7 +352,6 @@ export const drawLab3MorphPadCanvas = (
 
   const W = logicalW;
   const H = logicalH;
-  const cube = FACTORY_CUBES[cubeIndex];
 
   ctx.strokeStyle = "rgba(255,255,255,0.08)";
   ctx.lineWidth = 1;
@@ -375,18 +364,8 @@ export const drawLab3MorphPadCanvas = (
     ctx.stroke();
   }
 
-  const faceOffset = morphZ >= 0.5 ? 4 : 0;
-  ctx.fillStyle = "rgba(220,226,245,0.78)";
-  ctx.font = '10.5px "Martian Mono", monospace';
-  ctx.textAlign = "left";
-  ctx.fillText(cube.cornerNames[faceOffset + 0], 10, 38);
-  ctx.fillText(cube.cornerNames[faceOffset + 2], 10, H - 10);
-  ctx.textAlign = "right";
-  ctx.fillText(cube.cornerNames[faceOffset + 1], W - 10, 38);
-  ctx.fillText(cube.cornerNames[faceOffset + 3], W - 10, H - 10);
-
   const px = 14 + morphX * (W - 28);
-  const py = 44 + morphY * (H - 64);
+  const py = 14 + morphY * (H - 28);
   ctx.strokeStyle = "rgba(232,121,197,0.35)";
   ctx.beginPath();
   ctx.moveTo(px, 0);
@@ -444,8 +423,8 @@ export const drawLab4SpectrumCanvas = (
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
-    ctx.fillStyle = "rgba(205,212,232,0.55)";
-    ctx.font = '9.5px "Martian Mono", monospace';
+    ctx.fillStyle = "rgba(205,212,232,0.8)";
+    ctx.font = '12px "Martian Mono", monospace';
     ctx.textAlign = "right";
     ctx.fillText(`${db}`, padL - 6, y + 3);
   }
@@ -455,7 +434,7 @@ export const drawLab4SpectrumCanvas = (
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
     ctx.stroke();
-    ctx.fillStyle = "rgba(205,212,232,0.55)";
+    ctx.fillStyle = "rgba(205,212,232,0.8)";
     ctx.textAlign = "center";
     ctx.fillText(`${khz}k`, x, H - 7);
   }

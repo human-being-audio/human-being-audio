@@ -5,6 +5,7 @@ import type { ProductSlug } from "../lib/catalog.ts";
 import { changelogPath } from "../lib/changelog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { UPDATED } from "../lib/legal.ts";
+import { lessons } from "../lib/lessons.ts";
 import { manualPath } from "../lib/manuals.ts";
 import { readReleasesForPage } from "../lib/releases.ts";
 import type { ProductRelease } from "../lib/releases.ts";
@@ -66,11 +67,11 @@ export const buildSitemap = (
     { changeFrequency: "yearly", priority: 0.5, url: url("/about") },
     { changeFrequency: "monthly", priority: 0.4, url: url("/press") },
     { changeFrequency: "monthly", priority: 0.6, url: url("/learn") },
-    {
-      changeFrequency: "monthly",
+    ...lessons.map(({ slug }) => ({
+      changeFrequency: "monthly" as const,
       priority: 0.6,
-      url: url("/learn/pole-field"),
-    },
+      url: url(`/learn/${slug}`),
+    })),
     { changeFrequency: "monthly", priority: 0.6, url: url(FAQ_PATH) },
     {
       changeFrequency: "yearly",
