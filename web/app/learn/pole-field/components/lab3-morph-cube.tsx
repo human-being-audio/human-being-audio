@@ -423,7 +423,7 @@ const Lab3MorphCube = ({
       </div>
       <CodeExcerpt
         file="products/pole-field/engine/src/engine.cpp"
-        lines="519-525"
+        lines="521-527"
         explanation="Sub Lock sends the low frequencies around the moving filter. This browser example uses a simplified split. The plug-in splits both channels, then combines the lows in mono."
         prompt="Add a button to hear only the protected low end. When I release it, restore the normal output without a click."
         code={CPP_SUBLOCK}

@@ -105,6 +105,29 @@ TEST_CASE("Routes with no response map play exactly what the source sends", "[co
     CHECK(rest == params);
 }
 
+TEST_CASE("Both stereo offsets match independent lattice evaluations throughout a morph", "[core]") {
+    pf::PreparedCube cube;
+    pf::ImprintData imprint;
+    imprint.setSlot(2, pf::cubeAt(0).corners[3]);
+    for (int i = 0; i < pf::kNumCubes; ++i) {
+        cube.prepare(i, &imprint);
+        for (int topo = 0; topo < 3; ++topo) {
+            for (float x : {0.0f, 0.29f, 0.77f, 1.0f}) {
+                CAPTURE(i, topo, x);
+                const float spread = 5.0f * x;
+                pf::ResolvedLattice right;
+                auto left = cube.resolve(x, 1.0f - x, x, 23.0f, 0.8f, -0.68f, -spread, 6, topo, &right);
+                for (const auto* channel : {&left, &right}) {
+                    const auto expected = pf::resolveLattice(i, x, 1.0f - x, x, 23.0f, 0.8f, -0.68f,
+                                                             channel == &left ? -spread : spread, &imprint, 6, topo);
+                    CHECK(channel->stages == expected.stages);
+                    CHECK(channel->makeupLinear == expected.makeupLinear);
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("All factory cubes resolve strictly inside the unit circle and draw finite responses", "[core]") {
     for (int c = 0; c < pf::kNumCubes; ++c) {
         for (float x : {0.0f, 0.5f, 1.0f}) {

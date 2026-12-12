@@ -118,7 +118,7 @@ const Lab2MorphStability = () => {
       </div>
       <CodeExcerpt
         file="products/pole-field/core/src/lattice_eval.cpp"
-        lines="158-163"
+        lines="173-180"
         explanation="Q measures how narrow the peak is. Pole Field blends pitch and Q separately across eight corners. Equal steps in pitch cover equal musical intervals."
         prompt="Make a slow sweep from 220 Hz to 5,200 Hz. Keep Q at 26 and check that the halfway point is about 1,070 Hz."
         code={CPP_POLAR}

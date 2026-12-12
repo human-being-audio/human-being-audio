@@ -92,15 +92,17 @@ const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
 
-export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:158-163
-const auto pf = logTrilerp(corner(0).stages[s].poleHz, corner(1).stages[s].poleHz, corner(2).stages[s].poleHz,
-                           corner(3).stages[s].poleHz, corner(4).stages[s].poleHz, corner(5).stages[s].poleHz,
-                           corner(6).stages[s].poleHz, corner(7).stages[s].poleHz, x, y, z);
-const auto pq = logTrilerp(corner(0).stages[s].poleQ, corner(1).stages[s].poleQ, corner(2).stages[s].poleQ,
-                           corner(3).stages[s].poleQ, corner(4).stages[s].poleQ, corner(5).stages[s].poleQ,
-                           corner(6).stages[s].poleQ, corner(7).stages[s].poleQ, x, y, z);`;
+export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:173-180
+const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
+    return std::exp(linTrilerp(corners_[0].stages[s].*field, corners_[1].stages[s].*field,
+                               corners_[2].stages[s].*field, corners_[3].stages[s].*field,
+                               corners_[4].stages[s].*field, corners_[5].stages[s].*field,
+                               corners_[6].stages[s].*field, corners_[7].stages[s].*field, x, y, z));
+};
+const auto pf = interpolate(&Section::poleHz);
+const auto pq = interpolate(&Section::poleQ);`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:519-525
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:521-527
 double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
 subSplit[0].process(splitCoefs, inL, loL, hiL);
 subSplit[1].process(splitCoefs, inR, loR, hiR);

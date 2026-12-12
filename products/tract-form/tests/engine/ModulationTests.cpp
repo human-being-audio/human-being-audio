@@ -518,6 +518,47 @@ TEST_CASE("a route's map bends what it sends, and the interface sees what the en
     }
 }
 
+TEST_CASE("splitting at every sample preserves the sound and last modulation tick", "[engine][lanes]") {
+    auto s = still();
+    setMod(s.params, 0, ModShape::sine, kRateSixteenth, 1.0f);
+    s.params[modParam(1, ModField::follow)] = 1.0f;
+    s.routes[0] = route(ModSource::mod1, ParamId::cutoff);
+    s.routes[1] = route(ModSource::mod1, modParam(1, ModField::speed), 0.7f);
+    Engine whole, split;
+    for (auto* engine : {&whole, &split}) {
+        engine->prepare(48000.0, 127, 4);
+        engine->setRoutes(s.routes);
+    }
+    std::array<float, 127> l{}, r{};
+    int step = 0;
+    for (int n : {23, 1, 64, 127, 3, 1, 2, 9, 64, 127, 63}) {
+        CAPTURE(step, n);
+        if (step == 2) {
+            whole.noteOn(29);
+            split.noteOn(29);
+        }
+        s.params[ParamId::cutoff] = step % 2 ? 1400.0f : 310.0f;
+        s.params[modParam(0, ModField::phase)] = step % 2 ? 350.0f : 10.0f;
+        whole.process(s.params, {}, l.data(), r.data(), n);
+        for (int i = 0; i < n; ++i) {
+            float a = 0.0f, b = 0.0f;
+            split.process(s.params, {}, &a, &b, 1);
+            REQUIRE(a == l[static_cast<std::size_t>(i)]);
+            REQUIRE(b == r[static_cast<std::size_t>(i)]);
+        }
+        const auto& a = whole.modulation();
+        const auto& b = split.modulation();
+        CHECK(a.modPhase == b.modPhase);
+        CHECK(a.modClock == b.modClock);
+        CHECK(a.modValue == b.modValue);
+        CHECK(a.modTime[1].speed == b.modTime[1].speed);
+        CHECK(a.source == b.source);
+        CHECK(a.route == b.route);
+        CHECK(a.effective == b.effective);
+        ++step;
+    }
+}
+
 TEST_CASE("the interface sees the same modulation asleep and awake", "[engine][lanes]") {
     // Two engines, the same transport: one plays a note, the other never does. Each block both report the
     // modulators' smoothed sends and phases, and every parameter as played.

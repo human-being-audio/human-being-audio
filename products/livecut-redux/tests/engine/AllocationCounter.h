@@ -30,9 +30,11 @@ public:
     AllocationCounter& operator= (const AllocationCounter&) = delete;
 
     std::size_t count() const;
+    std::size_t bytes() const;
 
-private:
+  private:
     std::size_t startCount;
+    std::size_t startBytes;
 };
 
 } // namespace livecut::engine::testing
