@@ -218,7 +218,7 @@ const PrivacyPage = () => {
               To leave the counting out, block this site’s scripts or turn on
               your browser’s tracker blocking. Buy and download links work
               without them. To buy without link tags, open the site by its plain
-              address.
+              address in a new tab.
             </p>
           </section>
 
