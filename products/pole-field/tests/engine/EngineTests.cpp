@@ -39,6 +39,39 @@ pf::ModRoutes routesWith(std::initializer_list<pf::ModRoute> mods) {
 float played(const pf::Engine& eng, pf::ParamId id) { return eng.telemetry().played[static_cast<std::size_t>(id)]; }
 } // namespace
 
+TEST_CASE("Changing the cube or replacing and clearing a playing imprint refreshes the corners", "[engine]") {
+    pf::Engine e;
+    e.prepare(48000.0, 512, 4);
+    e.setRoutes({});
+    auto p = pf::Params::defaults();
+    p[pf::ParamId::morphX] = 0.0f;
+    p[pf::ParamId::morphY] = 0.0f;
+    p[pf::ParamId::morphZ] = 0.0f;
+    const auto play = [&](int cube) {
+        p[pf::ParamId::cube] = static_cast<float>(cube);
+        std::array<float, 512> l{}, r{};
+        l[0] = r[0] = 0.25f;
+        e.reset();
+        e.process(p, {}, l.data(), r.data(), static_cast<int>(l.size()));
+        return l;
+    };
+    constexpr int custom = pf::kNumCubes - 1;
+    const auto original = play(custom);
+    const auto a = play(0);
+    const auto b = play(1);
+    REQUIRE(a != b);
+    CHECK(play(custom) == original);
+    pf::ImprintData imprint;
+    imprint.setSlot(0, pf::cubeAt(0).corners[0]);
+    e.setImprint(imprint);
+    CHECK(play(custom) == a);
+    imprint.setSlot(0, pf::cubeAt(1).corners[0]);
+    e.setImprint(imprint);
+    CHECK(play(custom) == b);
+    e.setImprint({});
+    CHECK(play(custom) == original);
+}
+
 TEST_CASE("Block-size independence across regular and irregular host buffers", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 2048;

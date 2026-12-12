@@ -35,7 +35,6 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    widener_.prepare(samplesPerBlock);
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -159,7 +158,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
-    const int channels = widener_.widen(*this, buffer);
+    const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -194,7 +193,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setLutCurve(audioLutCurve_);
 
     // A mono track on a stereo output plays on both sides.
-    const int mainCh = std::min(widener_.widen(*this, buffer), 2);
+    const int mainCh = std::min(hba::host::MonoInputWidener::widenMain(*this, buffer), 2);
     if (mainCh <= 0)
         return;
     dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);

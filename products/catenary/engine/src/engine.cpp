@@ -176,10 +176,32 @@ struct HybridExciterA {
         return static_cast<double>(s) * (1.0 / 8388608.0);
     }
 
+    struct Coefs {
+        double pitchHz, skirt, burstDecay;
+        TptSvf::Coefs first, second;
+    };
+
+    static Coefs coefficients(double sr, double pitchHz, double noiseFreqHz, double noiseSkirt01, double noiseKeyTrk,
+                              double burstMs) noexcept HBA_NONBLOCKING {
+        const double fs = std::max(8000.0, sr);
+        // Unvoiced formant-shaped spectral noise with continuous skirt bandwidth control.
+        const double ktRatio = std::pow(std::max(0.25, pitchHz / 261.625565), std::clamp(noiseKeyTrk, 0.0, 1.0));
+        const double nf1 = std::clamp(noiseFreqHz * ktRatio, 120.0, 0.42 * fs);
+        const double nf2 = std::clamp(nf1 * 1.68, 200.0, 0.44 * fs);
+        const double skirt = std::clamp(noiseSkirt01, 0.0, 1.0);
+        const double nq = 1.2 + 12.0 * skirt * skirt;
+        const double ng1 = std::tan(kPi * nf1 / fs);
+        const double ng2 = std::tan(kPi * nf2 / fs);
+        const double nk = 1.0 / nq;
+        const double decSec = std::max(0.001, burstMs * 0.001);
+        const double burstDecay = std::exp(-5.0 / (decSec * fs));
+        return {pitchHz, skirt, burstDecay, TptSvf::coefficients(ng1, nk), TptSvf::coefficients(ng2, nk * 0.85)};
+    }
+
     // Returns impulsive/tonal exciter signal and populates continuousDrive (for bow/blow/lip/reed waveguides).
-    double tick(ExciterModel model, double sr, double pitchHz, double force01, double hardness01, double burstMs,
-                double noiseAmt01, double noiseFreqHz, double noiseSkirt01, double noiseKeyTrk, double velocity,
-                double ampGate, double& outContinuousDrive, double& outTransient) noexcept HBA_NONBLOCKING {
+    double tick(ExciterModel model, double sr, double pitchHz, double force01, double hardness01, double noiseAmt01,
+                const Coefs& coefs, double velocity, double ampGate, double& outContinuousDrive,
+                double& outTransient) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         const double force = std::clamp(force01, 0.0, 1.0);
         const double hard = std::clamp(hardness01, 0.0, 1.0);
@@ -196,25 +218,15 @@ struct HybridExciterA {
             attackRise += (1.0 - attackRise) * contactRise;
 
         // Decay impulsive burst envelope smoothly over burstMs.
-        const double decSec = std::max(0.001, burstMs * 0.001);
-        const double burstDecay = std::exp(-5.0 / (decSec * fs));
-        burstEnv *= burstDecay;
+        burstEnv *= coefs.burstDecay;
         if (burstEnv < 1.0e-5)
             burstEnv = 0.0;
         const double shapedBurst = burstEnv * attackRise;
 
-        // Unvoiced formant-shaped spectral noise with continuous skirt bandwidth control.
-        const double ktRatio = std::pow(std::max(0.25, pitchHz / 261.625565), std::clamp(noiseKeyTrk, 0.0, 1.0));
-        const double nf1 = std::clamp(noiseFreqHz * ktRatio, 120.0, 0.42 * fs);
-        const double nf2 = std::clamp(nf1 * 1.68, 200.0, 0.44 * fs);
-        const double skirt = std::clamp(noiseSkirt01, 0.0, 1.0);
-        const double nq = 1.2 + 12.0 * skirt * skirt;
-        const double ng1 = std::tan(kPi * nf1 / fs);
-        const double ng2 = std::tan(kPi * nf2 / fs);
-        const double nk = 1.0 / nq;
         const double scaledNoise = noise * noiseSrNorm;
-        const auto no1 = noiseFormant1.process(scaledNoise, ng1, nk);
-        const auto no2 = noiseFormant2.process(scaledNoise, ng2, nk * 0.85);
+        const auto no1 = noiseFormant1.process(scaledNoise, coefs.first);
+        const auto no2 = noiseFormant2.process(scaledNoise, coefs.second);
+        const double skirt = coefs.skirt;
         // Low skirt blends warm broadband air; high skirt focuses into a razor-sharp resonant formant scrape!
         const double formedNoise =
             noise * (0.28 * (1.0 - skirt)) + (no1.bp * 0.72 + no2.bp * 0.45) * (0.65 + 0.85 * skirt);
@@ -1332,7 +1344,8 @@ struct Engine::Impl {
             // waveguide tuning & note pitch update smoothly from smoothed voice state so glides never staircase!
             std::array<WaveguideTuning, kMaxVoices> voiceWgTuning{};
             std::array<ModalBankCoefs, kMaxVoices> voiceModalBank{};
-            std::array<ResolvedFormants, kMaxVoices> voiceFormants{};
+            std::array<FormantCavity::Bank, kMaxVoices> voiceFormants{};
+            std::array<HybridExciterA::Coefs, kMaxVoices> voiceExciter{};
             std::array<double, kMaxVoices> voiceBendOffset{};
             std::array<bool, kMaxVoices> voiceGliding{};
 
@@ -1376,7 +1389,7 @@ struct Engine::Impl {
                 }
                 const double effFormMix = v.sm.init ? v.sm.formantMix : vp.formantMix;
                 const FormantSpec fs{effFormMix, v.sm.formantVowel, v.sm.formantShiftSt, v.sm.formantSkirt};
-                voiceFormants[vu] = resolveFormants(fs, osSr);
+                voiceFormants[vu] = FormantCavity::coefficients(resolveFormants(fs, osSr), osSr);
             }
 
             double leadEffectiveFiltHz = leadChunk.filtCutoffBase;
@@ -1480,13 +1493,19 @@ struct Engine::Impl {
                     if (vi == leadVoice)
                         leadEffectiveFiltHz = filtCutHz;
                     const PostFilterSpec pfSpec{filtModel, filtCutHz, v.sm.filtRes, v.sm.filtDrive};
+                    const auto filter = PostFilter::coefficients(pfSpec, osSr);
+                    // Noise controls are fixed for this chunk, but even a sub-cent glide changes the key tracking.
+                    auto& exciter = voiceExciter[vu];
+                    if (exciter.pitchHz != noteHz)
+                        exciter = HybridExciterA::coefficients(osSr, noteHz, vp.excNoiseFreq, vp.excNoiseSkirt,
+                                                               vp.excNoiseKeyTrk, vp.excBurstMs);
                     const auto& wgT = voiceWgTuning[vu];
                     const auto& mBank = voiceModalBank[vu];
                     // Apply per-sample smoothed formant mix cleanly so fast automation never zippers!
-                    ResolvedFormants rf = voiceFormants[vu];
+                    const auto& formants = voiceFormants[vu];
                     const double smMix = std::clamp(v.sm.formantMix, 0.0, 1.0);
-                    rf.dryGain = 1.0 - smMix * (0.66 + 0.30 * v.sm.formantSkirt);
-                    rf.wetGain = smMix * (0.82 + 0.28 * v.sm.formantSkirt);
+                    const double dryGain = 1.0 - smMix * (0.66 + 0.30 * v.sm.formantSkirt);
+                    const double wetGain = smMix * (0.82 + 0.28 * v.sm.formantSkirt);
 
                     // Subtle per-voice stereo voice-spread pan
                     const double voicePan = static_cast<double>(v.voiceRnd) * 0.14 * std::min(1.0, vp.stereoWidth);
@@ -1500,9 +1519,8 @@ struct Engine::Impl {
                         double contDrive = 0.0;
                         double transExc = 0.0;
                         const double excA =
-                            v.exciterA.tick(excModel, osSr, noteHz, v.sm.excForce, v.sm.excHardness, vp.excBurstMs,
-                                            v.sm.excNoiseAmt, vp.excNoiseFreq, vp.excNoiseSkirt, vp.excNoiseKeyTrk,
-                                            velExcScale, ampGate, contDrive, transExc);
+                            v.exciterA.tick(excModel, osSr, noteHz, v.sm.excForce, v.sm.excHardness, v.sm.excNoiseAmt,
+                                            exciter, velExcScale, ampGate, contDrive, transExc);
 
                         // 2. Exciter B: VPM + Self-Feedback + Ring/Sync
                         double vpmL = 0.0, vpmR = 0.0, vpmM = 0.0;
@@ -1579,12 +1597,12 @@ struct Engine::Impl {
                             wgSoft * v.sm.wgLevel * vPanR + bodyR * v.sm.bodyLevel + vpmR * v.sm.vpmDirect * 0.85;
 
                         // 4. 3-Band Parallel Formant Skirt Cavity
-                        sigL = v.formantL.process(sigL, rf, osSr);
-                        sigR = v.formantR.process(sigR, rf, osSr);
+                        sigL = v.formantL.process(sigL, formants, dryGain, wetGain);
+                        sigR = v.formantR.process(sigR, formants, dryGain, wetGain);
 
                         // 5. Nonlinear Sculpt Post-Filter + ADAA2 Stage Warmth
-                        sigL = v.filterL.process(sigL, pfSpec, osSr);
-                        sigR = v.filterR.process(sigR, pfSpec, osSr);
+                        sigL = v.filterL.process(sigL, filter);
+                        sigR = v.filterR.process(sigR, filter);
 
                         // 6. Clean Pitch-Locked Sub Anchor (bypasses inharmonicity & dispersion for rock-solid club low
                         // end!)
@@ -1896,10 +1914,12 @@ double Engine::measureFormantFilterBlock(const FormantSpec& form, const PostFilt
     fc.reset();
     pf.reset();
     const auto rf = resolveFormants(form, sampleRate);
+    const auto bank = FormantCavity::coefficients(rf, sampleRate);
+    const auto filter = PostFilter::coefficients(filt, sampleRate);
     double peak = 0.0;
     for (int i = 0; i < numSamples; ++i) {
-        const double fOut = fc.process(in[i], rf, sampleRate);
-        const double y = pf.process(fOut, filt, sampleRate);
+        const double fOut = fc.process(in[i], bank, rf.dryGain, rf.wetGain);
+        const double y = pf.process(fOut, filter);
         out[i] = y;
         peak = std::max(peak, std::abs(y));
     }
@@ -1924,9 +1944,10 @@ double Engine::measureStageShaperBlock(double drive01, const double* in, double*
                                        int numSamples) noexcept HBA_NONBLOCKING {
     Adaa2StageShaper sh;
     sh.reset();
+    const auto drive = Adaa2StageShaper::coefficients(drive01);
     double peak = 0.0;
     for (int i = 0; i < numSamples; ++i) {
-        const double y = sh.process(in[i], drive01);
+        const double y = sh.process(in[i], drive);
         out[i] = y;
         peak = std::max(peak, std::abs(y));
     }

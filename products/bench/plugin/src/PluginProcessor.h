@@ -112,7 +112,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ModRoutes audioRoutes_ = defaultRoutes();
     MapCurve audioLutCurve_ = defaultLutCurve();
     hba::host::StereoDryDelay dryDelay_;
-    hba::host::MonoInputWidener widener_;
     std::array<float, kMaxSubBlock> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<bool> pendingStateRestore_{false};

@@ -85,7 +85,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::StereoDryDelay dryDelay_;
     bool wasBypassed_ = false;
     std::atomic<bool> letGoOfHeld_{false};
-    hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;

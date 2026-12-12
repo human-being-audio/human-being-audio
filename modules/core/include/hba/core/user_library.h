@@ -74,9 +74,8 @@ std::vector<std::string> favouritesNow(std::vector<std::string> keys, std::span<
 // {"shapes": [{"name": "Shape 1", "points": [...], "quarters": 16}, ...], "favourites": ["Gates/Trance"]}.
 // Entries that do not parse are skipped, so one bad entry does not lose the rest; "quarters" is written only
 // when the shape has a length, and "favourites" only when there are some.
-inline ShapeLibrary parseShapeLibrary(std::string_view json) {
+inline ShapeLibrary readShapeLibrary(const Json& root) {
     ShapeLibrary out;
-    const Json root = Json::parse(json, nullptr, false);
     if (root.is_discarded() || !root.is_object())
         return out;
     if (root.contains("shapes") && root["shapes"].is_array()) {
@@ -98,6 +97,10 @@ inline ShapeLibrary parseShapeLibrary(std::string_view json) {
     if (root.contains("favourites"))
         out.favourites = readNameList(root["favourites"]);
     return out;
+}
+
+inline ShapeLibrary parseShapeLibrary(std::string_view json) {
+    return readShapeLibrary(Json::parse(json, nullptr, false));
 }
 
 inline std::string serialiseShapeLibrary(const ShapeLibrary& library) {
