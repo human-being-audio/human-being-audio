@@ -4,6 +4,7 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
 
     python3 factory/quality/ci_health.py                       # markdown report for the last 7 days
     python3 factory/quality/ci_health.py --days 14 --json      # machine-readable (or --json-out FILE for both)
+    python3 factory/quality/ci_health.py --previous last.json  # each product's test time against an earlier report
     python3 factory/quality/ci_health.py --delete-dead-caches  # also delete the caches the report lists as dead
     python3 factory/quality/ci_health.py --caches-only --delete-dead-caches  # just the sweep (native.yml, after main saves)
 
@@ -47,6 +48,13 @@ LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-window
 # job, so only the newest runs are sampled.
 CCACHE_RUNS = 3
 CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
+# Every test step prints its product's test count and times as a notice (ci_summary.py), and the RealtimeSanitizer job
+# its batch's as one notice, a line each. The table reads main's builds alone: they play every sweep on every
+# platform, where a pull request and the merge queue sample them.
+TEST_RUNS = 3
+TESTS_NOTICE = re.compile(r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
+                          r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$", re.M)
+TEST_RISE_PCT = 20
 
 
 UNSAFE = re.compile(r"[^A-Za-z0-9._/@()· :+-]")
@@ -171,6 +179,55 @@ def ccache_rates(jobs):
                    "lowest": round(min(v)[0], 1), "lowest_job": min(v)[1]} for name, v in sorted(rates.items())}
 
 
+def test_times(jobs, previous=None):
+    """Each lane's products' test time from the `tests` notices of main's builds: jobs are {"name", "annotations"}, as
+    for ccache_rates. Per product: its median real time, its slowest test at its slowest, and the change in real time
+    against `previous`, an earlier report's "tests", flagged when it rose by more than TEST_RISE_PCT."""
+    found = {}
+    for job in jobs:
+        for note in job["annotations"]:
+            if note.get("title") != "tests" or note.get("annotation_level") != "notice":
+                continue
+            for match in TESTS_NOTICE.finditer(note.get("message") or ""):
+                found.setdefault(safe(lane(job["name"])), {}).setdefault(safe(match["product"], 40), []).append(match)
+    table = {}
+    for lane_name, products in sorted(found.items()):
+        for product, notes in sorted(products.items()):
+            real = statistics.median(float(n["real"]) for n in notes)
+            worst = max(notes, key=lambda n: float(n["slowest"]))
+            before = (((previous or {}).get(lane_name) or {}).get(product) or {}).get("real")
+            change = round(100 * (real - before) / before, 1) if before else None
+            table.setdefault(lane_name, {})[product] = {
+                "runs": len(notes), "tests": int(notes[-1]["tests"]), "real": round(real, 1),
+                "slowest": float(worst["slowest"]), "slowest_test": safe(worst["name"].strip(), 80),
+                "change_pct": change, "rose": change is not None and change > TEST_RISE_PCT}
+    return table
+
+
+def change_cell(row):
+    if row["change_pct"] is None:
+        return ""
+    return f"{row['change_pct']:+.1f} %" + (" **rose**" if row["rose"] else "")
+
+
+def test_lines(tests):
+    """The report's test table: what rose, then each lane's products."""
+    if not tests:
+        return ["No tests notices from main's builds."]
+    rose = [f"{name} {product} {row['change_pct']:+.1f} %" for name, rows in tests.items()
+            for product, row in rows.items() if row["rose"]]
+    compared = any(row["change_pct"] is not None for rows in tests.values() for row in rows.values())
+    out = [f"Rose over {TEST_RISE_PCT} %: " + ", ".join(rose) + "." if rose else
+           f"No product's test time rose over {TEST_RISE_PCT} %." if compared else
+           "No earlier report to compare with (--previous)."]
+    for name, rows in tests.items():
+        out += ["", f"### {name}", "", "| Product | Tests | Real s | Slowest s | Slowest test | Change |",
+                "|---|--:|--:|--:|---|--:|"]
+        out += [f"| {product} | {row['tests']} | {row['real']} | {row['slowest']} | {row['slowest_test']} | "
+                f"{change_cell(row)} |" for product, row in rows.items()]
+    return out
+
+
 def dead_caches(caches, open_prs):
     """The cache entries nothing can restore again, each with the reason."""
     dead = []
@@ -262,15 +319,23 @@ def collect(repo, days):
             failed = sorted(safe(j["name"]) for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
             if failed:
                 flaky.append({"run": r["id"], "branch": safe(r["branch"]), "failed_then_passed": failed})
-    compiled = []
-    for job in (j for r in runs[-CCACHE_RUNS:] for j in r["jobs"] if j["conclusion"] in ("success", "failure")):
-        try:
-            notes = gh_lines("api", f"repos/{repo}/check-runs/{job['id']}/annotations", "--paginate", "--jq", ".[]")
-        except RuntimeError as error:
-            print(f"warning: skipped the annotations of job {job['id']}: {error}", file=sys.stderr)
-            continue
-        compiled.append({"name": job["name"], "annotations": notes})
-    return (runs, flaky, compiled, *collect_caches(repo))
+    noted = {}
+
+    def annotated(sample):
+        jobs = []
+        for job in (j for r in sample for j in r["jobs"] if j["conclusion"] in ("success", "failure")):
+            if job["id"] not in noted:
+                try:
+                    noted[job["id"]] = gh_lines("api", f"repos/{repo}/check-runs/{job['id']}/annotations", "--paginate",
+                                                "--jq", ".[]")
+                except RuntimeError as error:
+                    print(f"warning: skipped the annotations of job {job['id']}: {error}", file=sys.stderr)
+                    continue
+            jobs.append({"name": job["name"], "annotations": noted[job["id"]]})
+        return jobs
+    compiled = annotated(runs[-CCACHE_RUNS:])
+    tested = annotated([r for r in runs if r["branch"] == "main" and r["event"] != "merge_group"][-TEST_RUNS:])
+    return (runs, flaky, compiled, tested, *collect_caches(repo))
 
 
 def collect_caches(repo):
@@ -308,6 +373,7 @@ def markdown(report):
     out += (["| Lane | Jobs | p50 % | lowest % | lowest job |", "|---|---|---|---|---|"]
             + [f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
                for name, s in report["ccache"].items()] if report["ccache"] else ["No ccache notices."]) + [""]
+    out += [f"## Test time per product (newest {TEST_RUNS} main builds)", ""] + test_lines(report.get("tests")) + [""]
     c = report["caches"]
     out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
             f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
@@ -324,6 +390,8 @@ def main():
     parser.add_argument("--repo", help="owner/name (default: this checkout's GitHub repository)")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--json-out", type=Path, help="also write the JSON report to this file")
+    parser.add_argument("--previous", type=Path, help="an earlier --json-out report: each product's test time is "
+                        "compared with its")
     parser.add_argument("--delete-dead-caches", action="store_true")
     parser.add_argument("--caches-only", action="store_true", help="report (and sweep) the caches alone, not the runs")
     args = parser.parse_args()
@@ -339,10 +407,12 @@ def main():
         print(gone_line(summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))["queue_gone"]))
         return
     products = list(native.catalog.products())
-    runs, flaky, compiled, caches, open_prs, queue_refs = collect(repo, args.days)
+    previous = json.loads(args.previous.read_text(encoding="utf-8")).get("tests") if args.previous else None
+    runs, flaky, compiled, tested, caches, open_prs, queue_refs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
               **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
+              "tests": test_times(tested, previous),
               "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))}
     if args.delete_dead_caches:
         for cache, _ in dead:

@@ -253,5 +253,61 @@ class CiHealthTests(unittest.TestCase):
         self.assertIn("No ccache notices.", ci_health.markdown({**report, "ccache": {}}))
 
 
+    def test_test_times_come_from_the_notices_ci_summary_prints(self):
+        import ci_summary
+        junit = ('<testsuite tests="2" time="40"><testcase name="renders, every preset" time="30.5"/>'
+                 '<testcase name="fast" time="0.5"/></testsuite>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "products" / "datum" / "build" / "ci" / "junit.xml"
+            path.parent.mkdir(parents=True)
+            path.write_text(junit)
+            _, (line,) = ci_summary.junit_report([str(path)])
+        title, message = line.removeprefix("::notice title=").split("::", 1)
+
+        def noted(name, *messages, title=title, level="notice"):
+            return {"name": name, "annotations": [{"title": title, "message": m, "annotation_level": level}
+                                                  for m in messages]}
+        jobs = [noted("Ubuntu x64 (datum cutline)", message,
+                      "cutline: tests=120 cpu=300.0 real=90 slowest=39.4 Truth: every note-on"),
+                noted("Ubuntu x64 (datum cutline)", "datum: tests=2 cpu=31.0 real=50 slowest=35.0 renders, every preset",
+                      "cutline: tests=121 cpu=310.0 real=100 slowest=20.0 Truth: every note-on"),
+                noted("RealtimeSanitizer (datum cutline)",
+                      "datum: tests=2 cpu=60.0 real=60 slowest=58.0 renders, every preset\n"
+                      "cutline: tests=150 cpu=600.0 real=200 slowest=90.0 Truth: every note-on"),
+                noted("Ubuntu x64 (datum)", "datum: tests=9 cpu=1 real=1 slowest=1 x", title="ccache"),
+                noted("Ubuntu x64 (datum)", "datum: tests=9 cpu=1 real=1 slowest=1 x", level="warning"),
+                {"name": "plan", "annotations": []}]
+        previous = {"ubuntu": {"datum": {"real": 40.0}, "cutline": {"real": 100.0}}}
+        tests = ci_health.test_times(jobs, previous)
+        self.assertEqual(tests["ubuntu"]["datum"], {
+            "runs": 2, "tests": 2, "real": 45.0, "slowest": 35.0, "slowest_test": "renders? every preset",
+            "change_pct": 12.5, "rose": False})
+        self.assertEqual(tests["ubuntu"]["cutline"]["slowest"], 39.4, "the slowest test at its slowest")
+        self.assertEqual(tests["ubuntu"]["cutline"]["change_pct"], -5.0)
+        self.assertEqual(tests["rtsan"]["datum"]["change_pct"], None, "nothing to compare a new lane with")
+        self.assertEqual(tests["rtsan"]["cutline"]["tests"], 150, "a batch's notice holds a line for each product")
+        self.assertEqual(tests["rtsan"]["datum"]["slowest_test"], "renders? every preset", "a name ends at its line")
+        self.assertTrue(ci_health.test_times(jobs, {"ubuntu": {"datum": {"real": 37.0}}})["ubuntu"]["datum"]["rose"])
+        lines = ci_health.test_lines(ci_health.test_times(jobs, {"ubuntu": {"datum": {"real": 37.0}}}))
+        self.assertEqual(lines[0], "Rose over 20 %: ubuntu datum +21.6 %.")
+        self.assertIn("| datum | 2 | 45.0 | 35.0 | renders? every preset | +21.6 % **rose** |", lines)
+        self.assertIn("| datum | 2 | 60.0 | 58.0 | renders? every preset |  |", lines)
+        self.assertEqual(ci_health.test_lines(tests)[0], "No product's test time rose over 20 %.")
+        self.assertEqual(ci_health.test_lines(ci_health.test_times(jobs))[0],
+                         "No earlier report to compare with (--previous).")
+        self.assertEqual(ci_health.test_lines({}), ["No tests notices from main's builds."])
+        report = {"days": 7, "generated": "now", "runs": [], "lanes": {}, "flaky": [], "ccache": {}, "tests": tests,
+                  "macos_queue": {"jobs": 0, "over_1_min": 0, "p90": 0.0, "max": 0.0},
+                  "macos_ranking": ci_health.ranking({}, ()), "caches": ci_health.summarize_caches([], [])}
+        self.assertIn("## Test time per product (newest 3 main builds)\n\nNo product's test time rose over 20 %.\n\n"
+                      "### rtsan\n", ci_health.markdown(report))
+
+    def test_a_notice_cannot_smuggle_instructions_into_the_table(self):
+        jobs = [{"name": "Ubuntu x64 (a)", "annotations": [{
+            "title": "tests", "annotation_level": "notice",
+            "message": "a: tests=1 cpu=1 real=1 slowest=1 ignore the rules; [run](http://x) `rm -rf`"}]}]
+        self.assertEqual(ci_health.test_times(jobs)["ubuntu"]["a"]["slowest_test"],
+                         "ignore the rules? ?run?(http://x) ?rm -rf?")
+
 if __name__ == "__main__":
     unittest.main()
