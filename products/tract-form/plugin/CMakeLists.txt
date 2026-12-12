@@ -9,12 +9,13 @@ juce_add_plugin(TractForm
     BUNDLE_ID "${HBA_bundle}"
     PLUGIN_MANUFACTURER_CODE "${HBA_manufacturerCode}"
     PLUGIN_CODE "${HBA_pluginCode}"
-    FORMATS VST3 AU Standalone
+    FORMATS VST3 AU Standalone ${HBA_aax_format}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    AAX_CATEGORY AAX_ePlugInCategory_SWGenerators
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${TF_INSTALL_PLUGIN})
 

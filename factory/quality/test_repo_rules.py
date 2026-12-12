@@ -1009,7 +1009,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             files = _write_tree(root, {
                 "studio.json": json.dumps(studio),
                 "products/a/CMakeLists.txt": 'set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")',
-                "products/a/plugin/CMakeLists.txt": "juce_add_plugin(A\n    FORMATS VST3 LV2\n)\nhba_product(a A)",
+                "products/a/plugin/CMakeLists.txt": ("juce_add_plugin(A\n    FORMATS VST3 LV2 ${HBA_aax_format}\n)\n"
+                                                     "hba_product(a A)"),
                 "cmake/StudioProduct.cmake": "function(hba_clap_plugins manual support)\nendfunction()\n",
                 "cmake/native-presets.json": json.dumps({"configurePresets": [
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
@@ -1028,6 +1029,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                          "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
             self.assertIn(expected, gaps)
         self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
+
+    def test_every_plug_in_builds_an_aax_on_request_filed_where_pro_tools_lists_it(self):
+        gaps = repo_rules.aax_gaps(repo_rules.studio_products(), repo_rules.tracked_files())
+        if gaps:
+            self.fail("HBA_AAX (cmake/StudioProduct.cmake) builds every plug-in as an AAX too. In each "
+                      f"juce_add_plugin, list {repo_rules.AAX_FORMAT} last in FORMATS, and beside VST3_CATEGORIES "
+                      f"give AAX_CATEGORY AAX_ePlugInCategory_{repo_rules.AAX_INSTRUMENT_CATEGORY} for an "
+                      "instrument, and for an effect AAX_ePlugInCategory_ followed by the one of "
+                      + ", ".join(repo_rules.AAX_EFFECT_CATEGORIES) + " Pro Tools should list it under:\n"
+                      + "\n".join(gaps))
+
+    def test_aax_gaps_name_each_plug_in_that_builds_no_aax_or_misfiles_it(self):
+        good = ("juce_add_plugin({name}\n    FORMATS VST3 AU Standalone ${{HBA_aax_format}}\n    IS_SYNTH {synth}\n"
+                "    VST3_CATEGORIES Fx\n    AAX_CATEGORY AAX_ePlugInCategory_{category}\n"
+                "    COPY_PLUGIN_AFTER_BUILD ON)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "studio.json": json.dumps({"aaxManufacturerCode": "Hbm", "products": {}}),
+                "products/a/plugin/CMakeLists.txt": good.format(name="A", synth="TRUE", category="SWGenerators"),
+                "products/b/plugin/CMakeLists.txt": good.format(name="B", synth="FALSE", category="Reverb"),
+                "products/c/plugin/CMakeLists.txt": good.format(name="C", synth="TRUE", category="EQ"),
+                "products/d/CMakeLists.txt": good.format(name="D", synth="FALSE", category="None"),
+                "products/e/plugin/CMakeLists.txt": "juce_add_plugin(E\n    FORMATS VST3 AU\n    IS_SYNTH FALSE\n"
+                                                    "    # AAX_CATEGORY AAX_ePlugInCategory_EQ\n)\n",
+            })
+            gaps = repo_rules.aax_gaps(["a", "b", "c", "d", "e"], files, root)
+        self.assertEqual(gaps, [
+            "studio.json: aaxManufacturerCode is 'Hbm', not the four characters Avid registered",
+            "products/c/plugin/CMakeLists.txt: C is an instrument filed as AAX_ePlugInCategory_EQ, not "
+            "AAX_ePlugInCategory_SWGenerators",
+            "products/d/CMakeLists.txt: D is an effect filed as AAX_ePlugInCategory_None, which is no effect's "
+            "category",
+            "products/e/plugin/CMakeLists.txt: E does not list ${HBA_aax_format} last in its FORMATS",
+            "products/e/plugin/CMakeLists.txt: E names no AAX_CATEGORY",
+        ])
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
         with tempfile.TemporaryDirectory() as tmp:

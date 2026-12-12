@@ -71,6 +71,16 @@ function(hba_product slug)
     # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.
     set(HBA_manual "${HBA_website}/plugins/${slug}/manual" PARENT_SCOPE)
     cmake_language(DEFER CALL hba_clap_plugins "${HBA_manual}" "${HBA_website}/support")
+    # Every plug-in lists ${HBA_aax_format} last in its FORMATS: AAX when HBA_AAX is on, which CI leaves off. The AAX is
+    # unsigned, which Pro Tools Developer loads; Pro Tools loads it only once PACE's tools have signed it, on the Mac
+    # that holds the iLok.
+    option(HBA_AAX "Build each plug-in as an unsigned AAX too (macOS, and Windows on x64)" OFF)
+    if(HBA_AAX)
+        set(HBA_aax_format AAX PARENT_SCOPE)
+        cmake_language(DEFER CALL hba_aax_plugins)
+    else()
+        set(HBA_aax_format "" PARENT_SCOPE)
+    endif()
     if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
         cmake_language(DEFER CALL hba_seal_plugins)
     endif()
@@ -153,6 +163,53 @@ function(hba_clap_plugins manual support)
             CLAP_MANUAL_URL "${manual}" CLAP_SUPPORT_URL "${support}" ${events} ${copy})
         set_property(DIRECTORY APPEND PROPERTY HBA_CLAP_PLUGINS ${target})
     endforeach()
+endfunction()
+
+# Every AAX hba_product's directory builds reports the manufacturer code Avid registered for the studio, studio.json's
+# aaxManufacturerCode, Livecut Redux's too, whose VST3 and Audio Unit keep the code its sessions were saved under. JUCE
+# gives the AAX the plug-in's PLUGIN_MANUFACTURER_CODE and has no option for another, so the definition is replaced on
+# the plug-in's shared code, among its own definitions and among those it passes to its wrappers, as JUCE passes its own
+# on too. Only the AAX wrapper reads it, and each AAX compiles a check of the code it got. hba_aax builds every AAX the
+# product has. JUCE drops AAX from FORMATS where it cannot build one, so a build that makes none says so here.
+function(hba_aax_plugins)
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../studio.json" studio)
+    string(JSON code GET "${studio}" aaxManufacturerCode)
+    if(NOT code MATCHES "^[ -~][ -~][ -~][ -~]$")
+        message(FATAL_ERROR "studio.json's aaxManufacturerCode is \"${code}\": give it the four characters Avid "
+            "registered for the studio.")
+    endif()
+    string(HEX "${code}" hex)
+    set(juce "JucePlugin_AAXManufacturerCode=JucePlugin_ManufacturerCode")
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        if(NOT TARGET ${target}_AAX)
+            continue()
+        endif()
+        foreach(property COMPILE_DEFINITIONS INTERFACE_COMPILE_DEFINITIONS)
+            get_target_property(definitions ${target} ${property})
+            string(FIND "${definitions}" "${juce}" at)
+            if(at EQUAL -1)
+                message(FATAL_ERROR "${target}'s ${property} has no ${juce}, which JUCE 9.0.6 adds: find how this "
+                    "JUCE sets the AAX manufacturer code and make hba_aax_plugins (cmake/StudioProduct.cmake) give "
+                    "it studio.json's aaxManufacturerCode.")
+            endif()
+            string(REPLACE "${juce}" "JucePlugin_AAXManufacturerCode=0x${hex}" definitions "${definitions}")
+            set_property(TARGET ${target} PROPERTY ${property} "${definitions}")
+        endforeach()
+        string(CONCAT check "static_assert(JucePlugin_AAXManufacturerCode == 0x${hex}, \"${target}'s AAX reports "
+            "another manufacturer code than studio.json's aaxManufacturerCode: make hba_aax_plugins "
+            "(cmake/StudioProduct.cmake) replace every definition of it that JUCE gives the AAX wrapper.\");\n")
+        file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXManufacturer.cpp" CONTENT "${check}" @ONLY)
+        target_sources(${target}_AAX PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXManufacturer.cpp")
+        if(NOT TARGET hba_aax)
+            add_custom_target(hba_aax)
+        endif()
+        add_dependencies(hba_aax ${target}_AAX)
+    endforeach()
+    if(NOT TARGET hba_aax)
+        message(NOTICE "HBA_AAX is on, but JUCE builds AAX only on macOS and on Windows on x64: this "
+            "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR} build of ${HBA_name} makes none.")
+    endif()
 endfunction()
 
 # The product's plug-in: its shared code, which hba_product_tests builds the program-list test
