@@ -807,21 +807,21 @@ TEST_CASE("determinism: the same input twice gives identical output", "[engine][
     const std::vector<NoteEvent> events { { 0, 29, true }, { 9000, 33, true }, { 15000, 33, false }, { 30000, 29, false } };
     const bool moved = GENERATE(false, true); // and with retargeted, following and drawn modulators
     CAPTURE(moved);
-    Setup s = moved ? movedMods() : Setup{};
-    const auto a = render(s, events, 40000);
-    const auto b = render(s, events, 40000);
-    CHECK(maxAbsDiff(a.left, b.left) == 0.0);
-    CHECK(maxAbsDiff(a.right, b.right) == 0.0);
+    const Setup s = moved ? movedMods() : Setup{};
+    constexpr int count = 40000;
+    const auto reference = render(s, events, count);
 
-    // And the same engine after reset().
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
-    const auto c = render(e, s, events, 40000);
+    const auto checkRender = [&](const char* stage) {
+        INFO(stage);
+        const auto out = render(e, s, events, count);
+        CHECK(maxAbsDiff(out.left, reference.left) == 0.0);
+        CHECK(maxAbsDiff(out.right, reference.right) == 0.0);
+    };
+    checkRender("fresh engine");
     e.reset();
-    const auto d = render(e, s, events, 40000);
-    CHECK(maxAbsDiff(c.left, a.left) == 0.0);
-    CHECK(maxAbsDiff(d.left, a.left) == 0.0);
-    CHECK(maxAbsDiff(d.right, a.right) == 0.0);
+    checkRender("after reset");
 }
 
 TEST_CASE("latency equals latencySamples()", "[engine]") {
