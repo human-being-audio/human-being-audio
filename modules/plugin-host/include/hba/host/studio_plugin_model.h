@@ -159,11 +159,16 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     std::vector<std::string> favourites() const override {
         return renamedFavourites_.empty() ? library_.favourites() : library_.favourites(renamedFavourites_, presets());
     }
-    bool setFavourites(const std::vector<std::string>& keys) override { return library_.setFavourites(keys); }
+    bool editFavourites(const hba::kit::Model::FavouriteEdit& edit) override {
+        return library_.editFavourites([&](auto& keys) {
+            if (!renamedFavourites_.empty())
+                keys = hba::core::favouritesNow(std::move(keys), renamedFavourites_, presets());
+            edit(keys);
+        });
+    }
     std::vector<hba::kit::Shape> userShapes() const override { return library_.shapes(); }
-    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override { return library_.setShapes(shapes); }
     hba::kit::ShapeLibrary shapeLibrary() const override { return library_.shapeLibrary(); }
-    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override { return library_.setShapeLibrary(library); }
+    bool editShapeLibrary(const hba::kit::Model::ShapeEdit& edit) override { return library_.editShapeLibrary(edit); }
 
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }
