@@ -25,7 +25,7 @@ Copy the `datum` entry in `web/lib/media.ts` and change it. Shape:
 Then run `cd web && node --test tests/`. The media tests walk every `PRODUCT_MEDIA` entry, so a new entry is
 covered without touching the test file.
 
-The homepage reads `PRODUCT_MEDIA[slug]` for every card, so no page code changes.
+The homepage uses the 1920×1080 editor still at `/media/<slug>/<slug>-card.webp`. Keep the titled demo poster on the product page.
 
 ## Alt text and captions
 

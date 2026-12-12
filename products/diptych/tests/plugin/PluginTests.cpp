@@ -240,6 +240,11 @@ TEST_CASE("A session restores from the defaults: what it does not carry takes it
     proc->prepareToPlay(48000.0, 256);
     if (auto* p = proc->state.getParameter("f1Res"))
         p->setValueNotifyingHost(0.9f);
+    for (const char* id : {"f1Instrument", "f2Instrument"}) {
+        auto* instrument = proc->state.getParameter(id);
+        REQUIRE(instrument != nullptr);
+        instrument->setValueNotifyingHost(1.0f);
+    }
     auto routes = proc->routes();
     routes[31] = dp::makeRoute(dp::ModSource::env, dp::ParamId::mix, 0.5f);
     proc->setRoutes(routes);
@@ -256,6 +261,8 @@ TEST_CASE("A session restores from the defaults: what it does not carry takes it
     const auto params = proc->currentParams();
     CHECK(params[dp::ParamId::balance] == Catch::Approx(0.71f).margin(1e-5f));
     CHECK(params[dp::ParamId::f1Res] == Catch::Approx(dp::spec(dp::ParamId::f1Res).def).margin(1e-5f));
+    CHECK(params.choice(dp::ParamId::f1Instrument) == 0);
+    CHECK(params.choice(dp::ParamId::f2Instrument) == 0);
     CHECK(proc->routes() == dp::defaultRoutes());
     CHECK(proc->macroNames() == dp::defaultMacroNames());
     CHECK(proc->curves.all() == dp::defaultModCurves());
@@ -295,11 +302,28 @@ TEST_CASE("Host parameters: the table's order, its automatable ones first in ban
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(dp::kParams[static_cast<std::size_t>(i)].key));
+        CHECK(p->getVersionHint() == (i < static_cast<int>(dp::ParamId::f1Instrument) ? 1 : 2));
         automatable += p->isAutomatable() ? 1 : 0;
         CHECK(p->isAutomatable() == (i < dp::kAutomatableCount));
     }
     CHECK(automatable == dp::kAutomatableCount);
     CHECK(automatable % 8 == 0);
+}
+
+TEST_CASE("Recorded model automation still selects the shipped Studio filters", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    constexpr std::array shipped{"LP 12",     "LP 24",     "HP 12",      "HP 24",   "BP 12",    "BP 24",
+                                 "Notch",     "Peak",      "Allpass",    "Morph",   "Ladder 6", "Ladder 12",
+                                 "Ladder 18", "Ladder 24", "Sallen-Key", "Vari LP", "Vari HP",  "Vari BP",
+                                 "Vowel",     "Stagger 5", "Comb+",      "Comb-",   "FreqShift"};
+    for (const char* id : {"f1Model", "f2Model"}) {
+        auto* model = proc->state.getParameter(id);
+        REQUIRE(model != nullptr);
+        REQUIRE(model->getNumSteps() == 23);
+        for (std::size_t i = 0; i < shipped.size(); ++i)
+            CHECK(model->getText(static_cast<float>(i) / 22.0f, 64).toStdString() == shipped[i]);
+    }
 }
 
 TEST_CASE("Typed values: the host reads what the editor reads, and every parameter's text reads back", "[plugin]") {

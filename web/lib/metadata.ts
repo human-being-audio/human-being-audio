@@ -41,3 +41,14 @@ export const pluginCard = (product: Product): ShareCardImage => ({
   type: "image/png",
   url: `${pluginPath(product.slug)}/share-card.png`,
 });
+
+export const lessonCard = (
+  product: Product,
+  title: string
+): ShareCardImage => ({
+  url: `/learn/${product.slug}/poster.webp`,
+  alt: `${product.name} · ${title}`,
+  width: 1920,
+  height: 1080,
+  type: "image/webp",
+});

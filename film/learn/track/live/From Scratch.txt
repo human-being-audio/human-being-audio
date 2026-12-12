@@ -1,0 +1,36 @@
+BLIND CORNER     /     HUMAN BEING AUDIO
+128 bars     ·     F minor     ·     171.43 BPM     ·     48 kHz
+
+Extract the folder, then open Blind Corner - From Scratch.als in Ableton
+Live 12 Standard or Suite. It uses EQ Eight and eight Human Being Audio
+VST3s. Install and scan the VST3 versions before opening the Set.
+
+Datum · Strike Body · Tract Form · Lineage · Valence
+Remanence · Aperture · Crestline
+https://humanbeingaudio.com
+
+Start with Drop A at bar 33. Press A for Automation Mode with the
+Computer MIDI Keyboard off. If a control is overriding a curve, use
+Re-Enable Automation to hear the written moves again.
+
+05   Pocket
+     Solo Kick, Backbeat and Closed hat. Move one late hat onto the grid,
+     then undo. Does the kick feel different?
+
+06   Bass
+     Add Sub and Reese. Compare the dips in their volume lanes with the
+     kicks. Bypass EQ Eight on Reese to hear why the sub has its own lane.
+
+07   Hook
+     Start at bar 17. Follow Hook send A into Remanence, then mute return A.
+     The last note of each phrase is the one that feeds the tape.
+
+08   Arrangement
+     Jump from bar 33 to 89. Follow the two Lineage macro curves.
+     Turn the monitor level down before bypassing Crestline on Main.
+     Match listening levels before deciding which version hits harder.
+
+This is the editable arrangement. The finished recording also has printed
+drum shaping, reversed echoes and transition tails. The nine MIDI files
+carry the notes and velocities for use in other hosts. Align each at bar 1.
+Preset states, routing and mix automation live in the Set.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dp/circuit.h"
+#include "dp/instrument.h"
 #include "dp/modulation.h"
 #include "dp/modulators.h"
 #include "dp/params.h"
@@ -361,6 +362,40 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps and vias, macro 
             .has_value());
     CHECK(dp::parseRoutes(dp::serialiseRoutes(p.routes)) == p.routes);
     CHECK(dp::parseMacroNames(dp::serialiseMacroNames(p.macroNames)) == p.macroNames);
+}
+
+TEST_CASE("Instrument choices name the native Halide and Vernier models in playback order", "[core]") {
+    constexpr auto& halide = dp::kHalideModels;
+    const auto& names = dp::choices::instrument;
+    REQUIRE(names.size() == 1 + halide.size() + vn::zplane::kModels.size());
+    CHECK(names.front() == "Studio");
+    for (std::size_t i = 0; i < halide.size(); ++i)
+        CHECK(names[1 + i] == hl::choices::filt1Model[static_cast<std::size_t>(halide[i])]);
+    for (std::size_t i = 0; i < vn::zplane::kModels.size(); ++i)
+        CHECK(names[1 + halide.size() + i] == vn::zplane::kModels[i].name);
+}
+
+TEST_CASE("Instrument filters travel by name and leave Studio preset bytes alone", "[core][preset]") {
+    constexpr auto first = dp::instrumentParam(0);
+    constexpr auto second = dp::instrumentParam(1);
+    const auto classic = dp::parsePreset(R"({"version":1,"params":{"f1Model":"Comb+","f2Model":"Notch"}})");
+    REQUIRE(classic);
+    CHECK(classic->params.choice(first) == 0);
+    CHECK(classic->params.choice(second) == 0);
+    CHECK(dp::serialisePreset(*classic).find("Instrument") == std::string::npos);
+    const auto choices = dp::spec(first).choices;
+    for (std::size_t i = 1; i < choices.size(); ++i) {
+        CAPTURE(choices[i]);
+        auto preset = *classic;
+        preset.params[first] = static_cast<float>(i);
+        preset.params[second] = static_cast<float>(choices.size() - i);
+        const auto text = dp::serialisePreset(preset);
+        CHECK(text.find("\"f1Instrument\": \"" + std::string(choices[i]) + "\"") != std::string::npos);
+        const auto loaded = dp::parsePreset(text);
+        REQUIRE(loaded);
+        CHECK(loaded->params == preset.params);
+    }
+    CHECK_FALSE(dp::parsePreset(R"({"version":1,"params":{"f1Instrument":"Missing"}})"));
 }
 
 TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {

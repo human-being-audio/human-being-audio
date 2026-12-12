@@ -57,6 +57,8 @@ SHOWCASE_SOURCES = (
     "cmake/",
     *(f"products/{p}/{part}" for p in SHOWCASE_PRODUCTS for part in ENGINE_PARTS.get(p, ("core/", "engine/"))),
 )
+# Diptych embeds these marks in its editor. Only its filter headers reach studio-showcase.
+DIPTYCH_MARKS = {f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")}
 # What research/gain compiles and calls directly: Livecut's Cutter and pad programs with its test drum loop, and
 # Tract Form's engine. The factory job builds its render-gain target when one of these changes.
 RESEARCH_GAIN_SOURCES = (
@@ -202,6 +204,12 @@ def before_merge_products(selected, own):
     return [p for p in selected if p in own or p in sample], sample
 
 
+def diptych_filter_header(path):
+    return (path == "products/halide/engine/src/halide_filter.h" or
+            (path.startswith(("products/halide/core/include/", "products/vernier/core/include/"))
+             and Path(path).suffix in HEADERS))
+
+
 def affected(products, changes, root=ROOT):
     if changes is None or any(p.startswith(SHARED) or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
@@ -213,6 +221,8 @@ def affected(products, changes, root=ROOT):
             return (names_shared_test(studio, p, "modules/")
                     or names_shared_test(cmake_text(root / "products" / name), p, "modules/"))
         if name == "livecut-redux" and p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
+            return True
+        if name == "diptych" and (diptych_filter_header(p) or p in DIPTYCH_MARKS):
             return True
         return (p.startswith(f"products/{name}/") and not p.endswith(".md")
                 and not p.startswith(f"products/{name}/press/") and p != f"products/{name}/LICENSE")
@@ -314,7 +324,7 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
                   ".github/workflows/publish.yml", ".github/workflows/edition.yml",
                   ".github/workflows/note.yml", ".github/workflows/archive-backfill.yml",
                   ".github/workflows/store-watch.yml", ".github/workflows/retire.yml"} for p in paths) or any(
-            p.startswith(SHOWCASE_SOURCES) for p in cross_platform - shared_tests):
+            p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests):
         jobs.append("factory")
     if event == "pull_request" and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
         macos = windows = macos_tests = []

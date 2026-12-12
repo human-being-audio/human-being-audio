@@ -1,10 +1,9 @@
-import type { StaticImageData } from "next/image";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ViewTransition } from "react";
 
-import type { Product, ProductSlug } from "../lib/catalog.ts";
+import type { Product } from "../lib/catalog.ts";
 import {
   FAMILIES,
   PRODUCTS,
@@ -19,8 +18,7 @@ import {
   INTRO_PRICE_KEEPS,
   NEXT_EDITION_PROMISE,
 } from "../lib/legal.ts";
-import { PRODUCT_MEDIA } from "../lib/media.ts";
-import { PRODUCT_IMAGES } from "../lib/product-images.ts";
+import { cardPicture } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import { readReleasesForPage } from "../lib/releases.ts";
 import {
@@ -55,15 +53,6 @@ export const revalidate = 60;
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
-// The card's picture: the demo video's poster, or the interface screenshot of a plug-in without one.
-const cardPicture = (slug: ProductSlug): StaticImageData | undefined => {
-  const video = PRODUCT_MEDIA[slug]?.video;
-  if (video !== undefined) {
-    return { height: video.height, src: video.poster, width: video.width };
-  }
-  return PRODUCT_IMAGES[slug];
-};
-
 const releaseLabel = (
   release: ProductRelease | undefined,
   unavailable: boolean
@@ -84,7 +73,6 @@ interface CardProps {
 // sculpture on the stage (app/sculpture.ts reads the data attributes).
 const Card = ({ product, release, unavailable }: CardProps) => {
   const { slug } = product;
-  const picture = cardPicture(slug);
   return (
     <article
       className="card plugin"
@@ -97,14 +85,12 @@ const Card = ({ product, release, unavailable }: CardProps) => {
       id={slug}
       style={hueStyle(product.hue)}
     >
-      {picture !== undefined && (
-        <Image
-          alt=""
-          className="card__shot"
-          sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
-          src={picture}
-        />
-      )}
+      <Image
+        alt=""
+        className="card__shot"
+        sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
+        src={cardPicture(slug)}
+      />
       <div className="card__body">
         <p className="card__kind mono">
           <FormGlyph form={product.form} />

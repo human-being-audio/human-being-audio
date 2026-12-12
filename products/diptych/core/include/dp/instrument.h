@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "dp/params.h"
+
+#include <hl/filter_law.h>
+#include <vn/zplane_law.h>
+
+#include <hba/dsp/control.h>
+#include <hba/dsp/nonblocking.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
+#include <cstddef>
+
+namespace dp {
+
+// Choice zero leaves the studio selector in charge. The next six are Halide, then Vernier in its own order.
+inline constexpr std::array kHalideModels{
+    hl::FilterModel::sineLp24, hl::FilterModel::compLp24, hl::FilterModel::edgeLp24,
+    hl::FilterModel::diode18,  hl::FilterModel::morph12,  hl::FilterModel::phaseWarp,
+};
+inline constexpr int kFirstVernier = 1 + static_cast<int>(kHalideModels.size());
+
+static_assert(kFirstVernier + vn::kZModelCount == kInstrumentCount, "Keep the Instrument menu and its DSP in sync");
+
+struct InstrumentSpec {
+    int instrument = 0;
+    double cutoffHz = 1000.0;
+    double res = 0.0;
+    double shape = 0.5;
+
+    friend bool operator==(const InstrumentSpec&, const InstrumentSpec&) = default;
+
+    hl::FilterSpec halide() const noexcept HBA_NONBLOCKING {
+        return {kHalideModels[static_cast<std::size_t>(instrument - 1)], cutoffHz, res, shape, true};
+    }
+
+    // Vernier slides the entire pole map. The middle of Diptych's logarithmic cutoff travel plays it as designed.
+    vn::zplane::Setting vernier() const noexcept HBA_NONBLOCKING {
+        constexpr double lo = kCutoffMinHz, hi = kCutoffMaxHz;
+        const double frequency = std::log2(std::clamp(cutoffHz, lo, hi) / lo) / std::log2(hi / lo);
+        return {instrument - kFirstVernier, shape, frequency, res, 1.0, true};
+    }
+};
+
+class InstrumentResponse {
+  public:
+    void set(InstrumentSpec spec, double rate) noexcept {
+        rate_ = rate;
+        vernier_ = spec.instrument >= kFirstVernier;
+        if (vernier_)
+            design_ = vn::zplane::design(spec.vernier(), rate);
+        else
+            halide_ = spec.halide();
+    }
+
+    // Parallel routing sums complex gains. Vernier's magnitude alone would lose the cancellation between paths.
+    std::complex<double> operator()(double hz) const noexcept {
+        if (!vernier_)
+            return hl::filterComplex(halide_, hz, rate_);
+        const auto z = std::polar(1.0, -hba::dsp::kTwoPi * hz / rate_);
+        const auto z2 = z * z;
+        std::complex<double> gain = 1.0;
+        for (const auto& q : design_.sections)
+            gain *= (q.b0 + q.b1 * z + q.b2 * z2) / (1.0 + q.a1 * z + q.a2 * z2);
+        return gain;
+    }
+
+  private:
+    double rate_ = 48000.0;
+    bool vernier_ = false;
+    hl::FilterSpec halide_{};
+    vn::zplane::Design design_{};
+};
+
+} // namespace dp

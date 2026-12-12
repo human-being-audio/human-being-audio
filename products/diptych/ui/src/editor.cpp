@@ -35,6 +35,14 @@ struct Editor::Impl final : hba::kit::DeckEditor<Context> {
         : DeckEditor(model, kLayout, topBarConfig, std::move(showAbout)) {
         const auto pictured = std::make_shared<Pictured>(context);
         open({makeStage(context, pictured), makeDeck(context, pictured), makeMacroBar(context)});
+        // The controls below the browser can take focus. Give fields and menus first refusal on Escape.
+        auto& keys = shell.rootFrame().onKeyPress();
+        keys.set([this, studioKeys = keys](const visage::KeyEvent& key) {
+            if (key.keyCode() != visage::KeyCode::Escape || key.isMainModifier() || context.browsing < 0)
+                return studioKeys.callback(key);
+            context.browsing = -1;
+            return true;
+        });
     }
 };
 

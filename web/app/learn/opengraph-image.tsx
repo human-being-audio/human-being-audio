@@ -6,16 +6,16 @@ import { shareImage } from "../share-image.tsx";
 export { SHARE_SIZE as size } from "../share-image.tsx";
 
 export const alt =
-  "Human Being Audio DSP Field Guides: interactive guides to the DSP inside the studio’s plugins";
+  "Human Being Audio Field Guides · From the sound to the source";
 export const contentType = "image/png";
 
 const Image = (): ImageResponse =>
   shareImage({
     hue: PRODUCTS_BY_SLUG["pole-field"].hue,
     kicker: "Learn",
-    line: "Play the DSP in your browser, then read the math and the C++ that ships.",
+    line: "Hear the technique, try it in a track and discover the code behind it.",
     tag: "Free",
-    title: "DSP Field Guides",
+    title: "Field Guides",
   });
 
 export default Image;

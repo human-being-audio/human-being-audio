@@ -14,6 +14,7 @@ catch_discover_tests(dp-core-tests DISCOVERY_MODE PRE_TEST)
 # macOS, Windows and RealtimeSanitizer.
 add_executable(dp-engine-tests
     engine/EngineTests.cpp
+    engine/InstrumentTests.cpp
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/FilterTests.cpp")
 hba_build_for_host_only(dp-engine-tests)

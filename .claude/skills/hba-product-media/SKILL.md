@@ -1,20 +1,17 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the homepage card via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Valence, Continuum, Bench, Conduit, Diptych, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Coriolis or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the product page via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Valence, Continuum, Bench, Conduit, Diptych, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Coriolis or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
 ---
 
 # HBA product treatment
 
-A treatment is what a product's homepage card shows: a demo video recorded live in Ableton Live 12, an eight-shot
-gallery, and a poster. Twenty-one products have one (Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide,
-Strike Body, Lineage, Datum, Prism Vein, Valence, Continuum, Diptych, Conduit, Bench, Aperture, Crestline,
-Halide, Remanence, Tessera, Coriolis, Recoil — PRs #100–#110, #141–#155 and #314 onward). Everything here was learned making those; the bundled
-scripts replace the scratch scripts that were lost to a reboot, so use them rather than rewriting.
+The product page shows the demo video, its titled poster and an eight-shot gallery.
+The homepage card shows the editor on its own. The heading below it supplies the title.
 
 ## What "done" looks like
 
 - `web/public/media/<slug>/<slug>-demo.mp4` + `.webm` (1920x1080, 30 fps, -15.5 LUFS) and
-  `<slug>-demo-poster.webp`, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
+  `<slug>-demo-poster.webp` for the player, `<slug>-card.webp` for the catalogue, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
 - A `<slug>` entry in `web/lib/media.ts` (copy the shape of the `datum` entry) and `cd web && npm test`
   passing (the media tests check every entry in `PRODUCT_MEDIA`, so there is no list to update).
 - Captions, labels and alt text that are true of what is on screen and of the product (a reviewer checks them).
@@ -113,12 +110,13 @@ Look at a contact sheet of the master (`ffmpeg ... select=eq(n\,N)+...,tile=3x3`
 every shot's framing, caption wrap, and that the detail crops show whole controls. Where no offset clears a word,
 `cover` (in `video.json`'s take or a gallery item: `[x, y, w, h, colour]` boxes in content px) paints the fragment out.
 
-### 5. Gallery and poster
+### 5. Gallery and catalogue card
 
 ```bash
 ~/.cache/hba-media/venv/bin/python scripts/make_gallery.py <gallery.json>
 ```
-Writes the WebPs and the poster straight into `web/public/media/<slug>/`, a contact sheet, and the gallery entries
+The `poster` take in gallery.json supplies the clean editor card. The film encoder supplies the titled video poster.
+The gallery script writes the WebPs and the card straight into `web/public/media/<slug>/`, a contact sheet, and the gallery entries
 for media.ts. Aim for: two session shots (01 and 08), three full views, three 1:1 details.
 
 ### 6. Site, review, PR

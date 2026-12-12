@@ -95,7 +95,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <Link href="/press">Press</Link>
           <Link href="/#notes">Release notes</Link>
           <Link href="/#install">Install notes</Link>
-          <Link href="/learn">DSP Field Guides</Link>
+          <Link href="/learn">Field Guides</Link>
           <a href={STUDIO.repository}>Studio source ↗</a>
           <a href={`${STUDIO.repository}/issues`}>Report a problem ↗</a>
           {studioProfiles().map(({ href, name }) => (

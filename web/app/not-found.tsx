@@ -39,8 +39,8 @@ const NotFound = () => (
         <section aria-labelledby="elsewhere-title">
           <h2 id="elsewhere-title">Looking for something else?</h2>
           <p>
-            Read the interactive <Link href="/learn">DSP Field Guides</Link>,
-            check <Link href="/#install">install notes</Link>, or email{" "}
+            Read the interactive <Link href="/learn">Field Guides</Link>, check{" "}
+            <Link href="/#install">install notes</Link>, or email{" "}
             <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> if a link on{" "}
             {STUDIO.publisher} sent you here.
           </p>
