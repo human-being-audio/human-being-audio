@@ -28,6 +28,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <vector>
 
 TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly", "[dsp][engine]") {
@@ -551,6 +552,40 @@ TEST_CASE("hba::dsp::RealFft and StereoStft achieve exact unity COLA reconstruct
     CHECK(allHadSidechain);
     CHECK(checkedFrames >= 8);
     CHECK(maxScDiff < 1.0e-6f);
+}
+
+TEST_CASE("RealFft resets its permutation on every size change and puts complex impulses in phase", "[dsp][engine]") {
+    // The largest supported transform can exhaust a Windows test thread's stack.
+    auto fft = std::make_unique<hba::dsp::RealFft<65536>>();
+    for (int requested : {65536, 0, 8192, 128, 32768, 256, 512, 1024, 2048, 4096, 16384, 65, 65537}) {
+        CAPTURE(requested);
+        fft->prepare(requested);
+        const int n = requested == 65 ? 128 : std::clamp(requested, 64, 65536);
+        REQUIRE(fft->size() == n);
+        REQUIRE(fft->numBins() == n / 2 + 1);
+        std::vector<float> re(static_cast<std::size_t>(n)), im(re.size());
+        re[1] = 1.0f;
+        im[re.size() - 1] = 0.5f;
+        fft->transformComplex(re.data(), im.data(), false);
+        double error = 0.0;
+        const auto check = [&](std::size_t i, double real, double imaginary) {
+            if (!std::isfinite(re[i]) || !std::isfinite(im[i]))
+                FAIL("Nonfinite FFT output at " << i);
+            error = std::max(error, std::max(std::abs(re[i] - real), std::abs(im[i] - imaginary)));
+        };
+        for (std::size_t k = 0; k < re.size(); ++k) {
+            const double angle = hba::dsp::kTwoPi * static_cast<double>(k) / n;
+            const double c = std::cos(angle);
+            const double s = std::sin(angle);
+            check(k, c - 0.5 * s, 0.5 * c - s);
+        }
+        REQUIRE(error < 2.0e-6);
+        fft->transformComplex(re.data(), im.data(), true);
+        error = 0.0;
+        for (std::size_t i = 0; i < re.size(); ++i)
+            check(i, i == 1 ? 1.0 : 0.0, i + 1 == re.size() ? 0.5 : 0.0);
+        REQUIRE(error < 2.0e-6);
+    }
 }
 
 TEST_CASE("hba::dsp::TransientSplit maintains exact unity sum and isolates attacks from sustain", "[dsp][engine]") {

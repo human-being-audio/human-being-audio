@@ -32,13 +32,14 @@ template <int MaxN = 2048> class RealFft {
         while (n < fftSize && n < MaxN)
             n <<= 1;
         size_ = n;
-        half_ = n / 2;
+        const int half = n / 2;
         invSize_ = 1.0f / static_cast<float>(n);
 
         int bits = 0;
         for (int tmp = n; tmp > 1; tmp >>= 1)
             ++bits;
 
+        swapCount_ = 0;
         for (int i = 0; i < n; ++i) {
             int rev = 0;
             int x = i;
@@ -46,11 +47,13 @@ template <int MaxN = 2048> class RealFft {
                 rev = (rev << 1) | (x & 1);
                 x >>= 1;
             }
-            bitRev_[static_cast<std::size_t>(i)] = static_cast<std::uint16_t>(rev);
+            if (i < rev)
+                swaps_[static_cast<std::size_t>(swapCount_++)] = {static_cast<std::uint16_t>(i),
+                                                                  static_cast<std::uint16_t>(rev)};
         }
 
         // Precompute twiddle factors exp(-j * 2*pi*k / N) for k = 0..N/2-1.
-        for (int k = 0; k < half_; ++k) {
+        for (int k = 0; k < half; ++k) {
             const double angle = -kTwoPi * static_cast<double>(k) / static_cast<double>(n);
             twiddleRe_[static_cast<std::size_t>(k)] = static_cast<float>(std::cos(angle));
             twiddleIm_[static_cast<std::size_t>(k)] = static_cast<float>(std::sin(angle));
@@ -58,21 +61,19 @@ template <int MaxN = 2048> class RealFft {
     }
 
     int size() const noexcept HBA_NONBLOCKING { return size_; }
-    int numBins() const noexcept HBA_NONBLOCKING { return half_ + 1; }
+    int numBins() const noexcept HBA_NONBLOCKING { return size_ / 2 + 1; }
 
     // In-place complex FFT (inverse == false) or IFFT with 1/N scaling (inverse == true).
     void transformComplex(float* re, float* im, bool inverse) const noexcept HBA_NONBLOCKING {
         const int n = size_;
-        for (int i = 0; i < n; ++i) {
-            const int j = static_cast<int>(bitRev_[static_cast<std::size_t>(i)]);
-            if (i < j) {
-                std::swap(re[i], re[j]);
-                std::swap(im[i], im[j]);
-            }
+        for (int t = 0; t < swapCount_; ++t) {
+            const auto [i, j] = swaps_[static_cast<std::size_t>(t)];
+            std::swap(re[i], re[j]);
+            std::swap(im[i], im[j]);
         }
 
         const float imSign = inverse ? -1.0f : 1.0f;
-        for (int len = 2; len <= n; len <<= 1) {
+        const auto stage = [&](int len) noexcept HBA_NONBLOCKING {
             const int halfLen = len >> 1;
             const int stride = n / len;
             for (int start = 0; start < n; start += len) {
@@ -95,8 +96,13 @@ template <int MaxN = 2048> class RealFft {
                     im[even] += ti;
                 }
             }
-        }
-
+        };
+        // Every supported transform has these short stages. Constant lengths let the compiler unroll them.
+        stage(2);
+        stage(4);
+        stage(8);
+        for (int len = 16; len <= n; len <<= 1)
+            stage(len);
         if (inverse) {
             const float scale = invSize_;
             for (int i = 0; i < n; ++i) {
@@ -117,17 +123,18 @@ template <int MaxN = 2048> class RealFft {
         transformComplex(scratchRe, scratchIm, false);
 
         // DC and Nyquist bins are purely real for both real inputs.
+        const int half = size_ / 2;
         reL[0] = scratchRe[0];
         imL[0] = 0.0f;
         reR[0] = scratchIm[0];
         imR[0] = 0.0f;
 
-        reL[half_] = scratchRe[half_];
-        imL[half_] = 0.0f;
-        reR[half_] = scratchIm[half_];
-        imR[half_] = 0.0f;
+        reL[half] = scratchRe[half];
+        imL[half] = 0.0f;
+        reR[half] = scratchIm[half];
+        imR[half] = 0.0f;
 
-        for (int k = 1; k < half_; ++k) {
+        for (int k = 1; k < half; ++k) {
             const int nk = size_ - k;
             const float zr1 = scratchRe[k];
             const float zi1 = scratchIm[k];
@@ -145,12 +152,13 @@ template <int MaxN = 2048> class RealFft {
     // and R[0..N/2] into Z = L + jR with exact Hermitian reconstruction and runs one IFFT.
     void inverseStereo(const float* reL, const float* imL, const float* reR, const float* imR, float* timeL,
                        float* timeR) const noexcept HBA_NONBLOCKING {
+        const int half = size_ / 2;
         timeL[0] = reL[0];
         timeR[0] = reR[0];
-        timeL[half_] = reL[half_];
-        timeR[half_] = reR[half_];
+        timeL[half] = reL[half];
+        timeR[half] = reR[half];
 
-        for (int k = 1; k < half_; ++k) {
+        for (int k = 1; k < half; ++k) {
             const int nk = size_ - k;
             const float rl = reL[k];
             const float il = imL[k];
@@ -166,10 +174,14 @@ template <int MaxN = 2048> class RealFft {
     }
 
   private:
+    int swapCount_ = 0;
     int size_ = kDefaultSize;
-    int half_ = kDefaultSize / 2;
     float invSize_ = 1.0f / static_cast<float>(kDefaultSize);
-    std::array<std::uint16_t, MaxN> bitRev_{};
+    // Bit reversal is an involution. Fixed points need no work and each remaining index occurs in one pair.
+    struct Swap {
+        std::uint16_t first, second;
+    };
+    std::array<Swap, MaxN / 2> swaps_{};
     std::array<float, MaxN / 2> twiddleRe_{};
     std::array<float, MaxN / 2> twiddleIm_{};
 };
