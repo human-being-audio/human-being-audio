@@ -14,6 +14,7 @@
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
+#include <hba/dsp/stn.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
 
@@ -478,6 +479,49 @@ TEST_CASE("Publishing supersedes unread samples and preserves both playback gene
         REQUIRE(samples.current() == gen * 10 + 6);
         REQUIRE(samples.previous() == current);
         REQUIRE_FALSE(samples.pull());
+    }
+}
+
+TEST_CASE("STN time and frequency medians agree with sorting and extend only the active edges", "[dsp][engine]") {
+    constexpr std::size_t capacity = 33;
+    std::array<std::array<float, capacity>, 9> history{};
+    std::array<float, capacity + 8> scratch{};
+    std::array<float, capacity> time{}, frequency{};
+    // All binary inputs exercise the selection network, including ties on either side of the median.
+    for (unsigned pattern = 0; pattern < 512; ++pattern) {
+        std::array<float, 9> values{};
+        for (std::size_t i = 0; i < values.size(); ++i)
+            history[i][0] = values[i] = static_cast<float>((pattern >> i) & 1U);
+        hba::dsp::stnMedians(history, history[3], 1, scratch, time, frequency);
+        std::sort(values.begin(), values.end());
+        REQUIRE(time[0] == values[4]);
+        REQUIRE(frequency[0] == history[3][0]);
+    }
+
+    for (std::size_t i = 0; i < history.size(); ++i)
+        for (std::size_t k = 0; k < capacity; ++k)
+            history[i][k] = static_cast<float>((i * 13 + k * 7 + i * k) % 31);
+    for (int bins : {33, 17, 5, 2, 0}) {
+        time.fill(-1.0f);
+        frequency.fill(-1.0f);
+        const auto& current = history[5];
+        hba::dsp::stnMedians(history, current, bins, scratch, time, frequency);
+        for (int k = 0; k < bins; ++k) {
+            const auto bin = static_cast<std::size_t>(k);
+            std::array<float, 9> column{}, row{};
+            for (std::size_t f = 0; f < column.size(); ++f) {
+                column[f] = history[f][bin];
+                row[f] = current[static_cast<std::size_t>(std::clamp(k + static_cast<int>(f) - 4, 0, bins - 1))];
+            }
+            std::sort(column.begin(), column.end());
+            std::sort(row.begin(), row.end());
+            REQUIRE(time[bin] == column[4]);
+            REQUIRE(frequency[bin] == row[4]);
+        }
+        if (static_cast<std::size_t>(bins) < capacity) {
+            REQUIRE(time[static_cast<std::size_t>(bins)] == -1.0f);
+            REQUIRE(frequency[static_cast<std::size_t>(bins)] == -1.0f);
+        }
     }
 }
 

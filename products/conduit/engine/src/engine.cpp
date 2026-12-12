@@ -8,6 +8,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/stft.h>
+#include <hba/dsp/stn.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transient_split.h>
 
@@ -68,34 +69,6 @@ inline void stepUnitPhasor(double& curRe, double& curIm, double tgtRe, double tg
         curRe = tgtRe;
         curIm = tgtIm;
     }
-}
-
-// 19-comparator optimal Bose-Nelson sorting network for 9 elements; returns exact median v[4].
-inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
-    const auto cmp = [&](std::size_t a, std::size_t b) noexcept HBA_NONBLOCKING {
-        if (v[a] > v[b])
-            std::swap(v[a], v[b]);
-    };
-    cmp(1, 2);
-    cmp(4, 5);
-    cmp(7, 8);
-    cmp(0, 1);
-    cmp(3, 4);
-    cmp(6, 7);
-    cmp(1, 2);
-    cmp(4, 5);
-    cmp(7, 8);
-    cmp(0, 3);
-    cmp(5, 8);
-    cmp(4, 7);
-    cmp(3, 6);
-    cmp(1, 4);
-    cmp(2, 5);
-    cmp(4, 7);
-    cmp(4, 2);
-    cmp(6, 4);
-    cmp(4, 2);
-    return v[4];
 }
 
 // 4+4 Bilinear Elliptic Hilbert Allpass Branch (20..400 Hz, < 0.11 deg error at 44.1..192 kHz)
@@ -618,28 +591,8 @@ class ForceFieldStft {
         const bool fieldActive = (std::abs(fp.force) > 1.0e-4 || fp.parting > 1.0e-4);
         const bool needStn = stnTrimsActive || (fieldActive && !stnWeightsUniform);
 
-        // 3-Way Fuzzy STN raised-cosine masks.
-        if (needStn) {
-            const float focus = static_cast<float>(fp.stnFocus);
-            for (int k = 0; k < numBins_; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                std::array<float, kHistFrames> hVals{};
-                for (int t = 0; t < kHistFrames; ++t)
-                    hVals[static_cast<std::size_t>(t)] = magHist_[static_cast<std::size_t>(t)][ku];
-                const float mH = median9(hVals);
-
-                std::array<float, kHistFrames> vVals{};
-                for (int dk = -4; dk <= 4; ++dk) {
-                    const int kk = std::clamp(k + dk, 0, numBins_ - 1);
-                    vVals[static_cast<std::size_t>(dk + 4)] = curMag[static_cast<std::size_t>(kk)];
-                }
-                const float mV = median9(vVals);
-                const auto masks = law::stnFuzzyMasks(mH, mV, focus);
-                mS_[ku] = masks[0];
-                mT_[ku] = masks[1];
-                mN_[ku] = masks[2];
-            }
-        }
+        if (needStn)
+            hba::dsp::stnMedians(magHist_, curMag, numBins_, scratchRe_, timeMedian_, freqMedian_);
         histIdx_ = (histIdx_ + 1) % kHistFrames;
 
         // 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
@@ -750,9 +703,11 @@ class ForceFieldStft {
                 double wStn = 1.0;
                 double gStn = 1.0;
                 if (needStn) {
-                    const double sM = static_cast<double>(mS_[ku]);
-                    const double tM = static_cast<double>(mT_[ku]);
-                    const double nM = static_cast<double>(mN_[ku]);
+                    const auto masks =
+                        law::stnFuzzyMasks(timeMedian_[ku], freqMedian_[ku], static_cast<float>(fp.stnFocus));
+                    const double sM = static_cast<double>(masks[0]);
+                    const double tM = static_cast<double>(masks[1]);
+                    const double nM = static_cast<double>(masks[2]);
                     wStn = std::clamp(sM * fp.sineWeight + tM * fp.transWeight + nM * fp.noiseWeight, 0.0, 1.0);
                     gStn = sM * fp.sineGainLin + tM * fp.transGainLin + nM * fp.noiseGainLin;
                 }
@@ -988,9 +943,8 @@ class ForceFieldStft {
 
     std::array<std::array<float, kMaxBins>, kHistFrames> magHist_{};
     std::array<float, kMaxBins> prevMag_{};
-    std::array<float, kMaxBins> mS_{};
-    std::array<float, kMaxBins> mT_{};
-    std::array<float, kMaxBins> mN_{};
+    std::array<float, kMaxBins> timeMedian_{};
+    std::array<float, kMaxBins> freqMedian_{};
 
     std::array<double, kMaxBins> binHz_{};
     std::array<std::uint8_t, kMaxBins> binBarkLo_{};
