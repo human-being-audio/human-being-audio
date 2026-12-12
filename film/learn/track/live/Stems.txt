@@ -1,0 +1,20 @@
+BLIND CORNER     /     HUMAN BEING AUDIO
+128 bars     ·     F minor     ·     171.43 BPM     ·     48 kHz
+
+Extract the whole project. Keep the Samples folder beside the Live Sets.
+
+Audio Only
+    Open in Live 12 to hear the premaster. Eight full-length stereo
+    24-bit WAVs start at bar 1 and play at unity gain, with Warp off.
+    The kick, backbeat, tops, sub, Reese, hook, tape replies and room
+    effects are separate. The hook includes the pad. Mute Tape replies
+    and Room + lifts to hear how much the returns carry across the gaps.
+
+Stems + Crestline
+    The same arrangement through Crestline VST3 on Main. Start quietly
+    and match levels when you bypass the device. This lets you work
+    through the final stage before the recording's last peak trim.
+    https://humanbeingaudio.com/plugins/crestline
+
+Try looping bars 85–92. Mute the returns for the build and bring them
+back for the drop. Next, try the reverse. Which entrance feels larger?

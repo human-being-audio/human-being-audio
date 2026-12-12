@@ -439,7 +439,17 @@ double Engine::Impl::noteSecAhead(long long samplesAhead) const noexcept TF_NONB
     return static_cast<double>(sinceNoteStart + samplesAhead) / fs;
 }
 
-void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING {
+void Engine::Impl::prepareModulation(const Params& p) noexcept TF_NONBLOCKING {
+    // The parameter snapshot is constant for this call. Wrapped targets still depend on the
+    // previous smoothed value, and routed lane fields on the previous period's sends.
+    mods = modConfigs(p);
+    for (std::size_t d = 0; d < kModDests.size(); ++d) {
+        const auto& info = kModDests[d];
+        destTargets[d] = modDomain(info, static_cast<double>(p[info.param]));
+    }
+}
+
+void Engine::Impl::modTick(const Params& p, double c, bool snap, bool report) noexcept TF_NONBLOCKING {
     // Evaluated at the end of this control period.
     uiPpq = modPpqAhead(controlBase);
     uiNotePpq = notePpqAhead(controlBase);
@@ -459,7 +469,6 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
     // (hba::dsp::laneSpeedStep), so a swept speed stays on the grid.
     ModSourceValues src{};
     {
-        auto mods = modConfigs(p);
         for (int i = 0; i < kModCount; ++i) {
             auto& cfg = mods[static_cast<std::size_t>(i)];
             // The phase arrives unwrapped (it moves the short way round); Envelope reads it as a start
@@ -480,10 +489,11 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
             const auto m = static_cast<std::size_t>(i);
             const double send = modSmooth[m].step(evaluateLaneSend(mods, modCurves, i, clock, motion), c);
             src[static_cast<std::size_t>(modulatorSource(i))] = send;
+            if (!report)
+                continue;
             ui.modValue[m] = static_cast<float>(send);
-            ui.modPhase[m] = static_cast<float>(resolveLanePhase(mods, i, clock));
-            // When it plays, and the clock it reads (before swing), as resolveLanePhase reads them.
             const LaneTime time = resolveLaneTime(mods, i);
+            ui.modPhase[m] = static_cast<float>(laneTimePhase(time, clock));
             ui.modTime[m] = time;
             switch (time.mode) {
             case ModMode::sync:
@@ -507,8 +517,7 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
     std::array<double, kModDestCount> baseDest{};
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
-        const auto i = static_cast<std::size_t>(info.param);
-        double target = modDomain(info, static_cast<double>(p.values[i]));
+        double target = destTargets[d];
         if (info.scale == ModScale::wrap && !fresh) {
             const auto& s = spec(info.param);
             const double range = static_cast<double>(s.max) - static_cast<double>(s.min);
@@ -558,7 +567,8 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap) noexcept TF_NON
         const auto i = static_cast<std::size_t>(info.param);
         const double value = fromModDomain(info, baseDest[d], sum[d]);
         eff[i] = value;
-        ui.effective[i] = static_cast<float>(displayValue(info, value));
+        if (report)
+            ui.effective[i] = static_cast<float>(displayValue(info, value));
     }
     glideMs = e(ParamId::glide);
 }
@@ -615,12 +625,12 @@ void Engine::Impl::updateSculptTargets(const Params& p, double f0, double first,
     }
 }
 
-void Engine::Impl::controlTick(const Params& p) noexcept TF_NONBLOCKING {
+void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOCKING {
     const bool snap = snapNext;
     snapNext = false;
     const double c = snap ? 1.0 : tickCoef;
     // Every modulated value, evaluated at the end of this control period.
-    modTick(p, c, snap);
+    modTick(p, c, snap, report);
     const auto step = [&](Sm id, double target) noexcept TF_NONBLOCKING { smooth[id].step(target, c); };
     filterRoutingCur = static_cast<FilterRouting>(
         std::clamp(p.choice(ParamId::filterRouting), 0, static_cast<int>(choices::filterRouting.size()) - 1));

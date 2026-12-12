@@ -318,6 +318,8 @@ struct Engine::Impl {
     // send and the controller sources smoothed, and every parameter as played (`eff`, in the engine's
     // units: wrapping destinations unwrapped).
     std::array<detail::Smoother, kModDestCount> destSmooth{};
+    std::array<double, kModDestCount> destTargets{};
+    ModConfigs mods{};
     std::array<detail::Smoother, kModCount> modSmooth{};
     std::array<detail::Smoother, detail::srcSmCount> sourceSmooth{};
     std::array<double, kParamCount> eff{};
@@ -409,14 +411,15 @@ struct Engine::Impl {
     double notePpqAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
     double freeSecAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
     double noteSecAhead(long long samplesAhead) const noexcept TF_NONBLOCKING;
+    void prepareModulation(const Params& p) noexcept TF_NONBLOCKING;
     // One control period of modulation, the one path every modulated value takes: the sources (the
     // modulators through tf::modConfigs, the same definition the interface draws), the routes summed per
     // destination, each destination's smoothed base moved by its sum (tf::fromModDomain) into `eff`, and
     // the interface's copy. It runs the same way while the DSP sleeps.
-    void modTick(const Params& p, double c, bool snap) noexcept TF_NONBLOCKING;
+    void modTick(const Params& p, double c, bool snap, bool report) noexcept TF_NONBLOCKING;
     void updateSculptTargets(const Params& p, double f0, double first, double widthVal, double c,
                              bool snap) noexcept TF_NONBLOCKING;
-    void controlTick(const Params& p) noexcept TF_NONBLOCKING;
+    void controlTick(const Params& p, bool report) noexcept TF_NONBLOCKING;
     double anchorBpmOrCurrent() const noexcept TF_NONBLOCKING { return qps * 60.0 * fs; }
 
     double renderVoice(VoiceStack& v, double shape, double phi, double phiLock, double mod, double inc,

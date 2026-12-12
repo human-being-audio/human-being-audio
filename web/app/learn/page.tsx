@@ -1,121 +1,131 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import type { CSSProperties } from "react";
 
-import {
-  FIELD_GUIDE_CHAPTERS,
-  PRODUCTS_BY_SLUG,
-  STUDIO,
-} from "../../lib/catalog.ts";
+import { course } from "../../lib/blind-corner.ts";
+import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
+import { lessons } from "../../lib/lessons.ts";
 import { pageMeta } from "../../lib/metadata.ts";
+import { practice } from "../../lib/practice.ts";
+import { Transport } from "./blind-corner/studio.tsx";
 
 import "./learn.css";
-
-type HueStyle = CSSProperties & { "--hue": number };
-
-const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
+import "./blind-corner/track.css";
 
 export const metadata: Metadata = {
   ...pageMeta("/learn"),
+  title: "Field Guides",
   description:
-    "Interactive, two-layer VST & audio DSP masterclasses — play live Web Audio engines in your browser on Layer 1, then trace the real-time C++20 math and source code on Layer 2.",
-  title: "DSP Field Guides",
+    "Build a drum and bass track in Ableton Live, test your ears and explore the code behind eight playable lessons.",
 };
 
-const LearnHubPage = () => (
-  <main id="main" className="fg-main">
+const Hub = () => (
+  <main id="main" className="wrap guides">
+    <header className="guides-intro">
+      <div>
+        <p className="label">Learn with Human Being Audio</p>
+        <h1>Field Guides</h1>
+      </div>
+      <p>
+        Learn a sound in <a href="#foundations">four short studies</a> or build
+        a track from scratch in Ableton Live. Hear each move, try it in a mix
+        and trace it to the code.
+      </p>
+    </header>
     <section
-      className="fg-hero"
-      style={hueStyle(PRODUCTS_BY_SLUG["pole-field"].hue)}
+      className="bc-feature"
+      id="blind-corner"
+      aria-labelledby="bc-title"
     >
-      <div className="wrap fg-hero__grid">
+      <div className="bc-lead">
         <div>
-          <p className="fg-eyebrow">
-            Human Being Audio · Open Copyleft Curriculum
+          <p className="label">05–08 · Advanced · Drum and bass</p>
+          <h2 id="bc-title">Blind Corner</h2>
+          <p>
+            Can you hear a hat move 15 milliseconds? Play the finished track,
+            then rebuild it from a blank Set. Each chapter ends with a decision
+            you can test blind.
           </p>
-          <h1 className="fg-title">DSP Field Guides.</h1>
-          <p className="fg-lede">
-            Interactive guides to the DSP inside Human Being Audio’s plugins,
-            built from the C++20 engines that ship. Play with live Web Audio
-            sandboxes in plain English on Layer 1, then read the math, Z-plane
-            plots and annotated source on Layer 2. The Pole Field guide is live;
-            the chapters after it are planned.
-          </p>
+          <p className="label">171.43 BPM　/　F minor　/　128 bars</p>
         </div>
-        <aside className="fg-manifesto" aria-label="Copyleft philosophy">
-          <p className="fg-eyebrow" style={{ color: "oklch(0.80 0.14 156)" }}>
-            Embracing Copyleft &amp; Open Craft
-          </p>
-          <p>
-            <strong>
-              Every plugin’s DSP, UI, and Field Guide is open source.
-            </strong>{" "}
-            No black-box “analog magic” buzzwords, no DRM, no locked textbooks.
-            Read the algorithms, experiment in your browser, or clone and
-            compile everything yourself from GitHub.
-          </p>
-          <p>
-            When you just want signed, notarized macOS Universal, Windows, and
-            Linux installers and curated presets ready for Ableton — the
-            packaged studio releases exist for effortless convenience and to
-            fund the next instrument.
-          </p>
-        </aside>
+        <Transport />
       </div>
-    </section>
-
-    <section className="wrap" aria-labelledby="curriculum-heading">
-      <div style={{ marginBlockStart: "var(--space-6)" }}>
-        <p className="fg-eyebrow">Curriculum</p>
-        <h2 id="curriculum-heading">Studio Field Guide Curriculum</h2>
-      </div>
-
-      <div className="fg-grid">
-        {FIELD_GUIDE_CHAPTERS.map((ch) => (
-          <article
-            key={ch.slug}
-            className={`fg-card${ch.live ? " fg-card--live" : ""}`}
-            style={hueStyle(ch.hue)}
-          >
-            <div className="fg-card__head">
-              <span className="mono muted">{ch.num}</span>
-              <span className={`fg-badge${ch.live ? " fg-badge--live" : ""}`}>
-                {ch.status}
-              </span>
-            </div>
-            <h3>{ch.title}</h3>
-            <p className="muted" style={{ fontSize: "var(--step--1)" }}>
-              {ch.summary}
-            </p>
-            <ul className="fg-card__topics">
-              {ch.topics.map((topic) => (
-                <li key={topic}>{topic}</li>
-              ))}
-            </ul>
-            <div style={{ marginBlockStart: "var(--space-2)" }}>
-              {ch.href === null ? (
-                <a
-                  className="mono"
-                  style={{ fontSize: "var(--step--2)", color: "var(--ink-2)" }}
-                  href={
-                    ch.slug === "foundations"
-                      ? `${STUDIO.repository}/tree/main/modules`
-                      : `${STUDIO.repository}/tree/main/products/${ch.slug}`
-                  }
-                >
-                  Browse shipping C++ source on GitHub ↗
-                </a>
-              ) : (
-                <Link className="btn" href={ch.href}>
-                  Open Interactive Field Guide →
-                </Link>
-              )}
-            </div>
-          </article>
+      <div className="bc-chapters">
+        {course.map(({ id, slug, title, topic }) => (
+          <Link key={slug} href={`/learn/blind-corner/${slug}`}>
+            <Image
+              src={`/learn/blind-corner/${id}/poster.webp`}
+              width={1920}
+              height={1080}
+              sizes="(max-width: 54rem) 45vw, 22vw"
+              alt=""
+            />
+            <span className="label">
+              {id}　{topic}
+            </span>
+            <h3>
+              {title} <span aria-hidden="true">↗</span>
+            </h3>
+          </Link>
         ))}
       </div>
+      <div className="bc-downloads">
+        <a href="/learn/blind-corner/session.zip" download>
+          Live 12 Set + MIDI ↓
+        </a>
+        <a href="/learn/blind-corner/drop.zip" download>
+          Eight-bar Set · No plug-ins ↓
+        </a>
+      </div>
+      <p className="bc-note">
+        The full Set uses Live 12 Standard or Suite and eight Human Being Audio
+        VST3s. The eight-bar Set includes the printed stems from Drop A.
+      </p>
+    </section>
+    <h2 className="bc-foundations" id="foundations">
+      01–04　Foundations
+    </h2>
+    <section aria-label="Four field guides" className="guides-grid">
+      {lessons.map(({ slug, title, intro, topic }, index) => (
+        <article key={slug}>
+          <Link className="guide-card" href={`/learn/${slug}`}>
+            <div className="guide-still">
+              <Image
+                src={`/learn/${slug}/poster.webp`}
+                width={1920}
+                height={1080}
+                sizes="(max-width: 46rem) 93vw, (max-width: 84rem) 46vw, 41rem"
+                alt=""
+                loading={index === 0 ? "eager" : "lazy"}
+              />
+            </div>
+            <div className="guide-card-text">
+              <p className="label">
+                0{index + 1}　{PRODUCTS_BY_SLUG[slug].name} · {topic}
+              </p>
+              <h2>
+                {title}
+                <span aria-hidden="true"> ↗</span>
+              </h2>
+              <p>{intro}</p>
+            </div>
+          </Link>
+          <Link className="guide-jump" href={`/learn/${slug}#practice`}>
+            <span className="label">Studio challenge</span>
+            <span>{practice[slug].title} ↗</span>
+          </Link>
+        </article>
+      ))}
+    </section>
+    <section className="guides-intro guides-open">
+      <h2>Learning in the open</h2>
+      <p>
+        We build these tools together, sometimes with coding agents. When a
+        change sounds good, we still want to know why. Each guide links a
+        musical decision to the code and a test. Ask a collaborator to explain
+        it, then check the answer by ear.
+      </p>
     </section>
   </main>
 );
-
-export default LearnHubPage;
+export default Hub;

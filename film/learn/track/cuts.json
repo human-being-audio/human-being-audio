@@ -1,0 +1,62 @@
+{
+  "05": {
+    "topic":"Pocket", "accent":"#ffbb70","order":"ddxyzyyyyy","best":"y","screen":"strike-body/gallery/05-lined-up-first-12-ms.webp",
+    "cuts":[
+      ["How late is too late?","Blind Corner   /   Drums from a blank Set","One of these grooves is fifteen milliseconds late. Where?"],
+      ["Pick a fixed point","Datum   +   Strike Body","Lock the kick and snare. Shift the hats and ghost notes."],
+      ["A   /   On the grid","Count the gap between the kick and the next hat",""],
+      ["B   /   Move the offbeats","Selected hats and ghost notes   +15 ms",""],
+      ["C   /   Move the kit","All drums   +30 ms",""],
+      ["Keep the backbeat still","Strike Body   /   Transient detail","Move the whole kit, and the bass starts to lead."],
+      ["Zoom in on the hats","Arrangement   /   Move individual hits","In Live, turn off the grid. Nudge those hits by ear."],
+      ["B   /   Offbeats only","Listen for the pull against the snare",""],
+      ["Follow the second kick","Does the groove hold together through the fill?",""],
+      ["Take away the grid","Next   /   Build the bass","Mute the hats. Does the groove still work?"]
+    ]
+  },
+  "06": {
+    "topic":"Bass", "accent":"#69f5ce","order":"bbxyzyyyyy","best":"y","screen":"lineage/gallery/02-core-bristol-chest-roller.webp",
+    "cuts":[
+      ["Who owns the low end?","Blind Corner   /   Two bass voices","This bass has two voices. Only one needs the floor."],
+      ["Separate the jobs","Tract Form   +   Lineage","Hold the sub steady. Listen to the Reese above it."],
+      ["A   /   Both full range","Follow the weight as the pitches change",""],
+      ["B   /   Cut below 125 Hz","High-pass the Reese   /   Keep the sub",""],
+      ["C   /   Cut below 360 Hz","Listen to the missing chest of the note",""],
+      ["Keep the movement","Lineage   /   Detuned voices","Filtering too high takes the growl out of the bass."],
+      ["Check the sum","Live   /   Utility on the bass group","Fold the bass group to mono. Check the shortest note."],
+      ["B   /   The lower split","Hear the re-entry after the kick",""],
+      ["Follow the weight","Listen through the change of pitch",""],
+      ["Try another root","Next   /   Turn the hook into a reply","Change the root. Does the same split still work?"]
+    ]
+  },
+  "07": {
+    "topic":"Space", "accent":"#ff97c8","order":"hhxyzzzzzz","best":"z","screen":"remanence/gallery/04-dub-loop-filter-tank.webp",
+    "cuts":[
+      ["Make the gap sing","Blind Corner   /   A hook in two parts","Can you write an answer without adding another note?"],
+      ["Choose what repeats","Valence   +   Remanence","Send the end of the phrase to tape. Leave the attack dry."],
+      ["A   /   Dry hook","Find the space after the last stab",""],
+      ["B   /   Send every hit","Follow the repeats into the next phrase",""],
+      ["C   /   Throw the ending","Last notes to tape   +   a reversed reply",""],
+      ["Shape the repeats","Remanence   /   Tape feedback","Too much feedback fills the gap you just made."],
+      ["Record the return","Live   /   Audio From   /   Post FX","Record the return onto a new audio track. Mute the send."],
+      ["C   /   Printed reply","Listen past the last dry note",""],
+      ["Follow the echo","Leave the next attack clear",""],
+      ["Write with the tail","Next   /   Finish the arrangement","Cut that recording short. Does the silence make a better answer?"]
+    ]
+  },
+  "08": {
+    "topic":"Finish", "accent":"#9cbbff","order":"mmxyzzzzzz","best":"z","screen":"crestline/gallery/03-neuro-snap-multiband.webp",
+    "cuts":[
+      ["Can you beat bypass?","Blind Corner   /   The second drop","Three versions of the drop. We matched the loudness."],
+      ["Listen through the turn","Bars 85–92   /   Four bars either side","Follow the snare from the build into the drop."],
+      ["A   /   Bypass","Listen for the front edge of the snare",""],
+      ["B   /   Push the chain","Follow the hats when the kick arrives",""],
+      ["C   /   Final pass","Compare the snap and the space after it",""],
+      ["Back off the drive","Crestline   /   Dynamics","If the snare gets smaller, back off the drive."],
+      ["Judge the transition","Arrangement   /   Bar 89","Start four bars earlier. The drop needs something to follow."],
+      ["C   /   The build","Hold your listening level steady",""],
+      ["C   /   The drop","Did the first kick keep its shape?",""],
+      ["Now hide the labels","Blind Corner   /   128 bars","Pick a winner blind. Then try to pick it again."]
+    ]
+  }
+}

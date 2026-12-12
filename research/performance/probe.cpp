@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <hba/core/hash.h>
+#include <hba/core/test_signals.h>
+#include <juce_audio_processors_headless/juce_audio_processors_headless.h>
+
+#include <libproc.h>
+#include <mach/mach_time.h>
+#include <pthread/qos.h>
+#include <sys/resource.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <iostream>
+#include <thread>
+
+namespace {
+using namespace juce;
+
+void require(bool ok, const std::string& reason) {
+    if (!ok)
+        throw std::runtime_error(reason);
+}
+
+struct Memory {
+    rusage_info_v4 usage{};
+    void read() {
+        require(proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&usage)) == 0,
+                "Cannot read process memory");
+    }
+    var json() const {
+        DynamicObject::Ptr o = new DynamicObject;
+        o->setProperty("footprint_bytes", static_cast<int64>(usage.ri_phys_footprint));
+        o->setProperty("peak_footprint_bytes", static_cast<int64>(usage.ri_lifetime_max_phys_footprint));
+        o->setProperty("rss_bytes", static_cast<int64>(usage.ri_resident_size));
+        return o.get();
+    }
+};
+
+struct Transport final : AudioPlayHead {
+    int frame = 0;
+    int rate = 48000;
+    bool playing = false;
+    Optional<PositionInfo> getPosition() const override {
+        const double seconds = static_cast<double>(frame) / rate;
+        PositionInfo p;
+        p.setTimeInSamples(frame);
+        p.setTimeInSeconds(seconds);
+        p.setBpm(120);
+        p.setTimeSignature(TimeSignature{4, 4});
+        p.setPpqPosition(seconds * 2);
+        p.setPpqPositionOfLastBarStart(std::floor(seconds / 2) * 4);
+        p.setIsPlaying(playing);
+        return p;
+    }
+};
+
+struct Timing {
+    int64 wall, cpu, late;
+    int events;
+};
+
+struct Trial {
+    const std::string role;
+    const int rate, block, warmup, count;
+    const bool instrument =
+        role == "bass" || role == "chord" || role == "kick" || role == "snare" || role == "sequence";
+    const bool key = role == "sidechain";
+    Transport transport;
+    AudioBuffer<float> audio{key ? 4 : 2, block};
+    MidiBuffer midi, score;
+    const std::vector<float> mix =
+        hba::core::testSignal(hba::core::TestSource::mix, (warmup + count) * block, rate, 120);
+    const std::vector<float> drums =
+        hba::core::testSignal(hba::core::TestSource::drums, key ? (warmup + count) * block : 0, rate, 120);
+    std::vector<float> output = std::vector<float>(2 * count * block, 1.0f);
+    std::vector<Timing> trace = std::vector<Timing>(count, Timing{1, 1, 1, 1});
+    Memory before, prepared, warm, end;
+    int64 processCpu = 0;
+    std::unique_ptr<AudioPluginInstance> plugin;
+
+    void prepareScore() {
+        require(instrument || key || role == "mix" || role == "midi-fx", "Unknown stimulus");
+        transport.rate = rate;
+        audio.clear();
+        midi.ensureSize(8192);
+        const int beat = rate / 2;
+        for (int t = 0; t < (warmup + count) * block; t += beat) {
+            const auto note = [&](int pitch, int length) {
+                score.addEvent(MidiMessage::noteOn(1, pitch, 0.85f), t);
+                score.addEvent(MidiMessage::noteOff(1, pitch), t + length);
+            };
+            if (role == "bass")
+                note(std::array{29, 29, 32, 36}[(t / beat) % 4], beat * 7 / 8);
+            if (role == "kick" || role == "snare")
+                note(role == "kick" ? 36 : 60, beat / 4);
+            if ((role == "chord" || role == "midi-fx") && t % (beat * 2) == 0)
+                for (int pitch : {53, 56, 60, 67})
+                    note(pitch, beat * 7 / 4);
+        }
+    }
+
+    void load(VST3PluginFormatHeadless& format, const String& path, int program, DynamicObject& report) {
+        OwnedArray<PluginDescription> types;
+        format.findAllTypesForFile(types, path);
+        require(types.size() == 1, "Expected exactly one VST3 class in " + path.toStdString());
+        const auto& desc = *types[0];
+        require(instrument == desc.isInstrument, "Stimulus does not match VST3 class");
+        String error;
+        plugin = format.createInstanceFromDescription(desc, rate, block, error);
+        require(plugin != nullptr, error.toStdString());
+        auto layout = plugin->getBusesLayout();
+        const int inputs = instrument ? 0 : key ? 2 : 1;
+        require(layout.inputBuses.size() >= inputs, "Missing input bus");
+        for (int i = 0; i < layout.inputBuses.size(); ++i)
+            layout.inputBuses.getReference(i) = i < inputs ? AudioChannelSet::stereo() : AudioChannelSet::disabled();
+        require(plugin->setBusesLayout(layout) && plugin->getTotalNumOutputChannels() == 2 &&
+                    plugin->getTotalNumInputChannels() == 2 * inputs,
+                "Cannot open requested stereo buses");
+        require(program >= 0 && program < plugin->getNumPrograms(), "Missing factory program");
+        plugin->setPlayHead(&transport);
+        plugin->setNonRealtime(false);
+        plugin->prepareToPlay(rate, block);
+        const auto select = [&](int index) {
+            plugin->setCurrentProgram(index);
+            // JUCE delivers the VST3 program change in process(). Apply it before starting transport.
+            audio.clear();
+            midi.clear();
+            plugin->processBlock(audio, midi);
+            MessageManager::getInstance()->runDispatchLoopUntil(50);
+        };
+        // A new instance can report zero before it has loaded a program. JUCE skips a same-program pick.
+        const bool primeFirst = program == 0 && plugin->getNumPrograms() > 1;
+        if (primeFirst)
+            select(1);
+        select(program);
+        report.setProperty("prime_blocks", primeFirst ? 2 : 1);
+        require(plugin->getCurrentProgram() == program, "Factory program did not take");
+        report.setProperty("name", desc.name);
+        report.setProperty("version", desc.version);
+        report.setProperty("vendor", desc.manufacturerName);
+        report.setProperty("instrument", desc.isInstrument);
+        report.setProperty("program", program);
+        report.setProperty("preset", plugin->getProgramName(program));
+    }
+
+    void verifyProgram(DynamicObject& report) {
+        // getCurrentProgram() reads the host's cache. The processor itself records its selection in the session.
+        MemoryBlock state, component;
+        plugin->getStateInformation(state);
+        const auto xml = AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+        const auto* chunk = xml ? xml->getChildByName("IComponent") : nullptr;
+        require(chunk && component.fromBase64Encoding(chunk->getAllSubText()), "Missing VST3 component state");
+        const auto session =
+            AudioProcessor::getXmlFromBinary(component.getData(), static_cast<int>(component.getSize()));
+        const int program = report.getProperty("program");
+        require(session && session->getIntAttribute("hostProgram", -1) == program &&
+                    plugin->getCurrentProgram() == program,
+                "Processor did not retain the selected factory program");
+        report.setProperty("latency_frames", plugin->getLatencySamples());
+        for (auto* p : plugin->getParameters()) {
+            const auto name = p->getName(100);
+            if (name.equalsIgnoreCase("Quality") || name.equalsIgnoreCase("Oversample"))
+                report.setProperty("quality", p->getCurrentValueAsText());
+        }
+    }
+
+    void fill(int frame) {
+        transport.frame = frame;
+        midi.clear();
+        midi.addEvents(score, frame, block, -frame);
+        if (instrument) {
+            audio.clear();
+            return;
+        }
+        for (int c = 0; c < audio.getNumChannels(); ++c) {
+            const float* src = (c < 2 ? mix : drums).data() + 2 * frame + c % 2;
+            auto* dst = audio.getWritePointer(c);
+            for (int i = 0; i < block; ++i)
+                dst[i] = src[2 * i];
+        }
+    }
+
+    void play() {
+        require(pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) == 0, "Cannot set playback QoS");
+        ScopedNoDenormals noDenormals;
+        mach_timebase_info_data_t tb{};
+        mach_timebase_info(&tb);
+        const double nsPerTick = static_cast<double>(tb.numer) / tb.denom;
+        const double period = 1e9 * block / rate / nsPerTick;
+        transport.playing = true;
+        const auto start = mach_absolute_time() + static_cast<uint64_t>(period);
+        for (int i = 0; i < warmup + count; ++i) {
+            const int index = i - warmup;
+            fill(i * block);
+            const int events = midi.getNumEvents();
+            const auto due = start + static_cast<uint64_t>(i * period);
+            if (index == 0)
+                warm.read();
+            while (mach_absolute_time() < due)
+                mach_wait_until(due);
+            if (index == 0)
+                processCpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);
+            const auto cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+            const auto begin = mach_absolute_time();
+            if (plugin)
+                plugin->processBlock(audio, midi);
+            const auto finish = mach_absolute_time();
+            const auto used = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu;
+            if (index < 0)
+                continue;
+            trace[index] = {std::llround((finish - begin) * nsPerTick), static_cast<int64>(used),
+                            std::llround((begin - due) * nsPerTick), events};
+            for (int c = 0; c < 2; ++c)
+                std::copy_n(audio.getReadPointer(c), block, output.data() + c * count * block + index * block);
+        }
+        processCpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - processCpu;
+        end.read();
+    }
+
+    void run(DynamicObject& report) {
+        prepared.read();
+        std::atomic<bool> finished = false;
+        std::exception_ptr failure;
+        std::thread worker([&] {
+            try {
+                play();
+            } catch (...) {
+                failure = std::current_exception();
+            }
+            finished = true;
+        });
+        while (!finished)
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        worker.join();
+        if (failure)
+            std::rethrow_exception(failure);
+        const int latency = plugin ? plugin->getLatencySamples() : 0;
+        if (plugin) {
+            verifyProgram(report);
+            plugin->releaseResources();
+            plugin->setPlayHead(nullptr);
+        }
+        double energy = 0, peak = 0;
+        double residual = 0;
+        for (int i = 0; i < count * block; ++i)
+            for (int c = 0; c < 2; ++c) {
+                const double x = output[c * count * block + i];
+                energy += x * x;
+                peak = std::max(peak, std::abs(x));
+                const int source = i + warmup * block - latency;
+                if (source >= 0) {
+                    const double delta = x - mix[2 * source + c];
+                    residual += delta * delta;
+                }
+            }
+        require(std::isfinite(energy) && energy > 1e-12 * output.size(), "Silent or non-finite output");
+        require(!plugin || instrument || residual > 1e-12 * output.size(), "Effect returned unchanged input");
+        DynamicObject::Ptr memory = new DynamicObject;
+        memory->setProperty("before", before.json());
+        memory->setProperty("prepared", prepared.json());
+        memory->setProperty("warm", warm.json());
+        memory->setProperty("end", end.json());
+        report.setProperty("memory", memory.get());
+        report.setProperty("rate", rate);
+        report.setProperty("block", block);
+        report.setProperty("role", String(role));
+        report.setProperty("warmup_blocks", warmup);
+        report.setProperty("process_cpu_ns", processCpu);
+        if (plugin && !instrument)
+            report.setProperty("residual_rms", std::sqrt(residual / output.size()));
+        report.setProperty("rms", std::sqrt(energy / output.size()));
+        report.setProperty("peak", peak);
+        const auto hash = hba::core::Fnv1a().bytes(output.data(), output.size() * sizeof(float)).value();
+        report.setProperty("output_fnv64", String::toHexString(static_cast<int64>(hash)));
+        Array<var> blocks;
+        for (const auto& t : trace)
+            blocks.add(Array<var>{t.wall, t.cpu, t.late, t.events});
+        report.setProperty("blocks", blocks);
+    }
+};
+} // namespace
+
+int main(int argc, char** argv) try {
+    require(argc == 7, "Usage: vst3-probe PATH|- ROLE RATE BLOCK PROGRAM SECONDS|--check");
+    const bool check = String(argv[6]) == "--check";
+    const int rate = std::stoi(argv[3]), block = std::stoi(argv[4]), program = std::stoi(argv[5]),
+              seconds = check ? 1 : std::stoi(argv[6]);
+    require(rate >= 8000 && rate <= 192000 && block >= 16 && block <= 4096 && seconds >= 1 && seconds <= 120,
+            "Out of range rate, block size or duration");
+    ScopedJuceInitialiser_GUI init;
+    VST3PluginFormatHeadless format;
+    DynamicObject::Ptr report = new DynamicObject;
+    Trial trial{argv[2], rate, block, (2 * rate + block - 1) / block, (rate * seconds + block - 1) / block};
+    report->setProperty("schema", 1);
+    trial.prepareScore();
+    trial.before.read();
+    if (String(argv[1]) != "-")
+        trial.load(format, argv[1], program, *report);
+    if (check) {
+        require(trial.plugin != nullptr, "Use --check with a plug-in");
+        trial.verifyProgram(*report);
+        trial.plugin->releaseResources();
+        trial.plugin->setPlayHead(nullptr);
+    } else {
+        trial.run(*report);
+    }
+    std::cout << JSON::toString(report.get(), true) << '\n';
+    return 0;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}
