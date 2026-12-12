@@ -9,6 +9,7 @@
 #include "cl/ui/model.h"
 
 #include <hba/core/midi_learn.h>
+#include <hba/kit/snapshot_gestures.h>
 
 #include <memory>
 #include <string>
@@ -16,14 +17,13 @@
 
 namespace cl::ui {
 
-class FakeModel final : public Model {
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
     ~FakeModel() override;
 
     float get(ParamId id) const override { return params_[id]; }
     void begin(ParamId id) override;
-    void beginJoined(ParamId id) override;
     void set(ParamId id, float real) override;
     void end(ParamId id) override;
 
@@ -89,7 +89,7 @@ class FakeModel final : public Model {
     // Sets a parameter as automation would (no gesture, no undo step).
     void setParamLive(ParamId id, float value);
     // Open gestures: parameters begun and not ended, a matrix edit or a grid press not closed.
-    int openGestures() const;
+    int openGestures() const { return SnapshotGestures::openGestures() + inGrooveEdit_; }
     int undoSteps() const { return static_cast<int>(history_.size()) - 1; }
 
   private:
@@ -133,8 +133,6 @@ class FakeModel final : public Model {
     int undoAt_ = 0;
     bool slotB_ = false;
     Snapshot other_;
-    std::array<int, kParamCount> open_{};
-    bool matrixOpen_ = false;
     bool curveOpen_ = false;
     bool inGrooveEdit_ = false;
     // As the plug-in's processor builds it (hba/host/midi_learn.h): every parameter by key, the ones the host does not
