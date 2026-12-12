@@ -53,7 +53,7 @@ inline constexpr std::array<hba::core::ParamHelp, 128> kParamHelp{{
     {"modDecay", "Sets the decay time of the assignable modulation envelope."},
     {"modSustain", "Sets the held level of the assignable modulation envelope."},
     {"modRelease", "Sets the fall time of the assignable modulation envelope after note release."},
-    {"scanRate", "Set the speed and direction of travel through the imported frames."},
+    {"scanRate", "Moves from Position in the direction set by the sign of the rate and reverses at each edge."},
     {"scanDepth", "Sweep through the imported frames automatically or hold a frame at zero."},
     {"motion", "Scales the overall modulation depth sent by all four Motion modulators."},
     {"velToAmp", "Controls how strongly MIDI note velocity scales voice amplitude."},

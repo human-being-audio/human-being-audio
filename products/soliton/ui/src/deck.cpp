@@ -316,44 +316,9 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, 186.0f);
     g.setInsets(16.0f, 24.0f, 16.0f, 18.0f);
-    {
-        Graph::Handle eh;
-        eh.name = "Echo Time · Feedback";
-        eh.x = static_cast<int>(ParamId::echoTime);
-        eh.y = static_cast<int>(ParamId::echoFeedback);
-        eh.shown = [&ctx] { return !flagOf(ctx, ParamId::echoSync); };
-        eh.place = [&ctx](bool played) {
-            const float tm = played ? ctx.model.played(static_cast<int>(ParamId::echoTime))
-                                    : ctx.model.restParams()[ParamId::echoTime];
-            const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
-                                    : ctx.model.restParams()[ParamId::echoFeedback];
-            return visage::Point{toNormalized(spec(ParamId::echoTime), tm), std::clamp(fb / 0.90f, 0.0f, 1.0f)};
-        };
-        eh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoTime, fromNormalized(spec(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f));
-        };
-        g.addHandle(std::move(eh));
-    }
-    {
-        Graph::Handle sh;
-        sh.name = "Diffusion · Feedback";
-        sh.x = static_cast<int>(ParamId::echoDiffusion);
-        sh.y = static_cast<int>(ParamId::echoFeedback);
-        sh.shown = [&ctx] { return flagOf(ctx, ParamId::echoSync); };
-        sh.place = [&ctx](bool played) {
-            const float diff = played ? ctx.model.played(static_cast<int>(ParamId::echoDiffusion))
-                                      : ctx.model.restParams()[ParamId::echoDiffusion];
-            const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
-                                    : ctx.model.restParams()[ParamId::echoFeedback];
-            return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / 0.90f, 0.0f, 1.0f)};
-        };
-        sh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f));
-        };
-        g.addHandle(std::move(sh));
-    }
+    xy(g, ctx, "Echo Time · Feedback", Id::echoTime, Id::echoFeedback, [&ctx] { return !flagOf(ctx, Id::echoSync); });
+    xy(g, ctx, "Diffusion · Feedback", Id::echoDiffusion, Id::echoFeedback,
+       [&ctx] { return flagOf(ctx, Id::echoSync); });
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());

@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/dsp/log_spectrum.h>
 #include <hba/host/external_file_drag.h>
 
 #include <algorithm>
@@ -120,7 +121,9 @@ ui::BounceState PluginModel::bounceState() const {
     if (state != ui::BounceState::ready)
         return state;
     // The host can edit parameters and tempo without passing through the editor.
-    return prepared_ && *prepared_ == bounceRequest() ? state : ui::BounceState::idle;
+    if (!prepared_ || *prepared_ != bounceRequest())
+        return ui::BounceState::idle;
+    return missingFile_ ? ui::BounceState::failed : state;
 }
 
 void PluginModel::prepareWavBounce(bool force) {
@@ -130,15 +133,18 @@ void PluginModel::prepareWavBounce(bool force) {
     if (!force && state == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
         return;
     const auto req = bounceRequest();
-    if (processor_.bouncer.start(req, processor_.presets.currentName()))
+    if (processor_.bouncer.start(req, processor_.presets.currentName())) {
         prepared_ = req;
+        missingFile_ = false;
+    }
 }
 
 void PluginModel::startWavDrag() {
     if (bounceState() != ui::BounceState::ready)
         return;
     const auto wav = processor_.bouncer.file();
-    if (wav.existsAsFile())
+    missingFile_ = !wav.existsAsFile();
+    if (!missingFile_)
         hba::host::dragExternalFile(wav, dragSource_);
 }
 
@@ -196,6 +202,9 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         eng.noteOn(55, 0.78f);
         eng.noteOn(60, 0.76f);
 
+        // Only the library needs this analysis. Live views use the partials themselves.
+        hba::dsp::LogSpectrum<48> spectrum;
+        spectrum.prepare(kSr);
         std::array<float, 24> bars{};
         std::array<float, 256> bL{}, bR{};
         const Expression expr{};
@@ -203,12 +212,11 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         for (int pos = 0; pos < kFrames; pos += 256) {
             const int n = std::min(256, kFrames - pos);
             eng.process(preset.params, {120.0, pos / 12000.0, true}, expr, bL.data(), bR.data(), n);
+            for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i)
+                spectrum.push(.5f * (bL[i] + bR[i]));
             if (pos >= 3200) {
-                const auto& snap = eng.telemetry();
-                for (int b = 0; b < 24; ++b) {
-                    const int sIdx = (b * kTelemetrySpecBins) / 24;
-                    bars[static_cast<std::size_t>(b)] += snap.spectrum[static_cast<std::size_t>(sIdx)];
-                }
+                for (std::size_t b = 0; b < bars.size(); ++b)
+                    bars[b] += spectrum.smoothed[b * 2];
                 ++count;
             }
         }

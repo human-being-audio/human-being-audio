@@ -12,7 +12,6 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/ensemble_space.h>
 #include <hba/dsp/limiter.h>
-#include <hba/dsp/log_spectrum.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/voice_allocator.h>
@@ -121,7 +120,7 @@ struct Engine::Impl {
 
     // Per-MPE-member-channel expression (channels 1..16; bend in semitones)
     float memberBendRangeSt = 48.0f;
-    std::array<float, 17> chBendSt{};
+    std::array<float, 17> chWheel{};
     std::array<float, 17> chPress{};
     std::array<float, 17> chSlide{};
 
@@ -169,7 +168,6 @@ struct Engine::Impl {
     bool spaceSmoothInit = false;
 
     // Live telemetry buffers
-    hba::dsp::LogSpectrum<kTelemetrySpecBins> spectrum;
     TelemetrySnapshot telemetry{};
     struct BlockMeters {
         double peakAmpEnv = 0., peakFltEnv = 0., peakModEnv = 0.;
@@ -186,7 +184,6 @@ struct Engine::Impl {
         decim2R.prepare(2);
         decim4L.prepare(4);
         decim4R.prepare(4);
-        spectrum.prepare(sampleRate);
         reset();
     }
 
@@ -198,7 +195,7 @@ struct Engine::Impl {
         hasLastNote = false;
         sustainDown = false;
         clearMemberControllers();
-        touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
+        // A held audition belongs to the editor and survives a device reset.
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;
@@ -223,14 +220,13 @@ struct Engine::Impl {
         smoothChorusMix = 0.0;
         smoothEchoMix = 0.0;
         spaceSmoothInit = false;
-        spectrum.reset();
         telemetry = {};
         meters = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
     }
 
     void clearMemberControllers() noexcept HBA_NONBLOCKING {
-        for (auto& value : chBendSt)
+        for (auto& value : chWheel)
             value = 0.f;
         for (auto& value : chSlide)
             value = 0.f;
@@ -269,9 +265,10 @@ struct Engine::Impl {
             v.currentPitch = static_cast<double>(midiNote);
         }
         if (!wasActive || !legatoSlide) {
+            v.scan = 0.;
             if (!wasActive) {
                 v.bank.start(lattice, static_cast<std::uint32_t>(v.age) * 0x9e3779b9u);
-                v.scan = v.phaser = v.orbit = 0.;
+                v.phaser = v.orbit = 0.;
                 v.velocityGain.reset();
                 v.ready = 0;
             }
@@ -549,8 +546,8 @@ struct Engine::Impl {
         const int echoDiv = params.choice(ParamId::echoDiv);
         const bool limitOn = params.on(ParamId::limit);
         const double ceilingLin = hba::dsp::dbToGain(static_cast<double>(params[ParamId::ceiling]));
-        const double bendRangeSt =
-            static_cast<double>(kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))]);
+        const double bendRangeSt = expression.masterRangeSt.value_or(
+            kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))]);
         const double octShiftSt = 12.0 * std::round(static_cast<double>(params[ParamId::octave]));
         const Voice* lead = nullptr;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
@@ -575,15 +572,12 @@ struct Engine::Impl {
             values[static_cast<std::size_t>(ModSource::slide)] =
                 ch > 1 ? std::clamp(expression.slide + chSlide[ch], -1.f, 1.f) : expression.slide;
             values[static_cast<std::size_t>(ModSource::bend)] =
-                ch > 1 ? std::clamp(static_cast<double>(expression.pitchBend) +
-                                        static_cast<double>(chBendSt[ch]) /
-                                            std::max(1., static_cast<double>(memberBendRangeSt)),
-                                    -1., 1.)
-                       : static_cast<double>(expression.pitchBend);
+                ch > 1
+                    ? std::clamp(static_cast<double>(expression.pitchBend) + static_cast<double>(chWheel[ch]), -1., 1.)
+                    : static_cast<double>(expression.pitchBend);
         };
 
-        const double masterBendSt =
-            expression.hasMasterBendSt ? expression.masterBendSt : expression.pitchBend * bendRangeSt;
+        const double masterBendSt = expression.pitchBend * bendRangeSt;
         const double voiceTrim = vMode == VoiceMode::poly ? .28 : .36;
         int pos = 0;
         while (pos < numSamples) {
@@ -649,8 +643,9 @@ struct Engine::Impl {
                     const double glide = vp[P::glideMs] * .001;
                     const double glideStep = glide < .00025 ? 1. : 1. - std::exp(-2.302585092994046 * interval / glide);
                     v.currentPitch += (v.targetPitch - v.currentPitch) * glideStep;
-                    const double member =
-                        v.memberChannel > 1 ? chBendSt[static_cast<std::size_t>(v.memberChannel)] : 0.;
+                    const double member = v.memberChannel > 1
+                                              ? chWheel[static_cast<std::size_t>(v.memberChannel)] * memberBendRangeSt
+                                              : 0.;
                     const auto pitch = v.currentPitch + octShiftSt + masterBendSt + member;
                     const auto hz = static_cast<float>(440. * std::exp2((pitch - 69.) / 12.));
                     v.bank.frame = spectral::render(lattice, vp, hz, static_cast<float>(sampleRate), image,
@@ -744,7 +739,6 @@ struct Engine::Impl {
 
                 totals.peakL = std::max(totals.peakL, std::abs(fL));
                 totals.peakR = std::max(totals.peakR, std::abs(fR));
-                spectrum.push(0.5f * (fL + fR));
             }
 
             freeClockSec += dtSec;
@@ -782,7 +776,6 @@ struct Engine::Impl {
         telemetry.active = (activeCount > 0) || (totals.peakL > 1.0e-4f) || (totals.peakR > 1.0e-4f);
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.oversampling = activeOs;
-        telemetry.spectrum = spectrum.smoothed;
         // A release can finish inside the final control chunk. The display's
         // sources and clocks must then belong to the voice behind its partials.
         const Voice* newest = latestVoice();
@@ -864,7 +857,7 @@ void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
 
 void Engine::setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
-    impl_->chBendSt[static_cast<std::size_t>(ch)] = std::clamp(semitones, -96.0f, 96.0f);
+    impl_->chWheel[static_cast<std::size_t>(ch)] = std::clamp(semitones / impl_->memberBendRangeSt, -1.f, 1.f);
 }
 
 void Engine::setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING {

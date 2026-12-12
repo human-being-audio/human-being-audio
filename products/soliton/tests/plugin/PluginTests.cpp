@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
+#include "so/ui/rays.h"
 #include <hba/host/render_quality_probe.h>
 #include <catch2/catch_test_macros.hpp>
 #include <set>
@@ -154,4 +155,102 @@ TEST_CASE("Host playback keeps the 8 kHz boundary") {
     const auto& frame = proc->engine().telemetry();
     REQUIRE(frame.sampleRate == 8000.f);
     CHECK(std::abs(frame.fundamentalHz - 440.f) < .01f);
+}
+
+TEST_CASE("Library fingerprints distinguish patches without changing the playing voice") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    so::PluginModel model(*proc);
+    proc->prepareToPlay(48000., 128);
+    juce::AudioBuffer<float> buffer(2, 128);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 57, .83f), 0);
+    proc->processBlock(buffer, midi);
+    const auto playing = proc->engine().telemetry().harmonics;
+    std::set<std::array<float, 24>> prints;
+    for (int i : {0, 10, 35, 66}) {
+        std::uint64_t key{};
+        std::function<std::array<float, 24>()> job;
+        REQUIRE(model.presetPrint(i, key, job));
+        auto bars = job();
+        REQUIRE(prints.insert(bars).second);
+        CHECK(*std::max_element(bars.begin(), bars.end()) > .5f);
+        CHECK(proc->engine().telemetry().harmonics == playing);
+    }
+}
+
+TEST_CASE("A held pitch wheel follows Bend and RPN range changes without another wheel event", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    proc->prepareToPlay(48000., 128);
+    juce::AudioBuffer<float> buffer(2, 128);
+    juce::MidiBuffer midi;
+    auto play = [&](int semitones) {
+        proc->processBlock(buffer, midi);
+        const auto& frame = proc->engine().telemetry();
+        CAPTURE(semitones, frame.fundamentalHz);
+        CHECK(std::abs(frame.fundamentalHz - 440.f * std::exp2(static_cast<float>(semitones) / 12.f)) < .01f);
+        CHECK(frame.source[static_cast<std::size_t>(so::ModSource::bend)] == 1.f);
+    };
+    auto range = [&](int channel, int semitones) {
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel, 101, 0), 0);
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel, 100, 0), 0);
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel, 6, semitones), 0);
+    };
+    SECTION("Master") {
+        midi.addEvent(juce::MidiMessage::noteOn(1, 69, .8f), 0);
+        midi.addEvent(juce::MidiMessage::pitchWheel(1, 16383), 0);
+        play(2);
+        hba::host::setParameter(*proc, "bendRange", 2.f);
+        play(12);
+        range(1, 7);
+        play(7);
+    }
+    SECTION("Member") {
+        proc->mpe.set(true);
+        midi.addEvent(juce::MidiMessage::noteOn(2, 69, .8f), 0);
+        midi.addEvent(juce::MidiMessage::pitchWheel(2, 16383), 0);
+        play(48);
+        range(3, 12);
+        play(12);
+    }
+}
+
+TEST_CASE("An active Hold follows host reconfiguration and ends with the editor", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> buffer(2, 128);
+    auto voices = [&] {
+        proc->processBlock(buffer, midi);
+        return proc->engine().telemetry().activeVoices;
+    };
+    proc->prepareToPlay(48000., 128);
+    {
+        so::PluginModel model(*proc);
+        model.setTouchPlay(true, 41, 1);
+        REQUIRE(voices() == 4);
+        proc->reset();
+        CHECK(voices() == 4);
+        proc->prepareToPlay(44100., 128);
+        CHECK(voices() == 4);
+    }
+    proc->reset();
+    CHECK(voices() == 0);
+}
+
+TEST_CASE("The field reads the visible partial under the pointer after bending and stretching", "[plugin]") {
+    so::PartialFrame frame;
+    frame.fundamentalHz = 100.f;
+    frame.count = 10;
+    frame.frequencyHz[7] = 100.f * std::pow(8.f, 1.11f);
+    frame.frequencyHz[9] = 100.f * std::pow(10.f, 1.11f);
+    frame.harmonics[7] = frame.harmonics[9] = 1.f;
+    const so::ui::RayField field{frame, 900.f, 215.f, .8f, .7f};
+    const auto eighth = field.ray(7);
+    CHECK(field.nearest(333.f, 200.f, 8.f) == 7);
+    CHECK(field.nearest(eighth.x(.5f), 100.f, 8.f) == 7);
+    CHECK(field.nearest(300.f, 0.f, 8.f) == 7);
+    frame.harmonics[7] = 0.f;
+    CHECK(field.nearest(333.f, 200.f, 8.f) == -1);
 }

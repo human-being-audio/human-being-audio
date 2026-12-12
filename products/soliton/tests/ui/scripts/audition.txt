@@ -42,3 +42,11 @@ wheel 888 85 -5
 shift 0
 tick 5
 expect export.note 29
+
+# The chosen chord is remembered for Poly but mono plays and exports the root.
+param voiceMode 1
+tick 4
+expect export.chord 0
+param voiceMode 0
+tick 4
+expect export.chord 1

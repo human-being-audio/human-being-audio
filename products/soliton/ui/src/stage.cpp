@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "panels.h"
 
-#include "so/spectrum.h"
+#include "so/ui/rays.h"
 
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
@@ -41,13 +41,13 @@ class HarmonicField final : public visage::Frame, public Live {
                 [this, ci]() -> std::string {
                     if (ci == 0)
                         return std::string("Touch Play, ") + (touch_.enabled() ? "on, " : "off, ") +
-                               chordNames[static_cast<std::size_t>(touch_.chord())];
+                               chordNames[static_cast<std::size_t>(playedChord())];
                     if (ci == 1)
                         return touch_.held() ? "Hold audition chord, on" : "Hold audition chord, off";
                     if (ci == pitchChip)
                         return "Audition root " + hba::core::midiNoteName(ctx_.auditionNote);
                     if (ci == chordChip)
-                        return std::string("Audition chord, ") + chordNames[static_cast<std::size_t>(touch_.chord())];
+                        return std::string("Audition chord, ") + chordNames[static_cast<std::size_t>(playedChord())];
                     if (ci == barsChip)
                         return "Export length, " + lengthLabel();
                     return "Bounce and drag WAV stem";
@@ -91,7 +91,10 @@ class HarmonicField final : public visage::Frame, public Live {
             redraw();
         }
         k.add(static_cast<float>(hover_));
-        k.add(static_cast<float>(probe_));
+        if (hover_) {
+            k.add(pointer_.x);
+            k.add(pointer_.y);
+        }
         k.add(static_cast<float>(drag_));
         k.add(snap.active ? 1.f : 0.f);
         k.add(ctx_.model.get(ParamId::touchPlay));
@@ -114,9 +117,6 @@ class HarmonicField final : public visage::Frame, public Live {
     float px(float size) const { return ctx_.px(size); }
     float startX() const { return px(32); }
     float endX() const { return width() - px(370); }
-    float lineX(float ratio) const {
-        return startX() + (endX() - startX()) * std::clamp(std::log2(std::max(1.f, ratio)) / 9.f, 0.f, 1.f);
-    }
     bool inField(float x, float y) const {
         return x >= px(8) && x <= endX() + px(18) && y >= px(38) && y < height() - px(24);
     }
@@ -136,6 +136,8 @@ class HarmonicField final : public visage::Frame, public Live {
         const float w = width(), h = height(), floor = h - px(43), span = endX() - startX();
         canvas.setColor(visage::Brush::vertical(visage::Gradient(0xff121119u, 0xff0b0a10u)));
         canvas.roundedRectangle(0, 0, w, h, px(8));
+        const RayField field{frame, span, px(239), q[Id::prism], q[Id::advection]};
+        const int probe = hover_ && !drag_ ? field.nearest(pointer_.x - startX(), floor - pointer_.y, px(10)) : -1;
         const float lens = startX() + span * q[Id::prism];
         const float horizon = floor - px(16) - px(212) * q[Id::advection];
         halo(canvas, lens, horizon, px(360), px(204), 0xff8651ff, .19f);
@@ -155,7 +157,7 @@ class HarmonicField final : public visage::Frame, public Live {
                 px(625), px(7), px(20), 11, .76f, Weight::medium, visage::Font::kRight, px(190));
         hline(canvas, px(16), px(35), w - px(32), 1, t.inkA(.075f));
         for (int i = 0; i <= 9; ++i) {
-            const float x = lineX(static_cast<float>(1 << i));
+            const float x = startX() + field.line(static_cast<float>(1 << i));
             vline(canvas, x, px(56), floor - px(56), 1, t.inkA(.062f));
             tabular(canvas, ctx_, "H" + std::to_string(1 << i), x - px(21), floor + px(5), px(17), 9.f,
                     i == 0 ? .95f : .5f, Weight::medium, visage::Font::kCenter, px(42), i == 0 ? ice() : t.ink);
@@ -165,23 +167,20 @@ class HarmonicField final : public visage::Frame, public Live {
         // Each ray leaves the unbent harmonic and lands at its played frequency. The tip is its gain in dB.
         for (std::size_t n = frame.count; n > 0; --n) {
             const auto i = n - 1;
-            const float a = frame.harmonics[i];
-            if (a < .0001f)
+            const auto ray = field.ray(i);
+            const float power = ray.power;
+            if (power <= 0.f)
                 continue;
-            const float power = std::clamp((20.f * std::log10(a) + 80.f) / 86.f, 0.f, 1.f);
-            const float base = lineX(static_cast<float>(n)), tip = lineX(frame.frequencyHz[i] / frame.fundamentalHz);
-            const bool hot = static_cast<int>(i) == probe_;
-            const float high = floor - px(239) * power;
-            const float u = (base - startX()) / span;
-            const unsigned color = hot ? t.ink : i == 0 ? ice() : lerpArgb(0xffe092ffu, 0xff64caffu, u);
-            const float bend = i == 0 ? 0.f : (lens - base) * (.11f + .30f * q[Id::advection]) * power;
+            const bool hot = static_cast<int>(i) == probe;
+            const float high = floor - field.height * power;
+            const unsigned color = hot ? t.ink : i == 0 ? ice() : lerpArgb(0xffe092ffu, 0xff64caffu, ray.base / span);
             const float radius = px(hot ? 4.f : 1.f + 2.4f * power);
             const float intensity = .32f + .68f * std::sqrt(power);
-            float x = base, y = floor;
+            float x = startX() + ray.base, y = floor;
             const int steps = i == 0 ? 1 : 14;
             for (int j = 1; j <= steps; ++j) {
                 const float r = static_cast<float>(j) / static_cast<float>(steps);
-                const float nx = lerp(base, tip, r) + 4.f * r * (1.f - r) * bend;
+                const float nx = startX() + ray.x(r);
                 const float ny = lerp(floor, high, r);
                 const float light = intensity * (.26f + .70f * r);
                 if (power > .28f) {
@@ -207,11 +206,10 @@ class HarmonicField final : public visage::Frame, public Live {
         const auto right = w - px(324);
         caps(canvas, ctx_, "PRISM   ×   ADVECTION", right, px(53), px(15), .86f, 10, visage::Font::kLeft, 0, violet());
         std::string desc = "Drag across for prism, up for flow";
-        if (probe_ >= 0 && static_cast<std::size_t>(probe_) < frame.count) {
-            const auto i = static_cast<std::size_t>(probe_);
+        if (probe >= 0) {
+            const auto i = static_cast<std::size_t>(probe);
             char value[96];
-            std::snprintf(value, sizeof(value), "H%d     %.1f Hz     %+.1f dB", probe_ + 1,
-                          double(frame.frequencyHz[i]),
+            std::snprintf(value, sizeof(value), "H%d     %.1f Hz     %+.1f dB", probe + 1, double(frame.frequencyHz[i]),
                           20. * std::log10(std::max(.000001, double(frame.harmonics[i]))));
             desc = value;
         }
@@ -252,7 +250,7 @@ class HarmonicField final : public visage::Frame, public Live {
             if (ci == pitchChip)
                 label = hba::core::midiNoteName(ctx_.auditionNote);
             if (ci == chordChip)
-                label = chordLabels[static_cast<std::size_t>(touch_.chord())];
+                label = polyphonic() ? chordLabels[static_cast<std::size_t>(touch_.chord())] : "Root";
             if (ci == barsChip)
                 label = lengthLabel();
             const bool selector = ci >= pitchChip;
@@ -281,11 +279,7 @@ class HarmonicField final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override {
         hoverChip_ = chipAt(e.position.x, e.position.y);
         hover_ = inField(e.position.x, e.position.y);
-        probe_ = -1;
-        if (hover_) {
-            const float u = std::clamp((e.position.x - startX()) / (endX() - startX()), 0.f, 1.f);
-            probe_ = static_cast<int>(std::round(std::exp2(9.f * u))) - 1;
-        }
+        pointer_ = e.position;
         if (hoverChip_ == 0) {
             ctx_.hoverTip(
                 *this, static_cast<int>(ParamId::touchPlay),
@@ -300,7 +294,9 @@ class HarmonicField final : public visage::Frame, public Live {
                           "Set the root for Touch, Hold and WAV. Scroll by semitones or Shift-scroll by octaves. "
                           "Middle C is C4.");
         } else if (hoverChip_ == chordChip) {
-            ctx_.hoverTip(*this, -1, "Choose what Hold, Touch and WAV play.");
+            ctx_.hoverTip(*this, -1,
+                          polyphonic() ? "Choose what Hold, Touch and WAV play."
+                                       : "Mono and Legato play only the root. Choose a chord here for Poly.");
         } else if (hoverChip_ == barsChip) {
             ctx_.hoverTip(*this, -1,
                           "Choose how many bars WAV plays before release, using the host tempo and meter. Up to 120 "
@@ -319,7 +315,6 @@ class HarmonicField final : public visage::Frame, public Live {
 
     void mouseExit(const visage::MouseEvent&) override {
         hoverChip_ = -1;
-        probe_ = -1;
         hover_ = false;
         ctx_.leaveTip(*this);
     }
@@ -505,7 +500,9 @@ class HarmonicField final : public visage::Frame, public Live {
     static constexpr std::array chordNames{"Single note", "Minor 7", "Major 7", "Open 9"};
     static constexpr std::array chordLabels{"Note", "Min 7", "Maj 7", "Open 9"};
     std::string lengthLabel() const { return std::to_string(bars_) + (bars_ == 1 ? " bar" : " bars"); }
-    void updateSelection() { ctx_.model.selectAudition({ctx_.auditionNote, touch_.chord(), bars_}); }
+    bool polyphonic() const { return ctx_.model.get(Id::voiceMode) == static_cast<float>(VoiceMode::poly); }
+    int playedChord() const { return polyphonic() ? touch_.chord() : 0; }
+    void updateSelection() { ctx_.model.selectAudition({ctx_.auditionNote, playedChord(), bars_}); }
     void setRoot(int note) {
         // All four notes of the open ninth must fit the audition engine's 24…96 range.
         const auto next = std::clamp(note, 24, 71);
@@ -571,7 +568,7 @@ class HarmonicField final : public visage::Frame, public Live {
         return -1;
     }
 
-    int probe_ = -1;
+    visage::Point pointer_{};
     ImagePtr image_;
     std::string status_;
     visage::Point start_{};

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace so {
 
@@ -32,12 +33,11 @@ struct OutputSlice {
 };
 
 struct Expression {
-    float pitchBend = 0.0f;    // -1..+1 (matrix ModSource::bend & fallback master bend)
-    float masterBendSt = 0.0f; // Exact master pitch bend in semitones when hasMasterBendSt is true
-    bool hasMasterBendSt = false;
-    float modWheel = 0.0f; // 0..1
-    float pressure = 0.0f; // 0..1
-    float slide = 0.0f;    // -1..+1
+    float pitchBend = 0.0f;             // -1..+1
+    std::optional<float> masterRangeSt; // MIDI RPN can override the instrument's Bend setting.
+    float modWheel = 0.0f;              // 0..1
+    float pressure = 0.0f;              // 0..1
+    float slide = 0.0f;                 // -1..+1
     bool sustain = false;
 };
 

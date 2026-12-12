@@ -16,8 +16,6 @@ bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
     const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
                          .getChildFile("HumanBeingAudio")
                          .getChildFile("Soliton");
-    if (dir.createDirectory().failed())
-        return false;
     juce::String safeName(presetName.empty() ? "Soliton" : presetName);
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())

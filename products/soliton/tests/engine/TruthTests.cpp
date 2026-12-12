@@ -284,6 +284,14 @@ TEST_CASE("Imported columns move at audio-clock speed and edit the same harmonic
     CHECK(e.telemetry().scanPosition == Catch::Approx(1.f));
     CHECK(e.telemetry().harmonics[2] == 0.f);
     CHECK(e.telemetry().harmonics[5] > .1f);
+
+    // The same key can reuse a voice that is still releasing.
+    e.noteOff(60);
+    e.process(p, {}, {}, l.data(), r.data(), 32);
+    e.noteOn(60, 1.f);
+    e.process(p, {}, {}, l.data(), r.data(), 32);
+    CHECK(e.telemetry().scanPosition == 0.f);
+    CHECK(e.telemetry().harmonics[2] > .1f);
 }
 
 TEST_CASE("A front travels upwards while viscosity fills the gaps without touching H1", "[truth]") {

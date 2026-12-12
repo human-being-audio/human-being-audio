@@ -4,6 +4,7 @@ add_embedded_resources(so_ui_brand "so_brand.h" "so::ui::brand"
 add_library(so_ui STATIC
     include/so/ui/editor.h
     include/so/ui/model.h
+    include/so/ui/rays.h
     src/deck.cpp
     src/editor.cpp
     src/kit_model.cpp

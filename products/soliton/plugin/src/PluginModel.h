@@ -71,6 +71,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
         [](const Request& req) { return std::make_shared<Result>(Result{loadImage(req.file), req.id}); }};
     BounceRequest bounceRequest() const;
     std::optional<BounceRequest> prepared_;
+    bool missingFile_ = false;
     ui::Audition audition_;
     TelemetrySnapshot visuals_{};
 };

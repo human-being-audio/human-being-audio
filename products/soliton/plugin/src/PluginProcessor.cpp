@@ -124,8 +124,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setChannelPitchBend(member, semitones);
             } else {
                 expr.pitchBend = std::clamp(semitones / bendDiv, -1.0f, 1.0f);
-                expr.masterBendSt = semitones;
-                expr.hasMasterBendSt = true;
             }
         }
         void onPitchBendRange(float semitones) noexcept {
@@ -236,6 +234,7 @@ void PluginProcessor::renderBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
             Transport seg = transportStart;
             if (seg.playing)
                 seg.ppq += static_cast<double>(offset) * beatsPerSample;
+            expression_.masterRangeSt = midiParser_.pitchBendRangeSt();
             engine_.process(params, seg, expression_, left, right, count, {offset, numChannels == 1, bypassed});
             processed = true;
         },

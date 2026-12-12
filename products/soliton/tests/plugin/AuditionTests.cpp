@@ -30,7 +30,6 @@ TEST_CASE("WAV drag-out plays the chosen root for all four bars and rejects stal
     REQUIRE(model.bounceState() == State::ready);
     const auto file = proc->bouncer.file();
     const auto data = hba::core::readWav(file.getFullPathName().toStdString());
-    file.deleteFile();
     REQUIRE(data);
     REQUIRE(data->channels == 2);
     REQUIRE(data->sampleRate == 48000);
@@ -46,6 +45,9 @@ TEST_CASE("WAV drag-out plays the chosen root for all four bars and rejects stal
     CHECK(crossings <= 111);
     model.selectAudition(selection);
     CHECK(model.bounceState() == State::ready);
+    REQUIRE(file.deleteFile());
+    model.startWavDrag();
+    CHECK(model.bounceState() == State::failed);
     model.selectAudition({46, 0, 4});
     CHECK(model.bounceState() == State::idle);
 }

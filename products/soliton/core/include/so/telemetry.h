@@ -11,8 +11,6 @@
 
 namespace so {
 
-inline constexpr int kTelemetrySpecBins = 48;
-
 struct VoiceTelemetry {
     bool active = false;
     int midiNote = 60;
@@ -31,10 +29,9 @@ struct TelemetrySnapshot : PartialFrame {
     int activeVoices = 0;
     bool active = false;
     float sampleRate = 48000.0f;
-    int oversampling = 2;
+    int oversampling = 1;
 
     std::array<VoiceTelemetry, kMaxVoices> voices{};
-    std::array<float, kTelemetrySpecBins> spectrum{};
 
     ModSends modSends{};
     std::array<float, kModSourceCount> source{};
