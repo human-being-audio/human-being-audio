@@ -17,6 +17,50 @@ const manual: ProductManual = {
     "On the Strata card, click PRINT to capture the live sound as a generation, then drag GEN MIX to blend it in. STACK +1 sends the print through the chain again.",
     "Click BOUNCE WAV on the Strata card, and when it reads DRAG WAV, drag the render onto a track.",
   ],
+  examples: [
+    {
+      title: "Answer the live Reese with a reversed octave",
+      preset: "Bristol Chest Roller",
+      setup:
+        "Use a two-bar gap between vocal lines for a bass call and response. Repeat the same syncopated MIDI phrase in both bars. Let the second pass change register above the bass.",
+      steps: [
+        "At the track tempo, play MIDI 29 on its own. Set Print Length to 2 bars on Strata and click PRINT. Lineage renders a sustained note at that pitch. Wait for the waveform.",
+        "Choose Reverse and keep Keytrack on. Set Pitch to +12 st and Loop Span to 50%. The octave doubles the print’s playback speed, so it runs through the selected half more quickly.",
+        "Keep Parallel and Hi-Strata. Set Band Split to 650 Hz. This leaves the low part of the live Reese in place while the reversed octave comes through above it.",
+        "In Live, automate Gen Mix to 0% for the call and 80% for the answer. Make the rise in the gap before the first answering note.",
+      ],
+      listen:
+        "Solo both bars and compare the lowest note. If the answer loses too much growl, raise Band Split to 950 Hz so more of the live midrange carries through.",
+      controls: [
+        "printBars",
+        "strataDir",
+        "strataPitch",
+        "strataSplit",
+        "genMix",
+      ],
+    },
+    {
+      title: "Turn a frozen note into an eighth-note pulse",
+      preset: "Glass Freeze",
+      setup:
+        "The build needs a pulse before the hats come in. Sustain MIDI 31 for four bars at 172 BPM. Use the print that appears when the preset loads and leave the wheel at zero.",
+      steps: [
+        "On Play set Motion to 0% to stop Mod 2 moving the grain start. Raise Gen Mix to 100% on the stage to hear the print through Re-Sculpt.",
+        "Open Grain on Strata. Keep Stretch at 0×, set Spray to 0% and turn on Grain sync. Drag Length until the readout shows 1/16.",
+        "Set Overlap to 0.50×. Each grain lasts one sixteenth and the next starts two sixteenths later. That leaves a gap as long as the grain, with the separate sub underneath.",
+        "Automate Grain Overlap from 0.50× to 2× in bar four. The gaps close as the grains start closer together. Bring the hats in on the next downbeat.",
+      ],
+      listen:
+        "Mute the hats and count eight upper pulses in bar one. If the pulse gets lost under the sustained low note, lower Window from 50% to 20% for a sharper attack.",
+      controls: [
+        "motion",
+        "grainSync",
+        "grainLen",
+        "grainOverlap",
+        "grainShape",
+      ],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. Along the stage’s top are the note readout (hold it to audition), DRONE, the five XY world tabs and the source strip, which holds Mod 1 to 6, Velocity, Note, Wheel, Pressure, Slide, Random and the matrix. On the left is the XY world canvas; on the right, the Strata card. Along the foot are the eight stations, in the order the sound flows: Play, Core, Filter 1, Drive, Filter 2, Strata, Sub and Space. Click one to open its page in the deck.",
     "Lineage opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. Some values show on more than one page, so each page holds what you need for its part of the sound: Drive and Sub Split sit on Filter 1’s page too, and Width on Core, Filter 2 and Space.",

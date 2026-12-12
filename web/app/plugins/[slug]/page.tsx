@@ -272,7 +272,10 @@ const ProductPresetsSection = ({
     <div className="section__head">
       <h2 id="presets-title">Factory presets in {product.name}</h2>
       <p className="mono muted">
-        {bank.total} presets · {bank.categories.length} categories
+        {bank.total} presets · {bank.categories.length} categories ·{" "}
+        <Link href={`${manualPath(product.slug)}#examples`}>
+          Track examples →
+        </Link>
       </p>
     </div>
     <div className="preset-grid">

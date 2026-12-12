@@ -16,6 +16,43 @@ const manual: ProductManual = {
     "Change ROUTE at the top left of the beam to hear the filters in series, in parallel or split between the oscillators.",
     "Drop a .wav, .aif, .aiff or .flac file on the window to turn it into the User WAV table. Osc 1 switches to it straight away.",
   ],
+  examples: [
+    {
+      title: "Move the Reese around a steady sub",
+      preset: "Split Stereo Wall",
+      setup:
+        "In Live, hold MIDI note 41 for six bars over a two-step break in F. Mute the separate sub track. Valence’s Direct Sine supplies the F an octave down, around 44 Hz.",
+      steps: [
+        "On LFO 1 set DEPTH to 0%. On SATURATE move FILTER BALANCE to each end. Split puts the saw stack through Ladder 24 and the WavePWM oscillator through BP 12. Hear which side carries the rasp.",
+        "Centre FILTER BALANCE. Set Cutoff 2 to 4.8 kHz, then enable Follow Filter 1 cutoff. The linked control divides that setting by 2.4 kHz, putting the band-pass centre an octave above the moving ladder cutoff.",
+        "Bring LFO 1 DEPTH up to 55%. Keep its dotted quarter and Filter Bal destination. Count eight swells over three bars. Repeat a two-bar drum fill underneath and hear the swell land at a different point in the fill each time.",
+      ],
+      listen:
+        "Solo Valence in mono. Drop SUB LEVEL to zero briefly, then restore it to 70%. If the middle disappears on each swell even with that low F in place, narrow LFO 1 DEPTH to 30%.",
+      controls: [
+        "subLevel",
+        "filterBalance",
+        "cutoff2",
+        "cutoffLink",
+        "lfo1Amt",
+      ],
+    },
+    {
+      title: "Write acid accents with note endings",
+      preset: "Acid Ladder Squelch",
+      setup:
+        "Use Valence as a high reply to a half-time bass line. At 170 BPM put MIDI notes 53, 60 and 63 on sixteenth steps 1, 3 and 5. Repeat them on 9, 11 and 13. Set all six velocities to 90.",
+      steps: [
+        "Turn Delay and Reverb down to 0% while writing the gaps. Keep Legato on the OUT page and set GLIDE to 55 ms.",
+        "Make the first three notes one sixteenth each. In the second group, extend notes 53 and 60 just past the next attack. A held key carries both envelopes through the pitch change.",
+        "On Env F shorten DECAY to 180 ms. Leave AMOUNT at 80% and sustain at 8%. The separate notes each open the ladder, while the tied run falls back to a much darker cutoff.",
+        "Raise the velocity of step 9 from 90 to 120. Velocity scales the filter sweep as well as the level, so that one attack can lead the whole run.",
+      ],
+      listen:
+        "Solo both groups with every velocity at 90 first. If the second group still gives three bright attacks, extend each overlap to 20 ms and check that Voice Mode reads Legato.",
+      controls: ["playMode", "glide", "filtDecay", "filtEnvAmt", "filtSustain"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the signal path, the deck of pages and the macro bar. The signal path is drawn as a beam from 40 Hz at the bottom to 20 kHz at the top, and the light in it at each stage is measured from the engine. Along the rail under it are the stations, in the order the sound passes them: SOURCE, MIX, FILTER 1, SATURATE, FILTER 2, SPACE and OUT. Click one to open its page. In Parallel and Split the beam divides into two lanes between a SPLIT and a SUM.",
     "ROUTE sits at the top left of the beam, and the source strip, captioned MOTION, at its top right: Vel, Wheel, AT, Slide, Bend, Key, Env A, Env F, LFO 1, LFO 2 and Matrix. Env A, Env F, LFO 1 and LFO 2 open their own pages; the others open the matrix.",

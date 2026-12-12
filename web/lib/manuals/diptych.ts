@@ -17,6 +17,37 @@ const manual: ProductManual = {
     "Open the library from the preset name and load a factory preset, then move its eight macros.",
     "To play a cutoff from a keyboard, send MIDI to Diptych and route Key to the cutoff at +100%.",
   ],
+  examples: [
+    {
+      title: "Play a melody with the snare wire",
+      preset: "Tuned Pipe",
+      setup:
+        "Isolate the noisy tail of a snare. Place short copies on the last three eighths of bar four. Insert Diptych on this audio track. Send a second track’s MIDI to the effect so each slice excites a different ringing pitch.",
+      steps: [
+        "Turn Motion and Glide down to zero. In the matrix, keep Key → Filter 1 Cutoff at +100% and remove Key → Output Gain. Now the notes change pitch without also moving the output fader.",
+        "Start MIDI notes 60, 63 and 67 a sixteenth before their respective hits so the filters settle before the sound arrives. Comb+ starts at 261.63 Hz on middle C. The wire supplies the energy for C, E♭ and G, so leave room after each slice for the filter to ring.",
+        "Leave Link on for the first pass. Filter 2’s 4 kHz low-pass rises with the comb and lets through roughly the same number of harmonics on every note. Switch Link off and listen for a darker top note.",
+        "Repeat the figure a bar later with Glide at 45 ms. Move the MIDI starts right onto the hits to hear the pitch travel into place.",
+      ],
+      listen:
+        "Solo the return to beat one. If the G masks the kick, lower Filter 1 Feedback from 80% to 60%. If the pitches wobble on the straight pass, check Motion and the incoming pitch wheel.",
+      controls: ["f1Cutoff", "f1Res", "link", "f2Cutoff", "glide"],
+    },
+    {
+      title: "Widen the last chord without moving its centre",
+      preset: "Halo Sides",
+      setup:
+        "Loop four bars of a wide chord part under a centred vocal. Listen to the pad alone first. The side channel contains the difference between left and right, so a mono pad gives this effect nothing to work on.",
+      steps: [
+        "Keep Mid/Side and centre Balance. Switch Filter 1 off. This takes the preset’s moving low-pass out of the middle and leaves the original chord behind the singer.",
+        "Set Filter 2 Level to 0 dB before bringing the voice back. Start with Motion at zero. Sweep Tune on the side comb between 600 and 900 Hz until the edge sits clear of the words.",
+        "Raise Motion to 35%. Mod 1 now sweeps the comb over two bars. Leave it running while you automate Balance from −65% on bar three to 0% on the final chord. That brings back the sides while the middle stays at full level.",
+      ],
+      listen:
+        "Fold to mono after Diptych. The flourish should disappear and the chord should stay put. If the centre dips on the last chord, check that Balance stops at zero and trim Filter 2 Level until the limiter stays quiet.",
+      controls: ["routing", "f1On", "f2Level", "motion", "balance"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The two selectors above the response show the model and instrument in each slot. The instrument’s mark follows the model. Lime and violet identify the slots throughout the circuit. The response fills its left side, from 20 Hz to 20 kHz and from −42 to +30 dB: Filter 1’s curve in lime, Filter 2’s in violet, and what comes out in ink, with a fainter line for the second channel where the two differ. While audio plays, the input’s spectrum is shaded behind and a ghost line shows the curve at rest. SINGS marks the frequency where a filter resonates on its own at its current setting. The curves are the response to a signal too quiet to clip; a model that saturates departs from them as it is driven. FreqShift moves every frequency, so it has no curve.",
     "Each filter has a numbered handle on its own curve. Drag it sideways for the cutoff and up and down for the resonance. Its ring shows where the routes put it at rest, and its dot where it plays now. On the right, CIRCUIT draws how the two are wired, each filter a plate named for its model and as bright as it is in the circuit; click a plate to open its filter’s page. Under the plates are the four routings, BALANCE and Link.",

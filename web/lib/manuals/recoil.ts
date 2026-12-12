@@ -15,6 +15,38 @@ const manual: ProductManual = {
     "Switch Trigger to MIDI to play Recoil as a pitched ballistic instrument from a keyboard, or drag the WAV ↗ and MIDI ↗ pills straight out of the stage onto your DAW timeline to print Beat-1-locked stereo fills or exact-hit MIDI patterns.",
     "Open the preset library from the top bar to browse 36 factory presets across DnB (Neuro & Jungle), IDM, Club (Tech House), Hip-Hop, Phonk and Wave (Synthwave & Dreamwave), every one level-matched with eight custom macros.",
   ],
+  examples: [
+    {
+      title: "Save the drummer’s snare for the fourth bar",
+      preset: "Break Fusion",
+      setup:
+        "Insert Recoil on a four-bar break in 4/4 with an A bass line. Start at the first bar of the song. Keep the kick on another track so you can pull the break back during the fill.",
+      steps: [
+        "On Capture choose Live and keep Band at Mid. Play the break and click the numbered slots at the foot of the waveform to audition them. Select a snare with a clean attack, press PIN and check Source changes to Sample.",
+        "On Trajectory keep Auto Bar, set Cycle to 4 Bars and Span to 2 Beats. The roll starts on beat three of bar four. Keep Release at Cut.",
+        "Set Apex to 75% so the acceleration reaches its pitch halfway through beat four. Keep the target at MIDI note 45, A at 110 Hz. Leave a gap in the bass there for the sub an octave below.",
+        "On Space, set Mix to 100% and compare Duck at 0% and 85%. Listen for how much of the original break remains under the fill.",
+      ],
+      listen:
+        "Loop the join into bar one. If the kick returns under a wash despite Cut, turn Space down from 22% to 5%. The room can outlast the roll.",
+      controls: ["captureBand", "cycle", "span", "apex", "dryDuck"],
+    },
+    {
+      title: "Turn the roll into the bass line",
+      preset: "Snare To 808",
+      setup:
+        "For a half-time section, put Recoil on an empty audio track and send it notes from a MIDI track. Leave a bar free of other bass. The first beat will be a roll and the next two a sustained low C.",
+      steps: [
+        "Choose Internal as Source and Snare as the hit. On Trajectory keep Accel, switch Trigger to MIDI and set Span to 1 Beat. Choose Cut for Release.",
+        "Draw MIDI note 36 from beat one to beat four. The held key takes over the target pitch. Keep it down past the end of the acceleration to sustain the note at about 65 Hz.",
+        "On Capture compare Pitch at 0 and −7 st with Climb at 0%. Listen to the individual snare hits dropping in pitch while the rate they build towards stays the same.",
+        "On Fusion leave Carrier Tone at Pure and Sub Octave at Unison. Reduce Sub from 86% to 50% before bringing the kick back.",
+      ],
+      listen:
+        "Shorten the MIDI note to half a beat for one pass. If you hear the roll but lose the sustained bass, extend the note past beat two. Leave beat four clear for the pickup.",
+      controls: ["trigger", "span", "grainPitch", "pitchTrack", "subLevel"],
+    },
+  ],
   layout: [
     "Recoil follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
     "On the left sits the Playable Ballistic Stage: tactile FIRE (momentary), LATCH, TOUCH (mouse-press performance play), FREEZE and REV pills alongside Shape, Trigger, Span and Pitch pills above an interactive trajectory canvas showing the glowing cyan 30 Hz Temporal-Fusion Horizon, dynamics-contoured hit pillars, oscillating fused harmonic ribbon, Beat-1 lock bar, live sweeping playhead and WAV ↗ / MIDI ↗ drag-out pills.",

@@ -15,6 +15,44 @@ const manual: ProductManual = {
     "Keep low end club-tight with Sub Shield on the Tone page: frequencies below Mono Below stay strictly mono and bypass modulation, cross-feedback and post-filter smear.",
     "Open the preset library from the top bar to browse 36 factory presets spanning Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave, each level-matched and macro-mapped.",
   ],
+  examples: [
+    {
+      title: "Play the growl from a ghost snare",
+      preset: "Reese VDP Snarl",
+      setup:
+        "Hold a Reese across two bars. Make a separate audio track with a short snare on the last sixteenth of beat two and a quieter one on beat four. Feed that track to Coriolis’s sidechain before its fader and turn the fader down.",
+      steps: [
+        "Keep Serial routing and Mono Below at 120 Hz with Sub Shield on. On the matrix page set Motion to 0% to stop Mod 1 moving Node A’s Tune.",
+        "On Output set Follower to Sidechain and Duck to 0%. Start with Attack at 3 ms and Release at 110 ms. The two snare accents should register separately on the follower graph.",
+        "Set Morph to 30%. On Routing compare Env to Morph at 0% and +55%. The louder hit pulls Morph further up, raising the Van der Pol tuning before the signal reaches the phaser.",
+        "Set B to A to zero, then try +20% to feed some of that phaser output back into the resonator.",
+      ],
+      listen:
+        "Listen with the snare fader still down. If both growls sound equally strong and the follower peaks flatten at the top, lower Sensitivity by 6 dB. If they linger, shorten Release to 70 ms.",
+      controls: ["motion", "envSource", "envToMorph", "envRelease", "fbBtoA"],
+    },
+    {
+      title: "Fold a percussion echo into a pitched fill",
+      preset: "Vortex Cycloid Scatter",
+      setup:
+        "Insert Coriolis on a track with a clipped metal hit on beat three and a softer copy on beat four. Leave the first beat of the next bar empty so you can hear where the fill ends.",
+      steps: [
+        "Keep Dual routing. Set Node C’s Level and Routing’s Spiral to 0% to hear the Vortex lane without the Doppler part feeding back across it.",
+        "Turn Motion and Env to Morph down to 0%. Leave Sync on. Set Node A’s Time to 57% for an eighth-note base at the project tempo. The six taps spread around that timing.",
+        "At 35% Morph compare Rev/Regen at +60% and −60%. The negative setting reverses alternate output taps while the forward taps keep circulating. Keep the negative setting.",
+        "Automate Morph from 35% to 95% over beat four. Above 55% the base delay shortens towards a resonator. Hold it high through the gap and reset before the next hit.",
+      ],
+      listen:
+        "Compare the two hits at equal playback volume. If the rising ring buries the next kick, reduce Rev/Regen to −35% and pull Mix down to 40%.",
+      controls: [
+        "nodeCLevel",
+        "fbSpiral",
+        "nodeARate",
+        "nodeAFeedback",
+        "morph",
+      ],
+    },
+  ],
   layout: [
     "Coriolis follows the studio layout: top bar, stage, deck of seven stations and the macro bar. The stage pairs the live Orbital Morph Arena on the left with the quick-access Topology, Mutate, Spring, Sync, Freeze, Morph, Swirl, Spiral, Env to Morph and Mix rail on the right.",
     "Inside the Orbital Morph Arena, Nodes A, B, C and D illuminate with their live audio level and orbiting phase markers, linked by glowing violet and cyan feedback filaments showing real-time cross-feedback energy along B to A, D to C and Spiral paths. When Env to Morph is active, a live tether pulls the orb dynamically from its rest anchor.",

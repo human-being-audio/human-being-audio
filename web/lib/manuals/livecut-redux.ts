@@ -15,6 +15,44 @@ const manual: ProductManual = {
     "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, PHR) straight into your DAW as a WAV.",
     "Open the library from the preset name to explore the 32 factory presets and move their eight macros.",
   ],
+  examples: [
+    {
+      title: "Catch just the last snare before the drop",
+      preset: "Rush Drop",
+      setup:
+        "Insert Livecut Redux on a four-bar break at 172 BPM. Pick a loop with a clean snare on beat four. Keep the main kick on a separate track so the first beat after the roll stays intact.",
+      steps: [
+        "Set Play to Held on the stage. On Cut’s Phrase tab choose Bar under Lets go, with Latch and Straight off. Leave Mix at 100%.",
+        "On the Mode tab, shorten Roll from three beats to one. Start with Curve at 0% and Rise at 0 ct. Rush will repeat the start of beat four in even sixteenths.",
+        "In Live, automate Cut on at beat three of bar four and off halfway through beat four. Engaging early gives Rush the full snare attack. Bar keeps it rolling through the release.",
+        "Listen once, then set Curve to +55% and Rise to +300 ct. The hits accelerate and the final repeat lands a minor third above the first.",
+      ],
+      listen:
+        "Solo the break across the loop point. If the final repeats blur into a pitched buzz, ease Curve back to +20% and keep the same rise.",
+      controls: ["play", "held", "quantize", "rollCurve", "rollPitch"],
+    },
+    {
+      title: "Draw a C minor pad out of a break",
+      preset: "Spectral Smear Pad",
+      setup:
+        "Duplicate a two-bar drum loop with a strong snare and put Livecut Redux on the copy. Keep the original dry. Leave the last beat of the copy empty so you can judge the tail.",
+      steps: [
+        "Start with the copy soloed. Set Output’s Sub Anchor to Off and the stage Mix to 100%. This removes the dry path below 100 Hz while you shape the ringing part.",
+        "On Resonance, set the Resonator tab’s Mix to 100%. Keep Root at 130.8 Hz. On Voices lower Voice 2 from +5 to +3 st. The four notes now spell C, E flat, G and C.",
+        "Set the Spectral tab’s Mix to 0% to hear the separate strikes. Bring it up to 75% with Smear at 350 ms and Freeze off. The snare now feeds a sustained chord.",
+        "Pull the copy’s fader down, bring the dry loop back and raise the copy until the chord is audible between snares.",
+      ],
+      listen:
+        "Listen through the empty beat on the copy while the transport runs. If the harmony obscures the next bass change, shorten Smear to 150 ms and Resonator Decay to 450 ms.",
+      controls: [
+        "subAnchor",
+        "resonatorMix",
+        "interval2",
+        "spectralMix",
+        "smear",
+      ],
+    },
+  ],
   layout: [
     "The window follows the studio layout: the top bar (preset library, Mutate with adjustable amount, A/B, Undo/Redo, level meter and editor scale), the stage, the deck of pages and the macro bar.",
     "Across the top of the stage sit the one-click eight-mode strip and the modulation source strip (Mod 1, Mod 2, Phrase, Random, Wheel, AT, Slide and Matrix). Beneath them is the live performance strip: seed back/reseed/forward, Grid, Bars, De-click, Hold (tap to latch, press-and-hold for momentary hold), Mix and Play (Always or Held).",

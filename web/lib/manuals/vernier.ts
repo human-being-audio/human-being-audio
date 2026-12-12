@@ -16,6 +16,44 @@ const manual: ProductManual = {
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
     "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
   ],
+  examples: [
+    {
+      title: "Steal the double kick from bar two",
+      preset: "Twelve Bit Rollers",
+      setup:
+        "Replace beat four of your break with a one-beat fill. Vernier’s Jungle Break runs for two bars at 170 BPM. Its sixteen equal slices start on MIDI note 60, so each key gives you one eighth note of the groove.",
+      steps: [
+        "On TIME set MODE to Beats, FIT TO THE TEMPO to 2 bars and SPEED to 100%. Fit measures the full recording. The slices now follow the project tempo while the hits keep their pitch.",
+        "Set SLICE KEYS to One Shot. Tap MIDI note 73. That slice contains two kicks a sixteenth apart in bar two. Note 74 is the snare right after them.",
+        "Put a short 73 on beat four. Put 74 on the third and fourth sixteenths of that beat. Turn on Choke the slice before so the second snare cuts the first.",
+        "For a variation, substitute 63 for 73. The opening hat now leads into a ghost snare.",
+      ],
+      listen:
+        "Solo the fill and count two kicks, then two snares. If the last snare spills into the downbeat, switch SLICE KEYS to Gate, draw lengths of two, one and one sixteenths respectively and set Amp Release to 10 ms.",
+      controls: [
+        "timeMode",
+        "timeFit",
+        "sliceTrigger",
+        "sliceChoke",
+        "ampRelease",
+      ],
+    },
+    {
+      title: "Play a vowel as a lead oscillator",
+      preset: "Siren Vowel",
+      setup:
+        "Leave a gap between vocal phrases for an instrumental answer. Use two bars of the same melody, a held MIDI note 65 sliding up to 68 on beat four of each bar. Overlap the notes for the Legato glide, then leave a sixteenth of silence at each bar line.",
+      steps: [
+        "On VOICING set MOTION and DRIFT to 0%. In SPACE turn DELAY down to 0%. This takes the slow LFO sweep off Start and clears the repeats for editing.",
+        "In SOURCE leave Loop Synth on. Set START to 20% and LOOP LENGTH to 0.4%. That selects about 3.2 ms of Vocal Chop before Zero lock adjusts the ends. Vernier repeats the window at the played frequency.",
+        "In ENVELOPES set AMP RELEASE to 30 ms. Automate START to 70% in the second half of the gap before the next phrase. You’re now playing a later vowel from the same source. Try doubling LOOP LENGTH to 0.8% there to hear how the extra waveform detail changes the tone.",
+        "Bring MOTION up to 25% over the final glide to let LFO 1 move the window again.",
+      ],
+      listen:
+        "Compare the two sustained notes dry. If a buzz masks the vowel, increase CROSSFADE from 10% to 35% and audition the join again.",
+      controls: ["motion", "start", "loopLength", "zeroLock", "loopXfade"],
+    },
+  ],
   layout: [
     "Vernier follows the studio layout: top bar, stage, deck and the macro bar. The top bar holds Vernier's mark (click for About), the preset name and its library, the CPU figure, Mutate and its amount, A/B compare, Undo/Redo and the output meter with the limiter's gain reduction. Vernier opens at 1280 × 800, scaled to fit smaller screens.",
     "The caliper fills the left of the stage: the source's whole waveform (or, in Wavescan, a scan table's frames in depth with the one Start picks lit in front), the loop window between its jaws with the vernier slider's tenths engraved beneath, the crossfade drawn where it plays, a playhead for each sounding voice and, in Slice mode, a pill for each slice. Its header names the source and how it plays on the left and the converter's clock, bits, interpolation and output filter on the right; its foot holds PLAY, HOLD, the audition chord, the play mode, LOAD and the WAV drag-out.",

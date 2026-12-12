@@ -12,8 +12,10 @@ import {
   rangeText,
   referenceSections,
 } from "./manuals.ts";
+import type { TrackExample } from "./manuals.ts";
 import type { KitSection } from "./manuals/kit.ts";
 import { kitSections, quickStartFor } from "./manuals/kit.ts";
+import { FACTORY_PRESETS } from "./presets.ts";
 import { REQUIREMENTS } from "./requirements.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -34,6 +36,11 @@ export interface ManualPage {
   title: string;
   body: readonly string[];
   references: readonly InlineLink[];
+}
+
+interface ManualExample extends Omit<TrackExample, "controls"> {
+  id: string;
+  controls: readonly InlineLink[];
 }
 
 export interface ManualParameter {
@@ -76,6 +83,15 @@ export interface ManualDocument {
   note: string | undefined;
   contents: readonly InlineLink[];
   quickStart: { id: string; title: string; steps: readonly string[] };
+  examples:
+    | {
+        id: string;
+        title: string;
+        listen: string;
+        controls: string;
+        tracks: readonly ManualExample[];
+      }
+    | undefined;
   pages:
     | {
         id: string;
@@ -89,7 +105,7 @@ export interface ManualDocument {
     id: string;
     title: string;
     intro: string;
-    columns: readonly string[];
+    columns: readonly [string, string, string, ...string[]];
     // Whether the product's manual describes its parameters, which adds the last column.
     described: boolean;
     noAutomation: { text: string; title: string };
@@ -149,6 +165,37 @@ const packagedParts = (
   };
 };
 
+const trackExample = (
+  slug: ProductSlug,
+  example: TrackExample
+): ManualExample => {
+  const bank = FACTORY_PRESETS[slug].categories.find(({ presets }) =>
+    presets.includes(example.preset)
+  );
+  if (!bank) {
+    throw new Error(`Unknown ${slug} factory preset "${example.preset}"`);
+  }
+  const controls = example.controls.map((id) => {
+    const parameter = PARAMETER_REFERENCES[slug].parameters.find(
+      (item) => item.id === id
+    );
+    if (!parameter) {
+      throw new Error(`Unknown ${slug} control "${id}"`);
+    }
+    return { href: `#param-${id}`, text: parameter.name };
+  });
+  const path =
+    bank.category === example.preset
+      ? example.preset
+      : `${bank.category} / ${example.preset}`;
+  return {
+    ...example,
+    controls,
+    id: `track-${anchor(example.title)}`,
+    preset: `Factory preset · ${path}`,
+  };
+};
+
 // `copy` makes the copy an installer carries.
 export const manualDocument = (
   slug: ProductSlug,
@@ -185,7 +232,17 @@ export const manualDocument = (
     steps: manual?.quickStart ?? quickStartFor(product),
     title: "Quick start",
   };
-  const reference = {
+  const examples =
+    manual === undefined
+      ? undefined
+      : {
+          controls: "Control reference",
+          id: "examples",
+          listen: "Mix check",
+          title: "Track examples",
+          tracks: manual.examples.map((example) => trackExample(slug, example)),
+        };
+  const reference: ManualDocument["reference"] = {
     columns: [
       "Parameter",
       "Range",
@@ -244,6 +301,7 @@ export const manualDocument = (
   return {
     contents: [
       quickStart,
+      ...(examples === undefined ? [] : [examples]),
       ...(pages === undefined ? [] : [pages]),
       ...shared,
       reference,
@@ -255,7 +313,8 @@ export const manualDocument = (
       { href: "/#plugins", text: "Plugins" },
       { href: pluginPath(slug), text: name },
     ],
-    description: `How to play ${name}: a quick start, every page of the editor, presets, macros, modulation, undo and A/B, and every parameter with its range and default.`,
+    description: `Learn to use ${name} in a track with factory presets, step-by-step examples and listening checks. Explore each editor page and every parameter’s range and default.`,
+    examples,
     here: "Manual",
     hue: product.hue,
     install,
