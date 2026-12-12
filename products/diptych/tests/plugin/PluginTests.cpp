@@ -15,6 +15,7 @@
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -982,21 +983,31 @@ TEST_CASE("Reopening the library reuses one list and the outstanding fingerprint
     hba::kit::Context context(model);
     int prepared = 0;
     int version = 1;
+    std::mutex measuring;
     hba::kit::LibraryPrints prints;
     prints.prepare = [&](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
         ++prepared;
         key = static_cast<std::uint64_t>(version * 100000 + index);
-        job = [] { return hba::kit::Print{}; };
+        job = [&measuring] {
+            const std::lock_guard lock(measuring);
+            return hba::kit::Print{};
+        };
         return true;
     };
     const auto count = static_cast<int>(processor->presets.all().size());
     REQUIRE(count > 1);
     auto panel = hba::kit::makeLibrary(context, prints);
-    panel->tick();
+    {
+        // No fingerprint can finish on the opening tick, even on a fast worker.
+        const std::lock_guard lock(measuring);
+        panel->tick();
+    }
+    CHECK(hba::kit::unshownPrints() == count);
     CHECK(model.lists == 1);
     CHECK(prepared == count);
     panel->setDrawing(false);
     panel->tick();
+    CHECK(hba::kit::unshownPrints() == 0);
     panel->setDrawing(true);
     panel->tick();
     CHECK(model.lists == 1);
