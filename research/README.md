@@ -1,5 +1,7 @@
 # Audio research
 
+[The VST3 playback benchmark](performance/) measures callback CPU, block deadlines and process memory in a paced macOS host. It includes a catalog baseline and a protocol for testing changes.
+
 [The gain study](gain/) is a working example that builds the Livecut Redux and Tract Form engines and drives them offline. Developers can run it without signing credentials or a DAW. CI compiles it in the factory job but does not run it.
 
 [ligature-2-design.html](ligature-2-design.html) is the redesign study of Ligature, a retired product whose code is at the `ligature/v2.2.2` tag; its image is in `ligature-2-assets/`.
