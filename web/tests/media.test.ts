@@ -12,7 +12,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { isProductSlug, PRODUCT_SLUGS } from "../lib/catalog.ts";
+import {
+  isProductSlug,
+  PRODUCT_SLUGS,
+  PRODUCTS_BY_SLUG,
+} from "../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 
 // lib/product-images.ts statically imports PNGs for next/image; outside the bundler each one
@@ -259,6 +263,25 @@ void test("every product media entry points at real, correctly sized, budgeted f
       assert.ok(!alts.has(shot.alt), `Duplicate alt text in ${slug}`);
       alts.add(shot.alt);
     }
+  }
+});
+
+void test("Product Sessions have matching titles, poster descriptions and English captions", () => {
+  for (const slug of PRODUCT_SLUGS) {
+    const video = PRODUCT_MEDIA[slug]?.video;
+    if (video === undefined) {
+      continue;
+    }
+    const { name } = PRODUCTS_BY_SLUG[slug];
+    assert.equal(video.title, `${name} · Product Sessions`);
+    assert.equal(video.seconds, 56, slug);
+    assert.ok(video.posterAlt.includes(name), slug);
+    assert.notEqual(video.posterAlt, PRODUCTS_BY_SLUG[slug].alt, slug);
+    assert.equal(video.captions, `/media/${slug}/${slug}-demo.vtt`);
+    const captions = readFileSync(file(video.captions), "utf-8");
+    assert.match(captions, /^WEBVTT\s/u, slug);
+    assert.match(captions, /\d{2}:\d{2}:\d{2}\.\d{3} --> /u, slug);
+    assert.match(captions, /Human Being Audio/u, slug);
   }
 });
 

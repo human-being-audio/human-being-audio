@@ -80,18 +80,12 @@ export interface ProductVideoProps {
   slug: string;
   name: string;
   video: ProductVideoMedia;
-  posterAlt: string;
 }
 
 // The poster is a link to the MP4, so the demo still plays without JavaScript. With it, the
 // click swaps in a <video>; nothing of the video downloads until then, and it starts with sound
 // only because the visitor asked for it.
-export const ProductVideo = ({
-  slug,
-  name,
-  video,
-  posterAlt,
-}: ProductVideoProps) => {
+export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
   const [started, setStarted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const source = `${slug}:video`;
@@ -126,7 +120,6 @@ export const ProductVideo = ({
     <figure className="product-video" data-product-video={slug}>
       <div className="product-video__frame">
         {started ? (
-          // oxlint-disable-next-line jsx-a11y/media-has-caption -- instrumental DAW recording with no speech; described in figcaption
           <video
             aria-label={video.title}
             autoPlay
@@ -148,6 +141,12 @@ export const ProductVideo = ({
             {video.sources.map((s) => (
               <source key={s.src} src={s.src} type={s.type} />
             ))}
+            <track
+              kind="captions"
+              label="English"
+              src={video.captions}
+              srcLang="en"
+            />
           </video>
         ) : (
           <a
@@ -168,7 +167,7 @@ export const ProductVideo = ({
             }}
           >
             <Image
-              alt={posterAlt}
+              alt={video.posterAlt}
               className="studio-interface product-video__media"
               fetchPriority="high"
               height={video.height}
@@ -183,7 +182,8 @@ export const ProductVideo = ({
               </svg>
             </span>
             <span aria-hidden="true" className="product-video__badge mono">
-              {video.badge} · {clock(video.seconds)} · sound on
+              <span>{video.badge} · </span>
+              {clock(video.seconds)} · sound on
             </span>
           </a>
         )}

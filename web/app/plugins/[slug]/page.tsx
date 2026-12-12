@@ -235,7 +235,6 @@ const ProductMediaSection = ({
     {media?.video !== undefined && (
       <ProductVideo
         name={product.name}
-        posterAlt={product.alt}
         slug={product.slug}
         video={media.video}
       />

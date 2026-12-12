@@ -2387,7 +2387,7 @@
   }
   .product-video__play {
     position: absolute;
-    inset: 50% auto auto 50%;
+    inset: 43% auto auto 85%;
     translate: -50% -50%;
     display: grid;
     place-items: center;
@@ -2418,7 +2418,7 @@
   }
   .product-video__badge {
     position: absolute;
-    inset-inline-start: 0.75rem;
+    inset-inline-end: 0.75rem;
     inset-block-end: 0.75rem;
     padding: 0.4rem 0.7rem;
     border: 1px solid oklch(0.93 0.01 275 / 0.14);
@@ -2429,10 +2429,13 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     @media (width < 34rem) {
-      inset-inline-start: 0.5rem;
-      inset-block-end: 0.5rem;
-      padding: 0.3rem 0.55rem;
+      inset-inline-end: 0.5rem;
+      inset-block-end: 0.25rem;
+      padding: 0.2rem 0.5rem;
       font-size: 0.6rem;
+      & span {
+        display: none;
+      }
     }
   }
   .product-video__caption {

@@ -102,7 +102,7 @@ export const NOT_OFFERED = list(
   )
 );
 
-// What every release runs before it ships (release.yml), and the host a product's demo was recorded in.
+// What every release runs before it ships (release.yml), and the host used for the editor footage.
 export const testedHosts = (product: Pick<Product, "slug">): string[] => {
   const runners = list(
     Object.values(platforms).map((p) => RUNNER_NAMES[p.runner] ?? p.runner)
@@ -110,10 +110,9 @@ export const testedHosts = (product: Pick<Product, "slug">): string[] => {
   const hosts = [
     `pluginval at strictness 10 on every VST3 and macOS Audio Unit, auval on the Audio Unit and a launch of the app, on ${runners}, before each release`,
   ];
-  const title = PRODUCT_MEDIA[product.slug]?.video?.title;
-  const live = title === undefined ? null : / in (?<host>.+)$/u.exec(title);
-  if (live?.groups?.host !== undefined) {
-    hosts.push(`${live.groups.host} on macOS, where its demo was recorded`);
+  const host = PRODUCT_MEDIA[product.slug]?.video?.editorHost;
+  if (host !== undefined) {
+    hosts.push(`${host} on macOS, where the editor footage was recorded`);
   }
   return hosts;
 };

@@ -2,6 +2,7 @@
 // web/public/media/<slug>/; tests/media.test.ts checks every path, size and budget.
 // Full views are 2560 px wide; `detail: true` marks a 1:1 Retina crop of part of the interface.
 import type { ProductSlug } from "./catalog.ts";
+import { PRODUCTS_BY_SLUG } from "./catalog.ts";
 
 export interface VideoSource {
   src: string;
@@ -15,6 +16,9 @@ export interface ProductVideoMedia {
   width: number;
   height: number;
   poster: string;
+  posterAlt: string;
+  captions: string;
+  editorHost: string;
   sources: readonly VideoSource[];
   caption: string;
 }
@@ -33,28 +37,44 @@ export interface ProductMediaEntry {
   gallery?: readonly GalleryItem[];
 }
 
+const session = (
+  slug: ProductSlug,
+  badge: string,
+  artwork: string,
+  description: string
+): ProductVideoMedia => {
+  const { name } = PRODUCTS_BY_SLUG[slug];
+  const base = `/media/${slug}/${slug}-demo`;
+  const editorHost = "Ableton Live 12";
+  return {
+    title: `${name} · Product Sessions`,
+    badge,
+    seconds: 56,
+    width: 1920,
+    height: 1080,
+    poster: `${base}-poster.webp`,
+    posterAlt: `${name} ${artwork} above a waveform`,
+    editorHost,
+    captions: `${base}.vtt`,
+    caption: `${description} The editor footage comes from a separate ${editorHost} session.`,
+    sources: [
+      { src: `${base}.webm`, type: 'video/webm; codecs="vp9, opus"' },
+      {
+        src: `${base}.mp4`,
+        type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+      },
+    ],
+  };
+};
+
 export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
   remanence: {
-    video: {
-      title: "Remanence in Ableton Live 12",
-      badge: "Watch it echo",
-      seconds: 42,
-      width: 1920,
-      height: 1080,
-      poster: "/media/remanence/remanence-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/remanence/remanence-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/remanence/remanence-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a dry mono lead, snare and rim hits, and chord stabs each play through Remanence 2.0 while arrangement automation moves two of its controls. Motor Dive Echo throws the lead into the echoes and brakes the tape motor, Spring Dub Chamber's Feedback rises from 66 % to 108 %, its repeats building on themselves past 74 %, where the Echo Field's bloom band starts, then its Dub Cutoff closes from 2.2 kHz to 1 kHz on the Dub Loop page, and Reverse Spring Swell's Spring and Spring Decay rise from 50 % to 100 % and 4 s to 7 s on the Space page.",
-    },
+    video: session(
+      "remanence",
+      "Watch it echo",
+      "tape echo with a spiral of gold fins",
+      "Compare the dry lead with the pitch dive as the tape slows. Rim hits feed the dub loop and the echoes run backwards through the springs before all three parts return."
+    ),
     gallery: [
       {
         src: "/media/remanence/gallery/01-live-session-loop.webp",
@@ -118,27 +138,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "livecut-redux": {
-    video: {
-      title: "Livecut Redux in Ableton Live 12",
-      badge: "Watch it cut",
-      seconds: 42,
-      width: 1920,
-      height: 1080,
-      poster: "/media/livecut-redux/livecut-redux-demo-poster.webp",
-      // WebM first: Chromium builds without H.264 take it, Safari and the rest fall through to MP4.
-      sources: [
-        {
-          src: "/media/livecut-redux/livecut-redux-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/livecut-redux/livecut-redux-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a jungle break from the studio’s own synthesized drum kit plays through three factory presets. Break 172 Chopper shows the Cut station while Live steps the mode strip through all eight modes, two bars each, and the page below the stage follows the mode: six modes draw the next two phrases as they will cut them, Grain draws where its grains may fall, and Tape its speed across a cycle. WarpCut Drill shows the Slice station, with Attack raised to 20 ms and Repeat Decay to 80 %. Rush Drop shows its Rush page, with the Push and Grit macros automated.",
-    },
+    video: session(
+      "livecut-redux",
+      "Watch it cut",
+      "beat slicer with a red wave of metal fins",
+      "Hear the clean break before Break Chopper cuts a new phrase from the same drums. WarpCut Drill adds short, fading rolls and Rush Drop pitches the rush into the next bar."
+    ),
     gallery: [
       {
         src: "/media/livecut-redux/gallery/01-live-session-modes.webp",
@@ -202,26 +207,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   diptych: {
-    video: {
-      title: "Diptych in Ableton Live 12",
-      badge: "Watch it filter",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/diptych/diptych-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/diptych/diptych-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/diptych/diptych-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, one per circuit, with two macros automated on each. Hot Ladder runs a held reese through a driven Ladder 24 into a Ladder 6 (Serial) with Close and Reso automated, Twin Choir gives each side of saw fifths its own Vowel filter (Left/Right) with Vowel and Chew automated, and Halo Sides puts an LP 12 on the mid of held chords and a Comb− on the side (Mid/Side) with Halo and Sweep automated.",
-    },
+    video: session(
+      "diptych",
+      "Watch it filter",
+      "dual filter with a yellow wave of metal fins",
+      "Compare a dry Reese with two ladder filters in series. Listen for a different vowel in each ear, then a low-pass filter on the middle and a comb filter on the sides."
+    ),
     gallery: [
       {
         src: "/media/diptych/gallery/01-live-session-ladder.webp",
@@ -285,26 +276,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   aperture: {
-    video: {
-      title: "Aperture in Ableton Live 12",
-      badge: "Watch it breathe",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/aperture/aperture-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/aperture/aperture-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/aperture/aperture-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem through Aperture while arrangement automation moves its controls. Half-Bar Inhale moves Shape from Decay through Plate to Suction on dry snare and rim hits on the Envelope page, Breathing Vault turns a mono lead into a stereo Cathedral hall on the Space page with the Tail and Darken macros automated, and Nonlinear Cathedral raises an octave shimmer and freezes its tail under chord stabs on the Shimmer page.",
-    },
+    video: session(
+      "aperture",
+      "Watch it breathe",
+      "reverb with a fan of turquoise metal fins",
+      "Compare each phrase dry and with reverb. A reverse swell fills the gaps between hits, a mono line opens into a stereo hall and shimmer rises an octave above the chords."
+    ),
     gallery: [
       {
         src: "/media/aperture/gallery/01-live-session-inhale.webp",
@@ -368,26 +345,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   crestline: {
-    video: {
-      title: "Crestline in Ableton Live 12",
-      badge: "Watch it level",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/crestline/crestline-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/crestline/crestline-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/crestline/crestline-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem or mix through Crestline while arrangement automation moves two of its controls. Streaming Glue drives a premaster mix into its ceiling on the Clip page's Bark view with Input automated and Auto-Gain switched on at bar 9, Neuro Snap compresses a break on the Multiband page with OTT Depth and the Drive macro automated, and Dispersive Weight runs a reese through a 16-order chirp on the Chirp page with Dispersion and the Drive macro automated.",
-    },
+    video: session(
+      "crestline",
+      "Watch it level",
+      "loudness processor with a ring of bronze metal fins",
+      "Listen to the bass attack as different frequencies shift in time. Hear the break compressed in three bands, then compare the full mix at matched loudness with and without Streaming Glue."
+    ),
     gallery: [
       {
         src: "/media/crestline/gallery/01-live-session-master.webp",
@@ -450,26 +413,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "tract-form": {
-    video: {
-      title: "Tract Form in Ableton Live 12",
-      badge: "Watch it roll",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/tract-form/tract-form-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/tract-form/tract-form-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/tract-form/tract-form-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: 16-bar bass lines in F play alone, with no drums, while Live automates two controls on each preset. Throat Formant shows the Tract page while Live moves Morph X and Morph Y across the vocal field and the tube drawn behind the wave reshapes. Soft Bounce Reese shows the Sub page, its sub split out to a clean bus (Sub bypass 100 %), with the Bounce and Motion macros. Dark Techstep Roller shows the Motion Matrix, forty of its forty-eight route slots in use, with the Open and Notch macros.",
-    },
+    video: session(
+      "tract-form",
+      "Watch it roll",
+      "neuro bass synth with a twisting band of turquoise fins",
+      "Follow the vowel change on a held bass note. A pulsing Reese and a rolling notch sweep join the phrase, then the vowels and growls trade places over the break."
+    ),
     gallery: [
       {
         src: "/media/tract-form/gallery/01-live-session-tract.webp",
@@ -533,26 +482,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   bench: {
-    video: {
-      title: "Bench in Ableton Live 12",
-      badge: "Watch it split",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/bench/bench-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/bench/bench-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/bench/bench-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: dry stems through three factory presets, each on a different split mode, with two macros automated on each. Drum Bus Snap Bench splits a break into sines, transients and noise (Balance and Chirp), Reese Z-Plane Furnace runs a reese's mid band through the Z-Plane shown on the Lane B page (Formant and Morph), and West-Coast Fold Bench shapes the chords through the LUT Lab's drawn curve (Pedal and Morph).",
-    },
+    video: session(
+      "bench",
+      "Watch it split",
+      "modular effects with a twisting band of blue fins",
+      "Compare the dry and processed parts of a break. Hear the drum transients separate from the tone and noise, the middle of a Reese hit a pedal and a parallel bus fold the chords."
+    ),
     gallery: [
       {
         src: "/media/bench/gallery/01-live-session-stn.webp",
@@ -616,26 +551,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "pole-field": {
-    video: {
-      title: "Pole Field in Ableton Live 12",
-      badge: "Watch it morph",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/pole-field/pole-field-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/pole-field/pole-field-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/pole-field/pole-field-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a held reese, held chords and held saw fifths run through three factory presets (Ocean Phase Halo, Free Drift Choir and Side Phase Halo) while Motion modulators and Live’s macro automation move the morph and the response. The Matrix page shows the routes behind it. The held notes come from the studio’s showcase synth and Tract Form.",
-    },
+    video: session(
+      "pole-field",
+      "Watch it morph",
+      "morphing filterbank with a pink wave of metal fins",
+      "Compare dry and filtered phrases. A Reese moves through the Phase Razor cube, a held chord shifts slowly and Flange Jaw colours a pair of open fifths."
+    ),
     gallery: [
       {
         src: "/media/pole-field/gallery/01-live-session-halo.webp",
@@ -699,26 +620,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   cutline: {
-    video: {
-      title: "Cutline in Ableton Live 12",
-      badge: "Watch it play",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/cutline/cutline-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/cutline/cutline-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/cutline/cutline-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM through Cutline’s own drum kit: Live automates Density from 0 to 100% and then Swing on Darkstep’s grid, the Zap macro stretches Electro’s kick sweep while Drive pushes the kit bus, and automation plays the PLAY pad on Ragga (Repeat falling and rising back, half and double time, a snare roll from 1/16 to 1/32, a low-passed drop with no kick, and a fill).",
-    },
+    video: session(
+      "cutline",
+      "Watch it play",
+      "drum machine with a ring of blue metal fins",
+      "Bring up the ghost hits in Darkstep, pitch the Electro kick and roll the Ragga pattern on the play pad. The riff stays put as the kits switch beneath it."
+    ),
     gallery: [
       {
         src: "/media/cutline/gallery/01-live-session-grid.webp",
@@ -782,26 +689,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   catenary: {
-    video: {
-      title: "Catenary in Ableton Live 12",
-      badge: "Watch it ring",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/catenary/catenary-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/catenary/catenary-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/catenary/catenary-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each factory preset into Catenary while arrangement automation moves two of its controls. Glossy VPM Clav's VPM Index and Fold on the Exciter page, Steel Tension Arp's Dispersion and Damp on the Resonator page, and Breath Formant Choir's Vowel and Formant Shift on the Body·Form page.",
-    },
+    video: session(
+      "catenary",
+      "Watch it ring",
+      "physical modelling synth with a pink wave of metal fins",
+      "Hear how dispersion changes a steel string, how the VPM index hardens a clav attack and how a vowel shifts under a held chord. The strings return around the choir."
+    ),
     gallery: [
       {
         src: "/media/catenary/gallery/01-live-session-vpm.webp",
@@ -865,26 +758,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   conduit: {
-    video: {
-      title: "Conduit in Ableton Live 12",
-      badge: "Watch it carve",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/conduit/conduit-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/conduit/conduit-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/conduit/conduit-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: each take routes a second track into Conduit's sidechain while arrangement automation moves two macros. 0-Deg Kick-Sub Lock turns an F1 sub's phase onto an F1 kick on the Sub Phase page with Punch and SubCarve automated, Neuro Break Carve carves a reese against a break on the Field page with Magnet and Air automated, and Chord Curtain Part parts held chords around a centred lead on the Parting page with Focus and Contour automated.",
-    },
+    video: session(
+      "conduit",
+      "Watch it carve",
+      "cross-track mixing effect with a spiral of green fins",
+      "Hear three pairs of tracks before and after processing. The sub lines up with the kick, the bass makes room for the drums and competing mids move out to the sides."
+    ),
     gallery: [
       {
         src: "/media/conduit/gallery/01-live-session-lock.webp",
@@ -948,26 +827,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   coriolis: {
-    video: {
-      title: "Coriolis in Ableton Live 12",
-      badge: "Watch it orbit",
-      seconds: 43,
-      width: 1920,
-      height: 1080,
-      poster: "/media/coriolis/coriolis-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/coriolis/coriolis-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/coriolis/coriolis-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: each take plays a dry stem through Coriolis while arrangement automation moves two of its controls. Phaser-DDL Neuro Split raises Morph to 85 % under a dry reese on the Node C page, Cross-FB Acid Cavity raises the Cavity's Scale on saw fifths in the Cross topology on the Node A page, and Slow Orbit Halo sweeps the Non-Lin Halo's Contour from Gated Slam to Reverse Suction under chord stabs on the Node B page.",
-    },
+    video: session(
+      "coriolis",
+      "Watch it orbit",
+      "modulation effects with a spiral of violet fins",
+      "Hear a dry Reese, then follow the moving notches of the phaser. Three nodes feed into each other on open fifths and Slow Orbit Halo stretches short chords into swells."
+    ),
     gallery: [
       {
         src: "/media/coriolis/gallery/01-live-session-phaser.webp",
@@ -1031,26 +896,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "torus-glide": {
-    video: {
-      title: "Torus Glide in Ableton Live 12",
-      badge: "Watch it glide",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/torus-glide/torus-glide-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/torus-glide/torus-glide-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/torus-glide/torus-glide-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM with no MIDI notes: Drone Hold is on, so the instrument plays itself while Live automates the pad’s X and Y and one macro. Glass Bell Shepard Halo shows the Spiral world and its bell, with the Climb macro. Super Organ Risset Cathedral shows Motion’s Mod 1 in the Möbius world, with the Pull macro. Velvet Choir Space Bloom shows the Matrix and the Copedent chords, with the Scene macro.",
-    },
+    video: session(
+      "torus-glide",
+      "Watch it glide",
+      "pitch glide synth with a spiral of turquoise fins",
+      "Hear the bells keep climbing as a choir bends across the pad. A rising organ takes over and carries the spiral against a steady beat."
+    ),
     gallery: [
       {
         src: "/media/torus-glide/gallery/01-live-session-spiral.webp",
@@ -1114,26 +965,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "strike-body": {
-    video: {
-      title: "Strike Body in Ableton Live 12",
-      badge: "Watch it hit",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/strike-body/strike-body-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/strike-body/strike-body-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/strike-body/strike-body-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: each take is three Strike Body instances (a snare or anvil; a clap, rim clap or second snare; and a hat) playing a drum-and-bass pattern with no kick, while Live automates two of the featured preset’s own named macros. Neuro Crack 185Hz shows the Body page’s Warm Sine pitch drop while its Punch and Tail macros move. Steel Snap shows the Punch page’s group-delay and scoop curves under its Smack and Snap macros. Kirchhoff Anvil Hit shows the Shell page’s 24 modes under its Metal and Ring macros.",
-    },
+    video: session(
+      "strike-body",
+      "Watch it hit",
+      "percussion synth with a ring of pink metal fins",
+      "Start with the crack of a snare, tighten the attack with Steel Snap, then let the metal ring. Listen for the snare and anvil trading accents in the final bars."
+    ),
     gallery: [
       {
         src: "/media/strike-body/gallery/01-live-session-snare.webp",
@@ -1197,26 +1034,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   vernier: {
-    video: {
-      title: "Vernier in Ableton Live 12",
-      badge: "Watch it sample",
-      seconds: 43,
-      width: 1920,
-      height: 1080,
-      poster: "/media/vernier/vernier-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/vernier/vernier-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/vernier/vernier-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays Vernier while arrangement automation moves one or two of its controls per take. Crystal Field's Start sweeps from 5 % to 75 % through its 64-frame scan table on the Source page, Steel Snarl's Morph rises to 100 % and its Frequency to 75 % on the Filter page, and Twelve Bit Rollers' Clock falls from 26.0 to 6.0 kHz and its Bits from 12 to 8 on the Converter page.",
-    },
+    video: session(
+      "vernier",
+      "Watch it sample",
+      "sampler synth with a twisting band of blue fins",
+      "Slow the converter clock on a break, move the sample start under a chord and bend the bass with the z-plane filter. The slices and bass lock together in the last phrase."
+    ),
     gallery: [
       {
         src: "/media/vernier/gallery/01-live-session-crystal-field.webp",
@@ -1280,26 +1103,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   lineage: {
-    video: {
-      title: "Lineage in Ableton Live 12",
-      badge: "Watch it print",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/lineage/lineage-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/lineage/lineage-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/lineage/lineage-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM, with two macros automated on each preset. Bristol Chest Roller and West Fold Iron Fang play bass lines in F: the first shows the Core page’s seven-voice Analog Reese while Live moves its Open and Detune macros, the second shows the Drive page’s West Fold transfer curve, pushed by Mod 5’s envelope, while Live moves Fang and Grit. Glass Freeze plays held notes: its two-bar Gen 2 print plays through the granular Freeze on the Strata page while Live moves Vowel and Cloud.",
-    },
+    video: session(
+      "lineage",
+      "Watch it print",
+      "Reese synth with a twisting band of green fins",
+      "Pull the oscillators apart, freeze a bass print into a glassy tone and fold the riff into sharper harmonics. Listen for the bass voice changing every two bars."
+    ),
     gallery: [
       {
         src: "/media/lineage/gallery/01-live-session-reese.webp",
@@ -1363,26 +1172,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   datum: {
-    video: {
-      title: "Datum in Ableton Live 12",
-      badge: "Watch it hit",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/datum/datum-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/datum/datum-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/datum/datum-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each preset's own kick pattern into Datum while arrangement automation moves two macros per take. Neuro Core 52's Harmonic core on the Core page, Asym Bitten's shaper on the Shape page, and Birch 22 Studio's four kit slots on Compose.",
-    },
+    video: session(
+      "datum",
+      "Watch it hit",
+      "kick synth with a ring of green metal fins",
+      "Hear the pitch drop just after the beater hits. Compare the click of Neuro Core 52, the bite of Asym Bitten and the longer ring of Birch 22 Studio against one bass line."
+    ),
     gallery: [
       {
         src: "/media/datum/gallery/01-live-session-neuro.webp",
@@ -1446,26 +1241,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   halide: {
-    video: {
-      title: "Halide in Ableton Live 12",
-      badge: "Watch it play",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/halide/halide-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/halide/halide-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/halide/halide-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays each preset while arrangement automation moves its controls. Crystalline Horizon's Wave Pos sweeps the Crystal Glass wavetable, Zero Chimes' TZ-FM Depth rises to 95 %, and Diode Acid's Diode 18 filter opens to 2.99 kHz before its Cubic shaper is driven harder.",
-    },
+    video: session(
+      "halide",
+      "Watch it play",
+      "wavetable and FM synth with a violet wave of metal fins",
+      "Scan a wavetable under a chord, deepen the through-zero FM on the chimes and open the filter on an acid line. Hear the chimes against the bass riff in the final bars."
+    ),
     gallery: [
       {
         src: "/media/halide/gallery/01-live-session-wave.webp",
@@ -1529,26 +1310,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   continuum: {
-    video: {
-      title: "Continuum in Ableton Live 12",
-      badge: "Watch it resolve",
-      seconds: 34,
-      width: 1920,
-      height: 1080,
-      poster: "/media/continuum/continuum-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/continuum/continuum-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/continuum/continuum-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: held chords, chord stabs and a mono saw lead in F minor play through Continuum while arrangement automation moves its controls. On Chord Snap, Morph rises from 0 to 100 % and the chords' partials glide onto the tones of F major 7, then the Slide macro slows the glides. On Chord Echo, with its target set to F minor 9 and Morph at 0, the stabs pass unmoved and Resolve at 100 % settles each repeat onto F minor 9 while the Repeats and Bounce macros rise. On Strummed Glass, with the target set to F minor's scale, Stack and the Strum macro rise and each partial of the lead is sung again at a seventh chord's tones an octave up.",
-    },
+    video: session(
+      "continuum",
+      "Watch it resolve",
+      "spectral harmony effect with a gold wave of metal fins",
+      "Compare the dry and processed phrases as partials slide into a chord. Each echo of a stab changes pitch, then a single melody spreads into staggered voices."
+    ),
     gallery: [
       {
         src: "/media/continuum/gallery/01-live-session-chord-snap.webp",
@@ -1612,26 +1379,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "prism-vein": {
-    video: {
-      title: "Prism Vein in Ableton Live 12",
-      badge: "Watch it colour",
-      seconds: 34,
-      width: 1920,
-      height: 1080,
-      poster: "/media/prism-vein/prism-vein-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/prism-vein/prism-vein-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/prism-vein/prism-vein-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: dry stems of a reese, held chords and saw fifths through three factory presets, two of them with their chords set to the track’s. Iridescent Nines rings the reese through the Lattice on the Colour page, with Color and the Bright and Swirl macros automated. Endless Cloud holds a Freeze cloud of the chords, with Live switching Freeze on at bar 9 and automating the Bright and Stretch macros. Talking Reese runs the Comb on saw fifths, with Color and the Vowel and Growl macros automated.",
-    },
+    video: session(
+      "prism-vein",
+      "Watch it colour",
+      "chord resonator with a fan of turquoise metal fins",
+      "Listen for chord tones ringing out of the bass. Compare the dry chords with a spectral freeze and a comb filter on each note, then hear MIDI chords guide the resonators."
+    ),
     gallery: [
       {
         src: "/media/prism-vein/gallery/01-live-session-lattice.webp",
@@ -1695,26 +1448,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   recoil: {
-    video: {
-      title: "Recoil in Ableton Live 12",
-      badge: "Watch it fuse",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/recoil/recoil-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/recoil/recoil-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/recoil/recoil-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: Recoil plays on dry drum stems while arrangement automation moves one or two controls per take. Break Fusion's ratchets on the Trajectory page, Neuro F2 Drop stepping through a bass line on the Fusion page, and Liquid Rise's captured hit on the Capture page.",
-    },
+    video: session(
+      "recoil",
+      "Watch it fuse",
+      "rhythm-to-pitch instrument with a ring of red metal fins",
+      "Hear individual hits speed up until they become a growl. A drum break becomes a pitched line, then the grain start shifts before the rising tone meets the beat."
+    ),
     gallery: [
       {
         src: "/media/recoil/gallery/01-live-session-break.webp",
@@ -1778,26 +1517,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   valence: {
-    video: {
-      title: "Valence in Ableton Live 12",
-      badge: "Watch it bloom",
-      seconds: 39,
-      width: 1920,
-      height: 1080,
-      poster: "/media/valence/valence-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/valence/valence-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/valence/valence-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: F minor chords (Fm9, D♭maj7, E♭add9, Cm7) play Saw Stack Cathedral and Formant Choir Drift, and a lead line plays Split Horizon Lead, with two macros automated on each preset. Cathedral shows the bench’s signal path and the Filter 1 page, Choir shows Motion’s LFO 1, and Horizon shows the Matrix.",
-    },
+    video: session(
+      "valence",
+      "Watch it bloom",
+      "polyphonic synth with a red wave of metal fins",
+      "Spread a stack of saws across a chord, shift the vowel of a drifting choir and change the balance between two filters. The lead rises above the wide chords."
+    ),
     gallery: [
       {
         src: "/media/valence/gallery/01-live-session-cathedral.webp",
@@ -1861,26 +1586,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   tessera: {
-    video: {
-      title: "Tessera in Ableton Live 12",
-      badge: "Watch the terrain",
-      seconds: 36,
-      width: 1920,
-      height: 1080,
-      poster: "/media/tessera/tessera-demo-poster.webp",
-      sources: [
-        {
-          src: "/media/tessera/tessera-demo.webm",
-          type: 'video/webm; codecs="vp9, opus"',
-        },
-        {
-          src: "/media/tessera/tessera-demo.mp4",
-          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
-        },
-      ],
-      caption:
-        "Recorded live in Ableton Live 12 at 172 BPM: a MIDI clip plays Tessera while arrangement automation moves two macros per take. Glacial Choir on the Terrain page, Micro Crystal Loom's Cloud grains on the Grain page, and Fracture Roller's Ladder 12 on the Filter page.",
-    },
+    video: session(
+      "tessera",
+      "Watch the terrain",
+      "granular synth with a fan of green metal fins",
+      "Move from an airy choir to the snarl of Fracture Roller. Listen for the short, scattered notes of Micro Crystal Loom weaving through the choir at the end."
+    ),
     gallery: [
       {
         src: "/media/tessera/gallery/01-live-session-glacial-choir.webp",
