@@ -111,7 +111,7 @@ const double feedL = (1.0 - sSubLock) * inL + sSubLock * hiL;
 const double feedR = (1.0 - sSubLock) * inR + sSubLock * hiR;
 const double subMono = sSubLock * subFit.processCosSin(0.5 * (loL + loR), cFit, sFit);`;
 
-export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:464-471
+export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:465-472
 const double f2_0 = Shaper::ad2(x0);
 const double diff01 = x0 - x1_;
 const double d1_0 = std::abs(diff01) > kEps1 ? (f2_0 - f2_1_) / diff01 : Shaper::ad1(0.5 * (x0 + x1_));
