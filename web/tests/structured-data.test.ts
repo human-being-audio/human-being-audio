@@ -166,7 +166,7 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
       width: 192,
     },
     name: STUDIO.publisher,
-    sameAs: [STUDIO.repository],
+    sameAs: organizationSameAs(),
     url: STUDIO.website,
   });
 

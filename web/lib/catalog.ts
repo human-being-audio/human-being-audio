@@ -107,7 +107,9 @@ export interface StudioChannel {
 // The studio's channels besides its repository, one line each: the footer links them and the
 // Organization's sameAs lists them. They live here, not in studio.json, because a change to
 // studio.json rebuilds and retests every plug-in.
-export const STUDIO_CHANNELS: readonly StudioChannel[] = [];
+export const STUDIO_CHANNELS: readonly StudioChannel[] = [
+  { href: "https://www.youtube.com/@humanbeingaudio", name: "YouTube" },
+];
 
 export const STUDIO = { ...studio };
 
