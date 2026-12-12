@@ -85,29 +85,21 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 
 For the next product, reserve its slug and stable identifiers in the catalogue, then implement its processor and editor under `products/<slug>`. Follow an existing product's CMake integration for the shared UI and native presets. Put its own DSP regression tests and a host-state fixture beside the integration, register it in the release selector, and add catalogue copy and media when it is ready to show. The first release should exercise the same installed-package checks as the existing products.
 
-The protected `main` branch requires an up-to-date pull request and the GitHub Actions check
-`Studio PR checks`. That check waits for every job selected for the change. A documentation-only
-PR runs the workflow planner and the required check. Pull requests and the merge queue restore compiler caches from
-`main` without saving their own. A pull request is a Linux check: the planner's repo rules, format, the modules suite,
-the website and factory jobs when selected, and the Ubuntu build and tests of every selected plug-in, with no macOS,
-Windows, Livecut or RealtimeSanitizer job. Build and test on your own machine before pushing. A pull request that
-changes what those jobs read (`PLATFORM_CI_INPUTS` in `factory/quality/native.py`: `native.yml`, `macos-product.yml`,
-`livecut.yml`, the macOS and Windows toolchains and patches, `pluginval.sh`, `clap-validator.sh`, plugin-host's macOS- and Windows-only
-tests) runs them too, as the merge queue does, except on macOS: no pull request builds there. The merge queue builds
-and tests every selected plug-in on Linux, RealtimeSanitizer included; on Windows and macOS it builds and tests the
-plug-ins whose own files the change touches, however many, plus, when a shared change selects more, the sample of
-three `BEFORE_MERGE_SAMPLE`: Cutline, Valence and Pole Field. Nothing merges unbuilt on a platform, so a merge
-waits for macOS runners. Every platform's job is a batch: one runner builds, tests and validates its plug-ins in
-turn, one step each (`BATCH` in `native.py`: eight on Ubuntu and macOS, twelve on Windows, every plug-in under
-RealtimeSanitizer), so a merge of every plug-in plans about a dozen jobs and a pull request a handful.
-Windows there also builds Torus Glide's shared editor target,
-which holds plugin-host's Windows editor tests, when the sample leaves Torus Glide out, and every plug-in when the change
-touches the Windows toolchain (`cmake/windows-release.ps1`, `cmake/patches/windows/`). `main` runs on a two-hour schedule
-(or manual dispatch, never per merge) and builds everything merged
-since its last green build, one build at a time: every selected plug-in on every platform with its tests, Livecut
-Redux's included, and every job whose cache the change made stale (dependencies, toolchains, compiler flags, the website lockfile or a workflow's cache keys)
-and saves fresh caches. A failure that only a plug-in outside the sample shows therefore reaches `main` and fails
-its build, which then covers the same range again until it is green. See the [measured PR timings](docs/native-pr-timing.md).
+The protected `main` branch requires the merge queue and `Studio PR checks`. That check requires every selected
+job to succeed. A documentation-only change runs the planner and the required check. Build and test locally before
+pushing. Ordinary pull requests run the selected Linux checks, including the Ubuntu build and tests of every
+affected product. Pull requests that change platform tooling (`PLATFORM_CI_INPUTS` in `factory/quality/native.py`)
+also exercise relevant platform jobs. They leave macOS runners to the queue and main. On Windows a tooling PR
+builds the changed products, a sample of other consumers and Torus Glide's shared editor tests. A Windows
+toolchain change builds every product there.
+
+The merge queue and main use the same plan for the same changes. Both run the full selected product suites
+on Windows, macOS and Linux, including Livecut Redux, full clang-tidy and the Linux RealtimeSanitizer suite.
+A shared header can select every product. Each platform builds products in batches, one step per product on
+the same runner. The queue checks each candidate against its merge group base. Main independently checks
+everything since its last green build and saves the caches that pull requests and merge groups restore.
+Queue watch starts main's build when due. A red range stays in scope until it passes.
+See the [measured PR timings](docs/native-pr-timing.md).
 
 ## Website development
 

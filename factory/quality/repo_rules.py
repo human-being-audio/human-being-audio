@@ -2310,11 +2310,9 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
     return gaps
 
 
-# Where a build before a merge plays a sample of each test sweep (hba/core/test/sweep.h): Windows and macOS. Ubuntu
-# plays every sweep on the same commit before it merges, and main's build plays them all on every platform.
+# Only pull requests may sample test sweeps. A merge group must play what main will play.
 TEST_DEPTH = "HBA_TEST_DEPTH"
-TEST_DEPTH_LINE = ("HBA_TEST_DEPTH: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') "
-                   "&& 'quick' || 'full' }}")
+TEST_DEPTH_LINE = "HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}"
 TEST_DEPTH_JOBS = (
     (".github/workflows/native.yml", "windows"),
     (".github/workflows/macos-product.yml", None),

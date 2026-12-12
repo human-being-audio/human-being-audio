@@ -67,7 +67,7 @@ jobs:
       # shared engines' objects come from ccache. The study is compiled, not rendered. Main always compiles it: the
       # ccache main saves keeps only what its build compiled, and pull requests that change the study restore it.
       - name: Verify the gain study compiles against the Livecut Redux and Tract Form engines
-        if: inputs.research_gain || github.ref == 'refs/heads/main'
+        if: inputs.research_gain || github.event_name != 'pull_request'
         env:
           CC: clang-22
           CXX: clang++-22

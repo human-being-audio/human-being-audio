@@ -24,8 +24,7 @@ namespace hba::core::test {
 // A sweep over one path's settings (tempos, notes, seeds) is sampled in two places and whole everywhere else:
 //  - under RealtimeSanitizer (`hba_realtime_suite` defines HBA_RTSAN), which reports a blocking call by the code a
 //    test reaches, not by how many settings reach it, and runs that code several times slower;
-//  - where HBA_TEST_DEPTH is `quick`: Windows' and macOS's builds before a merge. The same commit plays every sweep
-//    on Ubuntu before it merges, and on every platform in main's build.
+//  - where HBA_TEST_DEPTH is `quick` on a pull request. The queue and main run at full depth.
 // What chooses the code that runs (a procedure, a filter model, a buffer size) is not a sweep: leave it a GENERATE
 // or a loop, so every path is played at either depth.
 enum class Depth { full, quick };

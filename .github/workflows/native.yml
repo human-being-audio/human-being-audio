@@ -2,11 +2,8 @@ name: Studio checks
 on:
   pull_request:
   merge_group:
-  # A pull request never builds on macOS, and builds on Windows only when it changes what the platform jobs read
-  # (native.py PLATFORM_CI_INPUTS). The merge queue builds on Windows and macOS what a change touches plus a tested
-  # sample (native.py BEFORE_MERGE_SAMPLE), so nothing merges unbuilt on a platform. Main's build is not on every
-  # merge: it builds everything merged since main's last green build, on every platform, and reruns the jobs whose
-  # saved caches that made stale. Only main saves caches: one saved from a merge-queue branch can be read by no later run, and on
+  # Only pull requests sample. The queue runs main's checks on each candidate before merging.
+  # Only main saves caches. A cache from a merge-queue branch cannot be read by later runs. On
   # 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured the same day:
   # started by the merge itself, main's build held 14 of the account's 20 runners while the next pull request's checks
   # waited with 4. Only Queue watch starts it (queue_status.py --build-main), and only once the queue is empty or six
@@ -45,10 +42,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          # Only the planner reads the lessons' native source links. Leave media out of this checkout.
           sparse-checkout: |
             /*
-            !/web/
+            !/web/*
+            /web/lib/
+            !/web/lib/*
+            /web/lib/practice.ts
           sparse-checkout-cone-mode: false
       # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
       - name: Stop if the merge queue has dropped this build
@@ -81,9 +81,8 @@ jobs:
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
-          # Before merge clang-tidy checks the translation units that read a changed file (native.py lint_inputs);
-          # main's build, with no lint base, checks every one, so whatever that misses is still found.
-          if [ "$EVENT" != main ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
+          # An empty lint base checks every translation unit.
+          if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
 
   format:
     needs: plan
@@ -592,9 +591,7 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-      # Before a merge Windows plays a sample of each test sweep (hba/core/test/sweep.h): Ubuntu plays every sweep
-      # on the same commit, and main's build plays them all here.
-      HBA_TEST_DEPTH: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'quick' || 'full' }}
+      HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
     steps:
       - uses: actions/checkout@v7
         with:

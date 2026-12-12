@@ -121,9 +121,8 @@ Each step ends when its condition holds.
   - `factory/showcase` and `research/`, which compile engines, when an engine API changes;
   - `npm test` in `web/`, when presets, `parameters.json` or quoted code move;
   - the repo rules.
-- A pull request's own checks build on Linux. The merge queue builds on Windows and macOS only the products whose
-  own files changed, plus a sample (`BEFORE_MERGE_SAMPLE` in `factory/quality/native.py`); main's two-hourly build
-  builds every product. So a shared header that breaks an untouched product on Windows or macOS first fails on main.
+- Ordinary pull requests run Linux checks. The merge queue and main build and test every affected product on
+  Linux, Windows and macOS. A shared header can select every product on all three platforms.
   Before pushing module or JUCE-side code, syntax-check with clang 22 a translation unit that includes the changed
   header, in a product you touched and in one you did not: `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only`
   with the flags from the build's `compile_commands.json`.
