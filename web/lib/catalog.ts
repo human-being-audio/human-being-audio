@@ -99,34 +99,17 @@ export interface SculptureForm {
   product: ProductSlug;
 }
 
-// The studio's places outside this site besides its repository: set each in STUDIO below once it
-// exists. They live here, not in studio.json, because a change to studio.json rebuilds every plug-in.
-export interface StudioProfiles {
-  youtube?: string;
-  discussions?: string;
-}
-
-export interface StudioProfile {
+export interface StudioChannel {
   name: string;
   href: string;
 }
 
-export const STUDIO: typeof studio & StudioProfiles = { ...studio };
+// The studio's channels besides its repository, one line each: the footer links them and the
+// Organization's sameAs lists them. They live here, not in studio.json, because a change to
+// studio.json rebuilds and retests every plug-in.
+export const STUDIO_CHANNELS: readonly StudioChannel[] = [];
 
-// What the footer links and the structured data's sameAs lists: only the places whose URL is set.
-export const studioProfiles = ({
-  youtube,
-  discussions,
-}: StudioProfiles = STUDIO): StudioProfile[] => {
-  const profiles: StudioProfile[] = [];
-  if (youtube !== undefined && youtube.length > 0) {
-    profiles.push({ href: youtube, name: "YouTube" });
-  }
-  if (discussions !== undefined && discussions.length > 0) {
-    profiles.push({ href: discussions, name: "Discussions" });
-  }
-  return profiles;
-};
+export const STUDIO = { ...studio };
 
 const { linux, windows } = studio.platforms;
 

@@ -1660,6 +1660,9 @@
     list-style: none;
     font-size: var(--step--2);
   }
+  .facts.press-shots__media {
+    grid-template-columns: 1fr;
+  }
 
   .site-footer {
     padding-block: var(--space-7);
