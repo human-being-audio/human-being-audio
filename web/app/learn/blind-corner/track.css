@@ -1,0 +1,295 @@
+@layer components {
+  .bc-feature,
+  .bc-foundations,
+  .bc-lesson section[id] {
+    scroll-margin-top: calc(var(--header-h) + 1rem);
+  }
+  .bc-feature {
+    --accent: #98f7cf;
+    border-block: 1px solid var(--line-strong);
+    padding-block: clamp(1.75rem, 3.5vw, 3.6rem);
+    & h2 {
+      font-size: clamp(2.35rem, 5.4vw, 5.25rem);
+      margin-block: 0.85rem;
+    }
+    & a {
+      font-weight: 620;
+    }
+    & .bc-note {
+      max-inline-size: 78ch;
+      color: var(--ink-2);
+      font-size: var(--step--1);
+      margin-block-start: 0.65rem;
+    }
+  }
+  .bc-lead {
+    display: grid;
+    grid-template-columns: 0.82fr 1.18fr;
+    align-items: center;
+    gap: clamp(1.25rem, 4vw, 4rem);
+    & p:last-child {
+      margin-block-start: 1.35rem;
+    }
+  }
+  .bc-chapters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(0.9rem, 1.7vw, 1.8rem);
+    margin-block: 2.3rem;
+    & .label {
+      display: block;
+      margin-block: 1rem 0.42rem;
+      font-weight: 460;
+    }
+    & h3 {
+      font-size: clamp(1.2rem, 1.9vw, 1.75rem);
+      line-height: 1.12;
+    }
+    & a {
+      text-decoration: none;
+    }
+    & a:is(:hover, :focus-visible) h3 {
+      text-decoration: underline;
+      text-underline-offset: 0.14em;
+    }
+    & img {
+      background: #06090c;
+    }
+  }
+  .bc-downloads {
+    display: flex;
+    gap: 0.6rem 2rem;
+    flex-wrap: wrap;
+  }
+  .bc-foundations {
+    margin-block: clamp(2rem, 5vw, 4rem) 1.75rem;
+  }
+  .bc-deck {
+    background: var(--screen);
+    color: var(--screen-ink);
+    padding: clamp(1rem, 2.25vw, 2rem);
+    border-radius: var(--radius-3);
+    & button {
+      border: 0;
+      min-block-size: 2.85rem;
+      font-weight: 630;
+      line-height: 1.25;
+    }
+    & :is(button, input):focus-visible {
+      outline: 2px solid white;
+      outline-offset: 3px;
+    }
+    & button:disabled {
+      opacity: 0.58;
+      cursor: default;
+    }
+    & .mono {
+      font-size: var(--step--2);
+      letter-spacing: 0.025em;
+      text-transform: uppercase;
+    }
+    & .listen-head {
+      gap: 0.55rem 1.25rem;
+    }
+    & .listen-play {
+      margin-inline-end: auto;
+    }
+    & p {
+      margin-block: 1.15rem;
+      font-size: var(--step--1);
+      color: #d8dadd;
+    }
+    & output {
+      font-weight: 650;
+      font-size: var(--step-2);
+    }
+  }
+  .bc-wave {
+    position: relative;
+    height: clamp(3.75rem, 6vw, 5.25rem);
+    margin-block: 1rem;
+    &::before,
+    & > div {
+      position: absolute;
+      inset: 0;
+      mask: url("/learn/blind-corner/timeline.svg") center/100% 100% no-repeat;
+    }
+    &::before {
+      content: "";
+      background: #bac1cd;
+    }
+    & > div {
+      background: var(--accent);
+      width: 100%;
+      clip-path: inset(0 calc(100% - var(--played)) 0 0);
+    }
+    & input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      appearance: none;
+      margin: 0;
+      cursor: pointer;
+      background: transparent;
+    }
+    & input::-webkit-slider-thumb {
+      appearance: none;
+      background: var(--accent);
+      width: 3px;
+      height: 4rem;
+    }
+    & input::-moz-range-thumb {
+      background: var(--accent);
+      border: none;
+      width: 3px;
+      height: 4rem;
+    }
+  }
+  .bc-locations,
+  .bc-stems,
+  .bc-options,
+  .bc-takes,
+  .bc-vote {
+    display: grid;
+    gap: 0.54rem;
+  }
+  .bc-locations {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    & button {
+      text-align: start;
+      color: inherit;
+      background: #ffffff0d;
+      padding: 0.6rem 0.5rem;
+      font-size: var(--step--1);
+      border-radius: var(--radius-1);
+    }
+    & .mono {
+      display: block;
+      color: var(--accent);
+      margin-block-end: 0.28rem;
+    }
+    & button[aria-current],
+    & button:hover {
+      background: #ffffff24;
+      box-shadow: inset 0 -2px var(--accent);
+    }
+  }
+  .bc-key {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    background: #ffffff12;
+    color: inherit;
+    border-radius: var(--radius-1);
+    padding: 0.66rem 0.5rem;
+    &[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    &:hover {
+      box-shadow: inset 0 0 0 2px white;
+    }
+  }
+  .bc-options .bc-key {
+    justify-content: start;
+    padding: 1rem;
+  }
+  .bc-takes {
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 1rem;
+    & button {
+      font-size: 1.65rem;
+      min-height: 4.5rem;
+    }
+  }
+  .bc-vote {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bc-link,
+  .bc-presets button {
+    background: transparent;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.22rem;
+    font-size: var(--step--1);
+  }
+  .bc-presets {
+    display: flex;
+    gap: 0 1.3rem;
+    flex-wrap: wrap;
+  }
+  .bc-presets,
+  .bc-link {
+    margin-block-start: 0.8rem;
+  }
+  .bc-stems {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    & button {
+      font-size: var(--step--1);
+      min-height: 3.65rem;
+    }
+  }
+  .bc-answer,
+  .bc-manuals {
+    border-top: 1px solid var(--line);
+    margin-block-start: 1.5rem;
+    padding-block-start: 1.25rem;
+    & pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin-block: 1.2rem;
+    }
+  }
+  .bc-manuals {
+    display: grid;
+    justify-items: start;
+    gap: 0.65rem;
+  }
+  .bc-lesson #studio ol {
+    gap: 1.6rem;
+    & h3 {
+      font-size: var(--step-1);
+      margin-block-end: 0.5rem;
+    }
+    & li {
+      max-inline-size: 62ch;
+    }
+  }
+  @media (width < 54rem) {
+    .bc-lead {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .bc-chapters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 1.55rem;
+    }
+  }
+  @media (width < 38rem) {
+    .bc-stems {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .bc-locations {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & button {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      & .mono {
+        margin-block-end: 0;
+      }
+    }
+    .bc-deck .listen-head {
+      gap: 0.4rem 0.85rem;
+    }
+    .bc-deck .listen-mix {
+      gap: 0.45rem;
+    }
+    .bc-lesson .listen-play {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+}

@@ -31,7 +31,8 @@ registerHooks({
         }
       : nextLoad(url, context),
 });
-const { PRODUCT_IMAGES } = await import("../lib/product-images.ts");
+const { PRODUCT_IMAGES, cardPicture } =
+  await import("../lib/product-images.ts");
 
 const PUBLIC = path.resolve(import.meta.dirname, "../public");
 // Per encode; the page only fetches one, and only on play.
@@ -295,7 +296,25 @@ void test("every product with a demo ships a 30-60 s video and an eight-shot gal
   }
 });
 
-void test("every product card shows a demo video or a fallback interface screenshot", () => {
+void test("catalogue cards show the editor independently of the film poster", () => {
+  for (const slug of PRODUCT_SLUGS) {
+    const video = PRODUCT_MEDIA[slug]?.video;
+    if (!video) {
+      continue;
+    }
+    const card = cardPicture(slug);
+    assert.equal(card.src, `/media/${slug}/${slug}-card.webp`);
+    assert.deepEqual(webpSize(card.src), [card.width, card.height]);
+    assert.ok(statSync(file(card.src)).size <= IMAGE_BUDGET, card.src);
+    assert.notDeepEqual(
+      readFileSync(file(card.src)),
+      readFileSync(file(video.poster)),
+      `Use an editor still for ${slug}, leaving the titled poster on its product page`
+    );
+  }
+});
+
+void test("every product page shows a demo video or a standalone interface screenshot", () => {
   for (const slug of PRODUCT_SLUGS) {
     assert.ok(
       PRODUCT_MEDIA[slug]?.video !== undefined ||

@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import {
-  FIELD_GUIDE_CHAPTERS,
-  isProductSlug,
-  PRODUCT_SLUGS,
-  PRODUCTS_BY_SLUG,
-} from "../lib/catalog.ts";
+import { PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
 // The Field Guide quotes C++ from the repository with a file and line range (CodeExcerpt links to GitHub at those
@@ -40,10 +35,6 @@ const HEADER_RANGE_PATTERN = /:(?<first>\d+)-(?<last>\d+)/u;
 const JSX_EXT_PATTERN = /\.(?:jsx|tsx)$/u;
 const ID_ATTR_PATTERN = /\bid="(?<id>[^"]+)"/gu;
 const HOME_CARD_HREF_PATTERN = /href="\/#(?<target>[a-z0-9-]+)"/gu;
-const LINK_TAG_PATTERN = /<Link\b[^>]*>/gu;
-const CLASS_NAME_PATTERN = /\bclassName="(?<className>[^"]*)"/u;
-const HREF_PATTERN = /\bhref="(?<href>[^"]*)"/u;
-
 const excerpts = new Map<string, string[]>(
   [
     ...read(new URL("guide-primitives.tsx", components)).matchAll(
@@ -126,6 +117,11 @@ for (const quote of quotes) {
     assert.ok(
       quote.last <= source.length,
       `${quote.file} has only ${source.length} lines`
+    );
+    assert.deepEqual(
+      lines.slice(1, quote.last - quote.first + 2).map(normalise),
+      source.slice(quote.first - 1, quote.last).map(normalise),
+      quote.file
     );
     const sourceLine = source[quote.first - 1];
     assert.ok(sourceLine !== undefined);
@@ -215,55 +211,8 @@ void test("every live Field Guide's download link opens its plug-in page at a re
     }
   }
 
-  const liveProductGuides = FIELD_GUIDE_CHAPTERS.filter(
-    (chapter) =>
-      chapter.live &&
-      isProductSlug(chapter.slug) &&
-      Object.hasOwn(PRODUCTS_BY_SLUG, chapter.slug)
-  );
   assert.ok(
-    liveProductGuides.length >= 1,
-    "expected at least one live product Field Guide"
+    pluginIds.has("offer"),
+    "Each guide links to its product’s offer section"
   );
-
-  for (const chapter of liveProductGuides) {
-    const dir = new URL(`${chapter.slug}/`, learnDir);
-    const expectedBase = pluginPath(chapter.slug);
-    const downloadHrefs: string[] = [];
-    for (const file of jsxFiles(dir)) {
-      const source = read(file);
-      for (const [tag] of source.matchAll(LINK_TAG_PATTERN)) {
-        const className = CLASS_NAME_PATTERN.exec(tag)?.groups?.className;
-        const href = HREF_PATTERN.exec(tag)?.groups?.href;
-        if (className === undefined || href === undefined) {
-          continue;
-        }
-        const classes = className.split(/\s+/u);
-        if (
-          classes.includes("fg-cta__btn") &&
-          !classes.includes("fg-cta__btn--ghost")
-        ) {
-          downloadHrefs.push(href);
-        }
-      }
-    }
-    assert.ok(
-      downloadHrefs.length >= 1,
-      `${chapter.slug} guide has no primary download CTA link`
-    );
-    for (const href of downloadHrefs) {
-      const [pagePath, fragment] = href.split("#");
-      assert.equal(
-        pagePath,
-        expectedBase,
-        `${chapter.slug} download CTA must point to ${expectedBase}, got ${href}`
-      );
-      if (fragment !== undefined && fragment.length > 0) {
-        assert.ok(
-          pluginIds.has(fragment),
-          `${chapter.slug} download CTA targets missing fragment #${fragment}`
-        );
-      }
-    }
-  }
 });

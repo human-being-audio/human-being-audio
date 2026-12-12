@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { PRODUCTS } from "../lib/catalog.ts";
-import { pageMeta, pluginCard } from "../lib/metadata.ts";
+import { PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
+import { lessons } from "../lib/lessons.ts";
+import { lessonCard, pageMeta, pluginCard } from "../lib/metadata.ts";
 
 const app = new URL("../app/", import.meta.url);
 const ROUTE_FILE_PATTERN = /(?:^|\/)(?:page\.tsx|layout\.tsx)$/u;
@@ -64,11 +65,21 @@ void test("every share image's alt says what that card shows, not the studio in 
     assert.ok(!alts.has(alt), `app/${file} repeats another share card's alt`);
     alts.add(alt);
   }
-  for (const route of ["learn/", "learn/pole-field/"]) {
-    assert.ok(
-      images.includes(`${route}opengraph-image.tsx`),
-      `app/${route} reuses a parent's share image: draw its own`
+  assert.ok(images.includes("learn/opengraph-image.tsx"));
+  for (const { slug, title } of lessons) {
+    const card = lessonCard(PRODUCTS_BY_SLUG[slug], title);
+    assert.equal(card.url, `/learn/${slug}/poster.webp`);
+    assert.match(
+      readFileSync(new URL(`../public${card.url}`, import.meta.url)).toString(
+        "ascii",
+        8,
+        12
+      ),
+      /^WEBP$/u
     );
+    assert.ok(card.alt.includes(title));
+    assert.ok(!alts.has(card.alt));
+    alts.add(card.alt);
   }
   assert.ok(
     !images.some((file) => file.startsWith("plugins/")),
