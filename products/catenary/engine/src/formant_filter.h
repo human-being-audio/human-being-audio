@@ -30,10 +30,21 @@ struct TptSvf {
         double notch = 0.0;
     };
 
-    inline Outputs process(double v0, double g, double k) noexcept HBA_NONBLOCKING {
+    struct Coefs {
+        double a1, a2, a3, k;
+    };
+
+    static Coefs coefficients(double g, double k) noexcept HBA_NONBLOCKING {
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
         const double a3 = g * a2;
+        return {a1, a2, a3, k};
+    }
+
+    Outputs process(double v0, double g, double k) noexcept HBA_NONBLOCKING { return process(v0, coefficients(g, k)); }
+
+    Outputs process(double v0, Coefs c) noexcept HBA_NONBLOCKING {
+        const auto [a1, a2, a3, k] = c;
         const double v3 = v0 - ic2eq;
         const double v1 = a1 * ic1eq + a2 * v3;
         const double v2 = ic2eq + a2 * ic1eq + a3 * v3;
@@ -58,24 +69,35 @@ struct FormantCavity {
         active_ = false;
     }
 
-    double process(double x, const ResolvedFormants& rf, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (rf.wetGain <= 1.0e-7) {
+    struct Band {
+        TptSvf::Coefs filter;
+        double gain;
+    };
+    using Bank = std::array<Band, 3>;
+
+    static Bank coefficients(const ResolvedFormants& rf, double sampleRate) noexcept HBA_NONBLOCKING {
+        const double fs = std::max(8000.0, sampleRate);
+        Bank bank{};
+        for (std::size_t i = 0; i < bank.size(); ++i) {
+            const auto& b = rf.bands[i];
+            const double g = std::tan(kPi * std::clamp(b.hz, 20.0, 0.45 * fs) / fs);
+            const double k = 1.0 / std::max(0.25, b.q);
+            bank[i] = {TptSvf::coefficients(g, k), b.gain};
+        }
+        return bank;
+    }
+
+    double process(double x, const Bank& bank, double dryGain, double wetGain) noexcept HBA_NONBLOCKING {
+        if (wetGain <= 1.0e-7) {
             if (active_)
                 reset();
             return x;
         }
         active_ = true;
-        const double fs = std::max(8000.0, sampleRate);
         double wet = 0.0;
-        for (int i = 0; i < 3; ++i) {
-            const auto iu = static_cast<std::size_t>(i);
-            const auto& b = rf.bands[iu];
-            const double g = std::tan(kPi * std::clamp(b.hz, 20.0, 0.45 * fs) / fs);
-            const double k = 1.0 / std::max(0.25, b.q);
-            const auto out = bands[iu].process(x, g, k);
-            wet += b.gain * out.bp;
-        }
-        return rf.dryGain * x + rf.wetGain * wet;
+        for (std::size_t i = 0; i < bank.size(); ++i)
+            wet += bank[i].gain * bands[i].process(x, bank[i].filter).bp;
+        return dryGain * x + wetGain * wet;
     }
 };
 
@@ -85,7 +107,6 @@ struct Adaa2StageShaper {
     double x1 = 0.0;
     double u1 = 0.0;
     double u2 = 0.0;
-    double f1_1 = 0.0;
     double f2_1 = 0.0;
     double f2_2 = 0.0;
     int primedCount = 0;
@@ -93,7 +114,7 @@ struct Adaa2StageShaper {
     void reset() noexcept HBA_NONBLOCKING {
         x1 = 0.0;
         u1 = u2 = 0.0;
-        f1_1 = f2_1 = f2_2 = 0.0;
+        f2_1 = f2_2 = 0.0;
         primedCount = 0;
     }
 
@@ -102,19 +123,32 @@ struct Adaa2StageShaper {
         return (std::tanh(g * (x + b)) - y0) * invSlope0;
     }
 
-    double process(double x, double drive01) noexcept HBA_NONBLOCKING {
+    struct Drive {
+        double mix, gain, bias, zero, invSlope;
+    };
+
+    static Drive coefficients(double drive01) noexcept HBA_NONBLOCKING {
         const double d = std::clamp(drive01, 0.0, 1.0);
-        if (d <= 1.0e-5) {
+        if (d <= 1.0e-5)
+            return {};
+        const double g = stageDriveGain(d);
+        const double b = stageAsymBias(d);
+        const double y0 = std::tanh(g * b);
+        return {d, g, b, y0, 1.0 / std::max(0.25, g * (1.0 - y0 * y0))};
+    }
+
+    double process(double x, const Drive& drive) noexcept HBA_NONBLOCKING {
+        const auto [d, g, b, y0, invSlope0] = drive;
+        if (d == 0.0) {
             if (primedCount != 0)
                 reset();
             return x;
         }
-        const double g = stageDriveGain(d);
-        const double b = stageAsymBias(d);
-        const double y0 = std::tanh(g * b);
-        const double invSlope0 = 1.0 / std::max(0.25, g * (1.0 - y0 * y0));
         const double u = g * (x + b);
-        const double f1 = tanhAntideriv1(u);
+        // ADAA2 needs the first antiderivative only when priming or falling back to first order.
+        const auto firstOrder = [&]() noexcept HBA_NONBLOCKING {
+            return (tanhAntideriv1(u) - tanhAntideriv1(u1)) / (u - u1);
+        };
         const double f2 = tanhAntideriv2(u);
 
         double sat = 0.0;
@@ -125,7 +159,7 @@ struct Adaa2StageShaper {
             primedCount = 1;
         } else if (primedCount == 1) {
             const double d1 = u - u1;
-            const double yTanh = (std::abs(d1) > 1.0e-4) ? ((f1 - f1_1) / d1) : std::tanh(0.5 * (u + u1));
+            const double yTanh = (std::abs(d1) > 1.0e-4) ? firstOrder() : std::tanh(0.5 * (u + u1));
             sat = (std::clamp(yTanh, -1.0, 1.0) - y0) * invSlope0;
             dryAligned = 0.5 * (x + x1);
             primedCount = 2;
@@ -139,7 +173,7 @@ struct Adaa2StageShaper {
                 const double s2 = (f2_1 - f2_2) / d2;
                 yTanh = 2.0 * (s1 - s2) / dSpan;
             } else if (std::abs(d1) > 1.0e-4) {
-                yTanh = (f1 - f1_1) / d1;
+                yTanh = firstOrder();
             } else {
                 yTanh = std::tanh(0.5 * (u + u1));
             }
@@ -150,7 +184,6 @@ struct Adaa2StageShaper {
         x1 = x;
         u2 = u1;
         u1 = u;
-        f1_1 = f1;
         f2_2 = f2_1;
         f2_1 = f2;
 
@@ -187,7 +220,21 @@ struct PostFilter {
         return (x < 0.0) ? -sat : sat;
     }
 
-    double process(double x, const PostFilterSpec& spec, double sampleRate) noexcept HBA_NONBLOCKING {
+    struct Coefs {
+        PostFilterSpec spec;
+        double g;
+        Adaa2StageShaper::Drive drive;
+    };
+
+    static Coefs coefficients(const PostFilterSpec& spec, double sampleRate) noexcept HBA_NONBLOCKING {
+        const double fs = std::max(8000.0, sampleRate);
+        const double fc = std::clamp(spec.cutoffHz, 20.0, std::min(20000.0, 0.44 * fs));
+        const bool shaped = spec.model != FilterModel::bypass && spec.model != FilterModel::morph12;
+        return {spec, std::tan(kPi * fc / fs), Adaa2StageShaper::coefficients(shaped ? spec.drive : 0.0)};
+    }
+
+    double process(double x, const Coefs& c) noexcept HBA_NONBLOCKING {
+        const auto& [spec, g, drive] = c;
         if (spec.model != lastModel) {
             // Flush filter and shaper states cleanly on live model switch to avoid pops or stale resonance!
             for (int i = 0; i < 4; ++i)
@@ -198,15 +245,12 @@ struct PostFilter {
             lastModel = spec.model;
         }
 
-        const double fs = std::max(8000.0, sampleRate);
-        const double fc = std::clamp(spec.cutoffHz, 20.0, std::min(20000.0, 0.44 * fs));
         const double res = std::clamp(spec.res, 0.0, 1.0);
-        const double g = std::tan(kPi * fc / fs);
 
         // Always invoke shaper.process on non-bypass/non-morph12 models so zero-drive resets stale ADAA2 history!
         double in = x;
         if (spec.model != FilterModel::bypass && spec.model != FilterModel::morph12)
-            in = shaper.process(x, spec.drive);
+            in = shaper.process(x, drive);
 
         double out = in;
         switch (spec.model) {

@@ -102,6 +102,8 @@ struct Engine::Impl {
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
     ImprintData imprint{};
+    PreparedCube cube{};
+    int preparedCube = -1;
 
     // Monophonic note stack: the last note held is the Key source.
     std::array<int, kMaxHeldNotes> noteStack{};
@@ -466,16 +468,16 @@ struct Engine::Impl {
             if ((sampleIndex % kControlInterval) == 0 || snapNewMakeup) {
                 const float stereoSt = static_cast<float>(sSpread * 5.0);
                 const int topoIdx = static_cast<int>(activeTopology);
+                if (preparedCube != cubeIdx) {
+                    cube.prepare(cubeIdx, &imprint);
+                    preparedCube = cubeIdx;
+                }
+                ResolvedLattice rightChannel;
                 const auto latL =
-                    resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
-                                   static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
-                                   -stereoSt, &imprint, activeStages, topoIdx);
-                const auto latR =
-                    (stereoSt == 0.0f)
-                        ? latL
-                        : resolveLattice(cubeIdx, static_cast<float>(sX), static_cast<float>(sY),
-                                         static_cast<float>(sZ), static_cast<float>(sFreq), static_cast<float>(sRes),
-                                         static_cast<float>(sXform), +stereoSt, &imprint, activeStages, topoIdx);
+                    cube.resolve(static_cast<float>(sX), static_cast<float>(sY), static_cast<float>(sZ),
+                                 static_cast<float>(sFreq), static_cast<float>(sRes), static_cast<float>(sXform),
+                                 -stereoSt, activeStages, topoIdx, stereoSt == 0.0f ? nullptr : &rightChannel);
+                const auto& latR = stereoSt == 0.0f ? latL : rightChannel;
 
                 if (snapNewMakeup) {
                     smMakeupL.reset();
@@ -691,7 +693,11 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
-void Engine::setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING { impl_->imprint = imprint; }
+void Engine::setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING {
+    impl_->imprint = imprint;
+    if (impl_->preparedCube == kNumCubes - 1)
+        impl_->preparedCube = -1;
+}
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->noteOff(midiNote, static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample);
