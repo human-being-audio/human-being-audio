@@ -105,14 +105,40 @@ template <int Frames, int Resolution, int First, int... Limits> class AnalyticBa
         }
     }
 
+    // Resolve a harmonic limit once for all phases and oversamples at this pitch.
+    class Band {
+        friend class AnalyticBank;
+        std::size_t mip;
+        float fade;
+        Band(std::size_t m, float f) noexcept HBA_NONBLOCKING : mip(m), fade(f) {}
+
+      public:
+        bool active() const noexcept HBA_NONBLOCKING { return mip != 0 || fade != 0.f; }
+    };
+
+    static Band select(double limit) noexcept HBA_NONBLOCKING {
+        if (limit >= tops.back() + 1.0)
+            return {tops.size(), 0.f};
+        if (limit <= tops.front())
+            return {0, 0.f};
+        auto mip = tops.size() - 1;
+        while (mip != 0 && limit <= tops[mip])
+            --mip;
+        return {mip, static_cast<float>((limit - tops[mip]) / (fadeEnd(mip) - tops[mip]))};
+    }
+
     // A finite phase in turns, normalized frame position and highest allowed harmonic
     // (e.g. 0.48 * sampleRate / fundamental). Use the same budget on both sides of a pair.
     Quadrature read(double phase, double shape, double limit) const noexcept HBA_NONBLOCKING {
-        return read(phase, AnalyticFrame<Frames>{shape}, limit);
+        return read(phase, AnalyticFrame<Frames>{shape}, select(limit));
     }
 
     Quadrature read(double phase, AnalyticFrame<Frames> frame, double limit) const noexcept HBA_NONBLOCKING {
-        if (limit <= tops.front())
+        return read(phase, frame, select(limit));
+    }
+
+    Quadrature read(double phase, AnalyticFrame<Frames> frame, Band band) const noexcept HBA_NONBLOCKING {
+        if (!band.active())
             return {};
         const double x = frac(phase) * Resolution;
         const auto i = std::min<std::size_t>(static_cast<std::size_t>(x), Resolution - 1);
@@ -124,14 +150,10 @@ template <int Frames, int Resolution, int First, int... Limits> class AnalyticBa
             const auto& b = tables_[mip][f + 1];
             return a[i].towards(a[i + 1], t).towards(b[i].towards(b[i + 1], t), blend);
         };
-        if (limit >= tops.back() + 1.0)
+        if (band.mip == tops.size())
             return at(tops.size() - 1);
-        auto mip = tops.size() - 1;
-        while (mip != 0 && limit <= tops[mip])
-            --mip;
-        const auto lower = mip == 0 ? Quadrature{} : at(mip - 1);
-        const int end = fadeEnd(mip);
-        return lower.towards(at(mip), static_cast<float>((limit - tops[mip]) / (end - tops[mip])));
+        const auto lower = band.mip == 0 ? Quadrature{} : at(band.mip - 1);
+        return lower.towards(at(band.mip), band.fade);
     }
 };
 } // namespace hba::dsp
