@@ -7,7 +7,7 @@ import { GET as getPng } from "../app/press/[slug]/[shot]/route.ts";
 import { PRODUCTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
 import { PRODUCT_CREDITS, SHARED_CREDITS } from "../lib/credits.ts";
 import { readEvidence, readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
-import { countTests, parsePluginval } from "../lib/evidence.ts";
+import { countTests, parsePluginval, testMacros } from "../lib/evidence.ts";
 import {
   audioDemos,
   factsAsOf,
@@ -140,7 +140,17 @@ void test("pluginval's strictness and version are read from the script every rel
   );
 });
 
-void test("tests are counted per plug-in, truth by tag or file, speed by tag alone, and tags on a later line count", () => {
+void test("tests are counted per plug-in: truth by tag or file, speed by a clock read, shared macros by what they make", () => {
+  const macros = testMacros([
+    [
+      "// TEST_CASE in a comment is not one the macro makes",
+      "#define HBA_PAIR_TESTS(table)                    \\",
+      '    TEST_CASE("first", "[reference]") { a(table); } \\',
+      '    TEST_CASE("second", "[reference]") { b(table); }',
+      "#define NOT_A_TEST(x) (x)",
+    ].join("\n"),
+  ]);
+  assert.deepEqual([...macros], [["HBA_PAIR_TESTS", 2]]);
   const counts = countTests(
     [
       {
@@ -149,10 +159,19 @@ void test("tests are counted per plug-in, truth by tag or file, speed by tag alo
           'TEST_CASE("Host bypass nulls against dry audio", "[plugin]") {}',
           'TEST_CASE("The picture is the sound",',
           '          "[engine][truth]") {}',
-          'TEST_CASE("Runs faster than real time", "[engine][benchmark]") {}',
-          'TEST_CASE("CPU figure reads the block time", "[plugin]") {}',
+          'TEST_CASE("Runs faster than real time", "[engine][timing]") {',
+          "    const auto start = std::chrono::steady_clock::now();",
+          "    play();",
+          "    const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();",
+          "}",
+          'TEST_CASE("Cuts land on the host\'s grid", "[timing][grid]") { cut(); }',
+          'TEST_CASE("A worker answers in time", "[plugin]") {',
+          "    // steady_clock::now() and duration<double> in a comment time nothing",
+          "}",
           '// TEST_CASE("commented out") is not a test',
+          '/* TEST_CASE("nor in a block") {} */',
           'TEST_CASE("Fuzz: random blocks stay finite") {}',
+          "HBA_PAIR_TESTS(kTable)",
         ].join("\n"),
       },
       {
@@ -160,16 +179,29 @@ void test("tests are counted per plug-in, truth by tag or file, speed by tag alo
         text: 'TEST_CASE("Filter curve matches the probe", "[engine]") {}',
       },
     ],
-    3
+    3,
+    macros
   );
   assert.deepEqual(counts, {
-    cases: 6,
+    cases: 9,
     fuzz: 1,
     nulls: 1,
     scripts: 3,
     speed: 1,
     truth: 2,
   });
+});
+
+void test("the products' shared test macros are found where modules/*/testing defines them", () => {
+  const macros = testMacros([
+    readRepoFile(
+      "modules/core/testing/include/hba/core/test/parameter_reference.h"
+    ),
+    readRepoFile("modules/plugin-host/testing/include/hba/host/mutate_probe.h"),
+  ]);
+  for (const name of ["HBA_PARAMETER_REFERENCE_TESTS", "HBA_MUTATE_TESTS"]) {
+    assert.ok((macros.get(name) ?? 0) > 0, `${name} makes no TEST_CASE`);
+  }
 });
 
 void test("every listed plug-in's tests are counted from the repository", () => {

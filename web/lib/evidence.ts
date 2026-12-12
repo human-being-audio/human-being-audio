@@ -9,13 +9,14 @@ export interface Validator {
 }
 
 export interface TestCounts {
-  // Catch2 TEST_CASEs in the plug-in's tests/ folder.
+  // Catch2 TEST_CASEs in the plug-in's tests/ folder, a shared test macro's counted as the cases
+  // it expands to.
   cases: number;
   // Those tagged [truth] or kept in a *Truth* file: what the editor draws or forecasts, measured
   // against what the engine plays.
   truth: number;
-  // Those whose names say they null; those tagged [timing] or [benchmark], the tags that keep
-  // clock-measured tests out of sanitizer runs; those tagged [fuzz] or named for fuzzing.
+  // Those whose names say they null; those that measure elapsed time; those tagged [fuzz] or
+  // named for fuzzing.
   nulls: number;
   speed: number;
   fuzz: number;
@@ -62,8 +63,36 @@ export const parseClapValidator = (script: string): Validator => {
 const TEST_CASE =
   /^\s*TEST_CASE\s*\(\s*"(?<name>(?:[^"\\]|\\.)*)"(?<rest>[^)]*)\)/gmu;
 const NULLS = /\bnull/iu;
-const SPEED_TAGS = ["[timing]", "[benchmark]"] as const;
 const FUZZ = /\bfuzz|adversarial/iu;
+// What factory/quality/repo_rules.py's clock_test_gaps calls measuring elapsed time: a test whose
+// body reads the clock and takes a duration. A tag can't say it: Livecut Redux's [timing] tests
+// hold cuts to the host's grid.
+const CLOCK_READ = /\b(?:steady_clock|high_resolution_clock)\s*::\s*now\b/u;
+const ELAPSED = /\bduration\s*<\s*double\b/u;
+// Strings are kept, so a "//" in a test's name is not a comment.
+const COMMENT_OR_STRING =
+  /(?<string>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\/[^\n]*|\/\*[\s\S]*?\*\//gu;
+
+const withoutComments = (text: string): string =>
+  text.replaceAll(
+    COMMENT_OR_STRING,
+    (match, string?: string) => string ?? match.replaceAll(/[^\n]/gu, " ")
+  );
+
+// The macros a test header defines that expand to TEST_CASEs, with how many each makes.
+const DEFINE = /^#\s*define\s+(?<name>\w+)\((?<body>(?:[^\n]*\\\n)*[^\n]*)/gmu;
+
+export const testMacros = (
+  headers: readonly string[]
+): ReadonlyMap<string, number> =>
+  new Map(
+    headers.flatMap((header) =>
+      [...withoutComments(header).matchAll(DEFINE)].flatMap(({ groups }) => {
+        const made = groups?.body.match(/\bTEST_CASE\s*\(/gu)?.length ?? 0;
+        return made > 0 && groups !== undefined ? [[groups.name, made]] : [];
+      })
+    )
+  );
 
 // Counts the test cases in one plug-in's test sources (everything but the scripts).
 export interface TestSource {
@@ -73,7 +102,8 @@ export interface TestSource {
 
 export const countTests = (
   sources: readonly TestSource[],
-  scripts: number
+  scripts: number,
+  macros: ReadonlyMap<string, number> = new Map()
 ): TestCounts => {
   const counts: TestCounts = {
     cases: 0,
@@ -83,16 +113,29 @@ export const countTests = (
     speed: 0,
     truth: 0,
   };
+  const uses = [...macros].map(([name, made]) => ({
+    made,
+    use: new RegExp(String.raw`^\s*${name}\s*\(`, "gmu"),
+  }));
   for (const { file, text } of sources) {
+    const code = withoutComments(text);
     const truthFile = /Truth[^/\\]*$/u.test(file);
-    for (const match of text.matchAll(TEST_CASE)) {
+    const matches = [...code.matchAll(TEST_CASE)];
+    for (const [index, match] of matches.entries()) {
       const name = match.groups?.name ?? "";
       const rest = match.groups?.rest ?? "";
+      const body = code.slice(
+        match.index + match[0].length,
+        matches[index + 1]?.index ?? code.length
+      );
       counts.cases += 1;
       counts.truth += truthFile || rest.includes("[truth]") ? 1 : 0;
       counts.nulls += NULLS.test(name) ? 1 : 0;
-      counts.speed += SPEED_TAGS.some((tag) => rest.includes(tag)) ? 1 : 0;
+      counts.speed += CLOCK_READ.test(body) && ELAPSED.test(body) ? 1 : 0;
       counts.fuzz += rest.includes("[fuzz]") || FUZZ.test(name) ? 1 : 0;
+    }
+    for (const { made, use } of uses) {
+      counts.cases += made * (code.match(use)?.length ?? 0);
     }
   }
   return counts;

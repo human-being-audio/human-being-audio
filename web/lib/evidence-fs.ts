@@ -10,6 +10,7 @@ import {
   includesHeader,
   parseClapValidator,
   parsePluginval,
+  testMacros,
 } from "./evidence.ts";
 
 // Read once when /how-we-build is built (from web/ or the repository root, as lib/changelog-fs.ts
@@ -83,7 +84,11 @@ const read = (file: string): string =>
     "utf-8"
   );
 
-const productTests = (root: string, slug: ProductSlug): TestCounts => {
+const productTests = (
+  root: string,
+  slug: ProductSlug,
+  macros: ReadonlyMap<string, number>
+): TestCounts => {
   const tests = path.join(root, "products", slug, "tests");
   const scripts = walk(path.join(tests, "ui", "scripts"), () => true).length;
   return countTests(
@@ -91,7 +96,8 @@ const productTests = (root: string, slug: ProductSlug): TestCounts => {
       file,
       text: read(file),
     })),
-    scripts
+    scripts,
+    macros
   );
 };
 
@@ -112,9 +118,16 @@ export const readEvidence = (): Evidence => {
       (sources.get(slug) ?? []).some((source) => includesHeader(source, header))
     );
   }
-  const shared = walk(path.join(root, "modules"), (file) =>
-    SOURCE.test(file)
-  ).filter((file) => file.includes(`${path.sep}tests${path.sep}`));
+  const modules = walk(path.join(root, "modules"), (file) => SOURCE.test(file));
+  const shared = modules.filter((file) =>
+    file.includes(`${path.sep}tests${path.sep}`)
+  );
+  // The test macros the products share (HBA_PARAMETER_REFERENCE_TESTS and the like).
+  const macros = testMacros(
+    modules
+      .filter((file) => file.includes(`${path.sep}testing${path.sep}`))
+      .map(read)
+  );
   return {
     clapValidator: parseClapValidator(
       readRepoFile("factory/release/clap-validator.sh")
@@ -122,11 +135,12 @@ export const readEvidence = (): Evidence => {
     headerUsers,
     pluginval: parsePluginval(readRepoFile("factory/release/pluginval.sh")),
     products: new Map(
-      PRODUCT_SLUGS.map((slug) => [slug, productTests(root, slug)])
+      PRODUCT_SLUGS.map((slug) => [slug, productTests(root, slug, macros)])
     ),
     sharedTests: countTests(
       shared.map((file) => ({ file, text: read(file) })),
-      0
+      0,
+      macros
     ).cases,
   };
 };
