@@ -1,6 +1,6 @@
 # VST3 playback benchmark
 
-Measure a plug-in as a single insert or instrument in a running transport. The question is how much of each audio block one instance consumes, how often callbacks run long, and what memory remains in use. The [M2 Pro baseline](m2-pro/) is a reference for triage. The machine, binary, stimulus and playback mode are part of the result.
+Measure a plug-in as a single insert or instrument in a running transport. The question is how much of each audio block one instance consumes, how often callbacks run long, and what memory remains in use. The [M2 Pro baseline](m2-pro/) is a reference for triage. It used protocol 1, which started playback 50 ms after selecting the program. The machine, binary, stimulus and playback mode are part of the result.
 
 ## Reproduce a run on macOS
 
@@ -32,14 +32,14 @@ python3 research/performance/run.py catenary --probe "$probe" --vst3-dir "$vst3"
   --output build/chord --blocks 64 --seconds 30 --repeats 5
 ```
 
-`--check` prepares a silent block, checks the factory program in the plug-in's serialized session and exits. The runner checks the bundle ID, publisher, product, version and program name. A missing binary, failed load, rejected bus layout, missing preset, silent or non-finite render, unchanged latency-aligned dry signal or incomplete run invalidates the comparison. Keep failed runs separate. Never silently replace a slow run.
+`--check` prepares a silent block, waits until the plug-in is idle, checks the factory program in the plug-in's serialized session and exits. The runner checks the bundle ID, publisher, product, version and program name. A missing binary, failed load, rejected bus layout, missing preset, silent or non-finite render, unchanged latency-aligned dry signal or incomplete run invalidates the comparison. Keep failed runs separate. Never silently replace a slow run.
 
-## Protocol 1
+## Protocol 2
 
-The defaults take about 15 minutes for 23 products. Use them unchanged for a comparable catalog screen. The design follows [Steinberg's processing interface](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IAudioProcessor.html), [JUCE's processor contract](https://docs.juce.com/master/classjuce_1_1AudioProcessor.html) and [Google Benchmark's guidance on interleaving repetitions](https://github.com/google/benchmark/blob/main/docs/random_interleaving.md). Workload selection and measurement windows are studio conventions.
+The defaults took about 15 minutes for 23 products on the M2 Pro. Use them unchanged for a comparable catalog screen. The design follows [Steinberg's processing interface](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IAudioProcessor.html), [JUCE's processor contract](https://docs.juce.com/master/classjuce_1_1AudioProcessor.html) and [Google Benchmark's guidance on interleaving repetitions](https://github.com/google/benchmark/blob/main/docs/random_interleaving.md). Workload selection and measurement windows are studio conventions.
 
 - One process per trial. Three rounds, each containing every product and an empty-host control at 64 and 256 frames, shuffled independently with a seeded generator (2027). The manifest records the actual order. Compare the control for overhead and scheduling noise. Leave the observed values intact.
-- Stereo float32, 48 kHz, 120 BPM, 4/4. Use VST3 realtime mode and the plug-in's live quality. Select zero-based factory program 1 via the host and prime with one stopped silent block. Allow message dispatch, run two seconds of active warm-up, then capture four seconds of continuous playback. Round each window up to a whole number of blocks. No preset changes or automation during timing.
+- Stereo float32, 48 kHz, 120 BPM, 4/4. Use VST3 realtime mode and the plug-in's live quality. Select zero-based factory program 1 via the host and prime with one stopped silent block. Wait until the plug-in is idle, run two seconds of active warm-up, then capture four seconds of continuous playback. Round each window up to a whole number of blocks. No preset changes or automation during timing.
 - Schedule the worker on absolute Mach deadlines with user-interactive QoS while the main thread pumps messages. The host builds the block's input and MIDI before the deadline. Read the thread CPU clock immediately outside the two wall-clock reads that bracket JUCE's `processBlock`. Save output and timings to preallocated arrays. Validate samples, hash and serialize only after playback. Plug-in code and JUCE's VST3 adapter are inside the measurement.
 - This is paced playback in a headless host. Core Audio's device callback, real-time OS scheduling, a DAW graph, GUI/GPU work, multi-instance contention, preset browsing and offline bounce are outside the experiment. A late finish is a warning in this schedule. It cannot establish that someone would hear a dropout.
 
@@ -59,9 +59,19 @@ The defaults take about 15 minutes for 23 products. Use them unchanged for a com
 
 Probe a particular sound with `--program` (index in `presets/programs.txt`). Use `--role` for a different compatible stimulus on one product. Hold both constant across a comparison. Different performances exercise different work, so a ranking is a list of places to investigate. It does not compare equal polyphony or establish a worst case.
 
+### Waiting until the plug-in is idle
+
+A program can start work on another thread. Lineage renders its print on a worker when a program asks for one, and its engine plays the print from whichever block comes after it lands. Protocol 1 started playback 50 ms after the program change, so the render raced the worker: three launches of Lineage's Lo-Strata Cavern gave three different fingerprints, with RMS from 0.239 to 0.260, and its CPU figures partly measured an engine without a print.
+
+Protocol 2 waits until the process is idle. After selecting the program the host pumps messages in 20 ms slices. A slice is quiet when the process used under 2 ms of CPU and no other thread was runnable at all five samples, 5 ms apart. macOS reports a thread waiting for a core as running, so a worker starved on a loaded machine still counts. An idle thread woken for a moment does not stay runnable for a whole slice. After ten quiet slices in a row, whatever the worker published is waiting for the first warm-up block. The host knows nothing of the product: it reads only process CPU time and Mach thread states. If the plug-in is still working after 12 s the trial fails.
+
+Measured on the M4 Mac Studio on 12 December 2026, while other sessions compiled (load average 100–240). With protocol 1, 14 of Lineage's 40 factory presets rendered differently on a second launch. With protocol 2 none did, and every product rendered its program 1 identically on both launches. Their median wait was 0.25 s, the 200 ms of quiet plus the first slices, and none took longer than 0.47 s. Lineage's presets without a print took 0.24–0.31 s, and those with one took 0.36–1.7 s. Protocol 1 spent 0.05 s here, so the 156 plug-in trials of a default screen take about half a minute longer.
+
+Each plug-in trace records `settle_ms`, the time from the end of program selection until playback could start. `run.py` stops after its last trial when a build's renders differ across repetitions, naming the product and block size. The traces stay for diagnosis. Keep at least two repetitions so the check has something to compare. Work that starts only after playback begins, or after 200 ms of silence, is outside the wait. The repetition check catches it when it changes the sound.
+
 ### Waiting for a generated asset
 
-Some programs start a background render when selected. To measure playback with that asset already present, choose a unique, stable top-level XML child in the plug-in's session. For Lineage's Velvet Horizon, use `Print`.
+The idle wait already lets a render started by the program finish. To also require that asset and record its fingerprint, choose a unique, stable top-level XML child in the plug-in's session. For Lineage's Velvet Horizon, use `Print`.
 
 ```sh
 "$probe" "$plugins/Lineage.vst3" bass 48000 64 1 --check --wait-for-state-child Print
@@ -74,7 +84,7 @@ The option applies to every selected plug-in and both builds with `--candidate-d
 
 The manifest records `state_child`. Gated traces and reports also give `prime_blocks` and `state_child_fnv64`, the 16-digit FNV-1a hash of JUCE's single-line UTF-8 serialization of that child without the XML header. Summaries and pairs require a stable fingerprint per workload. Check the audio fingerprints too. The tag shows that the processor has published state. It does not timestamp the worker or prove when the engine first uses it.
 
-Compare only runs with the same wait setting. Waiting moves worker cost outside the playback window and session reads can increase the process memory high-water mark. Leave the option off to reproduce the original catalog screen.
+Compare only runs with the same setting. Session reads can increase the process memory high-water mark. Leave the option off to reproduce the default catalog screen.
 
 ### Reading the measurements
 
@@ -92,7 +102,8 @@ Each gzip JSON stores active blocks in order as `[wall_ns, thread_cpu_ns, start_
 | worst_* | Index, CPU share, start delay in µs and MIDI event count of the longest elapsed callback. The first wins a tie. |
 | footprint_mib, prepared_mib | [macOS physical footprint](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/resource.h) at playback end or after preparation minus the pre-scan host reading. Includes first load, host adapter and process overhead. |
 | peak_mib, rss_mib, growth_mib | Process lifetime footprint high-water through playback minus starting footprint, resident byte delta, and footprint change from warm-up end to playback end. MiB is 2²⁰ bytes. |
-| output_fnv64, outputs | FNV-1a of active planar float PCM in native byte order, and distinct fingerprints across repetitions. RMS and peak are linear, full scale 1. |
+| settle_ms | Milliseconds from the end of program selection until the plug-in was idle, including the final 200 ms of quiet slices. The empty host has none. |
+| output_fnv64, outputs | FNV-1a of active planar float PCM in native byte order, and distinct fingerprints across repetitions, which `run.py` requires to be one per build. RMS and peak are linear, full scale 1. |
 | load1 | System one-minute load average at trial start, recorded for context. |
 
 [report.py](report.py) reconstructs the result from the manifest and traces without loading a plug-in. The summary takes medians of per-run costs and percentiles, keeps the maximum of maxima, and sums counts. Inspect the run range. Callbacks next to each other are correlated, so they are not independent trials. The events view includes every block over budget on either clock. Inspect the matched same-block CPU, lateness and events before attributing a spike to DSP.
@@ -122,5 +133,5 @@ The pairs report checks order, workload, quality, latency, fingerprint and level
 1. Pick a reproducible high-cost sound or callback location. Profile a separate run with Instruments Time Profiler or macOS `sample`. Exclude profiler runs from timing. Check the time distribution and stacks before changing an algorithm.
 2. Build the reference and candidate from known revisions with the same compiler, architecture, optimization, LTO and dependencies. Keep the same probe, machine, sample rate, transport, block size, stimulus, preset and quality. Set a useful effect size and a primary metric in advance.
 3. Run paired, interleaved A/B trials with randomized or balanced order. Use longer windows for rare spikes. Report paired deltas and an interval based on independent pairs. Repeat inconclusive signals. The three-run catalog screen alone cannot establish a speedup or bound a rare failure rate.
-4. Require stable latency and signal behavior. For deterministic, bit-preserving work compare exact PCM against the reference and add a product regression test. A fingerprint is a quick screen. If it varies, establish why, use a controlled seed or render a repeatable fixture, and check null residuals, spectrum, level, transients and listening as appropriate. Never waive a difference because CPU fell.
+4. Require stable latency and signal behavior. For deterministic, bit-preserving work compare exact PCM against the reference and add a product regression test. A fingerprint is a quick screen. If it varies, `run.py` stops: establish why, use a controlled seed or render a repeatable fixture, and check null residuals, spectrum, level, transients and listening as appropriate. Never waive a difference because CPU fell.
 5. Rerun product engine and plug-in tests, nonblocking compilation and Linux RealtimeSanitizer. Check other rates, block boundaries, multiple active voices and tails. Verify the result in a DAW with the editor open and closed. Use longer soaks and multiple instances to investigate leaks or incremental memory. Keep timing thresholds off shared CI runners.

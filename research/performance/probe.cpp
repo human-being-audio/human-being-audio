@@ -4,15 +4,18 @@
 #include <juce_audio_processors_headless/juce_audio_processors_headless.h>
 
 #include <libproc.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <pthread/qos.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 namespace {
 using namespace juce;
@@ -34,6 +37,33 @@ String childHash(const XmlElement& session, const String& name) {
     const auto xml = found->toString(XmlElement::TextFormat().withoutHeader().singleLine()).toStdString();
     const auto hash = hba::core::Fnv1a().bytes(xml.data(), xml.size()).value();
     return String::toHexString(static_cast<int64>(hash)).paddedLeft('0', 16);
+}
+
+// IDs of the other threads that are running, waiting for a core or in an uninterruptible wait, sorted.
+std::vector<uint64_t> runnableThreads() {
+    const auto task = mach_task_self();
+    thread_act_array_t threads = nullptr;
+    mach_msg_type_number_t count = 0;
+    require(task_threads(task, &threads, &count) == KERN_SUCCESS, "Cannot list the process's threads");
+    const auto self = mach_thread_self();
+    std::vector<uint64_t> ids;
+    for (mach_msg_type_number_t i = 0; i < count; ++i) {
+        thread_basic_info_data_t info{};
+        thread_identifier_info_data_t id{};
+        mach_msg_type_number_t infoSize = THREAD_BASIC_INFO_COUNT, idSize = THREAD_IDENTIFIER_INFO_COUNT;
+        if (threads[i] != self &&
+            thread_info(threads[i], THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &infoSize) ==
+                KERN_SUCCESS &&
+            (info.run_state == TH_STATE_RUNNING || info.run_state == TH_STATE_UNINTERRUPTIBLE) &&
+            thread_info(threads[i], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&id), &idSize) ==
+                KERN_SUCCESS)
+            ids.push_back(id.thread_id);
+        mach_port_deallocate(task, threads[i]);
+    }
+    mach_port_deallocate(task, self);
+    vm_deallocate(task, reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_act_t));
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 struct Memory {
@@ -148,6 +178,7 @@ struct Trial {
         if (primeFirst)
             select(1);
         select(program);
+        settle(report);
         report.setProperty("prime_blocks", primeFirst ? 2 : 1);
         require(plugin->getCurrentProgram() == program, "Factory program did not take");
         report.setProperty("name", desc.name);
@@ -156,6 +187,34 @@ struct Trial {
         report.setProperty("instrument", desc.isInstrument);
         report.setProperty("program", program);
         report.setProperty("preset", plugin->getProgramName(program));
+    }
+
+    // A program can start work on another thread, such as rendering an asset, that the engine takes in whenever it
+    // lands. Playback waits until the process is idle: a quiet slice used under a tenth of a core and no other thread
+    // stayed runnable at every sample. A thread with work stays runnable even while it waits for a core, which an
+    // idle thread woken for a moment on a loaded machine does not.
+    static constexpr int kSliceMs = 20, kSamples = 4, kQuietSlices = 10;
+    static constexpr uint64_t kQuietNs = 2'000'000;
+
+    void settle(DynamicObject& report) {
+        using Clock = std::chrono::steady_clock;
+        const auto start = Clock::now();
+        const auto deadline = start + std::chrono::seconds(12);
+        for (int quiet = 0; quiet < kQuietSlices;) {
+            require(Clock::now() < deadline, "Timed out after 12 s waiting for the plug-in to go idle");
+            const auto cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);
+            auto runnable = runnableThreads();
+            for (int i = 0; i < kSamples; ++i) {
+                MessageManager::getInstance()->runDispatchLoopUntil(kSliceMs / kSamples);
+                const auto now = runnableThreads();
+                std::erase_if(runnable, [&](uint64_t id) { return !std::binary_search(now.begin(), now.end(), id); });
+            }
+            const auto used = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpu;
+            quiet = used < kQuietNs && runnable.empty() ? quiet + 1 : 0;
+        }
+        report.setProperty(
+            "settle_ms",
+            static_cast<int64>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count()));
     }
 
     std::unique_ptr<XmlElement> sessionForProgram(const DynamicObject& report) {
@@ -351,7 +410,7 @@ int main(int argc, char** argv) try {
     VST3PluginFormatHeadless format;
     DynamicObject::Ptr report = new DynamicObject;
     Trial trial{argv[2], rate, block, (2 * rate + block - 1) / block, (rate * seconds + block - 1) / block};
-    report->setProperty("schema", 1);
+    report->setProperty("schema", 2);
     trial.prepareScore();
     trial.before.read();
     if (String(argv[1]) != "-")
