@@ -70,7 +70,7 @@ template <class Order, class Preset>
 auto snapshotFiles(const std::filesystem::path& presetPath,
                    std::optional<Preset> (*parse)(std::string_view, std::string*)) {
     std::vector<FactoryItem<Preset>> items;
-    const auto dir = presetPath.parent_path();
+    const auto dir = presetPath.has_parent_path() ? presetPath.parent_path() : std::filesystem::path{"."};
     if (!std::filesystem::is_directory(dir))
         return items;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
@@ -79,8 +79,10 @@ auto snapshotFiles(const std::filesystem::path& presetPath,
         std::ifstream file(entry.path());
         std::ostringstream text;
         text << file.rdbuf();
-        if (auto preset = parse(text.str(), nullptr))
-            items.push_back({entry.path().string(), std::move(*preset)});
+        if (auto preset = parse(text.str(), nullptr)) {
+            const auto path = presetPath.has_parent_path() ? entry.path() : entry.path().filename();
+            items.push_back({path.string(), std::move(*preset)});
+        }
     }
     orderFactoryPresets(items, Order::categoryRank, Order::order == PresetOrder::byFile, firstPreset<Order>());
     return items;
