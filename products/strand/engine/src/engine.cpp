@@ -967,10 +967,12 @@ struct Engine::Impl {
                     const double bHz = hz * tone.ratioB;
                     const double incA = aHz / osSr, incB = bHz / osSr;
                     const double budgetA = frequencyLimit / aHz, budgetB = frequencyLimit / bHz;
+                    const auto bandsA = v.oscA.prepareBands(bank, budgetA, tone.drift);
+                    const auto bandsB = v.oscB.prepareBands(bank, budgetB, tone.drift);
                     const hba::dsp::AnalyticFrame<4> shapeA(tone.shapeA), shapeB(tone.shapeB);
                     for (int sub = 0; sub < os; ++sub) {
-                        const auto a = v.oscA.tick(bank, incA, budgetA, shapeA, tone.levelA, tone, v.clocks);
-                        const auto b = v.oscB.tick(bank, incB, budgetB, shapeB, tone.levelB, tone, v.clocks);
+                        const auto a = v.oscA.tick(bank, incA, bandsA, shapeA, tone.levelA, tone, v.clocks);
+                        const auto b = v.oscB.tick(bank, incB, bandsB, shapeB, tone.levelB, tone, v.clocks);
                         double outVL = v.filterL.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,
                                                          osSr, a.l, b.l);
                         double outVR = v.filterR.process(sp1, sp2, filtRouting, sm.filtBalance, driveMode, sm.driveAmt,

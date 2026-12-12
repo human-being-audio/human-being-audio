@@ -83,27 +83,27 @@ template <int Bins, int Length = 256> struct LogSpectrum {
     }
 
     void compute() noexcept HBA_NONBLOCKING {
-        for (int b = 0; b < Bins; ++b) {
-            const double c = cosStep[static_cast<std::size_t>(b)];
-            const double s = sinStep[static_cast<std::size_t>(b)];
-            double wr = 1.0;
-            double wi = 0.0;
-            double re = 0.0;
-            double im = 0.0;
-            for (int n = 0; n < Length; ++n) {
-                const int idx = (writePos + n) & (Length - 1);
-                const double x = static_cast<double>(ring[static_cast<std::size_t>(idx)]) *
-                                 static_cast<double>(hann[static_cast<std::size_t>(n)]);
-                re += x * wr;
-                im -= x * wi;
-                const double nextWr = wr * c - wi * s;
-                wi = wr * s + wi * c;
-                wr = nextWr;
+        // Advance independent bins together. This reads and windows each sample once
+        // while keeping the original order of every bin's complex sum.
+        std::array<double, Bins> wr{}, wi{}, re{}, im{};
+        for (auto& x : wr)
+            x = 1.0;
+        for (int n = 0; n < Length; ++n) {
+            const auto idx = static_cast<std::size_t>((writePos + n) & (Length - 1));
+            const double x = static_cast<double>(ring[idx]) * hann[static_cast<std::size_t>(n)];
+            for (std::size_t b = 0; b < Bins; ++b) {
+                re[b] += x * wr[b];
+                im[b] -= x * wi[b];
+                const double nextWr = wr[b] * cosStep[b] - wi[b] * sinStep[b];
+                wi[b] = wr[b] * sinStep[b] + wi[b] * cosStep[b];
+                wr[b] = nextWr;
             }
-            const double mag = std::sqrt(re * re + im * im) * (2.0 / static_cast<double>(Length));
+        }
+        for (std::size_t b = 0; b < Bins; ++b) {
+            const double mag = std::sqrt(re[b] * re[b] + im[b] * im[b]) * (2.0 / static_cast<double>(Length));
             const double db = 20.0 * std::log10(std::max(1.0e-5, mag));
             const float norm = static_cast<float>(std::clamp((db + 66.0) / 60.0, 0.0, 1.0));
-            auto& cur = smoothed[static_cast<std::size_t>(b)];
+            auto& cur = smoothed[b];
             cur = norm > cur ? (cur + 0.55f * (norm - cur)) : (cur + 0.16f * (norm - cur));
         }
     }

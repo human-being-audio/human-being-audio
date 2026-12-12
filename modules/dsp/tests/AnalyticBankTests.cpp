@@ -136,3 +136,63 @@ TEST_CASE("One muted sample invalidates both Crystal Echo taps and the diffusion
     }
     CHECK(peak == 0.);
 }
+
+TEST_CASE("Every log spectrum hop matches the windowed DFT including the unfinished first window", "[dsp]") {
+    constexpr int bins = 13, length = 64;
+    hba::dsp::LogSpectrum<bins, length> analyzer;
+    for (double rate : {22050., 48000., 96000.}) {
+        analyzer.prepare(rate);
+        std::array<float, bins> expected{};
+        std::array<float, length> history{};
+        for (int n = 0; n < 6 * length; ++n) {
+            const float sample = static_cast<float>(0.38 * std::sin(0.08 * n) + 0.23 * std::cos(0.61 * n));
+            history[static_cast<std::size_t>(n % length)] = sample;
+            analyzer.push(sample);
+            if ((n + 1) % (length / 2) != 0) {
+                CHECK(analyzer.smoothed == expected);
+                continue;
+            }
+            for (std::size_t b = 0; b < bins; ++b) {
+                const double hz = 24. * std::pow(750., static_cast<double>(b) / (bins - 1));
+                const double angle = hba::dsp::kTwoPi * std::min(hz, 0.48 * rate) / rate;
+                double re = 0., im = 0.;
+                for (std::size_t j = 0; j < length; ++j) {
+                    const double v =
+                        history[(static_cast<std::size_t>(n + 1) + j) % length] * static_cast<double>(analyzer.hann[j]);
+                    re += v * std::cos(angle * static_cast<double>(j));
+                    im -= v * std::sin(angle * static_cast<double>(j));
+                }
+                const double db = 20. * std::log10(std::max(1.e-5, std::hypot(re, im) * (2. / length)));
+                const float norm = static_cast<float>(std::clamp((db + 66.) / 60., 0., 1.));
+                auto& cur = expected[b];
+                cur += (norm > cur ? 0.55f : 0.16f) * (norm - cur);
+                CAPTURE(rate, n, b);
+                CHECK(analyzer.smoothed[b] == Catch::Approx(cur).margin(1.e-6));
+            }
+            expected = analyzer.smoothed;
+        }
+    }
+}
+
+TEST_CASE("A prepared harmonic limit gives both oscillator phases the same band fade", "[dsp]") {
+    using Bank = hba::dsp::AnalyticBank<2, 256, 3, 3, 5, 7>;
+    Bank bank;
+    bank.prepare([](int frame, int h) { return (1. + frame) / h; });
+    const hba::dsp::AnalyticFrame<2> frame(.36);
+    for (const double limit : {2., 3., 3.35, 4.9, 5., 6.99, 7., 7.92, 8., 50.}) {
+        const auto band = bank.select(limit);
+        CHECK(band.active() == (limit > 3.));
+        for (const double phase : {-1.25, 0., .375, .625, 1.125}) {
+            const auto wave = bank.read(phase, frame, band);
+            double sine = 0., cosine = 0.;
+            for (int h = 3; h <= 7; ++h) {
+                const double amp = 1.36 / h * Bank::weight(h, limit);
+                sine += amp * std::sin(hba::dsp::kTwoPi * h * phase);
+                cosine += amp * std::cos(hba::dsp::kTwoPi * h * phase);
+            }
+            CAPTURE(limit, phase);
+            CHECK(wave.sine == Catch::Approx(sine).margin(1e-6));
+            CHECK(wave.cosine == Catch::Approx(cosine).margin(1e-6));
+        }
+    }
+}
