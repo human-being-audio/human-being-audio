@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -203,15 +204,20 @@ TEST_CASE("Mono-to-Stereo bus layout processes cleanly into both stereo output c
 TEST_CASE("One-drag WAV capture exports a valid stereo 32-bit float WAV file", "[v2][capture]") {
     auto procStorage = std::make_unique<LivecutAudioProcessor>();
     auto& proc = *procStorage;
-    setParam(proc, "phraseMin", 1.0f);
-    setParam(proc, "phraseMax", 1.0f);
+    const bool openingPreset = GENERATE(false, true);
+    if (!openingPreset) {
+        useClassicSurface(proc);
+        setParam(proc, "phraseMin", 1.0f);
+        setParam(proc, "phraseMax", 1.0f);
+    }
+    const int phraseFrames = (openingPreset ? 4 : 1) * 16000;
     proc.prepareToPlay(8000.0, 400);
 
     TestPlayHead head;
     proc.setPlayHead(&head);
     juce::MidiBuffer midi;
     double ppq = 0.0;
-    for (int block = 0; block < 45; ++block) {
+    for (int block = 0; block < phraseFrames / 400 + 5; ++block) {
         juce::AudioBuffer<float> buf(2, 400);
         for (int s = 0; s < 400; ++s) {
             const float x = 0.35f * std::sin(0.07f * static_cast<float>(block * 400 + s));
@@ -235,7 +241,7 @@ TEST_CASE("One-drag WAV capture exports a valid stereo 32-bit float WAV file", "
     REQUIRE(reader != nullptr);
     CHECK(reader->numChannels == 2);
     CHECK(reader->bitsPerSample == 32);
-    CHECK(reader->lengthInSamples > 4000);
+    CHECK(reader->lengthInSamples == phraseFrames);
     wavFile.deleteFile();
 }
 
@@ -250,6 +256,8 @@ TEST_CASE("setStateInformation snaps drifted discrete and boolean normalised hos
     REQUIRE(padQuantize != nullptr);
 
     // Save state with attackAlign=false (0), padQuantize=Beat (0), limiter=true (1)
+    attackAlign->setValueNotifyingHost(0.0f);
+    padQuantize->setValueNotifyingHost(0.0f);
     limiter->setValueNotifyingHost(1.0f);
     juce::MemoryBlock saved;
     proc.getStateInformation(saved);

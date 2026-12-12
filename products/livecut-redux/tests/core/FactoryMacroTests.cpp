@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Every factory preset ships its own eight macros (tools/assign_macros.py writes them): each named, each moving
-// something, all resting at 0 so the preset plays as designed, and leaving the player three matrix slots.
+// Every factory preset ships its own eight macros (tools/assign_macros.py writes them): each named, each driving
+// a pad axis or routed from zero, and leaving the player three matrix slots.
 #include "lc/modulation.h"
 #include "lc/params.h"
 #include "lc/preset.h"
@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -41,7 +42,8 @@ bool macroName(const std::string& name) {
 
 } // namespace
 
-TEST_CASE("Every factory preset carries eight named macros, each routed, resting at 0, with three slots free",
+TEST_CASE("Every factory preset carries eight named macros, each driving a pad axis or routed from zero, with three "
+          "slots free",
           "[presets]") {
     const auto files = factoryPresets();
     REQUIRE(!files.empty());
@@ -63,10 +65,12 @@ TEST_CASE("Every factory preset carries eight named macros, each routed, resting
 
         for (int k = 0; k < lc::kMacroCount; ++k) {
             INFO("macro " << k + 1);
-            CHECK(preset->params[lc::macroParam(k)] == 0.0f);
+            const bool direct = preset->params.choice(lc::ParamId::gesture) != 0 && k < 4;
+            constexpr std::array<float, 4> axes{.50f, .72f, .59f, .79f};
+            CHECK(preset->params[lc::macroParam(k)] == (direct ? axes[static_cast<std::size_t>(k)] : 0.0f));
             const auto source = lc::macroSource(k);
-            CHECK(std::any_of(preset->routes.begin(), preset->routes.end(),
-                              [source](const lc::ModRoute& r) { return r.active() && r.source == source; }));
+            CHECK(direct != std::any_of(preset->routes.begin(), preset->routes.end(),
+                                        [source](const lc::ModRoute& r) { return r.active() && r.source == source; }));
         }
     }
 }

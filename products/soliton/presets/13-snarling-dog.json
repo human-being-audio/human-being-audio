@@ -1,0 +1,260 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Snarling Dog",
+    "category": "Bass",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.36,
+        "tilt": 0,
+        "odd": 0,
+        "detune": 2,
+        "subLevel": 0.74,
+        "width": 0.42,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.56,
+        "viscosity": 0.09,
+        "prism": 0,
+        "stretch": 0,
+        "breath": 0.015,
+        "grain": 0.29,
+        "ripple": 0.56,
+        "phase": 0.25,
+        "cutoff": 1700,
+        "resonance": 0.51,
+        "highpass": 20,
+        "fltEnvAmt": 0.18,
+        "phaserMix": 0.34,
+        "phaserRate": 0.24,
+        "phaserOffset": 0.1,
+        "phaserSpacing": 0.45,
+        "ampAttack": 3,
+        "ampDecay": 720,
+        "ampSustain": 0.79,
+        "ampRelease": 118,
+        "fltAttack": 3,
+        "fltDecay": 245,
+        "fltSustain": 0.15,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 230,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.39,
+        "echoMix": 0.02,
+        "echoTime": 375,
+        "echoFeedback": 0.32,
+        "echoDiffusion": 0.46,
+        "chorusMix": 0.07,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.46,
+        "focus": 0.76,
+        "formantMix": 0.88,
+        "orbit": 0.04,
+        "voiceMode": "Mono",
+        "glideMode": "Legato",
+        "glideMs": 88,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1/4",
+        "mod1Shape": "Sine",
+        "outputGain": -5.6,
+        "mod1Feel": "Triplet"
+    },
+    "macroNames": [
+        "Bite",
+        "Tin",
+        "Throat",
+        "Frost",
+        "Sweep",
+        "Keel",
+        "Twang",
+        "Blur"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": 0.2471
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": 0.3562
+        },
+        {
+            "source": "Macro 1",
+            "dest": "resonance",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 2",
+            "dest": "odd",
+            "amount": -0.5687
+        },
+        {
+            "source": "Macro 2",
+            "dest": "ripple",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 3",
+            "dest": "formantMix",
+            "amount": 0.09
+        },
+        {
+            "source": "Macro 3",
+            "dest": "formant",
+            "amount": 0.33
+        },
+        {
+            "source": "Macro 3",
+            "dest": "focus",
+            "amount": -0.07
+        },
+        {
+            "source": "Macro 4",
+            "dest": "prism",
+            "amount": 0.51,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "breath",
+            "amount": 0.335
+        },
+        {
+            "source": "Macro 5",
+            "dest": "phaserMix",
+            "amount": 0.63
+        },
+        {
+            "source": "Macro 5",
+            "dest": "phaserSpacing",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 5",
+            "dest": "phaserRate",
+            "amount": 0.118
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": 0.14
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tilt",
+            "amount": -0.3625
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": 0.3812
+        },
+        {
+            "source": "Macro 7",
+            "dest": "stretch",
+            "amount": 0.19,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.7667
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusRate",
+            "amount": 1
+        },
+        {
+            "source": "Macro 8",
+            "dest": "detune",
+            "amount": 0.5
+        },
+        {
+            "source": "Wheel",
+            "dest": "cutoff",
+            "amount": 0.44
+        },
+        {
+            "source": "Pressure",
+            "dest": "advection",
+            "amount": -0.47
+        },
+        {
+            "source": "Slide",
+            "dest": "phase",
+            "amount": 0.46
+        },
+        {
+            "source": "Mod Env",
+            "dest": "tilt",
+            "amount": 0.31,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "formant",
+            "amount": 0.42
+        }
+    ]
+}

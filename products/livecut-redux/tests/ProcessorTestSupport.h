@@ -3,8 +3,9 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include <catch2/catch_test_macros.hpp>
 
-// A fresh instance plays the Cut Breaks preset (Sub Anchor, Limiter, a sixteenth grid).
+// A fresh instance plays the Phrase Player preset (limiter, a sixteenth grid).
 // Tests that hold the engine to exact input start from the parameter layout's defaults.
 inline void useLayoutDefaults(LivecutAudioProcessor& processor) {
     for (auto* parameter : processor.getParameters())
@@ -12,8 +13,9 @@ inline void useLayoutDefaults(LivecutAudioProcessor& processor) {
             ranged->setValueNotifyingHost(ranged->getDefaultValue());
 }
 
-// Play: Always, the way 2.1's Classic surface played (the default; a preset may say otherwise).
+// Classic tests exercise the original, variable-length cut procedures with the output chain engaged.
 inline void useClassicSurface(LivecutAudioProcessor& processor) {
-    auto* play = processor.getParameterState().getParameter("play");
-    play->setValueNotifyingHost(play->convertTo0to1(static_cast<float>(lc::Play::always)));
+    const auto index = processor.presets.indexOf("Cut Breaks");
+    REQUIRE(index >= 0);
+    processor.presets.load(index);
 }

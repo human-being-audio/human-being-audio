@@ -75,16 +75,18 @@ public:
     bool ingestFrame(float left, float right) noexcept HBA_NONBLOCKING;
     void renderFrame(float& left, float& right, bool advanceBySamples = true) noexcept HBA_NONBLOCKING;
     void advanceFrame(bool advanceBySamples = true) noexcept HBA_NONBLOCKING;
+    struct Envelope {
+        int frames = 0, attack = 0, release = 0;
+        lc::SliceCurve curve = lc::SliceCurve::smooth;
+    };
+    // The same gate, source limit and fades used by renderFrame, before the playhead advances.
+    Envelope currentEnvelope() const noexcept HBA_NONBLOCKING;
     int currentCutAge() const noexcept HBA_NONBLOCKING { return position; }
     void resetSource() noexcept HBA_NONBLOCKING;
     void resetRendering() noexcept HBA_NONBLOCKING;
     std::optional<StereoFrame> readSourceFrame(double relativeFrame) const noexcept HBA_NONBLOCKING;
     std::optional<StereoFrame> readSourceFrame(SourceRegion region,
                                                double relativeFrame) const noexcept HBA_NONBLOCKING;
-    std::optional<AudioHistory::Window> readSourceWindow(SourceRegion region, std::int64_t offset,
-                                                         std::size_t count) const noexcept HBA_NONBLOCKING {
-        return history.readWindow(region, offset, count);
-    }
     std::optional<StereoFrame> rawFrame(std::int64_t frame) const noexcept HBA_NONBLOCKING {
         return history.read ({ history.retainedRegion().epoch, frame, 1 }, 0);
     }

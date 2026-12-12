@@ -13,8 +13,10 @@
 #include "engine/LivePlayer.h"
 #include "engine/AttackCandidates.h"
 #include "engine/PhrasePlanner.h"
+#include "engine/PrintEffects.h"
 
 #include <lc/slice_envelope.h>
+#include <lc/telemetry.h>
 
 #include <cstdint>
 #include <limits>
@@ -27,6 +29,8 @@
 
 namespace livecut::engine
 {
+
+class PerformanceReader;
 
 struct Timing
 {
@@ -74,6 +78,8 @@ public:
     void setCrusher (const CrusherParameters& parameters);
     void setComb (const CombParameters& parameters);
     void setImpact (const ImpactParameters& parameters);
+    void setPerformance(const Performance& value) noexcept HBA_NONBLOCKING { performanceParams = value; }
+    void setPrint(const PrintParameters& value) noexcept HBA_NONBLOCKING { printEffects.setParameters(value); }
     void setFracture (const FractureParameters& parameters);
     void setFrequency (const FrequencyParameters& parameters);
     void setResonator (const ResonatorParameters& parameters);
@@ -97,6 +103,7 @@ public:
 
     // What a block of cuts plays, read once as it is planned: the procedures' settings and every per-cut effect.
     struct CutSideSettings {
+        Performance performance;
         CutParameters cut;
         CrusherParameters crusher; // its ranges (whether it is on stays setCrusher's, ramped per sample)
         CombParameters comb;       // its type, feedback and delays (whether it is on stays setComb's)
@@ -176,6 +183,8 @@ public:
     static constexpr std::size_t playedCutCapacity = 1024;
     // How many cuts have started since prepare(); the last playedCutCapacity of them are kept.
     std::uint64_t playedCutCount() const noexcept HBA_NONBLOCKING { return playedTotal; }
+    // The frame just rendered; LivePlayer may already have advanced to its successor.
+    lc::SliceCursor sliceCursor() const noexcept HBA_NONBLOCKING { return cursor; }
     // The n-th cut to start (0 the first since prepare()), if it is still kept.
     std::optional<PlayedCut> playedCut(std::uint64_t n) const noexcept HBA_NONBLOCKING;
     void setTransformSource (const OnsetDetector& detector, const SourceContext& source)
@@ -244,7 +253,7 @@ public:
     std::uint32_t activeSeed() const noexcept HBA_NONBLOCKING { return seed; }
     std::int64_t phraseStartBar() const { return phraseBar; }
     double blockStartUnits() const { return hasActivePlan ? activePlan.start : blockStart; } // within the phrase
-    double blockEndUnits() const { return hasActivePlan ? activePlan.end : blockEnd; }
+    double blockEndUnits() const { return hasActivePlan ? activePlan.planned.end : blockEnd; }
     int phraseBarCount() const { return phraseBars; }
     double positionInPhrase() const { return phrasePosition; } // units, at the end of the last buffer
     std::span<const Cut> currentCuts() const { return { activePlan.cuts.data(), hasActivePlan ? activePlan.count : 0 }; }
@@ -289,6 +298,7 @@ public:
     void startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING;
     void renderSource(std::int64_t frame, float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING;
     void selectTransform(std::int64_t renderFrame) noexcept HBA_NONBLOCKING;
+    void renderPerformance(float& left, float& right, std::int64_t bar, double beats) noexcept HBA_NONBLOCKING;
     void noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING;
     void applyStructuralChanges(bool allowGridChange = true) noexcept HBA_NONBLOCKING;
     void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
@@ -299,11 +309,12 @@ public:
                  float& right) noexcept HBA_NONBLOCKING;
 
     struct BlockPlan {
+        PlannedBlock planned;
         std::array<Cut, maxCutsPerBlock> cuts{};
         std::size_t count = 0;
         SourceRegion source{};
         std::int64_t phraseBar = 0, activationBar = 0;
-        double activationBeat = 0.0, start = 0.0, end = 0.0;
+        double activationBeat = 0.0, start = 0.0;
         double beatsPerBar = 4.0; // the meter its activation beat was placed in
         int unitsPerBar = 8;
         std::array<double, 6> effects{};
@@ -322,7 +333,6 @@ public:
         bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
         double loopIntoPass = -1.0;     // a Loops track block: units into its pass; -1 for any other block
         double loopPass = 0.0;          // a Loops track block: its pass's length in units
-        lc::BlockKind kind{};
         std::uint32_t reportPhrase = 0; // the phrase report it was logged in, and where
         int reportBlock = -1, reportFirstCut = 0, reportCuts = 0;
     };
@@ -367,6 +377,14 @@ public:
   BitCrusher bitCrusher;
   Comb combFilter;
   FractureReader fractureReader;
+  PrintEffects printEffects;
+  std::unique_ptr<PerformanceReader> performanceReader;
+  Performance performanceParams;
+  int performanceAge = 0, performanceFrames = 0, performanceGate = 0;
+  lc::SliceCursor cursor;
+  int closedGate = -1;
+  LivePlayer::Envelope fractureEnvelope;
+  bool performing = false;
   RouteRack routeRack;
   CutParameters params;
   CrusherParameters crusherParams;

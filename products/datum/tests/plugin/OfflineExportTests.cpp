@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <functional>
 #include <stdexcept>
 #include <thread>
 
@@ -35,12 +36,41 @@ TEST_CASE("An offline render failure can be retried from the same worker", "[plu
     REQUIRE(worker.start(0, target.getFile(), 48000));
     REQUIRE(waitFor([&] { return worker.state() == State::failed; }));
     CHECK(worker.file() == juce::File{});
-    REQUIRE(waitFor([&] { return worker.start(1, target.getFile(), 48000); }));
+    REQUIRE(worker.start(1, target.getFile(), 48000));
     REQUIRE(waitFor([&] { return worker.state() == State::failed; }));
-    REQUIRE(waitFor([&] { return worker.start(2, target.getFile(), 48000); }));
+    REQUIRE(worker.start(2, target.getFile(), 48000));
     REQUIRE(waitFor([&] { return worker.state() == State::ready; }));
     CHECK(worker.file().getSize() == 66);
     CHECK(worker.file().deleteFile());
+}
+
+TEST_CASE("A WAV is ready only when the worker can accept the next export", "[plugin][export]") {
+    struct Request {
+        mutable std::function<void()> onCleanup;
+        ~Request() {
+            if (onCleanup)
+                onCleanup();
+        }
+    };
+
+    juce::WaitableEvent cleaning, release;
+    hba::host::OfflineWavWorker<Request, State> worker("Export cleanup", [&](const Request& request) {
+        request.onCleanup = [&] {
+            cleaning.signal();
+            release.wait(5000);
+        };
+        return std::vector<float>{0.25f, -0.25f};
+    });
+    juce::TemporaryFile target(".wav");
+    for (int pass = 0; pass < 2; ++pass) {
+        REQUIRE(worker.start({}, target.getFile(), 48000));
+        REQUIRE(cleaning.wait(2000));
+        CHECK(worker.state() == State::rendering);
+        CHECK(worker.file() == juce::File{});
+        release.signal();
+        REQUIRE(waitFor([&] { return worker.state() == State::ready; }));
+        CHECK(worker.file().deleteFile());
+    }
 }
 
 TEST_CASE("Concurrent exports keep both renders at a shared destination", "[plugin][export]") {

@@ -97,10 +97,11 @@ TEST_CASE("Grain sinc tables bound fold-band response for all rate buckets","[fr
 
 TEST_CASE("Grain sinc reads use complete guards and preserve stereo DC","[fracture][sinc]")
 {
-    LivePlayer player;
+    AudioHistory player;
     player.prepare(2048);
-    const auto source=player.sourceAtFrame(0);
-    for(int i=0;i<2048;++i) REQUIRE(player.ingestFrame(.25f,-.5f));
+    for (int i = 0; i < 2048; ++i)
+        REQUIRE(player.append({.25f, -.5f}));
+    const auto source = player.retainedRegion();
     GrainResampler resampler;
     resampler.prepare();
     for(double rate:{.125,1.0,1.19,2.0,4.0,8.0})
@@ -115,17 +116,193 @@ TEST_CASE("Grain sinc reads use complete guards and preserve stereo DC","[fractu
     REQUIRE_FALSE(resampler.read(player,source,2047,8));
 }
 
-TEST_CASE("Grain pool includes sinc guards at default and maximum pitch","[fracture][grain]")
-{
-    FractureParameters::Grain p;
-    REQUIRE(FractureReader::grainPoolFrames(p,0,8000)==732);
-    REQUIRE(FractureReader::grainPoolFrames(p,0,48000)==4235);
-    p.sizeMs=160;
-    p.positionSpreadMs=250;
-    p.pitchSpreadCents=1200;
-    REQUIRE(FractureReader::grainPoolFrames(p,2400,48000)==73624);
-    REQUIRE(GrainResampler::leftGuard(8)==95);
-    REQUIRE(GrainResampler::rightGuard(8)==96);
+TEST_CASE("Grain transposes the ringing tail without pitching or repeating the strike", "[fracture][grain]") {
+    constexpr int rate = 48000, length = rate / 2;
+    LivePlayer player;
+    player.prepare(length);
+    FractureReader reader;
+    reader.prepare(rate);
+    FractureParameters p;
+    p.procedure = FractureProcedure::grainCut;
+    p.grain.positionSpreadMs = 0;
+    p.grain.pitchSpreadCents = 0;
+    p.grain.panSpread = 0;
+    reader.setParameters(p);
+    FractureCutContext cut;
+    cut.source = player.sourceAtFrame(0);
+    cut.outputFrames = length;
+    cut.cut.cents = -1200;
+    reader.startCut(cut);
+    // 1 kHz rings through the hit. The bright stick is a separate shorter burst on the right.
+    std::complex<double> fundamental{}, shifted{};
+    double echo = 0;
+    for (int i = 0; i < length; ++i) {
+        const auto phase = 2 * std::numbers::pi * 1000 * i / rate;
+        const auto tone = static_cast<float>(.4 * std::sin(phase));
+        const float stick = i < 192 ? .3f : 0.0f;
+        REQUIRE(player.ingestFrame(tone, stick));
+        float l = 0, r = 0;
+        reader.process(player, i, length, l, r);
+        if (i < 192) {
+            REQUIRE(l == tone);
+            REQUIRE(r == stick);
+        }
+        if (i > 480)
+            echo = std::max(echo, std::abs(static_cast<double>(r)));
+        if (i >= length / 2) {
+            fundamental += static_cast<double>(l) * std::polar(1.0, phase);
+            shifted += static_cast<double>(l) * std::polar(1.0, phase / 2);
+        }
+    }
+    CHECK(echo < .001);
+    CHECK(std::abs(shifted) > 2 * std::abs(fundamental));
+    CHECK(std::abs(shifted) > .06 * length);
+}
+
+TEST_CASE("Grain lets a syncopated snare through without flams in its tail", "[fracture][grain]") {
+    constexpr int rate = 48000, length = rate / 2;
+    for (unsigned seed : {1u, 7u, 43u}) {
+        CAPTURE(seed);
+        LivePlayer player;
+        player.prepare(length);
+        FractureReader reader;
+        reader.prepare(rate);
+        FractureParameters p;
+        p.procedure = FractureProcedure::grainCut;
+        p.grain.positionSpreadMs = 90;
+        p.grain.density = 3;
+        p.grain.pitchSpreadCents = 700;
+        reader.setParameters(p);
+        FractureCutContext cut;
+        cut.identity.seed = seed;
+        cut.source = player.sourceAtFrame(0);
+        cut.outputFrames = length;
+        reader.startCut(cut);
+        // A stereo burst that lands between two launches, well into the slice.
+        double reference = 0, error = 0, repeated = 0;
+        for (int i = 0; i < length; ++i) {
+            const int t = i - 7303;
+            const float hit = t >= 0 && t < 240 ? static_cast<float>(.5 * std::sin(.71 * t)) : 0;
+            REQUIRE(player.ingestFrame(hit, -hit));
+            float l = 0, r = 0;
+            reader.process(player, i, length, l, r);
+            reference += hit * hit;
+            if (t < 240)
+                error += (l - hit) * (l - hit);
+            else
+                repeated += l * l;
+        }
+        CHECK(error < .015 * reference);
+        CHECK(repeated < .001 * reference);
+    }
+}
+
+TEST_CASE("Grain holds the selected pitch between grains on a sustained ring", "[fracture][grain]") {
+    constexpr int rate = 48000, length = rate;
+    LivePlayer player;
+    player.prepare(length);
+    FractureReader reader;
+    reader.prepare(rate);
+    FractureParameters p;
+    p.procedure = FractureProcedure::grainCut;
+    p.grain.panSpread = p.grain.pitchSpreadCents = 0;
+    reader.setParameters(p);
+    FractureCutContext cut;
+    cut.source = player.sourceAtFrame(0);
+    cut.outputFrames = length;
+    cut.cut.cents = -1200;
+    reader.startCut(cut);
+    // 443 Hz doesn't fit an integer number of cycles into a hop.
+    // Inverted channels also rule out relying on a mono sum for alignment.
+    std::complex<double> shifted{};
+    double energy = 0;
+    for (int i = 0; i < length; ++i) {
+        const auto phase = 2 * std::numbers::pi * 443 * i / rate;
+        const auto tone = static_cast<float>(.4 * std::sin(phase));
+        REQUIRE(player.ingestFrame(tone, -tone));
+        float l = 0, r = 0;
+        reader.process(player, i, length, l, r);
+        REQUIRE(l == -r);
+        if (i >= length / 2) {
+            shifted += static_cast<double>(l) * std::polar(1.0, phase / 2);
+            energy += l * l;
+        }
+    }
+    // Most of the output power must be in the played note, not sidebands at the launch rate.
+    CHECK(4 * std::norm(shifted) / (length * energy) > .65);
+}
+
+TEST_CASE("Grain stays causal at maximum overlap and through history wrap", "[fracture][grain][allocation]") {
+    for (int rate : {8000, 44100, 96000}) {
+        for (const float size : {10.0f, 160.0f}) {
+            for (const float pitch : {-2400.0f, 2400.0f}) {
+                CAPTURE(rate, size, pitch);
+                LivePlayer player;
+                player.prepare(2 * rate);
+                FractureReader reader;
+                reader.prepare(rate);
+                FractureParameters p;
+                p.procedure = FractureProcedure::grainCut;
+                p.grain.sizeMs = size;
+                p.grain.positionSpreadMs = 250;
+                p.grain.pitchSpreadCents = 1200;
+                p.grain.density = 4;
+                reader.setParameters(p);
+                FractureCutContext cut;
+                cut.source = player.sourceAtFrame(0);
+                cut.outputFrames = 2 * rate;
+                cut.cut.cents = pitch;
+                reader.startCut(cut);
+                int n = 0;
+                std::size_t allocations = 0;
+                {
+                    testing::AllocationCounter counter;
+                    for (; n < cut.outputFrames; ++n) {
+                        const auto x = static_cast<float>(.25 * std::sin(.13 * n));
+                        if (!player.ingestFrame(x, -x))
+                            break;
+                        float l = 0, r = 0;
+                        reader.process(player, n, cut.outputFrames, l, r);
+                        if (!std::isfinite(l + r) || reader.diagnostics().state != FractureState::playing ||
+                            reader.diagnostics().activeVoices > 4)
+                            break;
+                    }
+                    allocations = counter.count();
+                }
+                CHECK(allocations == 0);
+                CHECK(n == cut.outputFrames);
+                CHECK(reader.diagnostics().grainsLaunched >= 48);
+            }
+        }
+    }
+}
+
+TEST_CASE("At zero spread Grain nulls against the stereo source across arbitrary overlaps", "[fracture][grain]") {
+    for (const float density : {.5f, 2.3f, 4.0f}) {
+        CAPTURE(density);
+        constexpr int length = 12000;
+        LivePlayer player;
+        player.prepare(length);
+        FractureReader reader;
+        reader.prepare(44100);
+        FractureParameters p;
+        p.procedure = FractureProcedure::grainCut;
+        p.grain = {23.3f, density, 0, 0, 0};
+        reader.setParameters(p);
+        FractureCutContext cut;
+        cut.source = player.sourceAtFrame(0);
+        cut.outputFrames = length;
+        reader.startCut(cut);
+        for (int i = 0; i < length; ++i) {
+            const float x = static_cast<float>(.35 * std::sin(.147 * i));
+            const float y = static_cast<float>(.24 * std::cos(.093 * i));
+            REQUIRE(player.ingestFrame(x, y));
+            float l = 0, r = 0;
+            reader.process(player, i, length, l, r);
+            REQUIRE(l == x);
+            REQUIRE(r == y);
+        }
+    }
 }
 
 TEST_CASE("Grain bounded overlap does not allocate or steal voices","[fracture][grain][allocation]")
@@ -144,7 +321,7 @@ TEST_CASE("Grain bounded overlap does not allocate or steal voices","[fracture][
     p.grain.panSpread=0;
     reader.setParameters(p);
     FractureCutContext c;
-    c.source={source.epoch,0,FractureReader::grainPoolFrames(p.grain,0,8000)};
+    c.source = source;
     c.outputFrames=12000;
     c.declickFrames = 16;
     reader.startCut(c);
@@ -170,8 +347,7 @@ TEST_CASE("Grain bounded overlap does not allocate or steal voices","[fracture][
     REQUIRE(reader.diagnostics().grainsLaunched>100);
 }
 
-TEST_CASE("A Grain gate ending during Waiting cancels admission and pending launch","[fracture][grain]")
-{
+TEST_CASE("A closed gate cancels a reverse Grain waiting for its complete source", "[fracture][grain]") {
     LivePlayer player;
     player.prepare(16000);
     FractureReader reader;
@@ -181,6 +357,8 @@ TEST_CASE("A Grain gate ending during Waiting cancels admission and pending laun
     reader.setParameters(p);
     FractureCutContext c;
     c.source={player.sourceAtFrame(0).epoch,0,732};
+    c.completeSource = true;
+    c.reverse = true;
     c.outputFrames=100;
     reader.startCut(c);
     for(int i=0;i<800;++i)
@@ -213,7 +391,7 @@ TEST_CASE("Tape tempo extension remains causal while transformed output budget s
         FractureCutContext context;
         context.outputFrames=4000;
         context.declickFrames = 16;
-        context.completeTapeSource=complete;
+        context.completeSource = complete;
         context.reverse=complete;
         TapeTrajectory frozen;
         frozen.start(1,0,4000,p.tape.curve);
@@ -278,14 +456,14 @@ TEST_CASE("Actual sinc interpolation reduces an 8x folded tone relative to linea
 {
     constexpr int length=4096,sourceBin=293;
     constexpr auto pi=std::numbers::pi;
-    LivePlayer player;
+    AudioHistory player;
     player.prepare(40000);
-    const auto source=player.sourceAtFrame(0);
     for(int i=0;i<40000;++i)
     {
         const auto value=static_cast<float>(.1*std::sin(2*pi*sourceBin*i/length));
-        REQUIRE(player.ingestFrame(value,-value));
+        REQUIRE(player.append({value, -value}));
     }
+    const auto source = player.retainedRegion();
     GrainResampler resampler;
     resampler.prepare();
     const auto kernel=resampler.kernelFor(8);
@@ -294,7 +472,7 @@ TEST_CASE("Actual sinc interpolation reduces an 8x folded tone relative to linea
     {
         const auto position=128.0+8*i;
         const auto a=resampler.read(player,source,position,kernel);
-        const auto b=player.readSourceFrame(source,position);
+        const auto b = player.readFractional(source, static_cast<std::int64_t>(position), 0);
         REQUIRE(a);
         REQUIRE(b);
         filtered+=a->left*a->left;

@@ -1,0 +1,284 @@
+{
+    "format": "soliton-preset",
+    "version": 1,
+    "name": "Breakwater",
+    "category": "Pulses",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "shape": 0.24,
+        "tilt": 0,
+        "odd": 0.72,
+        "detune": 16,
+        "subLevel": 0.25,
+        "width": 0.93,
+        "position": 0,
+        "importMix": 0,
+        "advection": 0.49,
+        "viscosity": 0.02,
+        "prism": 0,
+        "stretch": 0,
+        "breath": 0.47,
+        "grain": 0.29,
+        "ripple": 0.12,
+        "phase": 0.25,
+        "cutoff": 4700,
+        "resonance": 0.22,
+        "highpass": 20,
+        "fltEnvAmt": 0,
+        "phaserMix": 0,
+        "phaserRate": 0.24,
+        "phaserOffset": 0.1,
+        "phaserSpacing": 0.45,
+        "ampAttack": 11,
+        "ampDecay": 720,
+        "ampSustain": 0.94,
+        "ampRelease": 180,
+        "fltAttack": 3,
+        "fltDecay": 385,
+        "fltSustain": 0.15,
+        "fltRelease": 480,
+        "modAttack": 2,
+        "modDecay": 230,
+        "modSustain": 0,
+        "modRelease": 340,
+        "scanRate": 0.25,
+        "scanDepth": 1,
+        "motion": 1,
+        "velToAmp": 0.69,
+        "echoMix": 0.39,
+        "echoTime": 375,
+        "echoFeedback": 0.62,
+        "echoDiffusion": 0.46,
+        "chorusMix": 0.41,
+        "chorusDepth": 0.51,
+        "chorusRate": 0.53,
+        "formant": 0.25,
+        "focus": 0.38,
+        "formantMix": 0,
+        "orbit": 0.04,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 55,
+        "bendRange": "±2 st",
+        "octave": 0,
+        "echoSync": true,
+        "echoDiv": "1/8",
+        "echoDamp": 0.38,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Custom",
+        "outputGain": -4.5
+    },
+    "mod1Curve": [
+        [
+            0.0,
+            -0.96,
+            0,
+            "smooth"
+        ],
+        [
+            0.125,
+            1,
+            0,
+            "smooth"
+        ],
+        [
+            0.25,
+            0.74,
+            0,
+            "smooth"
+        ],
+        [
+            0.375,
+            -0.52,
+            0,
+            "smooth"
+        ],
+        [
+            0.5,
+            -0.93,
+            0,
+            "smooth"
+        ],
+        [
+            0.625,
+            0.48,
+            0,
+            "smooth"
+        ],
+        [
+            0.75,
+            -0.86,
+            0,
+            "smooth"
+        ],
+        [
+            0.875,
+            0.65,
+            0,
+            "smooth"
+        ]
+    ],
+    "macroNames": [
+        "Dusk",
+        "Frost",
+        "Tin",
+        "Choir",
+        "Clear",
+        "Quake",
+        "Felt",
+        "Near"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "cutoff",
+            "amount": -0.5073
+        },
+        {
+            "source": "Macro 1",
+            "dest": "fltEnvAmt",
+            "amount": 0.02
+        },
+        {
+            "source": "Macro 2",
+            "dest": "prism",
+            "amount": 0.51,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "breath",
+            "amount": -0.12
+        },
+        {
+            "source": "Macro 3",
+            "dest": "odd",
+            "amount": -1
+        },
+        {
+            "source": "Macro 3",
+            "dest": "ripple",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shape",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 4",
+            "dest": "formantMix",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 4",
+            "dest": "formant",
+            "amount": -0.03
+        },
+        {
+            "source": "Macro 5",
+            "dest": "breath",
+            "amount": -0.47
+        },
+        {
+            "source": "Macro 5",
+            "dest": "detune",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserMix",
+            "amount": 0.98
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserRate",
+            "amount": 0.872
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserSpacing",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampAttack",
+            "amount": 0.7184
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": -0.4375
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": -0.4333
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": -0.4444
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": -0.72
+        },
+        {
+            "source": "Wheel",
+            "dest": "prism",
+            "amount": 0.24
+        },
+        {
+            "source": "Pressure",
+            "dest": "breath",
+            "amount": 0.41
+        },
+        {
+            "source": "Slide",
+            "dest": "advection",
+            "amount": 0.36
+        },
+        {
+            "source": "Mod Env",
+            "dest": "tilt",
+            "amount": 0.31,
+            "via": "Velocity"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "advection",
+            "amount": 0.46
+        }
+    ]
+}

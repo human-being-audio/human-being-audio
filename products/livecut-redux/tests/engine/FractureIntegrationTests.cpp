@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/Cutter.h"
+#include <hba/dsp/biquad.h>
+#include "engine/Forecast.h"
+#include "engine/PerformanceReader.h"
+#include "engine/ModulationRuntime.h"
 #include "engine/AllocationCounter.h"
 #include "engine/PortableSignal.h"
 #include "TestPrograms.h"
+#include <lc/preset.h>
+#include <lc/telemetry.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -11,6 +17,8 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
+#include <sstream>
 #include <optional>
 #include <algorithm>
 #include <vector>
@@ -114,37 +122,61 @@ TEST_CASE ("Fracture phrase ranges accept independently automated reversed bound
     }
 }
 
-TEST_CASE ("Grain waits for its fixed guarded pool and launches immediately when complete", "[fracture][integration]")
-{
+TEST_CASE("Grain plays each new hit on its own grid frame, including the first Live callback",
+          "[fracture][grain][integration]") {
     Cutter cutter;
     configure(cutter);
     OnsetDetector detector;
     Bounds bounds;
-    cutter.setTransformSource(detector,bounds);
+    cutter.setTransformSource(detector, bounds);
     FractureParameters p;
-    p.procedure=FractureProcedure::grainCut;
-    p.activity=0;
-    p.grain.panSpread=0;
+    p.procedure = FractureProcedure::grainCut;
     cutter.setFracture(p);
-    // N=320; ceil(319*2^.25)+1 + 320 scatter +31 sinc guards =732.
-    constexpr int poolFrames=732;
-    for(int i=0;i<poolFrames-1;++i)
-    {
-        const auto output=tick(cutter,i);
-        REQUIRE(output.left==0);
-        REQUIRE(output.right==0);
-        REQUIRE(cutter.fractureDiagnostics().state==FractureState::waiting);
-        REQUIRE(cutter.fractureDiagnostics().cutsAdmitted==0);
-        REQUIRE(cutter.impact().diagnostics().cutsStarted==0);
+    cutter.setFadeMilliseconds(0);
+    // Four different attacks, two per beat. Reading the block's first hit twice is audible here.
+    for (int n = 0; n < 8000; ++n) {
+        const int age = n % 2000;
+        const float hit = static_cast<float>(1 + n / 2000) * .125f;
+        float l = age < 32 ? hit : 0.0f, r = -l;
+        cutter.process(&l, &r, 1, {120, 4}, {0, n / 4000.0});
+        if (age == 0) {
+            CAPTURE(n);
+            REQUIRE(cutter.fractureDiagnostics().state == FractureState::playing);
+            REQUIRE(cutter.fractureDiagnostics().source.firstFrame == n);
+            REQUIRE(cutter.impact().diagnostics().cutsStarted == static_cast<std::uint64_t>(1 + n / 2000));
+            REQUIRE(l == hit);
+            REQUIRE(r == -hit);
+        }
     }
-    tick(cutter,poolFrames-1);
-    REQUIRE(cutter.fractureDiagnostics().state==FractureState::playing);
-    REQUIRE(cutter.fractureDiagnostics().cutsAdmitted==1);
-    REQUIRE(cutter.fractureDiagnostics().grainsLaunched==1);
-    REQUIRE(cutter.fractureDiagnostics().source.firstFrame==0);
-    REQUIRE(cutter.fractureDiagnostics().source.frameCount==poolFrames);
-    REQUIRE(cutter.impact().diagnostics().cutsStarted==1);
-    REQUIRE(tick(cutter,poolFrames).left>0);
+}
+
+TEST_CASE("Live Grain reverses only the subdivision it has already captured", "[fracture][grain][integration]") {
+    Cutter cutter;
+    configure(cutter);
+    OnsetDetector detector;
+    Bounds bounds;
+    cutter.setTransformSource(detector, bounds);
+    FractureParameters p;
+    p.procedure = FractureProcedure::grainCut;
+    p.grain.positionSpreadMs = p.grain.panSpread = p.grain.pitchSpreadCents = 0;
+    cutter.setFracture(p);
+    cutter.setFadeMilliseconds(0);
+    cutter.setTransforms({false, 6, 1});
+    for (int n = 0; n < 4000; ++n) {
+        float l = static_cast<float>(n) / 4096, r = -l;
+        cutter.process(&l, &r, 1, {120, 4}, {0, n / 4000.0});
+        const float expected = static_cast<float>(n < 2000 ? n : 3999 - n) / 4096;
+        REQUIRE(l == expected);
+        REQUIRE(r == -expected);
+    }
+    CHECK(cutter.transformStats().reversed == 1);
+    lc::PhraseReport report;
+    cutter.reportPhrase(report);
+    REQUIRE(report.cutCount >= 2);
+    CHECK((report.cuts[0].flags & lc::kCutLive) != 0);
+    CHECK((report.cuts[1].flags & lc::kCutLive) == 0);
+    CHECK((report.cuts[1].flags & lc::kCutReversed) != 0);
+    CHECK(report.cuts[1].source == 0.0f);
 }
 
 TEST_CASE ("Fracture cannot invent missing transport source context", "[fracture][integration]")
@@ -657,4 +689,615 @@ TEST_CASE("Classic Fracture and the built programs are deterministic through res
         const auto b = pinnedEventHash(which);
         CHECK(a == b);
     }
+}
+
+TEST_CASE("Performance keeps the clean beats intact and plays the sixteen forecast moves",
+          "[performance][integration]") {
+    ForecastInput in;
+    in.sampleRate = rate;
+    in.params.set(lc::ParamId::gesture, 2);
+    in.params.set(lc::ParamId::macro1, 1);
+    in.params.set(lc::ParamId::macro2, 0);
+    in.params.set(lc::ParamId::macro3, .7f);
+    in.params.set(lc::ParamId::macro4, .8f);
+    const auto forecast = forecastPhrase(in);
+    REQUIRE(forecast.bars == 4);
+    REQUIRE(forecast.blockCount == 16);
+    Cutter cutter;
+    cutter.prepare(rate);
+    apply(cutter, settingsFrom(in.params));
+    constexpr int beatFrames = 4000;
+    std::vector<float> left(16 * beatFrames);
+    for (std::size_t i = 0; i < left.size(); ++i)
+        left[i] = static_cast<float>(.5 * std::sin(.03 * static_cast<double>(i)) *
+                                     std::exp(-.001 * static_cast<double>(i % beatFrames)));
+    auto right = left;
+    const auto dry = left;
+    cutter.process(left.data(), right.data(), static_cast<int>(left.size()), {120, 4}, {0, 0});
+    lc::PhraseReport actual;
+    cutter.reportPhrase(actual);
+    REQUIRE(actual.blockCount == 16);
+    int clean = 0, changed = 0;
+    for (std::size_t i = 0; i < 16; ++i) {
+        CAPTURE(i);
+        const auto& block = actual.blocks[i];
+        REQUIRE(block.performanceBeat == static_cast<int>(i));
+        REQUIRE(block.gesture == forecast.blocks[i].gesture);
+        REQUIRE(block.variant == forecast.blocks[i].variant);
+        REQUIRE(block.x == forecast.blocks[i].x);
+        REQUIRE(block.y == forecast.blocks[i].y);
+        const auto at = static_cast<std::ptrdiff_t>(i * beatFrames);
+        const bool same = std::equal(left.begin() + at, left.begin() + at + beatFrames, dry.begin() + at);
+        if (block.gesture == 0) {
+            REQUIRE(same);
+            ++clean;
+        } else if (!same) {
+            ++changed;
+        }
+    }
+    REQUIRE(clean >= 4);
+    REQUIRE(changed > 0);
+    REQUIRE(cutter.fractureDiagnostics().cutsAdmitted == 0);
+}
+
+TEST_CASE("Pinned Flip reshuffles just its beat without starting a grain voice", "[performance][integration]") {
+    constexpr int beatFrames = 3500; // a quarter of a 7/8 bar at 120 bpm
+    constexpr int frames = beatFrames * 4;
+    const auto render = [](int block, bool ahead) {
+        Cutter cutter;
+        cutter.prepare(rate, ahead ? frames : 0);
+        OnsetDetector detector;
+        Bounds bounds;
+        cutter.setTransformSource(detector, bounds);
+        ModulationRuntime runtime;
+        runtime.prepare(rate);
+        cutter.setBlockSettingsSource(&runtime);
+        auto params = lc::Params::defaults();
+        params.set(lc::ParamId::gesture, 1);
+        params.set(lc::ParamId::macro1, 0);
+        params.set(pinId(1), static_cast<float>(encodePin({true, Gesture::flip, 1, 1, 1, false})));
+        runtime.setParams(params);
+        std::vector<float> signal(frames);
+        for (int i = 0; i < frames; ++i)
+            signal[static_cast<std::size_t>(i)] =
+                static_cast<float>(.4 * std::sin(.031 * i) + .05 * std::cos(.147 * i));
+        const auto dry = signal;
+        if (ahead)
+            for (int i = 0; i < frames; ++i) {
+                const auto input = dry[static_cast<std::size_t>(i)];
+                if (!cutter.ingestInputFrame(i, {input, -input}))
+                    throw std::runtime_error("Studio pre-roll");
+            }
+        const Timing timing{120, 3.5};
+        testing::AllocationCounter counter;
+        for (int at = 0; at < frames; at += block) {
+            const int n = std::min(block, frames - at);
+            const double ppq = at / 4000.0;
+            const Position position{0, ppq};
+            runtime.beginBlock({ppq, position, timing, at}, cutter);
+            apply(cutter, runtime.settings());
+            cutter.beginRenderContext(timing, position, at, 0, nullptr);
+            for (int i = 0; i < n; ++i) {
+                auto& left = signal[static_cast<std::size_t>(at + i)];
+                float right = -left;
+                if (!ahead && !cutter.ingestInputFrame(at + i, {left, right}))
+                    throw std::runtime_error("Live input");
+                cutter.renderOne(at + i, left, right, i, nullptr);
+            }
+            cutter.endRenderContext(n, nullptr);
+        }
+        REQUIRE(counter.count() == 0);
+        REQUIRE(cutter.fractureDiagnostics().cutsAdmitted == 0);
+        CHECK(cutter.fractureDiagnostics().family == FractureProcedure::classic);
+        CHECK(std::equal(signal.begin(), signal.begin() + beatFrames, dry.begin()));
+        CHECK_FALSE(std::equal(signal.begin() + beatFrames, signal.begin() + 2 * beatFrames, dry.begin() + beatFrames));
+        CHECK(std::equal(signal.begin() + 2 * beatFrames, signal.end(), dry.begin() + 2 * beatFrames));
+        return signal;
+    };
+    REQUIRE(render(137, false) == render(512, true));
+}
+
+TEST_CASE("The performance records automated coordinates once per beat", "[performance][integration]") {
+    Cutter cutter;
+    cutter.prepare(rate);
+    ModulationRuntime runtime;
+    runtime.prepare(rate);
+    cutter.setBlockSettingsSource(&runtime);
+    auto params = lc::Params::defaults();
+    params.set(lc::ParamId::gesture, static_cast<float>(Gesture::bounce) + 1);
+    params.set(lc::ParamId::macro1, 1);
+    std::array<float, 2000> l{}, r{};
+    for (int half = 0; half < 8; ++half) {
+        params.set(lc::ParamId::macro3, .125f * static_cast<float>(half));
+        params.set(lc::ParamId::seed, static_cast<float>(1 + half));
+        runtime.setParams(params);
+        const Position position{0, .5 * half};
+        runtime.beginBlock({position.beatsIntoBar, position, {120, 4}, 2000 * half}, cutter);
+        apply(cutter, runtime.settings());
+        cutter.process(l.data(), r.data(), 2000, {120, 4}, position);
+    }
+    lc::PhraseReport report;
+    cutter.reportPhrase(report);
+    REQUIRE(report.blockCount == 4);
+    CHECK(cutter.phraseProcedure() == static_cast<std::uint8_t>(lc::Procedure::bounce));
+    CHECK(cutter.activeSeed() == 7);
+    CHECK(report.blocks[1].x == .25f);
+    CHECK(report.blocks[2].x == .5f);
+    CHECK(report.blocks[3].x == .75f);
+}
+
+TEST_CASE("A Tape gesture releases on the actual bar line through swing or a tempo change",
+          "[performance][integration]") {
+    for (const bool swung : {true, false}) {
+        CAPTURE(swung);
+        Cutter cutter;
+        cutter.prepare(rate);
+        auto p = lc::Params::defaults();
+        p.set(lc::ParamId::gesture, 1);
+        p.set(lc::ParamId::macro1, 0);
+        p.set(lc::ParamId::swing, swung ? .75f : .5f);
+        p.set(pinId(3), static_cast<float>(encodePin({true, Gesture::tape, 1, 1, 0, true})));
+        apply(cutter, settingsFrom(p));
+        // 7/8: the swung fourth cell starts at 2.8125 quarters. 4/4: slow the last eighth to 80 bpm.
+        constexpr int first = 14000;
+        std::vector<float> l(swung ? first : first + 3000);
+        for (std::size_t i = 0; i < l.size(); ++i)
+            l[i] = static_cast<float>(.5 * std::sin(.091 * static_cast<double>(i)));
+        auto r = l;
+        const auto dry = l;
+        cutter.process(l.data(), r.data(), first, {120, swung ? 3.5 : 4.0}, {0, 0});
+        if (!swung)
+            cutter.process(l.data() + first, r.data() + first, 3000, {80, 4}, {0, 3.5});
+        CHECK_FALSE(std::equal(l.end() - 100, l.end(), dry.end() - 100));
+        CHECK(l.back() == dry.back());
+    }
+}
+
+namespace {
+double samplerError(const std::vector<float>& before, const std::vector<float>& wet, unsigned fs) {
+    constexpr unsigned clock = 12000;
+    const auto hold = fs / clock;
+    const auto coeffs = hba::dsp::BiquadCoefs::lowpass(3600, .62, fs);
+    hba::dsp::BiquadState lp;
+    double peak = 0;
+    for (std::size_t i = 0; i < wet.size(); ++i) {
+        if (!std::isfinite(wet[i]))
+            throw std::runtime_error("Sampler returned a nonfinite sample");
+        const double input = before[(i / hold) * hold];
+        const double expected = lp.process(coeffs, std::round(std::clamp(input, -1., 1.) * 2048.) / 2048.);
+        if (i >= fs / 200) // after the mix ramp
+            peak = std::max(peak, std::abs(expected - wet[i]));
+    }
+    return peak;
+}
+} // namespace
+
+TEST_CASE("Sampler and Grain process the resequenced wet signal independently", "[print][integration]") {
+    constexpr int n = 48000;
+    constexpr double fs = 48000;
+    std::vector<float> source(n);
+    for (int i = 0; i < n; ++i)
+        source[static_cast<std::size_t>(i)] = static_cast<float>(.4 * std::sin(.157 * i) + .08 * std::sin(.59 * i));
+    auto render = [&](float grain, float sampler, float clock) {
+        Cutter cutter;
+        cutter.prepare(fs);
+        auto p = lc::Params::defaults();
+        p.set(lc::ParamId::gesture, 1);
+        p.set(lc::ParamId::macro1, 0);
+        p.set(pinId(1), static_cast<float>(encodePin({true, Gesture::flip, .58f, .6f, 1, false})));
+        p.set(lc::ParamId::grainMix, grain);
+        p.set(lc::ParamId::samplerMix, sampler);
+        p.set(lc::ParamId::samplerClock, clock);
+        apply(cutter, settingsFrom(p));
+        auto left = source, right = source;
+        testing::AllocationCounter allocations;
+        cutter.process(left.data(), right.data(), n, {120, 4}, {0, 0});
+        REQUIRE(allocations.count() == 0);
+        REQUIRE(cutter.error() == Cutter::Error::none);
+        if (grain == 0)
+            CHECK(left == right);
+        return left;
+    };
+    const auto edits = render(0, 0, 8000);
+    CHECK(std::equal(edits.begin(), edits.begin() + 24000, source.begin()));
+    CHECK_FALSE(std::equal(edits.begin() + 24000, edits.end(), source.begin() + 24000));
+    const auto texture = render(1, 0, 8000);
+    CHECK(std::equal(texture.begin(), texture.begin() + 384, source.begin()));
+    CHECK_FALSE(std::equal(texture.begin() + 4000, texture.end(), source.begin() + 4000));
+    // At 12 kHz a 48 kHz host holds each 12-bit stereo sample for exactly four frames.
+    for (float grain : {0.f, 1.f}) {
+        const auto wet = render(grain, 1, 12000);
+        const auto& before = grain > 0 ? texture : edits;
+        CHECK(samplerError(before, wet, 48000) < 1e-6);
+    }
+}
+
+TEST_CASE("Every procedure feeds its edited output through the same sampler", "[print][integration]") {
+    constexpr int fs = 24000;
+    for (int mode = 0; mode <= static_cast<int>(lc::Procedure::tape); ++mode) {
+        CAPTURE(mode);
+        const auto render = [mode](float mix) {
+            Cutter cutter;
+            cutter.prepare(fs);
+            OnsetDetector detector;
+            Bounds bounds;
+            cutter.setTransformSource(detector, bounds);
+            auto p = lc::Params::defaults();
+            p.set(lc::ParamId::procedure, static_cast<float>(mode));
+            p.set(lc::ParamId::samplerMix, mix);
+            p.set(lc::ParamId::samplerClock, 12000);
+            apply(cutter, settingsFrom(p));
+            std::vector<float> l(fs * 2);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                l[i] = static_cast<float>(.35 * std::sin(.013 * static_cast<double>(i)) +
+                                          .16 * std::cos(.72 * static_cast<double>(i)));
+            auto r = l;
+            cutter.process(l.data(), r.data(), static_cast<int>(l.size()), {120, 4}, {0, 0});
+            REQUIRE(cutter.error() == Cutter::Error::none);
+            return l;
+        };
+        const auto edits = render(0), wet = render(1);
+        CHECK(samplerError(edits, wet, fs) < 1e-6);
+    }
+}
+
+TEST_CASE("Print mixes ramp in and out and leave no old samples after bypass", "[print]") {
+    PrintEffects fx;
+    fx.prepare(48000);
+    PrintParameters p;
+    p.samplerClock = 8000;
+    p.samplerMix = 1;
+    p.grainMix = 1;
+    fx.setParameters(p);
+    bool ok = true;
+    float first = 0, switchedOff = 0, after = 0;
+    for (int i = 0; i < 4000; ++i) {
+        if (i == 2000)
+            fx.setParameters({});
+        float l = i < 2000 ? .5f : 0.f;
+        float r = -l;
+        ok &= fx.process(l, r, {}, 1, 0, i / 24000., 1. / 24000, 4.);
+        if (i == 0)
+            first = l;
+        if (i == 2000)
+            switchedOff = l;
+        if (i >= 2200)
+            after = std::max(after, std::abs(l));
+    }
+    REQUIRE(ok);
+    CHECK(first > .49f);
+    CHECK(switchedOff > .4f);
+    CHECK(after == 0);
+}
+
+TEST_CASE("Sampler controls follow macro routes between cuts", "[print][integration]") {
+    using Id = lc::ParamId;
+    Cutter cutter;
+    cutter.prepare(48000);
+    ModulationRuntime runtime;
+    runtime.prepare(48000);
+    auto params = lc::Params::defaults();
+    params.set(Id::macro5, 1);
+    runtime.setParams(params);
+    lc::ModRoutes routes{};
+    routes[0] = lc::makeRoute(lc::ModSource::macro5, Id::samplerMix, 1);
+    routes[1] = lc::makeRoute(lc::ModSource::macro5, Id::samplerClock, -1);
+    routes[2] = lc::makeRoute(lc::ModSource::macro5, Id::grainMix, 1);
+    runtime.setRoutes(routes);
+    runtime.beginBlock({0, {0, 0}, {120, 4}, 0}, cutter);
+    const auto& effects = runtime.settings().print;
+    CHECK(effects.samplerMix > 0);
+    CHECK(effects.samplerClock < 24000);
+    CHECK(effects.grainMix > 0);
+}
+
+TEST_CASE("Glitch bypass silences the sampler even when the macros are up", "[print][integration]") {
+    using Id = lc::ParamId;
+    const auto bypass = lc::findParam("glitchBypass");
+    REQUIRE(bypass);
+    auto params = lc::Params::defaults();
+    params.set(*bypass, 1);
+    params.set(Id::macro5, 1);
+    params.set(Id::crusher, 1);
+    params.set(Id::comb, 1);
+    params.set(Id::shiftOn, 1);
+    Cutter cutter;
+    cutter.prepare(48000);
+    ModulationRuntime runtime;
+    runtime.prepare(48000);
+    runtime.setParams(params);
+    lc::ModRoutes routes{};
+    routes[0] = lc::makeRoute(lc::ModSource::macro5, Id::samplerMix, 1);
+    routes[1] = lc::makeRoute(lc::ModSource::macro5, Id::grainMix, 1);
+    runtime.setRoutes(routes);
+    runtime.beginBlock({0, {0, 0}, {120, 4}, 0}, cutter);
+    const auto& settings = runtime.settings();
+    CHECK(settings.print.samplerMix == 0);
+    CHECK(settings.print.grainMix == 0);
+    CHECK_FALSE(settings.comb.enabled);
+    CHECK_FALSE(settings.crusher.enabled);
+    CHECK_FALSE(settings.frequency.enabled);
+}
+
+TEST_CASE("Slice follows the rendered beat and shapes only edits in Phrase, Flip and Tape", "[slice-cursor]") {
+    for (auto mode : {Gesture::phrase, Gesture::flip, Gesture::tape}) {
+        CAPTURE(mode);
+        Cutter flat, shaped;
+        flat.prepare(rate);
+        shaped.prepare(rate);
+        auto p = lc::Params::defaults();
+        p.set(lc::ParamId::gesture, static_cast<float>(mode) + 1);
+        p.set(lc::ParamId::macro1, 1);
+        p.set(lc::ParamId::macro3, .5f);
+        p.set(lc::ParamId::macro4, .7f);
+        apply(flat, settingsFrom(p));
+        p.set(lc::ParamId::gate, .5f);
+        p.set(lc::ParamId::sliceAttack, 10);
+        p.set(lc::ParamId::sliceRelease, 20);
+        p.set(lc::ParamId::sliceCurve, static_cast<float>(lc::SliceCurve::tight));
+        apply(shaped, settingsFrom(p));
+        std::vector<float> a(8000, .5f), b = a, c = a, d = a;
+        flat.process(a.data(), b.data(), 8000, {120, 4}, {0, 0});
+        shaped.process(c.data(), d.data(), 4000, {120, 4}, {0, 0});
+        const auto clean = shaped.sliceCursor();
+        REQUIRE(clean.frames == 4000);
+        CHECK(clean.age == 3999);
+        CHECK(clean.gateFrames == 4000);
+        CHECK_FALSE(clean.shaped);
+        CHECK(clean.performance);
+        CHECK(clean.gesture == 0);
+        CHECK(std::equal(c.begin(), c.begin() + 4000, a.begin()));
+        shaped.process(c.data() + 4000, d.data() + 4000, 1, {120, 4}, {0, 1});
+        const auto first = shaped.sliceCursor();
+        REQUIRE(first.serial > clean.serial);
+        REQUIRE(first.age == 0);
+        REQUIRE(first.frames == 4000);
+        CHECK(first.shaped);
+        CHECK(first.gesture != 0);
+        CHECK(first.gateFrames == 2000);
+        CHECK(first.curve == static_cast<std::uint8_t>(lc::SliceCurve::tight));
+        CHECK(first.attackFrames == 80);
+        CHECK(first.releaseFrames == 160);
+        shaped.process(c.data() + 4001, d.data() + 4001, 3999, {120, 4}, {0, 1.00025});
+        const auto last = shaped.sliceCursor();
+        CHECK(last.serial == first.serial);
+        CHECK(last.age == 3999);
+        CHECK(last.gateFrames == 2000);
+        double error = 0;
+        for (std::size_t i = 4000; i < 8000; ++i) {
+            const float gain = lc::sliceEnvelope(static_cast<int>(i) - 4000, 80, 160, 2000, lc::SliceCurve::tight);
+            const auto join = i < 4024
+                                  ? .5f * (1 - gain) *
+                                        lc::sliceReleaseRamp(static_cast<double>(i - 4000) / 24, lc::SliceCurve::smooth)
+                                  : 0.f;
+            error = std::max(error, std::abs(static_cast<double>(c[i] - (a[i] * gain + join))));
+        }
+        CHECK(error < 1e-6);
+        shaped.setIdle(true);
+        tick(shaped, 8000);
+        CHECK(shaped.sliceCursor().frames == 0);
+    }
+}
+
+TEST_CASE("Slice retimes only the remaining gate in a swung performance beat", "[slice-cursor]") {
+    Cutter cutter;
+    cutter.prepare(rate);
+    auto p = lc::Params::defaults();
+    p.set(lc::ParamId::gesture, 1);
+    p.set(lc::ParamId::macro1, 1);
+    p.set(lc::ParamId::swing, .75f);
+    p.set(lc::ParamId::gate, .5f);
+    apply(cutter, settingsFrom(p));
+    std::vector<float> l(5000, .5f), r = l;
+    cutter.process(l.data(), r.data(), 5000, {120, 4}, {0, 0});
+    const auto first = cutter.sliceCursor();
+    CHECK(first.age == 999);
+    CHECK(first.frames == 4000);
+    CHECK(first.gateFrames == 3000);
+    CHECK(first.releaseFrames == 24);
+    cutter.process(l.data(), r.data(), 4500, {80, 4}, {0, 1.25});
+    auto last = cutter.sliceCursor();
+    CHECK(last.serial == first.serial);
+    CHECK(last.age == 5499);
+    CHECK(last.frames == 5500);
+    CHECK(last.gateFrames == 4000);
+    CHECK(l[2999] == 0);
+    CHECK(l[3000] == 0);
+    cutter.resetRendering();
+    CHECK(cutter.sliceCursor().frames == 0);
+}
+
+TEST_CASE("Slice reports the actual pitch-limited gate and the final sample before the next cut", "[slice-cursor]") {
+    Cutter cutter;
+    cutter.prepare(rate);
+    cutter.setProcedure(Procedure::sqPusher);
+    CutParameters p;
+    p.minPhraseBars = p.maxPhraseBars = 2;
+    p.minCents = p.maxCents = 2400;
+    p.activity = 1;
+    cutter.setParameters(p);
+    cutter.setSliceEnvelope({3, 2, 0, lc::SliceCurve::linear});
+    int truncated = 0;
+    lc::SliceCursor previous;
+    bool contiguous = true;
+    for (int i = 0; i < 16000; ++i) {
+        const auto output = tick(cutter, i);
+        const auto now = cutter.sliceCursor();
+        if (now.age == 0) {
+            contiguous &= now.serial > previous.serial && (!previous.serial || previous.age == previous.frames - 1);
+            if (now.repeat > 0 && now.gateFrames < now.frames) {
+                ++truncated;
+                REQUIRE(now.gateFrames > 0);
+                CHECK(now.curve == static_cast<std::uint8_t>(lc::SliceCurve::linear));
+                CHECK(now.attackFrames == 16);
+                CHECK(now.releaseFrames == 24);
+            }
+        } else {
+            contiguous &= previous.serial == now.serial && previous.age + 1 == now.age;
+        }
+        contiguous &= now.shaped && !now.performance && now.gateFrames <= now.frames;
+        if (now.age >= now.gateFrames)
+            contiguous &= output.left == 0 && output.right == 0;
+        previous = now;
+    }
+    CHECK(truncated > 0);
+    CHECK(contiguous);
+}
+
+TEST_CASE("Slice marks seamless track and motion cuts as unshaped", "[slice-cursor]") {
+    for (const auto mode : {lc::Procedure::rush, lc::Procedure::loops, lc::Procedure::tape}) {
+        CAPTURE(mode);
+        Cutter cutter;
+        cutter.prepare(rate);
+        Bounds bounds;
+        OnsetDetector detector;
+        cutter.setTransformSource(detector, bounds);
+        auto p = lc::Params::defaults();
+        p.set(lc::ParamId::procedure, static_cast<float>(mode));
+        p.set(lc::ParamId::tapeLayout, static_cast<float>(lc::TapeLayout::stops));
+        p.set(lc::ParamId::gate, .25f);
+        p.set(lc::ParamId::sliceAttack, 20);
+        p.set(lc::ParamId::sliceRelease, 50);
+        apply(cutter, settingsFrom(p));
+        tick(cutter, 0);
+        const auto now = cutter.sliceCursor();
+        CHECK(now.frames > 0);
+        CHECK_FALSE(now.shaped);
+        CHECK(now.attackFrames == 0);
+        CHECK(now.releaseFrames == 0);
+        CHECK(now.gateFrames == now.frames);
+        tick(cutter, 1);
+        CHECK(cutter.sliceCursor().age == 1);
+        tick(cutter, 16000);
+        CHECK(cutter.sliceCursor().age == 0);
+        CHECK(cutter.sliceCursor().serial > now.serial);
+    }
+}
+
+TEST_CASE("The opening Phrase Player preset leaves every unshortened beat intact", "[slice-cursor][performance]") {
+    std::ifstream file(LC_FACTORY_PRESET_DIR "/perform-phrase-player.json");
+    REQUIRE(file);
+    std::stringstream json;
+    json << file.rdbuf();
+    const auto patch = lc::parsePresetJson(json.str());
+    REQUIRE(patch);
+    Cutter cutter;
+    cutter.prepare(rate);
+    ModulationRuntime runtime;
+    runtime.prepare(rate);
+    runtime.setParams(patch->params);
+    runtime.setRoutes(patch->routes);
+    runtime.setCurves(patch->curves);
+    cutter.setBlockSettingsSource(&runtime);
+    PerformanceReader raw;
+    raw.prepare(rate);
+    constexpr int beatFrames = 4000;
+    std::array<float, beatFrames> left{}, right{};
+    int edited = 0;
+    double peakDifference = 0;
+    for (int beat = 0; beat < 16; ++beat) {
+        CAPTURE(beat);
+        const Position pos{beat / 4, static_cast<double>(beat % 4)};
+        runtime.beginBlock({static_cast<double>(beat), pos, {120, 4}, beat * beatFrames}, cutter);
+        const auto& settings = runtime.settings();
+        REQUIRE(settings.cut.dutyCycle == 1);
+        REQUIRE(settings.performance.enabled);
+        apply(cutter, settings);
+        const auto move = settings.performance.move(beat, settings.seed);
+        edited += move.active ? 1 : 0;
+        for (int i = 0; i < beatFrames; ++i) {
+            const double t = beat * beatFrames + i;
+            left[static_cast<std::size_t>(i)] = static_cast<float>(.3 * std::sin(.015 * t) + .2 * std::exp(-i * .005));
+            right[static_cast<std::size_t>(i)] = static_cast<float>(.3 * std::cos(.036 * t));
+        }
+        const auto dryL = left, dryR = right;
+        cutter.process(left.data(), right.data(), beatFrames, {120, 4}, pos);
+        const auto cursor = cutter.sliceCursor();
+        CHECK(cursor.shaped == move.active);
+        CHECK(cursor.gateFrames == beatFrames);
+        CHECK(cursor.attackFrames == 0);
+        CHECK(cursor.releaseFrames == 0);
+        bool unchanged = true;
+        for (int i = 0; i < beatFrames; ++i) {
+            const auto index = static_cast<std::size_t>(i);
+            const auto expected = raw.process({dryL[index], dryR[index]}, move, i, beatFrames);
+            unchanged &= left[index] == expected.left && right[index] == expected.right;
+            peakDifference = std::max(peakDifference, std::abs(static_cast<double>(left[index] - dryL[index])));
+        }
+        CHECK(unchanged);
+    }
+    REQUIRE(edited > 0);
+    CHECK(edited < 16);
+    CHECK(peakDifference > .05);
+}
+
+TEST_CASE("A performance join removes only the gate step and leaves the next hit intact",
+          "[slice-cursor][performance]") {
+    for (const float gate : {0.f, .5f, 1.f}) {
+        for (const bool hit : {false, true}) {
+            CAPTURE(gate, hit);
+            Cutter cutter;
+            cutter.prepare(rate);
+            auto p = lc::Params::defaults();
+            p.set(lc::ParamId::gesture, 1);
+            p.set(lc::ParamId::macro1, 1);
+            p.set(lc::ParamId::gate, gate);
+            if (gate == 1)
+                p.set(lc::ParamId::sliceAttack, 10);
+            p.set(pinId(3), 1); // One clean beat after two edits.
+            apply(cutter, settingsFrom(p));
+            std::vector<float> l(12064, .5f), r(12064, -.25f);
+            if (hit) {
+                std::fill(l.begin() + 11900, l.begin() + 12000, 0.f);
+                std::fill(r.begin() + 11900, r.begin() + 12000, 0.f);
+            }
+            cutter.process(l.data(), r.data(), 12064, {120, 4}, {0, 0});
+            CHECK_FALSE(cutter.sliceCursor().shaped);
+            CHECK(l[4000] == l[3999]);
+            CHECK(l[8000] == l[7999]);
+            if (hit) {
+                CHECK(l[12000] == .5f);
+                CHECK(r[12000] == -.25f);
+            } else {
+                CHECK(l[12000] == l[11999]);
+                CHECK(r[12000] == r[11999]);
+                float step = 0;
+                for (int at : {4000, 8000, 12000})
+                    for (auto i = static_cast<std::size_t>(at); i < static_cast<std::size_t>(at + 32); ++i)
+                        step = std::max(step, std::abs(l[i] - l[i - 1]));
+                CHECK(step < .04f);
+            }
+            CHECK(l[12024] == .5f);
+            CHECK(r[12024] == -.25f);
+        }
+    }
+}
+
+TEST_CASE("Switched performance gates follow the previous beat and forget it on a seek",
+          "[slice-cursor][performance]") {
+    Cutter cutter;
+    cutter.prepare(rate);
+    auto p = lc::Params::defaults();
+    p.set(lc::ParamId::gesture, 1);
+    p.set(lc::ParamId::macro1, 1);
+    std::array<float, 4000> l{}, r{};
+    auto play = [&](int beat, float gate) {
+        p.set(lc::ParamId::gate, gate);
+        apply(cutter, settingsFrom(p));
+        l.fill(.5f);
+        r.fill(-.25f);
+        cutter.process(l.data(), r.data(), 4000, {120, 4}, {0, static_cast<double>(beat)});
+    };
+    play(0, 1);
+    play(1, 0);
+    CHECK(l.front() == .5f);
+    CHECK(l.back() == 0);
+    play(2, 1);
+    CHECK(l.front() == 0);
+    CHECK(l[24] == .5f);
+    play(3, .5f);
+    CHECK(l.front() == .5f);
+    CHECK(l.back() == 0);
+    play(0, 1);
+    CHECK(l.front() == .5f);
 }

@@ -63,9 +63,14 @@ TEST_CASE("Choices reach their engine values: procedure (8 modes), grid, loop, t
         CHECK(s.procedure == static_cast<Procedure>(i));
         CHECK(s.fracture.procedure == FractureProcedure::classic);
     }
-    p.set(P::procedure, static_cast<float>(lc::Procedure::grain));
-    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::grainCut);
+    p.set(P::procedure, static_cast<float>(lc::Procedure::flip));
+    CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::classic);
+    CHECK(settingsFrom(p).performance.enabled);
+    CHECK(settingsFrom(p).performance.mode == Gesture::flip);
     p.set(P::procedure, static_cast<float>(lc::Procedure::tape));
+    CHECK(settingsFrom(p).performance.enabled);
+    CHECK(settingsFrom(p).performance.mode == Gesture::tape);
+    p.set(P::tapeLayout, static_cast<float>(lc::TapeLayout::cycle));
     CHECK(settingsFrom(p).fracture.procedure == FractureProcedure::tapeCut);
     p.set(P::procedure, 0.0f);
     for (std::size_t i = 0; i < lc::kGridUnits.size(); ++i) {

@@ -45,9 +45,7 @@ juce::Result CaptureService::exportBarClip(const CapturedPhrase& audio, const lc
                                   created.getErrorMessage());
     const int bpmInt = std::max(1, static_cast<int>(std::lround(meta.bpm)));
     const int barsNum = std::max(1, barCount);
-    const std::size_t procIdx =
-        std::min<std::size_t>(meta.procedure, static_cast<std::size_t>(lc::kProcedureCount - 1));
-    const juce::String modeName{std::string(lc::choices::procedure[procIdx])};
+    const juce::String modeName{std::string(lc::choices::captureName(meta.procedure))};
     const juce::String stem = "Livecut-" + juce::String(bpmInt) + "bpm-" + juce::String(barsNum) + "bar-" +
                               juce::File::createLegalFileName(modeName) + "-s" + juce::String(meta.seed);
     const auto target = hba::host::uniqueExportFile(dir.getChildFile(stem + ".wav"));

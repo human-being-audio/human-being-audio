@@ -7,11 +7,11 @@ way a jungle or drum & bass producer would re-edit a break. It is based on
 Nick Collins' [BBCut](https://composerprogrammer.com/bbcut2.html) library for
 SuperCollider.
 
-CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Grain
+CutProc11, WarpCut and SQPusher come from BBCut; Bounce, Rush, Loops, Flip
 and Tape are peer modes in this port. Bounce cuts with triplet bounces against a
 straight beat, a ratchet that climbs in semitones to close each phrase, and the
-odd halftime bar; Grain scatters cuts into granular clouds; Tape varispeeds and
-brakes cuts onto the grid.
+odd halftime bar. Flip exchanges hits between beats at their original speed.
+Tape repeats the start of a beat and bends the copy.
 
 This repository is a ground-up port of Remy Muller's original Livecut plugin to
 [JUCE 9](https://juce.com) as a native 64-bit **VST3**, **AU**, **CLAP** and
@@ -20,7 +20,31 @@ kit.
 
 ![Livecut Redux's editor: the phrase as it is cut across the stage, each cut a card holding the stretch of input it replays, threaded to the input below, and the CutProc11 page under it](press/screenshots/livecut-redux-interface.png)
 
-## The stage: the phrase as it is cut
+## Phrase Player
+
+A new instance opens on **Phrase Player**. Let the transport run through four
+bars. Every downbeat plays through. At seed 360, Stretch lengthens the body on
+bar 1 beat 4 and bar 3 beat 2. Reply samples a recent accent for the ends of
+bars 2 and 4, adding a note to the last answer.
+
+- The left pad sets Chance and End bias. The right pad shapes the gesture you
+  choose above. In the Perform preset, record both pads as macros 1–4 in Live. The engine reads
+  them at each beat. Stretch sets attack protection from 6 to 60 ms and body
+  length from 1× to 7×. An incoming hit ends the stretch.
+- Tap a beat to pin a move with its settings. Tap again for clean and once
+  more to let the seed choose. Write next pass arms the next full four bars
+  while the editor is open and stores the decisions together as pins. A
+  shorter arrangement loop restarts before it can record the whole pass.
+- Use Recent Bars for the actual sound. Pins keep the decisions and play them
+  on whatever comes in next. In Held mode, hold the input lane to cut.
+- Click **Classic** or **Phrase Player** above the beat grid to switch in place.
+  Your seed, effects, pins and open station stay put. Switching back recalls
+  your last mode. Leaving Phrase Player cancels an armed recording.
+- When you start from a Classic preset, its macros keep their original jobs.
+  The pads have separate controls. To automate them, assign a macro in
+  Matrix to Player Chance, Player End Bias, Player Shape X or Player Shape Y.
+
+## The classic stage
 
 The stage draws the phrase the engine is cutting, live. Each block of cuts is a
 band, named for what its procedure chose (Repeat, Stutter, Roll, Fill, Ratchet,
@@ -44,7 +68,7 @@ audio passes through and the stage shows the first phrase as it will cut.
 ## Playing & capturing ideas
 
 - **One-click 8-mode strip & stage pills**: switch between CutProc11, WarpCut,
-  SQPusher, Bounce, Rush, Loops, Grain and Tape in one click (mode and seed
+  SQPusher, Bounce, Rush, Loops, Flip and Tape in one click (mode and seed
   changes crossfade cleanly on the next beat), reseed or step through seed
   history (`‹` / `›`), dial Grid, Bars, De-click, Mix, Play and tap/momentary
   Hold right on the stage, or tap **Mutate** in the top bar for level-checked
@@ -67,22 +91,45 @@ Impact, Glitch and Resonance for one-click bypass):
 
 - **Cut** (`Mode` / `Phrase`): `Mode` automatically displays the active mode's
   controls and forecast across all eight modes (CutProc11, WarpCut, SQPusher,
-  Bounce, Rush, Loops, Grain, Tape). `Phrase` sets bar length, grid, Play
+  Bounce, Rush, Loops, Flip, Tape). `Phrase` sets bar length, grid, Play
   (Always/Held), Seed, Swing, Straight and bar-level Hold.
-- **Slice** (`Envelope` / `Scatter`): interactive `Slice Envelope` with
-  De-click overlap crossfade (default 3 ms, zero notch), Attack, Release,
-  Smooth/Tight/Linear curves, Repeat Decay, Gate, Fill Gate and Accent; plus
-  `Scatter` for per-cut gain, pan and pitch bounds.
+- **Slice** shows the current cut’s output peaks with a playhead and the
+  envelope applied to it. Click or drag the Attack, Release and Gate rails.
+  **Freeze view** holds the picture while playback continues. Edit the
+  envelope over that recording, then click **Follow live** to see the result.
+  Phrase Player, Flip and Splice shape edited beats only. Clean beats stay
+  open. Classic rolls also have Repeat Decay, Fill Gate and Accent.
+  **Scatter** shows the gain, pan and pitch bounds for classic cuts.
 - **Impact** (`Filter` / `Drive` / `Transient`): cut-triggered Mod Envelope
   driving the 5-type Filter (including Suction and Sweep), 6 ADAA Drive shapes
   and per-cut Transient shaper.
-- **Glitch** (`Crusher & Comb` / `Shift`): per-block swept bit/rate Crusher,
-  Feedforward/Feedback Comb, and Ring / Frequency Shift.
+- **Glitch** (`Crush + Comb` / `Shift` / `Sampler`): per-block swept bit/rate Crusher,
+  Feedforward/Feedback Comb, Ring / Frequency Shift, sampler and grain effects.
 - **Resonance** (`Resonator` / `Voices` / `Spectral`): four tuned voices the
   cuts strike, and the FFT spectral Freeze & Smear stage.
 - **Output**: input/output transfer curve and meters, Mix, Output trim,
   safety Limiter, mono Sub Anchor, and Live vs Studio mode
   (500 ms look-ahead for Attack Align and Reverse).
+
+## Flip and Tape
+
+**Flip** keeps the front of the beat and swaps in earlier hits at recorded
+pitch. **Pattern** selects one of five rhythms. **Reach** targets one to
+four beats back. The reader plays one hit at a time, ending before another
+attack in the recording. If there are no earlier hits, the input plays
+through. Try **Turn the Break**, **Side Exchange** and **Kick Switch**.
+
+**Tape** opens on Splice. **Rhythm** picks a late pickup, offbeat, syncopated
+pair or roll. **Brake** bends only the repeated copies, leaving their first
+24 ms untouched. The classic Tape page also offers Cycle and Stops for
+continuous speed changes or a full stop. **Vinyl Brake Cut** and **Tape
+Stop** recall those layouts.
+
+In either view, **Glitch → Sampler** adds effects to the finished cuts.
+Grain Mix opens the tail grains, then Sampler Mix blends in the stereo
+12-bit converter. Lower Clock to darken the output. Both mixes start at zero.
+Old Grain mode selections and pinned moves now play Flip. The original
+grain settings remain available for the effect.
 
 ## Macros, Motion and the matrix
 
@@ -99,7 +146,7 @@ automatable (Live's limit); a macro or a route moves the rest.
 
 ## Factory content
 
-32 presets, each with its own eight macros. The eight Perform presets are the
+35 presets, each with its own eight macros. Alongside Phrase Player are the
 2.x pad's programs (Cut, Bounce, Glitch, Suction, Filter, Tape, Loops, Rush):
 what the pad's X and Y did is on their first macros.
 
