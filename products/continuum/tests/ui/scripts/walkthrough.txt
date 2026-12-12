@@ -48,7 +48,7 @@ down 488 546
 drag 488 560
 drag 488 570
 up 488 570
-expect feedback 0.234 0.02
+expect echoFeedback 0.234 0.02
 down 450 717
 drag 450 640
 drag 450 560

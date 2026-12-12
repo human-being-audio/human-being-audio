@@ -26,13 +26,14 @@ static std::unique_ptr<sb::PluginProcessor> makeProcessor() { return std::make_u
 
 using Catch::Approx;
 
-TEST_CASE("PluginProcessor loads all 50 factory presets and renders audio cleanly", "[plugin]") {
+TEST_CASE("PluginProcessor loads all factory presets and renders audio cleanly", "[plugin]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     proc.prepareToPlay(48000.0, 256);
 
     const auto& list = proc.presets.all();
-    REQUIRE(list.size() >= 50);
+    REQUIRE(proc.getNumPrograms() == 100);
+    REQUIRE(list.size() >= 100);
     for (const auto& entry : list)
         CHECK(entry.category != "Kick");
 

@@ -1,0 +1,8 @@
+# An Init route adds 0.34 × 0.85. A 50% target needs a base near 21%.
+param macro1 1
+focus 2
+tick 9
+down 708 611
+up 708 611
+tick 10
+expect filt1Res 0.211 0.01

@@ -85,9 +85,19 @@ export interface ManualPageSection {
   sections?: readonly string[];
 }
 
+export interface TrackExample {
+  title: string;
+  preset: string;
+  setup: string;
+  steps: readonly string[];
+  listen: string;
+  controls: readonly string[];
+}
+
 export interface ProductManual {
   intro: readonly string[];
   quickStart: readonly string[];
+  examples: readonly TrackExample[];
   layout: readonly string[];
   pages: readonly ManualPageSection[];
   // What the manual says of a parameter (or a numbered family) beyond the plug-in's own sentence in its

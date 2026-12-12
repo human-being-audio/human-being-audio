@@ -147,6 +147,8 @@ void Graph::releasePart() {
 
 int Graph::nearest(float x, float y, float reach, bool bringable) const {
     int best = -1;
+    if (plotOnly && !inPlot(x, y))
+        reach = std::min(reach, px(6.0f));
     float bestD = reach * reach;
     for (std::size_t i = 0; i < handles_.size(); ++i) {
         if ((bringable && handles_[i].grabOnly) || !isShown(i))
@@ -566,7 +568,7 @@ void Graph::mouseExit(const visage::MouseEvent&) {
 bool Graph::mouseWheel(const visage::MouseEvent& e) {
     if (drag_ >= 0 || partHeld_ >= 0)
         return true; // held: the wheel does nothing, and nothing behind gets it either
-    if (e.wheel_delta_y == 0.0f)
+    if (e.wheel_delta_y == 0.0f || (plotOnly && !inPlot(e.position.x, e.position.y)))
         return false;
     int index = hover_;
     if (index >= 0 && !isShown(static_cast<std::size_t>(index)))

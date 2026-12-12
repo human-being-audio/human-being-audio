@@ -103,8 +103,12 @@ const Reference = ({
                       </span>
                     )}
                   </th>
-                  <td className="mono">{parameter.range}</td>
-                  <td className="mono">{parameter.default}</td>
+                  <td className="mono" data-label={columns[1]}>
+                    {parameter.range}
+                  </td>
+                  <td className="mono" data-label={columns[2]}>
+                    {parameter.default}
+                  </td>
                   {described && <td>{parameter.description}</td>}
                 </tr>
               ))}
@@ -124,7 +128,7 @@ const ManualPage = async ({ params }: ManualPageProps) => {
     notFound();
   }
   const manual = manualDocument(slug);
-  const { credits, install, pages, quickStart, reference } = manual;
+  const { credits, examples, install, pages, quickStart, reference } = manual;
 
   return (
     <main className="manual" id="main" style={hueStyle(manual.hue)}>
@@ -170,6 +174,42 @@ const ManualPage = async ({ params }: ManualPageProps) => {
             ))}
           </ol>
         </section>
+
+        {examples !== undefined && (
+          <section aria-labelledby="examples-title" id={examples.id}>
+            <h2 id="examples-title">{examples.title}</h2>
+            {examples.tracks.map(
+              ({ controls, id, listen, preset, setup, steps, title }) => (
+                <article aria-labelledby={id} className="manual-track" key={id}>
+                  <div className="manual-track__work">
+                    <h3 id={id}>
+                      <a href={`#${id}`}>{title}</a>
+                    </h3>
+                    <p className="mono">{preset}</p>
+                    <p>{setup}</p>
+                    <ol className="manual-steps">
+                      {steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                  </div>
+                  <div className="manual-track__check">
+                    <h4>{examples.listen}</h4>
+                    <p>{listen}</p>
+                    <h4>{examples.controls}</h4>
+                    <ul>
+                      {controls.map(({ href, text }) => (
+                        <li key={href}>
+                          <a href={href}>{text}</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </article>
+              )
+            )}
+          </section>
+        )}
 
         {pages !== undefined && (
           <section aria-labelledby={`${pages.id}-title`} id={pages.id}>

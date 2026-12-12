@@ -5,6 +5,7 @@
 #include <hba/dsp/gain.h>
 #include <hba/dsp/spice_drive.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/triangular_shaper.h>
 #include <hba/dsp/unison.h>
 #include <hba/dsp/va_filter.h>
 
@@ -571,5 +572,35 @@ TEST_CASE("The frequency shifter keeps its image at the design floor from 20 Hz 
         INFO(sr << " Hz: image " << at20 << " dB for 20 Hz in, " << at10 << " dB for 10 Hz in");
         CHECK(at20 < -70.0);
         CHECK(at10 > -40.0);
+    }
+}
+
+TEST_CASE("Triangular averaging agrees with the sum of the curve's slope changes through both rails", "[adaa]") {
+    hba::dsp::TriangularShaper<16> curve;
+    std::array<float, 17> nodes{};
+    for (int pass = 0; pass < 3; ++pass) {
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+            nodes[i] = static_cast<float>(std::sin(static_cast<double>(i) * (pass + 1)));
+        curve.update(nodes);
+        double worst = 0.;
+        for (int i = -160; i <= 160; ++i) {
+            const double x = i / 96.;
+            for (double width : {0., 1.e-11, .01, .06249999, .0625, .06250001, .09, .42, 1., 2.3, 15.}) {
+                // A broken line is a sum of shifted positive ramps. The triangle smooths each
+                // ramp by a cubic cap. Sum them directly, independent of the prefix integrals.
+                double ref = nodes[0], slope = 0.;
+                for (std::size_t k = 0; k < nodes.size(); ++k) {
+                    const double next =
+                        k + 1 == nodes.size() ? 0. : 8. * (static_cast<double>(nodes[k + 1]) - nodes[k]);
+                    const double dx = x - (static_cast<double>(k) / 8. - 1.);
+                    const double r = width - std::abs(dx);
+                    const double cap = r > 0. ? r * r * r / (6. * width * width) : 0.;
+                    ref += (next - slope) * (std::max(0., dx) + cap);
+                    slope = next;
+                }
+                worst = std::max(worst, std::abs(curve.average(x, width) - ref));
+            }
+        }
+        CHECK(worst < 1.e-10);
     }
 }

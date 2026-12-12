@@ -1,0 +1,181 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Bongo Martillo",
+    "category": "Toms",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 246.94,
+    "bodyWave": "Tri-Punch",
+    "bodyPhase": 90.0,
+    "pitchDrop": 5.0,
+    "pitchCurve": 0.73,
+    "pitchTime": 19.0,
+    "bodyDecay": 480.0,
+    "bodyFm": 0.09,
+    "bodyFmRatio": 2.26,
+    "bodyLevel": 0.71,
+    "shellModel": "Drumhead",
+    "malletType": "Skin Thump",
+    "shellTune": 3.0,
+    "shellTension": 0.26,
+    "strikePos": 0.68,
+    "shellStretch": -0.1,
+    "shellDecay": 620.0,
+    "shellDamp": 0.57,
+    "shellSpread": 0.19,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.94,
+    "wireColor": "Air Sizzle",
+    "wireBuzz": 0.17,
+    "clickAmt": 0.68,
+    "clickTone": 3570.0,
+    "wireDuck": 0.47,
+    "wireDuckMs": 42.0,
+    "wireTone": 5520.0,
+    "wireDecay": 230.0,
+    "wireWidth": 0.29,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.27,
+    "humanize": 0.16,
+    "disperserAmt": 0.06,
+    "disperserHz": 489.0,
+    "drive": 0.25,
+    "driveModel": "Clip",
+    "scoopAmt": -0.16,
+    "roomAmt": 0.12,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": -0.3,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Chromatic",
+    "ghostBelow": 0.36,
+    "chokeMode": "Poly 4",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Slap",
+        "Edge",
+        "Skin",
+        "Drive",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shellDamp",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "smack",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "strikePos",
+            "amount": -0.97
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shellDecay",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "drive",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.88
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

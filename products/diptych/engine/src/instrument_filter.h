@@ -3,7 +3,7 @@
 
 #include "dp/instrument.h"
 
-#include <halide_filter.h>
+#include <hba/dsp/dual_filter.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 
@@ -109,8 +109,8 @@ class InstrumentFilter {
 
     InstrumentSpec target_{};
     double rate_ = 0.0;
-    hl::FilterSpec halideSpec_{};
-    hl::HalideFilter halide_{};
+    dual::FilterSpec halideSpec_{};
+    dual::VoiceFilter halide_{};
     std::array<hba::dsp::SvfState, vn::zplane::kMaxSections> sections_{};
     Bank current_{}, next_{};
     int remaining_ = 0;

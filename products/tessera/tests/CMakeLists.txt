@@ -19,7 +19,8 @@ if(TS_BUILD_PLUGIN)
     add_executable(ts_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(ts_plugin_tests)
     target_link_libraries(ts_plugin_tests PRIVATE Tessera hba_plugin_host_testing Catch2::Catch2WithMain ts_warnings)
-    target_compile_definitions(ts_plugin_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
+    target_compile_definitions(ts_plugin_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
+        TS_RECALL_FIXTURES="${PROJECT_SOURCE_DIR}/../../factory/release/fixtures")
     catch_discover_tests(ts_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 

@@ -16,6 +16,38 @@ const manual: ProductManual = {
     "Or play the chord: send a MIDI track to Prism Vein and hold notes. By default a held MIDI chord takes over from the progression, and MIDI hold keeps it after you let go.",
     "Set how much of the sound is coloured with Mix on the stage, and how long it rings with Decay on the Colour page. Raise Shield to keep the hits sharp.",
   ],
+  examples: [
+    {
+      title: "Make the ghost notes play the changes",
+      preset: "Break Chords",
+      setup:
+        "Loop a two-bar break from bar one at 172 BPM in 4/4. Use a take with little snare pickups between the backbeats. Put Prism Vein on the break and keep the sub bass on its own track.",
+      steps: [
+        "On Chords, set Chords From to Progression. Keep Chord 1 and the half-bar step. Write four bass notes, F, E♭, D♭ and C, each lasting two beats. They follow the roots of the four slots.",
+        "On Colour, bring Color down to 55%. Set Decay to 340 ms, about one beat. Listen for a pitched answer after each pickup.",
+        "Raise Shield to 75%. The attack can pass dry while the same hit still excites the Lattice. Start with Sensitivity at 60%, then lower it to 35% to let quieter strokes take more colour.",
+        "Drop the bass out for the last half of bar two. Listen for the suspended C chord to carry the turnaround into F minor.",
+      ],
+      listen:
+        "Compare the pickup immediately before beat four with the backbeat itself. If they blur into one pitched stroke, shorten Decay to 170 ms and keep Shield where it is.",
+      controls: ["chordSource", "progression", "decay", "shield", "shieldSens"],
+    },
+    {
+      title: "Give a sustained Reese the rhythm of a whisper",
+      preset: "Sidechain Voice",
+      setup:
+        "Record a whispered phrase with clipped syllables and one long vowel. Put Prism Vein on the recording. On another track hold a bright Reese for two bars, changing pitch under the long vowel.",
+      steps: [
+        "Route the Reese to the plug-in’s sidechain before its mixer fader, then pull that fader down. On Colour, check the graph reads CARRIER SIDECHAIN. A saw chord in the caption means the carrier feed needs attention.",
+        "Set Color to 100%, Shield to 0% and Morph to 0%. This exposes how the whisper shapes the carrier above Sub Lock. Stop the voice for half a bar and let the tail clear.",
+        "Compare 12 Bands with 32. Keep the higher count for finer vowel detail, then raise Shield to 25% to bring back the edges of the consonants.",
+        "Automate Morph up to 45% on the long vowel to blend the two spectra. Return it to zero before the clipped syllables repeat.",
+      ],
+      listen:
+        "Leave the dry Reese down and tap each syllable. If the last one runs into the next phrase, reduce Decay from 260 to 110 ms. Check the pitch change still comes through.",
+      controls: ["carrier", "morph", "bands", "shield", "decay"],
+    },
+  ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. Along the stage’s top are the input’s meter, Mix (Color), the latency your host compensates for, whether a sidechain is connected and heard, and the source strip, captioned Motion: M1 to M4, In, SC, Hit, Vel, Key, Whl, AT, Rnd and the matrix. A modulator’s chip opens its page; the others open the matrix.",
     "Under them is the prism: the output’s spectrum over the last four seconds as a heat map, with each chord note’s partials drawn through it as veins in that note’s colour. Under Sub Lock it is shaded and marked Mono below (or Dry below, with Sub Mono off); at its right edge the input and output are drawn side by side, with the tame’s cut per band. Three handles move Shift (the root’s vein, on the right), Sub Lock (on the left) and Tame Focus (at the right edge). Dragging Shift moves in whole semitones while Shift sits on one. Beside the prism, the chord panel names the chord it pulls toward and where it comes from, with the keyboard and the four chords.",

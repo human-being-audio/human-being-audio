@@ -10,6 +10,7 @@
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/stft.h>
+#include <hba/dsp/stn.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
@@ -24,34 +25,6 @@ namespace bn {
 namespace {
 
 constexpr double kTwoPi = hba::dsp::kTwoPi;
-
-// 19-comparator optimal Bose-Nelson sorting network for 9 elements; returns exact median v[4].
-inline float median9(std::array<float, 9> v) noexcept HBA_NONBLOCKING {
-    const auto cmp = [&](std::size_t a, std::size_t b) noexcept HBA_NONBLOCKING {
-        if (v[a] > v[b])
-            std::swap(v[a], v[b]);
-    };
-    cmp(1, 2);
-    cmp(4, 5);
-    cmp(7, 8);
-    cmp(0, 1);
-    cmp(3, 4);
-    cmp(6, 7);
-    cmp(1, 2);
-    cmp(4, 5);
-    cmp(7, 8);
-    cmp(0, 3);
-    cmp(5, 8);
-    cmp(4, 7);
-    cmp(3, 6);
-    cmp(1, 4);
-    cmp(2, 5);
-    cmp(4, 7);
-    cmp(4, 2);
-    cmp(6, 4);
-    cmp(4, 2);
-    return v[4];
-}
 
 // Exact-Reconstruction 3-Way Fuzzy STN Splitter (JAES 2023)
 // 1 forward stereo FFT + 9x9 horizontal/vertical median + raised-cosine fuzzy soft masks
@@ -161,12 +134,16 @@ class StnSplitter {
             return;
         hopCounter_ = 0;
 
-        for (int i = 0; i < size_; ++i) {
-            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
-            const float w = anaWin_[static_cast<std::size_t>(i)];
-            timeL_[static_cast<std::size_t>(i)] = inL_[idx] * w;
-            timeR_[static_cast<std::size_t>(i)] = inR_[idx] * w;
-        }
+        const auto analyse = [&](int first, int last, int offset) noexcept HBA_NONBLOCKING {
+            for (int i = first; i < last; ++i) {
+                const auto idx = static_cast<std::size_t>(i + offset);
+                const auto j = static_cast<std::size_t>(i);
+                timeL_[j] = inL_[idx] * anaWin_[j];
+                timeR_[j] = inR_[idx] * anaWin_[j];
+            }
+        };
+        analyse(0, size_ - pos_, pos_);
+        analyse(size_ - pos_, size_, pos_ - size_);
 
         fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
                            scratchRe_.data(), scratchIm_.data());
@@ -204,57 +181,42 @@ class StnSplitter {
         }
 
         if (runStnSynthesis) {
+            hba::dsp::stnMedians(magHist_, curMag, numBins_, scratchRe_, maskA_, maskB_);
+            // Clang can vectorize this loop by evaluating cosines even outside the transition bands.
+            // Preserve the early exits in the mask law. The median passes still vectorize.
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#endif
             for (int k = 0; k < numBins_; ++k) {
                 const auto idx = static_cast<std::size_t>(k);
-                std::array<float, 9> hWin{};
-                for (int f = 0; f < kHistFrames; ++f)
-                    hWin[static_cast<std::size_t>(f)] = magHist_[static_cast<std::size_t>(f)][idx];
-                const float mH = median9(hWin);
-
-                std::array<float, 9> vWin{};
-                for (int d = -4; d <= 4; ++d) {
-                    const int kb = std::clamp(k + d, 0, numBins_ - 1);
-                    vWin[static_cast<std::size_t>(d + 4)] = curMag[static_cast<std::size_t>(kb)];
-                }
-                const float mV = median9(vWin);
-
-                const auto masks = law::stnFuzzyMasks(mH, mV, focus01);
+                const auto masks = law::stnFuzzyMasks(maskA_[idx], maskB_[idx], focus01);
                 maskA_[idx] = masks[0];
                 maskB_[idx] = masks[1];
                 maskC_[idx] = masks[2];
-
-                const float rl = reL_[idx];
-                const float il = imL_[idx];
-                const float rr = reR_[idx];
-                const float ir = imR_[idx];
-
-                laneReL_[0][idx] = rl * masks[0];
-                laneImL_[0][idx] = il * masks[0];
-                laneReR_[0][idx] = rr * masks[0];
-                laneImR_[0][idx] = ir * masks[0];
-
-                laneReL_[1][idx] = rl * masks[1];
-                laneImL_[1][idx] = il * masks[1];
-                laneReR_[1][idx] = rr * masks[1];
-                laneImR_[1][idx] = ir * masks[1];
-
-                laneReL_[2][idx] = rl * masks[2];
-                laneImL_[2][idx] = il * masks[2];
-                laneReR_[2][idx] = rr * masks[2];
-                laneImR_[2][idx] = ir * masks[2];
             }
 
-            // Three inverse stereo FFTs sharing one forward FFT -> exact unity sum COLA!
-            for (int lane = 0; lane < kLaneCount; ++lane) {
-                const auto lu = static_cast<std::size_t>(lane);
-                fft_.inverseStereo(laneReL_[lu].data(), laneImL_[lu].data(), laneReR_[lu].data(), laneImR_[lu].data(),
-                                   timeL_.data(), timeR_.data());
-                for (int i = 0; i < size_; ++i) {
-                    const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
-                    const float w = synWin_[static_cast<std::size_t>(i)];
-                    outL_[lu][idx] += timeL_[static_cast<std::size_t>(i)] * w;
-                    outR_[lu][idx] += timeR_[static_cast<std::size_t>(i)] * w;
+            const std::array laneMasks{maskA_.data(), maskB_.data(), maskC_.data()};
+            for (std::size_t lu = 0; lu < laneMasks.size(); ++lu) {
+                for (int k = 0; k < numBins_; ++k) {
+                    const auto idx = static_cast<std::size_t>(k);
+                    const float gain = laneMasks[lu][idx];
+                    laneReL_[idx] = reL_[idx] * gain;
+                    laneImL_[idx] = imL_[idx] * gain;
+                    laneReR_[idx] = reR_[idx] * gain;
+                    laneImR_[idx] = imR_[idx] * gain;
                 }
+                fft_.inverseStereo(laneReL_.data(), laneImL_.data(), laneReR_.data(), laneImR_.data(), timeL_.data(),
+                                   timeR_.data());
+                const auto overlap = [&](int first, int last, int offset) noexcept HBA_NONBLOCKING {
+                    for (int i = first; i < last; ++i) {
+                        const auto idx = static_cast<std::size_t>(i + offset);
+                        const auto j = static_cast<std::size_t>(i);
+                        outL_[lu][idx] += timeL_[j] * synWin_[j];
+                        outR_[lu][idx] += timeR_[j] * synWin_[j];
+                    }
+                };
+                overlap(0, size_ - pos_, pos_);
+                overlap(size_ - pos_, size_, pos_ - size_);
             }
         }
 
@@ -380,10 +342,10 @@ class StnSplitter {
     std::array<float, kMaxBins> reR_{};
     std::array<float, kMaxBins> imR_{};
 
-    std::array<std::array<float, kMaxBins>, kLaneCount> laneReL_{};
-    std::array<std::array<float, kMaxBins>, kLaneCount> laneImL_{};
-    std::array<std::array<float, kMaxBins>, kLaneCount> laneReR_{};
-    std::array<std::array<float, kMaxBins>, kLaneCount> laneImR_{};
+    std::array<float, kMaxBins> laneReL_{};
+    std::array<float, kMaxBins> laneImL_{};
+    std::array<float, kMaxBins> laneReR_{};
+    std::array<float, kMaxBins> laneImR_{};
 
     std::array<std::array<float, kMaxBins>, kHistFrames> magHist_{};
     std::array<float, kMaxBins> prevMag_{};

@@ -1,0 +1,74 @@
+# Editing an individual clock never changes its neighbours.
+tick 6
+expect touchPlay 0
+expect lowRate 2
+expect midRate 5
+expect highRate 8
+down 300 152
+drag 390 142
+up 390 142
+expect lowRate 5
+expect lowGain 2
+expect midRate 5
+expect highRate 8
+expect sounding 0
+wheel 414 233 1
+expect midRate 6
+down 400 336
+drag 340 356
+up 340 356
+expect highRate 6
+expect highGain -4
+down 975 260
+drag 1039 341
+up 1039 341
+expect shear 0.5 0.01
+expect split 0.5 0.01
+# Touch and Hold work over the same surface.
+down 1084 85
+up 1084 85
+expect touchPlay 1
+down 301 260
+tick 10
+expect sounding 1
+up 301 260
+down 1084 85
+up 1084 85
+expect touchPlay 0
+tick 290
+expect sounding 0
+down 1150 85
+up 1150 85
+tick 12
+expect sounding 1
+down 1150 85
+up 1150 85
+note on
+tick 30
+down 141 437
+up 141 437
+tick 20
+down 530 648
+drag 620 610
+up 620 610
+tick 15
+focus 2
+tick 12
+focus 3
+tick 12
+focus 4
+tick 12
+focus 5
+tick 12
+focus 6
+tick 12
+focus 9 0
+tick 12
+focus 9 4
+tick 12
+focus 9 5
+tick 12
+focus 10
+tick 12
+note off
+tick 20

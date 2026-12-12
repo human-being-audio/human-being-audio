@@ -15,6 +15,38 @@ const manual: ProductManual = {
     "Open the Echo station and drag the echo handle up to send the moved sound into the echo; Resolve and Climb make each repeat move further or climb.",
     "Open the library from the preset name and move the eight macros along the bottom to hear each preset's main moves.",
   ],
+  examples: [
+    {
+      title: "Let an off-key stab resolve in the repeats",
+      preset: "Resolving Dub",
+      setup:
+        "In a G minor breakdown, put Continuum on a short horn stab on beat three. Pitch the sample 40 cents above D and leave the next bar empty on that track. The stab can keep its bite while the echoes settle into the backing.",
+      steps: [
+        "On Target, turn off MIDI notes set the target. Keep Root at G and Notes at Min7 so the repeats have G, B♭, D and F to aim for.",
+        "Set Morph to 15% and Reach to 1.5 st. Start with Resolve at 0%. Play the stab against a held G minor seventh chord and listen for the tuning rubbing on each return.",
+        "Leave Time at the dotted quarter and Feedback at 62%. Count the first two replies on the “and” of four and beat two of the next bar.",
+        "Raise Resolve to 80%. Each pass moves the pitched part closer to the chord and sheds more of the breath behind the attack.",
+      ],
+      listen:
+        "Solo the horn and compare the first repeat with the third. Bring the chords back. If the next change still carries the old harmony, cut Feedback to 38% and keep the first reply.",
+      controls: ["morph", "reach", "resolve", "echoTime", "echoFeedback"],
+    },
+    {
+      title: "Bend a held vowel through a chord change",
+      preset: "Borrowed Chord",
+      setup:
+        "A sung “ah” lasts two bars, but the chords change halfway through. Insert Continuum on the voice. On a separate track, play a plain organ sound holding A minor for a bar and F major for a bar.",
+      steps: [
+        "Feed the organ to the plug-in’s sidechain before its mixer fader. Pull that fader down so you hear the vocal alone. On Target, keep Sidechain selected and check that the lanes change at bar two.",
+        "Use a close voicing above middle C. Keep C and A held across the change and move only E to F. The organ’s overtones also supply targets, so turn off its chorus and reverb.",
+        "With Morph at 100%, compare Glide at 0 ms and 120 ms. Follow the bend across the bar line while the singer holds the same vowel.",
+        "Raise Formant to 75% to keep the vowel recognisable. Leave Texture at 100% to keep the intake of breath.",
+      ],
+      listen:
+        "Bring the organ back quietly. If the voice slides well past the chord change, shorten Glide to 45 ms. If the target display stays empty, check the sidechain feed with the organ fader down.",
+      controls: ["target", "morph", "glide", "formant", "texture"],
+    },
+  ],
   layout: [
     "The window is the studio's: the top bar, the stage, the deck of pages and the macro bar. The stage's top line reads the target, the Morph and the echo's time, beside the source strip: Mod 1 to Mod 4, Env, Key, Bend, Wheel, Pressure and the matrix. Below it the Field is a loom on one frequency axis: the 48 loudest partials the engine moves are threads, drawn from now at the bottom up through the last three seconds, so a glide is a thread bending into a lane. The target's tones are its lanes, and the lanes glow as far as they reach and as hard as Morph pulls. The lanes are the target in your hand: drag one sideways and its note moves, in every octave, a semitone at a time (drag E down and C Major becomes C Minor); drag the root's lane and every note moves with it; on a Harmonics target any lane moves the whole series. A set of notes that is no named chord or scale becomes Custom, and the drag is one undo step. Its handles are the picture's own: ROOT on the root's lane (drag it along the octave), REACH beside it (drag to widen or narrow the pull), MORPH on the rail at the right (or drag up and down anywhere on the Field away from the lanes and the handles) and GUARD along the floor, under which nothing moves. Hovering reads the frequency, the note, what a drag there would move, how hard the target pulls and how long ago a thread played. Under the Field a keyboard on the same axis lights the target's notes and marks the ones MIDI holds; clicking a key puts its note in the target or takes it out (the root stays), and on a Harmonics target makes it the fundamental's note. While MIDI Notes holds a chord, setting the target by hand lets go of it.",
     "Along the bottom are the stations, Glide, Target, Stack, Echo and Output, each drawing its part of the sound small with a summary under it; click one to open its page in the deck. Continuum opens at 1280 × 800, or smaller where the screen needs it (80% on a 1366 × 768 laptop); the size at the top bar's right end opens a menu from 70% to 200%, and the session keeps the size.",

@@ -311,7 +311,10 @@ def file_issue(body, run_url, run=gh):
 
 def watch(env, patience, today):
     """Every problem the watch finds, and the notes that don't fail it. `patience` sends every request."""
-    server = "production" if env.get("POLAR_SERVER") == "production" else "sandbox"
+    try:
+        server = store.server_name(env.get("POLAR_SERVER"))
+    except ValueError as error:
+        return [str(error)], []
     problems, notes = [], []
     try:
         mapping = json.loads(env.get("POLAR_BENEFITS") or "{}")

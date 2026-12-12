@@ -1,0 +1,244 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Terrace Clap",
+    "category": "Clap & Slap",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 179.0,
+    "bodyWave": "Tri-Punch",
+    "bodyPhase": 90.0,
+    "pitchDrop": 11.0,
+    "pitchCurve": 0.51,
+    "pitchTime": 40.0,
+    "bodyDecay": 215.0,
+    "bodyFm": 0.14,
+    "bodyFmRatio": 1.48,
+    "bodyLevel": 0.3,
+    "shellModel": "Drumhead",
+    "malletType": "Rim Flam",
+    "shellTune": 9.0,
+    "shellTension": 0.46,
+    "strikePos": 0.51,
+    "shellStretch": 0.11,
+    "shellDecay": 360.0,
+    "shellDamp": 0.33,
+    "shellSpread": 0.89,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.49,
+    "wireColor": "Air Sizzle",
+    "wireBuzz": 0.21,
+    "clickAmt": 0.51,
+    "clickTone": 3400.0,
+    "wireDuck": 0.31,
+    "wireDuckMs": 67.0,
+    "wireTone": 3300.0,
+    "wireDecay": 2814.8,
+    "wireWidth": 0.98,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.22,
+    "humanize": 0.16,
+    "disperserAmt": 0.32,
+    "disperserHz": 260.0,
+    "drive": 0.43,
+    "driveModel": "Tube",
+    "scoopAmt": 0.12,
+    "roomAmt": 0.62,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": 1.3,
+    "env1Time": 118.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Split Sub",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Bright",
+        "Pitch",
+        "Snap",
+        "Skin",
+        "Thump",
+        "Narrow",
+        "Tail",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Env 1",
+            "dest": "wireLevel",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bodyHz",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shellDecay",
+            "amount": 0.86
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shellLevel",
+            "amount": 0.88
+        },
+        {
+            "source": "Macro 5",
+            "dest": "bodyLevel",
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 5",
+            "dest": "bodyDecay",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 6",
+            "dest": "wireWidth",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "wireDecay",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": 0.18
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            0.94,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.1102,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.1356,
+            1.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.322,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.3475,
+            1.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.4661,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.4915,
+            1.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.678,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.7034,
+            1.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "smooth"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

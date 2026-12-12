@@ -1,0 +1,64 @@
+# Pick a law on the main stage. Drawing brings up the full transfer.
+tick 8
+down 207 79
+up 207 79
+tick 4
+expect shape 1 0.01
+down 509 79
+up 509 79
+tick 8
+expect shape 4 0.01
+# A fast descending stroke spanning the middle has to write the crossed points too.
+down 395 508
+drag 838 712
+up 838 712
+tick 4
+expect point1 1 0.03
+expect point4 0.625 0.03
+expect point8 0.125 0.03
+expect point9 -0.125 0.03
+expect point16 -1 0.03
+expect drive 15 0.01
+# Mirror the positive half, flatten, then restore the diagonal.
+down 727 535
+up 727 535
+tick 3
+down 977 562
+up 977 562
+tick 3
+expect point5 -0.73 0.03
+down 114 688
+up 114 688
+tick 3
+expect point1 -1 0.001
+expect point5 -0.5 0.001
+expect point16 1 0.001
+# A -12 dB reference tone passes a linear curve unchanged at 0 dB drive.
+param drive 0
+tick 3
+expect harmonic.1 -12 0.01
+expect harmonic.2 -72 0.01
+expect harmonic.3 -72 0.01
+# A hard full-wave rectifier doubles the frequency. Its second harmonic
+# reaches 4/(3 pi) of the incoming sine amplitude, its fundamental vanishes.
+param shape 3
+param edge 1
+tick 5
+expect harmonic.1 -72 0.01
+expect harmonic.2 -19.444 0.012
+expect harmonic.3 -72 0.01
+# Resolve narrow corners at high gain on the driven transfer.
+param shape 1
+param drive 36
+param edge 1
+param bias 1
+param fold 1
+tick 5
+expect transfer.maxError 0 0.006
+param shape 4
+param point2 1
+param point3 -1
+param point4 1
+param point9 -1
+tick 5
+expect transfer.maxError 0 0.006

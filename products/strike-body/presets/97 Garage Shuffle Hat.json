@@ -1,0 +1,186 @@
+{
+    "format": "strike-body-preset",
+    "version": 3,
+    "name": "Garage Shuffle Hat",
+    "category": "FX & Hats",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "punch": 0.0,
+    "tight": 0.0,
+    "metal": 0.0,
+    "smack": 0.0,
+    "force": 1.0,
+    "bodyHz": 293.0,
+    "bodyWave": "Warm Sine",
+    "bodyPhase": 90.0,
+    "pitchDrop": 3.0,
+    "pitchCurve": 0.52,
+    "pitchTime": 21.0,
+    "bodyDecay": 230.0,
+    "bodyFm": 0.23,
+    "bodyFmRatio": 4.24,
+    "bodyLevel": 0.14,
+    "shellModel": "Metallic Bar",
+    "malletType": "Rim Flam",
+    "shellTune": 17.0,
+    "shellTension": 0.21,
+    "strikePos": 0.54,
+    "shellStretch": 0.19,
+    "shellDecay": 620.0,
+    "shellDamp": 0.48,
+    "shellSpread": 0.59,
+    "shellOffsetMs": 0.0,
+    "shellInvert": false,
+    "shellLevel": 0.71,
+    "wireColor": "Air Sizzle",
+    "wireBuzz": 0.26,
+    "clickAmt": 0.52,
+    "clickTone": 6510.0,
+    "wireDuck": 0.58,
+    "wireDuckMs": 88.0,
+    "wireTone": 8500.0,
+    "wireDecay": 970.0,
+    "wireWidth": 0.81,
+    "wireOffsetMs": 0.0,
+    "wireInvert": false,
+    "wireLevel": 0.94,
+    "humanize": 0.16,
+    "disperserAmt": 0.22,
+    "disperserHz": 950.0,
+    "drive": 0.28,
+    "driveModel": "Tube",
+    "scoopAmt": -0.04,
+    "roomAmt": 0.16,
+    "subMono": true,
+    "limiter": true,
+    "outputDb": 0.2,
+    "env1Time": 300.0,
+    "env2Time": 80.0,
+    "lfoShape": "Sine",
+    "lfoMode": "Retrig",
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoPhase": 0.0,
+    "keyTrack": "Kit",
+    "ghostBelow": 0.36,
+    "chokeMode": "Mono",
+    "bodyMute": false,
+    "shellMute": false,
+    "wireMute": false,
+    "layerSolo": "Off",
+    "macroNames": [
+        "Dark",
+        "Open",
+        "Choke",
+        "Clank",
+        "Ring",
+        "Narrow",
+        "Warm",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "wireTone",
+            "amount": -0.67
+        },
+        {
+            "source": "Macro 2",
+            "dest": "wireDecay",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tight",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "wireLevel",
+            "amount": -0.95
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shellDecay",
+            "amount": 0.97
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shellTune",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 6",
+            "dest": "wireWidth",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "drive",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomAmt",
+            "amount": 0.84
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tight",
+            "amount": -0.17
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.8,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ]
+}

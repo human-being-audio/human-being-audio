@@ -59,6 +59,23 @@ The defaults take about 15 minutes for 23 products. Use them unchanged for a com
 
 Probe a particular sound with `--program` (index in `presets/programs.txt`). Use `--role` for a different compatible stimulus on one product. Hold both constant across a comparison. Different performances exercise different work, so a ranking is a list of places to investigate. It does not compare equal polyphony or establish a worst case.
 
+### Waiting for a generated asset
+
+Some programs start a background render when selected. To measure playback with that asset already present, choose a unique, stable top-level XML child in the plug-in's session. For Lineage's Velvet Horizon, use `Print`.
+
+```sh
+"$probe" "$plugins/Lineage.vst3" bass 48000 64 1 --check --wait-for-state-child Print
+python3 research/performance/run.py lineage --probe "$probe" --vst3-dir "$plugins" \
+  --output build/lineage-ready --wait-for-state-child Print --repeats 6
+python3 research/performance/report.py build/lineage-ready --view trials
+```
+
+The option applies to every selected plug-in and both builds with `--candidate-dir`. The empty host stays unchanged. After program selection, the host polls the session on the message thread with transport stopped, allowing 20 ms of dispatch between reads for up to 12 seconds. It requires exactly one direct child with the case-sensitive tag, then processes one extra silent stopped block before warm-up. A timeout, duplicate, disappearance or change by the final session read invalidates the run.
+
+The manifest records `state_child`. Gated traces and reports also give `prime_blocks` and `state_child_fnv64`, the 16-digit FNV-1a hash of JUCE's single-line UTF-8 serialization of that child without the XML header. Summaries and pairs require a stable fingerprint per workload. Check the audio fingerprints too. The tag shows that the processor has published state. It does not timestamp the worker or prove when the engine first uses it.
+
+Compare only runs with the same wait setting. Waiting moves worker cost outside the playback window and session reads can increase the process memory high-water mark. Leave the option off to reproduce the original catalog screen.
+
 ### Reading the measurements
 
 Each gzip JSON stores active blocks in order as `[wall_ns, thread_cpu_ns, start_lateness_ns, midi_event_count]`. The first active block has index 0. Time from transport start is `(warmup_blocks + index) * block / rate` seconds. The budget is `block / rate` seconds, or 1.333 ms at 64 frames and 5.333 ms at 256 frames, both at 48 kHz.
@@ -67,6 +84,7 @@ Each gzip JSON stores active blocks in order as `[wall_ns, thread_cpu_ns, start_
 |---|---|
 | cpu_pct | Sum of callback thread CPU divided by audio duration, as a percentage of one core. Includes clock overhead. |
 | process_pct | CPU time of all host threads, including workers, message dispatch, input handling and instrumentation, divided by audio duration. Can exceed 100%. |
+| process_instructions, process_cycles | Process-wide counter differences between the warm and end snapshots, when both advance. Includes host work. Compare only equal-length runs on the same machine. Use these to investigate changes in work when CPU time varies with scheduling or clock speed. Callback timing still determines whether the block met its deadline. |
 | wall_pct, p50_pct … p999_pct | Mean and nearest-rank percentiles of elapsed callback time as a percentage of the block budget. With 750 observations p99.9 is the maximum. |
 | p99_cpu_pct, max_cpu_pct | Thread CPU tail and maximum on the same scale. A long wall time with low CPU can include preemption or waiting. |
 | overruns, cpu_overruns | Number of callbacks whose elapsed time or thread CPU respectively exceeded the full budget. |

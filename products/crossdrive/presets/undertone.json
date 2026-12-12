@@ -1,0 +1,254 @@
+{
+    "format": "crossdrive-preset",
+    "version": 1,
+    "name": "Undertone",
+    "category": "Bus",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "lowMid": 0.35,
+        "lowHigh": 0.33,
+        "midHigh": 0.43,
+        "trio": 0.12,
+        "drive": 6.5,
+        "edge": 0.22,
+        "bias": -0.13,
+        "fold": 0.035,
+        "lowSplit": 161.0,
+        "highSplit": 4230.0,
+        "lowFeed": -1.0,
+        "midFeed": 1.0,
+        "highFeed": 1.0,
+        "solo": "Mix",
+        "spread": 0.06,
+        "trim": 0.88,
+        "lowOut": 0.0,
+        "midOut": 0.0,
+        "highOut": 0.4,
+        "mix": 0.76,
+        "inputGain": 0.0,
+        "outputGain": -1.1,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 0.55,
+        "envSens": 7.0,
+        "envAttack": 16.0,
+        "envRelease": 190.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 41.45,
+        "envSource": "Input",
+        "mod1On": false,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1/2",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5,
+        "shape": "Uneven",
+        "lowWet": 0.45,
+        "midWet": 0.78,
+        "highWet": 0.71,
+        "point1": -1.0,
+        "point2": -0.875,
+        "point3": -0.75,
+        "point4": -0.625,
+        "point5": -0.5,
+        "point6": -0.375,
+        "point7": -0.25,
+        "point8": -0.125,
+        "point9": 0.125,
+        "point10": 0.25,
+        "point11": 0.375,
+        "point12": 0.5,
+        "point13": 0.625,
+        "point14": 0.75,
+        "point15": 0.875,
+        "point16": 1.0
+    },
+    "macroNames": [
+        "Shine",
+        "Brown",
+        "Body",
+        "Velvet",
+        "Grit",
+        "Smile",
+        "Dark",
+        "Loft"
+    ],
+    "modMatrix": [
+        {
+            "source": "Env",
+            "dest": "lowWet",
+            "amount": -0.31
+        },
+        {
+            "source": "Env",
+            "dest": "highFeed",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highFeed",
+            "amount": 0.69
+        },
+        {
+            "source": "Macro 1",
+            "dest": "mix",
+            "amount": 0.18
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 2",
+            "dest": "midFeed",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 2",
+            "dest": "lowMid",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 3",
+            "dest": "lowWet",
+            "amount": 0.47
+        },
+        {
+            "source": "Macro 3",
+            "dest": "lowFeed",
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.27
+        },
+        {
+            "source": "Macro 4",
+            "dest": "edge",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 4",
+            "dest": "bias",
+            "amount": -0.79
+        },
+        {
+            "source": "Macro 4",
+            "dest": "drive",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 4",
+            "dest": "highOut",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 5",
+            "dest": "fold",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 5",
+            "dest": "midFeed",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mix",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 6",
+            "dest": "midOut",
+            "amount": -0.71
+        },
+        {
+            "source": "Macro 6",
+            "dest": "highOut",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 7",
+            "dest": "highSplit",
+            "amount": -0.25
+        },
+        {
+            "source": "Macro 7",
+            "dest": "highOut",
+            "amount": -0.86
+        },
+        {
+            "source": "Macro 8",
+            "dest": "spread",
+            "amount": 0.87
+        },
+        {
+            "source": "Macro 8",
+            "dest": "highOut",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.32
+        }
+    ]
+}

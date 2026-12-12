@@ -21,19 +21,20 @@ from factory import catalog
 from research.performance.metrics import summarize
 
 ROLES = {
-    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier"),
+    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand"),
     "chord": ("catenary", "halide", "tessera"),
     "kick": ("datum",),
     "snare": ("strike-body",),
     "sequence": ("cutline",),
     "midi-fx": ("prism-vein", "recoil"),
     "sidechain": ("conduit",),
-    "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "aperture", "remanence",
-            "crestline", "coriolis"),
+    "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "crossdrive", "aperture",
+            "remanence", "crestline", "coriolis"),
 }
 DEFAULT_ROLE = {slug: role for role, slugs in ROLES.items() for slug in slugs}
 CONTROL = "empty-host"
 CANDIDATE = "@candidate"
+STATE_TAG = r"[A-Za-z_][A-Za-z0-9_.-]*"
 
 
 def digest(path):
@@ -89,6 +90,18 @@ def validate(raw, expected, rate, block, seconds):
                            warmup_blocks=(2 * rate + block - 1) // block).items():
         if key != "sha256" and raw.get(key) != value:
             raise ValueError(f"Expected {key} {value!r}, got {raw.get(key)!r}")
+    if "state_child" in expected:
+        child = expected["state_child"]
+        if expected.get("slug") == CONTROL or not isinstance(child, str) or not re.fullmatch(STATE_TAG, child):
+            raise ValueError(f"Expected a plug-in state_child matching {STATE_TAG}")
+        fingerprint = raw.get("state_child_fnv64")
+        if not isinstance(fingerprint, str) or not re.fullmatch("[0-9a-f]{16}", fingerprint):
+            raise ValueError(f"Expected state_child_fnv64 for {child!r} as 16 lowercase hex digits")
+        primes = raw.get("prime_blocks")
+        if type(primes) is not int or not (primes == 2 or (primes == 3 and raw.get("program") == 0)):
+            raise ValueError("Expected prime_blocks to include one extra stopped block for the state child")
+    elif "state_child" in raw or "state_child_fnv64" in raw:
+        raise ValueError("Unexpected state_child or state_child_fnv64 in an ungated trace")
     stats = summarize(raw)
     if stats["n"] != (seconds * rate + block - 1) // block:
         raise ValueError("Incomplete active trace")
@@ -122,6 +135,8 @@ def run(args):
             if suffix and case["sha256"] == cases[slug]["sha256"]:
                 raise ValueError(f"{slug} has identical executables. Check both builds before comparing.")
             cases[key] = dict(case, role=args.role or DEFAULT_ROLE[slug], vendor=catalog.studio()["publisher"])
+            if args.wait_for_state_child is not None:
+                cases[key]["state_child"] = args.wait_for_state_child
     order = list(plan(slugs, args.blocks, args.repeats, args.seed, paired=bool(args.candidate_dir)))
     system = {key: command("sysctl", "-n", key) for key in
               ("hw.model", "hw.memsize", "hw.physicalcpu", "machdep.cpu.brand_string")}
@@ -139,6 +154,8 @@ def run(args):
         key = f"{repeat}-{slug}-{block}"
         cmd = [args.probe, paths[slug], cases[slug]["role"], str(args.rate), str(block),
                str(args.program), str(args.seconds)]
+        if "state_child" in cases[slug]:
+            cmd.extend(["--wait-for-state-child", cases[slug]["state_child"]])
         start = now()
         load = os.getloadavg()[0]
         try:
@@ -173,12 +190,16 @@ if __name__ == "__main__":
     parser.add_argument("--rate", type=int, default=48000)
     parser.add_argument("--blocks", type=int, nargs="+", default=[64, 256])
     parser.add_argument("--program", type=int, default=1, help="Zero-based factory index")
+    parser.add_argument("--wait-for-state-child", metavar="TAG",
+                        help="Wait up to 12 s with transport stopped for one session child on each plug-in")
     parser.add_argument("--role", choices=ROLES, help="Override stimulus on one product")
     parser.add_argument("--seconds", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("products", nargs="*", help="Catalog slugs, all by default")
     args = parser.parse_args()
+    if args.wait_for_state_child is not None and not re.fullmatch(STATE_TAG, args.wait_for_state_child):
+        parser.error(f"--wait-for-state-child needs one tag matching {STATE_TAG}")
     if args.role and len(args.products) != 1:
         parser.error("--role needs exactly one product")
     if not (8000 <= args.rate <= 192000 and 1 <= args.seconds <= 120 and args.repeats >= 1

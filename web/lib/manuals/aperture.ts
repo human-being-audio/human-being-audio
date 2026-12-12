@@ -15,6 +15,38 @@ const manual: ProductManual = {
     "Open the library from the preset name and load one of the 36 factory presets, then play the eight macros along the foot of the window.",
     "To play the reverb like an instrument, route MIDI into Aperture and set MIDI Door on the Envelope page to Gate (opens only while you hold a note) or Choke (shuts and drains the chamber whenever you strike a note).",
   ],
+  examples: [
+    {
+      title: "Pull the snare into the drop",
+      preset: "Half-Bar Inhale",
+      setup:
+        "Copy a single snare to its own audio track on beat three of the bar before a drop. Trim the copy to the first 60 ms. Keep the original break on its own track and insert Aperture on the copy.",
+      steps: [
+        "Set Mix to 100%, Duck to 0% and Shield to 0%. The copy now feeds its full attack into the room without adding a second dry snare.",
+        "On Envelope, leave Sync window to tempo on and Window at 1/2. Set Pre-Delay to 0 ms. At 172 BPM the window spans about 698 ms, the two beats left before the drop.",
+        "Set Balance to −100% to isolate the velvet chamber. Compare Shape at −80% and +90%. Keep the rising contour so the loud end points into the kick.",
+        "Set Door to 12 ms. Automate Choke on just before the downbeat and off again a beat later, while the copy is silent.",
+      ],
+      listen:
+        "Solo the copy, then add only the first kick. If the swell softens the kick, move the Choke point 12 ms earlier. If you hear two snare attacks, check Mix first.",
+      controls: ["mix", "dvnBeats", "balance", "shape", "choke"],
+    },
+    {
+      title: "Let a long vocal tail breathe around the break",
+      preset: "Sidechain Cloud",
+      setup:
+        "Send a short vocal chop to a dedicated return with Aperture. Loop a two-bar break with a missing snare in the second bar. Use that gap to judge how far the room comes forward between hits.",
+      steps: [
+        "Set Mix to 100% and lock it on Output. Send only the vocal to the return. Route the kick and snare group to the plug-in’s sidechain, leaving the hats out.",
+        "Under Follower Listens To, change Input to Sidechain. Keep Duck at 82% and Attack at 3 ms. Watch the Duck meter during the vocal’s silence. It should still move on the drums.",
+        "Compare Release at 60 ms and 300 ms. At 172 BPM an eighth note lasts about 174 ms. Try 150 ms so the tail has room to return before the next offbeat.",
+        "Turn Duck down to zero for one pass. Restore it and raise the return fader until the missing snare exposes the shimmer.",
+      ],
+      listen:
+        "Listen to the space after the kick. If the return barely moves and the Duck meter stays low on hits, raise Sens by 6 dB. If the hats make it flutter, check the sidechain routing.",
+      controls: ["envSource", "duck", "envAttack", "envRelease", "envSens"],
+    },
+  ],
   layout: [
     "The window follows the studio layout: the top bar, the stage, the deck of pages and the macro bar. The stage’s top line summarises the active space (the velvet shape and window, the FDN geometry and decay or Frozen state, plus Shimmer and MIDI Door or Choke when active). On the left sits the Space Envelope: the Dark Velvet Noise pulse cloud and contour in cobalt cyan, the 8×8 FDN RT60 tail in aqua-teal (warming toward violet as Shimmer rises), and the combined hybrid outline in ink, with beat markers whenever Window Sync is on and a red shutter curtain whenever Choke closes.",
     "Two handles sit on the Space Envelope: drag DVN sideways for Window and up and down for Shape; drag FDN sideways for Decay and up and down for Shimmer. Each handle’s ring marks its resting position and its dot tracks live modulation. On the right sits the Virtual Chamber octagon, scaled by Size and geometry, with its Diffusion scattering web, inner Shimmer prism and Doppler wave rings when walls move; drag it to sweep Size live (hold Shift for fine movement, double-click to reset), or click without dragging to open the Space page. Below the chamber are the DVN ↔ FDN Balance tape and the Choke and Freeze toggles.",
