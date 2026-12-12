@@ -1,0 +1,71 @@
+"""Summarize one VST3 run against the duration of the audio it processed."""
+
+import math
+
+MIB = 1 << 20
+
+
+def _count(value, field, minimum=0):
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"Expected {field} to be an integer >= {minimum}, got {value!r}")
+    return value
+
+
+def summarize(raw):
+    """Use only active callbacks. The first longest callback supplies all worst_* fields."""
+    if not isinstance(raw, dict):
+        raise ValueError("Expected a probe result object")
+    rate = raw.get("rate")
+    if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0:
+        raise ValueError("Expected a positive finite sample rate")
+    budget = _count(raw.get("block"), "block", 1) * 1_000_000_000 / rate
+    _count(raw.get("warmup_blocks"), "warmup_blocks")
+    process = _count(raw.get("process_cpu_ns"), "process_cpu_ns")
+    blocks = raw.get("blocks")
+    if not isinstance(blocks, list) or not blocks:
+        raise ValueError("Expected a nonempty list of active blocks")
+    for i, row in enumerate(blocks):
+        if not isinstance(row, list) or len(row) != 4 or any(type(v) is not int or v < 0 for v in row):
+            raise ValueError(f"Expected blocks[{i}] to contain four nonnegative integers "
+                             "[wall_ns, thread_cpu_ns, start_lateness_ns, midi_event_count]")
+    memory = raw.get("memory")
+    for stage in ("before", "prepared", "warm", "end"):
+        if not isinstance(memory, dict) or not isinstance(memory.get(stage), dict):
+            raise ValueError(f"Expected a memory.{stage} snapshot")
+        for field in ("footprint_bytes", "peak_footprint_bytes", "rss_bytes"):
+            _count(memory[stage].get(field), f"memory.{stage}.{field}")
+
+    n = len(blocks)
+    wall, cpu, late, midi = zip(*blocks)
+    ordered = sorted(wall)
+    worst = wall.index(ordered[-1])
+    before, warm, end = memory["before"], memory["warm"], memory["end"]
+
+    def percentile(per_mille, samples=ordered):
+        # Nearest rank, indexed from zero. Integer arithmetic keeps exact ranks exact.
+        return samples[(per_mille * n - 1) // 1000] * 100 / budget
+
+    return {
+        "n": n,
+        "cpu_pct": sum(cpu) * 100 / (budget * n),
+        "process_pct": process * 100 / (budget * n),
+        "wall_pct": sum(wall) * 100 / (budget * n),
+        "p50_pct": percentile(500),
+        "p95_pct": percentile(950),
+        "p99_pct": percentile(990),
+        "p999_pct": percentile(999),
+        "p99_cpu_pct": percentile(990, sorted(cpu)),
+        "max_pct": ordered[-1] * 100 / budget,
+        "max_cpu_pct": max(cpu) * 100 / budget,
+        "overruns": sum(w > budget for w in wall),
+        "cpu_overruns": sum(c > budget for c in cpu),
+        "late_finishes": sum(delay + w > budget for delay, w in zip(late, wall)),
+        "worst_block": worst,
+        "worst_cpu_pct": cpu[worst] * 100 / budget,
+        "worst_late_us": late[worst] / 1000,
+        "worst_midi": midi[worst],
+        "footprint_mib": (end["footprint_bytes"] - before["footprint_bytes"]) / MIB,
+        "peak_mib": (end["peak_footprint_bytes"] - before["footprint_bytes"]) / MIB,
+        "growth_mib": (end["footprint_bytes"] - warm["footprint_bytes"]) / MIB,
+        "rss_mib": (end["rss_bytes"] - before["rss_bytes"]) / MIB,
+    }

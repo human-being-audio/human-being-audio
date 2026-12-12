@@ -535,13 +535,17 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
     glideModeCur = static_cast<GlideMode>(std::clamp(p.choice(ParamId::glideMode), 0, 1));
     octaveSt = kOctaveSemitones[static_cast<std::size_t>(std::clamp(p.choice(ParamId::octave), 0, 3))];
     updateClock(transport);
+    // A MIDI event can split a block even inside a control period. Only the last tick in this
+    // process call is visible through modulation(), and a short call may have no tick at all.
+    if (countdown < numSamples)
+        prepareModulation(p);
 
     int n = 0;
     if (!idle) {
         double blockMinLimGain = 1.0;
         for (; n < numSamples; ++n) {
             if (countdown == 0) {
-                controlTick(p);
+                controlTick(p, numSamples - n <= controlBase);
                 countdown = controlBase;
             }
             --countdown;
@@ -762,7 +766,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
         // The modulation keeps its control periods while the DSP sleeps.
         for (; n < numSamples; ++n) {
             if (countdown == 0) {
-                modTick(p, tickCoef, false);
+                modTick(p, tickCoef, false, numSamples - n <= controlBase);
                 countdown = controlBase;
             }
             --countdown;

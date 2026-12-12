@@ -116,6 +116,27 @@ struct ImprintData {
     friend bool operator==(const ImprintData&, const ImprintData&) = default;
 };
 
+// Only the cube and its imprints determine the logarithms at the eight corners. The morph
+// coordinates and stereo shift can move on every tick without changing any of them.
+class PreparedCube {
+  public:
+    void prepare(int cubeIndex, const ImprintData* imprint) noexcept HBA_NONBLOCKING;
+    // The opposite channel takes the negated stereo offset through the same morph.
+    ResolvedLattice resolve(float morphX, float morphY, float morphZ, float freqSemitones, float resAmount,
+                            float transform, float stereoOffsetSt, int activeStages, int topology,
+                            ResolvedLattice* opposite = nullptr) const noexcept HBA_NONBLOCKING;
+
+  private:
+    struct Section {
+        double poleHz, poleQ, zeroHz, zeroQ;
+    };
+    struct Corner {
+        std::array<Section, kNumStages> stages;
+        double makeupDb;
+    };
+    std::array<Corner, kNumCorners> corners_{};
+};
+
 // Interpolates a 3D cube in log-frequency and log-Q coordinates, applies frequency
 // shift (semitones), resonance scaling (0..1 -> Q up to 45), dipole transform (-1..1),
 // alternating binaural stereo channel shift (semitones), and analytical passband auto-makeup.
