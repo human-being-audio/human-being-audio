@@ -9,6 +9,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <hba/core/preset_json.h>
+#include <hba/core/preset_order.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -36,13 +37,7 @@ inline PresetSaveResult writeUserPreset(const juce::File& directory, std::string
     return writeUserPreset(utf8Path(directory.getFullPathName().toStdString()), name, text, replace);
 }
 
-inline int wrappedStepIndex(int current, int delta, int count) noexcept {
-    if (count <= 0)
-        return -1;
-    if (current < 0)
-        return 0;
-    return ((current + delta) % count + count) % count;
-}
+using hba::core::wrappedStepIndex;
 
 template <typename ParseFn> inline auto invokeParsePreset(ParseFn& parsePreset, std::string_view json) {
     if constexpr (requires { parsePreset(json); })
@@ -54,12 +49,9 @@ template <typename ParseFn> inline auto invokeParsePreset(ParseFn& parsePreset, 
 template <typename PresetT, typename GetResourceFn, typename ParseFn, typename RankFn>
 inline std::vector<PresetT> scanFactoryPresets(const char* const* resourceNames, const char* const* originalFilenames,
                                                int count, GetResourceFn&& getResource, ParseFn&& parsePreset,
-                                               RankFn&& categoryRank, bool sortByOriginalFilename = false) {
-    struct Item {
-        std::string origName;
-        PresetT preset;
-    };
-    std::vector<Item> items;
+                                               RankFn&& categoryRank, bool sortByOriginalFilename = false,
+                                               std::string_view opening = {}) {
+    std::vector<hba::core::FactoryItem<PresetT>> items;
     items.reserve(static_cast<std::size_t>(std::max(0, count)));
     for (int i = 0; i < count; ++i) {
         int size = 0;
@@ -74,20 +66,8 @@ inline std::vector<PresetT> scanFactoryPresets(const char* const* resourceNames,
         }
     }
 
-    std::stable_sort(items.begin(), items.end(), [&](const Item& a, const Item& b) {
-        const auto ra = categoryRank(a.preset.category);
-        const auto rb = categoryRank(b.preset.category);
-        if (sortByOriginalFilename)
-            return std::tie(ra, a.origName) < std::tie(rb, b.origName);
-        return std::make_tuple(ra, std::string_view(a.preset.name)) <
-               std::make_tuple(rb, std::string_view(b.preset.name));
-    });
-
-    std::vector<PresetT> out;
-    out.reserve(items.size());
-    for (auto& item : items)
-        out.push_back(std::move(item.preset));
-    return out;
+    hba::core::orderFactoryPresets(items, categoryRank, sortByOriginalFilename, opening);
+    return hba::core::factoryValues(std::move(items));
 }
 
 namespace detail {

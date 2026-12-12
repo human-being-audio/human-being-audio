@@ -15,7 +15,7 @@ namespace sn {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = sn::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -23,11 +23,8 @@ struct PresetTraits {
         RouteStore& routes;
     };
     static constexpr const char* nameProperty = "StrandPresetName";
-    static constexpr std::string_view opening = "Night Ferry";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serializePreset(preset); }
     // Its parameters (not Quality or the touch pad), curves, routes and macro names.

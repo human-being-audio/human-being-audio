@@ -87,7 +87,7 @@ const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
 const double r = gz / gp;
 const double norm = 1.0 / std::max(0.25, r);
 
-// Resonance damping (engine/src/pole_zero.h:87-89):
+// Resonance damping (engine/src/pole_zero.h:212-214):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
@@ -102,7 +102,7 @@ const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
 const auto pf = interpolate(&Section::poleHz);
 const auto pq = interpolate(&Section::poleQ);`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:521-527
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:571-577
 double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
 subSplit[0].process(splitCoefs, inL, loL, hiL);
 subSplit[1].process(splitCoefs, inR, loR, hiR);

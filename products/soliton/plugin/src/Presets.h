@@ -45,7 +45,7 @@ class ImageStore {
     std::atomic<std::uint64_t> revision_{};
 };
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = so::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -54,11 +54,8 @@ struct PresetTraits {
         ImageStore& images;
     };
     static constexpr const char* nameProperty = "SolitonPresetName";
-    static constexpr std::string_view opening = "Tidal Glass";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serializePreset(preset); }
     // Its parameters (not Quality or the touch pad), curves, routes and macro names.

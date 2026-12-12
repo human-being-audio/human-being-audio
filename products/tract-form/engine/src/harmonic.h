@@ -208,20 +208,26 @@ public:
             combDelay_.to(combDelaySamples, steps);
         }
     }
-    void advance() noexcept TF_NONBLOCKING {
+    // `everyBand`: this sample's channels read every band below the count (Phaser, Disperse), not only
+    // the bands that sound (Bell) or none (Comb). Only the coefficients read are made.
+    void advance(bool everyBand) noexcept TF_NONBLOCKING {
         depth_.next();
         res_.next();
         combDelay_.next();
         for (int i = 0; i < kSculptMaxBands; ++i) {
             auto& b = bands_[static_cast<std::size_t>(i)];
-            const bool needCoefs = active(b) || i < activeCount_;
-            if (!needCoefs)
+            const bool below = i < activeCount_;
+            if (!active(b) && !below)
                 continue;
             b.g.next();
             b.k.next();
             b.m.next();
-            b.coefs = hba::dsp::SvfCoefs::fromGK(b.g.value, b.k.value);
+            if (active(b) || (everyBand && below))
+                b.coefs = hba::dsp::SvfCoefs::fromGK(b.g.value, b.k.value);
         }
+    }
+    static bool readsEveryBand(SculptMode mode) noexcept TF_NONBLOCKING {
+        return mode == SculptMode::phaser || mode == SculptMode::disperse;
     }
     bool active(int band) const noexcept TF_NONBLOCKING { return active(bands_[static_cast<std::size_t>(band)]); }
     const hba::dsp::SvfCoefs& coefs(int band) const noexcept TF_NONBLOCKING {

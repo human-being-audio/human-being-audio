@@ -60,7 +60,7 @@ export const lessons = [
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
     screenshot: 1,
-    line: 441,
+    line: 471,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
       "When you jump from left to right, the filter travels there in tiny steps. This is called smoothing. It helps prevent a click when a control changes suddenly. The movement you recorded still sets the rhythm.",
@@ -103,7 +103,7 @@ export const lessons = [
     catch:
       "If the kick loses its edge, shorten the bass note before the kick. That gives the drum a clean start without changing the tone of the whole phrase.",
     screenshot: 1,
-    line: 714,
+    line: 717,
     code: "outL += subL;",
     translation:
       "The synth sets the volume of the body first, then adds the sub to each speaker. That order is why you can turn Body to zero and still hear the low note. In the code, += means “add this to what’s already there”.",

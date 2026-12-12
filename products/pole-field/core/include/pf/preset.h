@@ -10,11 +10,20 @@
 #include "pf/modulators.h"
 #include "pf/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace pf {
+
+inline constexpr std::array<std::string_view, 7> kPresetCategories{"Neuro",    "Talk",     "Phase", "Metal",
+                                                                   "Env & FM", "Acoustic", "Breaks"};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
+    static constexpr std::string_view opening = "Neuro Chew";
+};
 
 inline constexpr int kPresetVersion = 2;
 

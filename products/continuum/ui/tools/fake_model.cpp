@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
+#include <hba/core/preset_order.h>
+
 #include "../src/pictures.h"
 
 #include <hba/core/hash.h>
@@ -115,23 +117,7 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& presetPath) {
-    namespace fs = std::filesystem;
-    const fs::path dir = fs::path(presetPath).parent_path();
-    if (!fs::is_directory(dir))
-        return;
-    std::vector<fs::path> files;
-    for (const auto& e : fs::directory_iterator(dir))
-        if (e.is_regular_file() && e.path().extension() == ".json")
-            files.push_back(e.path());
-    bank_.clear();
-    for (const auto& f : files)
-        if (const auto p = parsePreset(readText(f)))
-            bank_.push_back(*p);
-    // The plug-in's library order (plugin/src/Presets.h): Init first, then each category by name, each preset by name.
-    std::sort(bank_.begin(), bank_.end(), [](const Preset& a, const Preset& b) {
-        const auto rank = [](const Preset& p) { return std::tuple(p.category != "Init", p.category, p.name); };
-        return rank(a) < rank(b);
-    });
+    bank_ = hba::core::snapshotBank<hba::core::InitFirst>(presetPath, parsePreset);
     if (bank_.empty())
         bank_.push_back(Preset{});
     factoryCount_ = static_cast<int>(bank_.size());
@@ -156,18 +142,7 @@ void FakeModel::loadPreset(int index) {
     load(bank_[static_cast<std::size_t>(index)]);
 }
 
-void FakeModel::stepPreset(int delta) {
-    if (bank_.empty())
-        return;
-    int cur = 0;
-    for (std::size_t i = 0; i < bank_.size(); ++i)
-        if (bank_[i].name == name_) {
-            cur = static_cast<int>(i);
-            break;
-        }
-    const int n = static_cast<int>(bank_.size());
-    loadPreset(((cur + delta) % n + n) % n);
-}
+void FakeModel::stepPreset(int delta) { loadPreset(hba::core::stepPresetIndex(bank_, name_, delta)); }
 
 bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
     if (index < 0 || index >= static_cast<int>(bank_.size()))

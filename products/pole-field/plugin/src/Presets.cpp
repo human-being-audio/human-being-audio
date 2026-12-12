@@ -4,20 +4,11 @@
 #include <hba/host/parameters.h>
 #include <PoleFieldPresetsData.h>
 
-#include <algorithm>
-#include <array>
-
 namespace pf {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {PoleFieldPresetsData::namedResourceList, PoleFieldPresetsData::originalFilenames,
             PoleFieldPresetsData::namedResourceListSize, PoleFieldPresetsData::getNamedResource};
-}
-
-std::ptrdiff_t PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 7> kOrder{"Neuro",    "Talk",     "Phase", "Metal",
-                                                            "Env & FM", "Acoustic", "Breaks"};
-    return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

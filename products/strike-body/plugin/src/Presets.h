@@ -14,7 +14,7 @@
 
 namespace sb {
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = PresetData;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -22,12 +22,9 @@ struct PresetTraits {
         Matrix& matrix;
     };
     static constexpr const char* nameProperty = "StrikeBodyPresetName";
-    static constexpr std::string_view opening = "";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
     static constexpr auto& renamed = kRenamedPresets;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) {
         return parsePresetJson(json, error);
     }

@@ -111,14 +111,14 @@
     {
       "product": "strike-body",
       "test": "Each layer falls 60 dB when the formulas say",
-      "seconds": 150,
-      "reason": "Renders each layer of every factory preset alone and measures its decay; slowest under RealtimeSanitizer."
+      "seconds": 210,
+      "reason": "Renders each layer of every factory preset alone and measures its decay. Under RealtimeSanitizer it ran 65–98 s in four merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "strike-body",
       "test": "The anatomy measures what it says",
-      "seconds": 180,
-      "reason": "Measures seven sines, white noise and every layer of a hit through the anatomy grid; slowest under RealtimeSanitizer."
+      "seconds": 240,
+      "reason": "Measures seven sines, white noise and every layer of a hit through the anatomy grid. Under RealtimeSanitizer it ran 77–119 s in four merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "strike-body",
@@ -153,8 +153,8 @@
     {
       "product": "tract-form",
       "test": "determinism: the same input twice gives identical output",
-      "seconds": 120,
-      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders the same input twice."
+      "seconds": 300,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders the same input twice. Under RealtimeSanitizer it ran 107 s, 119 s and past 120 s three times in five merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "tract-form",
@@ -171,8 +171,8 @@
     {
       "product": "tract-form",
       "test": "every factory preset renders with a steady sub under the ceiling",
-      "seconds": 210,
-      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders every factory preset; RealtimeSanitizer runs it since HBA-319: 32 s on a 16-core machine, about three times that on a CI runner."
+      "seconds": 330,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: renders every factory preset; RealtimeSanitizer runs it since HBA-319. Under RealtimeSanitizer it ran 87–158 s in five merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "tract-form",
@@ -183,14 +183,14 @@
     {
       "product": "tract-form",
       "test": "every filter type stays finite and bounded at full resonance and drive",
-      "seconds": 150,
-      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: six filter types, before and after the growl, at full resonance and drive; slowest under RealtimeSanitizer."
+      "seconds": 270,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: six filter types, before and after the growl, at full resonance and drive. Under RealtimeSanitizer it ran 73–126 s in five merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "tract-form",
       "test": "every voice model and stack size stays on the harmonics with detune removed",
-      "seconds": 120,
-      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every voice model and stack size."
+      "seconds": 210,
+      "reason": "One of Tract Form's slow suites, which HBA-273 makes cheaper: every voice model and stack size. Under RealtimeSanitizer it ran 24–96 s in five merge-queue runs of 2026-12-12, so it may run twice the slowest."
     },
     {
       "product": "tract-form",

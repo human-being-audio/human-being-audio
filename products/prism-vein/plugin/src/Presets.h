@@ -17,7 +17,7 @@ namespace pv {
 // The Motion modulators' drawn curves.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = PresetData;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -26,11 +26,8 @@ struct PresetTraits {
         RouteStore& routes;
     };
     static constexpr const char* nameProperty = "PrismVeinPresetName";
-    static constexpr std::string_view opening = "";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     // A user preset saved by Prism Vein 1.0 has other engines and parameters and is not read.
     static std::optional<PresetData> parse(std::string_view json, std::string* error) {
         return parsePresetJson(json, error);

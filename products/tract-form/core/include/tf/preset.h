@@ -13,11 +13,22 @@
 #include "tf/modulators.h"
 #include "tf/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace tf {
+
+inline constexpr std::array<std::string_view, 6> kPresetCategories{"Rollers", "Classic", "Vocal",
+                                                                   "Reese",   "Sub",     "Pluck & Stab"};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
+    // The factory preset the parameters' defaults already are.
+    static constexpr std::string_view opening = "Coupled Reese";
+    static constexpr bool loadsOpening = false;
+};
 
 struct Preset {
     std::string name;

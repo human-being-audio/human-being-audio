@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "fake_model.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -86,6 +87,33 @@ struct GestureCounter final : juce::AudioProcessorListener {
     }
 };
 } // namespace
+
+TEST_CASE("The snapshot editor walks the same factory presets as the plug-in", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    dp::PluginModel real(*proc);
+    auto snapshot = std::make_unique<dp::ui::FakeModel>();
+    constexpr auto init = DP_PRESET_DIR "/init.json";
+    REQUIRE(snapshot->loadFile(init));
+    snapshot->loadBank(init);
+    const auto actual = snapshot->presets();
+    const auto expected = real.presets();
+    REQUIRE(actual.size() == static_cast<std::size_t>(proc->programs.factoryCount()));
+    REQUIRE(expected.size() >= actual.size());
+    REQUIRE(actual.size() > 1);
+    CHECK(snapshot->presetName() == real.presetName());
+    CHECK(snapshot->presetName() == expected.front().name);
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        CAPTURE(i);
+        CHECK(actual[i].name == expected[i].name);
+        CHECK(actual[i].category == expected[i].category);
+        CHECK(snapshot->presetName() == expected[i].name);
+        snapshot->stepPreset(1);
+    }
+    CHECK(snapshot->presetName() == expected.front().name);
+    snapshot->stepPreset(-1);
+    CHECK(snapshot->presetName() == expected[actual.size() - 1].name);
+}
 
 TEST_CASE("Diptych loads and processes every factory preset", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;

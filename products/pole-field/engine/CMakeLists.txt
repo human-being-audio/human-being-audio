@@ -1,5 +1,6 @@
 add_library(pf_engine STATIC
     include/pf/engine.h
+    src/control_memo.h
     src/fold.h
     src/pole_zero.h
     src/engine.cpp)

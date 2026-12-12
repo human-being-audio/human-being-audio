@@ -6,6 +6,7 @@
 // All audio-path calls are zero-allocation and [[clang::nonblocking]].
 #pragma once
 
+#include "ramp_bank.h"
 #include "tf/nonblocking.h"
 #include "tf/vocal_tract_law.h"
 
@@ -43,40 +44,26 @@ class KellyLochbaumTube {
 
     void setTarget(const TubeReflections& r, double delaySamples, double wallLoss, double rLip, double invDc,
                    int steps) noexcept TF_NONBLOCKING {
-        for (std::size_t i = 0; i < kTubeJunctions; ++i)
-            r_[i].to(r[i], steps);
-        delay_.to(std::clamp(delaySamples, 1.0, static_cast<double>(kMaxTubeSectionDelay - 2)), steps);
-        wallLoss_.to(wallLoss, steps);
-        rLip_.to(rLip, steps);
-        invDc_.to(invDc, steps);
+        ramps_.to(controls(r, delaySamples, wallLoss, rLip, invDc), steps);
     }
 
     void snap(const TubeReflections& r, double delaySamples, double wallLoss, double rLip,
               double invDc) noexcept TF_NONBLOCKING {
-        for (std::size_t i = 0; i < kTubeJunctions; ++i)
-            r_[i].snap(r[i]);
-        delay_.snap(std::clamp(delaySamples, 1.0, static_cast<double>(kMaxTubeSectionDelay - 2)));
-        wallLoss_.snap(wallLoss);
-        rLip_.snap(rLip);
-        invDc_.snap(invDc);
+        ramps_.snap(controls(r, delaySamples, wallLoss, rLip, invDc));
     }
 
     double process(double x) noexcept TF_NONBLOCKING {
-        for (auto& rv : r_)
-            rv.next();
-        delay_.next();
-        wallLoss_.next();
-        rLip_.next();
-        invDc_.next();
+        ramps_.next();
+        const auto& v = ramps_.value;
 
-        const double d = delay_.value;
+        const double d = v[kDelay];
         const int di = static_cast<int>(d);
         const double df = d - static_cast<double>(di);
         constexpr int kMask = kMaxTubeSectionDelay - 1;
         const auto idx0 = static_cast<std::size_t>((wp_ - di) & kMask);
         const auto idx1 = static_cast<std::size_t>((wp_ - di - 1) & kMask);
-        const double wl = wallLoss_.value;
-        const double rl = rLip_.value;
+        const double wl = v[kWallLoss];
+        const double rl = v[kRLip];
 
         std::array<double, kTubeSections> fArr{}, bArr{};
         for (std::size_t s = 0; s < kTubeSections; ++s) {
@@ -90,13 +77,13 @@ class KellyLochbaumTube {
         std::array<double, kTubeSections> fNext{}, bNext{};
         fNext[0] = x + kTubeGlottisReflection * bArr[0];
         for (std::size_t i = 0; i < kTubeJunctions; ++i) {
-            const double w = r_[i].value * (fArr[i] - bArr[i + 1]);
+            const double w = v[i] * (fArr[i] - bArr[i + 1]);
             fNext[i + 1] = fArr[i] + w;
             bNext[i] = bArr[i + 1] + w;
         }
         bNext[kTubeSections - 1] = rl * fArr[kTubeSections - 1];
 
-        const double outRaw = (1.0 - rl) * fArr[kTubeSections - 1] * invDc_.value;
+        const double outRaw = (1.0 - rl) * fArr[kTubeSections - 1] * v[kInvDc];
         lipState_ += lipC_ * (outRaw - lipState_);
 
         const auto wIdx = static_cast<std::size_t>(wp_);
@@ -108,6 +95,23 @@ class KellyLochbaumTube {
 
   private:
     static_assert((kMaxTubeSectionDelay & (kMaxTubeSectionDelay - 1)) == 0, "delay length must be power of two");
+    // The junctions' reflections, then the section delay, wall loss, lip reflection and DC compensation.
+    static constexpr std::size_t kDelay = kTubeJunctions;
+    static constexpr std::size_t kWallLoss = kDelay + 1;
+    static constexpr std::size_t kRLip = kDelay + 2;
+    static constexpr std::size_t kInvDc = kDelay + 3;
+    using Controls = std::array<double, kInvDc + 1>;
+    static Controls controls(const TubeReflections& r, double delaySamples, double wallLoss, double rLip,
+                             double invDc) noexcept TF_NONBLOCKING {
+        Controls c{};
+        for (std::size_t i = 0; i < kTubeJunctions; ++i)
+            c[i] = r[i];
+        c[kDelay] = std::clamp(delaySamples, 1.0, static_cast<double>(kMaxTubeSectionDelay - 2));
+        c[kWallLoss] = wallLoss;
+        c[kRLip] = rLip;
+        c[kInvDc] = invDc;
+        return c;
+    }
     double osRate_ = 192000.0;
     double wallC_ = 0.2;
     double lipC_ = 0.1;
@@ -117,8 +121,7 @@ class KellyLochbaumTube {
     std::array<double, kTubeSections> wallLp_{};
     double lipState_ = 0.0;
     int wp_ = 0;
-    std::array<hba::dsp::Ramp, kTubeJunctions> r_{};
-    hba::dsp::Ramp delay_{}, wallLoss_{}, rLip_{}, invDc_{};
+    RampBank<kInvDc + 1> ramps_{};
 };
 
 class FormantCascade {

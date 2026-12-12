@@ -398,6 +398,63 @@ TEST_CASE("block independence: block sizes 1, 7, 64 and 512 give identical outpu
     }
 }
 
+TEST_CASE("prepared again at another rate mid-note, the engine plays exactly as a fresh one", "[engine][spec]") {
+    // Its control values stop mid-ramp, between control points, and must not leak into the new rate.
+    struct Rate {
+        double fs;
+        int os;
+    };
+    const auto rate = GENERATE(Rate{44100.0, 2}, Rate{96000.0, 8}, Rate{48000.0, 1});
+    CAPTURE(rate.fs, rate.os);
+    Setup s = movedMods();
+    s.block = 61;
+    Engine used;
+    used.prepare(s.sampleRate, 512, s.oversampling);
+    render(used, s, {{0, 29, true}, {2000, 36, true}}, 4999);
+    used.prepare(rate.fs, 512, rate.os);
+    Engine fresh;
+    fresh.prepare(rate.fs, 512, rate.os);
+    s.sampleRate = rate.fs;
+    s.oversampling = rate.os;
+    const std::vector<NoteEvent> events{{0, 31, true}, {3001, 31, false}, {4000, 24, true}};
+    const auto a = render(used, s, events, 9000);
+    const auto b = render(fresh, s, events, 9000);
+    CHECK(maxAbsDiff(a.left, b.left) == 0.0);
+    CHECK(maxAbsDiff(a.right, b.right) == 0.0);
+    CHECK(maxAbsDiff(a.master, b.master) == 0.0);
+    CHECK(maxAbsDiff(a.sub, b.sub) == 0.0);
+}
+
+TEST_CASE("a parameter nothing modulates shows its newest value after every block that holds a control period",
+          "[engine][spec]") {
+    // The engine copies the parameters nothing modulates once per process call; automation of them must
+    // still show from the call's first control period, whatever the block size.
+    const auto macro = static_cast<std::size_t>(ParamId::macro1);
+    const auto choice = static_cast<std::size_t>(ParamId::filterType);
+    REQUIRE(kModDestIndex[macro] < 0);
+    REQUIRE(kModDestIndex[choice] < 0);
+    const int block = GENERATE(4, 7, 64, 512); // at 4x a control period is 4 samples, so each block holds one
+    CAPTURE(block);
+    Engine engine;
+    engine.prepare(48000.0, 512, 4);
+    engine.setRoutes(playedRoutes());
+    Params p = playedDefaults();
+    std::vector<float> l(static_cast<std::size_t>(block)), r(l.size());
+    Transport transport;
+    transport.bpm = 174.0;
+    transport.playing = true;
+    engine.noteOn(29, 1.0f);
+    for (int b = 0; b < 96; ++b) {
+        CAPTURE(b);
+        p.values[macro] = static_cast<float>((b * 37) % 101) / 100.0f;
+        p.values[choice] = static_cast<float>(b % static_cast<int>(choices::filterType.size()));
+        transport.ppq = static_cast<double>(b * block) * transport.bpm / 60.0 / 48000.0;
+        engine.process(p, transport, l.data(), r.data(), block);
+        CHECK(engine.modulation().effective[macro] == p.values[macro]);
+        CHECK(engine.modulation().effective[choice] == p.values[choice]);
+    }
+}
+
 TEST_CASE("ceiling: the 4x true peak never exceeds the ceiling with limit on", "[engine][spec]") {
     const int seed = GENERATE(range(0, 40, sweepStep(10)));
     CAPTURE(seed);
