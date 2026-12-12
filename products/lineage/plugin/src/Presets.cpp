@@ -3,20 +3,11 @@
 
 #include "LineagePresetsData.h"
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace ln {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {LineagePresetsData::namedResourceList, LineagePresetsData::originalFilenames,
             LineagePresetsData::namedResourceListSize, LineagePresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Strata", "Reese", "Neuro", "Digital", "Halftime", "Sub"};
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

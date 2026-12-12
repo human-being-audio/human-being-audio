@@ -5,21 +5,11 @@
 
 #include <CutlinePresetsData.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace cl {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {CutlinePresetsData::namedResourceList, nullptr, CutlinePresetsData::namedResourceListSize,
             CutlinePresetsData::getNamedResource};
-}
-
-std::ptrdiff_t PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 8> kOrder{"Drum & Bass", "Halftime",   "Jungle",      "Breaks",
-                                                            "Club",        "Bass Music", "Strike Body", "MIDI Slicer"};
-    return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

@@ -19,7 +19,7 @@ namespace cl {
 // The two Motion modulators' drawn curves, in the plugin state and mailed to the audio thread.
 using CurveStore = hba::host::CurveStore<kMotionCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = cl::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -28,14 +28,9 @@ struct PresetTraits {
         Matrix& matrix;
     };
     static constexpr const char* nameProperty = "presetName";
-    // The parameters' defaults with an empty grid, which the session shows by this name.
-    static constexpr std::string_view opening = "Default Beat";
-    static constexpr bool loadsOpening = false;
-    static constexpr auto order = hba::host::PresetOrder::byName;
     static constexpr auto& renamed = kRenamedPresets;
 
     static hba::host::FactoryPresets factory();
-    static std::ptrdiff_t categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
     // Its parameters (a load neither engages nor releases Hold, nor moves the pad), curves, routes, macro names and

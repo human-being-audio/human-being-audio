@@ -7,11 +7,18 @@
 #include "ln/modulators.h"
 #include "ln/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace ln {
+
+inline constexpr std::array<std::string_view, 6> kPresetCategories{"Strata",  "Reese",    "Neuro",
+                                                                   "Digital", "Halftime", "Sub"};
+using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 inline constexpr int kDefaultPrintRoot = 29; // F1 (43.65 Hz)
 

@@ -5,22 +5,11 @@
 
 #include <hba/host/parameters.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace tg {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {TorusGlidePresetsData::namedResourceList, TorusGlidePresetsData::originalFilenames,
             TorusGlidePresetsData::namedResourceListSize, TorusGlidePresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 3> kOrder{"Spiral", "Copedent",
-                                                            "M\xc3\xb6"
-                                                            "bius"};
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

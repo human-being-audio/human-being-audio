@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -131,10 +130,7 @@ class FakeModel final : public Model {
         }
     }
     void stepPreset(int delta) override {
-        if (bank_.empty())
-            return;
-        const int n = static_cast<int>(bank_.size());
-        loadPreset((currentIdx_ + delta % n + n) % n);
+        loadPreset(hba::core::wrappedStepIndex(currentIdx_, delta, static_cast<int>(bank_.size())));
     }
     void savePreset() override {}
 
@@ -148,29 +144,13 @@ class FakeModel final : public Model {
         if (!parsed)
             return false;
         applyPreset(*parsed);
+        currentIdx_ = hba::core::stepPresetIndex(bank_, presetName_, 0);
         return true;
     }
 
     void loadBank(const std::string& anyPresetPath) {
-        namespace fs = std::filesystem;
-        const fs::path dir = fs::path(anyPresetPath).parent_path();
-        if (!fs::is_directory(dir))
-            return;
-        std::vector<fs::path> files;
-        for (const auto& entry : fs::directory_iterator(dir))
-            if (entry.path().extension() == ".json")
-                files.push_back(entry.path());
-        std::sort(files.begin(), files.end());
-        std::vector<Preset> loaded;
-        for (const auto& f : files) {
-            std::ifstream in(f);
-            std::ostringstream ss;
-            ss << in.rdbuf();
-            if (auto p = parsePreset(ss.str()))
-                loaded.push_back(std::move(*p));
-        }
-        if (!loaded.empty())
-            bank_ = std::move(loaded);
+        bank_ = hba::core::snapshotBank<FactoryOrder>(anyPresetPath, parsePreset);
+        currentIdx_ = hba::core::stepPresetIndex(bank_, presetName_, 0);
     }
 
     ImagePtr image() const override { return image_; }

@@ -63,7 +63,7 @@ struct FactoryPresets {
 
 // Within a category, the factory presets by name or by file name (the order their files are numbered in); the
 // player's own by the same, within each of their folders.
-enum class PresetOrder { byName, byFile };
+using hba::core::PresetOrder;
 
 template <class Traits> class StudioPresetBank {
   public:
@@ -93,13 +93,8 @@ template <class Traits> class StudioPresetBank {
         }
         const auto factory = Traits::factory();
         presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
-                                              parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile);
-        if (loadsOpening() && !Traits::opening.empty()) {
-            const auto opening = std::find_if(presets_.begin(), presets_.end(),
-                                              [](const Preset& p) { return p.name == Traits::opening; });
-            if (opening != presets_.end())
-                std::rotate(presets_.begin(), opening, std::next(opening));
-        }
+                                              parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile,
+                                              hba::core::firstPreset<Traits>());
         if constexpr (requires { requires Traits::earlierFolder; })
             appendUserPresets(presets_, userDirectory(), earlierUserPresetDirectory(hba::product::name), parseUser,
                               kUserPresetCategory.data());

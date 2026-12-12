@@ -4,11 +4,21 @@
 #include "sn/modulation.h"
 #include "sn/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace sn {
+
+inline constexpr std::array<std::string_view, 11> kPresetCategories{
+    "Bass", "Keys", "Pads", "Plucks", "Leads", "Chords", "Textures", "Init", "SEQ", "Arpeggios", "ARP",
+};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile> {
+    static constexpr std::string_view opening = "Night Ferry";
+};
 
 inline constexpr int kPresetSchemaVersion = 1;
 

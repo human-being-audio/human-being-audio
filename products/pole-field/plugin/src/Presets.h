@@ -20,7 +20,7 @@ namespace pf {
 // The Motion modulators' drawn curves live on the APVTS root and reach the audio thread through the shared store.
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = pf::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
@@ -29,13 +29,10 @@ struct PresetTraits {
         RouteStore& routes;
     };
     static constexpr const char* nameProperty = "presetName";
-    static constexpr std::string_view opening = "Neuro Chew";
-    static constexpr auto order = hba::host::PresetOrder::byName;
     static constexpr auto& renamed = kRenamedPresets;
     static constexpr bool earlierFolder = true;
 
     static hba::host::FactoryPresets factory();
-    static std::ptrdiff_t categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
     // Its parameters (Quality stays the session's), curves, routes, macro names and imprint.

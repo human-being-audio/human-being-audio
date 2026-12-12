@@ -9,11 +9,18 @@
 #include "pv/modulators.h"
 #include "pv/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace pv {
+
+inline constexpr std::array<std::string_view, 6> kPresetCategories{"Resonate", "Drums",  "Bass",
+                                                                   "Vocode",   "Freeze", "Utility"};
+using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 inline constexpr int kPresetVersion = 2;
 

@@ -17,11 +17,18 @@
 
 #include <hba/dsp/curve.h>
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace sb {
+
+inline constexpr std::array<std::string_view, 5> kPresetCategories{"Snare", "Clap & Slap", "Metallic", "Toms",
+                                                                   "FX & Hats"};
+using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 inline constexpr int kPresetVersion = 3;
 

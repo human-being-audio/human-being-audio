@@ -295,14 +295,9 @@ bool FakeModel::loadFile(const std::string& path) {
     const auto preset = parsePreset(readFile(path), &error);
     if (!preset)
         return false;
-    namespace fs = std::filesystem;
     presetFiles_.clear();
-    std::error_code ec;
-    const fs::path folder = fs::path(path).parent_path();
-    for (const auto& entry : fs::directory_iterator(folder, ec))
-        if (entry.path().extension() == ".json")
-            presetFiles_.push_back(entry.path().string());
-    std::sort(presetFiles_.begin(), presetFiles_.end());
+    for (auto& item : hba::core::snapshotFiles<FactoryOrder>(path, parsePreset))
+        presetFiles_.push_back(std::move(item.file));
     presetIndex_ = static_cast<int>(std::find(presetFiles_.begin(), presetFiles_.end(), path) - presetFiles_.begin());
     preset_ = *preset;
     params_ = preset->params;
@@ -332,10 +327,7 @@ void FakeModel::loadPreset(int index) {
 }
 
 void FakeModel::stepPreset(int delta) {
-    if (presetFiles_.empty())
-        return;
-    const int n = static_cast<int>(presetFiles_.size());
-    loadPreset(((presetIndex_ + delta) % n + n) % n);
+    loadPreset(hba::core::wrappedStepIndex(presetIndex_, delta, static_cast<int>(presetFiles_.size())));
 }
 
 FakeModel::Snapshot FakeModel::capture() const {
