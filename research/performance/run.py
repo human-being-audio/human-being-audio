@@ -21,15 +21,15 @@ from factory import catalog
 from research.performance.metrics import summarize
 
 ROLES = {
-    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier"),
+    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand"),
     "chord": ("catenary", "halide", "tessera"),
     "kick": ("datum",),
     "snare": ("strike-body",),
     "sequence": ("cutline",),
     "midi-fx": ("prism-vein", "recoil"),
     "sidechain": ("conduit",),
-    "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "aperture", "remanence",
-            "crestline", "coriolis"),
+    "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "crossdrive", "aperture",
+            "remanence", "crestline", "coriolis"),
 }
 DEFAULT_ROLE = {slug: role for role, slugs in ROLES.items() for slug in slugs}
 CONTROL = "empty-host"
