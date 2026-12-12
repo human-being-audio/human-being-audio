@@ -14,12 +14,6 @@ import native
 CATALOGUE = list(native.catalog.products())
 
 
-def without_macos(plan):
-    """A merge-queue plan as a pull request plans it, with nothing on macOS."""
-    return {**plan, "macos": [], "macos_batches": [], "macos_tests": [],
-            "jobs": [job for job in plan["jobs"] if job != "macos"]}
-
-
 class NativeQualityTests(unittest.TestCase):
     products = ["livecut-redux", "tract-form", "pole-field", "future-instrument"]
 
@@ -79,6 +73,25 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.plan_checks(CATALOGUE, ["research/gain/README.md"])["jobs"], ["factory"])
         version_bump = "products/tract-form/CMakeLists.txt"
         self.assertFalse(native.plan_checks(CATALOGUE, [version_bump], {version_bump})["research_gain"])
+
+    def test_factory_runs_the_gain_study_in_the_queue_whenever_main_would(self):
+        workflow = (native.ROOT / ".github/workflows/factory.yml").read_text()
+        self.assertIn("        if: inputs.research_gain || github.event_name != 'pull_request'\n", workflow)
+
+    def test_released_name_inputs_run_the_factory_compatibility_tests(self):
+        for path in ("products/valence/docs/parameters.json", "products/datum/presets/Kick.json",
+                     "products/datum/core/include/dt/renamed.h"):
+            with self.subTest(path=path):
+                self.assertIn("factory", native.plan_checks(CATALOGUE, [path], event="merge_group")["jobs"],
+                              "Run test_released_names.py whenever a shipped name could stop loading")
+
+    def test_lesson_sources_run_the_websites_line_checks(self):
+        for path in ("products/tract-form/tests/engine/EngineTests.cpp", "modules/dsp/tests/CurveTests.cpp",
+                     "products/aperture/engine/src/engine.cpp"):
+            for event in native.EVENTS:
+                with self.subTest(path=path, event=event):
+                    self.assertIn("website", native.plan_checks(CATALOGUE, [path], event=event)["jobs"],
+                                  "Run web/tests/learn.test.ts when a source quoted by a lesson changes")
 
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
@@ -141,7 +154,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.lint_inputs("p", sources, ["modules/dsp/include/gain.h"]), sources)
         self.assertEqual(native.lint_inputs("p", sources, ["products/other/src/a.h"]), set())
 
-    def test_before_merge_a_header_checks_only_the_units_that_read_it(self):
+    def test_on_a_pull_request_a_header_checks_only_the_units_that_read_it(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
         depends = {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h", "modules/dsp/include/gain.h"},
                    "products/p/src/b.cpp": {"products/p/src/b.cpp", "modules/dsp/third_party/hiir/x.h"},
@@ -193,15 +206,13 @@ class NativeQualityTests(unittest.TestCase):
             with unittest.mock.patch("subprocess.run", side_effect=OSError("no ninja")):
                 self.assertIsNone(native.build_depends(build, outputs, root=root, ninja="ninja"))
 
-    def test_main_checks_every_translation_unit_and_only_a_change_before_merge_its_own(self):
-        native_yml = (native.ROOT / ".github/workflows/native.yml").read_text()
-        self.assertIn('if [ "$EVENT" != main ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi', native_yml,
-                      "native.yml's plan step writes lint_base only for a pull request or the merge queue: main's "
-                      "build passes the Ubuntu jobs no base, so clang-tidy checks every translation unit there")
-        self.assertIn("      lint_base: ${{ steps.plan.outputs.lint_base }}\n", native_yml)
-        self.assertNotIn("quality-base: ${{ needs.plan.outputs.base }}", native_yml,
-                         "Pass the Ubuntu jobs `quality-base: ${{ needs.plan.outputs.lint_base }}`, which is empty "
-                         "on main, so main's clang-tidy check stays whole")
+    def test_only_pull_requests_limit_clang_tidy_to_changed_units(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        self.assertEqual([line.strip() for line in workflow.splitlines() if "lint_base=" in line],
+                         ['if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi'],
+                         "Pass no lint base in the merge queue or on main so clang-tidy checks every translation unit")
+        self.assertIn("      lint_base: ${{ steps.plan.outputs.lint_base }}\n", workflow)
+        self.assertNotIn("quality-base: ${{ needs.plan.outputs.base }}", workflow)
 
     def test_docs_only_and_web_changes_do_not_wait_for_an_unselected_plugin(self):
         self.assertEqual(native.plan_checks(self.products, ["README.md"])["jobs"], [])
@@ -314,206 +325,50 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
                 self.assertEqual(mac_plan["macos_batches"], [" ".join(["future-instrument", *ranked])])
 
-    def assert_pull_request_plan(self, changes, macos, products=CATALOGUE, windows=None):
-        """In the merge queue a plan differs from the full one (what main's build builds) only on macOS and Windows.
-        macOS builds `macos`, in batches, and tests every product it builds. Windows builds `windows` (by default
-        `macos`, plus Torus Glide's shared editor target where the sample leaves it out). The jobs the plan lists are the
-        ones that run: Studio PR checks expects exactly those. A pull request plans the same without the platform jobs,
-        unless it changes what they read (or its changes are unknown); then it plans them too, macOS's excepted. Returns
-        the full plan and the merge queue's."""
-        full = native.plan_checks(products, changes)
-        pull_request = native.plan_checks(products, changes, event="pull_request")
-        merge_group = native.plan_checks(products, changes, event="merge_group")
-        self.assertEqual(merge_group["macos"], native.longest_first(macos))
-        self.assertEqual(merge_group["macos_batches"],
-                         native.batches(native.longest_first(macos), native.BATCH["macos"]))
-        self.assertLessEqual(set(merge_group["macos"]), set(full["macos"]))
-        self.assertEqual(merge_group["macos_tests"], products)
-        self.assertEqual("macos" in merge_group["jobs"], bool(merge_group["macos"]))
-        self.assertEqual(full["macos_tests"], products)
-        if windows is None:
-            editor = "torus-glide" in full["windows"] and "torus-glide" not in macos
-            windows = [*macos, "torus-glide"] if editor else macos
-        self.assertEqual(merge_group["windows"], [p for p in products if p in windows])
-        self.assertLessEqual(set(merge_group["windows"]), set(full["windows"]))
-        self.assertEqual("windows" in merge_group["jobs"], bool(merge_group["windows"]))
-        same = ("products", "research_gain")
-        self.assertEqual({k: merge_group[k] for k in same}, {k: full[k] for k in same})
-        self.assertEqual([j for j in merge_group["jobs"] if j != "livecut"], [j for j in full["jobs"] if j != "livecut"])
-        if changes is None or any(p.startswith(native.PLATFORM_CI_INPUTS) for p in changes):
-            self.assertEqual(pull_request, without_macos(merge_group))
-        else:
-            self.assert_linux_only(pull_request, merge_group)
-        return full, merge_group
-
-    def assert_linux_only(self, pull_request, merge_group):
-        self.assertEqual((pull_request["macos"], pull_request["macos_batches"], pull_request["windows"],
-                          pull_request["macos_tests"]), ([], [], [], []))
-        self.assertFalse(pull_request["windows_editor_only"] or pull_request["livecut_windows_only"])
-        self.assertEqual(pull_request["jobs"], [j for j in merge_group["jobs"] if j not in native.PLATFORM_JOBS])
-        self.assertEqual((pull_request["products"], pull_request["research_gain"]),
-                         (merge_group["products"], merge_group["research_gain"]))
-
-    def test_a_shared_change_builds_the_sample_before_merge_and_every_product_on_main(self):
-        shared = ["modules/dsp/include/hba/dsp/gain.h"]
-        full, pull_request = self.assert_pull_request_plan(shared, native.BEFORE_MERGE_SAMPLE)
-        self.assertEqual(full["macos"], native.longest_first([p for p in CATALOGUE if p != "livecut-redux"]))
-        self.assertEqual(full["windows"], [p for p in CATALOGUE if p != "livecut-redux"])
-        # Livecut Redux's macOS leg waits for main's build; its Windows leg still runs before merge.
-        self.assertFalse(full["livecut_windows_only"])
-        self.assertTrue(pull_request["livecut_windows_only"])
-        self.assertIn("livecut", pull_request["jobs"])
-        self.assert_pull_request_plan([*shared, "products/datum/ui/src/deck.cpp"],
-                                      ["datum", *native.BEFORE_MERGE_SAMPLE])
-        # A change that selects only one of the sample tops it up from what it selects, longest first.
-        products = ["livecut-redux", "tract-form", "pole-field", "future-instrument", "prism-vein", "datum"]
-        self.assert_pull_request_plan(shared, ["pole-field", "future-instrument", "tract-form"], products)
-        self.assert_pull_request_plan(None, native.BEFORE_MERGE_SAMPLE)
-        for changes in ([".github/workflows/macos-product.yml"], [".github/actions/macos-plugin/action.yml"],
-                        ["cmake/macos-build-tools.sh"]):
+    def test_merge_queue_runs_the_same_checks_as_main_for_the_same_changes(self):
+        version = "products/datum/CMakeLists.txt"
+        paths = ("README.md", "web/src/index.ts", "products/livecut-redux/core/audio.cpp",
+                 "products/cutline/tests/plugin/MacAboutTests.mm", "modules/dsp/include/hba/dsp/gain.h",
+                 "modules/plugin-host/src/MacSurface.mm", "modules/plugin-host/tests/windows/CMakeLists.txt",
+                 "modules/plugin-host/tests/MacFileDropTests.mm", "cmake/StudioDependencies.cmake",
+                 "cmake/native-presets.json", "cmake/patches/juce/a.cmake", "cmake/patches/macos/a.patch",
+                 "cmake/patches/windows/a.patch", "cmake/macos-build-tools.sh", ".github/workflows/native.yml",
+                 ".github/workflows/macos-product.yml", "factory/quality/native.py", ".github/workflows/livecut.yml",
+                 "factory/release/pluginval.sh", "factory/release/clap-validator.sh")
+        cases = (None, [], [version], [version, "products/datum/ui/src/deck.cpp"], *([p] for p in paths))
+        for changes in cases:
             with self.subTest(changes=changes):
-                self.assert_pull_request_plan(changes, native.BEFORE_MERGE_SAMPLE, windows=[])
+                versions = {version} if changes and version in changes else set()
+                main = native.main_checks(CATALOGUE, changes, versions)
+                self.assertEqual(native.plan_checks(CATALOGUE, changes, versions, event="merge_group"), main,
+                                 "Run every job, product, test and cache refresh selected on main in the merge queue")
+                self.assertEqual(native.plan_checks(CATALOGUE, changes, versions), main)
 
-    def test_a_change_to_a_few_products_builds_them_before_merge(self):
-        self.assert_pull_request_plan(["products/tract-form/engine/a.cpp"], ["tract-form"])
-        self.assert_pull_request_plan(["products/datum/plugin/src/PluginEditor.cpp"], ["datum"])
-        self.assert_pull_request_plan(["products/torus-glide/engine/a.cpp"], ["torus-glide"])
-        own = ["continuum", "bench", "tract-form", "cutline"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own)
-        # Livecut's own change runs both legs of livecut.yml before merge.
-        _, livecut = self.assert_pull_request_plan(["products/livecut-redux/core/audio.cpp"], [])
-        self.assertFalse(livecut["livecut_windows_only"])
-        self.assertIn("livecut", livecut["jobs"])
-        self.assert_pull_request_plan(["web/src/index.ts"], [])
-
-    def test_the_merge_queue_builds_on_macos_what_a_change_touches(self):
-        message = ("Nothing merges unbuilt on macOS (the owner's decision of 2026-12-09, after two red builds of main "
-                   "in a day). In the merge queue plan macOS as Windows is planned, before_merge_products(macos, own): "
-                   "every product whose own files the change touches, plus native.BEFORE_MERGE_SAMPLE when a shared "
-                   "change selects more. Don't take macOS out of the queue to save runners: lower what it builds")
-        sample = native.longest_first(native.BEFORE_MERGE_SAMPLE)
-        many = ["conduit", "continuum", "aperture", "remanence", "crestline", "bench", "tract-form", "cutline"]
-        for changes, macos in ((["modules/dsp/include/hba/dsp/gain.h"], sample),
-                               (["modules/plugin-host/include/hba/host/plugin_editor.h"], sample),
-                               (["products/datum/plugin/src/PluginEditor.cpp"], ["datum"]),
-                               ([f"products/{p}/engine/a.cpp" for p in many], native.longest_first(many)),
-                               (["products/livecut-redux/core/audio.cpp"], []),
-                               ([".github/workflows/native.yml"], sample),
-                               (["factory/quality/native.py"], sample),
-                               (["products/cutline/tests/plugin/MacAboutTests.mm"], ["cutline"]),
-                               (["modules/plugin-host/src/MacSurface.mm"], sample),
-                               (["cmake/StudioDependencies.cmake"], sample),
-                               (["cmake/patches/juce/a.cmake"], sample),
-                               (["cmake/patches/macos/a.patch"], sample),
-                               ([".github/workflows/macos-product.yml"], sample)):
-            with self.subTest(changes=changes):
-                queue = native.plan_checks(CATALOGUE, changes, event="merge_group")
-                self.assertEqual(queue["macos"], macos, message)
-                self.assertEqual("macos" in queue["jobs"], bool(macos), message)
-                self.assertEqual(queue["macos_tests"], CATALOGUE, "The merge queue tests every macOS product it builds")
-                main = native.main_checks(CATALOGUE, changes)
-                self.assertLessEqual(set(queue["macos"]), set(main["macos"]))
-                self.assertTrue(main["macos"] or ("livecut" in main["jobs"] and not main["livecut_windows_only"]),
-                                "Main's build still builds on macOS")
-        own = native.plan_checks(CATALOGUE, ["products/livecut-redux/core/audio.cpp"], event="merge_group")
-        self.assertIn("livecut", own["jobs"], message)
-        self.assertFalse(own["livecut_windows_only"], "Livecut's own change runs livecut.yml's macOS leg before merge")
-        for path in (".github/workflows/livecut.yml", "factory/release/pluginval.sh"):
-            fetch = native.plan_checks(CATALOGUE, [path], event="merge_group")
-            self.assertIn("livecut", fetch["jobs"])
-            self.assertFalse(fetch["livecut_windows_only"], "livecut.yml's macOS leg is what such a change tests")
-
-    def test_a_change_to_many_products_builds_all_of_them_on_macos_and_windows(self):
-        own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own)
+    def test_a_shared_change_builds_every_product_on_windows_and_macos_in_the_queue(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        _, rename = self.assert_pull_request_plan([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
-                                                  plugins)
-        self.assertIn("livecut", rename["jobs"])
-        self.assertFalse(rename["livecut_windows_only"])
-        # A shared header and five products' engines: macOS and Windows build the five beside the sample that stands
-        # in for the rest. On 2026-12-09 such a change merged with only the sample built on Windows, and Conduit did
-        # not compile there.
         engines = ["conduit", "continuum", "aperture", "remanence", "crestline"]
-        self.assert_pull_request_plan(["modules/dsp/include/hba/dsp/svf.h", *(f"products/{p}/engine/a.h" for p in engines)],
-                                      [*native.BEFORE_MERGE_SAMPLE, *engines])
-
-    def test_the_macos_pull_request_sample_covers_an_instrument_a_sidechain_effect_and_the_macos_only_tests(self):
-        sample = native.BEFORE_MERGE_SAMPLE
-        self.assertLessEqual(set(sample), set(CATALOGUE) - {"livecut-redux"},
-                             "BEFORE_MERGE_SAMPLE names products in studio.json that macos-product.yml builds")
-
-        def text(product, path):
-            return (native.ROOT / "products" / product / path).read_text()
-
-        self.assertTrue(any("IS_SYNTH TRUE" in text(p, "plugin/CMakeLists.txt") for p in sample),
-                        "BEFORE_MERGE_SAMPLE must keep an instrument")
-        self.assertTrue(any("IS_SYNTH FALSE" in text(p, "plugin/CMakeLists.txt") and
-                            '.withInput("Sidechain"' in text(p, "plugin/src/PluginProcessor.cpp") for p in sample),
-                        "BEFORE_MERGE_SAMPLE must keep an effect with a sidechain bus")
-        for suite in ("MacAboutTests.mm", "MacFileDropTests.mm"):
-            self.assertTrue(any(suite in text(p, "tests/CMakeLists.txt") for p in sample),
-                            f"BEFORE_MERGE_SAMPLE must keep a product whose tests build {suite}, the macOS-only suite")
-
-    def test_windows_toolchain_and_editor_changes_keep_their_windows_builds_on_a_pull_request(self):
-        plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        shared = "modules/dsp/include/hba/dsp/gain.h"
-        for toolchain in ("cmake/patches/windows/visage.cmake", "cmake/windows-release.ps1"):
-            with self.subTest(toolchain=toolchain):
-                self.assert_pull_request_plan([toolchain], [], windows=plugins)
-                self.assert_pull_request_plan([toolchain, shared], native.BEFORE_MERGE_SAMPLE, windows=plugins)
-        # A shared change that leaves Torus Glide out of the sample still builds the Windows editor tests on its own.
-        editor = "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp"
-        full, pull_request = self.assert_pull_request_plan(
-            [editor, shared], native.BEFORE_MERGE_SAMPLE, windows=[*native.BEFORE_MERGE_SAMPLE, "torus-glide"])
-        self.assertFalse(full["windows_editor_only"])
-        self.assertTrue(pull_request["windows_editor_only"])
-        _, alone = self.assert_pull_request_plan([editor], [], windows=["torus-glide"])
-        self.assertTrue(alone["windows_editor_only"])
-
-    def test_the_windows_sample_carries_the_shared_editor_tests_through_torus_glide(self):
-        shared = ["modules/dsp/include/hba/dsp/svf.h"]
-        full, pull_request = self.assert_pull_request_plan(shared, native.BEFORE_MERGE_SAMPLE,
-                                                             windows=[*native.BEFORE_MERGE_SAMPLE, "torus-glide"])
-        self.assertTrue(pull_request["windows_editor_only"])
-        self.assertFalse(full["windows_editor_only"])
-        _, datum = self.assert_pull_request_plan(["products/datum/plugin/src/PluginEditor.cpp"], ["datum"],
-                                                 windows=["datum"])
-        self.assertFalse(datum["windows_editor_only"])
-        own = ["continuum", "bench", "tract-form", "cutline", "prism-vein"]
-        _, many = self.assert_pull_request_plan([f"products/{p}/engine/a.cpp" for p in own], own)
-        self.assertFalse(many["windows_editor_only"], "Torus Glide's editor target runs only where the sample stands "
-                                                      "in for a Torus Glide build the merge queue would run")
-        # Topped up longest first from what a shared change selects, this sample already builds Torus Glide whole.
-        products = ["torus-glide", "datum", "pole-field", "future-instrument", "prism-vein"]
-        sample = ["pole-field", "future-instrument", "torus-glide"]
-        _, whole = self.assert_pull_request_plan(shared, sample, products, windows=sample)
-        self.assertFalse(whole["windows_editor_only"])
-
-    def test_a_push_to_main_builds_every_selected_product_on_every_platform(self):
-        plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        sample = [p for p in CATALOGUE if p in native.BEFORE_MERGE_SAMPLE]
-        for changes, every, before_merge in ((["modules/dsp/include/hba/dsp/svf.h"], plugins, sample),
-                                             (["products/datum/plugin/src/PluginEditor.cpp"], ["datum"], ["datum"]),
-                                             (["products/datum/engine/src/engine.cpp"], ["datum"], ["datum"]),
-                                             # Each product's own file: macOS and Windows build them all before merge.
-                                             ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
-                                              plugins, plugins),
-                                             (None, plugins, sample)):
+        shared = "modules/plugin-host/include/hba/host/plugin_editor.h"
+        for changes in ([shared], [shared, *(f"products/{p}/engine/a.h" for p in engines)],
+                        [f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE], None):
             with self.subTest(changes=changes):
-                whole = native.main_checks(CATALOGUE, changes)
-                self.assertEqual((whole["windows"], whole["macos"]), (every, native.longest_first(every)))
-                self.assertEqual(whole["macos_tests"], CATALOGUE)
-                self.assertEqual(whole["products"], native.plan_checks(CATALOGUE, changes)["products"])
                 queue = native.plan_checks(CATALOGUE, changes, event="merge_group")
-                self.assertEqual(queue["macos"], native.longest_first(before_merge),
-                                 "Before merge macOS builds what Windows builds")
-                self.assertEqual([p for p in queue["windows"] if not (p == "torus-glide" and queue["windows_editor_only"])],
-                                 before_merge)
-                self.assertEqual(queue["products"], whole["products"], "Linux builds every selected product before merge")
-                self.assertEqual(queue["macos_tests"], CATALOGUE)
+                self.assertEqual(queue["windows"], plugins)
+                self.assertEqual(queue["macos"], native.longest_first(plugins))
+                self.assertLessEqual({"ubuntu", "realtime", "macos", "windows", "livecut"}, set(queue["jobs"]))
+                self.assertFalse(queue["windows_editor_only"] or queue["livecut_windows_only"])
 
-    def test_mains_build_plans_at_least_the_full_build_and_every_stale_cache(self):
+    def test_queue_and_main_include_jobs_needed_only_to_refresh_stale_caches(self):
+        # A cache key whose workflow has no other consumers makes a missing refresh visible.
+        path = ".github/actions/new-tool/action.yml"
+        with unittest.mock.patch.dict(native.CACHE_INPUTS, {path: ("macos",)}):
+            for event in native.EVENTS:
+                for changed in (False, True):
+                    with self.subTest(event=event, changed=changed):
+                        plan = native.plan_checks(CATALOGUE, [path], event=event,
+                                                  keys_changed=lambda p: p == path and changed)
+                        self.assertEqual(plan["jobs"], ["macos"] if changed and event != "pull_request" else [])
+
+    def test_main_includes_every_job_whose_cache_is_stale(self):
         cases = (["modules/dsp/include/hba/dsp/svf.h"], ["cmake/native-presets.json"], ["cmake/windows-release.ps1"],
                  ["cmake/macos-build-tools.sh"], ["web/package-lock.json", "products/datum/engine/a.cpp"],
                  ["modules/plugin-host/tests/windows/CMakeLists.txt"], ["cmake/patches/windows/a.patch"],
@@ -521,16 +376,16 @@ class NativeQualityTests(unittest.TestCase):
         for changes in cases:
             with self.subTest(changes=changes):
                 whole = native.main_checks(CATALOGUE, changes)
-                for plan in (native.plan_checks(CATALOGUE, changes), native.refresh_checks(CATALOGUE, changes)):
-                    for key in ("products", "macos", "windows", "jobs"):
-                        self.assertLessEqual(set(plan[key]), set(whole[key]), key)
-                    if "livecut" in plan["jobs"] and not plan["livecut_windows_only"]:
-                        self.assertFalse(whole["livecut_windows_only"])
+                stale = native.refresh_checks(CATALOGUE, changes)
+                for key in ("products", "macos", "windows", "jobs"):
+                    self.assertLessEqual(set(stale[key]), set(whole[key]), key)
+                if "livecut" in stale["jobs"] and not stale["livecut_windows_only"]:
+                    self.assertFalse(whole["livecut_windows_only"])
         self.assertEqual(native.main_checks(CATALOGUE, ["README.md"])["jobs"], [])
         everything = native.main_checks(CATALOGUE, None)
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        self.assertEqual((everything["products"], everything["windows"], everything["macos"], everything["macos_tests"]),
-                         (CATALOGUE, plugins, native.longest_first(plugins), CATALOGUE),
+        self.assertEqual((everything["products"], everything["windows"], everything["macos"]),
+                         (CATALOGUE, plugins, native.longest_first(plugins)),
                          "With no green build to start from, main's build builds every product on every platform")
         self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows", "macos", "livecut",
                                               "website", "factory"])
@@ -540,51 +395,133 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
                          "A build that refreshes every Windows cache builds Torus Glide whole, shared target included")
 
-    def test_main_refreshes_the_macos_tests_of_every_product(self):
-        self.assertEqual(native.refresh_checks(self.products, ["cmake/native-presets.json"])["macos_tests"],
-                         self.products)
+    def test_every_selected_livecut_mac_build_runs_its_tests(self):
+        workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
+        self.assertIn("-DLC_BUILD_TESTS=ON\n          cmake --build --preset dev\n          ctest --preset dev\n",
+                      workflow, "Every Livecut build on macOS must run its tests, including cache refreshes")
+        self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
-    def test_a_pull_request_is_a_linux_check_unless_it_changes_what_the_platform_jobs_read(self):
-        for changes in (["products/datum/plugin/src/PluginEditor.cpp"], ["modules/visage-ui/include/hba/kit/controls.h"],
-                        ["README.md"], ["web/src/index.ts"], ["factory/quality/native.py"],
-                        ["modules/plugin-host/tests/PresetSaveTests.cpp"], ["cmake/native-presets.json"]):
-            with self.subTest(changes=changes):
-                pull_request = native.plan_checks(CATALOGUE, changes, event="pull_request")
-                merge_group = native.plan_checks(CATALOGUE, changes, event="merge_group")
-                self.assert_linux_only(pull_request, merge_group)
-        kit = native.plan_checks(CATALOGUE, ["modules/visage-ui/include/hba/kit/controls.h"], event="pull_request")
-        self.assertEqual(kit["products"], CATALOGUE, "Linux builds and tests every selected product on a pull request")
-        self.assertEqual(kit["jobs"], ["ubuntu", "format", "modules"])
-        inputs = (".github/workflows/native.yml", ".github/actions/ubuntu-product/action.yml",
-                  ".github/actions/realtime-product/action.yml", ".github/actions/windows-product/action.yml",
-                  ".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml",
-                  ".github/workflows/livecut.yml",
-                  "cmake/windows-release.ps1", "cmake/patches/windows/visage.patch", "cmake/patches/macos/visage.patch",
-                  "cmake/macos-build-tools.sh", "factory/release/pluginval.sh", "factory/release/clap-validator.sh",
-                  "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp",
-                  "modules/plugin-host/tests/WindowsEditorSizeTests.cpp", "modules/plugin-host/tests/MacFileDropTests.mm")
-        self.assertTrue(all(p.startswith(native.PLATFORM_CI_INPUTS) for p in inputs))
-        for path in inputs:
+    def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
+        for own in (["datum"], ["torus-glide"], ["conduit", "continuum", "bench", "cutline", "tract-form"]):
+            with self.subTest(own=own):
+                changes = [f"products/{p}/engine/a.cpp" for p in own]
+                plan = native.plan_checks(CATALOGUE, changes, event="merge_group")
+                for key in ("products", "windows", "macos"):
+                    self.assertCountEqual(plan[key], own)
+                self.assertFalse(plan["windows_editor_only"])
+        for path in ("products/livecut-redux/core/audio.cpp", ".github/workflows/livecut.yml",
+                     "factory/release/pluginval.sh", "factory/release/clap-validator.sh"):
             with self.subTest(path=path):
-                pull_request = native.plan_checks(CATALOGUE, [path], event="pull_request")
-                merge_group = native.plan_checks(CATALOGUE, [path], event="merge_group")
-                self.assertEqual(pull_request, without_macos(merge_group))
-        workflow = native.plan_checks(CATALOGUE, [".github/workflows/native.yml"], event="pull_request")
-        self.assertEqual(set(native.PLATFORM_JOBS) - set(workflow["jobs"]), {"macos"})
+                plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
+                self.assertIn("livecut", plan["jobs"])
+                self.assertFalse(plan["livecut_windows_only"], "Exercise both legs of Livecut's build before merge")
+
+    def pull_request(self, changes, products=CATALOGUE):
+        plan = native.plan_checks(products, changes, event="pull_request")
+        self.assertNotIn("macos", plan["jobs"])
+        if "livecut" in plan["jobs"]:
+            self.assertTrue(plan["livecut_windows_only"], "Livecut's macOS runner belongs to the merge queue")
+        self.assertEqual((plan["macos"], plan["macos_batches"]), ([], []))
+        self.assertEqual("windows" in plan["jobs"], bool(plan["windows"]))
+        return plan
+
+    def test_ordinary_pull_requests_run_linux_checks_for_their_own_inputs(self):
+        for path, products, jobs in (
+                ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format"]),
+                ("modules/visage-ui/include/hba/kit/controls.h", CATALOGUE, ["ubuntu", "format", "modules"]),
+                ("README.md", [], []), ("web/src/index.ts", [], ["website"]),
+                ("factory/quality/native.py", CATALOGUE, ["ubuntu", "format", "modules", "website", "factory"]),
+                ("modules/plugin-host/tests/PresetSaveTests.cpp", [], ["format", "modules"]),
+                ("cmake/native-presets.json", CATALOGUE, ["ubuntu", "format", "modules", "factory"])):
+            with self.subTest(path=path):
+                plan = self.pull_request([path])
+                self.assertEqual(plan["jobs"], jobs)
+                self.assertEqual(plan["products"], products)
+                self.assertFalse(plan["windows_editor_only"] or plan["livecut_windows_only"])
+
+    def test_native_workflow_pull_requests_sample_windows_and_keep_the_shared_editor_tests(self):
+        workflow = ".github/workflows/native.yml"
+        sample = set(native.PR_SAMPLE)
+        self.assertLessEqual(sample, set(CATALOGUE) - {"livecut-redux"})
+        actions = [f".github/actions/{lane}-product/action.yml" for lane in ("ubuntu", "realtime", "windows")]
+        for changes in (None, [workflow], *([path] for path in actions)):
+            with self.subTest(changes=changes):
+                plan = self.pull_request(changes)
+                self.assertEqual(set(native.PLATFORM_JOBS) - set(plan["jobs"]), {"macos"})
+                self.assertEqual(plan["products"], CATALOGUE)
+                self.assertCountEqual(plan["windows"], sample | {"torus-glide"})
+                self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
+
+        own = ["conduit", "continuum", "aperture", "remanence", "crestline", "torus-glide"]
+        mixed = self.pull_request([workflow, *(f"products/{p}/engine/a.cpp" for p in own)])
+        self.assertCountEqual(mixed["windows"], sample.union(own))
+        self.assertFalse(mixed["windows_editor_only"], "A full Torus Glide build carries the shared editor tests")
+
+        # Where only Pole Field is available, fill the sample from the longest builds first.
+        products = ["torus-glide", "datum", "pole-field", "future-instrument", "prism-vein"]
+        small = self.pull_request([workflow], products)
+        self.assertCountEqual(small["windows"], ["pole-field", "future-instrument", "torus-glide"])
+        self.assertFalse(small["windows_editor_only"])
+
+    def test_windows_sample_and_queue_cover_their_platform_suites(self):
+        def text(product, path):
+            return (native.ROOT / "products" / product / path).read_text()
+
+        sample = native.PR_SAMPLE
+        self.assertTrue(any("IS_SYNTH TRUE" in text(p, "plugin/CMakeLists.txt") for p in sample),
+                        "PR_SAMPLE must keep an instrument")
+        self.assertTrue(any("IS_SYNTH FALSE" in text(p, "plugin/CMakeLists.txt") and
+                            '.withInput("Sidechain"' in text(p, "plugin/src/PluginProcessor.cpp") for p in sample),
+                        "PR_SAMPLE must keep an effect with a sidechain bus")
+        queue = native.plan_checks(CATALOGUE, ["modules/plugin-host/src/MacSurface.mm"], event="merge_group")
+        for suite in ("MacAboutTests.mm", "MacFileDropTests.mm"):
+            self.assertTrue(any(suite in text(p, "tests/CMakeLists.txt") for p in queue["macos"]),
+                            f"Build a product that runs {suite} in the merge queue")
+
+    def test_windows_toolchains_and_platform_tests_keep_their_pull_request_checks(self):
+        shared = "modules/dsp/include/hba/dsp/gain.h"
+        for path in ("cmake/patches/windows/visage.cmake", "cmake/windows-release.ps1"):
+            for changes in ([path], [path, shared]):
+                with self.subTest(changes=changes):
+                    plan = self.pull_request(changes)
+                    self.assertEqual(plan["windows"], [p for p in CATALOGUE if p != "livecut-redux"])
+                    self.assertFalse(plan["windows_editor_only"])
+                    self.assertTrue(plan["livecut_windows_only"])
+        editor = "modules/plugin-host/tests/windows/WindowsEditorLifetimeTests.cpp"
+        alone = self.pull_request([editor])
+        self.assertEqual(alone["windows"], ["torus-glide"])
+        self.assertTrue(alone["windows_editor_only"])
+        self.assertTrue(self.pull_request([editor, shared])["windows_editor_only"])
+        for name in ("WindowsEditorSizeTests.cpp", "MacFileDropTests.mm"):
+            path = f"modules/plugin-host/tests/{name}"
+            plan = self.pull_request([path])
+            self.assertLessEqual({"windows", "realtime"}, set(plan["jobs"]))
+            self.assertEqual(plan["products"], native.affected(CATALOGUE, [path]))
+        for path in (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml",
+                     "cmake/patches/macos/visage.patch", "cmake/macos-build-tools.sh"):
+            self.assertTrue(path.startswith(native.PLATFORM_CI_INPUTS))
+            self.assertEqual(self.pull_request([path])["jobs"], [])
+        for path in (".github/workflows/livecut.yml", "factory/release/pluginval.sh",
+                     "factory/release/clap-validator.sh"):
+            self.assertIn("livecut", self.pull_request([path])["jobs"])
 
     @unittest.skipUnless(shutil.which("jq"), "the required check is a jq program")
     def test_the_required_check_passes_skipped_unselected_jobs_and_fails_anything_selected_that_did_not_succeed(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        body = workflow[workflow.index("\n  required:\n"):]
+        body = workflow[workflow.index("\n  required:\n"):workflow.index("\n  settle:\n")]
+        self.assertIn("    name: Studio PR checks\n    if: always()\n", body,
+                      "The protected check must run even after a dependency fails or is cancelled")
+        self.assertNotIn("continue-on-error", body)
         program = re.search(r"jq -e '\n(.*?)\n +' <<< \"\$RESULTS\"", body, re.S)
         self.assertIsNotNone(program, "Studio PR checks no longer runs a jq -e program over $RESULTS; update this test")
         needs = re.search(r"^    needs: \[(.*)\]$", body, re.M).group(1).split(", ")
 
-        def passes(plan, results=None):
+        def passes(plan, results=None, missing=None):
             results = results or {}
             run = {job: {"result": results.get(job, "success" if job in plan["jobs"] else "skipped"), "outputs": {}}
                    for job in needs}
             run["plan"] = {"result": "success", "outputs": {"jobs": json.dumps(plan["jobs"])}}
+            run.pop(missing, None)
             return subprocess.run(["jq", "-e", program.group(1)], input=json.dumps(run), text=True,
                                   stdout=subprocess.DEVNULL).returncode == 0
 
@@ -599,8 +536,11 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(passes(pull_request, {"macos": "success"}), "A job the plan did not select must be skipped")
         merge_group = native.plan_checks(CATALOGUE, shared, event="merge_group")
         self.assertTrue(passes(merge_group))
-        self.assertFalse(passes(merge_group, {"windows": "failure"}))
-        self.assertFalse(passes(merge_group, {"windows": "skipped"}))
+        for job in merge_group["jobs"]:
+            with self.subTest(job=job):
+                self.assertFalse(passes(merge_group, missing=job))
+                for result in ("failure", "skipped", "cancelled"):
+                    self.assertFalse(passes(merge_group, {job: result}))
         macos = native.plan_checks(CATALOGUE, [".github/workflows/macos-product.yml"], event="merge_group")
         self.assertTrue(passes(macos))
         self.assertFalse(passes(macos, {"macos": "failure"}))
@@ -614,8 +554,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertRegex(workflow[workflow.index(event):], r'\A.*\n(?:.*\n){0,3}.*native\.py plan --base "\$BASE" '
                                                            r'--event "\$EVENT"',
                          "native.yml's plan step must pass native.py plan --event the pull request's or the merge "
-                         "queue's own event, and 'main' for every other run: a pull request and the merge queue build "
-                         "the sample, and only main's build builds everything")
+                         "queue's own event, and 'main' for every other run")
         self.assertEqual(native.EVENTS, ("pull_request", "merge_group", "main"))
         triggers = workflow[workflow.index("\non:\n"):workflow.index("\npermissions:\n")]
         self.assertNotRegex(triggers, r"(?m)^  push:", "Main's build must not start on each merge: measured 2026-12-07, "
@@ -651,10 +590,7 @@ class NativeQualityTests(unittest.TestCase):
         plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
         self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
                       "and cancels its own run when the merge queue has dropped the build")
-        self.assertRegex(workflow, r"uses: \./\.github/workflows/livecut\.yml\n    with:\n(?:      .*\n)*"
-                                   r"      macos_tests: \$\{\{ contains\(fromJSON\(needs\.plan\.outputs\."
-                                   r"macos_tests\), 'livecut-redux'\) \}\}",
-                         "native.yml must pass livecut.yml whether the plan's macos_tests lists livecut-redux")
+        self.assertIn("      windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}\n", workflow)
         self.assertRegex(workflow, r"      matrix:\n        products: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_batches\) "
                                    r"\}\}\n    uses: \./\.github/workflows/macos-product\.yml\n    with:\n"
                                    r"      products: \$\{\{ matrix\.products \}\}\n",
@@ -675,14 +611,13 @@ class NativeQualityTests(unittest.TestCase):
                 (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 3}, 8),
                 (own[:8], "pull_request", {"ubuntu": 1}, 4),
                 (["modules/dsp/include/hba/dsp/gain.h"], "merge_group",
-                 {"ubuntu": 3, "realtime": 1, "windows": 1, "macos": 1}, 12),
+                 {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 16),
                 (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
                 (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
                 (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
                 (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17)):
             with self.subTest(changes=changes and len(changes), event=event):
-                plan = (native.main_checks(CATALOGUE, changes) if event == "main"
-                        else native.plan_checks(CATALOGUE, changes, event=event))
+                plan = native.plan_checks(CATALOGUE, changes, event=event)
                 self.assertEqual({lane for lane in native.BATCH if lane in plan["jobs"]}, set(lanes))
                 for lane, runners in lanes.items():
                     batches = [batch.split() for batch in plan[f"{lane}_batches"]]

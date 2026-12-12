@@ -46,9 +46,9 @@ the founder in a line what happened and what you did.
 2. Look for an open `Merge queue: main is red` issue (`gh issue list --search "Merge queue"`). A red main with no
    fix PR open is yours to fix before anything else queues.
 3. If a PR ahead of yours in the queue changes shared code or repo rules, test against it too.
-4. A PR's own checks run on Linux, and never on macOS, even when it changes macOS CI. The queue adds Windows and
-   macOS for the products whose files changed, plus a sample, so a Linux-green PR can still be put out, and a shared
-   change can first break an untouched product on main's two-hourly build. For JUCE-side or module code, syntax-check with clang 22 first (the
+4. Ordinary PRs run the Linux checks. The queue uses main's plan, including full sweeps and lint on the
+   selected products. Shared changes can select every product on Linux, Windows and macOS.
+   For JUCE-side or module code, syntax-check with clang 22 first (the
    `hba-shared-platform` skill has the command), and build what the change touches on Windows and Ubuntu while the PR's
    checks run (the `hba-side-machines` skill).
 5. Enable auto-merge with `gh pr merge <n> --auto`. Pass no strategy flag: the queue squashes. Queue in the order

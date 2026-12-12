@@ -50,8 +50,7 @@ LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-window
 CCACHE_RUNS = 3
 CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 # Every test step prints its product's test count and times as a notice (ci_summary.py), and the RealtimeSanitizer job
-# its batch's as one notice, a line each. The table reads main's builds alone: they play every sweep on every
-# platform, where a pull request and the merge queue sample them.
+# its batch's as one notice, a line each. The table compares builds of main, which run at full depth.
 TEST_RUNS = 3
 TESTS_NOTICE = re.compile(r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
                           r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$", re.M)
@@ -126,8 +125,7 @@ def summarize_runs(runs, products):
                  for name in ("ubuntu", "macos")}
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
         full = len(built["ubuntu"]) >= 0.8 * len(products)
-        # Before merge macOS builds a sample even where Linux builds everything, so only a run that builds (nearly)
-        # every product on macOS (main's build) ranks the macOS order.
+        # Rank only runs that cover nearly the entire catalogue on macOS.
         if len(built["macos"]) >= 0.8 * len(products):
             for product, took in built["macos"]:
                 mac_minutes.setdefault(product, []).append(took)

@@ -2182,12 +2182,16 @@ class QueueGuardTests(unittest.TestCase):
 
 
 class SweepDepthTests(unittest.TestCase):
-    def test_only_windows_and_macos_sample_their_sweeps_and_only_before_a_merge(self):
+    def test_the_merge_queue_and_main_always_play_full_sweeps(self):
+        self.assertEqual(repo_rules.TEST_DEPTH_LINE,
+                         "HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}",
+                         "Only a pull request can abbreviate a sweep. Keep the merge queue at full depth.")
+
         gaps = repo_rules.sweep_depth_gaps(repo_rules.tracked_files())
         if gaps:
             self.fail("A test sweep is sampled (`hba/core/test/sweep.h`, `HBA_TEST_DEPTH=quick`) only on Windows and "
-                      "macOS, and only before a merge: Ubuntu plays every sweep on the same commit, and main's build "
-                      "plays them all on every platform, so no sweep goes unplayed anywhere. Set the depth with "
+                      "macOS, and only on pull requests. Both the queue and main run every sweep "
+                      "on every platform. Set the depth with "
                       f"exactly `{repo_rules.TEST_DEPTH_LINE}` in the `env:` of native.yml's `windows` job, of "
                       "macos-product.yml and of livecut.yml, and nowhere else under .github/ or cmake/. To change "
                       "which builds sample, change the rule (`TEST_DEPTH_JOBS`) with the owner's word:\n"

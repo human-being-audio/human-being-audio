@@ -93,28 +93,10 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 BATCH = {"ubuntu": 9, "realtime": 26, "windows": 13, "macos": 9}
 # The plan's products that each lane's batches are dealt from.
 BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
-# Every job of every run shares twenty hosted runners, five of them macOS, and the merge queue runs each entry on its
-# own, so in the merge queue Windows and macOS build only the products whose own files a change touches, however
-# many, plus this sample in place of the rest when a shared change selects more. A pull request builds nothing on
-# macOS: its run would compete with the queue's for the macOS runners, and GitHub served a pull request's first.
-# Linux builds every selected product: it alone runs RealtimeSanitizer. Main's build, on a timer, builds every
-# selected product on every platform. Nothing merges unbuilt on a platform: on 2026-12-09 a change to eight products'
-# engines merged with Conduit's unbuilt on Windows, which failed its release. The price is that a merge waits for
-# macOS runners, and GitHub gave this account one at a time for hours on 2026-12-07. The queue allows an entry 180
-# minutes, a macOS product job ran 3 to 10 minutes on 2026-12-09, and Queue watch raises "stalled" when nothing
-# merges for an hour. The sample:
-# Valence, an instrument; Pole Field, an effect with a sidechain bus, whose tests hold both shared macOS-only suites
-# (its MacAboutTests.mm and plugin-host's MacFileDropTests.mm); and Cutline, the MIDI effect, whose Audio Unit auval
-# checks as an aumi. A change that selects only some of these tops the sample up from what it selects,
-# longest first. The merge queue tests every product it builds. Windows also builds Torus Glide's shared editor
-# target when the sample leaves Torus Glide out, so the sample carries plugin-host's Windows editor suite too.
-# Livecut Redux is never in it: before merge livecut.yml's macOS leg runs for Livecut's own files, livecut.yml,
-# pluginval.sh or clap-validator.sh only.
-BEFORE_MERGE_SAMPLE = ("cutline", "valence", "pole-field")
-# What native.yml plans for: the two events that run before a change merges, and main's own build after it (on a
-# timer or by hand, never per merge: it would take the runners the next pull request is waiting for).
-BEFORE_MERGE = ("pull_request", "merge_group")
-EVENTS = (*BEFORE_MERGE, "main")
+# Platform tooling PRs sample Windows. Leave the five macOS runners to the queue and main, which both
+# build every affected product. The sample covers a MIDI effect, an instrument and a sidechain effect.
+PR_SAMPLE = ("cutline", "valence", "pole-field")
+EVENTS = ("pull_request", "merge_group", "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
 # toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A
 # pull request runs those jobs, macOS's excepted, only when it changes one of these, since then they are what is under
@@ -127,6 +109,9 @@ PLATFORM_CI_INPUTS = (*NATIVE_WORKFLOW, *MACOS_WORKFLOW,
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
 PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
+# test_released_names.py reads the current choices, factory presets and compatibility tables.
+RELEASED_NAME_INPUTS = re.compile(
+    r"products/[^/]+/(?:docs/parameters\.json|presets/[^/]+\.json|core/include/[^/]+/renamed\.h)$")
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), and each
@@ -195,15 +180,13 @@ def places(lane, batch):
     return [f"product{place}={product}" for place, product in enumerate(products, 1)]
 
 
-def before_merge_products(selected, own):
-    """What a change builds before merge of one platform's `selected` products: those in `own`, plus
-    BEFORE_MERGE_SAMPLE when that leaves some out. Returns the products to build, in `selected`'s order, and the sample
-    ([] if none)."""
+def pr_products(selected, own):
+    """Windows PR coverage includes each changed product and a sample of shared consumers."""
     if set(selected) <= set(own):
-        return list(selected), []
-    sample = [p for p in BEFORE_MERGE_SAMPLE if p in selected]
-    sample += [p for p in longest_first(selected) if p not in sample][:len(BEFORE_MERGE_SAMPLE) - len(sample)]
-    return [p for p in selected if p in own or p in sample], sample
+        return list(selected)
+    sample = [p for p in PR_SAMPLE if p in selected]
+    sample += [p for p in longest_first(selected) if p not in sample][:len(PR_SAMPLE) - len(sample)]
+    return [p for p in selected if p in own or p in sample]
 
 
 def diptych_filter_header(path):
@@ -239,16 +222,16 @@ def modules_job_source(path):
             and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
-    """Plan a run for one of EVENTS. A pull request is a Linux check: repo rules, format, modules, website,
-    factory and the Ubuntu build and tests of every selected product, with no macOS, Windows, Livecut or
-    RealtimeSanitizer job, unless it changes one of PLATFORM_CI_INPUTS (or its changes are unknown); then it also plans
-    those jobs as the merge queue does, macOS's excepted. The merge queue builds and tests on Windows and macOS the
-    products whose own files the change touches, plus BEFORE_MERGE_SAMPLE when a shared change selects more, and
-    everything on Linux. Main's build builds and tests every selected product."""
+def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True):
+    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
-    before_merge = event in BEFORE_MERGE
+    if event == "pull_request":
+        return _selected_checks(products, changes, version_only, root, pull_request=True)
+    return main_checks(products, changes, version_only, root, keys_changed)
+
+
+def _selected_checks(products, changes, version_only, root, *, pull_request):
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     paths = set(changes or [])
@@ -266,19 +249,13 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     macos = [p for p in native if p != "livecut-redux"]
     if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
-    own = []
-    if before_merge and changes is not None:
-        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
     windows_products = set(products if windows_toolchain else native)
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
-    left_out = []
-    # Only the Windows jobs prove a change to the Windows toolchain, so it builds every product there before merge.
-    if before_merge and not windows_toolchain:
-        selected = windows
-        windows, _ = before_merge_products(windows, own)
-        left_out = [p for p in selected if p not in windows]
+    if pull_request and not windows_toolchain:
+        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
+        windows = pr_products(windows, own)
     # A full Torus Glide build already includes the shared target.
-    windows_editor_only = bool(windows_editor_tests or "torus-glide" in left_out) and "torus-glide" not in windows
+    windows_editor_only = bool(windows_editor_tests or "torus-glide" in windows_products) and "torus-glide" not in windows
     if windows_editor_only:
         windows = [p for p in products if p in windows or p == "torus-glide"]
     # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
@@ -295,13 +272,9 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
         jobs.append("modules")
     if windows:
         jobs.append("windows")
-    macos_tests = products
-    livecut_macos = "livecut-redux" in native or bool(macos_toolchain)
-    if before_merge:
-        macos, _ = before_merge_products(macos, own)
-        livecut_macos = "livecut-redux" in own
-    if event == "pull_request":
-        macos = macos_tests = []
+    livecut_macos = "livecut-redux" in native or (not pull_request and bool(macos_toolchain))
+    if pull_request:
+        macos = []
     if macos:
         jobs.append("macos")
     # livecut.yml is the cheapest job that fetches pluginval and clap-validator through their scripts on macOS and
@@ -309,17 +282,22 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
     livecut_all_platforms = livecut_macos or bool(
         paths.intersection({".github/workflows/livecut.yml", "factory/release/pluginval.sh",
                             "factory/release/clap-validator.sh"}))
-    livecut_windows_only = "livecut-redux" in windows_products and not livecut_all_platforms
-    if livecut_all_platforms or livecut_windows_only:
+    livecut = livecut_all_platforms or "livecut-redux" in windows_products
+    livecut_windows_only = livecut and (pull_request or not livecut_all_platforms)
+    if livecut:
         jobs.append("livecut")
     # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
+    # Lessons quote native sources by line. Use the references themselves so a new lesson cannot drift
+    # away from the checks in web/tests/learn.test.ts.
+    lessons = (ROOT / "web/lib/practice.ts").read_text()
     if full or linux_apt or "studio.json" in paths or any(p.startswith(("web/", "design/studio/")) or
+            (p.startswith(("modules/", "products/")) and p in lessons) or
             "/press/screenshots/" in p or p == ".github/workflows/website.yml" or WEBSITE_INPUTS.match(p)
             for p in paths):
         jobs.append("website")
     research_gain = full or any(p.startswith(RESEARCH_GAIN_SOURCES) for p in cross_platform)
     if full or research_gain or linux_apt or "studio.json" in paths or any(
-            p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or
+            p.startswith(("factory/", "design/studio/")) or "/docs/releases/" in p or RELEASED_NAME_INPUTS.match(p) or
             (p.startswith("products/") and len(Path(p).parts) == 3 and (p.endswith("/CMakeLists.txt") or p.endswith("/LICENSE"))) or
             p in {".github/workflows/factory.yml", ".github/workflows/release.yml", ".github/workflows/bundle.yml",
                   ".github/workflows/publish.yml", ".github/workflows/edition.yml",
@@ -327,11 +305,11 @@ def plan_checks(products, changes, version_only=(), root=ROOT, event="main"):
                   ".github/workflows/store-watch.yml", ".github/workflows/retire.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    if event == "pull_request" and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
-        macos = windows = macos_tests = []
+    if pull_request and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
+        macos = windows = []
         windows_editor_only = livecut_windows_only = False
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
-    return with_batches({"products": ubuntu, "macos": macos, "macos_tests": macos_tests, "windows": windows,
+    return with_batches({"products": ubuntu, "macos": macos, "windows": windows,
                          "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
                          "research_gain": research_gain, "jobs": jobs})
 
@@ -404,7 +382,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
         stale.add("livecut")
     order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
     return with_batches({"products": products if stale & {"ubuntu", "realtime"} else [],
-                         "macos": plugins if "macos" in stale else [], "macos_tests": products,
+                         "macos": plugins if "macos" in stale else [],
                          "windows": plugins if "windows" in stale else [],
                          "windows_editor_only": False, "livecut_windows_only": livecut_windows_only,
                          "research_gain": False, "jobs": [job for job in order if job in stale]})
@@ -413,7 +391,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
 def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
     """Plan main's build: every product the change selects, on every platform and with its tests, and every job whose
     saved cache it made stale."""
-    built = plan_checks(products, changes, version_only, root)
+    built = _selected_checks(products, changes, version_only, root, pull_request=False)
     fresh = refresh_checks(products, changes, keys_changed)
 
     def union(key):
@@ -423,7 +401,7 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
     jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
-    return with_batches({"products": union("products"), "macos": union("macos"), "macos_tests": products,
+    return with_batches({"products": union("products"), "macos": union("macos"),
                          "windows": windows,
                          "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
                          "livecut_windows_only": "livecut" in jobs and not livecut_macos,
@@ -590,10 +568,7 @@ def main():
     plan = actions.add_parser("plan")
     plan.add_argument("--base")
     plan.add_argument("--event", choices=EVENTS, required=True,
-                      help="what to plan: in the merge queue macOS and Windows build the plug-ins whose own files "
-                           "the change touches plus BEFORE_MERGE_SAMPLE, and a pull request builds nothing on macOS; "
-                           "main's build builds every selected plug-in and every job whose saved cache the change made "
-                           "stale")
+                      help="pull requests run focused checks; the merge queue and main run the full plan")
     number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
     number.add_argument("lane", choices=tuple(BATCH))
     number.add_argument("products", nargs="*")
@@ -612,11 +587,8 @@ def main():
     if args.action == "plan":
         changes = changed_files(args.base)
         version_only = version_only_projects(products, changes, args.base)
-        if args.event == "main":
-            result = main_checks(products, changes, version_only,
-                                 keys_changed=lambda path: cache_keys_changed(args.base, path))
-        else:
-            result = plan_checks(products, changes, version_only, event=args.event)
+        result = plan_checks(products, changes, version_only, event=args.event,
+                             keys_changed=lambda path: cache_keys_changed(args.base, path))
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "places":
