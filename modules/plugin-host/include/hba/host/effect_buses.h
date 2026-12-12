@@ -2,13 +2,15 @@
 // The main bus layouts every studio effect plays, and the mono track's input widened onto a stereo output.
 #pragma once
 
+#include "hba/host/dry_delay.h"
 #include "hba/host/sidechain.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
 #include <cstddef>
-#include <vector>
+#include <span>
+#include <utility>
 
 namespace hba::host {
 
@@ -32,57 +34,59 @@ inline bool isEffectLayoutSupported(const juce::AudioProcessor::BusesLayout& lay
     return true;
 }
 
-// Puts a mono main input on both sides of a stereo output, in place, before the effect plays the block.
-// JUCE lays the process buffer out bus by bus: with one main input channel the sidechain (input bus 1) starts on
-// channel 1, which is also the output's right side. So the sidechain is copied aside first, into room made off the
-// audio thread, and the pointers handed back read that copy.
+// A mono input puts sidechain L on channel 1, also the right output. Widen only the slice the
+// engine is about to play, even if the host sent more samples than it announced.
 class MonoInputWidener {
   public:
-    // Some hosts send longer blocks than prepareToPlay announced, so the room is never less than kMinFrames.
-    static constexpr int kMinFrames = 8192;
-
-    void prepare(int maxBlockSize) {
-        capacity_ = std::max(kMinFrames, maxBlockSize);
-        scratch_.assign(2 * static_cast<std::size_t>(capacity_), 0.0f);
+    MonoInputWidener(const juce::AudioProcessor& proc, juce::AudioBuffer<float>& buffer) noexcept
+        : buffer_(buffer), channels_(std::min(proc.getChannelCountOfBus(false, 0), buffer.getNumChannels())),
+          mono_(proc.getChannelCountOfBus(true, 0) == 1) {
+        getSidechainPointers(proc, buffer, scL_, scR_, 1);
     }
 
-    // Returns how many main channels the effect plays this block: the output bus's, at most the buffer's. scL and
-    // scR read the sidechain, or are nullptr when it is off (or, on a mono track, when the host sends a block
-    // longer than prepare() made room for: the effect then plays it without its sidechain).
-    int widen(const juce::AudioProcessor& proc, juce::AudioBuffer<float>& buffer, const float*& scL, const float*& scR,
-              int sidechainBus = 1) noexcept {
-        getSidechainPointers(proc, buffer, scL, scR, sidechainBus);
-        const int numSamples = buffer.getNumSamples();
-        const int outCh = std::min(proc.getChannelCountOfBus(false, 0), buffer.getNumChannels());
-        if (proc.getChannelCountOfBus(true, 0) != 1 || outCh < 2)
-            return std::max(0, outCh);
-        if (scL != nullptr) {
-            if (numSamples <= capacity_) {
-                float* left = scratch_.data();
-                float* right = scR == scL ? left : left + capacity_;
-                std::copy_n(scL, numSamples, left);
-                if (right != left)
-                    std::copy_n(scR, numSamples, right);
-                scL = left;
-                scR = right;
-            } else {
-                scL = nullptr;
-                scR = nullptr;
+    int channels() const noexcept { return channels_; }
+
+    // Feed both delay lines from the main input without touching the sidechain.
+    void advance(StereoDryDelay& delay) const noexcept {
+        if (channels_ == 0)
+            return;
+        auto* const* data = buffer_.getArrayOfWritePointers();
+        float* main[]{data[0], mono_ || channels_ == 1 ? data[0] : data[1]};
+        delay.advance(main, channels_, buffer_.getNumSamples());
+    }
+
+    // When the output is stereo, the renderer's mono scratch is free for the overlapping input.
+    std::pair<const float*, const float*> widen(int offset, int count, const float* left, float* right,
+                                                std::span<float> monoScratch) const noexcept {
+        const float* l = scL_ ? scL_ + offset : nullptr;
+        const float* r = scR_ ? scR_ + offset : nullptr;
+        if (mono_) {
+            if (channels_ == 2 && l != nullptr) {
+                jassert(count <= static_cast<int>(monoScratch.size()));
+                std::copy_n(l, count, monoScratch.data());
+                l = monoScratch.data();
+                if (scL_ == scR_)
+                    r = l;
             }
+            std::copy_n(left, count, right);
         }
-        std::copy_n(buffer.getReadPointer(0), numSamples, buffer.getWritePointer(1));
-        return outCh;
+        return {l, r};
     }
 
-    int widen(const juce::AudioProcessor& proc, juce::AudioBuffer<float>& buffer) noexcept {
-        const float* scL = nullptr;
-        const float* scR = nullptr;
-        return widen(proc, buffer, scL, scR);
+    // Bypass and effects without a sidechain can widen the whole block in place.
+    static int widenMain(const juce::AudioProcessor& proc, juce::AudioBuffer<float>& buffer) noexcept {
+        const int channels = std::min(proc.getChannelCountOfBus(false, 0), buffer.getNumChannels());
+        if (channels == 2 && proc.getChannelCountOfBus(true, 0) == 1)
+            std::copy_n(buffer.getReadPointer(0), buffer.getNumSamples(), buffer.getWritePointer(1));
+        return channels;
     }
 
   private:
-    std::vector<float> scratch_;
-    int capacity_ = 0;
+    juce::AudioBuffer<float>& buffer_;
+    int channels_;
+    bool mono_;
+    const float* scL_ = nullptr;
+    const float* scR_ = nullptr;
 };
 
 } // namespace hba::host

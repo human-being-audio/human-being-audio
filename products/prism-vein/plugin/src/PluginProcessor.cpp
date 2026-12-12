@@ -38,7 +38,6 @@ PluginProcessor::~PluginProcessor() {
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    widener_.prepare(samplesPerBlock);
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
@@ -131,7 +130,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    const int channels = widener_.widen(*this, buffer);
+    const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     bypassed_ = true;
     for (const auto event : midi)
@@ -150,13 +149,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midi.clear();
         return;
     }
-    // The optional sidechain (input bus 1). Its channels sit beyond the main bus's, so the in-place render below
-    // never overwrites them; a mono track widened to a stereo output reads it from the widener's copy.
-    const float* scBusL = nullptr;
-    const float* scBusR = nullptr;
-    const int mainCh = std::clamp(widener_.widen(*this, buffer, scBusL, scBusR), 1, 2);
-    const bool hasSc = scBusL != nullptr;
-    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    const hba::host::MonoInputWidener input(*this, buffer);
+    const int mainCh = input.channels();
+    input.advance(dryDelay_);
     if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
         engine_.reset();
         bypassed_ = false;
@@ -185,14 +180,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             const int chunk = std::min(kMaxRenderFrames, to - pos);
             float* left = buffer.getWritePointer(0) + pos;
             float* right = isMono ? monoScratchR_.data() : (buffer.getWritePointer(1) + pos);
-            if (isMono)
-                std::memcpy(right, left, static_cast<std::size_t>(chunk) * sizeof(float));
+            const auto [scL, scR] = input.widen(pos, chunk, left, right, monoScratchR_);
             Transport seg = transportStart;
             if (seg.playing)
                 seg.ppq += static_cast<double>(pos) * beatsPerSample;
             engine_.setTransport(seg);
-            engine_.process(left, right, hasSc ? scBusL + pos : nullptr, hasSc ? scBusR + pos : nullptr, left, right,
-                            chunk);
+            engine_.process(left, right, scL, scR, left, right, chunk);
             if (isMono)
                 for (int i = 0; i < chunk; ++i)
                     left[i] = 0.5f * (left[i] + right[i]);

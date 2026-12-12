@@ -92,7 +92,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     hba::host::StereoDryDelay dryDelay_;
-    hba::host::MonoInputWidener widener_;
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;

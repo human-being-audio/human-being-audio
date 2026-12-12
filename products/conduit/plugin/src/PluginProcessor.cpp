@@ -38,7 +38,6 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    widener_.prepare(samplesPerBlock);
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -173,7 +172,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
     wasBypassed_ = true;
-    const int channels = widener_.widen(*this, buffer);
+    const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
@@ -210,14 +209,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (matrix.pull(audioRoutes_))
         engine_.setRoutes(audioRoutes_);
 
-    // The sidechain (input bus 1), and a mono track on a stereo output played on both sides.
-    const float* scBaseL = nullptr;
-    const float* scBaseR = nullptr;
-    const int mainCh = std::min(widener_.widen(*this, buffer, scBaseL, scBaseR), 2);
+    const hba::host::MonoInputWidener input(*this, buffer);
+    const int mainCh = input.channels();
     if (mainCh <= 0)
         return;
-    const bool hasSc = scBaseL != nullptr;
-    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    input.advance(dryDelay_);
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -227,7 +223,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
 
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
-    const bool isMono = mainCh == 1;
 
     float hostPeakL = 0.0f;
     float hostPeakR = 0.0f;
@@ -238,8 +233,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     hba::host::renderMidiBlock(
         mainBus, midi, monoScratchR_, kMaxSubBlock,
         [&](int offset, int count, float* leftPtr, float* rightPtr) {
-            if (isMono)
-                std::memcpy(rightPtr, leftPtr, static_cast<std::size_t>(count) * sizeof(float));
+            const auto [scL, scR] = input.widen(offset, count, leftPtr, rightPtr, monoScratchR_);
 
             TransportState tr = baseTr;
             if (tr.playing)
@@ -247,9 +241,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
             MidiState chunkMidi = midiState_;
             midiState_.noteOn = false;
-
-            const float* scL = hasSc ? (scBaseL + offset) : nullptr;
-            const float* scR = hasSc ? (scBaseR + offset) : nullptr;
 
             engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, count, tr, chunkMidi, scL, scR);
 

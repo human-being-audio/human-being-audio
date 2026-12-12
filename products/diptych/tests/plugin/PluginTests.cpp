@@ -633,25 +633,37 @@ TEST_CASE("Diptych on a mono track outputs stereo, with or without its sidechain
 // On a mono track the sidechain's left channel shares the process buffer's channel 1 with the output's right side.
 TEST_CASE("On a mono track widened to stereo the follower still hears the sidechain's left channel", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
-    auto proc = makeProcessor();
     using Set = juce::AudioChannelSet;
-    REQUIRE(proc->setBusesLayout(layoutOf(Set::mono(), Set::stereo(), Set::stereo())));
-    auto* p = proc->state.getParameter("envSource");
-    REQUIRE(p != nullptr);
-    p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(dp::EnvSource::sidechain)));
-    proc->prepareToPlay(48000.0, 256);
-    juce::AudioBuffer<float> buf(3, 256);
-    juce::MidiBuffer midi;
-    for (int b = 0; b < 48; ++b) {
-        buf.clear();
-        for (int i = 0; i < 256; ++i)
-            buf.setSample(1, i,
-                          0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(b * 256 + i) / 48000.0f));
-        proc->processBlock(buf, midi);
+    const auto follower = [](const Set& sidechain, int block) {
+        auto proc = makeProcessor();
+        REQUIRE(proc->setBusesLayout(layoutOf(Set::mono(), Set::stereo(), sidechain)));
+        auto* p = proc->state.getParameter("envSource");
+        REQUIRE(p != nullptr);
+        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(dp::EnvSource::sidechain)));
+        proc->prepareToPlay(48000.0, 256);
+        constexpr int frames = 8193;
+        for (int start = 0; start < frames; start += block) {
+            const int count = std::min(block, frames - start);
+            juce::AudioBuffer<float> buf(1 + sidechain.size(), count);
+            buf.clear();
+            for (int i = 0; i < count; ++i)
+                buf.setSample(1, i,
+                              0.7f * std::sin(2.0f * 3.14159265f * 200.0f * static_cast<float>(start + i) / 48000.0f));
+            juce::MidiBuffer midi;
+            if (start <= 461 && start + count > 461)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.7f), 461 - start);
+            proc->processBlock(buf, midi);
+            CHECK(midi.isEmpty());
+        }
+        dp::ui::Visuals visuals;
+        proc->analysis.update(visuals, 0.016f);
+        return visuals.engine.envLevel;
+    };
+    for (const auto& sidechain : {Set::mono(), Set::stereo()}) {
+        const float reference = follower(sidechain, 256);
+        REQUIRE(reference > 0.2f);
+        CHECK(follower(sidechain, 8193) == Catch::Approx(reference).margin(1.0e-5));
     }
-    dp::ui::Visuals visuals;
-    proc->analysis.update(visuals, 0.016f);
-    CHECK(visuals.engine.envLevel > 0.2f);
 }
 
 TEST_CASE("The follower hears the sidechain when Env Source says so, and the input otherwise", "[plugin]") {
