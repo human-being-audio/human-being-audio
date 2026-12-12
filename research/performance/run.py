@@ -1,4 +1,10 @@
-"""Measure one catalog VST3 at a time in a fresh process. See README.md for the protocol."""
+"""Measure one catalog VST3 at a time in a fresh process. See README.md for the protocol.
+
+After selecting the program the probe waits, for up to 12 s, until the process is idle: a program can start work
+on another thread, such as Lineage's print, that would otherwise land during the measurement.
+Each trace records that wait as settle_ms. A build whose renders differ across repetitions stops the run, because its
+fingerprint and costs then depend on when the work landed.
+"""
 
 import argparse
 from datetime import datetime, timezone
@@ -34,6 +40,7 @@ ROLES = {
 DEFAULT_ROLE = {slug: role for role, slugs in ROLES.items() for slug in slugs}
 CONTROL = "empty-host"
 CANDIDATE = "@candidate"
+SCHEMA = 2
 STATE_TAG = r"[A-Za-z_][A-Za-z0-9_.-]*"
 
 
@@ -86,7 +93,7 @@ def plan(slugs, blocks, repeats, seed, paired=False):
 
 
 def validate(raw, expected, rate, block, seconds):
-    for key, value in dict(expected, schema=1, rate=rate, block=block,
+    for key, value in dict(expected, schema=SCHEMA, rate=rate, block=block,
                            warmup_blocks=(2 * rate + block - 1) // block).items():
         if key != "sha256" and raw.get(key) != value:
             raise ValueError(f"Expected {key} {value!r}, got {raw.get(key)!r}")
@@ -102,6 +109,12 @@ def validate(raw, expected, rate, block, seconds):
             raise ValueError("Expected prime_blocks to include one extra stopped block for the state child")
     elif "state_child" in raw or "state_child_fnv64" in raw:
         raise ValueError("Unexpected state_child or state_child_fnv64 in an ungated trace")
+    if "name" in expected:
+        settle = raw.get("settle_ms")
+        if type(settle) is not int or settle < 0:
+            raise ValueError("Expected settle_ms, the whole milliseconds the plug-in took to go idle")
+    elif "settle_ms" in raw:
+        raise ValueError("Unexpected settle_ms for the empty host")
     stats = summarize(raw)
     if stats["n"] != (seconds * rate + block - 1) // block:
         raise ValueError("Incomplete active trace")
@@ -142,7 +155,7 @@ def run(args):
               ("hw.model", "hw.memsize", "hw.physicalcpu", "machdep.cpu.brand_string")}
     system.update(arch=platform.machine(), macos=command("sw_vers", "-productVersion"),
                   build=command("sw_vers", "-buildVersion"), python=platform.python_version())
-    manifest = dict(schema=1, started=now(), system=system, checkout=command("git", "rev-parse", "HEAD"),
+    manifest = dict(schema=SCHEMA, started=now(), system=system, checkout=command("git", "rev-parse", "HEAD"),
                     sources={name: digest(HERE / name) for name in ("probe.cpp", "run.py", "metrics.py")},
                     probe_sha256=digest(args.probe), rate=args.rate, seconds=args.seconds, seed=args.seed,
                     blocks=args.blocks, repeats=args.repeats, cases=cases, order=order)
@@ -150,6 +163,7 @@ def run(args):
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                                                encoding="utf-8")
     failures = []
+    renders = {}
     for index, (repeat, slug, block) in enumerate(order, 1):
         key = f"{repeat}-{slug}-{block}"
         cmd = [args.probe, paths[slug], cases[slug]["role"], str(args.rate), str(block),
@@ -159,17 +173,19 @@ def run(args):
         start = now()
         load = os.getloadavg()[0]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30 + 3 * args.seconds)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=42 + 3 * args.seconds)
             if result.returncode:
                 raise ValueError(f"exit {result.returncode} {result.stderr.strip()}")
             raw = json.loads(result.stdout)
             stats = validate(raw, cases[slug], args.rate, block, args.seconds)
             raw.update(started=start, load1=load, repeat=repeat, slug=slug)
+            renders.setdefault((slug, block), set()).add(raw["output_fnv64"])
             with gzip.open(args.output / (key + ".json.gz"), "wt", encoding="utf-8") as out:
                 json.dump(raw, out, separators=(",", ":"))
             print(f"{index}/{len(order)} {key} CPU {stats['cpu_pct']:.2f}% "
                   f"p99 {stats['p99_pct']:.2f}% max {stats['max_pct']:.2f}% "
-                  f"over {stats['overruns']} footprint {stats['footprint_mib']:.2f} MiB", flush=True)
+                  f"over {stats['overruns']} footprint {stats['footprint_mib']:.2f} MiB"
+                  + (f" idle after {raw['settle_ms'] / 1000:.2f} s" if "settle_ms" in raw else ""), flush=True)
         except (ValueError, KeyError, subprocess.TimeoutExpired) as exc:
             failures.append(key)
             print(f"{key} failed: {exc}", file=sys.stderr, flush=True)
@@ -179,6 +195,10 @@ def run(args):
             identify(s, products[s], directory, args.program)[1]["sha256"] != cases[s + suffix]["sha256"]
             for s in slugs for suffix, directory in builds.items()):
         raise SystemExit("Probe or plug-in changed during measurement. Discard this run.")
+    varied = [f"{slug} at {block} frames" for (slug, block), seen in renders.items() if len(seen) > 1]
+    if varied:
+        raise SystemExit(f"Renders differ across repetitions: {', '.join(varied)}. Find what the plug-in still does "
+                         "after the probe sees it idle before comparing its costs or audio.")
 
 
 if __name__ == "__main__":
