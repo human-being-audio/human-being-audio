@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Takes } from "../../lib/lessons.ts";
+import type { Practice, GuideSlug } from "../../lib/practice.ts";
 import { PLAY_EVENT, getPlayEventSlug } from "../showcase-player.tsx";
+import { TakeDiagram } from "./take-diagram.tsx";
 
 const claim = (slug: string) => {
   window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
@@ -74,9 +76,12 @@ interface Choice {
   take: number;
   mix: boolean;
 }
-const channels = ["a", "b", "c", "backing"];
+const tracks = {
+  loop: ["a", "b", "c", "backing"],
+  challenge: ["x", "y", "z", "backing"],
+};
 const level = (index: number, { take, mix }: Choice) =>
-  index === take || (mix && channels[index] === "backing") ? 0.74 : 0;
+  index === take || (mix && index === 3) ? 0.74 : 0;
 
 const switchTo = (session: Session, choice: Choice) => {
   const time = session.context.currentTime;
@@ -87,20 +92,24 @@ const switchTo = (session: Session, choice: Choice) => {
   }
 };
 
-export const Loop = ({
-  slug,
-  takes,
-  clues,
-  mixCue,
-}: {
+interface Intro {
   slug: string;
   takes: Takes;
   clues: Takes;
   mixCue: string;
-}) => {
+}
+interface Exercise {
+  slug: GuideSlug;
+  practice: Practice;
+}
+
+const useLoop = (slug: string, mode: keyof typeof tracks) => {
   const session = useRef<Session | null>(null);
   const progress = useRef<HTMLDivElement>(null);
-  const [choice, setChoice] = useState<Choice>({ take: 0, mix: false });
+  const [choice, setChoice] = useState<Choice>({
+    take: 0,
+    mix: mode === "challenge",
+  });
   const latest = useRef(choice);
   const select = (next: Choice) => {
     latest.current = next;
@@ -113,7 +122,7 @@ export const Loop = ({
     "idle" | "loading" | "playing" | "error"
   >("idle");
   const [buffers, setBuffers] = useState<AudioBuffer[]>();
-  const source = `${slug}:loop`;
+  const source = `${slug}:${mode}`;
   const close = useCallback(() => {
     const live = session.current;
     if (!live) {
@@ -172,7 +181,7 @@ export const Loop = ({
       const sounds =
         buffers ??
         (await Promise.all(
-          channels.map(async (key) => {
+          tracks[mode].map(async (key) => {
             const response = await fetch(`/learn/${slug}/audio/${key}.flac`, {
               signal: live.request.signal,
             });
@@ -213,12 +222,47 @@ export const Loop = ({
       }
     }
   };
-  const cue = choice.mix ? mixCue : clues[choice.take];
+  return { choice, select, play, progress, status };
+};
+
+const initial = [0, 1, 2];
+
+export const Loop = (props: Intro | Exercise) => {
+  const exercise = "practice" in props;
+  const mode = exercise ? "challenge" : "loop";
+  const { choice, select, play, progress, status } = useLoop(props.slug, mode);
+  const playButton = useRef<HTMLButtonElement>(null);
+  const [order, setOrder] = useState(initial);
+  const [revealed, setRevealed] = useState(false);
+  const retry = () => {
+    const [a, b, c] = order;
+    const options = [
+      [a, c, b],
+      [b, a, c],
+      [b, c, a],
+      [c, a, b],
+      [c, b, a],
+    ];
+    const next = options[Math.floor(Math.random() * options.length)];
+    setOrder(next);
+    select({ take: next[0], mix: true });
+    setRevealed(false);
+    playButton.current?.focus({ preventScroll: true });
+    playButton.current?.scrollIntoView({ block: "nearest" });
+  };
+  const labels = exercise ? ["Take 1", "Take 2", "Take 3"] : props.takes;
+  let cue: string;
+  if (exercise) {
+    cue = props.practice.listen;
+  } else {
+    cue = choice.mix ? props.mixCue : props.clues[choice.take];
+  }
   const running = status === "playing" || status === "loading";
   return (
     <div className="listen-deck">
       <div className="listen-head">
         <button
+          ref={playButton}
           className="listen-play"
           onClick={() => {
             void play();
@@ -226,7 +270,7 @@ export const Loop = ({
           type="button"
         >
           <span aria-hidden="true">{running ? "■" : "▶"}</span>
-          {running ? "Stop loop" : "Play loop"}
+          {running ? "Stop" : "Play"} {mode}
         </button>
         <button
           className="listen-mix"
@@ -243,20 +287,25 @@ export const Loop = ({
       <div className="listen-line" aria-hidden="true">
         <div ref={progress} />
       </div>
-      <fieldset className="listen-tabs" aria-label="Switch takes">
-        {takes.map((take, i) => (
+      <fieldset
+        className="listen-tabs"
+        aria-label={exercise ? "Compare takes" : "Switch takes"}
+      >
+        {labels.map((take, i) => (
           <button
             key={take}
             type="button"
             aria-label={take}
-            aria-pressed={choice.take === i}
+            aria-pressed={choice.take === order[i]}
             onClick={() => {
-              select({ ...choice, take: i });
+              select({ ...choice, take: order[i] });
             }}
           >
-            <span aria-hidden="true" className="mono">
-              {"ABC"[i]}
-            </span>
+            {!exercise && (
+              <span aria-hidden="true" className="mono">
+                {"ABC"[i]}
+              </span>
+            )}
             {take}
           </button>
         ))}
@@ -270,6 +319,54 @@ export const Loop = ({
         <p aria-live="polite">
           {status === "loading" ? "Loading audio…" : cue}
         </p>
+      )}
+      {exercise && (
+        <div className="challenge-result">
+          {revealed && (
+            <>
+              <output>
+                <strong>
+                  Take {order.indexOf(choice.take) + 1} ·{" "}
+                  {props.practice.settings[choice.take]}
+                </strong>{" "}
+                {props.practice.reasons[choice.take]}
+              </output>
+              <p className="target-take">
+                {choice.take === props.practice.target
+                  ? "Your pick matches the brief."
+                  : `Compare with take ${order.indexOf(props.practice.target) + 1} for the brief.`}
+              </p>
+              <figure>
+                {order.map((take, slot) => (
+                  <div
+                    key={take}
+                    className={choice.take === take ? "is-chosen" : ""}
+                  >
+                    <span>
+                      {slot + 1} · {props.practice.settings[take]}
+                    </span>
+                    <TakeDiagram slug={props.slug} take={take} />
+                  </div>
+                ))}
+                <figcaption>{props.practice.caption}</figcaption>
+              </figure>
+              <p>{props.practice.principle}</p>
+            </>
+          )}
+          <button
+            type="button"
+            aria-expanded={revealed}
+            onClick={() => {
+              if (revealed) {
+                retry();
+                return;
+              }
+              setRevealed(true);
+            }}
+          >
+            {revealed ? "Shuffle and retry" : "Reveal the settings"}
+          </button>
+        </div>
       )}
     </div>
   );

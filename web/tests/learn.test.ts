@@ -35,7 +35,7 @@ for (const lesson of lessons) {
   });
   void test(`${slug} includes the real loop comparison, film and timed captions`, () => {
     const folder = new URL(`../public/learn/${slug}/`, import.meta.url);
-    for (const id of ["a", "b", "c", "backing"]) {
+    for (const id of ["a", "b", "c", "backing", "x", "y", "z"]) {
       const f = readFileSync(new URL(`audio/${id}.flac`, folder));
       assert.equal(f.toString("ascii", 0, 4), "fLaC");
       assert.equal(Math.floor(f.readUIntBE(18, 3) / 16), 48_000);
@@ -53,3 +53,31 @@ for (const lesson of lessons) {
     assert.equal(text.split("-->").length, 8);
   });
 }
+
+void test("the deeper studies match verified engine and test lines and offer a four-bar MIDI part", async () => {
+  const { practice } = await import("../lib/practice.ts");
+  assert.deepEqual(
+    Object.keys(practice).toSorted(),
+    lessons.map(({ slug }) => slug).toSorted()
+  );
+  for (const { slug } of lessons) {
+    const study = practice[slug];
+    assert.equal(study.settings.length, 3);
+    assert.equal(study.reasons.length, 3);
+    assert.ok(study.manual.startsWith("page-"));
+    for (const [file, line, fragment] of study.sources) {
+      const src = readFileSync(
+        new URL(`../../${file}`, import.meta.url),
+        "utf-8"
+      );
+      assert.ok(
+        src.split("\n")[line - 1]?.includes(fragment),
+        `Check ${slug} source at ${file}#L${line}`
+      );
+    }
+    const part = readFileSync(
+      new URL(`../public/learn/${slug}/part.mid`, import.meta.url)
+    );
+    assert.equal(part.toString("ascii", 0, 4), "MThd");
+  }
+});

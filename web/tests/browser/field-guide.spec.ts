@@ -38,9 +38,9 @@ test("four field guides connect listening, studio practice and source", async ({
     await expect(
       page.getByRole("link", { name: `Get ${PRODUCTS_BY_SLUG[slug].name}` })
     ).toHaveAttribute("href", `/plugins/${slug}#offer`);
-    await expect(page.locator("#code pre")).not.toBeVisible();
-    await page.locator("#code summary").click();
-    await expect(page.locator("#code pre")).toContainText(";");
+    await expect(page.locator("#code pre").first()).not.toBeVisible();
+    await page.locator("#code summary").first().click();
+    await expect(page.locator("#code pre").first()).toContainText(";");
     await noSideScroll(page);
     await page.goto("/learn");
   });
@@ -64,7 +64,7 @@ for (const { slug, takes, clues } of lessons) {
     await loop.click();
     const stop = page.getByRole("button", { name: "Stop loop" });
     await expect(stop).toBeVisible();
-    await expect(page.locator(".listen-line > div")).toHaveAttribute(
+    await expect(page.locator("#listen .listen-line > div")).toHaveAttribute(
       "style",
       /scaleX\(0\./u
     );
@@ -76,7 +76,9 @@ for (const { slug, takes, clues } of lessons) {
         page.getByText(clues[i] ?? "", { exact: true })
       ).toBeVisible();
     });
-    const mix = page.getByRole("switch", { name: "In the mix" });
+    const mix = page
+      .locator("#listen")
+      .getByRole("switch", { name: "In the mix" });
     await expect(mix).toHaveAttribute("aria-checked", "false");
     await mix.click();
     await expect(mix).toHaveAttribute("aria-checked", "true");
@@ -164,4 +166,77 @@ test("a device unable to open audio gives a clear error and lets the reader try 
     "audio"
   );
   await expect(play).toBeVisible();
+});
+
+test("each studio challenge is playable by ear, explains the takes and links to the right manual page", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const media: string[] = [];
+  page.on("request", (r) => {
+    if (/[xyz]\.flac$/u.test(r.url())) {
+      media.push(r.url());
+    }
+  });
+  await runSequentially(lessons, async ({ slug }, index) => {
+    await page.goto("/learn");
+    await page.locator(`a[href="/learn/${slug}#practice"]`).click();
+    const studio = page.locator("#practice");
+    await expect(studio).toBeInViewport();
+    const practice = studio.getByRole("button", { name: "Play challenge" });
+    await expect(practice).toBeVisible();
+    const intro = page.locator("#listen");
+    await intro.getByRole("button", { name: "Play loop" }).click();
+    await expect(intro.locator(".listen-line > div")).toHaveAttribute(
+      "style",
+      /scaleX\(0\./u
+    );
+    expect(media).toHaveLength(index * 3);
+    await practice.click();
+    await expect(
+      intro.getByRole("button", { name: "Play loop" })
+    ).toBeVisible();
+    await expect(studio.locator(".listen-line > div")).toHaveAttribute(
+      "style",
+      /scaleX\(0\./u
+    );
+    expect(media).toHaveLength((index + 1) * 3);
+    const mix = studio.getByRole("switch");
+    await expect(mix).toHaveAttribute("aria-checked", "true");
+    await mix.click();
+    await expect(mix).toHaveAttribute("aria-checked", "false");
+    await expect(studio.locator("figure")).not.toBeVisible();
+    await studio.getByRole("button", { name: "Take 2" }).click();
+    await studio.getByRole("button", { name: "Reveal the settings" }).click();
+    await expect(studio.locator("figure")).toBeVisible();
+    await expect(studio.locator("figure svg")).toHaveCount(3);
+    await expect(studio.getByRole("status")).toContainText("Take 2");
+    await studio.getByRole("button", { name: "Take 3" }).click();
+    await expect(studio.getByRole("status")).toContainText("Take 3");
+    await expect(
+      studio.getByRole("button", { name: "Stop challenge" })
+    ).toBeVisible();
+    await noSideScroll(page);
+    await studio.getByRole("button", { name: "Shuffle and retry" }).click();
+    await expect(studio.locator("figure")).not.toBeVisible();
+    await expect(
+      studio.getByRole("button", { name: "Stop challenge" })
+    ).toBeInViewport();
+    await studio.getByRole("button", { name: "Stop challenge" }).click();
+    await studio.locator("summary").click();
+    await expect(studio.getByRole("listitem")).toHaveCount(3);
+    await expect(
+      studio.getByRole("link", { name: /Download MIDI/u })
+    ).toHaveAttribute("href", `/learn/${slug}/part.mid`);
+    await page.locator("#code summary").last().click();
+    await expect(page.locator("#code .guide-trace a")).toHaveCount(2);
+    await noSideScroll(page);
+    const manual = studio.locator(`a[href*="/plugins/${slug}/manual#"]`);
+    const href = await manual.getAttribute("href");
+    await manual.click();
+    await expect(page).toHaveURL(href ?? "");
+    await expect(page.locator(new URL(page.url()).hash)).toBeVisible();
+  });
+  expect(errors).toEqual([]);
 });

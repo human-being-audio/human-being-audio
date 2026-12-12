@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
 import { ideas, lessons } from "../../lib/lessons.ts";
 import { pageMeta } from "../../lib/metadata.ts";
+import { practice } from "../../lib/practice.ts";
 
 import "./learn.css";
 
@@ -23,44 +24,50 @@ const Hub = () => (
         <h1>Field Guides</h1>
       </div>
       <p>
-        Start with a sound. Switch between takes, try the move in a track and
-        see how the plug-in does it. You can play every example here, even
-        without a studio setup.
+        Start with a short film and a playable loop, or jump to a studio
+        challenge. Choose a take by ear, uncover the settings and try the same
+        edit with the MIDI and backing track.
       </p>
     </header>
     <section aria-label="Four field guides" className="guides-grid">
       {lessons.map(({ slug, title, intro, topic }, index) => (
-        <Link key={slug} className="guide-card" href={`/learn/${slug}`}>
-          <div className="guide-still">
-            <Image
-              src={`/learn/${slug}/poster.webp`}
-              width={1920}
-              height={1080}
-              sizes="(max-width: 46rem) 93vw, (max-width: 84rem) 46vw, 41rem"
-              alt=""
-              loading={index === 0 ? "eager" : "lazy"}
-            />
-          </div>
-          <div className="guide-card-text">
-            <p className="label">
-              0{index + 1}　{PRODUCTS_BY_SLUG[slug].name} · {topic}
-            </p>
-            <h2>
-              {title}
-              <span aria-hidden="true"> ↗</span>
-            </h2>
-            <p>{intro}</p>
-          </div>
-        </Link>
+        <article key={slug}>
+          <Link className="guide-card" href={`/learn/${slug}`}>
+            <div className="guide-still">
+              <Image
+                src={`/learn/${slug}/poster.webp`}
+                width={1920}
+                height={1080}
+                sizes="(max-width: 46rem) 93vw, (max-width: 84rem) 46vw, 41rem"
+                alt=""
+                loading={index === 0 ? "eager" : "lazy"}
+              />
+            </div>
+            <div className="guide-card-text">
+              <p className="label">
+                0{index + 1}　{PRODUCTS_BY_SLUG[slug].name} · {topic}
+              </p>
+              <h2>
+                {title}
+                <span aria-hidden="true"> ↗</span>
+              </h2>
+              <p>{intro}</p>
+            </div>
+          </Link>
+          <Link className="guide-jump" href={`/learn/${slug}#practice`}>
+            <span className="label">Studio challenge</span>
+            <span>{practice[slug].title} ↗</span>
+          </Link>
+        </article>
       ))}
     </section>
     <section className="guides-intro guides-open">
       <h2>Learning in the open</h2>
       <p>
         We build these tools together, sometimes with coding agents. When a
-        change sounds good, we still want to know why. Each guide ends with one
-        line from the plug-in, a question you can ask a collaborator and a way
-        to check the answer by ear.
+        change sounds good, we still want to know why. Each guide links a
+        musical decision to the code and a test. Ask a collaborator to explain
+        it, then check the answer by ear.
       </p>
     </section>
     <section aria-label="Ideas for future chapters" className="guides-next">

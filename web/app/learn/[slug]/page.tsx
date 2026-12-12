@@ -8,6 +8,7 @@ import { PRODUCTS_BY_SLUG, STUDIO } from "../../../lib/catalog.ts";
 import { lessons } from "../../../lib/lessons.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
+import { practice } from "../../../lib/practice.ts";
 import { Film, Loop } from "../player.tsx";
 import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
 
@@ -40,6 +41,7 @@ const Page = async (props: PageProps) => {
   if (!image) {
     throw new Error(`Select an editor view for ${slug}`);
   }
+  const study = practice[slug];
   const n = lessons.indexOf(guide);
   const next = lessons.at(n + 1);
   const style: CSSProperties & { "--hue": number } = { "--hue": hue };
@@ -53,6 +55,10 @@ const Page = async (props: PageProps) => {
           </p>
           <h1>{title}</h1>
           <p>{guide.intro}</p>
+          <a className="guide-jump" href="#practice">
+            <span className="label">Studio challenge</span>
+            <span>{study.title} ↓</span>
+          </a>
         </div>
         <Film key={slug} slug={slug} title={title} visual={guide.visual} />
       </header>
@@ -135,6 +141,50 @@ const Page = async (props: PageProps) => {
           </details>
         </div>
       </section>
+      <section id="practice" className="guide-part">
+        <div>
+          <p className="label">Studio challenge · Intermediate</p>
+          <h2>{study.title}</h2>
+          <p>{study.brief}</p>
+          <p className="muted">
+            Switch takes while the loop plays. Leave your pick selected and
+            reveal the settings.
+          </p>
+        </div>
+        <Loop key={slug} slug={slug} practice={study} />
+        <div className="practice-tools">
+          <details className="guide-answer">
+            <summary>Rebuild it in your session</summary>
+            <ol>
+              {study.moves.map((move) => (
+                <li key={move}>{move}</li>
+              ))}
+            </ol>
+          </details>
+          <div className="guide-download">
+            <a href={`/learn/${slug}/part.mid`} download={`hba-${slug}.mid`}>
+              Download MIDI ↓
+            </a>
+            <p className="muted">{study.midi} · 4 bars · 171.43 BPM</p>
+            <p className="muted">
+              Line up the MIDI and the{" "}
+              <a
+                href={`/learn/${slug}/audio/backing.flac`}
+                download={`hba-${slug}-backing.flac`}
+              >
+                backing track
+              </a>{" "}
+              at bar one.
+            </p>
+          </div>
+          <Link
+            className="practice-manual"
+            href={`/plugins/${slug}/manual#${study.manual}`}
+          >
+            {name} manual · {study.controls} →
+          </Link>
+        </div>
+      </section>
       <section id="code" className="guide-part">
         <div>
           <p className="label">03　The code</p>
@@ -146,6 +196,20 @@ const Page = async (props: PageProps) => {
               <code>{guide.code}</code>
             </pre>
             <a href={source}>See it in engine.cpp on GitHub ↗</a>
+          </details>
+          <details className="guide-source guide-trace">
+            <summary>Trace the studio challenge through the code</summary>
+            <p>{study.trace}</p>
+            <h3>Test the idea</h3>
+            <p>{study.challenge}</p>
+            {study.sources.map(([file, line, , label]) => (
+              <a
+                key={file}
+                href={`${STUDIO.repository}/blob/main/${file}#L${line}`}
+              >
+                {label} ↗
+              </a>
+            ))}
           </details>
         </div>
         <div className="guide-check">
