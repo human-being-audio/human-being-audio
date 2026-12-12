@@ -110,6 +110,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
+        k.add(ctx_.model.get(ParamId::oscABank));
         k.add(ctx_.model.get(ParamId::oscATable));
         k.add(ctx_.model.get(ParamId::oscAPos));
         k.add(ctx_.model.get(ParamId::oscAModMode));
@@ -164,7 +165,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float plotW = std::max(32.0f, w - 2.0f * padX);
         const float plotH = std::max(32.0f, h - topHud - botHud - ctx_.px(16.0f));
 
-        const int tableIdx = choiceOf(ctx_, ParamId::oscATable);
+        const int tableIdx = ctx_.model.restParams().wavetableIndex();
         const auto modMode = static_cast<OscModMode>(choiceOf(ctx_, ParamId::oscAModMode));
         const auto oscBShape = static_cast<OscBShape>(choiceOf(ctx_, ParamId::oscBShape));
         const bool ratioMode = flagOf(ctx_, ParamId::oscBRatioMode);
@@ -338,7 +339,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         canvas.roundedRectangle(0.0f, 0.0f, w, topHud, r);
         hline(canvas, 0.0f, topHud, w, ctx_.px(1.0f), t.inkA(0.08f));
 
-        const std::string wtTitle = upper(choices::wavetable[static_cast<std::size_t>(tableIdx)]);
+        const std::string wtTitle = upper(choices::wavetable[static_cast<std::size_t>(tableIdx % kTablesPerBank)]) +
+                                    (tableIdx >= kTablesPerBank ? " II" : "");
         const std::string modStr = upper(choices::oscModMode[static_cast<std::size_t>(modMode)]);
         const float titleW = textWidth(ctx_, wtTitle, 11.2f, Weight::semibold);
         text(canvas, ctx_, wtTitle, ctx_.px(14.0f), ctx_.px(8.5f), titleW + ctx_.px(8.0f), ctx_.px(17.0f), 11.2f, 0.96f,
@@ -450,7 +452,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         } else {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::oscAPos),
                           "Drag Y for Wave Pos across the 16 slices, X for Warp (Shift+X for FM Depth). Double-click "
-                          "resets. Wheel steps Wavetable bank.");
+                          "resets. Wheel steps through the selected bank. Change bank on Osc A.");
         }
     }
 
@@ -566,7 +568,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             ctx_.model.end(ParamId::oscBFmAmt);
         } else {
             const int cur = choiceOf(ctx_, ParamId::oscATable);
-            const int next = std::clamp(cur + dir, 0, kWavetableCount - 1);
+            const int next = std::clamp(cur + dir, 0, kTablesPerBank - 1);
             if (next != cur) {
                 ctx_.model.beginNudge(ParamId::oscATable);
                 ctx_.model.set(ParamId::oscATable, static_cast<float>(next));
@@ -1547,6 +1549,7 @@ class StationStrip final : public visage::Frame, public Live {
         Key k;
         k.add(static_cast<float>(ctx_.focus));
         k.add(static_cast<float>(hovered_));
+        k.add(ctx_.model.get(ParamId::oscABank));
         k.add(ctx_.model.get(ParamId::oscATable));
         k.add(ctx_.model.get(ParamId::oscBShape));
         k.add(ctx_.model.get(ParamId::oscBFmAmt));
@@ -1640,7 +1643,8 @@ class StationStrip final : public visage::Frame, public Live {
 
     std::string summaryFor(int i) const {
         if (i == 0)
-            return std::string(choices::wavetable[static_cast<std::size_t>(choiceOf(ctx_, ParamId::oscATable))]);
+            return std::string(choices::wavetable[static_cast<std::size_t>(choiceOf(ctx_, ParamId::oscATable))]) +
+                   (choiceOf(ctx_, ParamId::oscABank) ? " II" : "");
         if (i == 1) {
             char buf[32];
             std::snprintf(buf, sizeof buf, "FM %.0f%%",

@@ -1,0 +1,291 @@
+{
+    "schemaVersion": 2,
+    "product": "halide",
+    "name": "Felt Dynamo",
+    "category": "Keys",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscATable": "Tine Electric",
+        "oscAPos": 0.22,
+        "oscAModMode": "PhaseBend",
+        "oscAWarp": 0.08,
+        "oscALevel": 0.85,
+        "oscAPan": 0.0,
+        "unisonVoices": "1",
+        "unisonDetune": 0.0,
+        "oscBShape": "Soft Bell",
+        "oscBPitch": 12.0,
+        "oscBFine": 0.0,
+        "oscBFmAmt": 0.12,
+        "oscBRingAmt": 0.0,
+        "oscBLevel": 0.18,
+        "strikeMode": "Tine",
+        "strikeLevel": 0.29,
+        "filt1Model": "Comp LP 24",
+        "filt1Cutoff": 2480,
+        "filt1Res": 0.18,
+        "filt1Shape": 0.35,
+        "filt1EnvAmt": 0.32,
+        "filt1FmAmt": 0.06,
+        "driveMode": "Quartic",
+        "driveAmt": 0.22,
+        "filt2Model": "Bypass",
+        "filt2Cutoff": 1480.0,
+        "filt2Res": 0.26,
+        "filt2Shape": 0.42,
+        "filt2EnvAmt": 0.14,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.35,
+        "subLevel": 0.09,
+        "ampAttack": 3,
+        "ampDecay": 1580,
+        "ampSustain": 0.26,
+        "ampRelease": 420,
+        "fltAttack": 4.0,
+        "fltDecay": 758,
+        "fltSustain": 0.27,
+        "fltRelease": 420,
+        "modAttack": 1,
+        "modDecay": 442,
+        "modSustain": 0.02,
+        "modRelease": 520.0,
+        "chorusMix": 0.26,
+        "chorusDepth": 0.42,
+        "phaserMix": 0.04,
+        "phaserRate": 0.35,
+        "echoMix": 0.12,
+        "echoTime": 310.0,
+        "echoFeedback": 0.34,
+        "echoDiffusion": 0.48,
+        "outputGain": -1.2,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 15.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0.0,
+        "oscAOctave": 0.0,
+        "oscBRatioMode": true,
+        "oscBFeedback": 0.0,
+        "strikeTone": 0.71,
+        "strikeDecay": 38.0,
+        "filt1KeyTrack": 0.65,
+        "filt2KeyTrack": 0.5,
+        "filtGainComp": true,
+        "velToAmp": 0.65,
+        "velToFilt": 0.35,
+        "chorusRate": 0.55,
+        "phaserFeedback": 0.35,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "echoDamp": 0.42,
+        "limit": true,
+        "ceiling": -0.5,
+        "motion": 1.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Triangle",
+        "mod1Follow": "Own",
+        "mod1Ratio": "\u00d71",
+        "mod1Mode": "Sync",
+        "mod1Hz": 1.2,
+        "mod1Sustain": 0.5,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "2 bars",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Triangle",
+        "mod2Follow": "Own",
+        "mod2Ratio": "\u00d71",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.6,
+        "mod2Sustain": 0.5,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/2",
+        "mod3Phase": 0.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Drift",
+        "mod3Follow": "Own",
+        "mod3Ratio": "\u00d71",
+        "mod3Mode": "Free",
+        "mod3Hz": 0.4,
+        "mod3Sustain": 0.5,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/4",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Steps",
+        "mod4Follow": "Own",
+        "mod4Ratio": "\u00d71",
+        "mod4Mode": "Sync",
+        "mod4Hz": 2.0,
+        "mod4Sustain": 0.5,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5,
+        "oscABank": "Contrast"
+    },
+    "macroNames": [
+        "Tone",
+        "Hammer",
+        "Tines",
+        "Bend",
+        "Velvet",
+        "Spark",
+        "Release",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "filt1Cutoff",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt1Shape",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscAPos",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 2",
+            "dest": "oscAWarp",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBFmAmt",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 3",
+            "dest": "oscBFeedback",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 4",
+            "dest": "oscAWarp",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 4",
+            "dest": "filt1FmAmt",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveAmt",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 5",
+            "dest": "filt1Res",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 6",
+            "dest": "strikeLevel",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 6",
+            "dest": "oscBRingAmt",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 7",
+            "dest": "fltDecay",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.12
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
+            "source": "Mod 1",
+            "dest": "oscAPos",
+            "amount": 0.08
+        },
+        {
+            "source": "Wheel",
+            "dest": "oscBFmAmt",
+            "amount": 0.39
+        },
+        {
+            "source": "Mod Env",
+            "dest": "oscBFmAmt",
+            "amount": 0.12
+        }
+    ]
+}

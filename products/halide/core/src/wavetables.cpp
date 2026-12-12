@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Procedural synthesis of Halide's 16 curated, Gibbs-free, octave-mip-mapped 16-frame wavetables.
+// Procedural synthesis of Halide's 32 curated, Gibbs-free, octave-mip-mapped 16-frame wavetables.
 #include "hl/wavetables.h"
 
 #include <algorithm>
@@ -25,10 +25,93 @@ double gauss(double x, double mu, double sigma) {
     return std::exp(-0.5 * d * d);
 }
 
+// Keep the fundamental phase fixed across frames so a fast scan still holds pitch.
+Spectrum contrastSpectrum(int family, double t) {
+    Spectrum sp{};
+    sp.amp[1] = 1.0;
+    for (std::size_t k = 2; k <= 64; ++k) {
+        const double h = static_cast<double>(k);
+        double& a = sp.amp[k];
+        double& phase = sp.phase[k];
+        switch (family) {
+        case 0: // Analog Pure — opposing saws with a sliding cancellation notch
+            a = (1.0 - 0.88 * std::cos(kTwoPiD * h * (0.48 - 0.38 * t))) / h;
+            break;
+        case 1: // Crystal Glass — octave clusters with rising sidebands
+            a = (1.0 - t) * gauss(h, 2.0, 0.4) + 0.72 * gauss(h, 4.0 + t, 0.55) +
+                t * (0.65 * gauss(h, 9.0, 0.65) + 0.42 * gauss(h, 17.0, 0.8));
+            phase = 1.3 * h;
+            break;
+        case 2: // Tine Electric — hammer travels from the middle towards the bridge
+            a = std::sin(kPiD * h * (0.49 - 0.42 * t)) *
+                (gauss(h, 3, 1.4) + 0.62 * gauss(h, 7, 0.5) + t * gauss(h, 14, 0.65));
+            break;
+        case 3: // Hollow Organ — crossfade fifths into upper drawbars
+            if (k == 3 || k == 6 || k == 12)
+                a = (1.0 - t) * 2.6 / h;
+            if (k == 2 || k == 4 || k == 8 || k == 16)
+                a = t * std::sqrt(1.6 / h);
+            break;
+        case 4: // Formant Choir — opening throat, falling second formant
+            a = 0.84 * gauss(h, 2.1 + 4.4 * t, 0.85) + 0.45 * gauss(h, 14 - 6 * t, 1.45);
+            phase = 1.6 * std::sin(h);
+            break;
+        case 5: // Brass Horn — an expanding fan of partials under a moving lip resonance
+            a = (1.25 + 1.8 * gauss(h, 3 + 8 * t, 2.4)) * std::exp(-h / (2 + 28 * t)) / h;
+            break;
+        case 6: // Resonant Sweep — linked peaks an octave apart
+            a = gauss(h, 2 + 11 * t, 0.9) + 0.52 * gauss(h, 4 + 22 * t, 1.6);
+            phase = 0.19 * h * h;
+            break;
+        case 7: // Digital Glaze — rotate through bit-paired harmonics
+            a = (k & 2 ? 1.0 - t : t) * (k & 4 ? -1.0 : 1.0) / std::pow(h, 0.72);
+            phase = k & 8 ? kPiD * 0.5 : 0.0;
+            break;
+        case 8: // Pluck String — two moving nodes, one picked and one damped
+            a = 2.1 * std::sin(kPiD * h * (0.08 + 0.34 * t)) * std::sin(kPiD * h * (0.6 - 0.22 * t)) / h;
+            break;
+        case 9: // Metallic Bell — transfer weight between two sets of prime overtones
+            if (k == 2 || k == 5 || k == 13)
+                a = (1.0 - t) * std::sqrt(1.7 / h);
+            if (k == 7 || k == 11 || k == 23)
+                a = t * std::sqrt(4.0 / h);
+            phase = h * 0.67;
+            break;
+        case 10: // Sync Edge — swept harmonic centre with inverted skirts
+            a = gauss(h, 2 + 15 * t, 0.95) - 0.44 * gauss(h, 2 + 15 * t, 3.1);
+            break;
+        case 11: // Woody Reed — vent even harmonics as the bore shortens
+            a = (k % 2 ? 1.0 : t * 0.74) * (1.4 / h + 0.46 * gauss(h, 3 + 6 * t, 1.25));
+            phase = k % 4 < 2 ? 0.0 : kPiD;
+            break;
+        case 12: // Sub Fold — odd teeth rise in sequence over the anchored root
+            if (k % 2)
+                a = 1.5 * std::clamp(6 * t + 1.7 - h * 0.5, 0.0, 1.0) / std::sqrt(h);
+            break;
+        case 13: // Pulse Lush — narrow pulse passes through a wider, offset pulse
+            a = (std::sin(kPiD * h * (0.14 + 0.36 * t)) + 0.76 * std::sin(kPiD * h * (0.65 - 0.21 * t))) / h;
+            phase = 0.5 * std::cos(h);
+            break;
+        case 14: // Transwave Air — diffuse high cloud over a vanishing octave
+            a = (k == 2 ? 0.74 * (1 - t) : 0.0) + (0.08 + 0.25 * t) * gauss(h, 10 + 23 * t, 3 + 6 * t);
+            phase = 2.4 * h * h;
+            break;
+        case 15: // Liquid Metal — two sidebands shear away from a fixed carrier
+            a = 0.34 * gauss(h, 10, 0.45) + 0.77 * gauss(h, 9 - 7 * t, 0.72) + 0.63 * gauss(h, 11 + 7 * t, 0.72);
+            phase = (h - 10) * (0.3 + t);
+            break;
+        }
+    }
+    return sp;
+}
+
 // Evaluate harmonic amplitudes and phases for (tableIdx, frameIdx 0..15).
 Spectrum buildSpectrum(int tableIdx, int frameIdx) {
     Spectrum sp{};
     const double t = static_cast<double>(frameIdx) / static_cast<double>(kWtFrames - 1);
+
+    if (tableIdx >= kTablesPerBank)
+        return contrastSpectrum(tableIdx - kTablesPerBank, t);
 
     switch (tableIdx) {
     case 0: { // Analog Pure: Sine -> Triangle -> Saw -> Square -> Narrow Pulse
