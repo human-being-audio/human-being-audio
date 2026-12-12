@@ -1,0 +1,27 @@
+# Enter every station through the same surface a player uses.
+down 405 423
+up 405 423
+tick 10
+shot bands.png
+down 1104 511
+up 1104 511
+type 2.55k
+expect highSplit 2550 1
+down 639 438
+up 639 438
+tick 10
+shot curve.png
+down 947 511
+up 947 511
+type 11 dB
+expect drive 11 0.01
+focus 3
+tick 10
+shot follow.png
+focus 4
+tick 10
+shot output.png
+down 1104 564
+up 1104 564
+type -1 dB
+expect ceiling -1 0.001

@@ -1,0 +1,91 @@
+# Landing on a probe lane away from its handle must never jump another lane.
+tick 10
+down 760 536
+drag 772 536
+up 772 536
+expect lowMid 0.15 0.0001
+expect lowHigh 0.55 0.0001
+expect midHigh 0.82 0.0001
+expect trio 0.05 0.0001
+# An empty spot on the negative side of the transfer cannot slam Drive to +36 dB.
+focus 2
+tick 10
+down 401 545
+up 401 545
+expect drive 15 0.001
+# Listen taps must leave the amount in the mix unchanged.
+down 335 370
+up 335 370
+expect solo 4 0.001
+expect lowMid 0.15 0.0001
+tick 16
+shot solo.png
+down 420 370
+up 420 370
+expect solo 5 0.001
+down 160 370
+up 160 370
+expect solo 0 0.001
+# A press off a crest must not change a return, especially on a band's node.
+down 108 214
+up 108 214
+expect lowMid 0.15 0.0001
+expect solo 1 0.001
+tick 4
+down 108 214
+up 108 214
+expect solo 0 0.001
+# Move Fold and Bias directly on the transfer without perturbing Drive.
+down 915 181
+drag 915 164
+up 915 164
+expect fold 0.49 0.04
+expect bias 0 0.001
+expect drive 15 0.001
+down 963 165
+drag 963 158
+up 963 158
+expect bias 0.59 0.05
+expect fold 0.49 0.04
+expect drive 15 0.001
+# At unity gain the negative shoulder is soft. Invert that shoulder, not a fixed range.
+down 936 220
+up 936 220
+type 0
+down 1080 220
+up 1080 220
+type 0
+down 947 274
+up 947 274
+type 0
+expect drive 0 0.001
+shift 1
+down 915 174
+drag 915 101
+up 915 101
+expect fold 0.50 0.02
+down 962 167
+drag 962 185
+up 962 185
+shift 0
+expect bias -0.50 0.02
+expect fold 0.50 0.02
+expect drive 0 0.001
+# The folded knee used to be off by 0.22 of full scale at +35 dB.
+param edge 1
+param fold 1
+param bias -1
+param drive 35
+expect transfer.maxError 0 0.006
+param drive 18
+expect transfer.maxError 0 0.006
+# Keep the reference peak within 2.5% for the sharp Foil Teeth transfer.
+param drive 26
+param edge 0.95
+param bias 0.12
+param fold 0.39
+param lowFeed -6
+param midFeed 8
+param highFeed 13
+tick 5
+expect probe.peakError 0 0.025

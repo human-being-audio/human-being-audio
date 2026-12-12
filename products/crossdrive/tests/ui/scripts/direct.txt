@@ -1,0 +1,39 @@
+# Grab both splits directly on the main display. No page switch and no change to link gain.
+tick 8
+down 316 270
+drag 392 270
+up 392 270
+expect lowSplit 330 3
+expect highSplit 2150 1
+down 597 271
+drag 521 271
+up 521 271
+expect highSplit 1075 10
+expect lowMid 0.15 0.001
+expect lowHigh 0.55 0.001
+expect midHigh 0.82 0.001
+expect trio 0.05 0.001
+# Each named band at the foot of the arches is its own solo switch.
+down 108 214
+up 108 214
+expect solo 1 0.001
+down 464 214
+up 464 214
+expect solo 2 0.001
+down 819 214
+up 819 214
+expect solo 3 0.001
+tick 4
+down 819 214
+up 819 214
+expect solo 0 0.001
+expect lowWet 1 0.001
+# Pull a frequency label rather than its ring. Changing focus or zoom keeps the same controls.
+focus 2
+size 70
+tick 10
+down 349 245
+drag 273 245
+up 273 245
+expect lowSplit 165 1
+expect highSplit 1075 10
