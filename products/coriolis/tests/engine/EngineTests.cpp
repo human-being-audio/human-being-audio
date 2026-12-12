@@ -232,7 +232,7 @@ TEST_CASE("A live sidechain cannot sustain Van der Pol feedback after transport 
     params.set(co::ParamId::nodeBLevel, 0.0f);
     params.set(co::ParamId::nodeCLevel, 0.0f);
     params.set(co::ParamId::nodeDLevel, 0.0f);
-    params.set(co::ParamId::fbBtoA, 0.4f);
+    params.set(co::ParamId::fbBtoA, 0.9f);
     params.set(co::ParamId::mix, 1.0f);
     for (int sr : {44100, 96000}) {
         CAPTURE(sr);

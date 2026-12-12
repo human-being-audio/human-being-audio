@@ -170,6 +170,7 @@ class NodeProcessor {
             vdpR_.reset();
             vdpLpL_ = vdpLpR_ = 0.0;
             vdpGate_ = 0.0;
+            vdpDrive_ = 0.0;
             break;
         case NodeEngine::cavity:
             cavityL_.reset();
@@ -254,7 +255,8 @@ class NodeProcessor {
     }
 
     StereoPair process(StereoPair in, const NodeControl& rawCtrl, double morph01, double swirl01, double freeze01,
-                       double drive01, bool tempoSync, double bpm, double envLevel) noexcept HBA_NONBLOCKING {
+                       double drive01, bool tempoSync, double bpm, double envLevel,
+                       double inputPeak) noexcept HBA_NONBLOCKING {
         if (!primed_) {
             activeEngine_ = rawCtrl.engine;
             engineFade_ = 1.0;
@@ -293,7 +295,7 @@ class NodeProcessor {
             wet = processDoppler(in, ctrl, morph01, swirl01, drive01, tempoSync, bpm);
             break;
         case NodeEngine::vanDerPol:
-            wet = processVanDerPol(in, ctrl, morph01, swirl01, envLevel);
+            wet = processVanDerPol(in, ctrl, morph01, swirl01, envLevel, inputPeak);
             break;
         case NodeEngine::cavity:
             wet = processCavity(in, ctrl, morph01, swirl01, envLevel);
@@ -446,14 +448,14 @@ class NodeProcessor {
         return {1.04 * frame.left, 1.04 * frame.right};
     }
 
-    StereoPair processVanDerPol(StereoPair in, const NodeControl& c, double morph01, double swirl01,
-                                double envLevel) noexcept HBA_NONBLOCKING {
+    StereoPair processVanDerPol(StereoPair in, const NodeControl& c, double morph01, double swirl01, double envLevel,
+                                double inputPeak) noexcept HBA_NONBLOCKING {
         const auto law = VanDerPolLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01);
         lfoPhase_ = hba::dsp::frac(lfoPhase_ + (0.15 + 1.8 * swirl01) * dt_);
 
-        // Audio-activity envelope gates nonlinear self-excitation so silence decays cleanly to -90 dBFS.
-        const double inPeak = std::max(std::abs(in.l), std::abs(in.r));
-        const double targetGate = std::clamp((inPeak - 1.0e-4) * 35.0, 0.0, 1.0);
+        // Neither the feedback returning to this node nor the sidechain may sustain the oscillator.
+        constexpr double kGateFloor = 1.0e-4;
+        const double targetGate = std::clamp((inputPeak - kGateFloor) * 35.0, 0.0, 1.0);
         const double gateCoef = targetGate > vdpGate_ ? vdpGateAtk_ : vdpGateRel_;
         vdpGate_ += gateCoef * (targetGate - vdpGate_);
 
@@ -462,8 +464,15 @@ class NodeProcessor {
         const double fL = std::clamp(law.freqHzL * envMult, 28.0, 0.34 * sr_);
         const double fR = std::clamp(law.freqHzR * envMult, 28.0, 0.34 * sr_);
 
-        hba::dsp::VanDerPolOscFilter::Params pL{fL, law.mu * vdpGate_, law.gamma, law.beta, law.inputDrive};
-        hba::dsp::VanDerPolOscFilter::Params pR{fR, law.mu * vdpGate_, law.gamma, law.beta, law.inputDrive};
+        // Even a passive resonator can sustain a strong return. Keep full drive for quiet notes,
+        // then release it when the external signal falls below the gate floor.
+        if (inputPeak > kGateFloor)
+            vdpDrive_ += vdpGateAtk_ * (1.0 - vdpDrive_);
+        else
+            vdpDrive_ -= vdpGateRel_ * vdpDrive_;
+        const double drive = law.inputDrive * vdpDrive_;
+        hba::dsp::VanDerPolOscFilter::Params pL{fL, law.mu * vdpGate_, law.gamma, law.beta, drive};
+        hba::dsp::VanDerPolOscFilter::Params pR{fR, law.mu * vdpGate_, law.gamma, law.beta, drive};
 
         const double injL = in.l + law.crossCouple * vdpR_.stateX() * 0.30 * vdpGate_;
         const double injR = in.r - law.crossCouple * vdpL_.stateX() * 0.30 * vdpGate_;
@@ -853,6 +862,7 @@ class NodeProcessor {
     double vdpLpL_ = 0.0;
     double vdpLpR_ = 0.0;
     double vdpGate_ = 0.0;
+    double vdpDrive_ = 0.0;
     double vdpGateAtk_ = 0.01;
     double vdpGateRel_ = 0.0002;
 
@@ -1514,37 +1524,34 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const StereoPair fbD{fbState[6], fbState[7]};
 
         const StereoPair xIn{feedL, feedR};
+        const double inputPeak = std::max(std::abs(feedL), std::abs(feedR));
+        const auto processNode = [&](std::size_t index, StereoPair input) noexcept HBA_NONBLOCKING {
+            return d.nodes[index].process(input, nodeCtrl[index], effMorph, effSwirl, freezeNow, drive01, tempoSync,
+                                          bpm, d.envLevel, inputPeak);
+        };
         StereoPair outA{}, outB{}, outC{}, outD{}, wet{};
 
         switch (topology) {
         case Topology::serial: {
             const StereoPair inA{xIn.l + fbBtoA * fbB.l + fbSpiral * fbD.l, xIn.r + fbBtoA * fbB.r + fbSpiral * fbD.r};
-            outA = d.nodes[0].process(inA, nodeCtrl[0], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outB = d.nodes[1].process(outA, nodeCtrl[1], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outA = processNode(0, inA);
+            outB = processNode(1, outA);
             const StereoPair inC{outB.l + fbDtoC * fbD.l, outB.r + fbDtoC * fbD.r};
-            outC = d.nodes[2].process(inC, nodeCtrl[2], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outD = d.nodes[3].process(outC, nodeCtrl[3], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outC = processNode(2, inC);
+            outD = processNode(3, outC);
             wet = outD;
             break;
         }
         case Topology::dual: {
             const StereoPair inA{xIn.l + fbBtoA * fbB.l + 0.55 * fbSpiral * fbD.l,
                                  xIn.r + fbBtoA * fbB.r + 0.55 * fbSpiral * fbD.r};
-            outA = d.nodes[0].process(inA, nodeCtrl[0], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outB = d.nodes[1].process(outA, nodeCtrl[1], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outA = processNode(0, inA);
+            outB = processNode(1, outA);
 
             const StereoPair inC{xIn.l + fbDtoC * fbD.l + 0.55 * fbSpiral * fbB.l,
                                  xIn.r + fbDtoC * fbD.r + 0.55 * fbSpiral * fbB.r};
-            outC = d.nodes[2].process(inC, nodeCtrl[2], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outD = d.nodes[3].process(outC, nodeCtrl[3], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outC = processNode(2, inC);
+            outD = processNode(3, outC);
             // Strip raw dry pass-through from inactive/partial parallel branches so muted nodes never comb-filter.
             const double dry1 = (1.0 - d.nodes[0].smoothedLevel()) * (1.0 - d.nodes[1].smoothedLevel());
             const double dry2 = (1.0 - d.nodes[2].smoothedLevel()) * (1.0 - d.nodes[3].smoothedLevel());
@@ -1562,14 +1569,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             const StereoPair inB{xIn.l + fbBtoA * fbA.l, xIn.r + fbBtoA * fbA.r};
             const StereoPair inC{xIn.l + fbDtoC * fbD.l, xIn.r + fbDtoC * fbD.r};
             const StereoPair inD{xIn.l + fbDtoC * fbC.l + fbSpiral * fbA.l, xIn.r + fbDtoC * fbC.r + fbSpiral * fbA.r};
-            outA = d.nodes[0].process(inA, nodeCtrl[0], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outB = d.nodes[1].process(inB, nodeCtrl[1], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outC = d.nodes[2].process(inC, nodeCtrl[2], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outD = d.nodes[3].process(inD, nodeCtrl[3], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outA = processNode(0, inA);
+            outB = processNode(1, inB);
+            outC = processNode(2, inC);
+            outD = processNode(3, inD);
             const double lA = d.nodes[0].smoothedLevel();
             const double lB = d.nodes[1].smoothedLevel();
             const double lC = d.nodes[2].smoothedLevel();
@@ -1586,19 +1589,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         case Topology::cross: {
             const StereoPair inA{xIn.l + fbBtoA * fbB.l + fbSpiral * fbC.l, xIn.r + fbBtoA * fbB.r + fbSpiral * fbC.r};
             const StereoPair inC{xIn.l + fbDtoC * fbD.l - fbSpiral * fbA.l, xIn.r + fbDtoC * fbD.r - fbSpiral * fbA.r};
-            outA = d.nodes[0].process(inA, nodeCtrl[0], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outC = d.nodes[2].process(inC, nodeCtrl[2], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outA = processNode(0, inA);
+            outC = processNode(2, inC);
 
             const StereoPair inB{0.70710678 * (outA.l + 0.45 * outC.l) + 0.35 * fbSpiral * fbD.l,
                                  0.70710678 * (outA.r + 0.45 * outC.r) + 0.35 * fbSpiral * fbD.r};
             const StereoPair inD{0.70710678 * (outC.l - 0.45 * outA.l) + 0.35 * fbSpiral * fbB.l,
                                  0.70710678 * (outC.r - 0.45 * outA.r) + 0.35 * fbSpiral * fbB.r};
-            outB = d.nodes[1].process(inB, nodeCtrl[1], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
-            outD = d.nodes[3].process(inD, nodeCtrl[3], effMorph, effSwirl, freezeNow, drive01, tempoSync, bpm,
-                                      d.envLevel);
+            outB = processNode(1, inB);
+            outD = processNode(3, inD);
             wet = {0.70710678 * (outB.l + outD.l), 0.70710678 * (outB.r + outD.r)};
             break;
         }
