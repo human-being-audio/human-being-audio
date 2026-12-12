@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+import { GET as getPng } from "../app/press/[slug]/[shot]/route.ts";
+import { PRODUCTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
+import { PRODUCT_CREDITS, SHARED_CREDITS } from "../lib/credits.ts";
+import { readEvidence, readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
+import { countTests, parsePluginval } from "../lib/evidence.ts";
+import {
+  audioDemos,
+  factsAsOf,
+  formatsLine,
+  FTC_ENDORSEMENT_GUIDES,
+  FTC_INFLUENCERS,
+  licenceSentence,
+  pngPath,
+  pressShots,
+  shotForPng,
+  studioDescription,
+} from "../lib/press.ts";
+
+const web = path.resolve(import.meta.dirname, "..");
+const page = (route: string): string =>
+  readFileSync(path.join(web, "app", route, "page.tsx"), "utf-8");
+
+const png = async (slug: string, shot: string): Promise<Response> =>
+  await getPng(new Request(`https://example.com/press/${slug}/${shot}`), {
+    params: Promise.resolve({ shot, slug }),
+  });
+
+void test("the press kit's studio paragraph leads with AI assistance and open source, from the catalogue", () => {
+  const [first = "", ...rest] = studioDescription();
+  assert.match(first, /written with AI coding agents/u);
+  assert.match(first, /tested by people/u);
+  assert.match(first, /full source is public/u);
+  const text = [first, ...rest].join(" ");
+  assert.ok(text.includes("Sean Dearnaley"), "the kit names its human contact");
+  for (const { name, tier } of PRODUCTS) {
+    if (tier === "free") {
+      assert.ok(text.includes(name), `${name} is free and the kit says so`);
+    }
+  }
+  assert.doesNotMatch(licenceSentence(), /-or-later/u);
+  for (const { license } of PRODUCTS) {
+    assert.ok(
+      ["GPL-3.0-or-later", "AGPL-3.0-or-later"].includes(license),
+      `${license}: give it a name in lib/press.ts's LICENCE_NAMES`
+    );
+  }
+});
+
+void test("the press kit names every format on the systems that build it", () => {
+  const line = formatsLine();
+  for (const platform of Object.values(STUDIO.platforms)) {
+    for (const format of platform.formats) {
+      const name = format === "AU" ? "Audio Unit" : format;
+      assert.ok(
+        line.includes(format === "Standalone" ? "standalone app" : name),
+        `${format} missing from "${line}"`
+      );
+    }
+  }
+  assert.equal(
+    line,
+    "VST3, CLAP and standalone app on macOS, Windows and Ubuntu 26.04; Audio Unit on macOS"
+  );
+});
+
+void test("the kit is dated by its newest release, not by when it was built", () => {
+  assert.equal(factsAsOf([]), undefined);
+  assert.equal(
+    factsAsOf([{ date: "2026-12-01" }, { date: "" }, { date: "2026-12-09" }]),
+    "2026-12-09"
+  );
+});
+
+void test("every listed plug-in has screenshots, each downloadable as a PNG, and audio demos", async () => {
+  for (const slug of PRODUCT_SLUGS) {
+    const shots = pressShots(slug);
+    assert.ok(shots.length > 0, `${slug} has no press screenshot`);
+    for (const shot of shots) {
+      const file = path.posix.basename(pngPath(slug, shot));
+      assert.equal(shotForPng(slug, file)?.src, shot.src);
+      assert.ok(existsSync(path.join(web, "public", shot.src)), shot.src);
+    }
+    const audio = audioDemos(slug);
+    assert.ok(audio.length > 0, `${slug} has no audio demo`);
+    for (const { src } of audio) {
+      assert.ok(existsSync(path.join(web, "public", src)), src);
+    }
+  }
+  const [lead] = pressShots("datum");
+  assert.ok(lead !== undefined);
+  const response = await png(
+    "datum",
+    path.posix.basename(pngPath("datum", lead))
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Type"), "image/png");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual(
+    [...bytes.subarray(0, 8)],
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  );
+  assert.equal(new DataView(bytes.buffer).getUint32(16), lead.width);
+  const missing = await Promise.all(
+    [
+      ["datum", "missing.png"],
+      ["datum", "..%2F..%2Fpackage.json"],
+      ["ligature", "01-live-session-neuro.png"],
+    ].map(async ([slug = "", shot = ""]) => {
+      const answer = await png(slug, shot);
+      return answer.status;
+    })
+  );
+  assert.deepEqual(missing, [404, 404, 404]);
+});
+
+void test("the review copy offer carries the FTC's disclosure rule and links its own pages", () => {
+  const press = page("press").replaceAll(/\s+/gu, " ");
+  assert.ok(FTC_ENDORSEMENT_GUIDES.startsWith("https://www.ftc.gov/"));
+  assert.ok(FTC_INFLUENCERS.startsWith("https://www.ftc.gov/"));
+  assert.match(press, /in the video itself, not only in its description/u);
+  assert.match(press, /FTC_ENDORSEMENT_GUIDES/u);
+  assert.match(press, /FTC_INFLUENCERS/u);
+});
+
+void test("pluginval's strictness and version are read from the script every release runs", () => {
+  const script = readRepoFile("factory/release/pluginval.sh");
+  assert.deepEqual(parsePluginval(script), {
+    strictness: 10,
+    version: /^version=(?<version>\S+)$/mu.exec(script)?.groups?.version,
+  });
+  assert.throws(() =>
+    parsePluginval(
+      "version=v1\n--strictness-level 10 x\n--strictness-level 5 y\n"
+    )
+  );
+});
+
+void test("tests are counted per plug-in, truth by tag or file, and tags on a later line count", () => {
+  const counts = countTests(
+    [
+      {
+        file: "tests/engine/EngineTests.cpp",
+        text: [
+          'TEST_CASE("Host bypass nulls against dry audio", "[plugin]") {}',
+          'TEST_CASE("The picture is the sound",',
+          '          "[engine][truth]") {}',
+          'TEST_CASE("benchmark: runs faster than real time", "[engine]") {}',
+          '// TEST_CASE("commented out") is not a test',
+          'TEST_CASE("Fuzz: random blocks stay finite") {}',
+        ].join("\n"),
+      },
+      {
+        file: "tests/engine/PictureTruthTests.cpp",
+        text: 'TEST_CASE("Filter curve matches the probe", "[engine]") {}',
+      },
+    ],
+    3
+  );
+  assert.deepEqual(counts, {
+    cases: 5,
+    fuzz: 1,
+    nulls: 1,
+    scripts: 3,
+    speed: 1,
+    truth: 2,
+  });
+});
+
+void test("every listed plug-in's tests are counted from the repository", () => {
+  const evidence = readEvidence();
+  assert.equal(evidence.pluginval.strictness, 10);
+  assert.ok(evidence.sharedTests > 0);
+  for (const slug of PRODUCT_SLUGS) {
+    const counts = evidence.products.get(slug);
+    assert.ok(
+      counts !== undefined && counts.cases > 0,
+      `${slug} has no TEST_CASE in its tests/`
+    );
+    assert.ok(
+      counts !== undefined && counts.scripts > 0,
+      `${slug} has no scripted editor session`
+    );
+  }
+  for (const { header } of SHARED_CREDITS) {
+    assert.ok(
+      (evidence.headerUsers[header] ?? []).length > 0,
+      `no listed plug-in includes hba/dsp/${header}: drop its credit`
+    );
+  }
+});
+
+void test("every credit is cited, in those words, by the file it names", () => {
+  const root = repoRoot();
+  const credits = [
+    ...Object.entries(PRODUCT_CREDITS).flatMap(([slug, list]) => {
+      assert.ok(
+        (PRODUCT_SLUGS as string[]).includes(slug),
+        `${slug} is not a listed plug-in`
+      );
+      return list ?? [];
+    }),
+    ...SHARED_CREDITS,
+  ];
+  for (const { cites, source, work } of credits) {
+    const file = path.join(root, source);
+    assert.ok(existsSync(file), `${work}: ${source} is gone`);
+    assert.ok(
+      readFileSync(file, "utf-8").includes(cites),
+      `${work}: ${source} no longer says "${cites}". Update or drop the credit in lib/credits.ts`
+    );
+  }
+});
+
+void test("the press and build pages make no craft or emulation claims", () => {
+  for (const route of ["press", "how-we-build"]) {
+    const text = page(route);
+    assert.doesNotMatch(text, /hand[- ]?crafted|handmade|hand-made/iu, route);
+    assert.doesNotMatch(text, /emulat|modelled on the|modeled on the/iu, route);
+  }
+});
