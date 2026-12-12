@@ -170,16 +170,16 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
     url: STUDIO.website,
   });
 
+  // With no release there is nothing to buy, and nothing is sold as a pre-order.
   const unreleased = productJsonLd(product, undefined, undefined);
   assert.equal(unreleased.datePublished, undefined);
   assert.equal(unreleased.dateModified, undefined);
-  assert.deepEqual(unreleased.offers, {
-    "@type": "Offer",
-    availability: "https://schema.org/PreOrder",
-    price: String(product.price),
-    priceCurrency: STUDIO.store.currency,
-    url: new URL(pluginPath(product.slug), STUDIO.website).href,
-  });
+  assert.equal(unreleased.offers, undefined);
+  assert.doesNotMatch(JSON.stringify(unreleased), /PreOrder/u);
+
+  // While the release feed can't be read, Buy stays, and so does the offer.
+  const outage = productJsonLd(product, undefined, undefined, true);
+  assert.deepEqual(outage.offers, released.offers);
 });
 
 void test("buildSitemap populates lastModified from each product's newest release and policy dates", () => {

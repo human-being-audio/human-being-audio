@@ -25,6 +25,7 @@ import {
   EDITION,
   EDITION_SLUGS,
   formatPrice,
+  inEdition,
   isStoreDownload,
   nameOf,
   PAID_SLUGS,
@@ -486,6 +487,40 @@ void test("a paid product with no published release yet shows no Buy link, while
     );
     assert.match(source, /productOffer\([^)]*hasRelease:/su, file);
     assert.match(source, /productOffer\([^)]*unavailable/su, file);
+  }
+});
+
+void test("only a plug-in in the edition on sale offers the bundle", () => {
+  const outside = PRODUCT_SLUGS.find((slug) => !EDITION_SLUGS.includes(slug));
+  assert.ok(outside !== undefined);
+  assert.equal(inEdition(outside), false);
+  for (const slug of EDITION_SLUGS) {
+    assert.equal(inEdition(slug), true);
+  }
+  const env = {
+    POLAR_ACCESS_TOKEN: "t",
+    POLAR_PRODUCT_IDS: JSON.stringify({
+      [outside]: "p1",
+      [storeKey(BUNDLE)]: "b1",
+    }),
+  };
+  const offer = productOffer({ slug: outside, tier: "paid" }, env);
+  assert.equal(offer.buy, checkoutHref(outside));
+  assert.equal(offer.bundle, null);
+
+  // Every other mention of the bundle on a plug-in's page is gated where it is written.
+  const pages = new URL("../app/plugins/", import.meta.url);
+  for (const file of readdirSync(pages, { encoding: "utf-8", recursive: true })
+    .filter((name) => name.endsWith(".tsx"))
+    .map((name) => name.split(path.sep).join("/"))) {
+    const source = readFileSync(new URL(file, pages), "utf-8");
+    for (const { index } of source.matchAll(/sellsHere\(BUNDLE\)/gu)) {
+      assert.match(
+        source.slice(Math.max(0, index - 200), index),
+        /inEdition\(/u,
+        `app/plugins/${file} offers the bundle where sellsHere(BUNDLE) holds: gate it on inEdition(slug) too, so a plug-in outside the edition on sale never offers it`
+      );
+    }
   }
 });
 

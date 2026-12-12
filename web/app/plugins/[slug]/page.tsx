@@ -36,6 +36,7 @@ import {
   BUNDLE,
   EDITION,
   formatPrice,
+  inEdition,
   nameOf,
   priceOf,
   productOffer,
@@ -148,7 +149,7 @@ const ProductHero = ({
             <dt>Price</dt>
             <dd>
               {priceTag(product)}
-              {product.tier === "paid" && (
+              {inEdition(slug) && (
                 <span className="muted">
                   {" "}
                   · or in{" "}
@@ -349,7 +350,7 @@ const ProductInstallSection = ({
             <Link href={product.learnHref}>Interactive field guide →</Link>
           </li>
         )}
-        {product.tier === "paid" && sellsHere(BUNDLE) && (
+        {inEdition(slug) && sellsHere(BUNDLE) && (
           <li>
             <Link href="/#buy">
               {nameOf(BUNDLE)}: every paid plugin so far and every one released
@@ -462,7 +463,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     <main id="main">
       <JsonLd
         data={[
-          productJsonLd(product, release, picture),
+          productJsonLd(product, release, picture, productUnavailable),
           breadcrumbJsonLd(product),
         ]}
       />

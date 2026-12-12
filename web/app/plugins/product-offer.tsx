@@ -9,6 +9,7 @@ import {
   BUNDLE,
   bundleValue,
   formatPrice,
+  inEdition,
   nameOf,
   PORTAL,
   priceOf,
@@ -164,7 +165,7 @@ export const ProductOffer = ({
             >
               Source on GitHub ↗
             </a>
-            {product.tier === "paid" && sellsHere(BUNDLE) && (
+            {inEdition(slug) && sellsHere(BUNDLE) && (
               <Link className="btn btn--quiet" href="/#buy">
                 Included in {nameOf(BUNDLE)} →
               </Link>
