@@ -9,6 +9,7 @@
 #include "engine/CutProcedures.h"
 #include "engine/Effects.h"
 #include "engine/Fracture.h"
+#include "engine/Performance.h"
 #include "engine/Random.h"
 #include "hba/dsp/nonblocking.h"
 
@@ -40,6 +41,9 @@ struct PhraseCarry {
 };
 
 struct PlannedBlock {
+    PerformanceMove move;
+    int performanceBeat = -1;
+    bool usesInput() const noexcept HBA_NONBLOCKING { return performanceBeat >= 0; }
     double end = 0.0;
     lc::BlockKind kind{};
     bool overflow = false; // a reader asked for more cuts than a block holds: the block is empty
@@ -51,13 +55,14 @@ class PhrasePlanner {
 
     // Reseeds for the phrase that starts on `bar` (so its cuts depend only on the seed and the bar) and draws its
     // length in bars.
-    int startPhrase(std::uint32_t seed, std::int64_t bar, Procedure, FractureProcedure,
-                    const CutParameters&) noexcept HBA_NONBLOCKING;
+    int startPhrase(std::uint32_t seed, std::int64_t bar, Procedure, FractureProcedure, const CutParameters&,
+                    bool performing = false) noexcept HBA_NONBLOCKING;
 
     // Chooses the block that starts `context.unitsDone` into the phrase: its cuts (cuts()), its kind and its end.
     // `afterSilence`: Tape stops, the frame before the block was a stop's silence.
     PlannedBlock choose(const BlockContext& context, Procedure, FractureProcedure, const CutParameters&,
-                        const FractureParameters&, std::int64_t phraseBar, bool afterSilence) noexcept HBA_NONBLOCKING;
+                        const FractureParameters&, std::int64_t phraseBar, bool afterSilence,
+                        const Performance* performance = nullptr) noexcept HBA_NONBLOCKING;
 
     // Commits the chosen block: its cuts as they play into `out` (accented unless the block is seamless, Rush's
     // or Loops'), counted, and the crusher's and comb's draws for it, which are made whether or not either is on.
@@ -72,6 +77,9 @@ class PhrasePlanner {
     const CutList& cuts() const noexcept HBA_NONBLOCKING { return list; }
     // The seed the phrase started with: Grain's and Tape's draws and the effects' cut identities use it.
     std::uint32_t phraseImpactSeed() const noexcept HBA_NONBLOCKING { return impactSeed; }
+
+    // A performance can change the next beat's seed without restarting a four-bar take.
+    void setPerformanceSeed(std::uint32_t seed) noexcept HBA_NONBLOCKING { impactSeed = seed; }
 
     // A reset of rendering: the fracture ordinals restart and no spin-up is due.
     void resetRendering() noexcept HBA_NONBLOCKING {
@@ -109,9 +117,12 @@ class PhrasePlanner {
 double cutRate(const Cut&, std::size_t index, FractureProcedure, const FractureParameters::Tape&,
                std::uint64_t ordinal) noexcept HBA_NONBLOCKING;
 
+// The procedure written to both the bar and the phrase captures.
+std::uint8_t captureProcedure(Procedure, FractureProcedure, const Performance&) noexcept HBA_NONBLOCKING;
+
 // Where a phrase's report begins: its bar, length, grid and procedure, no blocks yet.
 void startPhraseReport(lc::PhraseReport&, std::int64_t bar, int bars, int unitsPerBar, double beatsPerBar,
-                       double startUnits, Procedure, FractureProcedure) noexcept HBA_NONBLOCKING;
+                       double startUnits, Procedure, FractureProcedure, const Performance&) noexcept HBA_NONBLOCKING;
 
 // Appends a planned block (`cuts` as they play, `start` units into the phrase) to `report`, as far as it fits.
 // `loopSource`: Loops, where its replays read (units into the phrase). Returns the block's index in the report and
@@ -121,7 +132,7 @@ struct ReportPlace {
     int firstCut = 0;
     int cutCount = 0;
 };
-ReportPlace appendBlockReport(lc::PhraseReport&, double start, double end, std::span<const Cut> cuts, lc::BlockKind,
+ReportPlace appendBlockReport(lc::PhraseReport&, double start, const PlannedBlock&, std::span<const Cut> cuts,
                               FractureProcedure, const FractureParameters::Tape&, std::uint64_t firstOrdinal,
                               double loopSource, bool planned) noexcept HBA_NONBLOCKING;
 

@@ -9,6 +9,7 @@
 #include "engine/Primitives.h"
 
 #include <lc/slice_envelope.h>
+#include <hba/dsp/transient_split.h>
 
 #include <array>
 #include <cstddef>
@@ -35,6 +36,10 @@ struct FractureParameters
         float positionSpreadMs = 40.0f;       // [0,250]
         float pitchSpreadCents = 300.0f;      // [0,1200]
         float panSpread = 0.3f;               // [0,1]
+        // Pitch and pan go to either side of the centre in turn. The centre
+        // grains only reach halfway back. The first grain is on the strike.
+        static constexpr std::array<float, 4> steps{0, 1, 0, -1};
+        static constexpr float reach(float step) noexcept HBA_NONBLOCKING { return step == 0 ? .5f : 1.0f; }
         LIVECUT_EXACT_EQUALITY(Grain)
     } grain;
 
@@ -140,9 +145,9 @@ public:
         int leftGuard = 0;
     };
     Kernel kernelFor(double rate) const noexcept HBA_NONBLOCKING;
-    std::optional<StereoFrame> read(const LivePlayer&, SourceRegion, double position,
+    std::optional<StereoFrame> read(const AudioHistory&, SourceRegion, double position,
                                     double rate) const noexcept HBA_NONBLOCKING;
-    std::optional<StereoFrame> read(const LivePlayer&, SourceRegion, double position,
+    std::optional<StereoFrame> read(const AudioHistory&, SourceRegion, double position,
                                     Kernel) const noexcept HBA_NONBLOCKING;
     std::span<const float> coefficientsFor(double rate, int phase) const noexcept HBA_NONBLOCKING;
 
@@ -164,7 +169,7 @@ struct FractureCutContext
     int releaseFrames = 0;
     lc::SliceCurve curve = lc::SliceCurve::smooth;
     bool reverse = false;
-    bool completeTapeSource = false;
+    bool completeSource = false;
 };
 
 // A tape motion cut off by a restart plays on as a tail while the cutter fades
@@ -188,8 +193,6 @@ public:
     void prepare (double sampleRate);
     void reset() noexcept HBA_NONBLOCKING;
     void setParameters(const FractureParameters&) noexcept HBA_NONBLOCKING;
-    static std::int64_t grainPoolFrames(const FractureParameters::Grain&, double cents,
-                                        double sampleRate) noexcept HBA_NONBLOCKING;
     void startCut(const FractureCutContext&) noexcept HBA_NONBLOCKING;
     void fail(FractureState) noexcept HBA_NONBLOCKING;
     void retimeTape(int age, int remainingFrames) noexcept HBA_NONBLOCKING;
@@ -199,18 +202,26 @@ public:
     bool motionUnfinished() const noexcept HBA_NONBLOCKING;
     // Returns true exactly once when the source is first admitted for this cut.
     bool process(const LivePlayer&, int age, int soundingFrames, float& left, float& right) noexcept HBA_NONBLOCKING;
+    // The same attack-protected tail from a caller's audio, after startCut with the grain reader.
+    bool playGrains(StereoFrame input, int age, float& left, float& right) noexcept HBA_NONBLOCKING;
     const FractureDiagnostics& diagnostics() const noexcept HBA_NONBLOCKING { return state; }
 
   private:
     struct Voice
     {
         bool active = false;
-        int age = 0;
+        int age = 0, length = 0;
         double sourceOffset = 0.0, rate = 1.0;
         PanMatrix pan;
         GrainResampler::Kernel kernel;
     };
-    bool launch() noexcept HBA_NONBLOCKING;
+    bool launch(int age) noexcept HBA_NONBLOCKING;
+    AudioHistory tails;
+    hba::dsp::TransientSplit transient;
+    double lowL = 0, lowR = 0, lowCoef = 0;
+    int spreadFrames = 0, strikeFrames = 0, tailStart = 0, due = 0;
+    float direction = 1;
+
     double sampleRate = 48000;
     FractureParameters parameters;
     FractureCutContext context;
@@ -218,7 +229,7 @@ public:
     GrainResampler resampler;
     std::array<Voice,8> voices {};
     TapeTrajectory tape;
-    PanMatrix tapePan; // the cut's pan and level, fixed when it starts
+    PanMatrix cutPan; // the cut's pan and level, fixed when it starts
     int grainFrames = 2, firstReady = -1, tapeSegmentAge = 0, nextAge = 0;
     std::uint64_t nextGrain = 0;
     double tapeBase = 0.0;

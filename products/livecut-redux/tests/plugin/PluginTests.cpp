@@ -16,6 +16,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -191,8 +192,8 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui; // a program change applies Studio and Spectral on the message thread
     auto processor = makeProcessor();
     const auto& bank = processor->presets.all();
-    REQUIRE(bank.size() == 32);
-    CHECK(processor->getNumPrograms() == 32);
+    REQUIRE(bank.size() == 35);
+    CHECK(processor->getNumPrograms() == 35);
     processor->setNonRealtime(true);
     processor->prepareToPlay(48000.0, 256);
     Head head;
@@ -222,8 +223,11 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
         for (const auto& s : lc::kParamSpecs)
             if (lc::presetCarries(s.id))
                 CHECK(processor->currentParams()[s.id] == preset.params[s.id]);
-        for (int k = 0; k < lc::kMacroCount; ++k)
-            CHECK(preset.params[lc::macroParam(k)] == 0.0f);
+        constexpr std::array<float, lc::kMacroCount> phraseMacros{.50f, .72f, .59f, .79f};
+        for (int k = 0; k < lc::kMacroCount; ++k) {
+            const auto expected = preset.name == "Phrase Player" ? phraseMacros[static_cast<std::size_t>(k)] : 0.0f;
+            CHECK(preset.params[lc::macroParam(k)] == expected);
+        }
         juce::AudioBuffer<float> buffer(2, 256);
         for (int s = 0; s < 256; ++s) {
             buffer.setSample(0, s, 0.4f * std::sin(0.08f * static_cast<float>(s)));
@@ -270,10 +274,10 @@ TEST_CASE("An import asks the reader the player's folder is listed with, so anot
     folder.deleteRecursively();
 }
 
-TEST_CASE("A new instance plays the Cut Breaks preset it shows", "[plugin][presets]") {
+TEST_CASE("A new instance plays the Phrase Player preset it shows", "[plugin][presets]") {
     auto processor = makeProcessor();
-    CHECK(processor->presets.currentName() == "Cut Breaks");
-    const auto index = processor->presets.indexOf("Cut Breaks");
+    CHECK(processor->presets.currentName() == "Phrase Player");
+    const auto index = processor->presets.indexOf("Phrase Player");
     REQUIRE(index >= 0);
     const auto& preset = processor->presets.all()[static_cast<std::size_t>(index)];
     for (const auto& s : lc::kParamSpecs)
@@ -390,8 +394,8 @@ TEST_CASE("A Classic session 2.0.4 saved opens as it played", "[plugin][state][l
     const auto state = savedBy204("session-classic.bin");
     processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     CHECK(processor->getPresets().currentName() == "Old Groove");
-    checkOnly(*processor, {{P::procedure, static_cast<float>(lc::Procedure::grain)}, // GrainCut overrides to Grain
-                           {P::grid, 3.0f},                                          // 16
+    checkOnly(*processor, {{P::procedure, static_cast<float>(lc::Procedure::flip)}, // GrainCut maps to Flip
+                           {P::grid, 3.0f},                                         // 16
                            {P::seed, 5.0f},
                            {P::declick, 2.5f},
                            {P::ampMin, 0.74f},
@@ -506,7 +510,7 @@ TEST_CASE("A route edit and a preset load are one undo step each; undo, redo and
     REQUIRE(loader.canUndo());
     loader.undo();
     CHECK_FALSE(loader.canUndo());
-    CHECK(fresh->presets.currentName() == "Cut Breaks");
+    CHECK(fresh->presets.currentName() == "Phrase Player");
     CHECK(fresh->routes()[b] == mappedRoute());
     CHECK(fresh->currentParams() == before);
 }
@@ -1231,10 +1235,10 @@ TEST_CASE("Legacy v3 session strips reader and fade after migrating so later edi
             (void)text;
         }
     }
-    // Load legacy state -> migrates to Grain + declick 5.5 ms.
+    // Load legacy state -> migrates to Flip + declick 5.5 ms.
     auto p = makeProcessor();
     p->setStateInformation(legacyState.getData(), static_cast<int>(legacyState.getSize()));
-    CHECK(p->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::grain));
+    CHECK(p->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::flip));
     CHECK(p->currentParams()[P::declick] == Catch::Approx(5.5f));
 
     // User switches procedure to WarpCut and saves project again.
@@ -1242,7 +1246,7 @@ TEST_CASE("Legacy v3 session strips reader and fade after migrating so later edi
     juce::MemoryBlock resaved;
     p->getStateInformation(resaved);
 
-    // Reloading the re-saved state must stay WarpCut (never revert to Grain!).
+    // Reloading the re-saved state must stay WarpCut (never revert to Flip).
     auto reloaded = makeProcessor();
     reloaded->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
     CHECK(reloaded->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::warpCut));

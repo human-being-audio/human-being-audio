@@ -14,6 +14,7 @@
         "macro8": 0.0,
         "play": "Always",
         "procedure": "Tape",
+        "tapeLayout": "Cycle",
         "grid": "8",
         "seed": 15.0,
         "declick": 2.5,

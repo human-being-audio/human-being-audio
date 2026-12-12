@@ -5,9 +5,9 @@
         "category": "Glitch",
         "presets": [
           "Damped Comb Dub",
-          "Grain Cloud Chop",
           "Rectifier Bode Shift",
           "Ring Shift Metal",
+          "Side Exchange",
           "Vinyl Brake Cut",
           "WarpCut Drill"
         ]
@@ -21,7 +21,8 @@
           "Jungle Fill",
           "Steppers Tight",
           "Sub-Safe Break",
-          "Syncopated Reverse"
+          "Syncopated Reverse",
+          "Turn the Break"
         ]
       },
       {
@@ -29,6 +30,7 @@
         "presets": [
           "Digital Wrap Break Shred",
           "Folded Break",
+          "Kick Switch",
           "Neuro Crunch",
           "Resonant Sweep",
           "Soft Bounce Break Rail",
@@ -44,6 +46,7 @@
           "Filter Sing",
           "Glitch Stutter",
           "Loop Fold",
+          "Phrase Player",
           "Rush Drop",
           "Suction Pump",
           "Tape Stop"
@@ -59,7 +62,7 @@
         ]
       }
     ],
-    "total": 32
+    "total": 35
   },
   "tract-form": {
     "categories": [

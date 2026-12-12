@@ -423,7 +423,6 @@ TEST_CASE ("Default mixer preserves exact classic output across host buffers", "
     auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
     useLayoutDefaults(processor);
-    useClassicSurface (processor);
     TestPlayHead playHead;
     playFromBarOne (playHead);
     processor.setPlayHead (&playHead);
@@ -650,7 +649,6 @@ TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases
     auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
     useLayoutDefaults(processor);
-    useClassicSurface (processor);
     auto& state = processor.getParameterState();
     const auto set = [&] (const char* id, float value)
     {

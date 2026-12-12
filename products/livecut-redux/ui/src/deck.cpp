@@ -3,6 +3,7 @@
 // play in the centre drawn from what the engine plays (the phrase and the procedures are the forecast the engine's
 // own planner makes, block by block), and its values compact on the right.
 #include "deck.h"
+#include "performance.h"
 
 #include <hba/kit/deck.h>
 #include <hba/kit/controls.h>
@@ -369,7 +370,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     return page;
 }
 
-constexpr int kSliceTabs = 2, kImpactTabs = 3, kGlitchTabs = 2, kResonanceTabs = 3;
+constexpr int kSliceTabs = 2, kImpactTabs = 3, kGlitchTabs = 3, kResonanceTabs = 3;
 
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
@@ -377,9 +378,12 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         cutBase_ = pageCount();
         for (int i = 0; i < 6; ++i)
             addPage(cutPage(ctx, static_cast<Procedure>(i)));
-        addPage(grainCutPage(ctx));
+        addPage(performancePage(ctx, livecut::engine::Gesture::flip));
         addPage(tapeCutPage(ctx));
         phrase_ = addPage(phrasePage(ctx));
+        performance_ = addPage(performancePage(ctx));
+        local_ = addPage(performancePage(ctx, livecut::engine::Gesture::phrase, true));
+        splice_ = addPage(performancePage(ctx, livecut::engine::Gesture::tape));
         sliceBase_ = pageCount();
         for (int i = 0; i < kSliceTabs; ++i)
             addPage(slicePage(ctx, i));
@@ -413,6 +417,12 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         const auto& c = context_;
         switch (c.focus) {
         case Focus::cut:
+            if (performanceOn(c))
+                return flagOf(c, ParamId::playerLocal) ? local_ : performance_;
+            if (tapeSplice(c))
+                return splice_;
+            if (procedureOf(c) == Procedure::flip)
+                return cutBase_ + static_cast<std::size_t>(Procedure::flip);
             return c.cutTab == 1 ? phrase_ : cutBase_ + static_cast<std::size_t>(procedureOf(c));
         case Focus::slice:
             return sliceBase_ + static_cast<std::size_t>(std::clamp(c.sliceTab, 0, kSliceTabs - 1));
@@ -432,8 +442,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         return 0;
     }
 
-    std::size_t cutBase_ = 0, phrase_ = 0, sliceBase_ = 0, impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0,
-                output_ = 0, motionBase_ = 0, library_ = 0;
+    std::size_t performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, sliceBase_ = 0, impactBase_ = 0,
+                glitchBase_ = 0, resonanceBase_ = 0, output_ = 0, motionBase_ = 0, library_ = 0;
 };
 
 } // namespace

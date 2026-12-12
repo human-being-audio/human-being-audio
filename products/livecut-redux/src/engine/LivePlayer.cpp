@@ -409,6 +409,27 @@ void LivePlayer::advanceFrame(bool advanceBySamples) noexcept HBA_NONBLOCKING {
         skipFinishedCuts();
 }
 
+LivePlayer::Envelope LivePlayer::currentEnvelope() const noexcept HBA_NONBLOCKING {
+    if (current >= playingCount)
+        return {};
+    const auto& cut = playing[current];
+    Envelope env;
+    env.frames = transform ? std::min(std::min(cut.soundingFrames, cut.size), transform->outputFrames) : cut.playable;
+    if (!cut.requested.fade)
+        return env;
+    env.curve = envelopeCurve;
+    env.attack = attackSamples;
+    env.release = releaseSamples;
+    if (!crossfadeBoundaries || transform) {
+        env.attack = std::max(env.attack, declickSamples);
+        env.release = std::max(env.release, declickSamples);
+    } else if (env.frames < cut.size) {
+        // Gated or pitch-truncated cuts end in silence before the next cut.
+        env.release = std::max(env.release, declickSamples);
+    }
+    return env;
+}
+
 void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING {
     if (current >= playingCount) {
         left = 0.0f;
@@ -419,11 +440,9 @@ void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) n
     const auto& cut = playing[current];
     auto outLeft = 0.0f;
     auto outRight = 0.0f;
-    const auto sounding =
-        transform ? std::min(cut.soundingFrames, std::min(cut.size, transform->outputFrames)) : cut.playable;
+    const auto env = currentEnvelope();
 
-    if (position < sounding)
-    {
+    if (position < env.frames) {
         float inLeft;
         float inRight;
 
@@ -448,20 +467,7 @@ void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) n
         inLeft = frame->left;
         inRight = frame->right;
 
-        // A cut with no fade joins the audio before it sample for sample.
-        float envelope = 1.0f;
-        if (cut.requested.fade) {
-            int effAttack = attackSamples;
-            int effRelease = releaseSamples;
-            if (!crossfadeBoundaries || transform) {
-                effAttack = std::max(effAttack, declickSamples);
-                effRelease = std::max(effRelease, declickSamples);
-            } else if (sounding < cut.size) {
-                // Gated or pitch-truncated cuts end in silence before the next cut: always smooth their release edge.
-                effRelease = std::max(effRelease, declickSamples);
-            }
-            envelope = lc::sliceEnvelope(position, effAttack, effRelease, sounding, envelopeCurve);
-        }
+        const float envelope = lc::sliceEnvelope(position, env.attack, env.release, env.frames, env.curve);
         outLeft = envelope * (cut.leftToLeft * inLeft + cut.rightToLeft * inRight);
         outRight = envelope * (cut.leftToRight * inLeft + cut.rightToRight * inRight);
     }

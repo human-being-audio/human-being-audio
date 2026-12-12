@@ -39,10 +39,12 @@ lc::PhraseReport forecastPhrase(const ForecastInput& in, PhraseCarry* next) {
     planner.setCarry(in.carry);
 
     // As Cutter::startPhrase: its length from the settings at its start.
-    const auto bars = planner.startPhrase(base.seed, in.bar, procedure, family,
-                                          blockSettingsAt(sources, blockPoint(origin, in.startUnits)).cut);
+    const auto bars =
+        planner.startPhrase(base.seed, in.bar, procedure, family,
+                            blockSettingsAt(sources, blockPoint(origin, in.startUnits)).cut, base.performance.enabled);
     origin.bars = bars;
-    startPhraseReport(report, in.bar, bars, unitsPerBar, in.beatsPerBar, in.startUnits, procedure, family);
+    startPhraseReport(report, in.bar, bars, unitsPerBar, in.beatsPerBar, in.startUnits, procedure, family,
+                      base.performance);
     report.startPpq = in.startPpq;
 
     // As Cutter::planBlock, block after block, until a block ends within half a sample of the phrase's end.
@@ -61,13 +63,14 @@ lc::PhraseReport forecastPhrase(const ForecastInput& in, PhraseCarry* next) {
         context.beatsPerSecond = in.bpm / 60.0;
         context.loopCaptured = captured;
         const auto side = blockSettingsAt(sources, blockPoint(origin, blockStart));
-        const auto planned = planner.choose(context, procedure, family, side.cut, side.fracture, in.bar, false);
+        const auto planned = planner.choose(context, procedure, family, side.cut, side.fracture, in.bar, false,
+                                            base.performance.enabled ? &side.performance : nullptr);
         blockEnd = planned.end;
         const auto count = planner.cuts().size();
         const auto firstLevel = count > 0 ? planner.cuts().front().loopLevel : std::uint8_t{0};
         const auto committed =
             planner.commit({scratch->cuts.data(), scratch->cuts.size()}, family, side.accent, side.cut.repeatDecay,
-                           rush || loops, base.seed, in.bar, side.crusher, side.comb);
+                           rush || loops || planned.usesInput(), base.seed, in.bar, side.crusher, side.comb);
         // Loops: a track block captures the phrase's loop as it starts, once the start of its pass was heard (as it
         // plays, for a block that starts on it; before the phrase, for a phrase begun mid-pass).
         if (loops && !captured && side.cut.loopBars > 0.0 && count > 0 && firstLevel == 0) {
@@ -78,8 +81,8 @@ lc::PhraseReport forecastPhrase(const ForecastInput& in, PhraseCarry* next) {
                 loopSource = blockStart - intoPass;
             }
         }
-        appendBlockReport(report, blockStart, blockEnd, {scratch->cuts.data(), count}, planned.kind, family,
-                          side.fracture.tape, committed.firstOrdinal, loopSource, false);
+        appendBlockReport(report, blockStart, planned, {scratch->cuts.data(), count}, family, side.fracture.tape,
+                          committed.firstOrdinal, loopSource, false);
         if (planned.overflow || !(blockEnd > blockStart) || blockEnd >= phraseUnits - halfSample)
             break;
     }

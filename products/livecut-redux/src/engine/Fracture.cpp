@@ -4,12 +4,15 @@
 #include "engine/RealtimeAssert.h"
 #include "engine/LivePlayer.h"
 
+#include <hba/dsp/extrema_ola.h>
+
 #include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <stdexcept>
 #include <utility>
 
 namespace livecut::engine
@@ -320,12 +323,12 @@ GrainResampler::Kernel GrainResampler::kernelFor(double rate) const noexcept HBA
     return {bank->coefficients.data() + bank->offsets[static_cast<std::size_t>(bucketFor(rate))], taps, taps / 2 - 1};
 }
 
-std::optional<StereoFrame> GrainResampler::read(const LivePlayer& player, SourceRegion source, double position,
+std::optional<StereoFrame> GrainResampler::read(const AudioHistory& history, SourceRegion source, double position,
                                                 double rate) const noexcept HBA_NONBLOCKING {
-    return read(player,source,position,kernelFor(rate));
+    return read(history, source, position, kernelFor(rate));
 }
 
-std::optional<StereoFrame> GrainResampler::read(const LivePlayer& player, SourceRegion source, double position,
+std::optional<StereoFrame> GrainResampler::read(const AudioHistory& history, SourceRegion source, double position,
                                                 Kernel kernel) const noexcept HBA_NONBLOCKING {
     if (!std::isfinite(position) || position<0 || position>=static_cast<double>(source.frameCount))
         return std::nullopt;
@@ -335,7 +338,7 @@ std::optional<StereoFrame> GrainResampler::read(const LivePlayer& player, Source
     const auto mix=static_cast<float>(phase-row);
     const auto* a=kernel.coefficients+row*kernel.taps;
     const auto* b=a+kernel.taps;
-    const auto window=player.readSourceWindow(source,index-kernel.leftGuard,static_cast<std::size_t>(kernel.taps));
+    const auto window = history.readWindow(source, index - kernel.leftGuard, static_cast<std::size_t>(kernel.taps));
     if(!window)
         return std::nullopt;
     StereoFrame out {};
@@ -360,6 +363,14 @@ void FractureReader::prepare (double rate)
     assert(std::isfinite(rate) && rate>=1000 && rate<=384000);
     sampleRate=rate;
     resampler.prepare();
+    transient.prepare(rate);
+    lowCoef = 1 - std::exp(-2 * pi * 210.0 / rate);
+    strikeFrames = static_cast<int>(std::ceil(.008 * rate));
+    // An 8x voice gains seven frames per tick. A slower one loses at most one.
+    const auto capacity =
+        std::ceil(.250 * rate) + std::ceil(.006 * rate) + 7 * std::ceil(.160 * rate) + GrainResampler::maximumTaps;
+    if (!tails.prepare(static_cast<std::size_t>(capacity)))
+        throw std::length_error("Grain history exceeds the supported sample rate");
     reset();
 }
 
@@ -382,14 +393,6 @@ void FractureReader::setParameters(const FractureParameters& p) noexcept HBA_NON
     }
 }
 
-std::int64_t FractureReader::grainPoolFrames(const FractureParameters::Grain& p, double cents,
-                                             double rate) noexcept HBA_NONBLOCKING {
-    const auto length=std::max(2L,std::lround(p.sizeMs*rate/1000));
-    const auto highest=std::exp2((cents+p.pitchSpreadCents)/1200);
-    return static_cast<std::int64_t>(std::ceil(static_cast<double>(length-1)*highest))+1
-         +std::lround(p.positionSpreadMs*rate/1000)+GrainResampler::tapsFor(highest)-1;
-}
-
 void FractureReader::startCut(const FractureCutContext& cut) noexcept HBA_NONBLOCKING {
     context=cut;
     state.family=parameters.procedure;
@@ -405,8 +408,27 @@ void FractureReader::startCut(const FractureCutContext& cut) noexcept HBA_NONBLO
     tapeSegmentAge=0;
     nextAge=0;
     tapeBase=0;
-    tapePan = panMatrix(cut.cut.pan, cut.cut.amp);
-    grainFrames=std::max(2,static_cast<int>(std::lround(parameters.grain.sizeMs*sampleRate/1000)));
+    cutPan = panMatrix(cut.cut.pan, cut.cut.amp);
+    if (parameters.procedure == FractureProcedure::grainCut) {
+        if (!tails.reset()) {
+            fail(FractureState::capacityError);
+            return;
+        }
+        transient.reset();
+        lowL = lowR = 0;
+        grainFrames = std::max(2, static_cast<int>(std::lround(parameters.grain.sizeMs * sampleRate / 1000)));
+        spreadFrames = static_cast<int>(std::lround(parameters.grain.positionSpreadMs * sampleRate / 1000));
+        // Reserve one millisecond of pitched audio plus its FIR support before
+        // starting the tail clock. An extreme pitch never queues overdue grains.
+        const auto fastest = std::exp2((cut.cut.cents + parameters.grain.pitchSpreadCents) / 1200.0);
+        const int lead = GrainResampler::tapsFor(fastest) - 1 +
+                         static_cast<int>(std::ceil(std::max(0.0, fastest - 1.0) * .001 * sampleRate));
+        tailStart =
+            std::max(lead, static_cast<int>(std::lround(static_cast<double>(grainFrames) / parameters.grain.density)));
+        due = 0;
+        direction = fractureDraw(cut.identity, 0x475049544348ULL) < .5 ? -1.0f : 1.0f;
+        return;
+    }
     const auto speeds = tapeCurveFor (parameters.tape, cut.cut.tape, context.ordinal);
     tape.start (speeds.from, speeds.to, cut.outputFrames, speeds.curve);
 }
@@ -419,7 +441,7 @@ void FractureReader::fail(FractureState reason) noexcept HBA_NONBLOCKING {
 
 void FractureReader::retimeTape(int age, int remainingFrames) noexcept HBA_NONBLOCKING {
     const auto speeds = tapeCurveFor (parameters.tape, context.cut.tape, context.ordinal);
-    if (parameters.procedure != FractureProcedure::tapeCut || context.completeTapeSource)
+    if (parameters.procedure != FractureProcedure::tapeCut || context.completeSource)
         return;
     const auto position=tapeBase+tape.position(age-tapeSegmentAge);
     const auto speed=tape.speed(age-tapeSegmentAge);
@@ -458,7 +480,7 @@ std::optional<TapeTail> FractureReader::tail() const noexcept HBA_NONBLOCKING {
     tail.base = tapeBase;
     tail.age = nextAge;
     tail.segmentAge = tapeSegmentAge;
-    tail.pan = tapePan;
+    tail.pan = cutPan;
     return tail;
 }
 
@@ -488,30 +510,161 @@ bool TapeTail::next(const LivePlayer& player, float& left, float& right) noexcep
     return true;
 }
 
-bool FractureReader::launch() noexcept HBA_NONBLOCKING {
-    auto chosen=voices.end();
-    for(auto it=voices.begin();it!=voices.end();++it)
-        if(!it->active) { chosen=it; break; }
-    if(chosen==voices.end())
-    {
+namespace {
+// WSOLA on the part of the overlap already recorded. For equal playback
+// speeds the same displacement aligns the entire splice. A stereo dot product
+// also works on side-only audio, and the two channels can never drift apart.
+int matchTail(const AudioHistory& history, int reference, int target, int latest, int radius,
+              int guard) noexcept HBA_NONBLOCKING {
+    constexpr int taps = 32;
+    const int stride = std::max(1, radius / (2 * taps));
+    const int past = (taps - 1) * stride;
+    const auto region = history.retainedRegion();
+    const int first = static_cast<int>(region.firstFrame);
+    const int lo = std::max(first + std::max(guard, past), target - radius);
+    const int hi = std::min(latest, target + radius);
+    if (reference < first + past || reference >= first + region.frameCount || hi <= lo)
+        return target;
+    const auto data = history.readWindow(region, 0, static_cast<std::size_t>(region.frameCount));
+    LC_ASSERT(data);
+    const auto at = [&](int i) {
+        const auto index = static_cast<std::size_t>(i - first);
+        return index < data->first.size() ? data->first[index] : data->second[index - data->first.size()];
+    };
+    auto best = target;
+    auto score = .65;
+    const auto probe = [&](int pos) {
+        double xy = 0, xx = 0, yy = 0;
+        for (int k = 0; k <= past; k += stride) {
+            const auto a = at(reference - k);
+            const auto b = at(pos - k);
+            xy += a.left * b.left + a.right * b.right;
+            xx += a.left * a.left + a.right * a.right;
+            yy += b.left * b.left + b.right * b.right;
+        }
+        const auto correlation = xy / std::sqrt(xx * yy + 1e-24);
+        if (correlation > score) {
+            score = correlation;
+            best = pos;
+        }
+    };
+    const int coarse = std::max(1, (hi - lo) / 32);
+    for (int pos = lo; pos <= hi; pos += coarse)
+        probe(pos);
+    for (int step = coarse; step > 1;) {
+        step = (step + 1) / 2;
+        const int centre = best;
+        probe(std::max(lo, centre - step));
+        probe(std::min(hi, centre + step));
+    }
+    return best;
+}
+} // namespace
+
+bool FractureReader::launch(int age) noexcept HBA_NONBLOCKING {
+    auto chosen = std::find_if(voices.begin(), voices.end(), [](const Voice& v) { return !v.active; });
+    if (chosen == voices.end()) {
         fail(FractureState::capacityError);
         return false;
     }
-    auto& voice=*chosen;
-    const auto cents=context.cut.cents+(2*fractureDraw(context.identity,0x475049544348ULL,nextGrain)-1)*parameters.grain.pitchSpreadCents;
-    voice.rate=std::exp2(cents/1200);
-    voice.kernel=resampler.kernelFor(voice.rate);
-    const auto highest=std::exp2((context.cut.cents+parameters.grain.pitchSpreadCents)/1200);
-    const auto scatter=std::lround(parameters.grain.positionSpreadMs*sampleRate/1000);
-    const auto offset=static_cast<double>(scatter)*fractureDraw(context.identity,0x47504f534954ULL,nextGrain);
-    const auto extent=std::ceil((grainFrames-1)*voice.rate);
-    voice.sourceOffset=GrainResampler::leftGuard(highest)+offset+(context.reverse?extent:0);
-    voice.age=0;
-    voice.active=true;
-    const auto pan=std::clamp(context.cut.pan+static_cast<float>((2*fractureDraw(context.identity,0x4750414eULL,nextGrain)-1)*parameters.grain.panSpread),-1.0f,1.0f);
-    voice.pan = panMatrix(pan, context.cut.amp);
+    // A centred strike, then a four-step figure around the cut's pitch. The seed
+    // chooses which way it leans. Both channels follow the same read head.
+    const auto& p = parameters.grain;
+    const auto step = direction * p.steps[nextGrain % p.steps.size()];
+    auto& v = *chosen;
+    const auto cents = nextGrain == 0 ? 0.0 : context.cut.cents + step * p.pitchSpreadCents;
+    v.rate = std::exp2(cents / 1200);
+    v.kernel = resampler.kernelFor(v.rate);
+    v.length = grainFrames;
+    // Reserve the sinc guards and the distance a rising grain will catch up.
+    // Early grains end at the write head even when asked to climb three octaves.
+    const bool unity = v.rate == 1.0;
+    const int room = age - (unity ? 0 : v.kernel.taps - 1);
+    LC_ASSERT(room >= 0);
+    const auto advance = std::max(0.0, v.rate - 1.0);
+    if (advance * (v.length - 1) > room)
+        v.length = 1 + static_cast<int>(room / advance);
+    const int spare = std::max(0, room - static_cast<int>(std::ceil((v.length - 1) * advance)));
+    // Alternate a throw from the body of the hit with a shorter answer.
+    const int reach = std::min(spreadFrames, std::max(0, spare - strikeFrames));
+    const int scatter = static_cast<int>(p.reach(step) * static_cast<float>(reach));
+    const int latest = spare + (unity ? 0 : v.kernel.leftGuard);
+    v.sourceOffset = latest - scatter;
+    if (!unity || scatter != 0) {
+        const Voice* previous = nullptr;
+        for (const auto& other : voices)
+            if (other.active && (!previous || other.age < previous->age))
+                previous = &other;
+        if (previous && previous->rate == v.rate) {
+            const auto reference = static_cast<int>(std::lround(previous->sourceOffset + previous->age * v.rate));
+            v.sourceOffset = matchTail(tails, reference, latest - scatter, latest, static_cast<int>(.006 * sampleRate),
+                                       unity ? 0 : v.kernel.leftGuard);
+        }
+    }
+    v.age = 0;
+    v.active = true;
+    const float pan = std::clamp(context.cut.pan + step * p.panSpread, -1.0f, 1.0f);
+    v.pan = panMatrix(pan, context.cut.amp);
+    due = tailStart + static_cast<int>(std::lround(static_cast<double>(nextGrain) * grainFrames / p.density));
     ++nextGrain;
     ++state.grainsLaunched;
+    return true;
+}
+
+bool FractureReader::playGrains(StereoFrame input, int age, float& left, float& right) noexcept HBA_NONBLOCKING {
+    // Record only the upper body. The attack and bass play once, and a later
+    // ghost note closes the return as well as staying out of subsequent grains.
+    double tl, tr, bl, br;
+    constexpr double sensitivity = .3;
+    const auto mask = transient.process(input.left, input.right, 1, sensitivity, tl, tr, bl, br);
+    // Close both the recorder and return on the crest. The smoothed mask
+    // holds them back through the rest of the strike.
+    const auto protect = std::max(mask * mask, hba::dsp::TransientSplit::maskTarget(transient.ratio(), sensitivity));
+    const auto open =
+        lc::sliceAttackRamp(static_cast<double>(age - strikeFrames) / strikeFrames, lc::SliceCurve::smooth);
+    const auto amount = static_cast<float>(open * (1 - protect));
+    lowL += lowCoef * (input.left - lowL);
+    lowR += lowCoef * (input.right - lowR);
+    const StereoFrame band{amount * static_cast<float>(input.left - lowL),
+                           amount * static_cast<float>(input.right - lowR)};
+    if (!tails.append(band)) {
+        fail(FractureState::capacityError);
+        return false;
+    }
+    if (age >= due && !launch(age))
+        return false;
+    const auto region = tails.retainedRegion();
+    const auto refL = cutPan.ll * band.left + cutPan.rl * band.right;
+    const auto refR = cutPan.lr * band.left + cutPan.rr * band.right;
+    float sum = 0, power = 0, deltaL = 0, deltaR = 0;
+    state.activeVoices = 0;
+    for (auto& v : voices) {
+        if (!v.active)
+            continue;
+        const auto pos = v.sourceOffset + v.age * v.rate - static_cast<double>(region.firstFrame);
+        const auto sample = v.rate == 1.0 ? tails.read(region, static_cast<std::int64_t>(pos))
+                                          : resampler.read(tails, region, pos, v.kernel);
+        if (!sample) {
+            fail(FractureState::sourceLost);
+            return false;
+        }
+        const float w = static_cast<float>(hba::dsp::adaptiveGrainWindow(static_cast<double>(v.age) / v.length, .5));
+        deltaL += w * (v.pan.ll * sample->left + v.pan.rl * sample->right - refL);
+        deltaR += w * (v.pan.lr * sample->left + v.pan.rr * sample->right - refR);
+        sum += w;
+        power += w * w;
+        v.active = ++v.age < v.length;
+        state.activeVoices += v.active ? 1 : 0;
+    }
+    const float mix = amount / std::max(1.0f, sum);
+    const auto lift = std::min(1.0f, static_cast<float>(spreadFrames) / static_cast<float>(grainFrames));
+    // Coherent grains need unity-sum windows. A wider spread moves partway
+    // towards power normalization to keep unrelated tails audible.
+    const auto compensation = lift * (.12f + .4f * (sum / std::sqrt(std::max(.5f, power)) - 1));
+    deltaL += compensation * (deltaL + sum * refL);
+    deltaR += compensation * (deltaR + sum * refR);
+    left = cutPan.ll * input.left + cutPan.rl * input.right + mix * deltaL;
+    right = cutPan.lr * input.left + cutPan.rr * input.right + mix * deltaR;
     return true;
 }
 
@@ -526,15 +679,12 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
         fail(FractureState::ended);
         return false;
     }
-    if(context.completeTapeSource && age>=context.outputFrames)
-    {
+    if (context.completeSource && age >= context.outputFrames) {
         fail(FractureState::transformBudgetExhausted);
         return false;
     }
     const auto grain=parameters.procedure==FractureProcedure::grainCut;
-    const auto requireComplete=grain || context.completeTapeSource;
-    if(requireComplete && !player.sourceAvailable(context.source))
-    {
+    if (context.completeSource && !player.sourceAvailable(context.source)) {
         const auto retained=player.retainedSource();
         if(admitted || retained.epoch!=context.source.epoch || context.source.firstFrame<retained.firstFrame)
             fail(FractureState::sourceLost);
@@ -551,39 +701,20 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
     state.state=FractureState::playing;
     if(grain)
     {
-        const auto due=firstReady+static_cast<int>(std::lround(static_cast<double>(nextGrain)*grainFrames/parameters.grain.density));
-        if(age>=due && !launch())
+        const auto position = context.reverse ? context.source.frameCount - 1 - age : age;
+        const auto frame = player.readSourceFrame(context.source, static_cast<double>(position));
+        if (!frame) {
+            fail(FractureState::sourceLost);
             return false;
-        auto sum=0.0;
-        state.activeVoices=0;
-        for(auto& voice:voices)
-        {
-            if(!voice.active)
-                continue;
-            const auto position=voice.sourceOffset+(context.reverse?-1:1)*voice.age*voice.rate;
-            const auto frame=resampler.read(player,context.source,position,voice.kernel);
-            if(!frame)
-            {
-                fail(FractureState::sourceLost);
-                left=right=0;
-                return false;
-            }
-            const auto window=.5-.5*std::cos(2*pi*voice.age/(grainFrames-1));
-            left += static_cast<float>(window) * (voice.pan.ll * frame->left + voice.pan.rl * frame->right);
-            right += static_cast<float>(window) * (voice.pan.lr * frame->left + voice.pan.rr * frame->right);
-            sum+=window;
-            ++voice.age;
-            voice.active=voice.age<grainFrames;
-            state.activeVoices+=voice.active?1:0;
         }
-        const auto floorFade = std::max(context.declickFrames, static_cast<int>(std::ceil(.002 * sampleRate)));
-        const auto effAttack = std::max(context.attackFrames, floorFade);
-        const auto effRelease = std::max(context.releaseFrames, floorFade);
+        const int edge = std::min(context.declickFrames, static_cast<int>(std::ceil(.0003 * sampleRate)));
         const auto gain =
-            static_cast<double>(lc::sliceEnvelope(age, effAttack, effRelease, soundingFrames, context.curve)) /
-            std::max(1.0, sum);
-        left *= static_cast<float>(gain);
-        right *= static_cast<float>(gain);
+            lc::sliceEnvelope(age, std::max(context.attackFrames, edge),
+                              std::max(context.releaseFrames, context.declickFrames), soundingFrames, context.curve);
+        if (!playGrains(*frame, age - firstReady, left, right))
+            return false;
+        left *= gain;
+        right *= gain;
     }
     else
     {
@@ -609,8 +740,8 @@ bool FractureReader::process(const LivePlayer& player, int age, int soundingFram
         const auto gain = context.cut.tape == TapeMotion::cycle
                               ? static_cast<float>(std::sqrt(state.tapeSpeed)) * cycleEnv
                               : static_cast<float>(std::sqrt(std::min(state.tapeSpeed, 1.0)));
-        left = gain * (tapePan.ll * frame->left + tapePan.rl * frame->right);
-        right = gain * (tapePan.lr * frame->left + tapePan.rr * frame->right);
+        left = gain * (cutPan.ll * frame->left + cutPan.rl * frame->right);
+        right = gain * (cutPan.lr * frame->left + cutPan.rr * frame->right);
     }
     return first;
 }
