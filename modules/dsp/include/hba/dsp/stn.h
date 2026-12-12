@@ -48,9 +48,12 @@ void stnMedians(const std::array<std::array<float, Bins>, 9>& history, const std
     if (numBins <= 0 || static_cast<std::size_t>(numBins) > Bins)
         return;
     const auto count = static_cast<std::size_t>(numBins);
-    std::fill_n(scratch.begin(), radius, current.front());
-    std::copy_n(current.begin(), count, scratch.begin() + radius);
-    std::fill_n(scratch.data() + radius + count, radius, current[count - 1]);
+    for (std::size_t i = 0; i < radius; ++i) {
+        scratch[i] = current.front();
+        scratch[radius + count + i] = current[count - 1];
+    }
+    for (std::size_t k = 0; k < count; ++k)
+        scratch[radius + k] = current[k];
     for (std::size_t k = 0; k < count; ++k) {
         std::array<float, 9> window{};
         for (std::size_t f = 0; f < window.size(); ++f)
@@ -59,7 +62,8 @@ void stnMedians(const std::array<std::array<float, Bins>, 9>& history, const std
     }
     for (std::size_t k = 0; k < count; ++k) {
         std::array<float, 9> window{};
-        std::copy_n(scratch.data() + k, window.size(), window.begin());
+        for (std::size_t i = 0; i < window.size(); ++i)
+            window[i] = scratch[k + i];
         freqMedian[k] = detail::median9(window);
     }
 }
