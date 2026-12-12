@@ -218,7 +218,7 @@ const chapterProblems = (
 ): string[] => {
   if (chapters.length < CHAPTERS_MIN || chapters[0]?.seconds !== 0) {
     return [
-      `${name}: chapters need at least ${CHAPTERS_MIN}, the first at 0:00`,
+      `${name}: chapters need at least ${CHAPTERS_MIN}, the first at 00:00`,
     ];
   }
   const ends = [

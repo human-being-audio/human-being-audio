@@ -153,7 +153,7 @@ void test("youtubeProblems names a long title, a description over its bytes, ang
     `${name}: the title is ${TITLE_MAX_CHARACTERS + 1} characters, over ${TITLE_MAX_CHARACTERS}`,
     `${name}: the description is ${DESCRIPTION_MAX_BYTES + 2} bytes, over ${DESCRIPTION_MAX_BYTES}`,
     `${name}: the chapter "One" is shorter than 10 seconds`,
-    `${name}: chapters need at least 3, the first at 0:00`,
+    `${name}: chapters need at least 3, the first at 00:00`,
   ]);
 });
 
