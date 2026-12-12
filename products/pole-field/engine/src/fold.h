@@ -10,6 +10,8 @@
 #include <hba/dsp/control.h>
 
 #include <algorithm>
+#include <bit>
+#include <cstdint>
 
 namespace pf::dsp {
 
@@ -54,7 +56,7 @@ public:
       }
 
       // Gain, offset, blend and level from the formula the editor draws the transfer with (pf/response.h).
-      const auto stage = response::driveStage(drive01, asym01);
+      const auto& stage = stageAt(drive01, asym01);
       double dry = 0.0;
       const double shaped =
           shaper_.process(x, stage.gain, stage.offset, toShaperModel(prev_), toShaperModel(active_), xfade_, dry);
@@ -66,6 +68,20 @@ public:
   }
 
   private:
+    // Drive and asym move at most once a base-rate sample, and the oversampled samples between ask again for the
+    // stage they had: its exp10 is made only for inputs it has not just made it for, bit for bit.
+    const response::DriveStage& stageAt(double drive01, double asym01) noexcept HBA_NONBLOCKING {
+        const auto driveBits = std::bit_cast<std::uint64_t>(drive01);
+        const auto asymBits = std::bit_cast<std::uint64_t>(asym01);
+        if (!stageValid_ || driveBits != stageDrive_ || asymBits != stageAsym_) {
+            stage_ = response::driveStage(drive01, asym01);
+            stageDrive_ = driveBits;
+            stageAsym_ = asymBits;
+            stageValid_ = true;
+        }
+        return stage_;
+    }
+
     hba::dsp::DcBlocker dc_;
     hba::dsp::MultiShaperAdaa2 shaper_{};
     double xfade_ = 1.0;
@@ -73,6 +89,10 @@ public:
     FoldType active_ = FoldType::tube;
     FoldType prev_ = FoldType::tube;
     bool primed_ = false;
+    response::DriveStage stage_{};
+    std::uint64_t stageDrive_ = 0;
+    std::uint64_t stageAsym_ = 0;
+    bool stageValid_ = false;
 };
 
 }

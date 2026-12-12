@@ -93,20 +93,6 @@ DriveStage driveStage(double drive01, double asym01) noexcept HBA_NONBLOCKING {
     return s;
 }
 
-double shaperDrive(double drive01, Topology topology, DrivePos pos) noexcept HBA_NONBLOCKING {
-    if (pos != DrivePos::inter)
-        return drive01;
-    switch (topology) {
-    case Topology::serial:
-        return drive01 * 0.78;
-    case Topology::hybrid:
-        return drive01 * 0.80;
-    case Topology::parallel:
-        return drive01 * 0.85;
-    }
-    return drive01;
-}
-
 int shapersInSeries(Topology topology, DrivePos pos) noexcept {
     return pos == DrivePos::inter && topology == Topology::serial ? 2 : 1;
 }

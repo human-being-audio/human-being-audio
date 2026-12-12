@@ -3,6 +3,8 @@
 
 #include "feedback_delay.h"
 #include "fold.h"
+#include "harmonic.h"
+#include "ramp_bank.h"
 #include "tf/modulators.h"
 #include "limiter.h"
 #include "squash.h"
@@ -21,7 +23,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <random>
 
 using namespace tf;
@@ -30,6 +34,8 @@ using namespace hba::dsp;
 using analysis::Signal;
 
 namespace {
+
+bool sameBits(double a, double b) { return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b); }
 
 // Magnitude response in dB of an impulse response, per FFT bin.
 Signal magnitudeDb(const Signal& impulse, std::size_t n) {
@@ -630,4 +636,203 @@ TEST_CASE("Cytomic Butterworth Air high-shelf anchors half-gain at its corner fr
     CHECK(gainAt(60.0) == Catch::Approx(0.0).margin(0.02));
     CHECK(gainAt(cornerHz) == Catch::Approx(4.5).margin(0.05));
     CHECK(gainAt(18000.0) == Catch::Approx(9.0).margin(0.05));
+}
+
+TEST_CASE("a ramp bank moves every value bit for bit as its own Ramp would", "[dsp][ramp]") {
+    // The bank is retargeted whole, over periods cut short or run past their end, while single values
+    // settle on their own; zeros of both signs must keep their sign.
+    constexpr std::size_t n = 7;
+    std::mt19937 rng(20261212u);
+    std::uniform_real_distribution<double> value(-2.0, 2.0);
+    std::uniform_int_distribution<int> steps(0, 20);
+    std::uniform_int_distribution<int> die(0, 9);
+    const auto draw = [&] {
+        const int d = die(rng);
+        return d == 0 ? -0.0 : d == 1 ? 0.0 : value(rng);
+    };
+    RampBank<n> bank;
+    std::array<Ramp, n> ramps{};
+    for (int period = 0; period < 3000; ++period) {
+        std::array<double, n> end{};
+        for (auto& e : end)
+            e = draw();
+        if (die(rng) == 0) {
+            bank.snap(end);
+            for (std::size_t i = 0; i < n; ++i)
+                ramps[i].snap(end[i]);
+        } else {
+            const int count = steps(rng);
+            bank.to(end, count);
+            for (std::size_t i = 0; i < n; ++i)
+                ramps[i].to(end[i], count);
+        }
+        const int run = steps(rng) + 1;
+        for (int k = 0; k < run; ++k) {
+            if (die(rng) == 0) {
+                const auto i = static_cast<std::size_t>(die(rng)) % n;
+                const double v = draw();
+                bank.snap(i, v);
+                ramps[i].snap(v);
+            }
+            bank.next();
+            for (auto& r : ramps)
+                r.next();
+            for (std::size_t i = 0; i < n; ++i) {
+                CAPTURE(period, k, i);
+                REQUIRE(sameBits(bank.value[i], ramps[i].value));
+            }
+        }
+    }
+}
+
+TEST_CASE("the tube with its controls ramped as a bank plays bit for bit as with a Ramp each", "[dsp][tract]") {
+    // The reference: the tube's own recursion, its controls stepped by one hba::dsp::Ramp each.
+    struct ReferenceTube {
+        std::array<Ramp, kTubeJunctions> r{};
+        Ramp delay, wallLoss, rLip, invDc;
+        std::array<std::array<double, kTubeSections>, kMaxTubeSectionDelay> fwd{}, bwd{};
+        std::array<double, kTubeSections> wallLp{};
+        double lip = 0.0, wallC = 0.0, lipC = 0.0;
+        int wp = 0;
+        double process(double x) {
+            for (auto& rv : r)
+                rv.next();
+            delay.next();
+            wallLoss.next();
+            rLip.next();
+            invDc.next();
+            const double d = delay.value;
+            const int di = static_cast<int>(d);
+            const double df = d - static_cast<double>(di);
+            constexpr int kMask = kMaxTubeSectionDelay - 1;
+            const auto idx0 = static_cast<std::size_t>((wp - di) & kMask);
+            const auto idx1 = static_cast<std::size_t>((wp - di - 1) & kMask);
+            const double wl = wallLoss.value;
+            const double rl = rLip.value;
+            std::array<double, kTubeSections> fArr{}, bArr{};
+            for (std::size_t s = 0; s < kTubeSections; ++s) {
+                const double fRaw = (1.0 - df) * fwd[idx0][s] + df * fwd[idx1][s];
+                const double bRaw = (1.0 - df) * bwd[idx0][s] + df * bwd[idx1][s];
+                wallLp[s] += wallC * (fRaw - wallLp[s]);
+                fArr[s] = wl * (0.72 * fRaw + 0.28 * wallLp[s]);
+                bArr[s] = wl * bRaw;
+            }
+            std::array<double, kTubeSections> fNext{}, bNext{};
+            fNext[0] = x + kTubeGlottisReflection * bArr[0];
+            for (std::size_t i = 0; i < kTubeJunctions; ++i) {
+                const double w = r[i].value * (fArr[i] - bArr[i + 1]);
+                fNext[i + 1] = fArr[i] + w;
+                bNext[i] = bArr[i + 1] + w;
+            }
+            bNext[kTubeSections - 1] = rl * fArr[kTubeSections - 1];
+            const double outRaw = (1.0 - rl) * fArr[kTubeSections - 1] * invDc.value;
+            lip += lipC * (outRaw - lip);
+            fwd[static_cast<std::size_t>(wp)] = fNext;
+            bwd[static_cast<std::size_t>(wp)] = bNext;
+            wp = (wp + 1) & kMask;
+            return lip;
+        }
+    };
+    const double fo = 192000.0;
+    KellyLochbaumTube tube;
+    tube.prepare(fo);
+    ReferenceTube ref;
+    ref.wallC = tubeOnePoleCoef(kTubeWallLpHz, fo);
+    ref.lipC = tubeOnePoleCoef(kTubeLipLpHz, fo);
+    std::mt19937 rng(7u);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    double phase = 0.0;
+    for (int period = 0; period < 600; ++period) {
+        const auto t = VocalTractTargets::compute(VocalTractMode::tube, unit(rng), unit(rng), 24.0 * unit(rng) - 12.0,
+                                                  unit(rng), fo, period % 6, (period / 6) % 6);
+        const double delay = std::clamp(t.tubeDelay, 1.0, static_cast<double>(kMaxTubeSectionDelay - 2));
+        const bool snap = period == 0 || period % 97 == 0;
+        const int steps = period % 13 == 0 ? 0 : 16;
+        if (snap)
+            tube.snap(t.tubeR, t.tubeDelay, t.tubeWallLoss, t.tubeRLip, t.tubeInvDc);
+        else
+            tube.setTarget(t.tubeR, t.tubeDelay, t.tubeWallLoss, t.tubeRLip, t.tubeInvDc, steps);
+        const auto set = [&](Ramp& r, double v) {
+            if (snap)
+                r.snap(v);
+            else
+                r.to(v, steps);
+        };
+        for (std::size_t i = 0; i < kTubeJunctions; ++i)
+            set(ref.r[i], t.tubeR[i]);
+        set(ref.delay, delay);
+        set(ref.wallLoss, t.tubeWallLoss);
+        set(ref.rLip, t.tubeRLip);
+        set(ref.invDc, t.tubeInvDc);
+        // A period cut short by the next control point as often as one that runs out.
+        const int run = period % 3 == 0 ? 11 : 16;
+        for (int k = 0; k < run; ++k) {
+            phase += 55.0 / fo;
+            const double x = std::sin(kTwoPi * phase) + 0.25 * (unit(rng) - 0.5);
+            CAPTURE(period, k);
+            REQUIRE(sameBits(tube.process(x), ref.process(x)));
+        }
+    }
+}
+
+TEST_CASE("Sculpt plays the same when only the coefficients its modes read are made", "[dsp][sculpt]") {
+    // Reference: every band below the count made every sample. Under test: only what this sample's
+    // modes read. Modes switch with a crossfade, bands fade in and out, the count and depth move.
+    const double fo = 192000.0;
+    SculptCoefs every, read;
+    std::array<SculptChannel, 2> everyCh, readCh; // the current mode's slot and the one fading out
+    for (auto* ch : {&everyCh, &readCh})
+        for (auto& c : *ch)
+            c.prepare(fo);
+    std::mt19937 rng(3u);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    std::uniform_int_distribution<int> die(0, 5);
+    auto cur = SculptMode::bell, prev = SculptMode::bell;
+    double xfade = 1.0;
+    std::size_t slot = 0;
+    double phase = 0.0;
+    for (int period = 0; period < 3000; ++period) {
+        if (die(rng) == 0) {
+            const auto next = static_cast<SculptMode>(die(rng) % 4);
+            if (next != cur) {
+                prev = cur;
+                cur = next;
+                slot ^= 1;
+                everyCh[slot].reset();
+                readCh[slot].reset();
+                xfade = 0.0;
+            }
+        }
+        const int steps = period % 23 == 0 ? 0 : 16;
+        const int count = 1 + die(rng);
+        const double depth = die(rng) == 0 ? 0.0 : 2.0 * unit(rng) - 1.0;
+        const double res = unit(rng);
+        const double comb = 40.0 + 400.0 * unit(rng);
+        for (auto* c : {&every, &read}) {
+            c->setSpecial(count, depth, res, comb, steps);
+        }
+        for (int band = 0; band < kSculptMaxBands; ++band) {
+            const double g = 0.01 + unit(rng);
+            const double k = 0.05 + 2.0 * unit(rng);
+            const int d = die(rng);
+            const double m = d < 2 ? 0.0 : d == 2 ? -0.5 * unit(rng) : unit(rng);
+            every.setTarget(band, g, k, m, steps);
+            read.setTarget(band, g, k, m, steps);
+        }
+        for (int n = 0; n < 16; ++n) {
+            if (xfade < 1.0) {
+                xfade = std::min(1.0, xfade + 1.0 / 40.0);
+                if (xfade >= 1.0)
+                    prev = cur;
+            }
+            every.advance(true);
+            read.advance(SculptCoefs::readsEveryBand(cur) || (xfade < 1.0 && SculptCoefs::readsEveryBand(prev)));
+            phase += 110.0 / fo;
+            const double x = std::sin(kTwoPi * phase) + 0.3 * (unit(rng) - 0.5);
+            CAPTURE(period, n, static_cast<int>(cur), static_cast<int>(prev));
+            REQUIRE(sameBits(everyCh[slot].process(every, x, cur), readCh[slot].process(read, x, cur)));
+            if (xfade < 1.0)
+                REQUIRE(sameBits(everyCh[slot ^ 1].process(every, x, prev), readCh[slot ^ 1].process(read, x, prev)));
+        }
+    }
 }

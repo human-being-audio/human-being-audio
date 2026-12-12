@@ -4,6 +4,7 @@ add_library(tf_engine STATIC
     include/tf/render.h
     include/tf/voice_pitch.h
     src/feedback_delay.h
+    src/ramp_bank.h
     src/fold.h
     src/harmonic.h
     src/limiter.h

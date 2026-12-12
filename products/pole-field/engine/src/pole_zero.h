@@ -61,99 +61,88 @@ public:
       padDelay_ = 0.0;
   }
 
-  double process(double x, const std::array<PoleZeroCoefs, kNumStages>& coefs,
-                 const std::array<double, kNumStages>& stageMix, double activeWeight, Topology topology, double makeup,
-                 double drive01, double asym01, FoldType foldType, DrivePos drivePos,
+  using Coefs = std::array<PoleZeroCoefs, kNumStages>;
+
+  double process(double x, const Coefs& coefs, const std::array<double, kNumStages>& stageMix, double activeWeight,
+                 Topology topology, double makeup, double drive01, double asym01, FoldType foldType, DrivePos drivePos,
                  double fmScale = 1.0) noexcept HBA_NONBLOCKING {
+      std::array<double, 1> io{x};
+      processEach<1>({this}, io, {&coefs}, {makeup}, stageMix, activeWeight, topology, drive01, asym01, foldType,
+                     drivePos, fmScale);
+      return io[0];
+  }
+
+  // N lattices, each with its own signal (`io`), coefficients and makeup, through the same settings. They step
+  // stage by stage together: each lattice's arithmetic is its own, and its dependency chain runs beside the others'.
+  template <std::size_t N>
+  static void processEach(const std::array<PoleZeroLattice*, N>& lats, std::array<double, N>& io,
+                          const std::array<const Coefs*, N>& coefs, const std::array<double, N>& makeup,
+                          const std::array<double, kNumStages>& stageMix, double activeWeight, Topology topology,
+                          double drive01, double asym01, FoldType foldType, DrivePos drivePos,
+                          double fmScale) noexcept HBA_NONBLOCKING {
       if (drivePos == DrivePos::pre)
-          x = sat_[0].process(x, drive01, asym01, foldType);
+          for (std::size_t c = 0; c < N; ++c)
+              io[c] = lats[c]->sat_[0].process(io[c], drive01, asym01, foldType);
 
       const bool hasFm = (fmScale != 1.0);
       // The shapers inside the cascade play a little less drive, by topology (pf/response.h).
       const double betweenDrive = response::shaperDrive(drive01, topology, DrivePos::inter);
 
-      const auto tickSvf = [&](std::size_t i, double in, double& v1, double& v2) noexcept HBA_NONBLOCKING {
-          const auto& c = coefs[i];
-          auto& st = states_[i];
-          const double g = hasFm ? std::clamp(c.svf.g * fmScale, 1.0e-4, 4.0) : c.svf.g;
-          const double v3 = in - st.ic2;
-          const double a1Lin = hasFm ? (1.0 / (1.0 + g * (g + c.svf.k))) : c.svf.a1;
-          const double a2Lin = hasFm ? (g * a1Lin) : c.svf.a2;
-          const double v1Lin = a1Lin * st.ic1 + a2Lin * v3;
-
-          // Nonlinear OTA damping: strictly linear at normal amplitudes, smoothly adds
-          // damping at large resonant excursions so Q -> 45 sings organically and stays
-          // provably passive (zero limit cycles, zero blowups).
-          const double e = v1Lin * (1.0 / 3.2);
-          const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
-          const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));
-          const double a2 = g * a1;
-          const double a3 = g * a2;
-          v1 = a1 * st.ic1 + a2 * v3;
-          v2 = st.ic2 + a2 * st.ic1 + a3 * v3;
-          st.ic1 = 2.0 * v1 - st.ic1;
-          st.ic2 = 2.0 * v2 - st.ic2;
-      };
-
-      const auto tickDipole = [&](std::size_t i, double in, double stageScale) noexcept HBA_NONBLOCKING -> double {
-          const double m = stageMix[i];
-          if (m <= 1.0e-5) {
-              states_[i].reset();
-              return in;
-          }
-          double v1 = 0.0, v2 = 0.0;
-          tickSvf(i, in, v1, v2);
-          const auto& c = coefs[i];
-          const double y = (c.m0 * in + c.m1 * v1 + c.m2 * v2) * stageScale;
-          const double guarded = hba::dsp::softGuard(y, 2.8, 4.5);
-          return (1.0 - m) * in + m * guarded;
-      };
-
-      double out = 0.0;
+      std::array<double, N> out{};
       bool usedTwoSats = false;
 
       if (topology == Topology::serial) {
-          const double stageScale = scaleCache_[0].get(makeup, activeWeight);
-          double sig = x;
+          std::array<double, N> stageScale{};
+          for (std::size_t c = 0; c < N; ++c)
+              stageScale[c] = lats[c]->scaleCache_[0].get(makeup[c], activeWeight);
           for (int i = 0; i < kNumStages; ++i) {
-              sig = tickDipole(static_cast<std::size_t>(i), sig, stageScale);
+              const auto idx = static_cast<std::size_t>(i);
+              for (std::size_t c = 0; c < N; ++c)
+                  io[c] = lats[c]->tickDipole(*coefs[c], idx, io[c], stageScale[c], stageMix[idx], hasFm, fmScale);
               if (drivePos == DrivePos::inter && (i == 1 || i == 4)) {
                   const std::size_t satIdx = (i == 1) ? 0u : 1u;
-                  sig = sat_[satIdx].process(sig, betweenDrive, asym01, foldType);
+                  for (std::size_t c = 0; c < N; ++c)
+                      io[c] = lats[c]->sat_[satIdx].process(io[c], betweenDrive, asym01, foldType);
               } else if (drive01 > 0.05 && (i == 0 || i == 2 || i == 3 || i == 5)) {
                   // Subtle S1-style inter-stage soft limiting warms hot resonant Z-plane peaks
                   const double s1Ceil = 2.8 - 0.9 * std::clamp(drive01, 0.0, 1.0);
-                  sig = hba::dsp::softS1Limit(sig, s1Ceil);
+                  for (std::size_t c = 0; c < N; ++c)
+                      io[c] = hba::dsp::softS1Limit(io[c], s1Ceil);
               }
           }
           usedTwoSats = (drivePos == DrivePos::inter);
-          out = sig;
+          out = io;
       } else if (topology == Topology::parallel) {
-          double evenSum = 0.0;
-          double oddSum = 0.0;
+          std::array<double, N> evenSum{};
+          std::array<double, N> oddSum{};
           const double invSqrtN = 1.0 / std::sqrt(std::max(activeWeight, 1.0));
           for (int i = 0; i < kNumStages; ++i) {
               const auto idx = static_cast<std::size_t>(i);
               const double m = stageMix[idx];
               if (m <= 1.0e-5) {
-                  states_[idx].reset();
+                  for (std::size_t c = 0; c < N; ++c)
+                      lats[c]->states_[idx].reset();
                   continue;
               }
-              double v1 = 0.0, v2 = 0.0;
-              tickSvf(idx, x, v1, v2);
-              const double band = hba::dsp::softGuard(coefs[idx].bpGain * v1, 2.8, 4.5) * m;
-              if ((i & 1) == 0)
-                  evenSum += band;
-              else
-                  oddSum += band;
+              for (std::size_t c = 0; c < N; ++c) {
+                  double v1 = 0.0, v2 = 0.0;
+                  lats[c]->tickSvf(*coefs[c], idx, io[c], v1, v2, hasFm, fmScale);
+                  const double band = hba::dsp::softGuard((*coefs[c])[idx].bpGain * v1, 2.8, 4.5) * m;
+                  if ((i & 1) == 0)
+                      evenSum[c] += band;
+                  else
+                      oddSum[c] += band;
+              }
           }
-          evenSum *= invSqrtN * makeup;
-          oddSum *= invSqrtN * makeup;
-          if (drivePos == DrivePos::inter) {
-              evenSum = sat_[0].process(evenSum, betweenDrive, asym01, foldType);
-              oddSum = sat_[1].process(oddSum, betweenDrive, asym01, foldType);
+          for (std::size_t c = 0; c < N; ++c) {
+              evenSum[c] *= invSqrtN * makeup[c];
+              oddSum[c] *= invSqrtN * makeup[c];
+              if (drivePos == DrivePos::inter) {
+                  evenSum[c] = lats[c]->sat_[0].process(evenSum[c], betweenDrive, asym01, foldType);
+                  oddSum[c] = lats[c]->sat_[1].process(oddSum[c], betweenDrive, asym01, foldType);
+              }
+              out[c] = evenSum[c] - oddSum[c];
           }
-          out = evenSum - oddSum;
       } else {
           // Hybrid: interleaved even/odd twin cascades summed in parallel.
           double evenW = 0.0, oddW = 0.0;
@@ -163,41 +152,88 @@ public:
               else
                   oddW += stageMix[static_cast<std::size_t>(i)];
           }
-          const double scaleA = scaleCache_[0].get(makeup, evenW);
-          const double scaleB = scaleCache_[1].get(makeup, oddW);
-          double branchA = x;
-          double branchB = x;
+          std::array<double, N> scaleA{}, scaleB{}, branchA = io, branchB = io;
+          for (std::size_t c = 0; c < N; ++c) {
+              scaleA[c] = lats[c]->scaleCache_[0].get(makeup[c], evenW);
+              scaleB[c] = lats[c]->scaleCache_[1].get(makeup[c], oddW);
+          }
           for (int i = 0; i < kNumStages; ++i) {
               const auto idx = static_cast<std::size_t>(i);
-              if ((i & 1) == 0) {
-                  branchA = tickDipole(idx, branchA, scaleA);
-                  if (drivePos == DrivePos::inter && i == 2)
-                      branchA = sat_[0].process(branchA, betweenDrive, asym01, foldType);
-              } else {
-                  branchB = tickDipole(idx, branchB, scaleB);
-                  if (drivePos == DrivePos::inter && i == 3)
-                      branchB = sat_[1].process(branchB, betweenDrive, asym01, foldType);
+              for (std::size_t c = 0; c < N; ++c) {
+                  if ((i & 1) == 0) {
+                      branchA[c] =
+                          lats[c]->tickDipole(*coefs[c], idx, branchA[c], scaleA[c], stageMix[idx], hasFm, fmScale);
+                      if (drivePos == DrivePos::inter && i == 2)
+                          branchA[c] = lats[c]->sat_[0].process(branchA[c], betweenDrive, asym01, foldType);
+                  } else {
+                      branchB[c] =
+                          lats[c]->tickDipole(*coefs[c], idx, branchB[c], scaleB[c], stageMix[idx], hasFm, fmScale);
+                      if (drivePos == DrivePos::inter && i == 3)
+                          branchB[c] = lats[c]->sat_[1].process(branchB[c], betweenDrive, asym01, foldType);
+                  }
               }
           }
-          out = 0.5 * (branchA + branchB);
+          for (std::size_t c = 0; c < N; ++c)
+              out[c] = 0.5 * (branchA[c] + branchB[c]);
       }
 
-      if (drivePos == DrivePos::post)
-          out = sat_[0].process(out, drive01, asym01, foldType);
+      for (std::size_t c = 0; c < N; ++c) {
+          auto& lat = *lats[c];
+          if (drivePos == DrivePos::post)
+              out[c] = lat.sat_[0].process(out[c], drive01, asym01, foldType);
 
-      // Maintain exact 2-oversampled-sample latency across all topologies and drive positions.
-      if (!usedTwoSats) {
-          const double delayed = padDelay_;
-          padDelay_ = out;
-          out = delayed;
-      } else {
-          padDelay_ = out;
+          // Maintain exact 2-oversampled-sample latency across all topologies and drive positions.
+          if (!usedTwoSats) {
+              const double delayed = lat.padDelay_;
+              lat.padDelay_ = out[c];
+              out[c] = delayed;
+          } else {
+              lat.padDelay_ = out[c];
+          }
+
+          io[c] = lat.exitDc_.process(out[c]);
       }
-
-      return exitDc_.process(out);
   }
 
 private:
+  void tickSvf(const Coefs& coefs, std::size_t i, double in, double& v1, double& v2, bool hasFm,
+               double fmScale) noexcept HBA_NONBLOCKING {
+      const auto& c = coefs[i];
+      auto& st = states_[i];
+      const double g = hasFm ? std::clamp(c.svf.g * fmScale, 1.0e-4, 4.0) : c.svf.g;
+      const double v3 = in - st.ic2;
+      const double a1Lin = hasFm ? (1.0 / (1.0 + g * (g + c.svf.k))) : c.svf.a1;
+      const double a2Lin = hasFm ? (g * a1Lin) : c.svf.a2;
+      const double v1Lin = a1Lin * st.ic1 + a2Lin * v3;
+
+      // Nonlinear OTA damping: strictly linear at normal amplitudes, smoothly adds
+      // damping at large resonant excursions so Q -> 45 sings organically and stays
+      // provably passive (zero limit cycles, zero blowups).
+      const double e = v1Lin * (1.0 / 3.2);
+      const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
+      const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));
+      const double a2 = g * a1;
+      const double a3 = g * a2;
+      v1 = a1 * st.ic1 + a2 * v3;
+      v2 = st.ic2 + a2 * st.ic1 + a3 * v3;
+      st.ic1 = 2.0 * v1 - st.ic1;
+      st.ic2 = 2.0 * v2 - st.ic2;
+  }
+
+  double tickDipole(const Coefs& coefs, std::size_t i, double in, double stageScale, double m, bool hasFm,
+                    double fmScale) noexcept HBA_NONBLOCKING {
+      if (m <= 1.0e-5) {
+          states_[i].reset();
+          return in;
+      }
+      double v1 = 0.0, v2 = 0.0;
+      tickSvf(coefs, i, in, v1, v2, hasFm, fmScale);
+      const auto& c = coefs[i];
+      const double y = (c.m0 * in + c.m1 * v1 + c.m2 * v2) * stageScale;
+      const double guarded = hba::dsp::softGuard(y, 2.8, 4.5);
+      return (1.0 - m) * in + m * guarded;
+  }
+
   // Per-stage makeup root makeup^(1/weight). makeup and stage weights only change at the base rate (makeup every
   // 8th sample), so this memo runs pow() once per change instead of once per oversampled sample.
   struct StageScaleCache {

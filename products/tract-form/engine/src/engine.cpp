@@ -6,10 +6,7 @@ namespace tf {
 using namespace detail;
 
 void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONBLOCKING {
-    for (auto& r : os)
-        r.next();
-    sculptCoefsA.advance();
-    sculptCoefsB.advance();
+    os.next();
     if (tractModeXfade < 1.0) {
         tractModeXfade = std::min(1.0, tractModeXfade + foldMixStep);
         if (tractModeXfade >= 1.0)
@@ -25,6 +22,10 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
         if (sculptXfadeMix >= 1.0)
             sculptModePrev = sculptModeCur;
     }
+    const bool sculptEveryBand = SculptCoefs::readsEveryBand(sculptModeCur) ||
+                                 (sculptXfadeMix < 1.0 && SculptCoefs::readsEveryBand(sculptModePrev));
+    sculptCoefsA.advance(sculptEveryBand);
+    sculptCoefsB.advance(sculptEveryBand);
     if (filterXfade < 1.0) {
         filterXfade = std::min(1.0, filterXfade + foldMixStep);
         if (filterXfade >= 1.0)
@@ -46,12 +47,12 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
             stackB.from = stackB.to;
     }
 
-    phaseMaster += os[incMaster].value;
-    phaseSubHalf += 0.5 * os[incMaster].value;
-    phaseA += os[incA].value;
-    phaseB += os[incB].value;
-    phaseLockA += os[incLockA].value;
-    phaseLockB += os[incLockB].value;
+    phaseMaster += os.value[incMaster];
+    phaseSubHalf += 0.5 * os.value[incMaster];
+    phaseA += os.value[incA];
+    phaseB += os.value[incB];
+    phaseLockA += os.value[incLockA];
+    phaseLockB += os.value[incLockB];
     phaseMaster -= std::floor(phaseMaster);
     phaseSubHalf -= std::floor(phaseSubHalf);
     phaseA -= std::floor(phaseA);
@@ -61,34 +62,37 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
 
     // Master sine plus Sub Warmth: phase-locked 2nd and 3rd harmonics (no DC, no phase shift).
     // Fused sub uses Fit alone (direct oscillator lock); bypass sub adds LR4 lag for split lock.
-    const double master = std::sin(kTwoPi * phaseMaster);
+    // Phase modulation and the feedback loop read the master sine. Without them its products are signed
+    // zeros added to fb's +0, which give +0 whatever the sine, so it is not made.
+    const double fbAmt = os.value[fbGain];
+    const bool masterRead = os.value[pmA] != 0.0 || os.value[pmB] != 0.0 || fbAmt > 1.0e-5;
+    const double master = masterRead ? std::sin(kTwoPi * phaseMaster) : 0.0;
     const double subBasePhase = subDownOct ? phaseSubHalf : phaseMaster;
-    const double subWarmthVal = os[subWarmth_].value;
+    const double subWarmthVal = os.value[subWarmth_];
 
-    const double fbAmt = os[fbGain].value;
     double fb = 0.0;
     if (fbAmt > 1.0e-5) {
-        const double fbTap2 = std::min(os[fbDelay].value + os[fbPeriod].value, feedback.maxDelay());
-        const double fbRaw = 0.5 * (feedback.read(os[fbDelay].value) + feedback.read(fbTap2));
+        const double fbTap2 = std::min(os.value[fbDelay] + os.value[fbPeriod], feedback.maxDelay());
+        const double fbRaw = 0.5 * (feedback.read(os.value[fbDelay]) + feedback.read(fbTap2));
         fb = fbAmt * std::tanh(feedbackDc.process(fbRaw));
     }
 
-    const double phiA = kTwoPi * frac(phaseA + os[offA].value);
-    const double phiB = kTwoPi * frac(phaseB + os[offB].value);
-    const double phiLockA = kTwoPi * frac(phaseLockA + os[offA].value);
-    const double phiLockB = kTwoPi * frac(phaseLockB + os[offB].value);
-    const double xfm = os[crossFmO].value;
+    const double phiA = kTwoPi * frac(phaseA + os.value[offA]);
+    const double phiB = kTwoPi * frac(phaseB + os.value[offB]);
+    const double phiLockA = kTwoPi * frac(phaseLockA + os.value[offA]);
+    const double phiLockB = kTwoPi * frac(phaseLockB + os.value[offB]);
+    const double xfm = os.value[crossFmO];
     const double xfmRad = xfm > 1.0e-5 ? (4.2 * xfm * xfm) : 0.0;
-    const double modA = os[pmA].value * master + fb + xfmRad * prevVoiceB;
-    const double modB = os[pmB].value * master + fb + xfmRad * prevVoiceA;
-    double rawA = renderVoice(stackA, os[shapeA].value, phiA, phiLockA, modA, os[incA].value, os[offA].value);
-    double rawB = renderVoice(stackB, os[shapeB].value, phiB, phiLockB, modB, os[incB].value, os[offB].value);
+    const double modA = os.value[pmA] * master + fb + xfmRad * prevVoiceB;
+    const double modB = os.value[pmB] * master + fb + xfmRad * prevVoiceA;
+    double rawA = renderVoice(stackA, os.value[shapeA], phiA, phiLockA, modA, os.value[incA], os.value[offA]);
+    double rawB = renderVoice(stackB, os.value[shapeB], phiB, phiLockB, modB, os.value[incB], os.value[offB]);
     prevVoiceA += crossFmCoef * (rawA - prevVoiceA);
     prevVoiceB += crossFmCoef * (rawB - prevVoiceB);
     if (fbAmt > 1.0e-5) {
-        const double lockA = std::sin(phiLockA + os[pmA].value * master + fb);
-        const double lockB = std::sin(phiLockB + os[pmB].value * master + fb);
-        feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os[loopG].value), 0.5 * (lockA + lockB))));
+        const double lockA = std::sin(phiLockA + os.value[pmA] * master + fb);
+        const double lockB = std::sin(phiLockB + os.value[pmB] * master + fb);
+        feedback.write(static_cast<float>(feedbackLp.process(reachCoefs(os.value[loopG]), 0.5 * (lockA + lockB))));
         fbActive = true;
     } else if (fbActive) {
         feedback.clear();
@@ -107,11 +111,11 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
 
     // Centered oscillator balance (0 = mono Osc A, 0.5 = full stereo A/B, 1 = mono Osc B)
     // followed by optional pre-shaper Reese cross-mix and fused phase-locked sub foundation.
-    const double gA = os[oscGainA].value;
-    const double gB = os[oscGainB].value;
+    const double gA = os.value[oscGainA];
+    const double gB = os.value[oscGainB];
     double a = gA * rawA + (1.0 - gA) * rawB;
     double b = gB * rawB + (1.0 - gB) * rawA;
-    const double rc = os[reeseCrossO].value;
+    const double rc = os.value[reeseCrossO];
     if (rc > 1.0e-5) {
         const double invNorm = 1.0 / std::sqrt(1.0 + rc * rc);
         const double ca = (a + rc * b) * invNorm;
@@ -119,16 +123,16 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
         a = ca;
         b = cb;
     }
-    const double sfG = os[subFusedGain].value;
+    const double sfG = os.value[subFusedGain];
     if (sfG > 1.0e-5) {
-        const double subFused = subWave(kTwoPi * frac(subBasePhase + os[subFitRot].value), subWarmthVal);
+        const double subFused = subWave(kTwoPi * frac(subBasePhase + os.value[subFitRot]), subWarmthVal);
         const double subScale = 1.0 / (1.0 + 0.55 * sfG);
         a = (a + sfG * subFused) * subScale;
         b = (b + sfG * subFused) * subScale;
     }
 
     // Formant-tracked unvoiced breath/fricative noise.
-    const double unv = os[unvoicedO].value;
+    const double unv = os.value[unvoicedO];
     if (unv > 1.0e-5) {
         const auto nextNoise = [](std::uint32_t& state) noexcept TF_NONBLOCKING -> double {
             state ^= state << 13;
@@ -136,7 +140,7 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
             state ^= state << 5;
             return static_cast<double>(static_cast<std::int32_t>(state)) * (1.0 / 2147483648.0);
         };
-        const auto uCoefs = hba::dsp::SvfCoefs::fromGK(os[unvG].value, 1.0 / 1.8);
+        const auto uCoefs = hba::dsp::SvfCoefs::fromGK(os.value[unvG], 1.0 / 1.8);
         a += 0.55 * unv * unvFilterA.bandpass(uCoefs, nextNoise(unvRngA) * unvRateScale);
         b += 0.55 * unv * unvFilterB.bandpass(uCoefs, nextNoise(unvRngB) * unvRateScale);
         unvActive = true;
@@ -147,26 +151,26 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
     }
 
     // Dual-filter coefficients and smoothly blended routing weights.
-    const double stereoSgn = os[width].value;
-    updateFilterControls(f1c, os[reachHzO].value, os[reachG].value, os[filterResO].value, os[filterDriveG].value,
+    const double stereoSgn = os.value[width];
+    updateFilterControls(f1c, os.value[reachHzO], os.value[reachG], os.value[filterResO], os.value[filterDriveG],
                          filterFrom, filterTo, filterRate);
     const FilterControls& fc = f1c;
     const bool hasF2 = filter2To != Filter2Type::off || filter2From != Filter2Type::off;
     if (hasF2) {
         if (filter2To != Filter2Type::off)
-            f2cTo.set({filter2TypeToSharedModel(filter2To), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+            f2cTo.set({filter2TypeToSharedModel(filter2To), os.value[filter2HzO], os.value[filter2ResO], 0.5, true},
                       filterRate);
         if (filter2From != filter2To && filter2From != Filter2Type::off)
-            f2cFrom.set({filter2TypeToSharedModel(filter2From), os[filter2HzO].value, os[filter2ResO].value, 0.5, true},
+            f2cFrom.set({filter2TypeToSharedModel(filter2From), os.value[filter2HzO], os.value[filter2ResO], 0.5, true},
                         filterRate);
     }
-    const double f2Mix = os[filterMixO].value;
-    const double splitG = os[splitGainO].value;
-    const double interFoldW = hasF2 ? os[interFoldO].value : 0.0;
-    const double parallelW = hasF2 ? os[parallelO].value : 0.0;
-    const double splitW = hasF2 ? os[splitO].value : 0.0;
+    const double f2Mix = os.value[filterMixO];
+    const double splitG = os.value[splitGainO];
+    const double interFoldW = hasF2 ? os.value[interFoldO] : 0.0;
+    const double parallelW = hasF2 ? os.value[parallelO] : 0.0;
+    const double splitW = hasF2 ? os.value[splitO] : 0.0;
     const double serialW = std::max(0.0, 1.0 - interFoldW - parallelW - splitW);
-    const double filterPost = os[filterPost_].value;
+    const double filterPost = os.value[filterPost_];
 
     // Pre-Fold filter stage (single filter call per channel across all smoothly blended routing modes).
     if (filterPost < 1.0 - 1.0e-5) {
@@ -218,9 +222,9 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
     }
 
     // Pre/Post-Fold Vocal Tract (Tube / Formant / Cavity) with click-free crossfade; fold at local 16x rate.
-    const double tractAmount = os[tractAmt].value;
-    const double postMix = os[tractPost_].value;
-    const double g = os[driveGain].value, off = os[asymOffset].value, warp = os[warpAmt].value;
+    const double tractAmount = os.value[tractAmt];
+    const double postMix = os.value[tractPost_];
+    const double g = os.value[driveGain], off = os.value[asymOffset], warp = os.value[warpAmt];
     const int local = localA.factor();
     float* buf = bufLocal.data();
 
@@ -259,8 +263,8 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
     }
 
     float sub = 0.0f;
-    if (needMasterTap || os[subBypassGain].value > 1.0e-5) {
-        const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os[subRot].value), subWarmthVal));
+    if (needMasterTap || os.value[subBypassGain] > 1.0e-5) {
+        const auto subSine = static_cast<float>(subWave(kTwoPi * frac(subBasePhase + os.value[subRot]), subWarmthVal));
         localSub.up(subSine, buf);
         for (int k = 0; k < local; ++k) {
             const float prev = subFoldDelay;
@@ -276,7 +280,7 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
     }
 
     // Post-Fold Dual Filter, Weight, and Stereo Sculpt (click-free across all routing & model switches).
-    const WeightMix mix{os[weightG].value, os[weightDry].value, os[weightOne].value, os[weightTwo].value};
+    const WeightMix mix{os.value[weightG], os.value[weightDry], os.value[weightOne], os.value[weightTwo]};
     double filtA = ya, filtB = yb;
     if (interFoldW >= 1.0 - 1.0e-5) {
         filterPostA.reset();
@@ -284,8 +288,8 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
         splitPostStateA = splitPostStateB = 0.0;
         const double f2a = filter2PostA.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, ya, -stereoSgn);
         const double f2b = filter2PostB.process(filter2From, filter2To, filter2Xfade, f2cFrom, f2cTo, yb, stereoSgn);
-        filtA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os[stage2DriveO].value);
-        filtB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os[stage2DriveO].value);
+        filtA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os.value[stage2DriveO]);
+        filtB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os.value[stage2DriveO]);
         stage2Active = true;
         if (topActive) {
             topA.reset();
@@ -346,7 +350,7 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
                 pb = ((serialW + parallelW) * spMixB + splitW * (f1b + f2b)) * invNormW;
             }
             if (filterPost < 1.0 - 1.0e-5) {
-                const ReachCoefs top = reachCoefs(os[topG].value);
+                const ReachCoefs top = reachCoefs(os.value[topG]);
                 normA = filterPost * pa + (1.0 - filterPost) * topA.process(top, ya);
                 normB = filterPost * pb + (1.0 - filterPost) * topB.process(top, yb);
                 topActive = true;
@@ -360,15 +364,15 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
                 }
             }
         } else {
-            const ReachCoefs top = reachCoefs(os[topG].value);
+            const ReachCoefs top = reachCoefs(os.value[topG]);
             normA = topA.process(top, ya);
             normB = topB.process(top, yb);
             topActive = true;
         }
 
         if (interFoldW > 1.0e-5) {
-            const double ifA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os[stage2DriveO].value);
-            const double ifB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os[stage2DriveO].value);
+            const double ifA = stage2TubeA.process((1.0 - f2Mix) * ya + f2Mix * f2a, os.value[stage2DriveO]);
+            const double ifB = stage2TubeB.process((1.0 - f2Mix) * yb + f2Mix * f2b, os.value[stage2DriveO]);
             stage2Active = true;
             filtA = normalW * normA + interFoldW * ifA;
             filtB = normalW * normB + interFoldW * ifB;
@@ -399,7 +403,7 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
     }
 
     // Width: exact mono at 0; 18% cross-bleed remains at 100%, so each ear still hears the reese beating.
-    const double w = os[width].value;
+    const double w = os.value[width];
     const double bleed = 1.0 - 0.82 * w;
     const double invNorm = 1.0 / (1.0 + bleed);
     double l = (ya + bleed * yb) * invNorm;
@@ -407,10 +411,10 @@ void Engine::Impl::oversampledSample(int j, bool needMasterTap) noexcept TF_NONB
 
     // Cytomic 2nd-order Butterworth High-Shelf Air band (up to +9 dB above ~2.2-5.2 kHz):
     // strictly monotonic, zero aliasing, zero low-frequency phase shift vs the locked sub.
-    const double airA = os[airAmtO].value;
+    const double airA = os.value[airAmtO];
     if (airA > 1.0 + 1.0e-5) {
         constexpr double kAirK = 1.4142135623730951; // sqrt(2), Butterworth Q = 0.7071
-        const auto cAir = hba::dsp::SvfCoefs::fromGK(os[airG].value, kAirK);
+        const auto cAir = hba::dsp::SvfCoefs::fromGK(os.value[airG], kAirK);
         const double a2 = airA * airA;
         double v1l = 0.0, v2l = 0.0;
         airL.tick(cAir, l, v1l, v2l);
@@ -445,7 +449,7 @@ double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double
     const bool sineOnly = v.to == VoiceModel::sine && (v.mix >= 1.0 || v.from == VoiceModel::sine);
     if (sineOnly && stackEnd == 1) {
         v.live[0] = false;
-        return os[stackGain0].value * warpedSine(shape, phi, phiLock, mod, inc, beatLockOn);
+        return os.value[stackGain0] * warpedSine(shape, phi, phiLock, mod, inc, beatLockOn);
     }
     const auto model = [&](std::size_t j, VoiceModel m, double ph, double phLock, double t, double dt, double step,
                            bool locked) noexcept TF_NONBLOCKING -> double {
@@ -470,9 +474,9 @@ double Engine::Impl::renderVoice(VoiceStack& v, double shape, double phi, double
             return now;
         return v.mix * now + (1.0 - v.mix) * model(j, v.from, ph, phLock, t, dt, step, locked);
     };
-    double out = os[stackGain0].value * sample(0, phi, phiLock, inc, beatLockOn);
+    double out = os.value[stackGain0] * sample(0, phi, phiLock, inc, beatLockOn);
     for (std::size_t j = 1; j < stackEnd; ++j) {
-        const double gain = os[stackGain0 + j].value;
+        const double gain = os.value[stackGain0 + j];
         if (gain == 0.0) {
             v.live[j] = false;
             continue;
@@ -566,17 +570,16 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             const double l = decL.process(bufL.data());
             const double r = decR.process(bufR.data());
 
-            for (auto& ramp : base)
-                ramp.next();
+            base.next();
 
             // Cohesive bass (subFuse = 0): full-range body without forced HP chasm or clipper slam.
             // Sub bypass (subFuse > 0): smoothly engages the LR4 sub split + dedicated 4x growl clipper.
-            const double fuse = std::clamp(base[subFuseAmt].value, 0.0, 1.0);
+            const double fuse = std::clamp(base.value[subFuseAmt], 0.0, 1.0);
             const double hpL = growlHpL.process(cSub, l);
             const double hpR = growlHpR.process(cSub, r);
             double gl = (1.0 - fuse) * l + fuse * hpL;
             double gr = (1.0 - fuse) * r + fuse * hpR;
-            squash.process(gl, gr, base[squashAmt].value);
+            squash.process(gl, gr, base.value[squashAmt]);
             const double stageGain = 1.0 + fuse * (kGrowlGain - 1.0);
             gl *= stageGain;
             gr *= stageGain;
@@ -586,26 +589,26 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             double midLo = 0.0, midHi = 0.0;
             const double midAligned = midAp.process(cXover, 0.5 * (gl + gr));
             chorusSplit.process(cXover, midAligned, midLo, midHi);
-            const double mGain = base[midGain].value;
+            const double mGain = base.value[midGain];
             midLo *= mGain;
             midHi *= mGain;
-            const double side = sideHp2.process(cXover, sideHp.process(cXover, 0.5 * (gl - gr))) * base[sideGain].value;
+            const double side = sideHp2.process(cXover, sideHp.process(cXover, 0.5 * (gl - gr))) * base.value[sideGain];
             double hiL = midHi + side;
             double hiR = midHi - side;
             const double dryHiL = hiL, dryHiR = hiR;
-            dimension.process(hiL, hiR, base[chorusAmt].value, base[chorusRateHz].value);
+            dimension.process(hiL, hiR, base.value[chorusAmt], base.value[chorusRateHz]);
             const double dL = hiL - dryHiL;
             const double dR = hiR - dryHiR;
             const double dMid = 0.5 * (dL + dR);
             const double dSide =
-                chorusSideHp2.process(cXover, chorusSideHp.process(cXover, 0.5 * (dL - dR))) * base[chorusWidth].value;
+                chorusSideHp2.process(cXover, chorusSideHp.process(cXover, 0.5 * (dL - dR))) * base.value[chorusWidth];
             const double stL = midLo + dryHiL + dMid + dSide;
             const double stR = midLo + dryHiR + dMid - dSide;
 
             // Sub lock: the 4x trip + matched 0.5-sample linear midpoint keeps exact latency parity
             // between cohesive mode, split-bypass mode, subOut, and masterTap.
             std::array<float, ClipTrip::kFactor> upSub{};
-            const double bypassSubGain = base[subLevel].value * fuse;
+            const double bypassSubGain = base.value[subLevel] * fuse;
             clip2xSub.up(static_cast<float>(subLp.process(cSub, sub) * bypassSubGain), upSub.data());
             for (std::size_t k = 0; k < ClipTrip::kFactor; ++k) {
                 const double vs = upSub[k];
@@ -632,12 +635,12 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
 
             const double held = -subPeakHold.process(-std::abs(subOut));
             subEnvelope = held > subEnvelope ? held : subEnvelope + subEnvelopeRelease * (held - subEnvelope);
-            const double level = base[growlLevel].value;
+            const double level = base.value[growlLevel];
             const double cohesiveThreshold = staging::kMargin / std::max(level, 0.05);
             const double splitThreshold =
-                std::min(base[growlCeiling].value, staging::growlThreshold(subEnvelope, level));
+                std::min(base.value[growlCeiling], staging::growlThreshold(subEnvelope, level));
             const double growlThreshold = (1.0 - fuse) * cohesiveThreshold + fuse * splitThreshold;
-            const double lim = base[limitAmt].value;
+            const double lim = base.value[limitAmt];
 
             constexpr double clipCeil0 = staging::kClipCeiling0;
             constexpr double clipCeil1 = staging::kClipCeiling1;
@@ -699,7 +702,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
 
             // Gate + velocity scaling, then two look-ahead limiters with identical delay,
             // the safety clip at full scale, and Ceiling's gain.
-            const double velEnv = env * base[ampVel].value;
+            const double velEnv = env * base.value[ampVel];
             const double subGated = subOut * velEnv;
             double outL = gl * velEnv, outR = gr * velEnv;
             std::array<double, 1> growlDelayed{0.5 * (gl + gr)};
@@ -714,7 +717,7 @@ void Engine::Impl::process(const Params& p, const Transport& transport, float* l
             outL += subL;
             outR += subR;
             outputClip(outL, outR, 1.0, lim);
-            const double ceilingLin = base[ceilingGain].value;
+            const double ceilingLin = base.value[ceilingGain];
 
             left[n] = static_cast<float>(outL * ceilingLin);
             right[n] = static_cast<float>(outR * ceilingLin);

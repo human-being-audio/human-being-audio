@@ -413,11 +413,11 @@ void Engine::Impl::pitchIncrements(double& master, double& a, double& b) const n
 void Engine::Impl::retargetPitchNow() noexcept TF_NONBLOCKING {
     double m, a, b;
     pitchIncrements(m, a, b);
-    os[incMaster].snap(m);
-    os[incA].snap(a);
-    os[incB].snap(b);
-    os[incLockA].snap(m * e(ParamId::aRatio));
-    os[incLockB].snap(m * e(ParamId::bRatio));
+    os.snap(incMaster, m);
+    os.snap(incA, a);
+    os.snap(incB, b);
+    os.snap(incLockA, m * e(ParamId::aRatio));
+    os.snap(incLockB, m * e(ParamId::bRatio));
 }
 
 // The modulators' clock at `samplesAhead` base samples from now: the host
@@ -443,6 +443,7 @@ void Engine::Impl::prepareModulation(const Params& p) noexcept TF_NONBLOCKING {
     // The parameter snapshot is constant for this call. Wrapped targets still depend on the
     // previous smoothed value, and routed lane fields on the previous period's sends.
     mods = modConfigs(p);
+    unmodulatedStale = true;
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
         destTargets[d] = modDomain(info, static_cast<double>(p[info.param]));
@@ -556,11 +557,15 @@ void Engine::Impl::modTick(const Params& p, double c, bool snap, bool report) no
     const auto sum = modSums(routes, src, ui.route);
 
     // Every parameter as played: the rest as set, each destination's smoothed base moved by its sum.
-    for (std::size_t i = 0; i < eff.size(); ++i) {
-        if (kModDestIndex[i] < 0) {
-            eff[i] = static_cast<double>(p.values[i]);
-            ui.effective[i] = p.values[i];
+    // The parameters are constant for a process call, so the rest are copied at its first period.
+    if (unmodulatedStale) {
+        for (std::size_t i = 0; i < eff.size(); ++i) {
+            if (kModDestIndex[i] < 0) {
+                eff[i] = static_cast<double>(p.values[i]);
+                ui.effective[i] = p.values[i];
+            }
         }
+        unmodulatedStale = false;
     }
     for (std::size_t d = 0; d < kModDests.size(); ++d) {
         const auto& info = kModDests[d];
@@ -770,7 +775,7 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
         for (std::size_t j = 0; j < stackMul.size(); ++j) {
             t[stackGain0 + j] = j == 0 ? gains.centre : static_cast<int>(j) < count ? gains.side : 0.0;
             // A side voice past the stack only fades out; its detune need not move.
-            if (j > 0 && static_cast<int>(j) >= count && os[stackGain0 + j].value == 0.0)
+            if (j > 0 && static_cast<int>(j) >= count && os.value[stackGain0 + j] == 0.0)
                 continue;
             const double offset = hba::dsp::kSzaboOffsets[j];
             stackMul[j] = beatLockOn ? 1.0 : std::exp2(stackCents(offset, spreadAmt, beatAmt) / 1200.0);
@@ -784,8 +789,8 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
     const double fitCyc = e(ParamId::fit) / 360.0;
     const double subHz = subDownOct ? 0.5 * f0 : f0;
     const double rotation = lr4LowpassLagCycles(subHz, splitHz, fs) + fitCyc;
-    t[subRot] = snap ? rotation : os[subRot].value + wrapHalf(rotation - os[subRot].value);
-    t[subFitRot] = snap ? fitCyc : os[subFitRot].value + wrapHalf(fitCyc - os[subFitRot].value);
+    t[subRot] = snap ? rotation : os.value[subRot] + wrapHalf(rotation - os.value[subRot]);
+    t[subFitRot] = snap ? fitCyc : os.value[subFitRot] + wrapHalf(fitCyc - os.value[subFitRot]);
 
     // Vocal Tract: 3 lush zero-hollowing modes (Tube Kelly-Lochbaum, Formant Cascade, Cavity Z-Plane)
     // driven by the 2D X/Y pad + Env 2 + Size + Focus with click-free mode crossfade.
@@ -806,18 +811,16 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
     t[weightDry] = blend.dry;
     t[weightOne] = blend.one;
     t[weightTwo] = blend.two;
-    for (std::size_t i = 0; i < osCount; ++i) {
-        if (snap)
-            os[i].snap(t[i]);
-        else
-            os[i].to(t[i], controlOs);
-    }
+    if (snap)
+        os.snap(t);
+    else
+        os.to(t, controlOs);
     // A side voice that has faded out lands exactly on zero, so it is skipped.
     stackEnd = 1;
     for (std::size_t i = stackGain0 + 1; i <= stackGainLast; ++i) {
-        if (t[i] == 0.0 && std::abs(os[i].value) < 1e-9)
-            os[i].snap(0.0);
-        if (t[i] != 0.0 || os[i].value != 0.0)
+        if (t[i] == 0.0 && std::abs(os.value[i]) < 1e-9)
+            os.snap(i, 0.0);
+        if (t[i] != 0.0 || os.value[i] != 0.0)
             stackEnd = i - stackGain0 + 1;
     }
 
@@ -839,9 +842,9 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
         for (auto* tr : {&tractPreA, &tractPreB, &tractPostA, &tractPostB})
             tr->resetMode(tMode);
     }
-    const bool tractUsed = os[tractAmt].value > 1.0e-5 || t[tractAmt] > 1.0e-5;
-    const bool preUsed = tractUsed && (os[tractPost_].value < 1.0 - 1.0e-5 || t[tractPost_] < 1.0 - 1.0e-5);
-    const bool postUsed = tractUsed && (os[tractPost_].value > 1.0e-5 || t[tractPost_] > 1.0e-5);
+    const bool tractUsed = os.value[tractAmt] > 1.0e-5 || t[tractAmt] > 1.0e-5;
+    const bool preUsed = tractUsed && (os.value[tractPost_] < 1.0 - 1.0e-5 || t[tractPost_] < 1.0 - 1.0e-5);
+    const bool postUsed = tractUsed && (os.value[tractPost_] > 1.0e-5 || t[tractPost_] > 1.0e-5);
     if (!preUsed)
         tractPreSnap = true;
     if (!postUsed)
@@ -981,12 +984,10 @@ void Engine::Impl::controlTick(const Params& p, bool report) noexcept TF_NONBLOC
     // The split-mode growl limiter's static threshold: room for the bypassed sub's steady-state peak.
     const double subPeak = b[subLevel] * b[subFuseAmt] * lr4LowpassMagnitude(subHz, splitHz, fs);
     b[growlCeiling] = staging::growlThreshold(subPeak, b[growlLevel]);
-    for (std::size_t i = 0; i < baseCount; ++i) {
-        if (snap)
-            base[i].snap(b[i]);
-        else
-            base[i].to(b[i], controlBase);
-    }
+    if (snap)
+        base.snap(b);
+    else
+        base.to(b, controlBase);
 }
 
 } // namespace tf
