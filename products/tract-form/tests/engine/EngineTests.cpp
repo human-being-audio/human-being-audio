@@ -751,17 +751,20 @@ TEST_CASE("determinism: the same input twice gives identical output", "[engine][
     const bool moved = GENERATE(false, true); // and with retargeted, following and drawn modulators
     CAPTURE(moved);
     const Setup s = moved ? movedMods() : Setup{};
-    const auto reference = render(s, events, 40000);
+    constexpr int count = 40000;
+    const auto reference = render(s, events, count);
+
     Engine e;
     e.prepare(s.sampleRate, s.block, s.oversampling);
-    const auto checkRender = [&] {
-        const auto out = render(e, s, events, 40000);
+    const auto checkRender = [&](const char* stage) {
+        INFO(stage);
+        const auto out = render(e, s, events, count);
         CHECK(maxAbsDiff(out.left, reference.left) == 0.0);
         CHECK(maxAbsDiff(out.right, reference.right) == 0.0);
     };
-    checkRender();
+    checkRender("fresh engine");
     e.reset();
-    checkRender();
+    checkRender("after reset");
 }
 
 TEST_CASE("latency equals latencySamples()", "[engine]") {
