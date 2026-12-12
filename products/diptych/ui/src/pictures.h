@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What the pictures draw, read from the formulas the engine plays (dp/circuit.h: CircuitResponse, each model's exact
 // response through the wiring): each filter's own curve in each channel, and what the circuit makes of the two, on
-// a fixed log grid. Nothing here has a formula of its own.
+// a log grid sized for the narrowest resonance. Nothing here has a formula of its own.
 #pragma once
 
 #include "theme.h"
@@ -11,6 +11,7 @@
 #include <hba/kit/graph.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -22,13 +23,13 @@ namespace dp::ui {
 inline constexpr float kLowHz = 20.0f, kHighHz = 20000.0f;
 inline constexpr int kCurvePoints = 240;
 inline const hba::kit::Axis kFreqAxis{kLowHz, kHighHz, true};
-float gridHz(int i); // the i-th point's frequency
+float gridHz(int i, int points = kCurvePoints); // the i-th point's frequency
 
 // The magnitude axis of the response pictures, dB.
 inline constexpr float kFloorDb = -42.0f, kCeilingDb = 30.0f;
 inline float dbUnit(float db) { return (std::clamp(db, kFloorDb, kCeilingDb) - kFloorDb) / (kCeilingDb - kFloorDb); }
 
-using Curve = std::array<float, kCurvePoints>;
+using Curve = std::vector<float>;
 
 // Everything a response picture draws for one setting of the parameters. Channel 0 is the left (the mid under
 // Mid/Side), 1 the right (the side).
@@ -48,6 +49,12 @@ struct Pictures {
     std::array<float, kFilterCount> handleHz{}, handleDb{};
     // Where a filter sings on its own (self-oscillation), 0 when it does not.
     std::array<float, kFilterCount> singsHz{};
+
+    int points() const { return static_cast<int>(total[0].size()); }
+    float hz(std::size_t i) const { return gridHz(static_cast<int>(i), points()); }
+    std::size_t nearest(float x) const {
+        return static_cast<std::size_t>(std::lround(std::clamp(x, 0.0f, 1.0f) * static_cast<float>(points() - 1)));
+    }
 
     // The channel a filter is drawn in: the first it plays in.
     int channelOf(int which) const { return sharesChannels(routing) || which == 0 ? 0 : 1; }
@@ -99,6 +106,6 @@ std::string hzText(double hz);
 // The channels' names under a routing: L and R, or M and S.
 const char* channelName(Routing routing, int channel);
 // The model a filter plays, and what its three controls do there (hba::dsp::FilterInfo).
-const hba::dsp::FilterInfo& modelInfo(const Context& ctx, int filter);
+hba::dsp::FilterInfo modelInfo(const Context& ctx, int filter);
 
 } // namespace dp::ui

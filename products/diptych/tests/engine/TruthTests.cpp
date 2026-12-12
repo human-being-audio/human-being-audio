@@ -310,3 +310,29 @@ TEST_CASE("Truth: the meter reads the sample peaks the engine plays", "[truth]")
     CHECK(static_cast<double>(t.outPeakL) == Catch::Approx(peak(out.l)).epsilon(1e-6));
     CHECK(t.gainReductionDb == 0.0f);
 }
+
+TEST_CASE("Instrument selections replace both studio models in the sound and picture", "[engine][truth]") {
+    auto p = still();
+    // A dormant shifter must neither hide the picture nor change the chosen circuit.
+    setFilter(p, 0, FilterModel::freqShift, 950.0f, 0.45f, 0.35f);
+    setFilter(p, 1, FilterModel::ladder24, 675.0f, 0.33f, 0.6f);
+    p[dp::ParamId::f1Instrument] = 6.0f;
+    p[dp::ParamId::f2Instrument] = 20.0f;
+    p[dp::ParamId::f1Spread] = 0.5f;
+    p[dp::ParamId::mix] = 0.72f;
+    const auto engine = makeEngine(48000.0, 4);
+    CHECK(std::isfinite(engine->tailSeconds(p, {})));
+    for (const auto route :
+         {dp::Routing::serial, dp::Routing::parallel, dp::Routing::leftRight, dp::Routing::midSide}) {
+        setRouting(p, route);
+        const dp::CircuitResponse drawn(dp::Circuit::of(p), 192000.0);
+        for (int ch = 0; ch < 2; ++ch) {
+            REQUIRE(drawn.drawable(ch));
+            const Measured measured(p, {}, 48000.0, 4, ch, 0.5);
+            for (const double hz : frequencies(48000.0, 16)) {
+                CAPTURE(route, ch, hz);
+                CHECK(agrees(measured.at(hz), drawn.total(ch, hz)));
+            }
+        }
+    }
+}
