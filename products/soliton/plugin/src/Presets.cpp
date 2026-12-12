@@ -5,22 +5,11 @@
 
 #include <hba/host/parameters.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace so {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {SolitonPresetsData::namedResourceList, SolitonPresetsData::originalFilenames,
             SolitonPresetsData::namedResourceListSize, SolitonPresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 10> kOrder{
-        "Keys", "Bass", "Leads", "Pads", "Plucks", "Bells", "Voices", "Winds", "Pulses", "Textures",
-    };
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

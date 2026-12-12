@@ -5,11 +5,21 @@
 #include "so/image.h"
 #include "so/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace so {
+
+inline constexpr std::array<std::string_view, 10> kPresetCategories{
+    "Keys", "Bass", "Leads", "Pads", "Plucks", "Bells", "Voices", "Winds", "Pulses", "Textures",
+};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile> {
+    static constexpr std::string_view opening = "Tidal Glass";
+};
 
 inline constexpr int kPresetSchemaVersion = 1;
 
