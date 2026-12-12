@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { PLAY_EVENT } from "../../../showcase-player.tsx";
 import { POLE_FIELD_WORKLET_CODE } from "../dsp-math.ts";
 import type {
   AdaaOversampleRate,
@@ -11,7 +12,6 @@ import type {
 
 export type AudioLabId = "lab1" | "lab3" | "lab4" | "lab5";
 export type AudioSourceKind = "reese" | "chord" | "drums";
-export type ReadingDepth = "musician" | "both" | "engineer";
 
 export interface SingleDipoleAudioState {
   mode: "single";
@@ -50,20 +50,14 @@ export type LabAudioState =
   | AdaaAudioState;
 
 export interface SharedLabProps {
-  depth: ReadingDepth;
-  showMusician: boolean;
-  showEngineer: boolean;
   activeAudioLab: AudioLabId | null;
   toggleLabAudio: (labId: AudioLabId) => void;
   postAudioState: (labId: AudioLabId, state: LabAudioState) => void;
 }
 
-export interface PoleFieldAudioController {
-  activeAudioLab: AudioLabId | null;
-  audioStatus: string;
-  toggleLabAudio: (labId: AudioLabId) => void;
+export interface PoleFieldAudioController extends SharedLabProps {
+  audioError: string | null;
   stopAllAudio: () => void;
-  postAudioState: (labId: AudioLabId, state: LabAudioState) => void;
 }
 
 interface WebkitAudioWindow extends Window {
@@ -107,20 +101,11 @@ const createAudioContext = (AudioCtx: typeof AudioContext): AudioContext => {
   }
 };
 
-const LAB_STATUS_LABELS: Record<AudioLabId, string> = {
-  lab1: "Playing Lab 1 Dipole",
-  lab3: "Playing 14-Pole Lattice",
-  lab4: "Playing ADAA2 Tone",
-  lab5: "Playing Burg LPC Imprint",
-};
+const PLAY_OWNER = { slug: "pole-field:experiments" };
 
-/**
- * Manages the shared Web Audio / AudioWorklet instance across all interactive
- * Pole Field Field Guide labs, serialized against double-init races.
- */
 export const usePoleFieldAudio = (): PoleFieldAudioController => {
   const [activeAudioLab, setActiveAudioLab] = useState<AudioLabId | null>(null);
-  const [audioStatus, setAudioStatus] = useState("Idle");
+  const [audioError, setAudioError] = useState<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const workletRef = useRef<AudioWorkletNode | null>(null);
   const audioInitPromiseRef = useRef<Promise<AudioWorkletNode | null> | null>(
@@ -134,13 +119,13 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
     useCallback(async (): Promise<AudioWorkletNode | null> => {
       const AudioCtx = getAudioContextConstructor();
       if (AudioCtx === undefined) {
-        setAudioStatus("Web Audio unavailable");
+        setAudioError("This browser cannot play Web Audio.");
         return null;
       }
       const ctx = createAudioContext(AudioCtx);
       if (typeof ctx.audioWorklet?.addModule !== "function") {
         closeContextQuietly(ctx);
-        setAudioStatus("AudioWorklet unsupported");
+        setAudioError("This browser does not support live audio processing.");
         return null;
       }
       await addWorkletModule(ctx);
@@ -194,7 +179,7 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
     requestIdRef.current += 1;
     pendingLabRef.current = null;
     setActiveAudioLab(null);
-    setAudioStatus("Idle");
+    setAudioError(null);
     if (workletRef.current !== null) {
       workletRef.current.port.postMessage(
         { type: "state", playing: false },
@@ -227,11 +212,13 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
           return;
         }
         setActiveAudioLab(labId);
-        setAudioStatus(LAB_STATUS_LABELS[labId]);
+        setAudioError(null);
       } catch {
         if (requestIdRef.current === reqId) {
           pendingLabRef.current = null;
-          setAudioStatus("Audio blocked");
+          setAudioError(
+            "Audio could not start. Check this site’s sound permissions."
+          );
         }
       }
     },
@@ -244,6 +231,7 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
         stopAllAudio();
         return;
       }
+      window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: PLAY_OWNER }));
       void startLabAudio(labId);
     },
     [activeAudioLab, startLabAudio, stopAllAudio]
@@ -262,7 +250,14 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
 
   useEffect(() => {
     unmountedRef.current = false;
+    const onOtherPlay = (event: Event) => {
+      if (!(event instanceof CustomEvent && event.detail === PLAY_OWNER)) {
+        stopAllAudio();
+      }
+    };
+    window.addEventListener(PLAY_EVENT, onOtherPlay);
     return () => {
+      window.removeEventListener(PLAY_EVENT, onOtherPlay);
       unmountedRef.current = true;
       if (audioCtxRef.current !== null) {
         closeContextQuietly(audioCtxRef.current);
@@ -270,11 +265,11 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
         workletRef.current = null;
       }
     };
-  }, []);
+  }, [stopAllAudio]);
 
   return {
     activeAudioLab,
-    audioStatus,
+    audioError,
     toggleLabAudio,
     stopAllAudio,
     postAudioState,

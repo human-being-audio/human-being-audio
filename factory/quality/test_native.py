@@ -787,6 +787,24 @@ class NativeQualityTests(unittest.TestCase):
         datum_plan = native.plan_checks(products, ["products/datum/engine/src/engine.cpp"])
         self.assertNotIn("factory", datum_plan["jobs"])
 
+    def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
+        filters = ("products/halide/core/include/hl/filter_law.h", "products/halide/core/include/hl/params.h",
+                   "products/halide/engine/src/halide_filter.h", "products/vernier/core/include/vn/zplane_law.h",
+                   "products/vernier/core/include/vn/biquad.h")
+        marks = [f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")]
+        for path in (*filters, *marks):
+            with self.subTest(path=path):
+                plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
+                for lane in ("products", "macos", "windows"):
+                    self.assertEqual(set(plan[lane]), {path.split("/")[1], "diptych"})
+                self.assertEqual("factory" in plan["jobs"], path in filters)
+        for path in ("products/halide/engine/src/engine.cpp", "products/vernier/engine/src/space.h",
+                     "products/halide/brand/logo/halide-mark-on-light.svg", "products/valence/ui/src/pages.cpp"):
+            with self.subTest(path=path):
+                plan = native.plan_checks(CATALOGUE, [path])
+                self.assertEqual(plan["products"], [path.split("/")[1]])
+                self.assertNotIn("factory", plan["jobs"])
+
     def test_shared_module_tests_rebuild_only_the_products_that_compile_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

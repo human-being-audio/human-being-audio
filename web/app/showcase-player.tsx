@@ -96,7 +96,7 @@ const formatTime = (sec: number): string => {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 };
 
-const getPlayEventSlug = (event: Event): string | undefined => {
+export const getPlayEventSlug = (event: Event): string | undefined => {
   if (!(event instanceof CustomEvent)) {
     return undefined;
   }

@@ -6,19 +6,19 @@ import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Diptych is a dual filter. Each of its two filters can be any of 23 models from the studio’s shared filter, from clean state-variable shapes and saturating ladders to a vowel filter, tuned combs and a frequency shifter. The two are wired in series, in parallel, left and right, or mid and side.",
+    "Diptych is a dual filter. Either slot can play any of 45 models, including six from Halide and all sixteen Z-plane designs from Vernier. The two are wired in series, in parallel, left and right, or mid and side.",
     "The picture in the middle is each filter’s response and the whole plug-in’s, in to out, drawn from the formulas the engine plays. Four Motion modulators, an envelope follower, MIDI and eight macros move any value through a 32-route matrix.",
   ],
   quickStart: [
     "Insert Diptych on an audio track or bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output. A new instance opens on Init: LP 24 at 1.2 kHz into HP 12 at 150 Hz, with Mod 1 sweeping Filter 1 once a bar.",
     "Drag a filter’s numbered handle on the stage: sideways for its cutoff, up and down for its resonance.",
-    "Click the Filter 1 station, or Filter 1’s plate in the circuit, and pick a MODEL. Do the same for Filter 2.",
+    "Click either model above the graph, choose an instrument and play through a few filters. Try Halide’s Phase Warp into Vernier’s Neuro Snarl. Click Show response to return to the circuit.",
     "Pick how the two are wired under the circuit: Serial, Parallel, Left/Right or Mid/Side. Drag BALANCE to lean the sound on one filter.",
     "Open the library from the preset name and load a factory preset, then move its eight macros.",
     "To play a cutoff from a keyboard, send MIDI to Diptych and route Key to the cutoff at +100%.",
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage’s top line names the circuit (“LP 24 into HP 12”, “beside”, “left, … right” or “mid, … side”). The response fills its left side, from 20 Hz to 20 kHz and from −42 to +30 dB: Filter 1’s curve in lime, Filter 2’s in violet, and what comes out in ink, with a fainter line for the second channel where the two differ. While audio plays, the input’s spectrum is shaded behind and a ghost line shows the curve at rest. SINGS marks the frequency where a filter resonates on its own at its current setting. The curves are the response to a signal too quiet to clip; a model that saturates departs from them as it is driven. FreqShift moves every frequency, so it has no curve.",
+    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The two selectors above the response show the model and instrument in each slot. The instrument’s mark follows the model. Lime and violet identify the slots throughout the circuit. The response fills its left side, from 20 Hz to 20 kHz and from −42 to +30 dB: Filter 1’s curve in lime, Filter 2’s in violet, and what comes out in ink, with a fainter line for the second channel where the two differ. While audio plays, the input’s spectrum is shaded behind and a ghost line shows the curve at rest. SINGS marks the frequency where a filter resonates on its own at its current setting. The curves are the response to a signal too quiet to clip; a model that saturates departs from them as it is driven. FreqShift moves every frequency, so it has no curve.",
     "Each filter has a numbered handle on its own curve. Drag it sideways for the cutoff and up and down for the resonance. Its ring shows where the routes put it at rest, and its dot where it plays now. On the right, CIRCUIT draws how the two are wired, each filter a plate named for its model and as bright as it is in the circuit; click a plate to open its filter’s page. Under the plates are the four routings, BALANCE and Link.",
     "Along the stage’s foot are five stations: Filter 1, Filter 2, Circuit, Follow and Output, each with a small live picture and its value line. Click one to open its page in the deck. The source strip at the top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and the matrix. A modulator’s chip opens its page, Env opens the Follow page, and the others open the matrix. The macro bar’s right end shows the last MIDI note and the voicing (Glide when it is above 0, and Quality) and opens the Output page. Diptych opens on the Filter 1 page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
   ],
@@ -26,10 +26,13 @@ const manual: ProductManual = {
     {
       title: "Filter 1 and Filter 2",
       body: [
-        "Each filter has its own page: MODEL, On, its response, and six values. The picture shows the filter alone, in its light, with the other filter faint behind it. With Spread set apart from 0 in Serial or Parallel, the right channel’s curve is drawn behind the left’s. A caption says when the curve is small-signal because the model saturates. Drag the handle as on the stage.",
-        "The models come in families, in the order the MODEL list shows them. Clean: LP 12, LP 24, HP 12, HP 24, BP 12, BP 24, Notch, Peak, Allpass and Morph, state-variable filters of one or two stages that stop just short of resonating on their own; Morph’s SHAPE moves it from low-pass through band-pass to high-pass. Analog: Ladder 6, 12, 18 and 24 (one to four poles) and Sallen-Key (a two-pole, 12 dB low-pass), circuits that saturate inside their feedback loop and can resonate on their own. Slope: Vari LP, Vari HP and Vari BP, whose SHAPE is a slope from 6 to 36 dB per octave.",
-        "Formant: Vowel walks the cutoff through the vowels A, E, I, O and U, from 120 Hz to 7.68 kHz, with three formants on each; Stagger 5 is five resonant band-passes from 0.36 to 2.55 times the cutoff, with notches between them. Comb: Comb+ has teeth at the tuned pitch and every multiple of it; Comb− at the pitch and its odd multiples. Shift: FreqShift moves every frequency by the same number of hertz: none at a setting of 1 kHz, and up to 1600 Hz either way toward the ends of the range.",
-        "Each model names its own controls, and the page renames the first three to match. CUTOFF reads TUNE on the combs, VOWEL on the Vowel and SHIFT on FreqShift. RESONANCE reads FEEDBACK on the combs and FreqShift and FOCUS on the Vowel. SHAPE reads MORPH on Morph and SLOPE on the Vari models; on any other model it has nothing to do and recedes. SPREAD recedes in Left/Right and Mid/Side, where each filter has a channel to itself. Changing the model crossfades from the old one over 10 ms.",
+        "Open either filter’s page from its station or circuit plate. Browse filters opens the same gallery as the model selector above the graph. The arrows step through all 45 models in browser order, from left to right across each row. The thumbnails compare a 1 kHz setting, 50% resonance and 35% shape. The filter page stays live as you choose. The picture shows the filter alone, in its light, with the other filter faint behind it. With Spread set apart from 0 in Serial or Parallel, the right channel’s curve is drawn behind the left’s. A caption says when the curve is small-signal because the model saturates. Drag the handle as on the stage.",
+        "The browser groups the original 23 Studio models under Valence, Tract Form and Diptych. The MODEL menu keeps them in six families. Clean: LP 12, LP 24, HP 12, HP 24, BP 12, BP 24, Notch, Peak, Allpass and Morph, state-variable filters of one or two stages that stop just short of resonating on their own; Morph’s SHAPE moves it from low-pass through band-pass to high-pass. Analog: Ladder 6, 12, 18 and 24 (one to four poles) and Sallen-Key (a two-pole, 12 dB low-pass), circuits that saturate inside their feedback loop and can resonate on their own. Vari LP and Vari HP blend slopes from 6 to 36 dB per octave. Vari BP starts as a gentle low-pass and blends in one, two and then three band-pass stages as you raise SLOPE.",
+        "Formant: Vowel walks the cutoff through the vowels A, E, I, O and U, from 120 Hz to 7.68 kHz, with three formants on each; Stagger 5 is five resonant band-passes from 0.36 to 2.55 times the cutoff, with notches between them. Comb: Comb+ has teeth at the tuned pitch and every multiple of it; Comb− at the pitch and its odd multiples. FreqShift moves each partial by the same number of hertz. The base shift centres at 1 kHz and reaches ±1600 Hz. Except in Mid/Side, a stereo offset starts at ±1.2 Hz and widens to ±6.2 Hz with FEEDBACK.",
+        "Halide’s four-pole low-passes differ in their feedback and tone. Sine LP 24 bends the feedback with a sine wave, Comp LP 24 saturates the input and feedback, and Edge LP 24 blends in the second pole. Diode 18 uses three poles. Morph 12 sweeps through a notch at 50%. Phase Warp mixes a chain of six allpasses with the original signal.",
+        "Vernier’s sixteen models use twelve poles each. Try Vocal Ah-Ee or Wing Phaser and move MORPH between the two designs. TRANSFORM narrows the resonances as you turn it up. FREQUENCY is a reference position for the entire map. Its 20 Hz to 20 kHz range covers three to seven octaves depending on the model. The middle of the control, about 632 Hz, plays the original register. Key tracking and Spread move this control, so individual poles travel a smaller interval.",
+        "The INSTRUMENT menu appears for Halide and Vernier. These selections stay with the preset and session. Choose Studio in this menu to hear the previous MODEL setting and its automation again. Selecting any Valence, Tract Form or Diptych tile also returns control to MODEL. The original 23 automation positions are unchanged.",
+        "Each model names its own controls, and the page renames the first three to match. CUTOFF reads TUNE on the combs, VOWEL on the Vowel and SHIFT on FreqShift. RESONANCE reads FEEDBACK on the combs and FreqShift and FOCUS on the Vowel. SHAPE controls the slope on Vari filters and changes character with the chosen model. Controls that have no effect dim. SPREAD recedes in Left/Right and Mid/Side, where each filter has a channel to itself. Changing the model crossfades from the old one over 10 ms.",
       ],
       sections: ["Filter 1", "Filter 2"],
     },
@@ -78,13 +81,15 @@ const manual: ProductManual = {
     "f{n}Res":
       "Feedback on the combs and FreqShift, Focus on the Vowel. The clean models stop just short of resonating on their own.",
     "f{n}Shape":
-      "Morph is band-pass at 50%; the Vari slopes run from 6 to 36 dB per octave.",
+      "At 50%, Diptych Morph gives a band-pass and Halide Morph 12 gives a notch. Vernier blends its two designs.",
     "f{n}Drive":
       "Up to 30 dB. A signal too quiet to clip comes up by up to 6 dB, and at 0 it is clean for anything under 0 dBFS.",
     "f{n}Spread":
       "At +100% the left is half an octave below and the right half an octave above; negative turns that round.",
     "f{n}Model":
-      "The 23 come in six families: Clean, Analog, Slope, Formant, Comb and Shift.",
+      "The 23 Studio filters cover Clean, Analog, Slope, Formant, Comb and Shift.",
+    "f{n}Instrument":
+      "Choose Studio for the automated Model control, or one of the six Halide or sixteen Vernier filters.",
     routing:
       "Serial feeds Filter 1 into Filter 2, and Mid/Side gives Filter 1 the mid and Filter 2 the side.",
     balance: "−100% is Filter 1 alone, +100% Filter 2 alone.",

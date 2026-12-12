@@ -1,0 +1,20 @@
+BLIND CORNER     /     HUMAN BEING AUDIO
+Drop A     ·     Bars 33–40     ·     F minor     ·     171.43 BPM
+
+Extract the folder. In Live 12, open Blind Corner - Drop A.als.
+Keep Samples beside the Set. No plug-ins are needed.
+
+In another DAW, import the eight files in Samples/Imported to separate
+stereo tracks, all starting at bar 1. Each is 24-bit FLAC at 48 kHz.
+Leave the faders at unity and time stretching off. The sum gives you
+11.2 seconds of the premaster at the original level.
+
+Listen once. Now mute Tops and play it again. How much of the groove
+can you hear in just Kick, Backbeat and Sub?
+
+Bring the tops back, mute Hook and leave Tape replies up. Listen for
+the rhythm that survives after the original notes disappear.
+
+These are straight cuts from the track. For a continuous loop, add
+a short fade at the join. The original drop starts at bar 33 in the
+full arrangement.

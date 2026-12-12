@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dp/engine.h"
+#include "instrument_filter.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
@@ -42,7 +43,7 @@ struct Frame {
 // What cannot be smoothed: a change of any of these fades a fresh path in over the old one.
 struct Wiring {
     Routing routing = Routing::serial;
-    std::array<hba::dsp::FilterModel, kFilterCount> model{hba::dsp::FilterModel::lp24, hba::dsp::FilterModel::lp24};
+    std::array<FilterChoice, kFilterCount> model{};
     bool operator==(const Wiring&) const = default;
 };
 
@@ -51,6 +52,7 @@ struct Path {
     Wiring wiring{};
     std::array<std::array<hba::dsp::Filter, 2>, kFilterCount> filter{};
     std::array<std::array<hba::dsp::FilterCoefs, 2>, kFilterCount> coefs{};
+    std::array<std::array<InstrumentFilter, 2>, kFilterCount> instrument{};
     std::array<bool, kFilterCount> awake{true, true};
 
     void prepare(double rate) {
@@ -60,6 +62,8 @@ struct Path {
     }
 
     void resetFilter(std::size_t f) noexcept HBA_NONBLOCKING {
+        for (auto& voice : instrument[f])
+            voice.reset();
         // Different seeds: the ladders' noise floors are not the same in the two channels or the two filters.
         filter[f][0].reset(0x23456789u + static_cast<std::uint32_t>(f) * 0x9e3779b9u);
         filter[f][1].reset(0x6c8e9cf5u + static_cast<std::uint32_t>(f) * 0x85ebca6bu);
@@ -85,8 +89,17 @@ struct Path {
         for (std::size_t f = 0; f < kFilterCount; ++f) {
             if (!awake[f])
                 continue;
+            if (const int id = wiring.model[f].instrument()) {
+                for (std::size_t ch = 0; ch < 2; ++ch) {
+                    if (!shared && ch != f)
+                        continue;
+                    const double hz = channelCutoff(k.cutoffHz[f], k.spread[f], wiring.routing, static_cast<int>(ch));
+                    instrument[f][ch].set({id, hz, k.res[f], k.shape[f]}, rate.sampleRate);
+                }
+                continue;
+            }
             const auto specFor = [&k, f, this](int channel) noexcept HBA_NONBLOCKING {
-                return hba::dsp::FilterSpec{wiring.model[f],
+                return hba::dsp::FilterSpec{wiring.model[f].studio(),
                                             channelCutoff(k.cutoffHz[f], k.spread[f], wiring.routing, channel),
                                             k.res[f], k.shape[f], true};
             };
@@ -109,7 +122,10 @@ struct Path {
     double stage(std::size_t f, std::size_t channel, double x, const Frame& k, double side) noexcept HBA_NONBLOCKING {
         if (!awake[f])
             return x;
-        return filter[f][channel].process(coefs[f][channel], driveShape(k.pre[f] * x), side) * k.post[f];
+        const double input = driveShape(k.pre[f] * x);
+        const double wet = wiring.model[f].instrument() ? instrument[f][channel].process(input)
+                                                        : filter[f][channel].process(coefs[f][channel], input, side);
+        return wet * k.post[f];
     }
 
     void process(const Frame& k, double xL, double xR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
@@ -700,6 +716,42 @@ double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate)
     return tau;
 }
 
+// The slowest pole at the oversampled rate. Vernier's bandwidth is exponential in both
+// Morph and Frequency, so the narrowest section lies at one of the travel endpoints.
+Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
+    if (spec.instrument >= kFirstVernier) {
+        const auto design = vn::zplane::design(spec.vernier(), rate);
+        const double radius = vn::zplane::maxPoleRadius(design);
+        return {-1.0 / (rate * std::log(radius)), vn::zplane::kStageCeiling, design.count, false};
+    }
+    using M = hl::FilterModel;
+    const auto h = spec.halide();
+    const double g = hl::filterTptG(h.cutoffHz, rate);
+    const auto pole = [g](std::complex<double> s) { return std::abs((1.0 + g * s) / (1.0 - g * s)); };
+    if (h.model == M::morph12) {
+        // s² + 2Rs + 1. At low resonance the two poles are real and decay at different rates.
+        const double r = hl::svfDampingR(h.resonance);
+        const auto d = std::sqrt(std::complex<double>{r * r - 1.0, 0.0});
+        const double slowest = std::max(pole(-r + d), pole(-r - d));
+        return {-1.0 / (rate * std::log(slowest)), kAnalogBound, 2, false};
+    }
+    // Solve (1+s)^n + feedback = 0 for the ladders. For Phase Warp the feedback
+    // goes through six allpasses, so (1+s)/(1-s) is the sixth root instead.
+    const bool warp = h.model == M::phaseWarp, diode = h.model == M::diode18;
+    const int n = warp ? 6 : (diode ? 3 : 4);
+    const double feedback =
+        warp ? 0.84 * h.resonance
+             : (diode ? hl::diode18FeedbackK(h.resonance) : hl::ladderFeedbackK(h.model, h.resonance));
+    const double radius = std::pow(feedback, 1.0 / n);
+    double slowest = 0.0;
+    for (int i = 0; i < (n + 1) / 2; ++i) {
+        const auto root = std::polar(radius, hba::dsp::kPi * (2 * i + 1) / n);
+        const auto s = warp ? (root - 1.0) / (root + 1.0) : root - 1.0;
+        slowest = std::max(slowest, pole(s));
+    }
+    return {-1.0 / (rate * std::log(slowest)), kAnalogBound, n, false};
+}
+
 // How one channel of a model rings at a setting, at the rate the filters run at.
 Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& rate) noexcept {
     using hba::dsp::FilterModel;
@@ -809,7 +861,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         in[fi] = params.on(at(FilterField::on));
         if (!in[fi])
             continue;
-        const auto model = modelAt(params.choice(at(FilterField::model)));
+        const auto choice = FilterChoice::of(params, f);
+        const auto model = choice.studio();
         const double spread = std::min(1.0, std::max(std::abs(static_cast<double>(low[at(FilterField::spread)])),
                                                      std::abs(static_cast<double>(high[at(FilterField::spread)]))));
         const double spreadOctaves = sharesChannels(routing) ? 0.5 * kSpreadOctaves * spread : 0.0;
@@ -826,14 +879,17 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         const bool sloped = model == hba::dsp::FilterModel::variLp || model == hba::dsp::FilterModel::variHp ||
                             model == hba::dsp::FilterModel::variBp;
         const int cutoffs = hzHigh > hzLow ? 17 : 1;
-        const int shapes = sloped && shapeHigh > shapeLow ? 5 : 1;
+        const int shapes = shapeHigh <= shapeLow ? 1 : (choice.instrument() >= kFirstVernier ? 2 : (sloped ? 5 : 1));
         for (int i = 0; i < cutoffs; ++i) {
             const double hz =
                 cutoffs > 1 ? hzLow * std::pow(hzHigh / hzLow, static_cast<double>(i) / (cutoffs - 1)) : hzLow;
             for (int j = 0; j < shapes; ++j) {
                 const double shape =
                     shapes > 1 ? shapeLow + (shapeHigh - shapeLow) * static_cast<double>(j) / (shapes - 1) : shapeLow;
-                ring[fi] = widest(ring[fi], filterRing({model, hz, res, shape, true}, impl_->filterRate));
+                const auto current = choice.instrument()
+                                         ? instrumentRing({choice.instrument(), hz, res, shape}, impl_->osRate)
+                                         : filterRing({model, hz, res, shape, true}, impl_->filterRate);
+                ring[fi] = widest(ring[fi], current);
             }
         }
         if (ring[fi].forever)

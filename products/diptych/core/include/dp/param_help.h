@@ -10,20 +10,20 @@
 
 namespace dp {
 
-inline constexpr std::array<hba::core::ParamHelp, 38> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 39> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"f{n}Cutoff",
-     "Sets where the filter works: its corner, the combs' pitch, the Vowel's vowel or FreqShift's shift."},
-    {"f{n}Res",
-     "Feeds the filter back on itself: a sharper peak at the cutoff, longer comb rings, repeats on FreqShift."},
+     "Moves the cutoff, tunes a comb, sweeps a vowel, sets the frequency shift or moves Vernier’s resonances."},
+    {"f{n}Res", "Sharpens a peak, feeds back a comb or shifter, or narrows Vernier’s resonances with Transform."},
     {"f{n}Shape",
-     "Moves Morph from low-pass through band-pass to high-pass and sets the Vari models' slope; others ignore it."},
+     "Sets Halide’s tone or Phase Warp depth, blends Vernier’s shapes, or adjusts a Studio slope or morph."},
     {"f{n}Drive",
      "Pushes the signal into a soft clip before the filter and takes four fifths of that gain back after it."},
     {"f{n}Spread",
      "Sets the cutoff apart in the two channels, up to half an octave each way, in Serial and Parallel only."},
     {"f{n}Level", "Scales the filter's output, from -24 to +12 dB, before it goes on through the circuit."},
-    {"f{n}Model", "Picks which of the studio's 23 filter models this filter plays; a change crossfades over 10 ms."},
+    {"f{n}Model", "Selects one of 23 filters when Instrument is set to Studio, with a 10 ms crossfade."},
+    {"f{n}Instrument", "Selects a Halide or Vernier filter, or Studio to follow the Model control and its automation."},
     {"f{n}On",
      "Takes the filter out with a 4 ms fade: a wire in Serial, a silent branch in Parallel, a dry channel otherwise."},
     {"routing",

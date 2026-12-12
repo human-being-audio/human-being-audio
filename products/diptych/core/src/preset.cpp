@@ -46,7 +46,16 @@ bool presetCarries(ParamId id) noexcept { return id != ParamId::quality; }
 std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     return Codec::parse<Preset>(json, error);
 }
-std::string serialisePreset(const Preset& preset) { return Codec::serialise(preset); }
+std::string serialisePreset(const Preset& preset) {
+    auto root = Codec::write(preset);
+    // Studio is implicit so an existing preset saves byte for byte, including after a change back to Studio.
+    for (int f = 0; f < kFilterCount; ++f) {
+        const auto id = instrumentParam(f);
+        if (preset.params.choice(id) == 0)
+            root["params"].erase(std::string(spec(id).key));
+    }
+    return Codec::dump(root);
+}
 
 ModRoutes parseRoutes(std::string_view json) { return Codec::parseRoutes(json, defaultRoutes()); }
 std::string serialiseRoutes(const ModRoutes& routes) { return Codec::serialiseRoutes(routes); }
