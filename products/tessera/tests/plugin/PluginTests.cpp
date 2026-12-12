@@ -6,12 +6,27 @@
 #include <hba/core/wav.h>
 #include <hba/host/render_quality_probe.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <iostream>
+#include <iterator>
 #include <limits>
+#include <memory>
 #include <thread>
 #include <vector>
+
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+// As in ProgramListTests, JUCE's dispatch step with modal loops disabled.
+namespace juce::detail {
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}
+#endif
 
 namespace {
 struct GuiSession {
@@ -283,4 +298,256 @@ TEST_CASE("Tessera HostPrograms, Undo/Redo, A/B and MPE member bend work end-to-
     INFO("Measured MPE +12 st bent sub frequency: " << estHz << " Hz (expected ~130.8 Hz, vs ~67 Hz if ±2 st)");
     REQUIRE(estHz > 110.0);
     REQUIRE(estHz < 155.0);
+}
+
+namespace {
+using ts::ModSource;
+using ts::ParamId;
+
+std::unique_ptr<ts::PluginProcessor> prepared() {
+    auto proc = std::make_unique<ts::PluginProcessor>();
+    proc->prepareToPlay(48000.0, 64);
+    return proc;
+}
+
+juce::MemoryBlock savedInit() {
+    juce::MemoryBlock file;
+    REQUIRE(juce::File(TS_RECALL_FIXTURES).getChildFile("tessera.vststate").loadFileAsData(file));
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(file.getData(), static_cast<int>(file.getSize()));
+    REQUIRE(xml != nullptr);
+    const auto* encoded = xml->getChildByName("IComponent");
+    REQUIRE(encoded != nullptr);
+    juce::MemoryBlock component;
+    REQUIRE(component.fromBase64Encoding(encoded->getAllSubText()));
+    return component;
+}
+
+void repeatProgramZero(ts::PluginProcessor& proc) {
+    struct Listener final : juce::AudioProcessorListener {
+        int gestures = 0, edits = 0, reports = 0;
+        void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { ++edits; }
+        void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+            if (details.programChanged)
+                ++reports;
+        }
+        void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++gestures; }
+        void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++gestures; }
+    } host;
+    proc.addListener(&host);
+    proc.setCurrentProgram(0);
+    // A refused program can be reported asynchronously, after the host's own call returns.
+    const auto drained = std::make_shared<bool>(false);
+    juce::MessageManager::callAsync([drained] { *drained = true; });
+    const auto end = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+    while (!*drained && juce::Time::getMillisecondCounterHiRes() < end) {
+#if JUCE_MAC
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, true);
+#else
+        juce::detail::dispatchNextMessageOnSystemQueue(true);
+#endif
+    }
+    proc.removeListener(&host);
+    REQUIRE(*drained);
+    CHECK(host.gestures == 0);
+    CHECK(host.edits == 0);
+    CHECK(host.reports == 0);
+}
+
+std::size_t routeSlot(const ts::ModRoutes& routes, ModSource source, ParamId param, float amount) {
+    const auto it = std::find_if(routes.begin(), routes.end(), [=](const auto& r) {
+        return r.active() && r.source == source && ts::Matrix::destInfo(r.dest).param == param;
+    });
+    REQUIRE(it != routes.end());
+    REQUIRE(it->amount == Catch::Approx(amount));
+    return static_cast<std::size_t>(it - routes.begin());
+}
+
+struct Take {
+    std::array<float, 3> cutoff{};
+    ts::TelemetrySnapshot last;
+    std::vector<float> audio;
+
+    bool rises() const { return cutoff[0] < cutoff[1] && cutoff[1] < cutoff[2]; }
+    bool falls() const { return cutoff[0] > cutoff[1] && cutoff[1] > cutoff[2]; }
+};
+
+struct Gesture {
+    bool sweep = false;
+    int wheel = 0, pressure = 0;
+};
+
+// Each take starts on the same stopped transport. The first third plays the note alone.
+// A quarter turn stays inside the filter's range for both directions from 6200 Hz.
+Take play(ts::PluginProcessor& proc, Gesture gesture) {
+    Take take;
+    auto* macro = proc.state.getParameter("macro5");
+    REQUIRE(macro != nullptr);
+    REQUIRE(macro->isAutomatable());
+    juce::AudioBuffer<float> block(2, 64);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 72, 0.85f), 0);
+    double power = 0.0;
+    for (std::size_t step = 0; step < take.cutoff.size(); ++step) {
+        if (gesture.sweep)
+            macro->setValueNotifyingHost(0.125f * static_cast<float>(step));
+        if (step == 1) {
+            if (gesture.wheel)
+                midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, gesture.wheel), 0);
+            if (gesture.pressure)
+                midi.addEvent(juce::MidiMessage::channelPressureChange(1, gesture.pressure), 0);
+        }
+        for (int b = 0; b < 128; ++b) {
+            block.clear();
+            proc.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 64; ++i) {
+                    const float sample = block.getSample(ch, i);
+                    take.audio.push_back(sample);
+                    power += static_cast<double>(sample) * sample;
+                }
+        }
+        take.last = proc.telemetry.read();
+        take.cutoff[step] = take.last.modulated[ParamId::filterCutoff];
+    }
+    const double rms = std::sqrt(power / static_cast<double>(take.audio.size()));
+    REQUIRE(std::isfinite(rms));
+    REQUIRE(rms > 1.0e-5);
+    return take;
+}
+
+double difference(const Take& a, const Take& b) {
+    REQUIRE(a.audio.size() == b.audio.size());
+    double power = 0.0;
+    for (std::size_t i = 0; i < a.audio.size(); ++i) {
+        const double delta = static_cast<double>(a.audio[i]) - b.audio[i];
+        power += delta * delta;
+    }
+    return std::sqrt(power / static_cast<double>(a.audio.size()));
+}
+
+void checkAudibleChange(const char* name, const Take& played, const Take& repeat, const Take& muted) {
+    const double spread = difference(played, repeat);
+    const double change = difference(played, muted);
+    std::cout << name << " stereo RMS difference, repeat " << spread << ", muted " << change << '\n';
+    CHECK(spread < 1.0e-6);
+    CHECK(change > spread + 1.0e-6);
+}
+
+std::size_t checkInitRoutes(ts::PluginProcessor& proc, bool factory) {
+    REQUIRE(proc.getCurrentProgram() == 0);
+    REQUIRE(proc.presets.currentName() == "Init");
+    const auto routes = proc.modulation.routes();
+    REQUIRE(std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); }) ==
+            (factory ? 13 : 11));
+    return routeSlot(routes, ModSource::macro5, ParamId::filterCutoff, factory ? -0.62f : 0.48f);
+}
+
+Take sweep(ts::PluginProcessor& proc, bool factory) {
+    checkInitRoutes(proc, factory);
+    auto take = play(proc, {.sweep = true});
+    CAPTURE(take.cutoff);
+    REQUIRE(take.cutoff[0] == Catch::Approx(6200.0f));
+    REQUIRE(take.rises() == !factory);
+    REQUIRE(take.falls() == factory);
+    return take;
+}
+} // namespace
+
+TEST_CASE("Tessera keeps the saved Init sweep until the player chooses factory Init", "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto component = savedInit();
+    auto proc = prepared();
+    proc->setStateInformation(component.getData(), static_cast<int>(component.getSize()));
+    checkInitRoutes(*proc, false);
+    const int program = proc->programs.programOf("Init");
+    REQUIRE(program == 0);
+    const int index = proc->programs.presetIndex(program);
+    REQUIRE(index >= 0);
+
+    bool factory = false;
+    const char* name = "Saved Init";
+    SECTION("Restore the VST3 session") { CHECK(proc->currentParams()[ParamId::cursorX] == Catch::Approx(0.72f)); }
+    SECTION("The host repeats program zero") {
+        name = "Host repeat";
+        const auto saved = proc->currentParams();
+        repeatProgramZero(*proc);
+        REQUIRE(proc->currentParams().values == saved.values);
+    }
+    SECTION("The player loads Init in the library") {
+        name = "Library Init";
+        ts::PluginModel{*proc}.loadPreset(index);
+        CHECK(proc->currentParams()[ParamId::cursorX] == Catch::Approx(0.42f));
+        factory = true;
+    }
+    SECTION("Replacing only the matrix reverses the sweep with all 124 parameter values intact") {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(component.getData(), static_cast<int>(component.getSize()));
+        REQUIRE(xml != nullptr);
+        const auto entries = xml->getChildWithTagNameIterator("PARAM");
+        REQUIRE(std::distance(entries.begin(), entries.end()) == 124);
+        const auto& init = proc->presets.all()[static_cast<std::size_t>(index)];
+        xml->setAttribute("modMatrix", juce::String(ts::serialiseRoutes(init.routes)));
+        juce::MemoryBlock changed;
+        juce::AudioProcessor::copyXmlToBinary(*xml, changed);
+        auto reversed = prepared();
+        reversed->setStateInformation(changed.getData(), static_cast<int>(changed.getSize()));
+        REQUIRE(reversed->currentParams().values == proc->currentParams().values);
+        const auto original = sweep(*proc, false);
+        const auto wrong = sweep(*reversed, true);
+        REQUIRE_FALSE(wrong.rises());
+        const double delta = difference(original, wrong);
+        std::cout << "Matrix replacement stereo RMS difference " << delta << '\n';
+        CHECK(delta > 1.0e-6);
+        return;
+    }
+
+    juce::MemoryBlock session;
+    proc->getStateInformation(session);
+    const auto played = sweep(*proc, factory);
+    auto reopened = prepared();
+    reopened->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    const auto replay = sweep(*reopened, factory);
+    auto muted = prepared();
+    muted->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    auto routes = muted->modulation.routes();
+    routes[checkInitRoutes(*muted, factory)] = {};
+    muted->modulation.setRoutes(routes);
+    checkAudibleChange(name, played, replay, play(*muted, {.sweep = true}));
+}
+
+TEST_CASE("Glacial Choir plays wheel and pressure separately and together through MIDI", "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto load = [] {
+        auto proc = prepared();
+        const int program = proc->programs.programOf("Glacial Choir");
+        REQUIRE(program > 0);
+        proc->setCurrentProgram(program);
+        REQUIRE(proc->presets.currentName() == "Glacial Choir");
+        return proc;
+    };
+    const auto first = load();
+    const auto routes = first->modulation.routes();
+    const auto wheel = routeSlot(routes, ModSource::wheel, ParamId::cursorX, 0.35f);
+    const auto pressure = routeSlot(routes, ModSource::pressure, ParamId::filterCutoff, 0.32f);
+    for (const auto gesture : {Gesture{.wheel = 80}, Gesture{.pressure = 64}, Gesture{.wheel = 80, .pressure = 64}}) {
+        CAPTURE(gesture.wheel, gesture.pressure);
+        const auto played = play(*load(), gesture);
+        const auto repeat = play(*load(), gesture);
+        CHECK(played.last.modSends[wheel] == Catch::Approx(0.35f * static_cast<float>(gesture.wheel) / 127.0f));
+        CHECK(played.last.modSends[pressure] == Catch::Approx(0.32f * static_cast<float>(gesture.pressure) / 127.0f));
+        // The very same MIDI reaches every other path, including any direct response to pressure.
+        for (const auto slot : {wheel, pressure}) {
+            if ((slot == wheel && !gesture.wheel) || (slot == pressure && !gesture.pressure))
+                continue;
+            CAPTURE(slot);
+            auto proc = load();
+            auto muted = routes;
+            muted[slot] = {};
+            proc->modulation.setRoutes(muted);
+            const auto control = play(*proc, gesture);
+            const auto target = slot == wheel ? ParamId::cursorX : ParamId::filterCutoff;
+            CHECK(played.last.modulated[target] > control.last.modulated[target]);
+            std::cout << "Glacial Choir CC1 " << gesture.wheel << ", pressure " << gesture.pressure << ", ";
+            checkAudibleChange(slot == wheel ? "wheel" : "pressure", played, repeat, control);
+        }
+    }
 }
