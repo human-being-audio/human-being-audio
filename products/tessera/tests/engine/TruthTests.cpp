@@ -12,6 +12,7 @@
 #include "ts/params.h"
 #include "ts/preset.h"
 
+#include <hba/core/preset_canon.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <vector>
 
 using Catch::Approx;
@@ -580,4 +582,40 @@ TEST_CASE("Built-in terrain banks are shared across activations and instances at
     REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) != ptrA);
     a.prepare(48000.0, 256);
     REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) == ptrA);
+}
+
+TEST_CASE("Shade and Filter darken a held note across both halves of their travel", "[engine][preset][macro]") {
+    for (const char* file : {"11-jungle-glass-stabs.json", "20-ukg-velvet-chords.json"}) {
+        CAPTURE(file);
+        const auto preset = ts::parsePreset(hba::core::readPresetText(std::filesystem::path(TS_PRESET_DIR) / file));
+        REQUIRE(preset);
+        const auto brightness = [&](float position) {
+            ts::Engine engine;
+            engine.prepare(48000.0, 64);
+            engine.setRoutes(preset->routes);
+            engine.setModCurves(preset->curves);
+            auto params = preset->params;
+            params[ts::ParamId::macro1] = position;
+            std::vector<float> left, right;
+            renderHold(engine, params, 60, 24000, left, right);
+
+            // Measure treble as a share of the note so a volume change alone cannot pass.
+            const auto split = hba::dsp::butterworth(2500.0, 48000.0);
+            double high = 0.0, total = 0.0;
+            for (const auto* channel : {&left, &right}) {
+                hba::dsp::Lr4Highpass hp;
+                for (const double x : *channel) {
+                    const double y = hp.process(split, x);
+                    high += y * y;
+                    total += x * x;
+                }
+            }
+            REQUIRE(total > 0.0);
+            return high / total;
+        };
+        const double rest = brightness(0.0f), half = brightness(0.5f), full = brightness(1.0f);
+        CAPTURE(rest, half, full);
+        CHECK(half < 0.8 * rest);
+        CHECK(full < 0.8 * half);
+    }
 }

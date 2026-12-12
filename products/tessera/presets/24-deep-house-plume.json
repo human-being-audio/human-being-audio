@@ -132,17 +132,27 @@
         {
             "source": "Macro 6",
             "dest": "stereoSpread",
-            "amount": 0.45
+            "amount": 0.43
         },
         {
             "source": "Macro 6",
             "dest": "haloWidth",
-            "amount": 0.38
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 8",

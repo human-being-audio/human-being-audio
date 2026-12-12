@@ -97,7 +97,12 @@
         {
             "source": "Macro 3",
             "dest": "warmth",
-            "amount": 0.55
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
         },
         {
             "source": "Macro 4",
@@ -127,7 +132,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.45
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",

@@ -112,7 +112,12 @@
         {
             "source": "Macro 5",
             "dest": "warmth",
-            "amount": 0.52
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.13
         },
         {
             "source": "Macro 6",

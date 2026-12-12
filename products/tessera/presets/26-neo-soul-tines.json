@@ -105,14 +105,44 @@
             "amount": 0.55
         },
         {
+            "source": "Macro 2",
+            "dest": "filterCutoff",
+            "amount": -0.83,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 3",
             "dest": "warmth",
-            "amount": 0.55
+            "amount": 0.48
         },
         {
             "source": "Macro 3",
             "dest": "attackSnap",
             "amount": 0.35
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.15
         },
         {
             "source": "Macro 4",

@@ -82,7 +82,7 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.52
+            "amount": -0.58
         },
         {
             "source": "Macro 2",
@@ -103,6 +103,11 @@
             "source": "Macro 3",
             "dest": "radius",
             "amount": 0.38
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 4",
@@ -128,6 +133,11 @@
             "source": "Macro 6",
             "dest": "warmth",
             "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 7",

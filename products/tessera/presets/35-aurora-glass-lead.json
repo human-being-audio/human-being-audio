@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Bright",
+        "Mellow",
         "Crystal",
         "Fifth",
         "Bite",
@@ -87,7 +87,7 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.58
+            "amount": -0.7
         },
         {
             "source": "Macro 2",
@@ -112,12 +112,17 @@
         {
             "source": "Macro 4",
             "dest": "warmth",
-            "amount": 0.52
+            "amount": 0.46
         },
         {
             "source": "Macro 4",
             "dest": "filterRes",
             "amount": 0.35
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 5",
@@ -126,8 +131,8 @@
         },
         {
             "source": "Macro 5",
-            "dest": "orbitRate",
-            "amount": 0.4
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 6",
@@ -140,9 +145,19 @@
             "amount": 0.42
         },
         {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.12
+        },
+        {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.48
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 8",

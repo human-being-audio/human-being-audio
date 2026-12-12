@@ -107,7 +107,7 @@
         {
             "source": "Macro 4",
             "dest": "filterCutoff",
-            "amount": 0.52
+            "amount": -0.6
         },
         {
             "source": "Macro 5",

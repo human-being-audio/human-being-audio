@@ -107,17 +107,27 @@
         {
             "source": "Macro 5",
             "dest": "filterCutoff",
-            "amount": 0.48
+            "amount": -0.62
         },
         {
             "source": "Macro 6",
             "dest": "warmth",
-            "amount": 0.55
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.13
         },
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.55
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",

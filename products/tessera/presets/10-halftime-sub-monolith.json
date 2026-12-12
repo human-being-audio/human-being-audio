@@ -127,7 +127,12 @@
         {
             "source": "Macro 6",
             "dest": "subSplitHz",
-            "amount": 0.45
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 6",
+            "dest": "subLevel",
+            "amount": -0.4
         },
         {
             "source": "Macro 7",
@@ -137,12 +142,17 @@
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.42
+            "amount": 0.64
         },
         {
             "source": "Macro 8",
             "dest": "haloDecay",
-            "amount": 0.35
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDamp",
+            "amount": -0.44
         }
     ]
 }

@@ -132,7 +132,12 @@
         {
             "source": "Macro 7",
             "dest": "warmth",
-            "amount": 0.48
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.13
         },
         {
             "source": "Macro 8",

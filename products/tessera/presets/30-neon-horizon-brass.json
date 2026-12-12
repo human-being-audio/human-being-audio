@@ -82,12 +82,12 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.58
+            "amount": -0.43
         },
         {
             "source": "Macro 1",
             "dest": "filterEnvAmt",
-            "amount": 0.38
+            "amount": 0.28
         },
         {
             "source": "Macro 2",
@@ -112,12 +112,17 @@
         {
             "source": "Macro 4",
             "dest": "cursorX",
-            "amount": 0.52
+            "amount": 0.5
         },
         {
             "source": "Macro 4",
             "dest": "cursorY",
-            "amount": 0.42
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 5",
@@ -137,7 +142,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.48
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.11
         },
         {
             "source": "Macro 8",
