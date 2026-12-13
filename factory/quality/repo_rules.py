@@ -416,8 +416,8 @@ _JUCE_ADD_PLUGIN = re.compile(r"(?m)^[ \t]*juce_add_plugin\((\w+)\s")
 def aax_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Where a product's plug-in would build no AAX when HBA_AAX asks for one, or would land in the wrong Pro Tools
     menu: each juce_add_plugin lists ${HBA_aax_format} last in its FORMATS and names its AAX_CATEGORY, SWGenerators
-    for an instrument (IS_SYNTH TRUE) and an effect's own category otherwise. Every AAX reports studio.json's
-    aaxManufacturerCode."""
+    alone for an instrument (IS_SYNTH TRUE) and an effect's own categories otherwise, each a menu Pro Tools lists it
+    in. Every AAX reports studio.json's aaxManufacturerCode."""
     gaps: list[str] = []
     code = catalog.studio(root).get("aaxManufacturerCode", "")
     if not (isinstance(code, str) and re.fullmatch(r"[ -~]{4}", code)):
@@ -436,16 +436,18 @@ def aax_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) ->
                 formats = re.search(r"\bFORMATS\s+([^\n)]*)", arguments)
                 if formats is None or formats[1].split()[-1:] != [AAX_FORMAT]:
                     gaps.append(f"{where} does not list {AAX_FORMAT} last in its FORMATS")
-                category = re.search(r"\bAAX_CATEGORY\s+(\S+)", arguments)
-                named = category[1].removeprefix("AAX_ePlugInCategory_") if category else None
+                category = re.search(r"\bAAX_CATEGORY((?:\s+(?![A-Z0-9_]+\b)\S+)+)", arguments)
+                filed = category[1].split() if category else []
+                named = [token.removeprefix("AAX_ePlugInCategory_") for token in filed]
                 instrument = re.search(r"\bIS_SYNTH\s+TRUE\b", arguments) is not None
-                if named is None:
+                if not named:
                     gaps.append(f"{where} names no AAX_CATEGORY")
-                elif instrument and named != AAX_INSTRUMENT_CATEGORY:
-                    gaps.append(f"{where} is an instrument filed as {category[1]}, not "
-                                f"AAX_ePlugInCategory_{AAX_INSTRUMENT_CATEGORY}")
-                elif not instrument and named not in AAX_EFFECT_CATEGORIES:
-                    gaps.append(f"{where} is an effect filed as {category[1]}, which is no effect's category")
+                elif instrument and named != [AAX_INSTRUMENT_CATEGORY]:
+                    gaps.append(f"{where} is an instrument filed as {' '.join(filed)}, not "
+                                f"AAX_ePlugInCategory_{AAX_INSTRUMENT_CATEGORY} alone")
+                elif not instrument:
+                    gaps.extend(f"{where} is an effect filed as {token}, which is no effect's category"
+                                for token, name in zip(filed, named) if name not in AAX_EFFECT_CATEGORIES)
     return gaps
 
 
