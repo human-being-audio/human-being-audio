@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 
 import { PLATFORMS, STUDIO } from "../lib/catalog.ts";
+import type { ProductMediaEntry } from "../lib/media.ts";
 import type { Release } from "../lib/releases.ts";
+import { ProductGallery, ProductVideo } from "./product-media.tsx";
 
 export interface UnlistedProduct {
   slug: string;
   name: string;
+  media?: ProductMediaEntry;
   notes: readonly string[];
   release: Release<string> | null;
   // Where to send a visitor when no installer on GitHub can be linked: its release.
@@ -113,7 +116,20 @@ const UnlistedProducts = ({
             {product.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
+            {product.media?.video && (
+              <ProductVideo
+                slug={product.slug}
+                name={product.name}
+                video={product.media.video}
+              />
+            )}
             <Downloads {...product} />
+            {product.media?.gallery && (
+              <ProductGallery
+                name={product.name}
+                items={product.media.gallery}
+              />
+            )}
             {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
             <ul className="product-links" role="list">
               {product.fallback !== undefined && (

@@ -108,9 +108,10 @@ for path in CommandLine.arguments.dropFirst(2) {
     let second = open()
     restore(second, saved)
     let reopened = parameters(second)
+    let preserved = saved["jucePluginState"] as? Data == state && session(second)["jucePluginState"] as? Data == state
     close(second)
     let line = try JSONSerialization.data(withJSONObject: ["names": restored.names, "restored": restored.values,
-                                                           "reopened": reopened.values],
+                                                           "reopened": reopened.values, "preservedState": preserved],
                                           options: [.sortedKeys])
     print(String(decoding: line, as: UTF8.self))
 }

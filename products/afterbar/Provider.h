@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <stdexcept>
+
+namespace afterbar {
+#if defined(__APPLE__)
+inline constexpr auto vaultName = "Keychain";
+#elif defined(_WIN32)
+inline constexpr auto vaultName = "Credential Manager";
+#elif defined(__linux__)
+inline constexpr auto vaultName = "Secret Service";
+#endif
+enum class Credential { save, load, forget };
+std::string credential(Credential, const std::string& value);
+std::string post(const std::string& key, const std::string& body, std::stop_token stop);
+inline void checkRequest(const std::string& key, std::stop_token stop) {
+    if (stop.stop_requested())
+        throw std::runtime_error("Cancelled.");
+    if (key.empty() || key.size() > 512 ||
+        key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") != std::string::npos)
+        throw std::runtime_error("Enter an OpenAI API key.");
+}
+std::string responseBody(long status, std::string_view type, std::string_view bytes);
+inline void checkResponse(long status, size_t bytes) {
+    if (status != 200) {
+        const char* detail = status == 401                    ? "Check the API key."
+                             : status == 429                  ? "Check rate limits and billing."
+                             : status == 403 || status == 404 ? "Check project access to GPT-6.3 Astra."
+                                                              : "Request failed. No notes imported.";
+        throw std::runtime_error("OpenAI HTTP " + std::to_string(status) + ". " + detail);
+    }
+    if (!bytes)
+        throw std::runtime_error("Empty response from OpenAI.");
+}
+} // namespace afterbar

@@ -24,7 +24,7 @@ std::string laneName(const Context& ctx, int lane) {
                                                                                            {"HH OPEN", "Hat open"},
                                                                                            {"HH CLSD", "Hat closed"},
                                                                                            {"FL TOM", "Floor tom"},
-                                                                                           {"SN ALT", "Snare alt"},
+                                                                                           {"HALF EDGE", "Half edge"},
                                                                                            {"X-STICK", "Cross-stick"},
                                                                                            {"GHOST2", "Ghost 2"},
                                                                                            {"MAIN K", "Main (kick)"},

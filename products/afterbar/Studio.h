@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "Score.h"
+#include <hba/core/history.h>
+#include <hba/core/drum_map.h>
+#include <memory>
+#include <mutex>
+
+namespace afterbar {
+namespace drums = hba::core::drums;
+
+// Resolve output once per note on the publishing or file-writing thread. The score and its audition stay in GM.
+template <class Emit> void outputNotes(const Clip& clip, const drums::Map& map, Emit emit) {
+    std::array<int, 128> end{}, source{};
+    for (auto n : clip.notes) {
+        int out = map.output(n.pitch);
+        if (out < 0)
+            throw std::runtime_error("Open Kit map and assign note " + std::to_string(n.pitch) + ".");
+        if (end.at(size_t(out)) > n.tick)
+            throw std::runtime_error("Overlapping hits " + std::to_string(source[size_t(out)]) + " and " +
+                                     std::to_string(n.pitch) + " on output " + std::to_string(out) +
+                                     ". Assign separate keys.");
+        source[size_t(out)] = n.pitch;
+        end[size_t(out)] = n.tick + n.length;
+        n.pitch = out;
+        emit(n);
+    }
+}
+using Source = std::shared_ptr<const Clip>;
+enum class Send { off, focus, all };
+enum class Voice { poly, mono, drums };
+inline constexpr int takeLimit = 32;
+inline constexpr int legacy = -1, standalone = -2;
+struct Take {
+    Source clip;
+    std::string name{}, idea{};
+    double dollars = 0;
+    int from = legacy;
+    bool landing = false;
+    bool operator==(const Take&) const = default;
+};
+struct Lane {
+    std::string name;
+    int channel;
+    Voice voice;
+    Source a{}, b{};
+    std::vector<Take> takes{};
+    int pick = 0;
+    bool mute = false, solo = false;
+    int arpSource = -1;
+    std::string character{};
+    bool mixReference = false;
+    int bendRange = 2;
+    drums::Map kit{};
+    drums::Map outputMap() const { return voice == Voice::drums ? kit : drums::Map{}; }
+    void setVoice(Voice next) {
+        voice = next;
+        auto update = [drum = next == Voice::drums](Source& src) {
+            if (!src || src->notes.empty() || src->drums == drum)
+                return;
+            auto changed = std::make_shared<Clip>(*src);
+            changed->drums = drum;
+            src = std::move(changed);
+        };
+        update(a);
+        update(b);
+        for (auto& take : takes)
+            update(take.clip);
+    }
+    Source at(int index) const {
+        if (index == 0)
+            return a;
+        if (index == 1)
+            return b;
+        return index >= 2 && index < int(takes.size()) + 2 ? takes[size_t(index - 2)].clip : nullptr;
+    }
+    Source selected() const { return at(pick); }
+    void setSound(Source recording, SoundUse use);
+    int predecessor() const {
+        if (pick < 2)
+            return pick;
+        const auto from = takes.at(size_t(pick - 2)).from;
+        return from == legacy ? 0 : from;
+    }
+    bool lands() const {
+        if (pick < 2)
+            return false;
+        auto& t = takes.at(size_t(pick - 2));
+        return t.from == legacy ? bool(b) : t.landing;
+    }
+    void eraseTake() {
+        takes.erase(takes.begin() + pick - 2);
+        for (auto& t : takes) {
+            if (t.from == pick) {
+                t.from = standalone;
+                t.landing = false;
+            } else if (t.from > pick)
+                --t.from;
+        }
+        pick = takes.empty() ? 0 : std::min(pick, int(takes.size()) + 1);
+    }
+    void add(Clip clip, std::string title, std::string idea = {}, double dollars = 0, int from = legacy,
+             bool landing = false) {
+        if (takes.size() >= takeLimit)
+            throw std::runtime_error("This lane has 32 takes. Save and clear one first.");
+        takes.push_back(
+            {std::make_shared<const Clip>(std::move(clip)), std::move(title), std::move(idea), dollars, from, landing});
+        pick = int(takes.size()) + 1;
+    }
+    bool operator==(const Lane&) const = default;
+};
+inline constexpr int variationCount = 3;
+inline constexpr int variationBars = 8;
+inline bool singleKey(const Clip& c) {
+    return !c.drums && !c.notes.empty() &&
+           std::all_of(c.notes.begin(), c.notes.end(), [&](auto n) { return n.pitch == c.notes.front().pitch; });
+}
+bool samePerformance(const Clip&, const Clip&);
+Clip pickBars(const Lane&, const std::vector<int>& slots);
+inline constexpr int projectMiB = 640;
+struct Song {
+    void checkSize() const;
+    std::vector<Lane> lanes{
+        {"Drums", 10, Voice::drums}, {"Bass", 1, Voice::mono}, {"Chords", 2, Voice::poly}, {"Lead", 3, Voice::mono}};
+    int count() const { return int(lanes.size()); }
+    void addPart(std::string name, Voice voice, int arp = -1) {
+        if (count() >= maxLanes)
+            throw std::runtime_error("All 16 MIDI channels are in use.");
+        if (arp >= count() || arp < -1 || name.empty() || name.size() > 100)
+            throw std::runtime_error("Check the part name and chord source.");
+        auto free = [&](int id) {
+            return std::none_of(lanes.begin(), lanes.end(), [&](const Lane& l) { return l.channel == id; });
+        };
+        int channel = 1;
+        while (channel <= 16 && (channel == 10 || !free(channel)))
+            ++channel;
+        if (channel > 16 || (voice == Voice::drums && free(10)))
+            channel = 10;
+        auto& l = lanes.emplace_back(Lane{std::move(name), channel, voice});
+        l.arpSource = arp;
+    }
+    void removePart(int index) {
+        if (count() <= 1 || index < 0 || index >= count())
+            throw std::runtime_error("Keep at least one part.");
+        lanes.erase(lanes.begin() + index);
+        for (auto& l : lanes) {
+            if (l.arpSource == index)
+                l.arpSource = -1;
+            else if (l.arpSource > index)
+                --l.arpSource;
+        }
+        focus = std::min(focus - (focus > index), count() - 1);
+    }
+    Send send = Send::off;
+    int focus = 1;
+    Grid grid{120, 4, 4};
+    Mode mode = Mode::continuation;
+    int bars = 4;
+    std::string brief, receipt;
+    auto& lane() { return lanes.at(size_t(focus)); }
+    const auto& lane() const { return lanes.at(size_t(focus)); }
+    bool audible(int index) const {
+        const auto& l = lanes.at(size_t(index));
+        return !l.mute && (l.solo || std::none_of(lanes.begin(), lanes.end(), [](auto& item) { return item.solo; }));
+    }
+    bool operator==(const Song&) const = default;
+};
+
+enum class Arp { up, down, bounce };
+Clip arpeggiate(const Clip&, Arp, int step);
+
+enum class Listen { clip, context, mix, song };
+struct Segment {
+    Source clip;
+    int offset;
+    int lane;
+    int slot;
+};
+using Timeline = std::vector<Segment>;
+Timeline timeline(const Song&, Listen);
+Song exampleSong();
+class Book {
+    mutable std::mutex mutex;
+    hba::core::History<Song, 32> history;
+    Song song;
+
+  public:
+    Song get() const {
+        std::lock_guard lock(mutex);
+        return song;
+    }
+    void push(Song value, int tag = 0, std::int64_t ms = 0) {
+        std::lock_guard lock(mutex);
+        if (value == song)
+            return;
+        if (tag)
+            history.pushCoalesced(song, std::uint64_t(tag), ms);
+        else
+            history.push(song);
+        song = std::move(value);
+    }
+    void select(int lane, int slot) {
+        std::lock_guard lock(mutex);
+        song.lanes.at(size_t(lane)).pick = slot;
+        song.focus = lane;
+    }
+    void restore(Song value) {
+        std::lock_guard lock(mutex);
+        history.clearHistory();
+        song = std::move(value);
+    }
+    void undo() {
+        std::lock_guard lock(mutex);
+        if (auto s = history.undo(song))
+            song = std::move(*s);
+    }
+    void redo() {
+        std::lock_guard lock(mutex);
+        if (auto s = history.redo(song))
+            song = std::move(*s);
+    }
+    bool canUndo() const {
+        std::lock_guard lock(mutex);
+        return history.canUndo();
+    }
+    bool canRedo() const {
+        std::lock_guard lock(mutex);
+        return history.canRedo();
+    }
+};
+using Bytes = std::vector<std::uint8_t>;
+Bytes saveSong(const Song&, const ClickSettings* app = nullptr);
+Song readSong(std::span<const std::uint8_t>, ClickSettings* app = nullptr);
+struct TrackFile {
+    Source clip;
+    int channel;
+    std::string name;
+};
+Bytes laneMidi(const Lane&, const Clip&);
+Bytes bandMidi(const Song&, bool full = false);
+std::vector<TrackFile> splitMidi(std::span<const std::uint8_t>, Grid);
+} // namespace afterbar

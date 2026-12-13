@@ -32,7 +32,7 @@ ROLES = {
     "kick": ("datum",),
     "snare": ("strike-body",),
     "sequence": ("cutline",),
-    "midi-fx": ("prism-vein", "recoil"),
+    "midi-fx": ("prism-vein", "recoil", "afterbar"),
     "sidechain": ("conduit",),
     "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "crossdrive", "aperture",
             "remanence", "crestline", "coriolis"),

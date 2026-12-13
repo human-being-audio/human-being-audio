@@ -888,15 +888,16 @@ class KitKeys final : public Picture {
             const float d = px(hot ? 10.0f : 8.0f);
             canvas.setColor(hba::ui::colour::withAlpha(colour, hot ? 1.0f : 0.85f));
             canvas.circle(x - d * 0.5f, y - d * 0.5f, d);
-            hba::kit::tabular(canvas, ctx_, midiNoteLabel(note), x + px(8.0f), y - px(7.0f), px(14.0f), 9.5f,
-                              hot ? 0.9f : 0.45f);
+            const float labelX = x + px(64.0f) > width() ? x - px(60.0f) : x + px(8.0f);
+            hba::kit::tabular(canvas, ctx_, midiNoteLabel(note) + "  /  " + std::to_string(note), labelX, y - px(7.0f),
+                              px(14.0f), 10.0f, hot ? 1.0f : 0.75f);
         }
         if (hover_ >= 0 && dragLane_ < 0) {
             const int own = pattern.lanes[static_cast<std::size_t>(hover_)].midiNote;
             const int note = effectiveLaneMidiNote(map, hover_, own);
             std::string said =
                 laneName(ctx_, hover_) + " \u00b7 " + midiNoteLabel(note) + " (" + std::to_string(note) + ")";
-            said += own >= 1 ? " \u00b7 its own note: double-click for the kit's" : " \u00b7 the kit map's note";
+            said += own >= 1 ? " \u00b7 double-click to restore the kit note" : " \u00b7 the kit map's note";
             hba::kit::drawDescription(canvas, ctx_, said, hoverX_, hoverY_, width());
         }
     }
@@ -904,7 +905,7 @@ class KitKeys final : public Picture {
     void mouseMove(const visage::MouseEvent& e) override {
         hoverX_ = e.position.x;
         hoverY_ = e.position.y;
-        const int at = laneAt(e.position.y);
+        const int at = e.position.x < cellsX() ? -1 : laneAt(e.position.y);
         if (at != hover_) {
             hover_ = at;
             setCursorStyle(at >= 0 ? visage::MouseCursor::HorizontalResize : visage::MouseCursor::Arrow);
@@ -916,7 +917,7 @@ class KitKeys final : public Picture {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        if (dragLane_ >= 0 || e.shouldTriggerPopup())
+        if (dragLane_ >= 0 || e.shouldTriggerPopup() || e.position.x < cellsX())
             return;
         rangeFromKit(); // the keyboard as it is now, whether or not it has been drawn since the kit changed
         const int lane = laneAt(e.position.y);
@@ -990,7 +991,7 @@ class KitKeys final : public Picture {
             lo = std::min(lo, n);
             hi = std::max(hi, n);
         }
-        low_ = std::max(0, (lo - 2) / 12 * 12);
+        low_ = std::max(1, (lo - 2) / 12 * 12);
         high_ = std::min(127, std::max(low_ + 23, ((hi + 2) / 12 + 1) * 12 - 1));
     }
     float keyW() const { return (width() - cellsX()) / static_cast<float>(high_ - low_ + 1); }

@@ -16,7 +16,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from math import isclose
 from pathlib import Path
-from release import plugin_named, product
+from release import PRODUCTS, plugin_named, product
 
 # Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
 # Pole Field's reference session came from its first 0.1.0 candidate (5833dfc).
@@ -71,7 +71,10 @@ def verify_vst3(key, bundle, load_plugin):
     plugin = load_plugin(str(bundle))
     names = {}
     for session, expected in sessions(key).items():
-        plugin.raw_state = (FIXTURES / (session + ".vststate")).read_bytes()
+        fixture = (FIXTURES / (session + ".vststate")).read_bytes()
+        plugin.raw_state = fixture
+        if PRODUCTS[key].get("kind") == "composer" and plugin_state(plugin.raw_state) != plugin_state(fixture):
+            raise ValueError(f"{session} (VST3): the composition changed on recall")
         check(f"{session} (VST3)", {name: plugin.parameters[name].raw_value for name in expected}, expected)
         names.update((name, plugin.parameters[name].name) for name in expected)
         print("Restored previous VST3 session", session)
@@ -100,6 +103,8 @@ def verify_audio_unit(key, component, names, open_sessions=open_audio_unit_sessi
     if len(answers) != len(found):
         raise ValueError(f"{component}: opened {len(answers)} of {len(found)} sessions")
     for (session, expected), answer in zip(found.items(), answers):
+        if PRODUCTS[key].get("kind") == "composer" and not answer["preservedState"]:
+            raise ValueError(f"{session} (AU): the composition changed on recall")
         # Parameters are keyed by ID: two can share a name.
         labels = {number: f"{name} (#{number})" for number, name in answer["names"].items()}
         restored = {labels[number]: value for number, value in answer["restored"].items()}

@@ -211,6 +211,12 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(catalog.products(root))
 
 
+def preset_products(root: Path = ROOT) -> list[str]:
+    """The studio parameter table, preset bank and modulation matrix apply to instruments and effects.
+    A composer saves a score, has no host parameters and is checked by its project round-trip tests."""
+    return [slug for slug, item in catalog.products(root).items() if item.get("kind") != "composer"]
+
+
 AGENTS_GUIDE = "AGENTS.md"
 _PRODUCTS_LIST = re.compile(r"^- `products/`:\n((?:  - [^\n]*\n?)*)", re.M)
 _PRODUCT_BULLET = re.compile(r"^  - `([^`]+)` — \S", re.M)
@@ -1487,7 +1493,14 @@ def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     for path in _c_files(sorted(files), ("products/", "modules/")):
         if not (root / path).is_file():
             continue
-        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        code = strip_c(raw)
+        if path in {"products/afterbar/Provider.mm", "products/afterbar/Curl.cpp"}:
+            # The only connected operation is a musician's explicit OpenAI request. Never follow redirects.
+            guard = "completion(nil);" if path.endswith(".mm") else "set(CURLOPT_FOLLOWLOCATION, 0L);"
+            if re.findall(r'https?://[^"]+', raw) != ["https://api.openai.com/v1/responses"] or guard not in code:
+                hits.append(f"{path}: send only to the OpenAI Responses endpoint and reject redirects")
+            continue
         for line_no, line in enumerate(code.split("\n"), 1):
             if _NETWORK_CODE.search(line):
                 hits.append(f"{path}:{line_no}: {line.strip()}")

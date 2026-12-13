@@ -40,6 +40,7 @@ add_executable(hba_modules_tests
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp
     core/tests/CorePrimitivesTests.cpp
+    core/tests/DrumMapTests.cpp
     core/tests/HistoryTests.cpp
     core/tests/LaneParamsTests.cpp
     core/tests/MidiLearnTests.cpp

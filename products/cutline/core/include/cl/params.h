@@ -6,6 +6,7 @@
 
 #include "cl/kit.h"
 
+#include <hba/core/drum_map.h>
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/value_text.h>
@@ -228,19 +229,8 @@ enum class MotionSend : std::uint8_t { off = 0, cc74 = 1, cc1 = 2, cc11 = 3, cc7
 inline constexpr int kMotionSendCount = 7;
 
 enum class EngineMode : std::uint8_t { drum = 0, slicer = 1 };
-enum class NoteMap : std::uint8_t {
-    liveRack = 0,
-    strikeBody = 1,
-    chromatic = 2,
-    addictiveDrums = 3,
-    toontrack = 4,
-    bfd3 = 5,
-    ggd = 6,
-    ssd5 = 7,
-    kontakt = 8,
-    xlnXo = 9,
-};
-inline constexpr int kNoteMapCount = 10;
+using NoteMap = hba::core::drums::Kit;
+inline constexpr int kNoteMapCount = hba::core::drums::count;
 enum class SlicerStyle : std::uint8_t { stabChop = 0, strumFlam = 1, breakArp = 2, bassStab = 3, clipSlice = 4 };
 enum class SeqRate : std::uint8_t { half = 0, normal = 1, doubleTime = 2 };
 enum class Quantize : std::uint8_t { instant = 0, sixteenth = 1, quarter = 2, oneBar = 3 };
@@ -311,9 +301,7 @@ namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 5> fillEvery{"Off", "2 bars", "4 bars", "8 bars", "16 bars"};
 inline constexpr std::array<std::string_view, 2> engineMode{"Drums", "MIDI Slicer"};
-inline constexpr std::array<std::string_view, kNoteMapCount> noteMap{
-    "Live Rack / GM", "Strike Body",   "Chromatic",  "Addictive Drums 2", "Toontrack (SD3/EZD)",
-    "BFD3",           "GetGood Drums", "Slate SSD5", "NI Studio / Abbey", "XLN XO"};
+inline constexpr auto& noteMap = hba::core::drums::names;
 inline constexpr std::array<std::string_view, 5> slicerStyle{"Stab Chop", "Strum / Flam", "Break Arp", "Bass / Stab",
                                                              "Clip Slice"};
 inline constexpr std::array<std::string_view, 3> seqRate{"0.5×", "1×", "2×"};

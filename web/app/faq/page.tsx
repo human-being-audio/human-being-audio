@@ -166,12 +166,13 @@ const FaqPage = () => {
               activation, no iLok and no account to set up.
             </p>
             <p>
-              The plugins work offline: nothing in them signs in, checks a
-              license or looks for updates. You need the internet only to buy
-              and to download. Your downloads stay in Polar’s customer portal,
-              where you sign in with your email and a code Polar sends. The{" "}
-              <Link href="/privacy#plugins">privacy page</Link> says what the
-              plugins collect: nothing.
+              Our instruments and effects work offline. Afterbar is an
+              experimental composer. You can try it offline, but AI analysis and
+              generation require an internet connection and your own OpenAI API
+              key. OpenAI charges for usage. Your downloads stay in Polar’s
+              customer portal, where you sign in with your email and a code
+              Polar sends. The <Link href="/privacy#plugins">privacy page</Link>{" "}
+              explains what Afterbar sends when you make a request.
             </p>
           </Question>
 
