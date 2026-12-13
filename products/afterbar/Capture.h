@@ -58,6 +58,9 @@ struct Clip {
     int bendRange = 2;
     std::shared_ptr<const Clip> sound{};
     SoundUse use = SoundUse::local;
+    auto findNote(const Note& target) const {
+        return std::ranges::find_if(notes, [&](const Note& event) { return event == target; });
+    }
     size_t frameAt(int tick) const { return size_t(std::round(tick * 60. * sampleRate / (resolution * grid.bpm))); }
     bool alignedPrint() const { return sound && sound->bars == bars; }
     size_t soundStart() const {

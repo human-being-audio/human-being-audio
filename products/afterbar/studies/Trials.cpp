@@ -281,12 +281,13 @@ TEST_CASE("Test exact microtiming transfer on a fast asymmetric two-bar riff", "
               "velocity. No additions.";
     Invoice bill;
     auto result = compose(s, proposal(s, false), true, bill, [&](auto& body) { return post(*key, body, {}); });
-    auto& notes = result.lane().selected()->notes;
+    const auto& performance = *result.lane().selected();
+    const auto& notes = performance.notes;
     for (auto& n : c.notes)
         n.pitch += 2;
     int exact = 0;
     for (auto& n : c.notes)
-        if (std::find(notes.begin(), notes.end(), n) != notes.end())
+        if (performance.findNote(n) != notes.end())
             ++exact;
     std::cout << "Exact pitch, onset, length and velocity: " << exact << "/56; returned " << notes.size() << "; cost "
               << bill.total() << " USD" << std::endl;
@@ -942,7 +943,7 @@ TEST_CASE("Write one groove through the GM, BFD3 and Addictive Drums 2 layouts",
         REQUIRE(decoded.notes.size() == groove.notes.size());
         for (auto n : groove.notes) {
             n.pitch = part.kit.output(n.pitch);
-            CHECK(std::find(decoded.notes.begin(), decoded.notes.end(), n) != decoded.notes.end());
+            CHECK(decoded.findNote(n) != decoded.notes.end());
         }
         save(".afterbar", saveSong(song));
         save(".mid", midi);

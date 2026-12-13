@@ -607,6 +607,15 @@ TEST_CASE("A captured 1 ms flam survives the transport, model context, SMF and i
     CHECK(request(clip, {}, {Mode::continuation, 1, true, {}}).find("0,38,1,49,2,38,3838,116") != std::string::npos);
 }
 
+TEST_CASE("Finding the edited note matches pitch, onset, duration and velocity") {
+    const Clip clip{{120, 4, 4}, 1, {{0, 48, 111, 110}, {0, 60, 111, 110}, {115, 60, 111, 110}}};
+    const auto begin = clip.notes.begin(), end = clip.notes.end();
+    CHECK(clip.findNote({0, 60, 111, 110}) == begin + 1);
+    CHECK(clip.findNote({115, 60, 111, 110}) == begin + 2);
+    CHECK(clip.findNote({115, 60, 111, 109}) == end);
+    CHECK(clip.findNote({115, 60, 110, 110}) == end);
+}
+
 TEST_CASE("Fine timing and length edits persist across the editor, including undo and redo") {
     juce::ScopedJuceInitialiser_GUI gui;
     Processor p;

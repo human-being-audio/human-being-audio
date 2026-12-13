@@ -1920,7 +1920,7 @@ class Editor final : public AudioProcessorEditor, private Timer, public FileDrag
                     throw Error("Two notes of the same pitch would overlap.");
                 ends[event.pitch] = event.tick + event.length;
             }
-            int idx = int(std::find(clip.notes.begin(), clip.notes.end(), moved) - clip.notes.begin());
+            const int idx = int(clip.findNote(moved) - clip.notes.cbegin());
             if (l.pick < 2)
                 l.add(std::move(clip), "Edit", {}, 0, standalone);
             else
