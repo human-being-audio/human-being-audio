@@ -2610,37 +2610,206 @@
     }
   }
 
-  /* Family filter: radio chips and :has(), no script. */
+  /* Spotlight: the plug-in featured this week beside the newest launches, above the shelves. */
+  .spotlight {
+    display: grid;
+    gap: var(--space-4);
+    margin-block-end: var(--space-5);
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    }
+  }
+  .spotlight__lead {
+    @media (width >= 40rem) {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+    &:hover .card__shot {
+      scale: 1.03;
+    }
+    &:has(.spotlight__link:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 3px;
+    }
+  }
+  /* Beside the copy the picture is as tall as the tile, and sixteen by nine at the least. That
+     floor is a strut, not aspect-ratio, which would take the tile's height for the picture's own
+     and widen it over the copy. */
+  .spotlight__frame {
+    position: relative;
+    overflow: clip;
+    background: var(--screen);
+    border-block-end: 1px solid var(--line);
+    &::before {
+      content: "";
+      display: block;
+      padding-block-start: 56.25%;
+    }
+    @media (width >= 40rem) {
+      border-block-end: 0;
+      border-inline-end: 1px solid var(--line);
+    }
+  }
+  .spotlight__copy {
+    display: grid;
+    align-content: center;
+    gap: 0.55rem;
+    padding: var(--space-5);
+  }
+  .spotlight__tag,
+  .spotlight__title {
+    font-size: var(--step--2);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .spotlight__tag {
+    color: var(--accent-ink);
+  }
+  .spotlight__list {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+  .spotlight__title,
+  .shelf__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    &::after {
+      content: "";
+      flex: 1;
+      block-size: 1px;
+      background: var(--line);
+    }
+  }
+  .spotlight__title {
+    color: var(--ink-2);
+  }
+  .spotlight__rows {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .spotlight__row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    /* The column beside the featured tile is at its narrowest just after it appears. */
+    @media (64rem <= width < 80rem) {
+      grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+    }
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2);
+    padding-inline-end: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-2);
+    background: var(--surface);
+    text-decoration: none;
+    transition:
+      border-color 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
+    &:hover,
+    &:focus-visible {
+      border-color: var(--accent-line);
+      background: var(--accent-wash);
+      text-decoration: none;
+    }
+    & .badge {
+      font-size: var(--step--2);
+    }
+  }
+  .spotlight__thumb {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    border-radius: var(--radius-1);
+    background: var(--screen);
+    & img {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+    }
+  }
+  .spotlight__row-copy {
+    display: grid;
+    gap: 0.15rem;
+    min-inline-size: 0;
+    font-size: var(--step--2);
+    line-height: 1.35;
+    & b {
+      font-size: var(--step-0);
+      font-weight: 680;
+      font-stretch: 112%;
+      line-height: 1.2;
+    }
+    & > * {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* A quiet button shows no box at rest, so its text, not its box, meets the column's edge, and
+     its text shares the heading's baseline though its box is the shorter. */
+  .section__head > .btn--quiet {
+    align-self: last baseline;
+    margin-inline: calc(-1 * var(--_pad) - 1px);
+  }
+
+  /* The Show chips: radio chips and :has(), no script. */
   .filter {
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
-  }
-  /* The chips' text and the text of the button beside them share a baseline, though the button's
-     box is the taller. */
-  .filter,
-  .filter ~ .btn {
-    align-self: last baseline;
-  }
-  /* A quiet button shows no box at rest, so its text, not its box, meets the column's edge. */
-  .section__head > .btn--quiet {
-    margin-inline: calc(-1 * var(--_pad) - 1px);
+    margin-block-end: var(--space-2);
   }
   .filter .chip {
     font-size: var(--step--1);
     padding-inline: 0.85rem;
+  }
+  .chip__count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.6;
   }
   .filter .chip:has(:checked) {
     border-color: var(--ink);
     background: var(--ink);
     color: var(--paper);
   }
+  /* A shelf holds one family, so a family's chip hides whole shelves; Free hides the paid cards
+     and the shelves left with none. */
   .catalog:has(.filter [value="instrument"]:checked)
-    .card:not([data-family="instrument"]),
+    .shelf:not([data-family="instrument"]),
   .catalog:has(.filter [value="effect"]:checked)
-    .card:not([data-family="effect"]),
-  .catalog:has(.filter [value="midi"]:checked) .card:not([data-family="midi"]) {
+    .shelf:not([data-family="effect"]),
+  .catalog:has(.filter [value="midi"]:checked) .shelf:not([data-family="midi"]),
+  .catalog:has(.filter [value="free"]:checked)
+    :is(
+      .card:not([data-tier="free"]),
+      .shelf:not(:has(.card[data-tier="free"])),
+      .shelf__count
+    ) {
     display: none;
+  }
+
+  /* A shelf is a heading across the list and then its cards, which stay the list's own items so
+     the rows of two shelves line up alike. */
+  .shelf {
+    display: contents;
+  }
+  .shelf__head {
+    grid-column: 1 / -1;
+    padding-block-start: var(--space-4);
+  }
+  .shelf__title {
+    font-size: var(--step-1);
+  }
+  .shelf__meta {
+    order: 1;
+    font-size: var(--step--2);
+    color: var(--ink-2);
+    white-space: nowrap;
   }
 
   /* Catalogue card: the whole card is the link to its plug-in's page. Its picture, kind, name,
@@ -2671,6 +2840,21 @@
   .card:hover .card__shot {
     scale: 1.03;
   }
+  /* On the picture's corner, so a new plug-in's card keeps the five rows every card has. */
+  .flag {
+    position: absolute;
+    inset-block-start: var(--space-3);
+    inset-inline-start: var(--space-3);
+    z-index: 2;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--step--2);
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
   .card__body {
     grid-row: span 4;
     display: grid;
@@ -2693,7 +2877,9 @@
     font-size: var(--step-1);
     font-stretch: 118%;
   }
-  .card__link {
+  /* The link in a tile's name covers the whole tile. */
+  .card__link,
+  .spotlight__link {
     text-decoration: none;
     &::after {
       content: "";
@@ -3155,8 +3341,12 @@
   .offer,
   .features li,
   .pager a,
+  .spotlight__row,
   .badge {
     border-color: CanvasText;
+  }
+  .flag {
+    border: 1px solid CanvasText;
   }
   .offer::before {
     background: CanvasText;
