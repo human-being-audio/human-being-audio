@@ -17,13 +17,13 @@
         "modRatio": 7.0,
         "fmIndex": 0.24,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
+        "fbAmount": 0.1,
         "modLevel": 0.44,
-        "subLevel": 0.25,
+        "subLevel": 0.22,
         "foldModel": "Five-Cell",
         "foldAmount": 0.44,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.78,
         "overdrive": 0.38,
         "noiseLevel": 0.0,
@@ -67,7 +67,7 @@
         "spaceMix": 0.34,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": 2.5,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 14.0,
@@ -167,6 +167,11 @@
             "source": "Mod 1",
             "dest": "foldAmount",
             "amount": 0.24
+        },
+        {
+            "source": "Wheel",
+            "dest": "spaceMix",
+            "amount": 0.32
         },
         {
             "source": "Macro 1",

@@ -14,67 +14,67 @@
         "macro8": 0.0,
         "oscShape": "Sine",
         "oscSym": 0.5,
-        "modRatio": 14.0,
-        "fmIndex": 0.46,
+        "modRatio": 17.5,
+        "fmIndex": 0.34,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.08,
+        "modLevel": 0.06,
+        "subLevel": 0.24,
         "foldModel": "Five-Cell",
-        "foldAmount": 0.52,
+        "foldAmount": 0.44,
         "foldSym": 0.0,
-        "foldTone": 0.35,
-        "foldMix": 0.92,
-        "overdrive": 0.18,
+        "foldTone": 0.1,
+        "foldMix": 0.88,
+        "overdrive": 0.16,
         "noiseLevel": 0.0,
         "unisonDetune": 0.18,
         "lpgMode": "Ping",
-        "lpgCutoff": 320.0,
-        "lpgStrike": 0.95,
-        "lpgDecay": 145.0,
-        "lpgRes": 0.58,
-        "lpgDamp": 0.55,
+        "lpgCutoff": 250.0,
+        "lpgStrike": 0.96,
+        "lpgDecay": 180.0,
+        "lpgRes": 0.56,
+        "lpgDamp": 0.58,
         "lpgEnvAmt": 0.48,
         "circuitRoute": "LPG -> Acid",
         "acidModel": "Liquid 12",
-        "acidCutoff": 5200.0,
-        "acidRes": 0.25,
-        "acidEnvAmt": 0.36,
+        "acidCutoff": 3600.0,
+        "acidRes": 0.24,
+        "acidEnvAmt": 0.26,
         "acidAccent": 0.45,
         "acidDrive": 0.24,
         "acidKeytrack": 0.45,
         "acidMix": 1.0,
         "ampAttack": 2.5,
-        "ampDecay": 210.0,
-        "ampSustain": 0.08,
-        "ampRelease": 180.0,
+        "ampDecay": 240.0,
+        "ampSustain": 0.06,
+        "ampRelease": 210.0,
         "modAttack": 3.0,
         "modDecay": 280.0,
         "modSustain": 0.15,
-        "pitchPunch": 12.0,
+        "pitchPunch": 5.0,
         "seqMode": "Seq",
         "seqRate": "1/16",
         "arpPattern": "Up",
         "arpOctaves": "2 Oct",
         "seqSwing": 0.24,
-        "seqGate": 0.32,
+        "seqGate": 0.34,
         "seqSlideTime": 65.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.22,
-        "delayMix": 0.3,
+        "chorusMix": 0.1,
+        "delayMix": 0.28,
         "delayTime": "1/8D",
-        "delayFb": 0.5,
-        "spaceMix": 0.26,
+        "delayFb": 0.48,
+        "spaceMix": 0.28,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": 3.0,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 14.0,
         "bendRange": "±2 st",
         "octave": "0 oct",
         "unisonVoices": "1",
-        "modRatioLock": false,
+        "modRatioLock": true,
         "modFine": 0.0,
         "subOctave": "-1 Oct",
         "modRelease": 240.0,
@@ -148,7 +148,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Dark",
+        "Filter",
         "Warp",
         "Strike",
         "Cross",
@@ -165,28 +165,33 @@
         },
         {
             "source": "Seq Acc",
-            "dest": "pitchPunch",
-            "amount": 0.28
+            "dest": "foldSym",
+            "amount": 0.3
         },
         {
             "source": "Mod 1",
             "dest": "lpgDamp",
-            "amount": 0.25
+            "amount": 0.24
+        },
+        {
+            "source": "Wheel",
+            "dest": "fmIndex",
+            "amount": 0.36
         },
         {
             "source": "Macro 1",
             "dest": "acidCutoff",
-            "amount": -0.76
+            "amount": 0.54
         },
         {
             "source": "Macro 1",
-            "dest": "acidRes",
-            "amount": 0.3
+            "dest": "foldTone",
+            "amount": 0.52
         },
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": 0.06
+            "amount": -0.14
         },
         {
             "source": "Macro 2",
@@ -357,235 +362,234 @@
             "on": true,
             "semi": 0,
             "accent": true,
-            "fold": -0.308,
-            "cut": -0.081,
+            "fold": -0.233,
+            "cut": -0.033,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 7,
-            "fold": -0.534,
-            "cut": -0.324,
+            "fold": -0.463,
+            "cut": -0.278,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 12,
-            "fold": -0.147,
-            "cut": -0.157,
+            "fold": -0.128,
+            "cut": -0.134,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 5,
             "accent": true,
-            "fold": 0.59,
-            "cut": 0.338,
+            "fold": 0.544,
+            "cut": 0.326,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 10,
-            "fold": 0.596,
-            "cut": 0.29,
+            "fold": 0.516,
+            "cut": 0.248,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 15,
             "ratchet": 2,
-            "fold": 0.447,
-            "cut": 0.347,
+            "fold": 0.387,
+            "cut": 0.298,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 7,
-            "cut": 0.232,
+            "cut": 0.199,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 0,
             "accent": true,
-            "fold": -0.205,
+            "fold": -0.144,
             "cut": 0.252,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 12,
-            "fold": -0.594,
-            "cut": -0.229,
+            "fold": -0.515,
+            "cut": -0.196,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 17,
-            "fold": -0.33,
-            "cut": -0.347,
+            "fold": -0.286,
+            "cut": -0.297,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 3,
             "accent": true,
-            "fold": 0.409,
-            "cut": -0.042,
+            "fold": 0.388,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 10,
             "ratchet": 3,
-            "fold": 0.54,
-            "cut": -0.093,
+            "fold": 0.468,
+            "cut": -0.079,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 14,
-            "fold": 0.553,
-            "cut": 0.153,
+            "fold": 0.479,
+            "cut": 0.131,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 0,
             "accent": true,
-            "fold": 0.44,
-            "cut": 0.573,
+            "fold": 0.415,
+            "cut": 0.527,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 7,
-            "fold": -0.302,
-            "cut": 0.332,
+            "fold": -0.262,
+            "cut": 0.285,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 12,
-            "fold": -0.589,
-            "cut": 0.177,
+            "fold": -0.51,
+            "cut": 0.151,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 5,
             "accent": true,
-            "fold": -0.225,
-            "cut": 0.184,
+            "fold": -0.162,
+            "cut": 0.193,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 10,
-            "fold": -0.039,
-            "cut": -0.277,
+            "fold": -0.034,
+            "cut": -0.237,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 15,
-            "fold": 0.424,
-            "cut": -0.349,
+            "fold": 0.368,
+            "cut": -0.299,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 7,
-            "fold": 0.599,
-            "cut": -0.249,
+            "fold": 0.519,
+            "cut": -0.213,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 0,
             "accent": true,
-            "fold": 0.616,
-            "cut": 0.225,
+            "fold": 0.567,
+            "cut": 0.229,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 12,
-            "fold": -0.116,
-            "cut": 0.212,
+            "fold": -0.1,
+            "cut": 0.181,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 17,
-            "fold": -0.519,
-            "cut": 0.343,
+            "fold": -0.449,
+            "cut": 0.294,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 3,
             "accent": true,
-            "fold": -0.319,
-            "cut": 0.554,
+            "fold": -0.243,
+            "cut": 0.511,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 10,
-            "fold": -0.232,
-            "cut": 0.114,
+            "fold": -0.201,
+            "cut": 0.098,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 14,
-            "fold": 0.262,
-            "cut": -0.132,
+            "fold": 0.227,
+            "cut": -0.113,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 0,
             "accent": true,
-            "fold": 0.828,
-            "cut": -0.063,
+            "fold": 0.751,
+            "cut": -0.018,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 7,
-            "fold": 0.501,
-            "cut": -0.339,
+            "fold": 0.435,
+            "cut": -0.29,
             "ping": 0.238
         },
         {
             "on": false,
             "semi": 12,
-            "fold": 0.083,
-            "cut": -0.196,
+            "fold": 0.072,
+            "cut": -0.168,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 5,
             "accent": true,
-            "fold": -0.141,
-            "cut": 0.294,
+            "fold": -0.089,
+            "cut": 0.288,
             "ping": 0.85
         },
         {
             "on": true,
             "semi": 10,
-            "fold": -0.6,
-            "cut": 0.262,
+            "fold": -0.52,
+            "cut": 0.225,
             "ping": 0.238
         },
         {
             "on": true,
             "semi": 15,
-            "fold": -0.401,
-            "cut": 0.35,
+            "fold": -0.347,
+            "cut": 0.3,
             "ping": 0.238
         }
     ]

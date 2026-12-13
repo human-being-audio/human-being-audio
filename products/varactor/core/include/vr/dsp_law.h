@@ -273,8 +273,10 @@ inline double vactrolCutoffHz(double baseCutoffHz, double conductance) noexcept 
     const double base = std::clamp(baseCutoffHz, 30.0, 20000.0);
     const double g = std::clamp(conductance, 0.0, 1.0);
     const double baseNorm = std::log(base / 30.0) / std::log(20000.0 / 30.0);
-    const double curved = std::pow(g, 0.72);
-    const double norm = std::clamp(baseNorm + curved * (1.0 - 0.35 * baseNorm), 0.0, 1.0);
+    // Authentic CdS photoresistor sweep: blooms musically (~3.5-4.5 octaves above base at full strike)
+    // instead of slamming flat into 20 kHz, preserving warm woody 292e resonance throughout the decay!
+    const double curved = std::pow(g, 0.85);
+    const double norm = std::clamp(baseNorm + (1.0 - baseNorm) * (0.68 * curved), 0.0, 1.0);
     return 30.0 * std::pow(20000.0 / 30.0, norm);
 }
 
@@ -336,7 +338,7 @@ inline double acidFeedbackK(AcidModel model, double res) noexcept HBA_NONBLOCKIN
     case AcidModel::nord24:
         return 3.88 * r;
     case AcidModel::acidBp:
-        return 3.72 * r;
+        return 3.55 * r;
     default:
         return 0.0;
     }
@@ -346,7 +348,7 @@ inline double acidPassbandComp(AcidModel model, double res) noexcept HBA_NONBLOC
     const double r = std::clamp(res, 0.0, 1.0);
     switch (model) {
     case AcidModel::acid18:
-        return 1.0 + 0.14 * acidFeedbackK(model, r);
+        return 1.0 + 0.38 * acidFeedbackK(model, r); // Preserves punchy acid bass weight under high squelch
     case AcidModel::nord24:
         return 1.0 + 0.65 * acidFeedbackK(model, r); // Bass-compensated 24 dB ladder preservation
     default:
@@ -397,11 +399,13 @@ inline std::complex<double> acidResponse(AcidModel model, double cutoffHz, doubl
         return (g * g) / denom;
     }
     case AcidModel::acidBp: {
+        // Warm, punchy 12/24 dB hybrid ladder bandpass (p - p^3) retains rich low-mid body instead of thin 9 kHz shriek.
         const double k = acidFeedbackK(model, res);
         const auto p = g / (g + jT);
         const auto p2 = p * p;
+        const auto p3 = p2 * p;
         const auto p4 = p2 * p2;
-        return (2.2 * (p2 - p4)) / (1.0 + k * p4);
+        return (1.65 * (p - p3)) / (1.0 + k * p4);
     }
     case AcidModel::notchMorph: {
         const double R = liquidSvfR(model, res);

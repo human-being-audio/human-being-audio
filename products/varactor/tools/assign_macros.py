@@ -117,7 +117,7 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
         4: [("fmIndex", 0.52), ("fbAmount", 0.44), ("outputGain", 0.08)],
     },
     "10-jp-feedback-shredder.json": {
-        5: [("overdrive", 0.64), ("oscSym", 0.72), ("foldTone", -0.56)],
+        5: [("overdrive", 0.64), ("oscSym", 0.72), ("foldTone", -0.56), ("outputGain", -0.14)],
     },
     "12-minimal-micro-blip.json": {
         1: [("acidCutoff", 0.72), ("foldTone", 0.66), ("outputGain", -0.14)],
@@ -133,6 +133,9 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     },
     "20-trance-gate-pleat.json": {
         7: [("lpgDecay", 0.78), ("ampDecay", 0.72), ("ampRelease", 0.72)],
+    },
+    "21-fivecell-glass-arp.json": {
+        1: [("acidCutoff", -0.84), ("lpgCutoff", -0.52), ("acidRes", 0.28)],
     },
     "27-dub-chord-stabs-arp.json": {
         7: [("lpgDecay", 0.88), ("ampDecay", 0.85), ("ampRelease", 0.85), ("ampSustain", 0.45), ("outputGain", -0.14)],
@@ -155,12 +158,18 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
         6: [("acidRes", 0.32), ("acidAccent", 0.30), ("foldTone", 0.48), ("outputGain", -0.50)],
         7: [("lpgDecay", 0.64), ("ampRelease", 0.62), ("outputGain", -0.32)],
     },
+    "38-concrete-lpg-knock.json": {
+        5: [("overdrive", 0.78), ("acidDrive", 0.68), ("foldSym", 0.56), ("outputGain", -0.16)],
+    },
     "39-acid-siren-riser.json": {
         3: [("lpgCutoff", -0.98), ("lpgRes", 0.78), ("foldTone", -0.94), ("outputGain", 0.08)],
         5: [("overdrive", -0.54), ("oscSym", 0.72), ("foldTone", -0.60)],
     },
+    "41-industrial-ring-clang.json": {
+        5: [("overdrive", 0.78), ("acidDrive", 0.72), ("foldTone", -0.58), ("outputGain", -0.16)],
+    },
     "45-strobe-notch-stab.json": {
-        2: [("foldAmount", 0.54), ("foldSym", 0.62), ("outputGain", -0.40)],
+        2: [("foldAmount", 0.54), ("foldSym", 0.62), ("outputGain", -0.10)],
         4: [("fmIndex", 0.56), ("fbAmount", 0.48), ("outputGain", -0.38)],
         5: [("overdrive", 0.56), ("acidDrive", 0.50), ("outputGain", -0.36)],
     },
@@ -175,7 +184,7 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     },
     "57-organic-bamboo-chime.json": {
         1: [("acidCutoff", -0.24), ("foldTone", 0.50), ("outputGain", -0.32)],
-        2: [("foldAmount", 0.42), ("foldSym", 0.52), ("outputGain", -0.36)],
+        2: [("foldAmount", 0.42), ("foldSym", 0.52), ("outputGain", -0.06)],
         4: [("fmIndex", 0.46), ("fbAmount", 0.46), ("outputGain", -0.24)],
         5: [("overdrive", 0.52), ("acidDrive", 0.46), ("outputGain", -0.40)],
         6: [("acidRes", 0.40), ("acidAccent", 0.36), ("foldTone", 0.54), ("outputGain", -0.50)],
@@ -202,6 +211,9 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     "74-hard-sync-blade.json": {
         1: [("acidCutoff", 0.46), ("foldTone", 0.48), ("outputGain", -0.24)],
     },
+    "76-acid-303-solo-glide.json": {
+        3: [("lpgCutoff", -0.98), ("lpgEnvAmt", -0.95), ("lpgRes", 0.78), ("acidCutoff", -0.34)],
+    },
     "85-broken-clock-ping.json": {
         1: [("acidCutoff", -0.30), ("foldTone", 0.58), ("outputGain", -0.22)],
         5: [("overdrive", 0.58), ("oscSym", 0.56), ("outputGain", -0.22)],
@@ -210,6 +222,9 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     "86-ferrofluid-ring-warp.json": {
         1: [("acidCutoff", 0.72), ("foldTone", 0.72), ("outputGain", -0.14)],
         5: [("overdrive", 0.80), ("acidDrive", 0.74), ("foldSym", 0.68), ("outputGain", -0.16)],
+    },
+    "88-micro-ratchet-matrix.json": {
+        3: [("lpgCutoff", 0.64), ("lpgRes", 0.44), ("outputGain", -0.32)],
     },
     "89-comb-glass-fracture.json": {
         5: [("overdrive", 0.74), ("acidDrive", 0.64), ("foldTone", 0.56), ("outputGain", -0.36)],
@@ -221,6 +236,7 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     },
     "92-cds-amber-horizon.json": {
         5: [("overdrive", 0.82), ("acidDrive", 0.72), ("foldTone", 0.58), ("outputGain", -0.18)],
+        8: [("spaceMix", -0.50), ("chorusMix", -0.44), ("stereoWidth", -0.85)],
     },
     "94-velvet-acid-strings.json": {
         3: [("lpgCutoff", -0.82), ("lpgEnvAmt", -0.58), ("foldTone", -0.54), ("outputGain", 0.26)],
@@ -228,8 +244,12 @@ PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
     "96-submerged-dub-organ.json": {
         5: [("overdrive", 0.80), ("acidDrive", 0.74), ("foldTone", 0.62), ("outputGain", -0.18)],
     },
+    "98-obsidian-chamber-keys.json": {
+        1: [("acidCutoff", 0.54), ("foldTone", 0.52), ("outputGain", -0.26)],
+    },
     "99-incandescent-finale.json": {
         5: [("overdrive", 0.80), ("acidDrive", 0.72), ("foldTone", 0.62), ("outputGain", -0.18)],
+        8: [("spaceMix", -0.48), ("chorusMix", -0.42), ("stereoWidth", -0.88)],
     },
 }
 
@@ -420,18 +440,29 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         ]
 
     # Macro 7: Envelope / Vactrol Decay Length (or Snappy Pluck shortening on sustained patches)
+    amp_att = float(params.get("ampAttack", 8.0))
     if cat in ("Leads", "Bass") and amp_sus >= 0.55:
         slot_routes[7] = [
-            ("ampSustain", -0.56),
-            ("lpgDecay", -0.60),
-            ("outputGain", 0.12),
+            ("ampDecay", -0.62),
+            ("ampSustain", -0.68),
+            ("lpgDecay", -0.52),
+            ("outputGain", 0.06),
         ]
     elif cat in ("Pads & Chords", "Leads", "Init") or amp_sus >= 0.55:
-        slot_routes[7] = [
-            ("ampSustain", -0.74),
-            ("lpgDecay", -0.66),
-            ("modDecay", -0.56),
-        ]
+        if amp_att > 120.0:
+            slot_routes[7] = [
+                ("ampAttack", -0.52),
+                ("ampDecay", -0.70),
+                ("ampSustain", -0.74),
+                ("outputGain", -0.10),
+            ]
+        else:
+            slot_routes[7] = [
+                ("ampDecay", -0.58),
+                ("ampSustain", -0.68),
+                ("lpgDecay", -0.56),
+                ("outputGain", 0.06),
+            ]
     else:
         slot_routes[7] = [
             ("lpgDecay", 0.76 if lpg_dec < 900.0 else -0.64),
@@ -441,10 +472,12 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
 
     # Macro 8: Dimension Chorus, Ping-Pong Delay & Dark Space Chamber
     if (space_mix + delay_mix) > 0.72:
+        # Match each wet send's rest value so 0 -> 100% travels smoothly to dry without bottoming out at 50%!
         slot_routes[8] = [
-            ("spaceMix", -0.66),
-            ("delayMix", -0.62),
-            ("chorusMix", -0.52 if chorus_mix > 0.25 else 0.48),
+            ("spaceMix", -round(min(0.95, max(0.35, space_mix)), 2)),
+            ("delayMix", -round(min(0.95, max(0.28, delay_mix)), 2)),
+            ("stereoWidth", -0.58),
+            ("chorusMix", -round(min(0.95, chorus_mix), 2) if chorus_mix > 0.18 else 0.42),
         ]
     else:
         slot_routes[8] = [
@@ -485,6 +518,7 @@ def rewritten(filename: str, preset: dict) -> dict:
                 "acidCutoff",
                 "foldAmount",
                 "spaceMix",
+                "stereoWidth",
             ):
                 counts[rt_item["source"]] -= 1
                 drop_needed -= 1

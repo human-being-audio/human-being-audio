@@ -192,7 +192,7 @@ struct AcidFilter {
             s3 = nonlinear ? softRail(2.0 * y3 - s3, 5.0) : (2.0 * y3 - s3);
             s4 = nonlinear ? softRail(2.0 * y4 - s4, 5.0) : (2.0 * y4 - s4);
 
-            out = 2.2 * (y2 - y4);
+            out = 1.65 * (y1 - y3);
             break;
         }
         case AcidModel::liquid12:

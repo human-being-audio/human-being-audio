@@ -17,13 +17,13 @@
         "modRatio": 12.0,
         "fmIndex": 0.18,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.22,
         "foldModel": "Sine Fold",
         "foldAmount": 0.28,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.62,
         "overdrive": 0.18,
         "noiseLevel": 0.0,
@@ -67,7 +67,7 @@
         "spaceMix": 0.38,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": -2.5,
         "voiceMode": "Legato",
         "glideMode": "Legato",
         "glideMs": 92.0,
@@ -169,6 +169,11 @@
             "amount": 0.24
         },
         {
+            "source": "Wheel",
+            "dest": "acidRes",
+            "amount": 0.22
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.54
@@ -260,18 +265,23 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.56
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.6
+            "amount": -0.52
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": 0.12
+            "amount": 0.06
         },
         {
             "source": "Macro 8",

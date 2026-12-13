@@ -17,9 +17,9 @@
         "modRatio": 19.0,
         "fmIndex": 0.36,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.22,
         "foldModel": "Sine Fold",
         "foldAmount": 0.46,
         "foldSym": 0.0,
@@ -171,17 +171,17 @@
         {
             "source": "Macro 1",
             "dest": "acidCutoff",
-            "amount": -0.76
+            "amount": -0.84
+        },
+        {
+            "source": "Macro 1",
+            "dest": "lpgCutoff",
+            "amount": -0.52
         },
         {
             "source": "Macro 1",
             "dest": "acidRes",
-            "amount": 0.3
-        },
-        {
-            "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": 0.06
+            "amount": 0.28
         },
         {
             "source": "Macro 2",

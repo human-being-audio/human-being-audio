@@ -17,13 +17,13 @@
         "modRatio": 18.0,
         "fmIndex": 0.58,
         "xmodMode": "Sync",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.22,
         "foldModel": "Chebyshev",
         "foldAmount": 0.66,
         "foldSym": -0.26,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.78,
         "overdrive": 0.32,
         "noiseLevel": 0.0,
@@ -260,33 +260,43 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.74
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.66
+            "amount": -0.56
         },
         {
             "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": 0.06
         },
         {
             "source": "Macro 8",
             "dest": "spaceMix",
-            "amount": -0.66
+            "amount": -0.44
         },
         {
             "source": "Macro 8",
             "dest": "delayMix",
-            "amount": -0.62
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoWidth",
+            "amount": -0.58
         },
         {
             "source": "Macro 8",
             "dest": "chorusMix",
-            "amount": -0.52
+            "amount": -0.38
         }
     ],
     "curves": {

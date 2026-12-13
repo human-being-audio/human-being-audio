@@ -1002,9 +1002,15 @@ struct Engine::Impl {
                 const double glideAlpha = (activeGlideMs <= 0.1)
                                               ? 1.0
                                               : (1.0 - std::exp(-1.0 / (activeGlideMs * 0.001 * sampleRate)));
-                const double punchDecay = std::exp(-1.0 / (0.022 * sampleRate));
+                // Snappy 7.5 ms analog drum-head transient decay (decays cleanly within ~22 ms — zero Atari laser tail!).
+                const double punchDecay = std::exp(-1.0 / (0.0075 * sampleRate));
                 const double accentDecay = std::exp(-1.0 / (0.140 * sampleRate));
-                const double noiseBurstDecay = std::exp(-1.0 / (0.028 * sampleRate));
+                const double noiseBurstDecay = std::exp(-1.0 / (0.024 * sampleRate));
+                // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on chords).
+                const double analogDriftSt =
+                    0.015 * std::sin(freePhaseSec * (0.43 + 0.17 * static_cast<double>(vi)) + v.voiceRnd * 3.14) +
+                    0.012 * v.voiceRnd;
+                const double analogFilterSpread = 1.0 + 0.018 * v.voiceRnd;
 
                 // Effective per-voice parameters (combining matrix + per-step sequencer locks!)
                 const double oscSym = static_cast<double>(vp[ParamId::oscSym]);
@@ -1055,8 +1061,9 @@ struct Engine::Impl {
                     const double aEnv = v.ampEnv.tick(ampCoefs);
                     const double mEnv = v.modEnv.tick(modCoefs);
 
-                    const double notePitch =
-                        v.currentNotePitch + octaveSt + masterBendSt + mBendSt + pitchPunchSt * v.pitchPunchEnv;
+                    const double punchCurved = v.pitchPunchEnv * v.pitchPunchEnv;
+                    const double notePitch = v.currentNotePitch + octaveSt + masterBendSt + mBendSt +
+                                             pitchPunchSt * punchCurved + analogDriftSt;
                     const double baseHz = std::clamp(hba::dsp::midiToHz(notePitch), 16.0, 14000.0);
 
                     if (isPara) {
@@ -1073,13 +1080,15 @@ struct Engine::Impl {
                     }
 
                     // Compute Acid cutoff with keytrack, CV envelope sweep, step lock & accent surge.
+                    // Clamp consistently to audible ceiling (never osFs*0.44 = 42 kHz) so 1x/2x/4x Quality match identically!
                     const double ktOct = acidKeytrack * ((v.currentNotePitch - 60.0) / 12.0);
-                    const double envOct = acidEnvAmt * 5.2 * law::acidCvCurve(mEnv) *
+                    const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(mEnv) *
                                           (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.velocity);
-                    const double accOct = acidAccentAmt * 2.8 * v.accentCap;
-                    const double lockOct = v.stepCutLock * 3.8;
+                    const double accOct = acidAccentAmt * 2.5 * v.accentCap;
+                    const double lockOct = v.stepCutLock * 3.6;
+                    const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
                     const double effAcidHz = std::clamp(
-                        acidBaseHz * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, osFs * 0.44);
+                        acidBaseHz * analogFilterSpread * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, maxAcidHz);
                     const double effAcidRes = std::clamp(acidResBase + acidAccentAmt * 0.22 * v.accentCap, 0.0, 1.0);
                     const double effAcidDrive = std::clamp(acidDrive + acidAccentAmt * 0.25 * v.accentCap, 0.0, 1.0);
 
@@ -1151,7 +1160,7 @@ struct Engine::Impl {
                                     : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca)
                                            ? std::max(aEnv, paraTailFloor)
                                            : aEnv);
-                            const double paraScale = paraVoiceGate * velAmpScale * 0.42;
+                            const double paraScale = paraVoiceGate * velAmpScale * 0.54;
                             if (circuitRoute == CircuitRoute::splitSub) {
                                 const double sL = fL * paraScale;
                                 const double sR = fR * paraScale;
@@ -1227,7 +1236,7 @@ struct Engine::Impl {
                                 (lpgMode == LpgMode::ping)
                                     ? std::max(aEnv, std::min(1.0, vactrolG * 1.35))
                                     : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca) ? std::max(aEnv, tailFloor) : aEnv);
-                            const double amp = envGain * velAmpScale * 0.46;
+                            const double amp = envGain * velAmpScale * 0.60;
                             const double vOutL = outVoiceL * amp;
                             const double vOutR = outVoiceR * amp;
                             v.lastOutL = vOutL;
@@ -1305,12 +1314,13 @@ struct Engine::Impl {
                     paraLpgR.vSlow = paraLpgL.vSlow;
 
                     const double ktOct = acidKeytrack * ((paraLeadPitch[ni] - 60.0) / 12.0);
-                    const double envOct = acidEnvAmt * 5.2 * law::acidCvCurve(pMod) *
+                    const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(pMod) *
                                           (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * pVel);
-                    const double accOct = acidAccentAmt * 2.8 * pAcc;
-                    const double lockOct = paraLeadCutLock[ni] * 3.8;
+                    const double accOct = acidAccentAmt * 2.5 * pAcc;
+                    const double lockOct = paraLeadCutLock[ni] * 3.6;
+                    const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
                     const double effAcidHz =
-                        std::clamp(acidBaseHz * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, osFs * 0.44);
+                        std::clamp(acidBaseHz * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, maxAcidHz);
                     const double effAcidRes = std::clamp(acidResBase + acidAccentAmt * 0.22 * pAcc, 0.0, 1.0);
                     const double effAcidDrive = std::clamp(acidDriveBase + acidAccentAmt * 0.25 * pAcc, 0.0, 1.0);
                     if (n == chunk - 1) {

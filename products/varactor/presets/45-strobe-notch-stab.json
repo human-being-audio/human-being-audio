@@ -17,13 +17,13 @@
         "modRatio": 12.0,
         "fmIndex": 0.24,
         "xmodMode": "Sync",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.22,
         "foldModel": "Chebyshev",
         "foldAmount": 0.46,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.78,
         "overdrive": 0.34,
         "noiseLevel": 0.0,
@@ -60,7 +60,7 @@
         "seqGate": 0.55,
         "seqSlideTime": 65.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.22,
+        "chorusMix": 0.0,
         "delayMix": 0.3,
         "delayTime": "1/8D",
         "delayFb": 0.52,
@@ -196,7 +196,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.4
+            "amount": -0.1
         },
         {
             "source": "Macro 3",

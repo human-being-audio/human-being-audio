@@ -17,9 +17,9 @@
         "modRatio": 7.0,
         "fmIndex": 0.24,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
+        "fbAmount": 0.1,
         "modLevel": 0.38,
-        "subLevel": 0.25,
+        "subLevel": 0.22,
         "foldModel": "Sine Fold",
         "foldAmount": 0.28,
         "foldSym": 0.0,
@@ -276,17 +276,22 @@
         {
             "source": "Macro 8",
             "dest": "spaceMix",
-            "amount": -0.66
+            "amount": -0.42
         },
         {
             "source": "Macro 8",
             "dest": "delayMix",
-            "amount": -0.62
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoWidth",
+            "amount": -0.58
         },
         {
             "source": "Macro 8",
             "dest": "chorusMix",
-            "amount": -0.52
+            "amount": -0.36
         }
     ],
     "curves": {

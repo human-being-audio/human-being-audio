@@ -179,3 +179,27 @@ TEST_CASE("All five ADAA2 wavefolder laws have exact F2' == F1 and F1' == F0 der
         }
     }
 }
+
+TEST_CASE("Mod Ratio Lock snaps in log-frequency space and Vactrol cutoff blooms musically", "[core][math][regression]") {
+    // Log-space Ratio Lock must map 0 st -> 1.0x, +7 st -> 1.5x, +12 st -> 2.0x, +19 st -> 3.0x, -12 st -> 0.5x!
+    REQUIRE(vr::modFreqMultiplier(-24.0, 0.0, true) == Catch::Approx(0.25).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(-12.0, 0.0, true) == Catch::Approx(0.50).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(0.0, 0.0, true) == Catch::Approx(1.00).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(7.0, 0.0, true) == Catch::Approx(1.50).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(12.0, 0.0, true) == Catch::Approx(2.00).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(17.5, 0.0, true) == Catch::Approx(2.756).margin(1.0e-4));
+    REQUIRE(vr::modFreqMultiplier(19.0, 0.0, true) == Catch::Approx(3.00).margin(1.0e-6));
+    REQUIRE(vr::modFreqMultiplier(24.0, 0.0, true) == Catch::Approx(4.00).margin(1.0e-6));
+    // Unlocked mode tracks continuous semitone + fine-cent ratio
+    REQUIRE(vr::modFreqMultiplier(12.0, 100.0, false) == Catch::Approx(std::exp2(13.0 / 12.0)).margin(1.0e-6));
+
+    // CdS Vactrol cutoff law must bloom musically above baseHz without pegging flat at 20 kHz!
+    const double restHz = vr::law::vactrolCutoffHz(320.0, 0.0);
+    const double midHz = vr::law::vactrolCutoffHz(320.0, 0.65);
+    const double fullHz = vr::law::vactrolCutoffHz(320.0, 1.0);
+    REQUIRE(restHz == Catch::Approx(320.0).margin(1.0));
+    REQUIRE(midHz > 900.0);
+    REQUIRE(midHz < 6500.0);
+    REQUIRE(fullHz > midHz * 1.4);
+    REQUIRE(fullHz < 16000.0);
+}

@@ -17,13 +17,13 @@
         "modRatio": 12.0,
         "fmIndex": 0.18,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.22,
         "foldModel": "Chebyshev",
         "foldAmount": 0.46,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.82,
         "overdrive": 0.18,
         "noiseLevel": 0.0,
@@ -276,17 +276,22 @@
         {
             "source": "Macro 8",
             "dest": "spaceMix",
-            "amount": -0.66
+            "amount": -0.42
         },
         {
             "source": "Macro 8",
             "dest": "delayMix",
-            "amount": -0.62
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoWidth",
+            "amount": -0.58
         },
         {
             "source": "Macro 8",
             "dest": "chorusMix",
-            "amount": -0.52
+            "amount": -0.42
         }
     ],
     "curves": {

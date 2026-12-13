@@ -18,18 +18,18 @@
         "fmIndex": 0.24,
         "xmodMode": "TZ-FM",
         "fbAmount": 0.68,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "modLevel": 0.0,
+        "subLevel": 0.44,
         "foldModel": "Five-Cell",
         "foldAmount": 0.54,
         "foldSym": 0.18,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.78,
-        "overdrive": 0.32,
+        "overdrive": 0.36,
         "noiseLevel": 0.0,
         "unisonDetune": 0.3,
         "lpgMode": "Both",
-        "lpgCutoff": 540.0,
+        "lpgCutoff": 680.0,
         "lpgStrike": 0.68,
         "lpgDecay": 950.0,
         "lpgRes": 0.46,
@@ -37,14 +37,14 @@
         "lpgEnvAmt": 0.48,
         "circuitRoute": "LPG -> Acid",
         "acidModel": "Acid 18",
-        "acidCutoff": 780.0,
+        "acidCutoff": 920.0,
         "acidRes": 0.62,
         "acidEnvAmt": 0.36,
         "acidAccent": 0.45,
-        "acidDrive": 0.44,
+        "acidDrive": 0.46,
         "acidKeytrack": 0.45,
         "acidMix": 1.0,
-        "ampAttack": 260.0,
+        "ampAttack": 140.0,
         "ampDecay": 520.0,
         "ampSustain": 0.88,
         "ampRelease": 950.0,
@@ -63,11 +63,11 @@
         "chorusMix": 0.34,
         "delayMix": 0.3,
         "delayTime": "1/8D",
-        "delayFb": 0.42,
+        "delayFb": 0.4,
         "spaceMix": 0.48,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": 3.0,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 14.0,
@@ -265,33 +265,38 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampAttack",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.7
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
             "amount": -0.74
         },
         {
             "source": "Macro 7",
-            "dest": "lpgDecay",
-            "amount": -0.66
-        },
-        {
-            "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",
             "dest": "spaceMix",
-            "amount": -0.66
+            "amount": -0.48
         },
         {
             "source": "Macro 8",
             "dest": "delayMix",
-            "amount": -0.62
+            "amount": -0.3
         },
         {
             "source": "Macro 8",
-            "dest": "chorusMix",
-            "amount": -0.52
+            "dest": "stereoWidth",
+            "amount": -0.58
         }
     ],
     "curves": {

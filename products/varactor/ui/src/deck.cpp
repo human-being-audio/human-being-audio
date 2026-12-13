@@ -180,7 +180,7 @@ std::unique_ptr<Page> oscPage(Context& ctx) {
                 s = std::tanh((2.0 * phW - 1.0) * 0.8 + prev * (0.45 + 0.50 * fb) * 1.35);
 
             if (xmod == XModMode::ring)
-                s = s * (1.0 - fm) + s * std::tanh(2.2 * modSig) * fm;
+                s = s * (1.0 - fm) + s * (modSig / (1.0 + 0.14 * std::abs(modSig))) * 1.12 * fm;
             else if (xmod == XModMode::dualFold)
                 s = s * (1.0 + 0.6 * fm * modSig);
             prevFb2 = prevFb1;
@@ -485,6 +485,7 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                 k.add(s.foldLock);
                 k.add(s.cutoffLock);
                 k.add(s.pingLock);
+                k.add(static_cast<float>(s.prob));
             }
         }
         const float now = k.asFloat();
@@ -511,12 +512,13 @@ class DeckSeqEditor final : public visage::Frame, public Live {
 
         layoutHeader();
 
-        // 4 Lane tabs (NOTES, FOLD LOCK, CUT LOCK, PING LOCK)
-        static constexpr std::array<const char*, 4> kLanes{"NOTES", "FOLD LOCK", "CUT LOCK", "PING LOCK"};
-        for (int i = 0; i < 4; ++i) {
+        // 5 Lane tabs: NOTES, FOLD, CUT, PING, PROB (unlocks per-step generative probability!)
+        static constexpr std::array<const char*, 5> kLanes{"NOTES", "FOLD", "CUT", "PING", "PROB"};
+        for (int i = 0; i < 5; ++i) {
             const auto& lr = laneRects_[static_cast<std::size_t>(i)];
             const bool active = (ctx_.seqEditLane == i);
-            const unsigned col = (i == 0) ? acidLight() : ((i == 3) ? goldLight() : cyanLight());
+            const unsigned col =
+                (i == 0) ? acidLight() : ((i == 3 || i == 4) ? goldLight() : cyanLight());
             canvas.setColor(active ? hba::ui::colour::withAlpha(col, 0.22f) : t.inkA(0.045f));
             canvas.roundedRectangle(lr.x, lr.y, lr.w, lr.h, ctx_.px(3.5f));
             canvas.setColor(active ? hba::ui::colour::withAlpha(col, 0.65f) : t.inkA(0.09f));
@@ -525,9 +527,9 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                  active ? 0.96f : 0.60f, 6.6f, visage::Font::kCenter, lr.w, active ? col : t.ink);
         }
 
-        // Utility buttons on right: 1-16/17-32, ACID, EUCLID
-        const std::array<const char*, 3> bLbl{ctx_.seqPage == 0 ? "1-16" : "17-32", "ACID", "EUCLID"};
-        for (int i = 0; i < 3; ++i) {
+        // Utility buttons on right: 1-16/17-32, < (rot L), > (rot R), ACID, EUCLID
+        const std::array<const char*, 5> bLbl{ctx_.seqPage == 0 ? "1-16" : "17-32", "<", ">", "ACID", "EUCLID"};
+        for (int i = 0; i < 5; ++i) {
             const auto& br = btnRects_[static_cast<std::size_t>(i)];
             canvas.setColor(t.inkA(0.06f));
             canvas.roundedRectangle(br.x, br.y, br.w, br.h, ctx_.px(3.5f));
@@ -560,9 +562,9 @@ class DeckSeqEditor final : public visage::Frame, public Live {
             const int stepIdx = baseIdx + i;
             const auto& st = seq.steps[static_cast<std::size_t>(stepIdx)];
             const float cx = gx + static_cast<float>(i) * (cw + gap);
-            const bool inLen = (ctx_.seqEditLane == 0) ? (stepIdx < pitchLen) : (stepIdx < lockLen);
+            const bool inLen = (ctx_.seqEditLane == 0 || ctx_.seqEditLane == 4) ? (stepIdx < pitchLen) : (stepIdx < lockLen);
             const bool isHead =
-                (ctx_.seqEditLane == 0) ? (snap.seqPitchStep == stepIdx) : (snap.seqLockStep == stepIdx);
+                (ctx_.seqEditLane == 0 || ctx_.seqEditLane == 4) ? (snap.seqPitchStep == stepIdx) : (snap.seqLockStep == stepIdx);
 
             canvas.setColor(inLen ? ((i % 4 == 0) ? t.inkA(0.055f) : t.inkA(0.03f)) : t.inkA(0.012f));
             canvas.roundedRectangle(cx, gy, cw, gh, ctx_.px(3.0f));
@@ -594,7 +596,7 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                 std::snprintf(b, sizeof b, "%+.0f", static_cast<double>(val * 100.0f));
                 tabular(canvas, ctx_, b, cx, gy + gh - ctx_.px(12.0f), ctx_.px(10.0f), 7.2f, inLen ? 0.76f : 0.30f,
                         Weight::regular, visage::Font::kCenter, cw);
-            } else {
+            } else if (ctx_.seqEditLane == 3) {
                 const float bh = barH * std::clamp(st.pingLock, 0.0f, 1.0f);
                 if (bh > 1.0f && inLen) {
                     canvas.setColor(hba::ui::colour::withAlpha(goldLight(), isHead ? 0.96f : 0.78f));
@@ -604,6 +606,17 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                 std::snprintf(b, sizeof b, "%.0f", static_cast<double>(st.pingLock * 100.0f));
                 tabular(canvas, ctx_, b, cx, gy + gh - ctx_.px(12.0f), ctx_.px(10.0f), 7.2f, inLen ? 0.76f : 0.30f,
                         Weight::regular, visage::Font::kCenter, cw);
+            } else {
+                const float prob01 = std::clamp(static_cast<float>(st.prob) * 0.01f, 0.0f, 1.0f);
+                const float bh = barH * prob01;
+                if (bh > 1.0f && inLen && st.active) {
+                    canvas.setColor(hba::ui::colour::withAlpha(goldLight(), isHead ? 0.96f : 0.72f));
+                    canvas.roundedRectangle(cx + ctx_.px(3.0f), barBot - bh, cw - ctx_.px(6.0f), bh, ctx_.px(2.0f));
+                }
+                char b[8];
+                std::snprintf(b, sizeof b, "%d", static_cast<int>(st.prob));
+                tabular(canvas, ctx_, st.active ? b : "-", cx, gy + gh - ctx_.px(12.0f), ctx_.px(10.0f), 7.2f,
+                        st.active && inLen ? 0.80f : 0.30f, Weight::regular, visage::Font::kCenter, cw);
             }
 
             if (isHead) {
@@ -619,7 +632,7 @@ class DeckSeqEditor final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override {
         if (e.position.y >= ctx_.px(30.0f)) {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::seqLockDepth),
-                          "Drag across steps to draw notes or parameter locks; right-drag to clear or zero.");
+                          "Drag steps to paint notes, locks, or probability; Shift-drag snaps notes to minor scale; right-drag clears.");
         } else {
             ctx_.leaveTip(*this);
         }
@@ -635,7 +648,7 @@ class DeckSeqEditor final : public visage::Frame, public Live {
             return;
         layoutHeader();
         if (e.isLeftButton()) {
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < 5; ++i) {
                 const auto& r = laneRects_[static_cast<std::size_t>(i)];
                 if (e.position.x >= r.x && e.position.x <= r.x + r.w && e.position.y >= r.y && e.position.y <= r.y + r.h) {
                     ctx_.seqEditLane = i;
@@ -643,12 +656,16 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                     return;
                 }
             }
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < 5; ++i) {
                 const auto& r = btnRects_[static_cast<std::size_t>(i)];
                 if (e.position.x >= r.x && e.position.x <= r.x + r.w && e.position.y >= r.y && e.position.y <= r.y + r.h) {
                     if (i == 0) {
                         ctx_.seqPage = 1 - ctx_.seqPage;
                     } else if (i == 1) {
+                        rotatePattern(-1);
+                    } else if (i == 2) {
+                        rotatePattern(+1);
+                    } else if (i == 3) {
                         generateAcidPattern();
                     } else {
                         generateEuclidPattern();
@@ -666,12 +683,12 @@ class DeckSeqEditor final : public visage::Frame, public Live {
         dragReset_ = e.isRightButton();
         dragStartSeq_ = ctx_.model.sequence();
         ctx_.model.beginSeqEdit();
-        paintAt(e.position.x, e.position.y, dragReset_);
+        paintAt(e.position.x, e.position.y, dragReset_, e.isShiftDown());
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
         if (dragging_)
-            paintAt(e.position.x, e.position.y, dragReset_);
+            paintAt(e.position.x, e.position.y, dragReset_, e.isShiftDown());
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
@@ -689,20 +706,37 @@ class DeckSeqEditor final : public visage::Frame, public Live {
     };
 
     void layoutHeader() {
-        const float lw = ctx_.px(68.0f);
+        const std::array<float, 5> lW{46.0f, 44.0f, 38.0f, 42.0f, 44.0f};
         const float lh = ctx_.px(18.0f);
-        for (int i = 0; i < 4; ++i) {
-            const float lx = ctx_.px(6.0f) + static_cast<float>(i) * (lw + ctx_.px(3.5f));
+        float lx = ctx_.px(6.0f);
+        for (int i = 0; i < 5; ++i) {
+            const float lw = ctx_.px(lW[static_cast<std::size_t>(i)]);
             laneRects_[static_cast<std::size_t>(i)] = {lx, ctx_.px(4.0f), lw, lh};
+            lx += lw + ctx_.px(3.0f);
         }
-        const std::array<float, 3> bW{40.0f, 44.0f, 52.0f};
+        const std::array<float, 5> bW{38.0f, 20.0f, 20.0f, 42.0f, 48.0f};
         float rx = width() - ctx_.px(6.0f);
-        for (int i = 2; i >= 0; --i) {
+        for (int i = 4; i >= 0; --i) {
             const float bw = ctx_.px(bW[static_cast<std::size_t>(i)]);
             rx -= bw;
             btnRects_[static_cast<std::size_t>(i)] = {rx, ctx_.px(4.0f), bw, lh};
-            rx -= ctx_.px(3.5f);
+            rx -= ctx_.px(3.0f);
         }
+    }
+
+    static int quantizeMinorScale(int semi) {
+        static constexpr std::array<int, 7> kMinor{0, 2, 3, 5, 7, 8, 10};
+        const int oct = (semi >= 0) ? (semi / 12) : ((semi - 11) / 12);
+        const int pc = ((semi % 12) + 12) % 12;
+        int best = kMinor[0];
+        int bestD = std::abs(pc - best);
+        for (int k : kMinor) {
+            if (const int d = std::abs(pc - k); d < bestD) {
+                bestD = d;
+                best = k;
+            }
+        }
+        return std::clamp(oct * 12 + best, -24, 24);
     }
 
     int stepAtX(float px) const {
@@ -720,7 +754,7 @@ class DeckSeqEditor final : public visage::Frame, public Live {
         return stepAtX(px);
     }
 
-    void paintAt(float px, float py, bool resetVal) {
+    void paintAt(float px, float py, bool resetVal, bool snapScale) {
         const int step = stepAtX(px);
         if (step < 0)
             return;
@@ -738,17 +772,52 @@ class DeckSeqEditor final : public visage::Frame, public Live {
                 st.active = false;
             } else {
                 st.active = true;
-                st.semi = static_cast<std::int8_t>(std::clamp(static_cast<int>(std::lround(v01 * 48.0f - 24.0f)), -24, 24));
+                int semi = std::clamp(static_cast<int>(std::lround(v01 * 48.0f - 24.0f)), -24, 24);
+                if (snapScale)
+                    semi = quantizeMinorScale(semi);
+                st.semi = static_cast<std::int8_t>(semi);
             }
         } else if (ctx_.seqEditLane == 1) {
             st.foldLock = resetVal ? 0.0f : (v01 * 2.0f - 1.0f);
         } else if (ctx_.seqEditLane == 2) {
             st.cutoffLock = resetVal ? 0.0f : (v01 * 2.0f - 1.0f);
-        } else {
+        } else if (ctx_.seqEditLane == 3) {
             st.pingLock = resetVal ? 0.0f : v01;
+        } else {
+            st.prob = resetVal ? static_cast<std::uint8_t>(100)
+                               : static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(v01 * 100.0f)), 0, 100));
         }
         ctx_.model.setSequence(seq);
         redraw();
+    }
+
+    void rotatePattern(int dir) {
+        ctx_.model.beginSeqEdit();
+        SeqPattern cur = ctx_.model.sequence();
+        SeqPattern rot = cur;
+        const int pitchLen = std::clamp(static_cast<int>(std::lround(ctx_.model.get(ParamId::seqPitchLen))), 1, 32);
+        const int lockLen = std::clamp(static_cast<int>(std::lround(ctx_.model.get(ParamId::seqLockLen))), 1, 32);
+        const bool isPitchLane = (ctx_.seqEditLane == 0 || ctx_.seqEditLane == 4);
+        const int len = isPitchLane ? pitchLen : lockLen;
+        for (int i = 0; i < len; ++i) {
+            const int src = ((i - dir) % len + len) % len;
+            const auto& s = cur.steps[static_cast<std::size_t>(src)];
+            auto& d = rot.steps[static_cast<std::size_t>(i)];
+            if (isPitchLane) {
+                d.active = s.active;
+                d.semi = s.semi;
+                d.accent = s.accent;
+                d.slide = s.slide;
+                d.ratchet = s.ratchet;
+                d.prob = s.prob;
+            } else {
+                d.foldLock = s.foldLock;
+                d.cutoffLock = s.cutoffLock;
+                d.pingLock = s.pingLock;
+            }
+        }
+        ctx_.model.setSequence(rot);
+        ctx_.model.endSeqEdit();
     }
 
     void generateAcidPattern() {
@@ -814,8 +883,8 @@ class DeckSeqEditor final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
-    std::array<Rect, 4> laneRects_{};
-    std::array<Rect, 3> btnRects_{};
+    std::array<Rect, 5> laneRects_{};
+    std::array<Rect, 5> btnRects_{};
     bool dragging_ = false;
     bool dragReset_ = false;
     SeqPattern dragStartSeq_{};

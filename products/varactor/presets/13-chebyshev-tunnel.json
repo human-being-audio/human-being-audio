@@ -17,13 +17,13 @@
         "modRatio": 12.0,
         "fmIndex": 0.3,
         "xmodMode": "Dual-Fold",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
         "subLevel": 0.45,
         "foldModel": "Chebyshev",
         "foldAmount": 0.62,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.88,
         "overdrive": 0.3,
         "noiseLevel": 0.0,
@@ -60,7 +60,7 @@
         "seqGate": 0.52,
         "seqSlideTime": 65.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.22,
+        "chorusMix": 0.0,
         "delayMix": 0.26,
         "delayTime": "1/8D",
         "delayFb": 0.52,
@@ -260,18 +260,23 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.74
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.66
+            "amount": -0.56
         },
         {
             "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": 0.06
         },
         {
             "source": "Macro 8",

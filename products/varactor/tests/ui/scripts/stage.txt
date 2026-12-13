@@ -69,6 +69,12 @@ wheel 747 170 -1
 tick 4
 expect lpgMode 1 0.01
 
+# Clickable LPG Mode pill on Vactrol Halo header advances lpgMode cleanly
+down 808 81
+up 808 81
+tick 4
+expect lpgMode 2 0.01
+
 # 5. Acid Spectrum Card: Route pill click, Acid orb drag, and Wheel Acid Model
 down 1200 81
 up 1200 81
@@ -102,6 +108,10 @@ up 754 356
 right 0
 tick 4
 
+# Mouse-wheel pitch nudge on Stage Seq Ribbon step
+wheel 718 356 1
+tick 4
+
 down 1184 292
 up 1184 292
 tick 4
@@ -118,9 +128,22 @@ focus 2
 tick 8
 focus 3
 tick 8
-# Exercise Deck Seq Editor lane tabs & ACID/EUCLID buttons
+# Exercise Deck Seq Editor lane tabs (PING, PROB), rotation (< / >) & ACID/EUCLID buttons
 down 456 502
 up 456 502
+tick 4
+down 496 502
+up 496 502
+tick 4
+down 400 545
+drag 480 570
+up 480 570
+tick 4
+down 635 502
+up 635 502
+tick 4
+down 658 502
+up 658 502
 tick 4
 down 710 502
 up 710 502

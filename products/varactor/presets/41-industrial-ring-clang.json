@@ -14,40 +14,40 @@
         "macro8": 0.0,
         "oscShape": "Saw",
         "oscSym": 0.5,
-        "modRatio": 15.0,
-        "fmIndex": 0.74,
+        "modRatio": 6.0,
+        "fmIndex": 0.64,
         "xmodMode": "Ring",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.14,
+        "modLevel": 0.0,
+        "subLevel": 0.48,
         "foldModel": "Asym Pinch",
-        "foldAmount": 0.72,
+        "foldAmount": 0.58,
         "foldSym": 0.0,
-        "foldTone": 0.08,
-        "foldMix": 0.78,
-        "overdrive": 0.54,
-        "noiseLevel": 0.14,
+        "foldTone": -0.14,
+        "foldMix": 0.8,
+        "overdrive": 0.46,
+        "noiseLevel": 0.05,
         "unisonDetune": 0.18,
         "lpgMode": "Both",
-        "lpgCutoff": 1400.0,
-        "lpgStrike": 0.68,
-        "lpgDecay": 210.0,
+        "lpgCutoff": 1050.0,
+        "lpgStrike": 0.92,
+        "lpgDecay": 225.0,
         "lpgRes": 0.44,
-        "lpgDamp": 0.3,
+        "lpgDamp": 0.48,
         "lpgEnvAmt": 0.48,
-        "circuitRoute": "LPG -> Acid",
+        "circuitRoute": "Split Sub",
         "acidModel": "Acid BP",
-        "acidCutoff": 1650.0,
-        "acidRes": 0.66,
-        "acidEnvAmt": 0.36,
-        "acidAccent": 0.45,
-        "acidDrive": 0.6,
+        "acidCutoff": 680.0,
+        "acidRes": 0.54,
+        "acidEnvAmt": 0.26,
+        "acidAccent": 0.46,
+        "acidDrive": 0.48,
         "acidKeytrack": 0.45,
-        "acidMix": 1.0,
+        "acidMix": 0.68,
         "ampAttack": 2.5,
-        "ampDecay": 290.0,
-        "ampSustain": 0.18,
-        "ampRelease": 240.0,
+        "ampDecay": 310.0,
+        "ampSustain": 0.16,
+        "ampRelease": 280.0,
         "modAttack": 3.0,
         "modDecay": 280.0,
         "modSustain": 0.15,
@@ -60,21 +60,21 @@
         "seqGate": 0.55,
         "seqSlideTime": 65.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.22,
-        "delayMix": 0.3,
+        "chorusMix": 0.0,
+        "delayMix": 0.28,
         "delayTime": "1/16",
-        "delayFb": 0.54,
-        "spaceMix": 0.3,
+        "delayFb": 0.5,
+        "spaceMix": 0.34,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": 2.5,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 14.0,
         "bendRange": "±2 st",
         "octave": "0 oct",
         "unisonVoices": "1",
-        "modRatioLock": false,
+        "modRatioLock": true,
         "modFine": 0.0,
         "subOctave": "-1 Oct",
         "modRelease": 240.0,
@@ -86,7 +86,7 @@
         "seqLatch": false,
         "delayFreeMs": 280.0,
         "delayPingPong": true,
-        "spaceDecay": 0.55,
+        "spaceDecay": 0.68,
         "subMonoLock": true,
         "limit": true,
         "ceiling": -0.5,
@@ -161,12 +161,17 @@
         {
             "source": "Vactrol",
             "dest": "acidCutoff",
-            "amount": 0.34
+            "amount": 0.26
         },
         {
             "source": "Mod 1",
-            "dest": "modRatio",
-            "amount": 0.18
+            "dest": "modFine",
+            "amount": 0.28
+        },
+        {
+            "source": "Wheel",
+            "dest": "fmIndex",
+            "amount": 0.32
         },
         {
             "source": "Macro 1",
@@ -186,17 +191,17 @@
         {
             "source": "Macro 2",
             "dest": "foldAmount",
-            "amount": -0.62
+            "amount": 0.68
         },
         {
             "source": "Macro 2",
             "dest": "foldSym",
-            "amount": 0.72
+            "amount": 0.64
         },
         {
             "source": "Macro 2",
-            "dest": "foldTone",
-            "amount": -0.64
+            "dest": "outputGain",
+            "amount": -0.14
         },
         {
             "source": "Macro 3",
@@ -216,7 +221,7 @@
         {
             "source": "Macro 4",
             "dest": "modRatio",
-            "amount": -0.56
+            "amount": 0.56
         },
         {
             "source": "Macro 4",
@@ -231,17 +236,22 @@
         {
             "source": "Macro 5",
             "dest": "overdrive",
-            "amount": -0.58
-        },
-        {
-            "source": "Macro 5",
-            "dest": "oscSym",
-            "amount": 0.68
+            "amount": 0.78
         },
         {
             "source": "Macro 5",
             "dest": "acidDrive",
-            "amount": -0.54
+            "amount": 0.72
+        },
+        {
+            "source": "Macro 5",
+            "dest": "foldTone",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.16
         },
         {
             "source": "Macro 6",

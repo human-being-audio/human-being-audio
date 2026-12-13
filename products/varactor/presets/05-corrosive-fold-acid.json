@@ -18,12 +18,12 @@
         "fmIndex": 0.34,
         "xmodMode": "TZ-FM",
         "fbAmount": 0.32,
-        "modLevel": 0.15,
+        "modLevel": 0.0,
         "subLevel": 0.38,
         "foldModel": "Five-Cell",
         "foldAmount": 0.72,
         "foldSym": 0.28,
-        "foldTone": 0.08,
+        "foldTone": 0.04,
         "foldMix": 0.92,
         "overdrive": 0.48,
         "noiseLevel": 0.0,
@@ -60,11 +60,11 @@
         "seqGate": 0.56,
         "seqSlideTime": 75.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.22,
+        "chorusMix": 0.0,
         "delayMix": 0.26,
         "delayTime": "1/8D",
         "delayFb": 0.5,
-        "spaceMix": 0.18,
+        "spaceMix": 0.16,
         "stereoWidth": 1.15,
         "motion": 1.0,
         "outputGain": 0.0,
@@ -265,18 +265,23 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.74
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.66
+            "amount": -0.56
         },
         {
             "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": 0.06
         },
         {
             "source": "Macro 8",

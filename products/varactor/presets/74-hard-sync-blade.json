@@ -15,21 +15,21 @@
         "oscShape": "Saw",
         "oscSym": 0.5,
         "modRatio": 0.0,
-        "fmIndex": 0.64,
+        "fmIndex": 0.48,
         "xmodMode": "Sync",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.25,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.3,
         "foldModel": "Asym Pinch",
-        "foldAmount": 0.34,
+        "foldAmount": 0.3,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": -0.1,
         "foldMix": 0.78,
-        "overdrive": 0.4,
+        "overdrive": 0.36,
         "noiseLevel": 0.0,
         "unisonDetune": 0.22,
         "lpgMode": "LP",
-        "lpgCutoff": 5400.0,
+        "lpgCutoff": 4200.0,
         "lpgStrike": 0.68,
         "lpgDecay": 260.0,
         "lpgRes": 0.22,
@@ -37,16 +37,16 @@
         "lpgEnvAmt": 0.48,
         "circuitRoute": "LPG -> Acid",
         "acidModel": "Ladder 24",
-        "acidCutoff": 2800.0,
-        "acidRes": 0.46,
-        "acidEnvAmt": 0.44,
+        "acidCutoff": 1850.0,
+        "acidRes": 0.44,
+        "acidEnvAmt": 0.42,
         "acidAccent": 0.45,
-        "acidDrive": 0.44,
+        "acidDrive": 0.4,
         "acidKeytrack": 0.45,
         "acidMix": 1.0,
         "ampAttack": 2.5,
         "ampDecay": 520.0,
-        "ampSustain": 0.78,
+        "ampSustain": 0.8,
         "ampRelease": 240.0,
         "modAttack": 3.0,
         "modDecay": 340.0,
@@ -67,7 +67,7 @@
         "spaceMix": 0.24,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": 1.0,
         "voiceMode": "Legato",
         "glideMode": "Legato",
         "glideMs": 36.0,
@@ -161,7 +161,7 @@
         {
             "source": "Mod Env",
             "dest": "fmIndex",
-            "amount": 0.46
+            "amount": 0.38
         },
         {
             "source": "Wheel",
@@ -211,22 +211,22 @@
         {
             "source": "Macro 3",
             "dest": "foldTone",
-            "amount": -0.58
+            "amount": 0.58
         },
         {
             "source": "Macro 4",
-            "dest": "modRatio",
-            "amount": 0.56
+            "dest": "fmIndex",
+            "amount": 0.68
         },
         {
             "source": "Macro 4",
             "dest": "fbAmount",
-            "amount": 0.64
+            "amount": 0.54
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.06
+            "amount": -0.14
         },
         {
             "source": "Macro 5",
@@ -260,18 +260,23 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.56
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.6
+            "amount": -0.52
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": 0.12
+            "amount": 0.06
         },
         {
             "source": "Macro 8",

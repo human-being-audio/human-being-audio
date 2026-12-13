@@ -17,8 +17,8 @@
         "modRatio": 19.0,
         "fmIndex": 0.24,
         "xmodMode": "TZ-FM",
-        "fbAmount": 0.16,
-        "modLevel": 0.46,
+        "fbAmount": 0.1,
+        "modLevel": 0.42,
         "subLevel": 0.32,
         "foldModel": "Five-Cell",
         "foldAmount": 0.3,
@@ -67,7 +67,7 @@
         "spaceMix": 0.4,
         "stereoWidth": 1.15,
         "motion": 1.0,
-        "outputGain": 0.0,
+        "outputGain": -2.0,
         "voiceMode": "Poly",
         "glideMode": "Legato",
         "glideMs": 14.0,
@@ -169,6 +169,11 @@
             "amount": 0.22
         },
         {
+            "source": "Wheel",
+            "dest": "delayFb",
+            "amount": 0.26
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.54
@@ -265,33 +270,33 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.74
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.66
+            "amount": -0.56
         },
         {
             "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": 0.06
         },
         {
             "source": "Macro 8",
             "dest": "spaceMix",
-            "amount": -0.66
+            "amount": -0.4
         },
         {
             "source": "Macro 8",
-            "dest": "delayMix",
-            "amount": -0.62
-        },
-        {
-            "source": "Macro 8",
-            "dest": "chorusMix",
-            "amount": -0.52
+            "dest": "stereoWidth",
+            "amount": -0.58
         }
     ],
     "curves": {

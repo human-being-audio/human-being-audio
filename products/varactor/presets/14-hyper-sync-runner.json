@@ -15,21 +15,21 @@
         "oscShape": "Saw",
         "oscSym": 0.5,
         "modRatio": 0.0,
-        "fmIndex": 0.58,
+        "fmIndex": 0.44,
         "xmodMode": "Sync",
-        "fbAmount": 0.16,
-        "modLevel": 0.15,
-        "subLevel": 0.3,
+        "fbAmount": 0.1,
+        "modLevel": 0.0,
+        "subLevel": 0.36,
         "foldModel": "Five-Cell",
-        "foldAmount": 0.34,
+        "foldAmount": 0.3,
         "foldSym": 0.0,
-        "foldTone": 0.08,
+        "foldTone": -0.1,
         "foldMix": 0.78,
-        "overdrive": 0.36,
+        "overdrive": 0.34,
         "noiseLevel": 0.0,
         "unisonDetune": 0.18,
         "lpgMode": "LP",
-        "lpgCutoff": 3600.0,
+        "lpgCutoff": 3000.0,
         "lpgStrike": 0.68,
         "lpgDecay": 260.0,
         "lpgRes": 0.22,
@@ -37,11 +37,11 @@
         "lpgEnvAmt": 0.48,
         "circuitRoute": "LPG -> Acid",
         "acidModel": "Liquid 12",
-        "acidCutoff": 1850.0,
-        "acidRes": 0.54,
-        "acidEnvAmt": 0.48,
+        "acidCutoff": 1350.0,
+        "acidRes": 0.52,
+        "acidEnvAmt": 0.44,
         "acidAccent": 0.65,
-        "acidDrive": 0.44,
+        "acidDrive": 0.4,
         "acidKeytrack": 0.45,
         "acidMix": 1.0,
         "ampAttack": 2.5,
@@ -60,11 +60,11 @@
         "seqGate": 0.58,
         "seqSlideTime": 50.0,
         "seqLockDepth": 0.85,
-        "chorusMix": 0.28,
-        "delayMix": 0.28,
+        "chorusMix": 0.26,
+        "delayMix": 0.26,
         "delayTime": "1/8D",
-        "delayFb": 0.48,
-        "spaceMix": 0.18,
+        "delayFb": 0.46,
+        "spaceMix": 0.16,
         "stereoWidth": 1.15,
         "motion": 1.0,
         "outputGain": 0.0,
@@ -161,12 +161,17 @@
         {
             "source": "Mod Env",
             "dest": "fmIndex",
-            "amount": 0.44
+            "amount": 0.36
         },
         {
             "source": "Seq Acc",
             "dest": "fmIndex",
-            "amount": 0.28
+            "amount": 0.24
+        },
+        {
+            "source": "Wheel",
+            "dest": "fmIndex",
+            "amount": 0.34
         },
         {
             "source": "Macro 1",
@@ -211,22 +216,22 @@
         {
             "source": "Macro 3",
             "dest": "foldTone",
-            "amount": -0.58
+            "amount": 0.58
         },
         {
             "source": "Macro 4",
-            "dest": "modRatio",
-            "amount": 0.56
+            "dest": "fmIndex",
+            "amount": 0.68
         },
         {
             "source": "Macro 4",
             "dest": "fbAmount",
-            "amount": 0.64
+            "amount": 0.54
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.06
+            "amount": -0.14
         },
         {
             "source": "Macro 5",
@@ -260,18 +265,23 @@
         },
         {
             "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 7",
             "dest": "ampSustain",
-            "amount": -0.74
+            "amount": -0.68
         },
         {
             "source": "Macro 7",
             "dest": "lpgDecay",
-            "amount": -0.66
+            "amount": -0.56
         },
         {
             "source": "Macro 7",
-            "dest": "modDecay",
-            "amount": -0.56
+            "dest": "outputGain",
+            "amount": 0.06
         },
         {
             "source": "Macro 8",

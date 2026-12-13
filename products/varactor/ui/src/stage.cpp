@@ -205,6 +205,9 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::fmIndex));
         k.add(ctx_.model.get(ParamId::xmodMode));
         k.add(ctx_.model.get(ParamId::oscShape));
+        k.add(ctx_.model.get(ParamId::modRatio));
+        k.add(ctx_.model.get(ParamId::modFine));
+        k.add(ctx_.model.get(ParamId::modRatioLock));
         k.add(ctx_.model.get(ParamId::seqMode));
         k.add(ctx_.model.get(ParamId::touchPlay));
         k.add(static_cast<float>(ctx_.model.bounceState()));
@@ -216,6 +219,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             k.add(snap.vactrolGlow);
             k.add(snap.accentSurge);
             k.add(snap.foldEnergy);
+            k.add(static_cast<float>(snap.activeVoices));
         }
         const float now = k.asFloat();
         if (now != drawnKey_ || snap.active || pingFlash_ > 0.005f) {
@@ -323,15 +327,45 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         const float centerX = vx + vw * 0.50f;
         const float horizonY = vy + vh * 0.17f;
         const float floorSpanY = vh * 0.66f;
+        const float camShear = foldSym * 0.11f;
 
         auto project = [&](float u, float yVal, float z01) -> visage::Point {
-            // z01: 0 = far back, 1 = front hero crest
+            // z01: 0 = far back, 1 = front hero crest; subtle 3D camera shear responds to Fold Bias!
             const float persp = 0.54f + 0.50f * z01;
-            const float sx = centerX + u * (vw * 0.45f) * persp;
+            const float sx = centerX + (u + camShear * (1.0f - z01)) * (vw * 0.45f) * persp;
             const float baseY = horizonY + std::pow(z01, 1.15f) * floorSpanY;
             const float sy = baseY - yVal * (vh * 0.21f) * (0.56f + 0.46f * z01);
             return {sx, std::clamp(sy, vy + ctx_.px(2.0f), vy + vh - ctx_.px(2.0f))};
         };
+
+        // Subtle top-left live harmonic status pill (Osc/X-Mod/Ratio/Voices) inside viewport
+        {
+            const auto oscSh = static_cast<OscShape>(played.choice(ParamId::oscShape));
+            const auto xm = static_cast<XModMode>(played.choice(ParamId::xmodMode));
+            const double mRatio = modFreqMultiplier(played[ParamId::modRatio], played[ParamId::modFine],
+                                                    played.on(ParamId::modRatioLock));
+            char hud[96];
+            if (snap.active && snap.activeVoices > 0) {
+                std::snprintf(hud, sizeof hud, "%s × %s %.2f×  ·  %dV",
+                              upper(choices::oscShape[static_cast<std::size_t>(oscSh)]).c_str(),
+                              upper(choices::xmodMode[static_cast<std::size_t>(xm)]).c_str(), mRatio,
+                              snap.activeVoices);
+            } else {
+                std::snprintf(hud, sizeof hud, "%s × %s %.2f×",
+                              upper(choices::oscShape[static_cast<std::size_t>(oscSh)]).c_str(),
+                              upper(choices::xmodMode[static_cast<std::size_t>(xm)]).c_str(), mRatio);
+            }
+            const float pillW = ctx_.px(snap.active && snap.activeVoices > 0 ? 182.0f : 152.0f);
+            const float pillH = ctx_.px(17.0f);
+            const float pillX = ctx_.px(12.0f);
+            const float pillY = headH + ctx_.px(8.0f);
+            canvas.setColor(0xa60a0b0fu);
+            canvas.roundedRectangle(pillX, pillY, pillW, pillH, ctx_.px(4.0f));
+            canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.22f + 0.22f * glow));
+            canvas.roundedRectangleBorder(pillX, pillY, pillW, pillH, ctx_.px(4.0f), ctx_.px(0.8f));
+            caps(canvas, ctx_, hud, pillX + ctx_.px(6.0f), pillY + ctx_.px(3.5f), ctx_.px(9.5f), 0.84f, 6.8f,
+                 visage::Font::kLeft, pillW - ctx_.px(12.0f), cyanLight());
+        }
 
         // Perspective architectural grid floor beneath the 3D manifold
         for (int gx = -4; gx <= 4; ++gx) {
@@ -868,16 +902,31 @@ class VactrolHaloCard final : public visage::Frame, public Live {
         const float glow = std::clamp(std::max(snap.vactrolGlow, (shockwave_ > 0.0f ? (1.0f - shockwave_) : 0.0f)), 0.0f, 1.0f);
         const float lpgHz = snap.active ? snap.effectiveLpgHz : played[ParamId::lpgCutoff];
 
-        // Header
+        // Header + clickable LPG Mode pill
         caps(canvas, ctx_, "CdS VACTROL", ctx_.px(10.0f), ctx_.px(9.0f), ctx_.px(10.0f), 0.78f, 7.6f,
              visage::Font::kLeft, 0.0f, acidLight());
-        caps(canvas, ctx_, upper(choices::lpgMode[static_cast<std::size_t>(mode)]), w - ctx_.px(62.0f), ctx_.px(9.0f),
-             ctx_.px(10.0f), 0.86f, 7.4f, visage::Font::kRight, ctx_.px(52.0f), cyanLight());
+        layoutModeRect();
+        canvas.setColor(t.inkA(0.06f));
+        canvas.roundedRectangle(modeRect_.x, modeRect_.y, modeRect_.w, modeRect_.h, ctx_.px(3.5f));
+        canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.44f));
+        canvas.roundedRectangleBorder(modeRect_.x, modeRect_.y, modeRect_.w, modeRect_.h, ctx_.px(3.5f), ctx_.px(0.8f));
+        caps(canvas, ctx_, upper(choices::lpgMode[static_cast<std::size_t>(mode)]), modeRect_.x,
+             modeRect_.y + ctx_.px(3.5f), ctx_.px(9.5f), 0.92f, 6.8f, visage::Font::kCenter, modeRect_.w, cyanLight());
 
         // Photocell center
         const float cx = w * 0.5f;
         const float cy = h * 0.52f;
         const float baseR = std::min(w, h) * 0.31f;
+
+        // Subtle optical bezel graduation ticks (12 radial marks around the photocell housing)
+        for (int ti = 0; ti < 12; ++ti) {
+            const float ang = static_cast<float>(ti) * (2.0f * kPi / 12.0f);
+            const float r0 = baseR * 1.18f;
+            const float r1 = baseR * ((ti % 3 == 0) ? 1.30f : 1.25f);
+            canvas.setColor(t.inkA(ti % 3 == 0 ? 0.16f : 0.08f));
+            canvas.segment(cx + std::cos(ang) * r0, cy + std::sin(ang) * r0, cx + std::cos(ang) * r1,
+                           cy + std::sin(ang) * r1, ctx_.px(0.9f), true);
+        }
 
         // 1. Expanding optical shockwave on manual PING!
         if (shockwave_ > 0.001f) {
@@ -886,12 +935,12 @@ class VactrolHaloCard final : public visage::Frame, public Live {
             canvas.ring(cx - swR, cy - swR, swR * 2.0f, ctx_.px(2.4f * (1.0f - shockwave_ * 0.6f)));
         }
 
-        // 2. Slow-trap CdS persistence outer aura (cyan-chartreuse)
-        const float slowR = baseR * (1.08f + 0.24f * gSlow);
-        canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.06f + 0.22f * gSlow));
+        // 2. Slow-trap CdS persistence outer aura (warm photoluminescent amber-gold!)
+        const float slowR = baseR * (1.06f + 0.22f * gSlow);
+        canvas.setColor(hba::ui::colour::withAlpha(goldLight(), 0.05f + 0.20f * gSlow));
         canvas.circle(cx - slowR, cy - slowR, slowR * 2.0f);
-        canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.22f + 0.55f * gSlow));
-        canvas.ring(cx - baseR * 1.05f, cy - baseR * 1.05f, baseR * 2.10f, ctx_.px(1.6f + 1.5f * gSlow));
+        canvas.setColor(hba::ui::colour::withAlpha(goldLight(), 0.24f + 0.58f * gSlow));
+        canvas.ring(cx - baseR * 1.05f, cy - baseR * 1.05f, baseR * 2.10f, ctx_.px(1.6f + 1.6f * gSlow));
 
         // 3. Fast LED strike halo ring (incandescent acid chartreuse)
         const float fastR = baseR * (0.82f + 0.14f * gFast);
@@ -954,6 +1003,16 @@ class VactrolHaloCard final : public visage::Frame, public Live {
         }
         if (!e.isLeftButton())
             return;
+        layoutModeRect();
+        if (e.position.x >= modeRect_.x && e.position.x <= modeRect_.x + modeRect_.w && e.position.y >= modeRect_.y &&
+            e.position.y <= modeRect_.y + modeRect_.h) {
+            const int cur = choiceOf(ctx_, ParamId::lpgMode);
+            const int next = (cur + 1) % static_cast<int>(choices::lpgMode.size());
+            ctx_.model.begin(ParamId::lpgMode);
+            ctx_.model.set(ParamId::lpgMode, static_cast<float>(next));
+            ctx_.model.end(ParamId::lpgMode);
+            return;
+        }
         shockwave_ = 0.02f;
         ctx_.model.triggerPing(1.0f);
         pressed_ = true;
@@ -1006,6 +1065,16 @@ class VactrolHaloCard final : public visage::Frame, public Live {
     }
 
   private:
+    struct Rect {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    };
+
+    void layoutModeRect() {
+        const float mw = ctx_.px(48.0f);
+        const float mh = ctx_.px(16.0f);
+        modeRect_ = {width() - mw - ctx_.px(8.0f), ctx_.px(5.5f), mw, mh};
+    }
+
     void endDrag(bool cancelled) {
         pressed_ = false;
         if (dragging_) {
@@ -1017,6 +1086,7 @@ class VactrolHaloCard final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
+    Rect modeRect_{};
     bool pressed_ = false;
     bool dragging_ = false;
     float startY_ = 0.0f;
@@ -1584,16 +1654,20 @@ class StageSeqRibbon final : public visage::Frame, public Live {
         auto& st = seq.steps[static_cast<std::size_t>(step)];
 
         if (e.isRightButton() || (e.isLeftButton() && e.isShiftDown())) {
-            // Cycle Accent -> Slide -> Ratchet 2x -> Clean!
+            // Cycle Accent -> Slide -> Ratchet 2x -> Ratchet 3x -> Ratchet 4x -> Clean!
             ctx_.model.beginSeqEdit();
             if (!st.accent && !st.slide && st.ratchet == 1) {
                 st.active = true;
                 st.accent = true;
-            } else if (st.accent && !st.slide) {
+            } else if (st.accent && !st.slide && st.ratchet == 1) {
                 st.slide = true;
             } else if (st.slide && st.ratchet == 1) {
                 st.accent = false;
                 st.ratchet = 2;
+            } else if (st.ratchet == 2) {
+                st.ratchet = 3;
+            } else if (st.ratchet == 3) {
+                st.ratchet = 4;
             } else {
                 st.accent = false;
                 st.slide = false;
@@ -1644,6 +1718,31 @@ class StageSeqRibbon final : public visage::Frame, public Live {
         endStepDrag(e.isCancelled());
     }
 
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        if (dragStep_ >= 0)
+            return true;
+        if (std::abs(e.wheel_delta_y) < 1.0e-5f)
+            return false;
+        const int step = stepAt(e.position.x, e.position.y);
+        if (step < 0)
+            return false;
+        wheelAccum_ += e.wheel_delta_y;
+        const int notches = static_cast<int>(std::trunc(wheelAccum_));
+        if (notches == 0)
+            return true;
+        wheelAccum_ -= static_cast<float>(notches);
+        const int stride = e.isShiftDown() ? 12 : 1;
+        auto seq = ctx_.model.sequence();
+        auto& st = seq.steps[static_cast<std::size_t>(step)];
+        st.active = true;
+        st.semi = static_cast<std::int8_t>(std::clamp(static_cast<int>(st.semi) + notches * stride, -24, 24));
+        ctx_.model.beginSeqEdit();
+        ctx_.model.setSequence(seq);
+        ctx_.model.endSeqEdit();
+        redraw();
+        return true;
+    }
+
   private:
     struct Rect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
@@ -1690,6 +1789,7 @@ class StageSeqRibbon final : public visage::Frame, public Live {
     float dragStartY_ = 0.0f;
     int dragStartSemi_ = 0;
     SeqPattern dragStartSeq_{};
+    float wheelAccum_ = 0.0f;
     std::uint64_t drawnRev_ = 0;
     float drawnKey_ = -1.0f;
 };

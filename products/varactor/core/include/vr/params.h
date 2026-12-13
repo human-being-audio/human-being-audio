@@ -351,17 +351,27 @@ inline constexpr std::array<double, 7> kDelaySyncQuarters{
 };
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
-// Musical harmonic & West Coast bell ratios when Mod Ratio Lock is enabled.
-inline constexpr std::array<double, 15> kModRatios{
-    0.5, 0.75, 1.0, 1.41421356, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0,
+// Musical harmonic & West Coast bell ratios spanning -24 st (0.25x) to +24 st (4.0x) when Mod Ratio Lock is enabled.
+inline constexpr std::array<double, 13> kModRatios{
+    0.25, 0.5, 0.75, 1.0, 1.25, 1.41421356, 1.5, 2.0, 2.5, 2.756, 3.0, 3.5, 4.0,
 };
 
 inline double modFreqMultiplier(double ratioSt, double fineCents, bool ratioLock) noexcept HBA_NONBLOCKING {
+    const double rawRatio = std::exp2(ratioSt / 12.0);
+    const double fineMult = std::exp2(fineCents / 1200.0);
     if (!ratioLock)
-        return std::exp2((ratioSt + fineCents * 0.01) / 12.0);
-    const double t = std::clamp((ratioSt + 24.0) / 48.0, 0.0, 1.0);
-    const auto idx = static_cast<std::size_t>(std::lround(t * static_cast<double>(kModRatios.size() - 1u)));
-    return kModRatios[idx] * std::exp2(fineCents / 1200.0);
+        return rawRatio * fineMult;
+    // Snap to the nearest harmonic / West Coast bell ratio in log-frequency space so 0 st -> 1x, +12 st -> 2x, +19 st -> 3x!
+    double best = kModRatios[0];
+    double bestDist = std::abs(std::log2(rawRatio / best));
+    for (std::size_t i = 1; i < kModRatios.size(); ++i) {
+        const double d = std::abs(std::log2(rawRatio / kModRatios[i]));
+        if (d < bestDist) {
+            bestDist = d;
+            best = kModRatios[i];
+        }
+    }
+    return best * fineMult;
 }
 
 using ModMode = hba::dsp::LaneMode;

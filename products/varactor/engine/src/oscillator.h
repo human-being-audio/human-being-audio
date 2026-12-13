@@ -143,6 +143,9 @@ struct ComplexOscLayer {
     double prevFb1 = 0.0;
     double prevFb2 = 0.0;
     double prevMod = 0.0;
+    double syncDelaySig = 0.0;
+    bool syncDelayPrimed = false;
+    double ringModLp = 0.0;
     FeedbackOscLine fbLine{};
 
     void reset(double initialPhase = 0.0) noexcept HBA_NONBLOCKING {
@@ -151,6 +154,9 @@ struct ComplexOscLayer {
         prevFb1 = 0.0;
         prevFb2 = 0.0;
         prevMod = 0.0;
+        syncDelaySig = 0.0;
+        syncDelayPrimed = false;
+        ringModLp = 0.0;
         fbLine.reset();
     }
 
@@ -161,7 +167,8 @@ struct ComplexOscLayer {
 
     TickResult tick(double carrierHz, double modHz, double fs, OscShape shape, XModMode xmod, double oscSym,
                     double fmIndex, double fbAmount, double modLevel) noexcept HBA_NONBLOCKING {
-        const double invFs = 1.0 / std::max(fs, 8000.0);
+        const double safeFs = std::max(fs, 8000.0);
+        const double invFs = 1.0 / safeFs;
         const double dtC = std::clamp(carrierHz * invFs, 1.0e-6, 0.42);
         const double dtM = std::clamp(modHz * invFs, 1.0e-6, 0.42);
         // Smooth 2-sample averaged sinusoidal feedback prevents Nyquist limit-cycle chatter on discontinuous Saw/Pulse.
@@ -173,7 +180,6 @@ struct ComplexOscLayer {
             modPhaseEval += fbSmooth * (0.35 * fmIndex + 0.25 * fbAmount);
         }
         const double modSig = std::sin(kTwoPi * (modPhaseEval - std::floor(modPhaseEval)));
-        const double prevModPhase = modPhase;
         modPhase += dtM;
         bool modWrapped = false;
         if (modPhase >= 1.0) {
@@ -187,21 +193,26 @@ struct ComplexOscLayer {
         double crossBias = 0.0;
 
         bool syncReset = false;
+        double syncFracAfter = 0.0;
+        double syncPrePhase = 0.0;
         if (xmod == XModMode::tzFm) {
-            // True Thru-Zero Linear FM: instantaneous frequency can reverse through zero cleanly!
-            const double tzDepth = fmIndex * fmIndex * 6.5;
+            // True Thru-Zero Linear FM: instantaneous frequency reverses cleanly through zero;
+            // gentle anti-alias taper only when carrier+modulator approach Nyquist on top octaves.
+            const double hiGuard = 1.0 / (1.0 + std::pow(std::max(0.0, (carrierHz + modHz) / (safeFs * 0.28)), 2.0));
+            const double tzDepth = fmIndex * fmIndex * 6.2 * hiGuard;
             dtCEff = dtC * (1.0 + tzDepth * modSig);
             phaseOffset = fbSmooth * (0.28 * fbAmount);
         } else if (xmod == XModMode::sync) {
-            // Hard Sync: carrier frequency bent upward by fmIndex and reset on modulator wrap.
-            const double syncRatio = std::exp2(fmIndex * 3.0); // up to +3 octaves of screaming sync
+            // Hard Sync: carrier frequency swept up to +3 octaves and reset on modulator wrap with exact PolyBLEP.
+            const double syncRatio = std::exp2(fmIndex * 3.0);
             dtCEff = std::clamp(dtC * syncRatio, 1.0e-6, 0.44);
             if (modWrapped && fmIndex > 0.005) {
-                // Fractional phase continuity on reset without double-advancing dtCEff.
-                const double overshoot = (modPhase / std::max(dtM, 1.0e-7)) * dtCEff;
+                syncFracAfter = std::clamp(modPhase / std::max(dtM, 1.0e-7), 0.0, 1.0);
+                syncPrePhase = carrierPhase + (1.0 - syncFracAfter) * dtCEff;
+                syncPrePhase -= std::floor(syncPrePhase);
+                const double overshoot = syncFracAfter * dtCEff;
                 carrierPhase = overshoot - std::floor(overshoot);
                 syncReset = true;
-                (void)prevModPhase;
             }
             phaseOffset = fbSmooth * (0.22 * fbAmount);
         } else if (xmod == XModMode::feedback) {
@@ -225,20 +236,46 @@ struct ComplexOscLayer {
         const double clampedDt = std::min(std::abs(dtCEff), 0.42);
         if (shape == OscShape::feedback) {
             const double sawDrive = evalCoreWave(OscShape::saw, evalP, clampedDt, 0.5);
-            carrierSig = fbLine.tick(sawDrive, carrierHz, fs, fbAmount, oscSym);
+            carrierSig = fbLine.tick(sawDrive, carrierHz, safeFs, fbAmount, oscSym);
         } else {
             carrierSig = evalCoreWave(shape, evalP, clampedDt, oscSym);
             if (fbAmount > 0.01 && xmod != XModMode::feedback) {
-                // Subtle resonant feedback sheen available on every core shape.
                 const double fbWave = std::sin(kTwoPi * (evalPWrapped + 0.18 * fbAmount * fbSmooth));
                 carrierSig = carrierSig * (1.0 - 0.30 * fbAmount) + fbWave * (0.30 * fbAmount);
             }
         }
 
+        // Exact symmetric 2-point PolyBLEP discontinuity correction on Hard Sync reset (eliminates 8-bit aliasing!).
+        if (xmod == XModMode::sync && shape != OscShape::feedback) {
+            if (!syncDelayPrimed) {
+                syncDelaySig = carrierSig;
+                syncDelayPrimed = true;
+            } else {
+                double emitted = syncDelaySig;
+                double nextCurr = carrierSig;
+                if (syncReset) {
+                    const double yBefore = evalCoreWave(shape, syncPrePhase + phaseOffset, clampedDt, oscSym);
+                    const double yAfter = evalCoreWave(shape, phaseOffset, clampedDt, oscSym);
+                    const double step = yAfter - yBefore;
+                    const double om = 1.0 - syncFracAfter;
+                    emitted += step * (0.5 * om * om);
+                    nextCurr -= step * (0.5 * syncFracAfter * syncFracAfter);
+                }
+                syncDelaySig = nextCurr;
+                carrierSig = emitted;
+            }
+        } else {
+            syncDelayPrimed = false;
+        }
+
         // Apply Ring or Dual-Fold modulation.
         double mainSig = carrierSig;
         if (xmod == XModMode::ring) {
-            const double ringWet = carrierSig * std::tanh(2.2 * modSig);
+            // Smooth balanced analog diode ring modulator with gentle 7 kHz modulator anti-alias warmth.
+            const double ringLpG = 1.0 - std::exp(-kTwoPi * std::min(7200.0, safeFs * 0.35) / safeFs);
+            ringModLp += ringLpG * (modSig - ringModLp);
+            const double diodeMod = ringModLp / (1.0 + 0.14 * std::abs(ringModLp));
+            const double ringWet = carrierSig * diodeMod * 1.12;
             mainSig = carrierSig * (1.0 - fmIndex) + ringWet * fmIndex;
         } else if (xmod == XModMode::dualFold) {
             mainSig = carrierSig * (1.0 + 0.65 * fmIndex * modSig);

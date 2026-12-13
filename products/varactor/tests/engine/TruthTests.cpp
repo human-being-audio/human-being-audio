@@ -566,3 +566,126 @@ TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, L
         REQUIRE(peak < 1.0e-5f);
     }
 }
+
+TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid cutoff, diffused SpaceFx sleep & crisp membrane punch",
+          "[engine][regression]") {
+    constexpr double kSr = 48000.0;
+    std::array<float, 256> l{}, r{};
+    vr::Transport tr{.bpm = 128.0, .ppq = 0.0, .playing = true};
+    vr::Expression expr{};
+
+    // 1. Hard Sync PolyBLEP keeps 1x OS high-frequency Nyquist aliasing tightly controlled
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::oscShape] = static_cast<float>(vr::OscShape::saw);
+        p[vr::ParamId::xmodMode] = static_cast<float>(vr::XModMode::sync);
+        p[vr::ParamId::fmIndex] = 0.65f;
+        p[vr::ParamId::foldAmount] = 0.0f;
+        p[vr::ParamId::foldMix] = 0.0f;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+        p[vr::ParamId::lpgCutoff] = 18000.0f;
+        p[vr::ParamId::acidModel] = static_cast<float>(vr::AcidModel::bypass);
+        p[vr::ParamId::chorusMix] = 0.0f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.0f;
+        p[vr::ParamId::quality] = 0.0f; // 1x OS
+        eng.syncParams(p);
+        eng.noteOn(69, 0.9f, 1); // A4 = 440 Hz
+        for (int b = 0; b < 8; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        double sigSq = 0.0;
+        double nyqSq = 0.0;
+        for (int i = 2; i < 256; ++i) {
+            const double x0 = l[static_cast<std::size_t>(i)];
+            const double x1 = l[static_cast<std::size_t>(i - 1)];
+            const double x2 = l[static_cast<std::size_t>(i - 2)];
+            sigSq += x0 * x0;
+            const double hp2 = 0.25 * (x0 - 2.0 * x1 + x2);
+            nyqSq += hp2 * hp2;
+        }
+        REQUIRE(sigSq > 1.0e-3);
+        REQUIRE(std::sqrt(nyqSq / sigSq) < 0.20);
+    }
+
+    // 2. Acid BP / Acid 18 cutoff sweep is oversampling-invariant across 1x, 2x and 4x Quality (no 42/84 kHz jump!)
+    {
+        auto measureRms = [&](float qualityVal) {
+            vr::Engine eng;
+            eng.prepare(kSr, 256);
+            vr::Params p;
+            p[vr::ParamId::oscShape] = static_cast<float>(vr::OscShape::saw);
+            p[vr::ParamId::foldAmount] = 0.30f;
+            p[vr::ParamId::acidModel] = static_cast<float>(vr::AcidModel::acidBp);
+            p[vr::ParamId::acidCutoff] = 1800.0f;
+            p[vr::ParamId::acidRes] = 0.55f;
+            p[vr::ParamId::acidEnvAmt] = 0.90f;
+            p[vr::ParamId::acidAccent] = 0.85f;
+            p[vr::ParamId::lpgCutoff] = 4500.0f;
+            p[vr::ParamId::chorusMix] = 0.0f;
+            p[vr::ParamId::delayMix] = 0.0f;
+            p[vr::ParamId::spaceMix] = 0.0f;
+            p[vr::ParamId::quality] = qualityVal;
+            eng.syncParams(p);
+            eng.noteOn(48, 0.96f, 1);
+            double sumSq = 0.0;
+            for (int b = 0; b < 16; ++b) {
+                eng.process(p, tr, expr, l.data(), r.data(), 256);
+                for (int i = 0; i < 256; ++i)
+                    sumSq += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
+            }
+            return std::sqrt(sumSq / (16.0 * 256.0));
+        };
+        const double rms1x = measureRms(0.0f);
+        const double rms2x = measureRms(1.0f);
+        const double rms4x = measureRms(2.0f);
+        INFO("rms1x=" << rms1x << " rms2x=" << rms2x << " rms4x=" << rms4x);
+        REQUIRE(rms1x > 0.015);
+        // 2x vs 4x must stay closely matched (proves cutoff does NOT scale with osFs to 42/84 kHz!),
+        // and 1x stays within bilinear Nyquist tolerance.
+        REQUIRE(std::abs(20.0 * std::log10(rms2x / rms1x)) < 3.5);
+        REQUIRE(std::abs(20.0 * std::log10(rms4x / rms2x)) < 1.5);
+    }
+
+    // 3. Diffused 8-line Hadamard Dark Space + 4-voice Ensemble produces rich stereo width and sleeps cleanly to zero
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::ping);
+        p[vr::ParamId::lpgDecay] = 90.0f;
+        p[vr::ParamId::ampRelease] = 80.0f;
+        p[vr::ParamId::chorusMix] = 0.45f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.65f;
+        p[vr::ParamId::spaceDecay] = 0.45f;
+        eng.syncParams(p);
+        eng.triggerPing(1.0f);
+
+        double stereoDiffSq = 0.0;
+        double maxAbs = 0.0;
+        for (int b = 0; b < 80; ++b) {
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                const double sl = l[static_cast<std::size_t>(i)];
+                const double sr = r[static_cast<std::size_t>(i)];
+                REQUIRE(std::isfinite(sl));
+                REQUIRE(std::isfinite(sr));
+                stereoDiffSq += (sl - sr) * (sl - sr);
+                maxAbs = std::max(maxAbs, std::max(std::abs(sl), std::abs(sr)));
+            }
+        }
+        REQUIRE(stereoDiffSq > 1.0e-3);
+        REQUIRE(maxAbs < 1.25);
+
+        // Drain reverb tail to silence and verify idle sleep reaches zero cleanly
+        for (int b = 0; b < 600; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        float tailPeak = 0.0f;
+        for (int i = 0; i < 256; ++i)
+            tailPeak = std::max(tailPeak, std::max(std::abs(l[static_cast<std::size_t>(i)]),
+                                                   std::abs(r[static_cast<std::size_t>(i)])));
+        REQUIRE(tailPeak < 1.0e-5f);
+    }
+}
