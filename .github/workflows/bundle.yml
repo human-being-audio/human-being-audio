@@ -127,16 +127,22 @@ jobs:
     steps:
       - name: Delete the staging drafts of runs that ended three days ago or more
         run: |
-          cutoff=$(date -u -d '3 days ago' +%s)
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft \
-            --jq '.[] | select(.isDraft and (.tagName | startswith("bundle-staging/"))) | .tagName' > "$RUNNER_TEMP/drafts"
-          while read -r tag; do
-            ended=$(gh run view "${tag#bundle-staging/}" --repo "$GITHUB_REPOSITORY" --json status,updatedAt \
-              --jq 'select(.status == "completed") | .updatedAt') || continue
-            if [[ -n $ended ]] && (( $(date -u -d "$ended" +%s) <= cutoff )); then
-              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
-              echo "Deleted $tag, the staging draft of a run that ended at $ended." >> "$GITHUB_STEP_SUMMARY"
+          ended_by=$(date -u -d '3 days ago' +%s) made_by=$(date -u -d '7 days ago' +%s)
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,createdAt \
+            --jq '.[] | select(.isDraft and (.tagName | startswith("bundle-staging/"))) | "\(.tagName) \(.createdAt)"' \
+            > "$RUNNER_TEMP/drafts"
+          while read -r tag made; do
+            if ended=$(gh run view "${tag#bundle-staging/}" --repo "$GITHUB_REPOSITORY" --json status,updatedAt \
+                --jq 'select(.status == "completed") | .updatedAt'); then
+              if [[ -z $ended ]] || (( $(date -u -d "$ended" +%s) > ended_by )); then continue; fi
+              what="a run that ended at $ended"
+            else
+              # A deleted run's draft goes by its own age, long enough that a run GitHub failed to read is not in use.
+              (( $(date -u -d "$made" +%s) <= made_by )) || continue
+              what="a run GitHub no longer shows, made at $made"
             fi
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+            echo "Deleted $tag, the staging draft of $what." >> "$GITHUB_STEP_SUMMARY"
           done < "$RUNNER_TEMP/drafts"
 
   plan:

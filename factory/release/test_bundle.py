@@ -657,6 +657,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('startswith("bundle-staging/")', job)
         self.assertIn('select(.status == "completed")', job, "a running run's draft is still in use")
         self.assertIn("date -u -d '3 days ago'", job)
+        self.assertIn("date -u -d '7 days ago'", job, "a deleted run's draft is swept by its own age")
+        self.assertIn("createdAt", job)
         self.assertIn("actions: read", job)
         self.assertIn("contents: write", job)
         # Only delivery deletes the run's own draft: a failed run keeps it, so `gh run rerun --failed` can deliver.
