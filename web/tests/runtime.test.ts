@@ -20,6 +20,14 @@ void test("run gives a page the program's value", async () => {
   assert.equal(await run(Effect.succeed(42)), 42);
 });
 
+// run's type takes no program that can still fail, so the only throw a page sees is one it chose.
+void test("run throws for a page whose program chose to die", async () => {
+  await assert.rejects(
+    run(Effect.die(new Error("keep the last good page"))),
+    /keep the last good page/u
+  );
+});
+
 void test("a route answers with its program's Response", async () => {
   const handler = route("test.ok", (request: Request) =>
     Effect.succeed(new Response(new URL(request.url).pathname))

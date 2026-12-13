@@ -30,9 +30,11 @@ export type AppServices = Layer.Success<typeof AppLayer>;
 
 const runtime = ManagedRuntime.make(AppLayer);
 
-// For a server component: `await run(program)`. A failure throws, as an awaited fetch would.
-export const run = async <A, E>(
-  effect: Effect.Effect<A, E, AppServices>
+// For a server component: `await run(program)`. The program has already answered every failure it
+// expects with a value the page can show, so a page never throws by accident; one that must throw
+// (so ISR keeps the last good page) says so with Effect.orDie.
+export const run = async <A>(
+  effect: Effect.Effect<A, never, AppServices>
 ): Promise<A> => await runtime.runPromise(effect);
 
 // A route handler: `export const GET = route("name", (request) => program)`. The program answers

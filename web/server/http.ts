@@ -42,12 +42,8 @@ export const vendorClient =
       HttpClient.timeout(vendor.timeout),
       // Trace headers carry a new span id each request, and Next's data cache keys a fetch on its
       // headers: with them, no read would ever be answered from the cache.
-      HttpClient.transform((response) =>
-        Effect.provideService(
-          response,
-          HttpClient.TracerPropagationEnabled,
-          false
-        )
+      HttpClient.transform((send) =>
+        Effect.provideService(send, HttpClient.TracerPropagationEnabled, false)
       )
     );
 
