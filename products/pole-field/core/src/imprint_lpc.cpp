@@ -257,7 +257,7 @@ CornerSpec imprintFromAudio(std::span<const float> monoSamples, double sampleRat
             const double nextHz = poles[idx + 1].hz;
             if (nextHz > p.hz * 1.12)
                 zeroHz = std::clamp(std::sqrt(p.hz * nextHz), p.hz * 1.12, p.hz * 1.65);
-        } else if ((i & 1) == 1 && i > 0) {
+        } else if ((i & 1) == 1) {
             const double prevHz = poles[idx - 1].hz;
             if (p.hz > prevHz * 1.12)
                 zeroHz = std::clamp(std::sqrt(p.hz * prevHz), p.hz * 0.60, p.hz * 0.89);

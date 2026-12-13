@@ -60,21 +60,20 @@ std::string pct(float v) {
     return buf;
 }
 
-std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
-
 std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
     case Focus::morph:
         return pct(m.get(ParamId::morphX)) + " " + pct(m.get(ParamId::morphY)) + " " + pct(m.get(ParamId::morphZ));
     case Focus::filter:
-        return choiceText(ctx, ParamId::topology) + "  " + choiceText(ctx, ParamId::stages);
+        return hba::kit::choiceName(ctx, ParamId::topology) + "  " + hba::kit::choiceName(ctx, ParamId::stages);
     case Focus::drive:
-        return choiceText(ctx, ParamId::foldType) + "  " + pct(m.get(ParamId::drive));
+        return hba::kit::choiceName(ctx, ParamId::foldType) + "  " + pct(m.get(ParamId::drive));
     case Focus::sub:
         return m.get(ParamId::subLock) >= 0.5f ? m.format(ParamId::subSplit, m.get(ParamId::subSplit)) : "Off";
     case Focus::follow:
-        return choiceText(ctx, ParamId::envSource) + "  " + m.format(ParamId::envSens, m.get(ParamId::envSens));
+        return hba::kit::choiceName(ctx, ParamId::envSource) + "  " +
+               m.format(ParamId::envSens, m.get(ParamId::envSens));
     case Focus::imprint: {
         const auto imp = m.imprint();
         int n = 0;
@@ -87,17 +86,6 @@ std::string stationValue(Context& ctx, Focus f) {
     default:
         return {};
     }
-}
-
-// The cube's corner names, the Imprint Cube's front corners as their imprints are called.
-std::string cornerName(const Context& ctx, int corner) {
-    const int cube = choiceOf(ctx, ParamId::cube);
-    if (cube == kNumCubes - 1 && corner < kNumImprintSlots && ctx.model.imprint().slotEnabled(corner)) {
-        const auto label = ctx.model.imprintSlotLabel(corner);
-        if (!label.empty())
-            return label;
-    }
-    return std::string(cubeAt(cube).cornerNames[static_cast<std::size_t>(corner)]);
 }
 
 void panelBackground(visage::Canvas& canvas, const Context& ctx, float x, float y, float w, float h) {
@@ -164,7 +152,7 @@ class Cube {
         const Params played = ctx_.model.playedParams();
         const float x = played[ParamId::morphX], y = played[ParamId::morphY], z = played[ParamId::morphZ];
         const auto weights = cornerWeights(x, y, z);
-        hba::kit::drawCaption(canvas, g, "MORPH  \xc2\xb7  " + choiceText(ctx_, ParamId::cube));
+        hba::kit::drawCaption(canvas, g, "MORPH  \xc2\xb7  " + hba::kit::choiceName(ctx_, ParamId::cube));
 
         const float line = std::max(1.0f, g.px(1.0f));
         const auto edge = [&](int a, int b, float alpha) {
@@ -316,36 +304,10 @@ class ResponsePicture {
     }
 
     // The responses at rest (worked out again when a value or a route moves them) and as played.
-    const Responses& rest() {
-        const Params p = ctx_.model.restParams();
-        const auto imp = ctx_.model.imprint();
-        const float key = responsesKey(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-        if (key != restKey_ || !restValid_) {
-            rest_ = computeResponses(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-            restKey_ = key;
-            restValid_ = true;
-        }
-        return rest_;
-    }
-    const Responses& live() {
-        if (!ctx_.model.sounding())
-            return rest();
-        const Params p = ctx_.model.playedParams();
-        const auto imp = ctx_.model.imprint();
-        const float key = responsesKey(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-        if (key != liveKey_ || !liveValid_) {
-            live_ = computeResponses(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-            liveKey_ = key;
-            liveValid_ = true;
-        }
-        return live_;
-    }
+    const Responses& rest() { return ctx_.responses->rest(); }
+    const Responses& live() { return ctx_.responses->now(); }
 
   private:
-    static float dbUnit(float db) {
-        return (std::clamp(db, kFloorDb, kCeilingDb) - kFloorDb) / (kCeilingDb - kFloorDb);
-    }
-
     void paint(visage::Canvas& canvas, Graph& g) {
         const auto& t = ctx_.theme;
         const Axis dbAxis{kFloorDb, kCeilingDb};
@@ -386,7 +348,7 @@ class ResponsePicture {
             right_.draw(canvas, g, Look::ink, -1.0f, 0.55f);
         }
         left_.set(r.left, kFloorDb, kCeilingDb);
-        left_.draw(canvas, g, Look::light, dbUnit(kFloorDb));
+        left_.draw(canvas, g, Look::light, dbUnit(kFloorDb, kFloorDb, kCeilingDb));
         if (r.parts) {
             caps(canvas, ctx_, "L", g.plotX() + g.plotW() - g.px(30.0f), g.px(10.0f), g.px(10.0f), 0.85f, 8.5f,
                  visage::Font::kLeft, 0.0f, t.accent);
@@ -395,9 +357,6 @@ class ResponsePicture {
     }
 
     Context& ctx_;
-    Responses rest_{}, live_{};
-    float restKey_ = 0.0f, liveKey_ = 0.0f;
-    bool restValid_ = false, liveValid_ = false;
     Trace left_, right_, ghost_, spectrum_;
 };
 
@@ -654,9 +613,9 @@ class Stage final : public Panel {
     }
 
     void drawSummary(visage::Canvas& canvas) {
-        const std::string line = choiceText(context_, ParamId::topology) + "  \xc2\xb7  " +
-                                 choiceText(context_, ParamId::stages) + "  \xc2\xb7  " +
-                                 choiceText(context_, ParamId::stereoMode);
+        const std::string line = hba::kit::choiceName(context_, ParamId::topology) + "  \xc2\xb7  " +
+                                 hba::kit::choiceName(context_, ParamId::stages) + "  \xc2\xb7  " +
+                                 hba::kit::choiceName(context_, ParamId::stereoMode);
         text(canvas, context_, line, px(kMarginX + 292.0f), px(16.0f), px(220.0f), px(16.0f), 10.5f, 0.46f);
     }
 

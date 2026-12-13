@@ -81,7 +81,7 @@ std::optional<ImprintData> readImprint(const Json& value) {
     if (!value.is_object())
         return std::nullopt;
     ImprintData out;
-    // Multi-corner layout: { "slots": [ null | { makeupDb, stages }, ... ] }
+    // { "slots": [ null | { makeupDb, stages }, ... ] }
     if (value.contains("slots") && value["slots"].is_array()) {
         const auto& arr = value["slots"];
         for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kNumImprintSlots); ++i) {
@@ -94,7 +94,7 @@ std::optional<ImprintData> readImprint(const Json& value) {
         }
         return out;
     }
-    // Single-corner layout (written when only slot 0 is set): { "active": bool, "makeupDb": ..., "stages": [...] }
+    // Corner A alone, as it was saved before there were four: { "active": bool, "makeupDb": ..., "stages": [...] }
     const bool active = value.contains("active") && value["active"].is_boolean() && value["active"].get<bool>();
     if (!active)
         return out;
@@ -107,14 +107,6 @@ std::optional<ImprintData> readImprint(const Json& value) {
 
 Json writeImprint(const ImprintData& imprint) {
     Json obj = Json::object();
-    const bool anyExtra = imprint.slotEnabled(1) || imprint.slotEnabled(2) || imprint.slotEnabled(3);
-    if (!anyExtra) {
-        // Single-corner layout: the corner's own fields sit beside "active".
-        obj["active"] = imprint.slotEnabled(0);
-        if (imprint.slotEnabled(0))
-            obj.update(writeCorner(imprint.slotCorner(0)));
-        return obj;
-    }
     Json slots = Json::array();
     for (int i = 0; i < kNumImprintSlots; ++i) {
         if (imprint.slotEnabled(i))

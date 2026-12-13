@@ -44,6 +44,8 @@ struct PoleZeroCoefs {
 class PoleZeroLattice {
 public:
   static constexpr int kFixedOsLatency = 2;
+  // The Drive from which the serial cascade's stage limiting plays in full.
+  static constexpr double kS1FullDrive = 0.05;
 
   void prepare(double osSampleRate) noexcept HBA_NONBLOCKING {
       for (auto& sat : sat_)
@@ -95,6 +97,11 @@ public:
           std::array<double, N> stageScale{};
           for (std::size_t c = 0; c < N; ++c)
               stageScale[c] = lats[c]->scaleCache_[0].get(makeup[c], activeWeight);
+          // Subtle S1-style inter-stage soft limiting warms hot resonant Z-plane peaks. Its ceiling comes down from
+          // far above the signal as Drive leaves 0, so the level never steps as the limiting comes in. The floor
+          // keeps that ceiling finite however small Drive is: an infinite one would play NaN.
+          const bool s1Limits = drive01 > 0.0;
+          const double s1Ceil = (2.8 - 0.9 * std::min(drive01, 1.0)) / std::clamp(drive01 / kS1FullDrive, 1.0e-6, 1.0);
           for (int i = 0; i < kNumStages; ++i) {
               const auto idx = static_cast<std::size_t>(i);
               for (std::size_t c = 0; c < N; ++c)
@@ -103,9 +110,7 @@ public:
                   const std::size_t satIdx = (i == 1) ? 0u : 1u;
                   for (std::size_t c = 0; c < N; ++c)
                       io[c] = lats[c]->sat_[satIdx].process(io[c], betweenDrive, asym01, foldType);
-              } else if (drive01 > 0.05 && (i == 0 || i == 2 || i == 3 || i == 5)) {
-                  // Subtle S1-style inter-stage soft limiting warms hot resonant Z-plane peaks
-                  const double s1Ceil = 2.8 - 0.9 * std::clamp(drive01, 0.0, 1.0);
+              } else if (s1Limits && (i == 0 || i == 2 || i == 3 || i == 5)) {
                   for (std::size_t c = 0; c < N; ++c)
                       io[c] = hba::dsp::softS1Limit(io[c], s1Ceil);
               }

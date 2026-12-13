@@ -53,6 +53,9 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout);
 
+// The deck's top in the editor's design pixels.
+inline constexpr float kDeckY = 467.0f;
+
 // The Imprint page's corner under a point (design pixels of the whole editor), or -1: where a dropped file goes.
 int imprintSlotAt(const Context& context, float designX, float designY);
 

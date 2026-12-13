@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace pf::ui {
@@ -35,8 +36,6 @@ inline constexpr float kHue = 318.0f;
 // The right channel's light: a turn of the hue toward violet, a little less chroma.
 inline unsigned rightColour() { return hba::kit::oklchArgb(kHue - 46.0f, 0.74f, 0.14f); }
 
-// What a picture shows, as one number: any change in what goes in changes it (FNV-1a over each value's bits), so a
-// frame redraws when one of them moved and not otherwise.
 // What the deck shows: one of the seven stations, a Motion page, or the library.
 enum class Focus { morph, filter, drive, sub, follow, imprint, output, motion, library };
 inline constexpr int kStationCount = 7;
@@ -44,14 +43,16 @@ inline constexpr int kStationCount = 7;
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
+class ResponseCache;
+
 struct Context : hba::kit::StudioContext<Model, Focus> {
-    explicit Context(Model& m)
-        : StudioContext(m, kHue, {.home = Focus::morph, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
-        selectedSource = static_cast<int>(ModSource::mod1);
-    }
+    explicit Context(Model& m);
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;
+
+    // The responses every picture draws from (pictures.h), worked out once for the stage and the deck.
+    std::shared_ptr<ResponseCache> responses;
 };
 
 } // namespace pf::ui

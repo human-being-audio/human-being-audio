@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <tuple>
 #include <vector>
@@ -233,6 +234,49 @@ TEST_CASE("Modulating Drive with maximum Asym on silence emits no CV thump", "[e
                                                        std::abs(bufR[static_cast<std::size_t>(i)])));
         INFO("foldType=" << pf::choices::foldType[static_cast<std::size_t>(f)] << " peak=" << maxAbs);
         REQUIRE(maxAbs < 1.0e-4);
+    }
+}
+
+TEST_CASE("Drive crossing 5% never steps the level: the serial cascade's stage limiting comes in from nothing",
+          "[engine]") {
+    // A saw with a partial on every resonance, Res full, Serial: the output's level once it has settled.
+    const auto levelDb = [](float drive, float inputDb) {
+        pf::Engine eng;
+        eng.prepare(48000.0, 256, 4);
+        eng.setRoutes(pf::ModRoutes{});
+        auto params = pf::Params::defaults();
+        params[pf::ParamId::drive] = drive;
+        params[pf::ParamId::res] = 1.0f;
+        params[pf::ParamId::topology] = static_cast<float>(pf::Topology::serial);
+        params[pf::ParamId::inputGain] = inputDb;
+        params[pf::ParamId::motion] = 0.0f;
+        params[pf::ParamId::limit] = 0.0f;
+        params[pf::ParamId::subLock] = 0.0f;
+        std::vector<float> left(256), right(256);
+        double phase = 0.0, power = 0.0;
+        constexpr int kBlocks = 400, kSettled = 200;
+        for (int block = 0; block < kBlocks; ++block) {
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                phase += 110.0 / 48000.0;
+                phase -= std::floor(phase);
+                left[i] = right[i] = static_cast<float>(0.5 * (2.0 * phase - 1.0));
+            }
+            eng.process(params, pf::Transport{120.0, 0.0, false}, left.data(), right.data(), 256);
+            if (block >= kSettled)
+                for (const float v : left)
+                    power += static_cast<double>(v) * static_cast<double>(v);
+        }
+        return 10.0 * std::log10(power / static_cast<double>((kBlocks - kSettled) * 256));
+    };
+    for (const float inputDb : {0.0f, 12.0f}) {
+        CAPTURE(inputDb);
+        // Once 1.0 dB, and 4.5 dB with the input 12 dB up: the limiting switched on at 5%.
+        CHECK(std::abs(levelDb(0.0501f, inputDb) - levelDb(0.0499f, inputDb)) < 0.05);
+        CHECK(std::abs(levelDb(0.0005f, inputDb) - levelDb(0.0f, inputDb)) < 0.05);
+        // However small Drive is, the limiting's ceiling stays finite: an infinite one would play NaN.
+        CHECK(std::abs(levelDb(std::numeric_limits<float>::min(), inputDb) - levelDb(0.0f, inputDb)) < 0.05);
+        // And it does limit: by 5% the hot resonances are held.
+        CHECK(levelDb(0.05f, inputDb) < levelDb(0.0f, inputDb) - 0.5);
     }
 }
 

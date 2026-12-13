@@ -60,7 +60,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
     // The Imprint Cube's four front corners (A..D), each imprinted from audio: a file (browsed or dropped), or the
-    // last 0.7 s of what came in. Each is one undo step and switches the cube to the Imprint Cube.
+    // last 32,768 samples of what came in (0.68 s at 48 kHz). Each is one undo step and switches the cube to the
+    // Imprint Cube.
     virtual ImprintData imprint() const = 0;
     virtual std::string imprintSlotLabel(int slot) const = 0;
     virtual void browseImprintAudioSlot(int /*slot*/) {}

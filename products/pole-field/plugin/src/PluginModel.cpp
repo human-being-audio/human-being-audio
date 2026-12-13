@@ -62,12 +62,20 @@ bool PluginModel::imprintFileToSlot(const juce::File& file, int slot) {
     return true;
 }
 
+bool PluginModel::isImprintFile(const juce::File& file) {
+    const auto extension = file.getFileExtension().toLowerCase();
+    return std::ranges::any_of(kImprintExtensions, [&extension](const char* known) { return extension == known; });
+}
+
 void PluginModel::browseImprintAudioSlot(int slot) {
     const int clampedSlot = std::clamp(slot, 0, kNumImprintSlots - 1);
     static constexpr std::array<const char*, kNumImprintSlots> kCornerLetters{"A", "B", "C", "D"};
+    juce::String wildcards;
+    for (const char* extension : kImprintExtensions)
+        wildcards << (wildcards.isEmpty() ? "*" : ";*") << extension;
     fileChooser_ = std::make_unique<juce::FileChooser>(
         juce::String("Imprint corner ") + kCornerLetters[static_cast<std::size_t>(clampedSlot)] + " from audio",
-        juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.wav;*.aiff;*.aif;*.flac");
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory), wildcards);
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     auto alive = alive_;
     fileChooser_->launchAsync(flags, [this, alive, clampedSlot](const juce::FileChooser& chooser) {

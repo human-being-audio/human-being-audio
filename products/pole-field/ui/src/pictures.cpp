@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <memory>
 #include <numbers>
 #include <utility>
 
@@ -113,6 +112,32 @@ float fitCrestUnit(float fitDegrees, float last) {
         if (crest <= 1.0f && std::abs(crest - last) < std::abs(best - last))
             best = crest;
     return best;
+}
+
+const Responses& ResponseCache::get(const Params& params, Cached& cached) {
+    const auto imprint = ctx_.model.imprint();
+    const double sampleRate = ctx_.model.sampleRate();
+    const int oversampling = ctx_.model.oversampling();
+    const float key = responsesKey(params, imprint, sampleRate, oversampling);
+    if (key != cached.key || !cached.valid) {
+        cached.r = computeResponses(params, imprint, sampleRate, oversampling);
+        cached.key = key;
+        cached.valid = true;
+    }
+    return cached.r;
+}
+
+std::string cornerName(const Context& ctx, int corner, int cube, const ImprintData& imprint) {
+    if (cube == kNumCubes - 1 && corner < kNumImprintSlots && imprint.slotEnabled(corner)) {
+        const auto label = ctx.model.imprintSlotLabel(corner);
+        if (!label.empty())
+            return label;
+    }
+    return std::string(cubeAt(cube).cornerNames[static_cast<std::size_t>(corner)]);
+}
+
+std::string cornerName(const Context& ctx, int corner) {
+    return cornerName(ctx, corner, choiceOf(ctx, ParamId::cube), ctx.model.imprint());
 }
 
 float responsesKey(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling) {

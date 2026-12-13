@@ -2,6 +2,7 @@
 #include "pf/ui/editor.h"
 
 #include "panels.h"
+#include "pictures.h"
 
 #include <hba/kit/deck_editor.h>
 
@@ -13,9 +14,17 @@ constexpr hba::kit::DeckLayout kLayout{.width = kW,
                                        .height = static_cast<float>(kDefaultHeight),
                                        .topBar = {0.0f, 0.0f, kW, 56.0f},
                                        .stage = {0.0f, 56.0f, kW, 411.0f},
-                                       .deck = {0.0f, 467.0f, kW, 281.0f},
+                                       .deck = {0.0f, kDeckY, kW, 281.0f},
                                        .macroBar = {0.0f, 748.0f, kW, 52.0f}};
 } // namespace
+
+static_assert(kImprintPage == static_cast<int>(Focus::imprint), "setFocus(kImprintPage) must show the Imprint page");
+
+Context::Context(Model& m)
+    : StudioContext(m, kHue, {.home = Focus::morph, .matrixTab = kMatrixTab, .voicing = Focus::output}),
+      responses(std::make_shared<ResponseCache>(*this)) {
+    selectedSource = static_cast<int>(ModSource::mod1);
+}
 
 // A source's own page: a Motion modulator's, the follower's, or the matrix for the rest.
 int Context::sourcePage(int source) const {
