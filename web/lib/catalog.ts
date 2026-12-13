@@ -25,6 +25,7 @@ export type SculptureFormId =
   | "octahedron"
   | "vortex"
   | "caliper"
+  | "roll"
   | "chladni";
 
 type CatalogSlug = keyof typeof studio.products;
@@ -46,6 +47,7 @@ export interface StudioProductMeta {
   firstEdition?: number;
   // "development": merged, never released, nowhere on the site. "experiment": only on /lab.
   stage?: string;
+  kind?: string;
 }
 
 // studio.json's archive: a product retired from the catalogue, its final release kept free.
@@ -734,6 +736,31 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 74 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
+  afterbar: {
+    kind: "Experimental AI MIDI composer",
+    hue: 168,
+    bpm: 174,
+    form: "roll",
+    tagline: "Turn audio into editable MIDI. Tell the model what to play next.",
+    alt: "Afterbar’s arrangement grid showing bass, piano and drum takes above an editable piano roll and a written brief",
+    body: "Drop in a recording, play MIDI or tap one note for rhythm. Afterbar sends the sound, locally measured clues about pitch and timing, and your written brief to a large language model. Ask for a sparse answer, a bridge into a chorus or a bass part under the piano. Listen for missed notes, especially octaves and the middle voices of chords.",
+    features: [
+      [
+        "Start with the recording",
+        "Transcribe a riff or identify parts in a stereo loop. Check the notes against the audio in the piano roll. Print your instrument playing a MIDI clip to include its attack and decay next time.",
+      ],
+      [
+        "Keep the loop, change the answer",
+        "Continue from A for a first ending. Another from A keeps the same loop. Extend starts from the take you picked. Or supply both sides of a gap and write a bridge between them.",
+      ],
+      [
+        "Take the notes to your DAW",
+        "Vary keeps the timing of your performance across three takes. Choose a bar from each, map a drum kit, and drag out one part or the arrangement as a multitrack MIDI file.",
+      ],
+    ],
+    credits:
+      "Includes a four-part example, a MIDI editor, an arpeggiator and offline auditioning. Analysis and generation require your own OpenAI API key.",
+  },
 } satisfies Partial<Record<CatalogSlug, ProductDetail>>;
 
 export const isProductSlug = (value: string): value is ProductSlug =>
@@ -745,6 +772,8 @@ export const PRODUCT_SLUGS: ProductSlug[] = Object.keys(studio.products).filter(
 );
 
 const CATALOG: Record<string, StudioProductMeta> = studio.products;
+export const isComposer = (slug: ProductSlug): boolean =>
+  CATALOG[slug]?.kind === "composer";
 
 // studio.json's products and their stage, none for a released one: tests/lifecycle.test.ts holds
 // PRODUCT_SLUGS to the released ones.
@@ -803,6 +832,7 @@ const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
   recoil: "effect",
   coriolis: "effect",
   cutline: "midi",
+  afterbar: "midi",
 };
 
 export const FAMILIES: readonly { id: ProductFamily; label: string }[] = [
@@ -880,6 +910,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   vortex: "Vortex",
   caliper: "Caliper",
   chladni: "Chladni",
+  roll: "Piano roll",
 };
 
 export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(

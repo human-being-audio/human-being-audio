@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { PRODUCT_SLUGS } from "../lib/catalog.ts";
+import { isComposer, PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { PICKER_GUIDE } from "../lib/guide.ts";
 import { FACTORY_PRESETS } from "../lib/presets.ts";
 
@@ -21,6 +21,10 @@ void test("FACTORY_PRESETS matches every factory preset shipped in products/*/pr
     "products"
   );
   for (const slug of PRODUCT_SLUGS) {
+    if (isComposer(slug)) {
+      assert.deepEqual(FACTORY_PRESETS[slug], { categories: [], total: 0 });
+      continue;
+    }
     const dir = path.join(productsRoot, slug, "presets");
     const files = readdirSync(dir)
       .filter((file) => file.endsWith(".json"))

@@ -42,6 +42,7 @@ import pendulum from "./pendulum.ts";
 import piston from "./piston.ts";
 import prisms from "./prisms.ts";
 import rings from "./rings.ts";
+import roll from "./roll.ts";
 import spools from "./spools.ts";
 import strata from "./strata.ts";
 import triad from "./triad.ts";
@@ -144,6 +145,7 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   piston,
   prisms,
   rings,
+  roll,
   spools,
   strata,
   triad,

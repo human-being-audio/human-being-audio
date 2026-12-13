@@ -13,6 +13,7 @@ export interface ProductVideoMedia {
   title: string;
   badge: string;
   seconds: number;
+  chapters?: readonly { seconds: number; title: string }[];
   width: number;
   height: number;
   poster: string;
@@ -67,7 +68,76 @@ const session = (
   };
 };
 
+const afterbarBase = "/media/afterbar/afterbar-demo";
+const afterbarShots = [
+  [
+    "Start with a phrase",
+    "Choose audio, MIDI or a file, then set the number of bars to record.",
+  ],
+  [
+    "Live capture",
+    "The stereo waveform fills the four-bar recording in time with the host.",
+  ],
+  [
+    "Identify parts",
+    "Afterbar suggests a chord part and a drum kit from one stereo recording.",
+  ],
+  [
+    "One key bass",
+    "The Close bass take follows the stereo piano above the typed brief.",
+  ],
+  [
+    "Pick bars",
+    "Two bars of Close lead into one bar of Lift and one of Twist.",
+  ],
+  ["Sound map", "Four quiet sixteenths in the last bar of the drum recording."],
+  [
+    "Kit map",
+    "The drum notes mapped to their destinations in Addictive Drums 2.",
+  ],
+  [
+    "Night Relay",
+    "Electric piano, bass, break and lead playing together with the edited bass take selected.",
+  ],
+] as const;
+
 export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
+  afterbar: {
+    video: {
+      title: "Afterbar · Product Sessions",
+      badge: "Watch Afterbar",
+      seconds: 58,
+      chapters: [
+        { seconds: 0, title: "From synth audio to MIDI" },
+        { seconds: 12, title: "Tap a bass rhythm and write a brief" },
+        { seconds: 27, title: "Hear three bass lines" },
+        { seconds: 38, title: "Pick bars and drag into Live" },
+      ],
+      width: 1920,
+      height: 1080,
+      poster: `${afterbarBase}-poster.webp`,
+      posterAlt:
+        "Afterbar with the four-part arrangement beside the words Audio to MIDI and Write a brief.",
+      captions: `${afterbarBase}.vtt`,
+      editorHost: "Ableton Live 12",
+      sources: [
+        { src: `${afterbarBase}.webm`, type: 'video/webm; codecs="vp9, opus"' },
+        {
+          src: `${afterbarBase}.mp4`,
+          type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"',
+        },
+      ],
+      caption:
+        "Hear a synth phrase become MIDI, then watch a one-key bass rhythm take its pitches from a stereo piano. Recorded in Afterbar and Ableton Live 12. Model wait times cut.",
+    },
+    gallery: afterbarShots.map(([label, alt], index) => ({
+      label,
+      alt,
+      src: `/media/afterbar/gallery/${String(index + 1).padStart(2, "0")}.webp`,
+      width: 2980,
+      height: 2050,
+    })),
+  },
   remanence: {
     video: session(
       "remanence",

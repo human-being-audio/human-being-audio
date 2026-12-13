@@ -1,3 +1,4 @@
+import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
 import aperture from "../../products/aperture/docs/parameters.json" with { type: "json" };
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
 import catenary from "../../products/catenary/docs/parameters.json" with { type: "json" };
@@ -23,6 +24,7 @@ import valence from "../../products/valence/docs/parameters.json" with { type: "
 import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
+import afterbarManual from "./manuals/afterbar.ts";
 import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import catenaryManual from "./manuals/catenary.ts";
@@ -85,14 +87,13 @@ export interface ManualPageSection {
   sections?: readonly string[];
 }
 
-export interface TrackExample {
+export type TrackExample = ({ preset: string } | { start: string }) & {
   title: string;
-  preset: string;
   setup: string;
   steps: readonly string[];
   listen: string;
   controls: readonly string[];
-}
+};
 
 export interface ProductManual {
   intro: readonly string[];
@@ -170,6 +171,7 @@ const normalizeReference = (
 // Each product's parameter reference, generated from its parameter table by the product's own core test
 // (products/<slug>/docs/parameters.json; python3 factory/manuals/parameters.py writes it).
 export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
+  afterbar: normalizeReference(afterbar),
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
   catenary: normalizeReference(catenary),
@@ -197,6 +199,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 
 // Every plug-in's written manual: a quick start, each page explained and every parameter described.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
+  afterbar: afterbarManual,
   aperture: apertureManual,
   bench: benchManual,
   catenary: catenaryManual,

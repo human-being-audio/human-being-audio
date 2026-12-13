@@ -37,13 +37,17 @@ try {
     try {
         if (!$standalone.WaitForInputIdle(30000)) { throw 'Standalone did not initialize' }
         $limit = [DateTime]::UtcNow.AddSeconds(30)
-        while (!$standalone.HasExited -and !$standalone.MainWindowHandle -and [DateTime]::UtcNow -lt $limit) {
+        while (!$standalone.HasExited -and ($standalone.MainWindowHandle -eq [IntPtr]::Zero) -and [DateTime]::UtcNow -lt $limit) {
             Start-Sleep -Milliseconds 100
             $standalone.Refresh()
         }
-        if ($standalone.HasExited -or !$standalone.MainWindowHandle) { throw 'Standalone did not open its window' }
-        python factory/release/verify_windows_editor.py $standalone.MainWindowHandle
-        if ($LASTEXITCODE) { throw 'The instrument covered the standalone controls' }
+        if ($standalone.HasExited -or ($standalone.MainWindowHandle -eq [IntPtr]::Zero)) { throw 'Standalone did not open its window' }
+        if ($env:PRODUCT -eq 'afterbar') {
+            & "$PSScriptRoot/afterbar-editor.ps1" $standalone.MainWindowHandle
+        } else {
+            python factory/release/verify_windows_editor.py $standalone.MainWindowHandle
+            if ($LASTEXITCODE) { throw 'Standalone editor validation failed' }
+        }
     } finally {
         if (!$standalone.HasExited) { $standalone.Kill(); $standalone.WaitForExit() }
     }

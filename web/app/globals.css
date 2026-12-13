@@ -2787,6 +2787,16 @@
     line-height: 0.92;
     letter-spacing: -0.03em;
   }
+  .product-hero__notice {
+    font-size: var(--step--1);
+    color: var(--ink-2);
+    line-height: 1.5;
+    border-inline-start: 2px solid var(--accent-ink);
+    padding-inline-start: var(--space-3);
+    & strong {
+      color: var(--ink);
+    }
+  }
   .product-hero__lede {
     font-size: var(--step-1);
     line-height: 1.4;

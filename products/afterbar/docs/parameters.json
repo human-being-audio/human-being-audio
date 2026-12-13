@@ -1,0 +1,6 @@
+{
+  "product": "afterbar",
+  "parameters": [
+    {"id": "audition", "name": "Audition level", "section": "Playback", "kind": "continuous", "unit": "", "min": "0", "max": "1", "default": "1", "automatable": true, "description": "Adjusts the volume of Afterbar’s preview without changing the incoming audio or outgoing MIDI."}
+  ]
+}

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { PRODUCT_SLUGS } from "../lib/catalog.ts";
+import { isComposer, PRODUCT_SLUGS } from "../lib/catalog.ts";
 import type { ProductSlug } from "../lib/catalog.ts";
 import type { ProductPresetBank } from "../lib/presets.ts";
 
@@ -15,6 +15,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 const readBank = (slug: ProductSlug): ProductPresetBank => {
+  if (isComposer(slug)) {
+    return { categories: [], total: 0 };
+  }
   const dir = path.join(root, "products", slug, "presets");
   const files = readdirSync(dir)
     .filter((file) => file.endsWith(".json"))

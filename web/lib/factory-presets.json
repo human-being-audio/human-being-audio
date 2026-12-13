@@ -1952,7 +1952,10 @@
         ]
       }
     ],
-    "kind": "presets",
     "total": 74
+  },
+  "afterbar": {
+    "categories": [],
+    "total": 0
   }
 }

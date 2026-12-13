@@ -212,14 +212,14 @@ test("every product with media shows its demo link and screenshot thumbnails", a
   });
 });
 
-test("the Lab explains experiments and OpenAI usage before playing Afterbar", async ({
+test("the free Afterbar page explains experiments and OpenAI usage before playback", async ({
   page,
 }) => {
-  await page.goto("/lab");
+  await page.goto("/plugins/afterbar");
   const main = page.locator("main");
   await expect(main).toContainText("Features and presets may change");
   await expect(main).toContainText("no guarantee");
-  const afterbar = main.locator("#afterbar");
+  const afterbar = main;
   await expect(afterbar).toContainText("pay for API usage");
   await afterbar
     .getByRole("link", { name: /Play the .* Afterbar demo video/u })

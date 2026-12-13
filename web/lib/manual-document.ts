@@ -1,5 +1,5 @@
 import type { ProductSlug } from "./catalog.ts";
-import { PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
+import { isComposer, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { InlineLink, Paragraph } from "./inline.ts";
 import type { InstallNote } from "./install-notes.ts";
 import { installNotes } from "./install-notes.ts";
@@ -39,6 +39,7 @@ export interface ManualPage {
 }
 
 interface ManualExample extends Omit<TrackExample, "controls"> {
+  preset: string;
   id: string;
   controls: readonly InlineLink[];
 }
@@ -165,16 +166,27 @@ const packagedParts = (
   };
 };
 
-const trackExample = (
-  slug: ProductSlug,
-  example: TrackExample
-): ManualExample => {
+const startingPoint = (slug: ProductSlug, example: TrackExample): string => {
+  if ("start" in example) {
+    return `Starting point · ${example.start}`;
+  }
   const bank = FACTORY_PRESETS[slug].categories.find(({ presets }) =>
     presets.includes(example.preset)
   );
   if (!bank) {
     throw new Error(`Unknown ${slug} factory preset "${example.preset}"`);
   }
+  const path =
+    bank.category === example.preset
+      ? example.preset
+      : `${bank.category} / ${example.preset}`;
+  return `Factory preset · ${path}`;
+};
+
+const trackExample = (
+  slug: ProductSlug,
+  example: TrackExample
+): ManualExample => {
   const controls = example.controls.map((id) => {
     const parameter = PARAMETER_REFERENCES[slug].parameters.find(
       (item) => item.id === id
@@ -184,15 +196,11 @@ const trackExample = (
     }
     return { href: `#param-${id}`, text: parameter.name };
   });
-  const path =
-    bank.category === example.preset
-      ? example.preset
-      : `${bank.category} / ${example.preset}`;
   return {
     ...example,
     controls,
     id: `track-${anchor(example.title)}`,
-    preset: `Factory preset · ${path}`,
+    preset: startingPoint(slug, example),
   };
 };
 
@@ -251,7 +259,9 @@ export const manualDocument = (
     ],
     described: manual !== undefined,
     id: "reference",
-    intro: `Every parameter ${name} offers your host, in the order the host lists them, grouped by the page that shows it. Ranges and defaults read as the plug-in writes them. This list is generated from the plug-in’s parameter table, and a test fails if they differ.`,
+    intro: isComposer(slug)
+      ? "Your host can automate the preview level. Notes, parts and take selections live in the project."
+      : `Every parameter ${name} offers your host, in the order the host lists them, grouped by the page that shows it. Ranges and defaults read as the plug-in writes them. This list is generated from the plug-in’s parameter table, and a test fails if they differ.`,
     noAutomation: {
       text: "no automation",
       title: "Not offered to host automation",
@@ -313,7 +323,7 @@ export const manualDocument = (
       { href: "/#plugins", text: "Plugins" },
       { href: pluginPath(slug), text: name },
     ],
-    description: `Learn to use ${name} in a track with factory presets, step-by-step examples and listening checks. Explore each editor page and every parameter’s range and default.`,
+    description: `Learn to use ${name} in a track with step-by-step examples and listening checks. Explore each editor page and every parameter’s range and default.`,
     examples,
     here: "Manual",
     hue: product.hue,

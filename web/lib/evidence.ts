@@ -20,7 +20,7 @@ export interface TestCounts {
   nulls: number;
   speed: number;
   fuzz: number;
-  // Scripted editor sessions in tests/ui/scripts, each run as a test.
+  // Scripted editor sessions in tests/ui/scripts or tests driving a JUCE editor directly.
   scripts: number;
 }
 
@@ -100,6 +100,11 @@ export interface TestSource {
   text: string;
 }
 
+const drivesEditor = (body: string, tags: string): boolean =>
+  body.includes(".createEditor()") &&
+  body.includes("findChildWithID") &&
+  !tags.includes("[.");
+
 export const countTests = (
   sources: readonly TestSource[],
   scripts: number,
@@ -129,6 +134,7 @@ export const countTests = (
         matches[index + 1]?.index ?? code.length
       );
       counts.cases += 1;
+      counts.scripts += Number(drivesEditor(body, rest));
       counts.truth += truthFile || rest.includes("[truth]") ? 1 : 0;
       counts.nulls += NULLS.test(name) ? 1 : 0;
       counts.speed += CLOCK_READ.test(body) && ELAPSED.test(body) ? 1 : 0;

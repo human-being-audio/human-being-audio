@@ -54,6 +54,14 @@ void test("the chapters start where film/src/Sessions.tsx cuts the sections", ()
   );
   assert.deepEqual(SECTION_FRAMES, [0, 504, 840, 1176]);
   for (const { chapters, description, product } of videos) {
+    if (product.slug === "afterbar") {
+      assert.deepEqual(
+        chapters.map(({ seconds }) => seconds),
+        [0, 12, 27, 38]
+      );
+      assert.ok(description.includes("00:38 Pick bars and drag into Live"));
+      continue;
+    }
     assert.deepEqual(
       chapters.map(({ seconds }) => seconds),
       [0, 17, 28, 39],

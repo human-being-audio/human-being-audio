@@ -49,6 +49,26 @@ void test("every released product in studio.json has a page, and nothing else do
   }
 });
 
+void test("Afterbar is a free listed composer with the normal product, manual and download routes", async () => {
+  assert.ok(isProductSlug("afterbar"));
+  assert.equal(studio.products.afterbar.tier, "free");
+  const redirects = await nextConfig.redirects?.();
+  assert.ok(redirects);
+  assert.ok(
+    !redirects.some((item) => item.source.startsWith("/plugins/afterbar"))
+  );
+  const sitemap = new Set(
+    buildSitemap([]).map(({ url }) => new URL(url).pathname)
+  );
+  for (const route of [
+    "/plugins/afterbar",
+    "/plugins/afterbar/manual",
+    "/plugins/afterbar/changelog",
+  ]) {
+    assert.ok(sitemap.has(route), route);
+  }
+});
+
 void test("the lab describes every experiment in studio.json, in one line each", () => {
   const experiments = EXPERIMENTS.map(({ slug }) => slug);
   const products: Record<string, { tier: string }> = studio.products;

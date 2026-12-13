@@ -61,6 +61,13 @@ class Roll final : public juce::Component {
     Timeline path;
     int focus = 0, length = 1, slot = 0;
     bool ensemble = false;
+    juce::String sectionName(const Segment& part) const {
+        if (ensemble)
+            return part.offset == 0 ? "Sources" : part.slot == 1 ? "Landing" : "Takes";
+        return slotName(part.slot) + (part.slot == slot  ? "   /   Edit"
+                                      : part.offset == 0 ? "   /   Lead-in"
+                                                         : "   /   Landing");
+    }
     float dx = 1, dy = 1;
     std::vector<juce::Rectangle<float>> hits;
     bool stretching = false;
@@ -105,6 +112,11 @@ class Roll final : public juce::Component {
         slot = s.lane().pick;
         ensemble = listen == Listen::song || listen == Listen::mix;
         path = timeline(s, listen);
+        juce::StringArray sections;
+        if (listen == Listen::context)
+            for (const auto& part : path)
+                sections.add(sectionName(part));
+        setDescription(sections.joinIntoString(", "));
         hits.clear();
         length = 1;
         for (auto& part : path)
@@ -182,12 +194,7 @@ class Roll final : public juce::Component {
                     std::find_if(path.begin(), path.end(), [&](auto& item) { return item.offset > part.offset; });
                 int sectionWidth = int((float((next == path.end() ? length : next->offset) - part.offset)) * dx);
                 bool isTake = ensemble ? part.offset > 0 && part.slot >= 2 : active;
-                String section = ensemble ? (part.slot == 1 ? "LANDING"
-                                             : isTake       ? "TAKES"
-                                                            : "SOURCES")
-                                          : slotName(part.slot).toUpperCase() + (active           ? "   /   EDIT"
-                                                                                 : part.slot == 1 ? "   /   LANDING"
-                                                                                                  : "   /   SOURCE");
+                const auto section = sectionName(part).toUpperCase();
                 g.setColour((isTake ? hues[focus] : ink).withAlpha(isTake ? .065f : .025f));
                 g.fillRect(x, 0, sectionWidth, getHeight());
                 g.setColour(isTake ? hues[focus] : muted);

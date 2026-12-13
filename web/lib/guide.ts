@@ -19,6 +19,10 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "bass",
     picks: [
       {
+        slug: "afterbar",
+        why: "Free experimental composer. Tap a rhythm and ask for three bass lines under a recording of your chords.",
+      },
+      {
         slug: "tract-form",
         why: "Heavy, moving neuro basslines with a rock-solid sub that translates cleanly on club systems.",
       },
