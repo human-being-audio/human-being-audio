@@ -554,7 +554,8 @@
   }
   .btn--quiet {
     --_bd: transparent;
-    padding-inline: 0.6rem;
+    --_pad: 0.6rem;
+    padding-inline: var(--_pad);
     &:hover {
       --_bd: var(--line-strong);
     }
@@ -2615,6 +2616,16 @@
     flex-wrap: wrap;
     gap: 0.3rem;
   }
+  /* The chips' text and the text of the button beside them share a baseline, though the button's
+     box is the taller. */
+  .filter,
+  .filter ~ .btn {
+    align-self: last baseline;
+  }
+  /* A quiet button shows no box at rest, so its text, not its box, meets the column's edge. */
+  .section__head > .btn--quiet {
+    margin-inline: calc(-1 * var(--_pad) - 1px);
+  }
   .filter .chip {
     font-size: var(--step--1);
     padding-inline: 0.85rem;
@@ -2632,34 +2643,51 @@
     display: none;
   }
 
-  /* Catalogue card: the whole card is the link to its plug-in's page. */
+  /* Catalogue card: the whole card is the link to its plug-in's page. Its picture, kind, name,
+     tagline and price line sit on the list's own rows, so each lines up across a row of cards
+     however many lines a neighbour's kind or tagline takes. */
   .card {
-    grid-template-rows: auto 1fr;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    row-gap: 0;
   }
-  .card__shot {
-    inline-size: 100%;
-    block-size: auto;
+  /* The frame takes the row and the picture fills it: Firefox sizes a subgrid's row by a picture's
+     height in pixels rather than its aspect-ratio, so the picture itself cannot be the grid item. */
+  .card__frame {
+    position: relative;
     aspect-ratio: 16 / 9;
-    object-fit: cover;
+    overflow: clip;
     background: var(--screen);
     border-block-end: 1px solid var(--line);
+  }
+  .card__shot {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
     transition: scale 450ms var(--ease-out);
   }
   .card:hover .card__shot {
     scale: 1.03;
   }
   .card__body {
+    grid-row: span 4;
     display: grid;
-    gap: 0.45rem;
-    align-content: start;
+    grid-template-rows: subgrid;
+    row-gap: 0.45rem;
     padding: var(--space-4);
   }
   .card__kind {
     display: flex;
-    align-items: center;
+    align-items: start;
     gap: 0.45rem;
     font-size: var(--step--2);
     color: var(--accent-ink);
+    /* The glyph sits on the first line, so a one-line kind and a two-line one start level. */
+    & .glyph {
+      margin-block: calc((1lh - 1em) / 2);
+    }
   }
   .card__name {
     font-size: var(--step-1);

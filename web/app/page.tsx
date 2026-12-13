@@ -85,12 +85,14 @@ const Card = ({ product, release, unavailable }: CardProps) => {
       id={slug}
       style={hueStyle(product.hue)}
     >
-      <Image
-        alt=""
-        className="card__shot"
-        sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
-        src={cardPicture(slug)}
-      />
+      <div className="card__frame">
+        <Image
+          alt=""
+          className="card__shot"
+          sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
+          src={cardPicture(slug)}
+        />
+      </div>
       <div className="card__body">
         <p className="card__kind mono">
           <FormGlyph form={product.form} />
