@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { STUDIO } from "../lib/catalog.ts";
 import type { FetchLike } from "../lib/checkout.ts";
+import { OPT_IN_FIELD } from "../lib/email-list.ts";
 import type { StoreStatusReport } from "../lib/store-status.ts";
 import { OFFERED, storeStatus } from "../lib/store-status.ts";
 import { BUNDLE, PAID_SLUGS, storeKey } from "../lib/store.ts";
@@ -11,6 +13,7 @@ import { BUNDLE, PAID_SLUGS, storeKey } from "../lib/store.ts";
 interface PolarFixtureProduct {
   id: string;
   benefits: { id: string }[];
+  fields: string[];
 }
 
 interface PolarFixtureAnswer {
@@ -50,7 +53,18 @@ const parsePolarFixture = (value: unknown): PolarFixtureAnswer => {
           benefits.push({ id: benefit.id });
         }
       }
-      items.push({ benefits, id: item.id });
+      const fields: string[] = [];
+      if (Array.isArray(item.attached_custom_fields)) {
+        for (const attached of item.attached_custom_fields) {
+          if (
+            isRecord(attached) &&
+            typeof attached.custom_field_id === "string"
+          ) {
+            fields.push(attached.custom_field_id);
+          }
+        }
+      }
+      items.push({ benefits, fields, id: item.id });
     }
   }
   return { items };
@@ -102,16 +116,41 @@ void test("the store status reports Polar's answer for each configured product",
   );
 });
 
-void test("the store status names no token, product id or benefit id", async () => {
+void test("the store status names no token, product id, benefit id or custom field id", async () => {
   const { send } = polar(Response.json(rawAnswer));
   const text = JSON.stringify(await storeStatus(ENV, send, KEYS));
   const ids = answer.items.flatMap((product) => [
     product.id,
     ...product.benefits.map(({ id }) => id),
+    ...product.fields,
   ]);
+  assert.ok(
+    answer.items.some(({ fields }) => fields.length > 0),
+    "the recorded answer attaches a custom field"
+  );
   for (const secret of [ENV.POLAR_ACCESS_TOKEN, ...ids]) {
     assert.ok(!text.includes(secret), secret);
   }
+});
+
+void test("the store watch looks for the checkbox the site reads from each order", () => {
+  const script =
+    "import sys; sys.path.insert(0, sys.argv[1]); import store; print(store.OPT_IN_FIELD)";
+  const slug = execFileSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      script,
+      new URL("../../factory/release", import.meta.url).pathname,
+    ],
+    { encoding: "utf-8" }
+  ).trim();
+  assert.equal(
+    slug,
+    OPT_IN_FIELD,
+    "factory/release/store.py OPT_IN_FIELD, the checkout field store_watch.py expects on every product, must equal lib/email-list.ts OPT_IN_FIELD, the one the site reads from each order: change both, and the field's slug in Polar"
+  );
 });
 
 void test("the site reads every configured product from Polar in one versioned request", async () => {
@@ -195,10 +234,24 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
                 typeof item.product.is_archived === "boolean" &&
                 typeof item.product.is_recurring === "boolean" &&
                 Array.isArray(item.product.prices) &&
-                Array.isArray(item.product.benefits)
+                Array.isArray(item.product.benefits) &&
+                Array.isArray(item.product.checkout_fields)
                   ? {
                       benefits: item.product.benefits.filter(
                         (entry): entry is string => typeof entry === "string"
+                      ),
+                      checkout_fields: item.product.checkout_fields.filter(
+                        (
+                          entry
+                        ): entry is {
+                          slug: string;
+                          type: string;
+                          required: boolean;
+                        } =>
+                          isRecord(entry) &&
+                          typeof entry.slug === "string" &&
+                          typeof entry.type === "string" &&
+                          typeof entry.required === "boolean"
                       ),
                       is_archived: item.product.is_archived,
                       is_recurring: item.product.is_recurring,

@@ -6,8 +6,8 @@ Checks two views of the store against studio.json and POLAR_BENEFITS, the benefi
 deliver to:
 - The live site's /api/store (web/lib/store-status.ts): Vercel's POLAR_PRODUCT_IDS names a Polar
   product for every paid product and the All Plugins edition on sale, Polar still accepts the site's
-  token, and each product is live, sold once at studio.json's price and grants the benefit
-  POLAR_BENEFITS names for it.
+  token, and each product is live, sold once at studio.json's price, grants the benefit
+  POLAR_BENEFITS names for it and offers the email list's checkbox at checkout, not required.
 - Polar, through the release token store.py uses (POLAR_ACCESS_TOKEN, POLAR_SERVER, POLAR_BENEFITS):
   every benefit lists files a buyer can download, each uploaded and not flagged as malicious.
 Polar's API doesn't say when a token expires, so POLAR_TOKEN_EXPIRY, a JSON object mapping each
@@ -85,6 +85,25 @@ def price_problem(product, dollars):
     return None
 
 
+def opt_in_problem(fields):
+    """What keeps a product's checkout from offering the email list's checkbox, unticked and free to
+    leave so, or None. `fields` is the product's checkout fields as /api/store gives them."""
+    slug = store.OPT_IN_FIELD
+    where = "In Polar, edit the product and under Checkout Page → Checkout Fields"
+    field = next((field for field in fields if field["slug"] == slug), None)
+    if field is None:
+        return (f"doesn't offer the `{slug}` checkbox at checkout, so its buyers are never asked to join the email "
+                f"list. {where} add `{slug}` and leave Required off")
+    if field["type"] != "checkbox":
+        return (f"has `{slug}` at checkout as a {field['type']} field, not a checkbox, so the site adds none of its "
+                f"buyers to the email list. In Polar, under Settings → Custom Fields, make `{slug}` a Checkbox field "
+                "(factory/release/README.md, \"Email list\", step 5)")
+    if field["required"]:
+        return (f"requires the `{slug}` checkbox at checkout, so nobody can pay without joining the email list. "
+                f"{where} turn Required off for `{slug}`")
+    return None
+
+
 def site_problems(site, mapping, server, keys=None):
     """What /api/store's answer says needs attention, judged against studio.json and POLAR_BENEFITS."""
     problems = []
@@ -106,6 +125,7 @@ def site_problems(site, mapping, server, keys=None):
     elif answer not in (None, 200):
         problems.append(f"Polar answered the site's product read with {answer}.")
     items = site.get("items") or {}
+    unread_fields = False
     for key in keys or expected_keys():
         name, item = name_of(key), items.get(key)
         if item is None:
@@ -130,6 +150,14 @@ def site_problems(site, mapping, server, keys=None):
                 problems.append(f"{name}: the Polar product the site sells doesn't grant the benefit POLAR_BENEFITS "
                                 "names for it, so its buyers don't get the installers releases deliver there. "
                                 "Give the product that benefit, or fix POLAR_BENEFITS or POLAR_PRODUCT_IDS.")
+            if "checkout_fields" not in product:
+                unread_fields = True
+            elif wrong := opt_in_problem(product["checkout_fields"]):
+                problems.append(f"{name}: the Polar product the site sells {wrong}.")
+    if unread_fields:
+        problems.append("The site doesn't say which checkout fields its Polar products have, so the watch can't "
+                        f"check that each checkout offers the `{store.OPT_IN_FIELD}` checkbox. Its deployment may be "
+                        "older than the watch: redeploy the site from main.")
     return problems
 
 

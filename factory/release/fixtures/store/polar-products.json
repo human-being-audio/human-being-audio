@@ -61,7 +61,26 @@
         }
       ],
       "medias": [],
-      "attached_custom_fields": []
+      "attached_custom_fields": [
+        {
+          "custom_field_id": "6f1d2c0a-9b7e-4c55-8a3e-2d4f7b9c1e60",
+          "custom_field": {
+            "created_at": "2026-12-08T15:41:27.118204Z",
+            "modified_at": null,
+            "id": "6f1d2c0a-9b7e-4c55-8a3e-2d4f7b9c1e60",
+            "metadata": {},
+            "type": "checkbox",
+            "slug": "email-updates",
+            "name": "Email updates",
+            "organization_id": "2049941b-bf1a-44b9-b544-c97dd408f7b0",
+            "properties": {
+              "form_label": "Email me about updates and new plugins, about once a month"
+            }
+          },
+          "order": 0,
+          "required": false
+        }
+      ]
     },
     {
       "id": "25b65ae5-5dc3-48a8-934f-bd0e27348671",
@@ -175,7 +194,26 @@
         }
       ],
       "medias": [],
-      "attached_custom_fields": []
+      "attached_custom_fields": [
+        {
+          "custom_field_id": "6f1d2c0a-9b7e-4c55-8a3e-2d4f7b9c1e60",
+          "custom_field": {
+            "created_at": "2026-12-08T15:41:27.118204Z",
+            "modified_at": null,
+            "id": "6f1d2c0a-9b7e-4c55-8a3e-2d4f7b9c1e60",
+            "metadata": {},
+            "type": "checkbox",
+            "slug": "email-updates",
+            "name": "Email updates",
+            "organization_id": "2049941b-bf1a-44b9-b544-c97dd408f7b0",
+            "properties": {
+              "form_label": "Email me about updates and new plugins, about once a month"
+            }
+          },
+          "order": 0,
+          "required": true
+        }
+      ]
     }
   ],
   "pagination": {

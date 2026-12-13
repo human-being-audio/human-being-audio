@@ -20,6 +20,7 @@ def recorded(name):
 
 # The site's answer in site.json is what web/tests/store-status.test.ts gets from /api/store for
 # Polar's recorded products: Cutline live, Lineage archived, the edition live, Tract Form unconfigured.
+# Cutline's checkout offers the email list's checkbox, Lineage's lacks it and the edition's requires it.
 SITE = recorded("site.json")
 KEYS = list(SITE["items"])
 PRODUCTS = recorded("polar-products.json")["items"]
@@ -81,9 +82,11 @@ class SiteTests(unittest.TestCase):
         return store_watch.site_problems(site, mapping, server, KEYS)
 
     def test_the_recorded_answer_flags_the_archived_and_the_unconfigured_product(self):
-        lineage, tract_form = self.judge(SITE)
+        lineage, unasked, tract_form, required = self.judge(SITE)
         self.assertRegex(lineage, r"^Lineage: the Polar product the site sells is archived")
+        self.assertRegex(unasked, r"^Lineage: .* doesn't offer the `email-updates` checkbox at checkout")
         self.assertRegex(tract_form, r"^Tract Form: Vercel's POLAR_PRODUCT_IDS has no product for `tract-form`")
+        self.assertRegex(required, r"^All Plugins 2027: .* requires the `email-updates` checkbox at checkout")
 
     def test_a_store_that_sells_everything_as_studio_json_says_passes(self):
         self.assertEqual(self.judge(healthy()), [])
@@ -125,6 +128,48 @@ class SiteTests(unittest.TestCase):
     def test_a_product_that_grants_another_benefit_than_releases_deliver_to(self):
         problem, = self.judge(healthy(), dict(MAPPING, cutline=MAPPING["lineage"]))
         self.assertRegex(problem, r"^Cutline: .* doesn't grant the benefit POLAR_BENEFITS names for it")
+
+    def test_a_checkout_that_offers_the_email_lists_checkbox_unrequired_passes(self):
+        fields = SITE["items"]["cutline"]["product"]["checkout_fields"]
+        self.assertEqual(fields, [{"slug": store.OPT_IN_FIELD, "type": "checkbox", "required": False}])
+        site = healthy()
+        site["items"]["cutline"]["product"]["checkout_fields"].insert(
+            0, {"slug": "vat-number", "type": "text", "required": True})
+        self.assertEqual(self.judge(site), [])
+
+    def test_a_checkout_without_the_email_lists_checkbox(self):
+        site = healthy()
+        site["items"]["cutline"]["product"]["checkout_fields"] = [{"slug": "terms", "type": "checkbox",
+                                                                   "required": True}]
+        problem, = self.judge(site)
+        self.assertEqual(problem, "Cutline: the Polar product the site sells doesn't offer the `email-updates` "
+                                  "checkbox at checkout, so its buyers are never asked to join the email list. In "
+                                  "Polar, edit the product and under Checkout Page → Checkout Fields add "
+                                  "`email-updates` and leave Required off.")
+
+    def test_a_checkout_that_requires_the_email_lists_checkbox(self):
+        site = healthy()
+        site["items"]["edition-2027"]["product"]["checkout_fields"][0]["required"] = True
+        problem, = self.judge(site)
+        self.assertEqual(problem, "All Plugins 2027: the Polar product the site sells requires the `email-updates` "
+                                  "checkbox at checkout, so nobody can pay without joining the email list. In Polar, "
+                                  "edit the product and under Checkout Page → Checkout Fields turn Required off for "
+                                  "`email-updates`.")
+
+    def test_an_email_list_field_that_isnt_a_checkbox(self):
+        site = healthy()
+        site["items"]["cutline"]["product"]["checkout_fields"][0]["type"] = "text"
+        problem, = self.judge(site)
+        self.assertRegex(problem, r"^Cutline: .* has `email-updates` at checkout as a text field, not a checkbox")
+        self.assertIn("make `email-updates` a Checkbox field", problem)
+
+    def test_a_deployment_that_reports_no_checkout_fields_is_named_once(self):
+        site = healthy()
+        for item in site["items"].values():
+            del item["product"]["checkout_fields"]
+        problem, = self.judge(site)
+        self.assertRegex(problem, r"^The site doesn't say which checkout fields its Polar products have")
+        self.assertIn("redeploy the site from main", problem)
 
     def test_a_product_polar_doesnt_have(self):
         site = healthy()

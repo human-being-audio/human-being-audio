@@ -18,11 +18,19 @@ export interface PolarPrice {
   is_archived: boolean;
 }
 
+// A custom field the product's checkout asks for (Polar's attached_custom_fields).
+export interface PolarCheckoutField {
+  slug: string;
+  type: string;
+  required: boolean;
+}
+
 export interface PolarProductFacts {
   is_archived: boolean;
   is_recurring: boolean;
   prices: PolarPrice[];
   benefits: string[];
+  checkout_fields: PolarCheckoutField[];
 }
 
 export interface StoreItemStatus {
@@ -43,6 +51,7 @@ interface PolarProductRecord {
   is_recurring: boolean;
   prices: PolarPrice[];
   benefits: { id: string }[];
+  checkout_fields: PolarCheckoutField[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -63,6 +72,23 @@ const parsePolarPrice = (value: unknown): PolarPrice | null => {
     is_archived: value.is_archived,
     price_amount: value.price_amount,
     price_currency: value.price_currency,
+  };
+};
+
+const parseCheckoutField = (value: unknown): PolarCheckoutField | null => {
+  if (
+    !isRecord(value) ||
+    typeof value.required !== "boolean" ||
+    !isRecord(value.custom_field) ||
+    typeof value.custom_field.slug !== "string" ||
+    typeof value.custom_field.type !== "string"
+  ) {
+    return null;
+  }
+  return {
+    required: value.required,
+    slug: value.custom_field.slug,
+    type: value.custom_field.type,
   };
 };
 
@@ -90,8 +116,18 @@ const parsePolarProduct = (value: unknown): PolarProductRecord | null => {
       benefits.push({ id: item.id });
     }
   }
+  const checkoutFields: PolarCheckoutField[] = [];
+  if (Array.isArray(value.attached_custom_fields)) {
+    for (const item of value.attached_custom_fields) {
+      const parsed = parseCheckoutField(item);
+      if (parsed !== null) {
+        checkoutFields.push(parsed);
+      }
+    }
+  }
   return {
     benefits,
+    checkout_fields: checkoutFields,
     id: value.id,
     is_archived: value.is_archived,
     is_recurring: value.is_recurring,
@@ -119,7 +155,9 @@ const parsePolarProducts = (payload: unknown): PolarProductRecord[] => {
 // about that product. Asking Polar is what shows the token still works.
 //
 // It never says the token or a product id. A benefit appears only as the SHA-256 of its id, enough
-// for the watch to match it with POLAR_BENEFITS.
+// for the watch to match it with POLAR_BENEFITS. A checkout field appears as its slug, its type and
+// whether the checkout requires it, which the checkout page shows anyone: the watch looks for the
+// email list's checkbox (OPT_IN_FIELD in email-list.ts) among them.
 export const OFFERED: string[] = [...PAID_SLUGS, BUNDLE].map(storeKey);
 
 const sha256 = (text: string): string =>
@@ -127,6 +165,11 @@ const sha256 = (text: string): string =>
 
 const facts = (product: PolarProductRecord): PolarProductFacts => ({
   benefits: product.benefits.map(({ id }) => sha256(id)),
+  checkout_fields: product.checkout_fields.map(({ slug, type, required }) => ({
+    required,
+    slug,
+    type,
+  })),
   is_archived: product.is_archived,
   is_recurring: product.is_recurring,
   prices: product.prices.map(

@@ -1,9 +1,10 @@
 name: Store watch
 
 # Once a day, checks that the live site can sell every paid product and the All Plugins edition on
-# sale at studio.json's prices, that Polar still accepts the site's and the release's tokens, and
-# that every benefit's files can be downloaded. It fails, and opens or updates one issue, when
-# anything needs attention, and closes the issue when everything passes again.
+# sale at studio.json's prices, each with the email list's checkbox at checkout, that Polar still
+# accepts the site's and the release's tokens, and that every benefit's files can be downloaded. It
+# fails, and opens or updates one issue, when anything needs attention, and closes the issue when
+# everything passes again.
 # factory/release/README.md describes the checks.
 on:
   schedule:

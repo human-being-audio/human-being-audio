@@ -74,6 +74,10 @@ LOYALTY_FLOOR = 50
 LIST_PAGE = 100
 # An order's buyer kept what it paid for unless it was refunded in full or never paid.
 KEPT_STATUSES = ("paid", "partially_refunded")
+# The slug of the checkout's unticked email-list checkbox: the site reads it from each order as
+# web/lib/email-list.ts's OPT_IN_FIELD (web/tests/store-status.test.ts holds the two equal), and
+# store_watch.py expects it on every product the site sells.
+OPT_IN_FIELD = "email-updates"
 # Letters and digits a buyer can't misread when typing a code.
 CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 BUNDLE_NAME = re.compile(re.escape(f"{release.STUDIO['publisher']} {bundle.STORE['bundle']['name']}".replace(" ", "-"))
