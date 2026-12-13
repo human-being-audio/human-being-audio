@@ -722,12 +722,13 @@ CPMAddPackage(
 
 
 WATCH = ('on:\n  workflow_run:\n    workflows: ["Studio checks"]\n    types: [completed]\n'
+         '  push:\n    branches: [main]\n'
          '  schedule:\n    - cron: "*/15 * * * *"\n  workflow_dispatch:\n\n'
          'permissions:\n  actions: write\n  pull-requests: write\n\n'
          'concurrency:\n  group: studio-queue-watch\n  cancel-in-progress: false\n\njobs:\n'
          '      - uses: actions/checkout@v7\n        with:\n'
          '          sparse-checkout: /factory/release/queue_status.py\n'
-         '        run: python3 factory/release/queue_status.py --issue --build-main --comment-conflicts\n')
+         '        run: python3 factory/release/queue_status.py --issue --build-main --start-daily --comment-conflicts\n')
 
 
 class QueueWatchTests(unittest.TestCase):
@@ -764,6 +765,7 @@ class QueueWatchTests(unittest.TestCase):
         self.assertEqual(repo_rules.queue_watch_gaps(WATCH), [])
         self.assertEqual(repo_rules.queue_watch_gaps(WATCH.replace("concurrency:\n  group: studio-queue-watch",
                                                                    "concurrency: studio-queue-watch")), [])
+        self.assertEqual(repo_rules.queue_watch_gaps(WATCH.replace("branches: [main]", "branches:\n      - main")), [])
         cases = {
             "no schedule": (WATCH.replace('  schedule:\n    - cron: "*/15 * * * *"\n', ""), "no schedule"),
             "the timer alone": (WATCH.replace('  workflow_run:\n    workflows: ["Studio checks"]\n'
@@ -775,7 +777,11 @@ class QueueWatchTests(unittest.TestCase):
             "on pull requests": (WATCH.replace("  workflow_dispatch:", "  workflow_dispatch:\n  pull_request:"),
                                  "runs on pull_request"),
             "in the merge queue": (WATCH.replace("  workflow_dispatch:", "  merge_group:"), "runs on merge_group"),
-            "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on push"),
+            "inline triggers": (WATCH.replace("on:\n", "on: [push, workflow_dispatch]\nx:\n"), "runs on every push"),
+            "a push on any branch": (WATCH.replace("    branches: [main]\n", ""), "runs on every push"),
+            "a push on other branches": (WATCH.replace("branches: [main]", "branches: ['**']"), "runs on every push"),
+            "merges seen late": (WATCH.replace("  push:\n    branches: [main]\n", ""), "a push to main"),
+            "daily runs on their timers": (WATCH.replace(" --start-daily", ""), "--start-daily"),
             "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
             "conflicts found when the first lands": (WATCH.replace(" --comment-conflicts", ""),
                                                      "--comment-conflicts"),

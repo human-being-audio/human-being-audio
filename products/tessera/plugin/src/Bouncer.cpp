@@ -10,16 +10,9 @@ namespace ts {
 Bouncer::Bouncer() : worker_("TesseraWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("HumanBeingAudio")
-                         .getChildFile("Tessera");
-    if (dir.createDirectory().failed())
+    const auto target = hba::host::exportFile("Tessera", juce::String(presetName), ".wav");
+    if (target == juce::File{})
         return false;
-    juce::String safeName(presetName.empty() ? "Tessera" : presetName);
-    safeName = juce::File::createLegalFileName(safeName).trim();
-    if (safeName.isEmpty())
-        safeName = "Tessera";
-    const auto target = dir.getChildFile(safeName + ".wav");
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));
 }
 

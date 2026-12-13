@@ -22,7 +22,7 @@ juce::Result CaptureService::prepareDragWav(const juce::String& label, const juc
     if (phrase.size() == 0 || !(phrase.sampleRate > 0.0))
         return juce::Result::fail("Play a complete phrase before dragging a WAV.");
 
-    if (const auto created = dir.createDirectory(); created.failed())
+    if (const auto created = hba::host::ensureDirectory(dir); created.failed())
         return juce::Result::fail("Cannot create the capture folder " + dir.getFullPathName() + ". " +
                                   created.getErrorMessage());
     auto name = juce::File::createLegalFileName(label.trim());
@@ -40,7 +40,7 @@ juce::Result CaptureService::exportBarClip(const CapturedPhrase& audio, const lc
     output = juce::File{};
     if (audio.size() == 0 || !(audio.sampleRate > 0.0))
         return juce::Result::fail("Play at least one bar before dragging a WAV.");
-    if (const auto created = dir.createDirectory(); created.failed())
+    if (const auto created = hba::host::ensureDirectory(dir); created.failed())
         return juce::Result::fail("Cannot create the capture folder " + dir.getFullPathName() + ". " +
                                   created.getErrorMessage());
     const int bpmInt = std::max(1, static_cast<int>(std::lround(meta.bpm)));

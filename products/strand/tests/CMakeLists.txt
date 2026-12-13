@@ -17,7 +17,8 @@ else()
 endif()
 
 if(SN_BUILD_PLUGIN)
-    add_executable(sn_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp plugin/AuditionTests.cpp)
+    add_executable(sn_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp plugin/AuditionTests.cpp
+        "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/DirectoryTests.cpp")
     hba_build_for_host_only(sn_plugin_tests)
     target_link_libraries(sn_plugin_tests PRIVATE Strand hba_plugin_host_testing Catch2::Catch2WithMain sn_warnings)
     target_compile_definitions(sn_plugin_tests PRIVATE SN_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")

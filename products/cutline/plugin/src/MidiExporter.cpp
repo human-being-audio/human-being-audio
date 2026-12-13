@@ -29,8 +29,8 @@ juce::File MidiExporter::writeTempWav(const RenderRequest& request, int sceneIdx
     RenderRequest scene = request;
     scene.params[ParamId::scene] = static_cast<float>(std::clamp(sceneIdx, 0, kSceneCount - 1));
     const std::vector<float> audio = renderLoop(scene);
-    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("Cutline");
-    if (!folder.createDirectory())
+    const auto folder = hba::host::exportFolder("Cutline");
+    if (folder == juce::File{})
         return {};
     const auto file = folder.getChildFile(fileStem(request, sceneIdx, presetName) + ".wav");
     if (!hba::core::writeWavFloat(file.getFullPathName().toStdString(), audio, 2, static_cast<int>(scene.sampleRate)))

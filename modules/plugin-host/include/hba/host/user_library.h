@@ -5,6 +5,7 @@
 #pragma once
 
 #include <hba/core/user_library.h>
+#include <hba/host/directory.h>
 #include <hba/host/preset_bank.h>
 
 #include <filesystem>
@@ -87,7 +88,7 @@ class UserLibrary {
         // POSIX record locks are per process, so also serialize instances in the same host.
         const std::scoped_lock local(writer_);
         juce::InterProcessLock lock("HBA-library-" + juce::String::toHexString(file.getFullPathName().hashCode64()));
-        if (!lock.enter(0) || !file.getParentDirectory().createDirectory())
+        if (!lock.enter(0) || ensureDirectory(file.getParentDirectory()).failed())
             return false;
 
         const auto path = utf8Path(file.getFullPathName().toStdString());

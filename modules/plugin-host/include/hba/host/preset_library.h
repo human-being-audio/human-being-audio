@@ -8,6 +8,7 @@
 // is written through the save conversation on the message thread, as a save is.
 #pragma once
 
+#include <hba/host/directory.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/preset_bank.h>
 #include <hba/host/preset_files.h>
@@ -306,7 +307,7 @@ class PresetLibrary {
 
     void showFolder() {
         const auto folder = programs_.bank().userFolder;
-        if (!folder.isDirectory() && !folder.createDirectory()) {
+        if (ensureDirectory(folder).failed()) {
             tell("Folder not found", "The preset folder couldn't be made:\n" + folder.getFullPathName().toStdString());
             return;
         }
