@@ -4,7 +4,11 @@ import { test } from "node:test";
 
 import { Effect, Layer } from "effect";
 
-import { ANALYTICS_EVENTS } from "../lib/analytics-events.ts";
+import {
+  ANALYTICS_EVENTS,
+  CLICK_EVENTS,
+  clickEvents,
+} from "../lib/analytics-events.ts";
 import { Analytics, analyticsWith, countSignup } from "../server/analytics.ts";
 import { capturedLogs, runWith } from "./effect.ts";
 
@@ -88,8 +92,15 @@ void test("every event the site counts is on the list in lib/analytics-events.ts
       }
     }
   }
-  // A tagged visit's download is counted again as "<event>_source" (app/track-clicks.tsx).
-  sent.add("download_source");
+  // What app/track-clicks.tsx sends for a press of each kind of link, from a tagged visit.
+  for (const track of CLICK_EVENTS) {
+    for (const [name] of clickEvents(
+      { os: "macos", product: "pole-field", track },
+      "youtube"
+    )) {
+      sent.add(name);
+    }
+  }
   const listed: ReadonlySet<string> = new Set(ANALYTICS_EVENTS);
   assert.deepEqual(
     [...sent].filter((name) => !listed.has(name)),
@@ -100,5 +111,60 @@ void test("every event the site counts is on the list in lib/analytics-events.ts
     ANALYTICS_EVENTS.filter((name) => !sent.has(name)),
     [],
     "nothing counts this event any more: take it off ANALYTICS_EVENTS"
+  );
+});
+
+void test("a download from a tagged visit is counted again as download_source, to carry where the visit came from", () => {
+  const link = { os: "windows", product: "datum", track: "download" };
+  assert.deepEqual(clickEvents(link, "youtube"), [
+    ["download", { os: "windows", product: "datum" }],
+    ["download_source", { product: "datum", source: "youtube" }],
+  ]);
+  assert.deepEqual(clickEvents(link, undefined), [
+    ["download", { os: "windows", product: "datum" }],
+  ]);
+});
+
+void test("a Buy press carries its product, and the visit's source in the same event", () => {
+  const link = { product: "bundle", track: "buy" };
+  assert.deepEqual(clickEvents(link, "kvr"), [
+    ["buy", { product: "bundle", source: "kvr" }],
+  ]);
+  assert.deepEqual(clickEvents(link, undefined), [
+    ["buy", { product: "bundle" }],
+  ]);
+});
+
+void test("a data-track value that is not a click event in the catalogue, or a link missing what its event carries, sends nothing", () => {
+  for (const track of CLICK_EVENTS) {
+    assert.equal(
+      clickEvents({ os: "macos", product: "datum", track }, undefined)[0]?.[0],
+      track,
+      "clickEvents in lib/analytics-events.ts drops this click event: say what a press of its link sends"
+    );
+  }
+  for (const track of [
+    undefined,
+    "",
+    "Buy",
+    "purchase",
+    "download_source",
+    "checkout_started",
+    "toString",
+  ]) {
+    assert.deepEqual(
+      clickEvents({ os: "macos", product: "datum", track }, "youtube"),
+      [],
+      String(track)
+    );
+  }
+  assert.deepEqual(
+    clickEvents({ os: "macos", track: "download" }, undefined),
+    []
+  );
+  assert.deepEqual(clickEvents({ product: "", track: "buy" }, undefined), []);
+  assert.deepEqual(
+    clickEvents({ os: "", product: "datum", track: "download" }, undefined),
+    []
   );
 });
