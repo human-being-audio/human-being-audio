@@ -210,7 +210,7 @@ export const statusPage = (url: URL, status: SignupStatus): Response =>
     303
   );
 
-// Where a request to join came from, for the count in lib/signup-count.ts: the plug-in whose page
+// Where a request to join came from, for the count in server/analytics.ts: the plug-in whose page
 // held the form and the visit's utm_source. They go no further than that count. The mail and its
 // link carry neither, so nothing Resend keeps puts them beside an address.
 export interface SignupTags {
