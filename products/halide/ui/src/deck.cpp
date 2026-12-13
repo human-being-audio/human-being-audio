@@ -5,7 +5,6 @@
 #include "panels.h"
 
 #include "hl/filter_law.h"
-#include "hl/shaper_law.h"
 #include "hl/wavetables.h"
 
 #include <hba/kit/deck.h>
@@ -34,10 +33,7 @@ using hba::kit::kCentreW;
 using hba::kit::kCentreX;
 using hba::kit::kLeftW;
 using hba::kit::kLeftX;
-using hba::kit::kPlotH;
 using hba::kit::kPlotTop;
-using hba::kit::kRightW;
-using hba::kit::kRightX;
 using hba::kit::Trace;
 using Look = hba::kit::Trace::Look;
 using Page = hba::kit::PageOf<Context>;

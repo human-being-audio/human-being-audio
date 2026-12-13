@@ -518,6 +518,33 @@ struct Engine::Impl {
         ++laneClock.seed;
     }
 
+    void releaseAll() noexcept HBA_NONBLOCKING {
+        monoStack.clear();
+        for (auto& v : voices) {
+            v.held = false;
+            v.sustained = false;
+            v.ampEnv.release();
+            v.fltEnv.release();
+            v.modEnv.release();
+        }
+        laneClock.releasePpq = laneClock.notePpq;
+    }
+
+    // Poly keeps a held key on its own voice, Mono and Legato in the note stack, so a key pressed in one is never
+    // lifted in the other: crossing between them lets every note go. A latched Touch Play chord starts again in the
+    // new mode.
+    void setVoiceMode(VoiceMode mode) noexcept HBA_NONBLOCKING {
+        const bool crossed = (mode == VoiceMode::poly) != (lastVoiceMode == VoiceMode::poly);
+        lastVoiceMode = mode;
+        if (!crossed)
+            return;
+        releaseAll();
+        touchWasActive = false;
+        touchNoteCount = 0;
+        for (auto& note : touchNotes)
+            note = -1;
+    }
+
     void noteOn(int midiNote, float velocity, int memberChannel, VoiceMode vMode,
                 GlideMode gMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
@@ -538,9 +565,6 @@ struct Engine::Impl {
         const bool shouldGlide = ((gMode == GlideMode::always) && hasLastNote) || (hadHeld && v0.active);
         const double glideFrom = v0.active ? v0.currentPitch : static_cast<double>(lastMidiNote);
         triggerVoice(0, note, velocity, ch, legatoNoRetrig, shouldGlide, glideFrom);
-        // Silence any stray poly voices if mode switched from Poly -> Mono.
-        for (int i = 1; i < kMaxVoices; ++i)
-            voices[static_cast<std::size_t>(i)].ampEnv.release();
     }
 
     void noteOff(int midiNote, int memberChannel, VoiceMode vMode) noexcept HBA_NONBLOCKING {
@@ -550,6 +574,8 @@ struct Engine::Impl {
             monoStack.remove(note);
             if (!monoStack.empty()) {
                 const int top = monoStack.top();
+                if (top == voices[0].midiNote)
+                    return;
                 voices[0].midiNote = top;
                 voices[0].targetPitch = static_cast<double>(top);
                 voices[0].held = true;
@@ -643,12 +669,10 @@ struct Engine::Impl {
     double evalOscB(Voice& v, OscBShape shape, double phase01, double inc, double fbAmt) noexcept HBA_NONBLOCKING {
         const double fbAvg = 0.5 * (v.oscBPrev1 + v.oscBPrev2);
         // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
-        // Discontinuous PolyBLEP shapes (saw, pulse) use smooth sinusoidal self-PM so PolyBLEP phase stays monotonic.
         double p = phase01;
         if (fbAmt > 1.0e-4) {
             if (shape == OscBShape::saw || shape == OscBShape::pulse) {
-                const double smoothFb = std::sin(kTwoPi * phase01 + 0.55 * fbAmt * std::sin(kTwoPi * phase01));
-                p = wrapPhase01(phase01 + 0.16 * fbAmt * smoothFb);
+                p = oscBEdgeFeedbackPhase(phase01, fbAmt);
             } else {
                 const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
                 p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
@@ -728,7 +752,7 @@ struct Engine::Impl {
 
         const auto vMode = static_cast<VoiceMode>(params.choice(ParamId::voiceMode));
         const auto gMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
-        lastVoiceMode = vMode;
+        setVoiceMode(vMode);
         lastGlideMode = gMode;
         syncTouchPlay(vMode, gMode);
 
@@ -1386,7 +1410,6 @@ struct Engine::Impl {
         telemetry.modulated = modParams;
 
         // Populate Motion modulator telemetry for the UI curves and live playheads
-        telemetry.modSends = lastSends;
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
         for (int m = 0; m < kModCount; ++m) {
@@ -1400,28 +1423,6 @@ struct Engine::Impl {
                                      : time.mode == hba::dsp::LaneMode::sync       ? laneClock.hostPpq
                                                                                    : laneClock.notePpq;
             telemetry.modValues[mi] = static_cast<float>(modSources[static_cast<std::size_t>(modulatorSource(m))]);
-        }
-
-        // Sample live modulated Osc A + Thru-Zero FM display waveform only while sounding.
-        if (telemetry.active) {
-            const double bRatio =
-                oscBFreqMultiplier(modParams[ParamId::oscBPitch], modParams[ParamId::oscBFine], ratioMode);
-            const double wPos = std::clamp(static_cast<double>(modParams[ParamId::oscAPos]), 0.0, 1.0);
-            const double wWarp = std::clamp(static_cast<double>(modParams[ParamId::oscAWarp]), -1.0, 1.0);
-            const double wFm = std::clamp(static_cast<double>(modParams[ParamId::oscBFmAmt]), 0.0, 1.0);
-            const double wRing = std::clamp(static_cast<double>(modParams[ParamId::oscBRingAmt]), 0.0, 1.0);
-            for (int i = 0; i < kTelemetryWavePts; ++i) {
-                const double p = static_cast<double>(i) / static_cast<double>(kTelemetryWavePts);
-                const double bVal =
-                    evalOscBShape(oscBShape, p * std::clamp(bRatio, 0.25, 8.0), modParams[ParamId::oscBFeedback]);
-                const double fmP = wrapPhase01(p + 0.36 * wFm * bVal);
-                const double modP = applyOscPhaseMod(oscAMod, fmP, wWarp);
-                double aVal = readWavetable(*bank, oscATable, wPos, modP, 1);
-                aVal = applyOscAmpMod(oscAMod, aVal, modP, wWarp);
-                if (wRing > 1.0e-4)
-                    aVal = aVal * (1.0 - wRing) + (aVal * bVal) * wRing;
-                telemetry.oscWave[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(aVal, -1.15, 1.15));
-            }
         }
     }
 };
@@ -1447,7 +1448,7 @@ int Engine::latencyForOversampling(int factor) noexcept HBA_NONBLOCKING {
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
 void Engine::setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING {
-    impl_->lastVoiceMode = voiceMode;
+    impl_->setVoiceMode(voiceMode);
     impl_->lastGlideMode = glideMode;
 }
 
@@ -1459,17 +1460,7 @@ void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
     impl_->noteOff(midiNote, memberChannel, impl_->lastVoiceMode);
 }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->monoStack.clear();
-    for (auto& v : impl_->voices) {
-        v.held = false;
-        v.sustained = false;
-        v.ampEnv.release();
-        v.fltEnv.release();
-        v.modEnv.release();
-    }
-    impl_->laneClock.releasePpq = impl_->laneClock.notePpq;
-}
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->releaseAll(); }
 
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::clamp(semitones, 1.0f, 96.0f);
@@ -1513,7 +1504,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcept HBA_NONBLOCKING {
+double Engine::tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING {
     const double relSec = std::clamp(static_cast<double>(params[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
     const double echoMix = std::clamp(static_cast<double>(params[ParamId::echoMix]), 0.0, 1.0);
     double echoTail = 0.0;
