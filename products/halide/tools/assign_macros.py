@@ -104,7 +104,6 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
     c_mix = float(params.get("chorusMix", 0.25))
     p_mix = float(params.get("phaserMix", 0.10))
     e_mix = float(params.get("echoMix", 0.25))
-    e_fb = float(params.get("echoFeedback", 0.35))
     amp_atk = float(params.get("ampAttack", 10.0))
     amp_rel = float(params.get("ampRelease", 400.0))
     amp_dec = float(params.get("ampDecay", 500.0))

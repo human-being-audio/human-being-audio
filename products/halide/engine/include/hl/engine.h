@@ -68,7 +68,7 @@ class Engine {
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
                  float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
-    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING;
+    double tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 

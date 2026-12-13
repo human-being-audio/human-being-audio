@@ -151,7 +151,14 @@ inline double applyOscAmpMod(OscModMode mode, double sample, double phase01, dou
     }
 }
 
-// Evaluate Oscillator B waveform cleanly at normalized phase01 (used by UI preview & telemetry).
+// Osc B's Saw and Pulse bend their own phase with a smooth sine, which keeps the PolyBLEP edges monotonic. The engine
+// and the picture both read the shape at this phase.
+inline double oscBEdgeFeedbackPhase(double phase01, double feedback) noexcept HBA_NONBLOCKING {
+    const double th = 6.28318530717958647692 * phase01;
+    return wrapPhase01(phase01 + 0.16 * feedback * std::sin(th + 0.55 * feedback * std::sin(th)));
+}
+
+// Evaluate Oscillator B waveform cleanly at normalized phase01 (used by the UI preview).
 inline double evalOscBShape(OscBShape shape, double phase01, double feedback = 0.0) noexcept HBA_NONBLOCKING {
     constexpr double kTwoPiLoc = 6.28318530717958647692;
     const double fb = std::clamp(feedback, 0.0, 1.0);
@@ -187,10 +194,7 @@ inline double evalOscBShape(OscBShape shape, double phase01, double feedback = 0
     double p = wrapPhase01(phase01);
     if (fb > 1.0e-4) {
         if (shape == OscBShape::saw || shape == OscBShape::pulse) {
-            // Smooth sinusoidal self-PM avoids feeding discontinuous step wraps back into PolyBLEP phase.
-            const double s1 = std::sin(kTwoPiLoc * p);
-            const double s2 = std::sin(kTwoPiLoc * wrapPhase01(phase01 + 0.16 * fb * s1));
-            p = wrapPhase01(phase01 + 0.16 * fb * 0.5 * (s1 + s2));
+            p = oscBEdgeFeedbackPhase(phase01, fb);
         } else {
             // Formant has 3x steeper phase derivative; scale self-PM to remain strictly below bifurcation.
             const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;

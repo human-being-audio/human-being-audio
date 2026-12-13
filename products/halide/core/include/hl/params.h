@@ -395,11 +395,6 @@ using ModShape = hba::dsp::LaneWaveform;
 
 namespace detail {
 
-constexpr ParamSpec mutates(float share, ParamSpec s) {
-    s.mutate = share;
-    return s;
-}
-
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return {.id = id,
             .key = key,
@@ -579,7 +574,7 @@ inline constexpr ParamSpec kFixedRows[]{
 
     // Bank 1 (8..15): Oscillator A — Wavetable & Modifier
     detail::ch(ParamId::oscATable, "oscATable", "Wavetable", choices::wavetable, 1, Section::osc, 0.0f),
-    detail::mutates(0.42f, detail::pct(ParamId::oscAPos, "oscAPos", "Wave Pos", 0.32f, Section::osc, 0.0f, 0.90f)),
+    detail::pct(ParamId::oscAPos, "oscAPos", "Wave Pos", 0.32f, Section::osc, 0.42f, 0.90f),
     detail::ch(ParamId::oscAModMode, "oscAModMode", "Modifier", choices::oscModMode, 1, Section::osc, 0.0f),
     detail::bip(ParamId::oscAWarp, "oscAWarp", "Warp", 0.16f, Section::osc, 0.36f, 1.2f),
     detail::pct(ParamId::oscALevel, "oscALevel", "Osc A Level", 0.85f, Section::osc, 0.0f, 0.85f),
