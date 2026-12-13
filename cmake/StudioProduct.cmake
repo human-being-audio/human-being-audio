@@ -199,8 +199,20 @@ function(hba_aax_plugins)
         string(CONCAT check "static_assert(JucePlugin_AAXManufacturerCode == 0x${hex}, \"${target}'s AAX reports "
             "another manufacturer code than studio.json's aaxManufacturerCode: make hba_aax_plugins "
             "(cmake/StudioProduct.cmake) replace every definition of it that JUCE gives the AAX wrapper.\");\n")
-        file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXManufacturer.cpp" CONTENT "${check}" @ONLY)
-        target_sources(${target}_AAX PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXManufacturer.cpp")
+        # AAX_Properties.h advises against multi-mono for a plug-in that relies on MIDI input, as every studio plug-in
+        # does: Pro Tools may leave all but one mono instance without it. An instrument has no audio for AudioSuite to
+        # render; JUCE registers it there unless JucePlugin_AAXDisableAudioSuite is set, which has no CMake option.
+        set_property(TARGET ${target} PROPERTY JUCE_DISABLE_AAX_MULTI_MONO TRUE)
+        string(APPEND check "static_assert(JucePlugin_AAXDisableMultiMono, \"${target}'s AAX offers multi-mono: "
+            "hba_aax_plugins (cmake/StudioProduct.cmake) turns it off for every plug-in.\");\n")
+        get_target_property(synth ${target} JUCE_IS_SYNTH)
+        if(synth)
+            target_compile_definitions(${target}_AAX PRIVATE JucePlugin_AAXDisableAudioSuite=1)
+            string(APPEND check "static_assert(JucePlugin_AAXDisableAudioSuite, \"${target} is an instrument and "
+                "its AAX registers for AudioSuite: hba_aax_plugins (cmake/StudioProduct.cmake) turns it off.\");\n")
+        endif()
+        file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXChecks.cpp" CONTENT "${check}" @ONLY)
+        target_sources(${target}_AAX PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXChecks.cpp")
         if(NOT TARGET hba_aax)
             add_custom_target(hba_aax)
         endif()

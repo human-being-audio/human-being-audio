@@ -15,7 +15,7 @@ juce_add_plugin(Conduit
     NEEDS_MIDI_OUTPUT FALSE
     VST3_CATEGORIES Fx Dynamics
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
-    AAX_CATEGORY AAX_ePlugInCategory_Dynamics
+    AAX_CATEGORY AAX_ePlugInCategory_Dynamics AAX_ePlugInCategory_SoundField
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Conduit Standalone processes live audio input."
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
