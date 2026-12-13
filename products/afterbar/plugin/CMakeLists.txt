@@ -26,7 +26,7 @@ target_sources(Afterbar PRIVATE ${PROJECT_SOURCE_DIR}/Processor.cpp ${PROJECT_SO
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(Afterbar PRIVATE ${PROJECT_SOURCE_DIR}/Provider.mm)
-    set_source_files_properties(Provider.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_source_files_properties("${PROJECT_SOURCE_DIR}/Provider.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(Afterbar PRIVATE "-framework Security")
 else()
     find_package(CURL 7.84 REQUIRED)

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#if !__has_feature(objc_arc)
+#error "Compile Afterbar Provider.mm with -fobjc-arc so response data survives the NSURLSession callback."
+#endif
 #include "Provider.h"
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
