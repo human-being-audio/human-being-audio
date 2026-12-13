@@ -12,6 +12,6 @@ export interface ProductPresetBank {
 }
 
 // Generated from products/*/presets/*.json via `npm run presets:sync` and enforced by
-// web/tests/presets.test.ts so ISR plug-in pages list every shipped preset with zero disk I/O.
+// web/tests/contracts.test.ts so ISR plug-in pages list every shipped preset with zero disk I/O.
 export const FACTORY_PRESETS: Record<ProductSlug, ProductPresetBank> =
   rawPresets;

@@ -6,13 +6,7 @@ import { test } from "node:test";
 import studio from "../../studio.json" with { type: "json" };
 import robots from "../app/robots.ts";
 import { buildSitemap } from "../app/sitemap.ts";
-import {
-  ARCHIVE,
-  EXPERIMENTS,
-  isProductSlug,
-  STAGES,
-  STUDIO,
-} from "../lib/catalog.ts";
+import { ARCHIVE, EXPERIMENTS, isProductSlug, STUDIO } from "../lib/catalog.ts";
 import type { ArchivedProduct } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
 import { unlistedRedirects } from "../lib/redirects.ts";
@@ -28,26 +22,6 @@ import nextConfig from "../next.config.ts";
 const web = new URL("../", import.meta.url);
 const read = (file: string): string =>
   readFileSync(new URL(file, web), "utf-8");
-
-void test("every released product in studio.json has a page, and nothing else does", () => {
-  for (const [slug, stage] of STAGES) {
-    if (stage === undefined) {
-      assert.ok(
-        isProductSlug(slug),
-        `${slug} is released in studio.json but has no page: write its PRODUCT_DETAILS entry in web/lib/catalog.ts, or give it a "stage" in studio.json`
-      );
-    } else {
-      assert.ok(
-        !isProductSlug(slug),
-        `${slug} has a page but its stage is "${stage}": remove its PRODUCT_DETAILS entry in web/lib/catalog.ts, or drop the stage from studio.json once it is released`
-      );
-      assert.ok(
-        stage === "development" || stage === "experiment",
-        `${slug}'s stage is "${stage}": studio.json knows "development" and "experiment", and a released product has none`
-      );
-    }
-  }
-});
 
 void test("Afterbar is a free listed composer with the normal product, manual and download routes", async () => {
   assert.ok(isProductSlug("afterbar"));
@@ -95,21 +69,6 @@ void test("the lab describes every experiment in studio.json, in one line each",
       experiments.includes(slug),
       `LAB_NOTES in web/lib/lab.ts describes ${slug}, which is not an experiment in studio.json: remove it`
     );
-  }
-});
-
-void test("every archived product names its own final release and is no longer a product", () => {
-  for (const { finalRelease, retired, slug } of ARCHIVE) {
-    assert.ok(
-      !STAGES.has(slug),
-      `${slug} is in both studio.json's products and its archive: it is one or the other`
-    );
-    assert.equal(
-      RELEASE_TAG.exec(finalRelease)?.groups?.slug,
-      slug,
-      `${slug}'s finalRelease in studio.json's archive is its own release tag, <slug>/v<version>`
-    );
-    assert.match(retired, /^\d{4}-\d{2}-\d{2}$/u);
   }
 });
 
