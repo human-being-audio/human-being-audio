@@ -327,6 +327,13 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product9 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+      - name: ${{ steps.batch.outputs.product10 }} · Ubuntu x64
+        if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/ubuntu-product
+        with:
+          product: ${{ steps.batch.outputs.product10 }}
+          quality-base: ${{ needs.plan.outputs.lint_base }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
@@ -564,6 +571,12 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product27 }}
+      - name: ${{ steps.batch.outputs.product28 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product28 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product28 }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}

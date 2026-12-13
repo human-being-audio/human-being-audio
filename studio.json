@@ -395,6 +395,16 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "varactor": {
+      "name": "Varactor",
+      "artifacts": "plugin/Varactor_artefacts/Release",
+      "bundle": "com.humanbeingmusic.varactor",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Vrct",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",

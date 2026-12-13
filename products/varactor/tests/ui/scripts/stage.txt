@@ -1,0 +1,144 @@
+# End-to-end interactive UI verification for Varactor stage & deck controls.
+# Verifies zero leaked gestures, exact parameter changes, chips, orbs, step ribbon, and idle stillness.
+
+# 1. Idle editor must settle and not redraw while silent
+tick 20
+still 10
+
+# 2. 3D Pleat Manifold: 2D Fold Depth x FM Index drag + Shift Fold Bias drag + Wheel Fold Model
+down 260 240
+drag 480 170
+up 480 170
+tick 4
+expect foldAmount 0.753 0.05
+expect fmIndex 0.776 0.05
+
+shift 1
+down 332 240
+drag 460 240
+up 460 240
+shift 0
+tick 4
+expect foldSym 0.438 0.06
+
+wheel 332 240 -1
+tick 4
+expect foldModel 1 0.01
+
+# 3. Stage chips: PLAY toggle + right-click PLAY menu + HOLD + PING + SEQ mode cycle
+down 381 84
+up 381 84
+tick 4
+expect touchPlay 1 0.01
+
+right 1
+down 381 84
+up 381 84
+right 0
+offers Reset
+dismiss
+
+down 381 84
+up 381 84
+tick 4
+expect touchPlay 0 0.01
+
+down 475 84
+up 475 84
+tick 4
+
+down 521 84
+up 521 84
+tick 4
+expect seqMode 1 0.01
+
+# 4. Vactrol Halo Ring: plain PING click must NOT move lpgDecay; vertical drag MUST move lpgDecay; wheel cycles lpgMode
+param lpgDecay 260
+down 747 170
+up 747 170
+tick 4
+expect lpgDecay 260 1.0
+
+down 747 190
+drag 747 120
+up 747 120
+tick 4
+expect lpgDecay 1307 10
+
+wheel 747 170 -1
+tick 4
+expect lpgMode 1 0.01
+
+# 5. Acid Spectrum Card: Route pill click, Acid orb drag, and Wheel Acid Model
+down 1200 81
+up 1200 81
+tick 4
+expect circuitRoute 1 0.01
+
+down 1050 180
+drag 1130 140
+up 1130 140
+tick 4
+expect acidCutoff 2545 20
+expect acidRes 0.76 0.08
+
+wheel 1050 180 -1
+tick 4
+expect acidModel 1 0.01
+
+# 6. Stage Seq Ribbon: click step to toggle, drag step pitch, right-click cycle accent, toggle LATCH & EDIT
+down 680 356
+up 680 356
+tick 4
+
+down 718 356
+drag 718 320
+up 718 320
+tick 4
+
+right 1
+down 754 356
+up 754 356
+right 0
+tick 4
+
+down 1184 292
+up 1184 292
+tick 4
+expect seqLatch 1 0.01
+
+# 7. Visit all 6 Deck stations, Motion, Matrix, Responses, and Library while playing live audio
+note on
+tick 20
+focus 0
+tick 8
+focus 1
+tick 8
+focus 2
+tick 8
+focus 3
+tick 8
+# Exercise Deck Seq Editor lane tabs & ACID/EUCLID buttons
+down 456 502
+up 456 502
+tick 4
+down 710 502
+up 710 502
+tick 4
+down 760 502
+up 760 502
+tick 4
+focus 4
+tick 8
+focus 5
+tick 8
+focus 6 0
+tick 8
+focus 6 4
+tick 8
+focus 6 5
+tick 8
+focus 7
+tick 8
+note off
+tick 30

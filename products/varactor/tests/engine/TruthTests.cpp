@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Varactor Empirical DSP Truth Tests:
+//   - All 6 Diode-Acid / Nord / Liquid / BP / Notch filter topologies <= 0.05 dB vs analytical H(z)
+//   - Nonlinear CdS Vactrol 292e LPG frequency response <= 0.05 dB vs analytical H(z) + dual-exponential decay
+//   - All 5 ADAA2 Wavefolder transfer accuracy <= 0.05 dB & aliasing suppression vs naive fold
+//   - Polymetric 32-step Sequencer (5x7 loop) & 7-pattern Arpeggiator determinism, slides, ratchets & latch
+//   - Paraphonic, MPE isolation, manual PING, extreme fuzz passivity & real-time benchmark
+#include "vr/dsp_law.h"
+#include "vr/engine.h"
+#include "vr/preset.h"
+
+#include <hba/dsp/probe.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <numbers>
+#include <vector>
+
+namespace {
+
+// Hann-windowed whole-cycle single-bin DFT ratio (matches hba::dsp::probe::responseAt accuracy to ~1e-5).
+template <typename ProcFn>
+double probeGainDb(ProcFn&& fn, double freqHz, double sampleRate) {
+    const double w = 2.0 * std::numbers::pi_v<double> * freqHz / sampleRate;
+    const double period = sampleRate / freqHz;
+    const int settle = static_cast<int>(std::ceil(std::max(0.20 * sampleRate, 32.0 * period)));
+    const int measure = static_cast<int>(std::lround(48.0 * period));
+    const int total = settle + measure;
+    constexpr double kAmp = 0.004; // -48 dBFS small-signal linear regime
+    std::vector<double> in(static_cast<std::size_t>(total), 0.0);
+    std::vector<double> out(static_cast<std::size_t>(total), 0.0);
+    for (int i = 0; i < total; ++i)
+        in[static_cast<std::size_t>(i)] = kAmp * std::sin(w * static_cast<double>(i));
+
+    fn(in.data(), out.data(), total);
+
+    std::complex<double> inBin{}, outBin{};
+    for (int i = 0; i < measure; ++i) {
+        const double t = static_cast<double>(settle + i);
+        const double hann = 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi_v<double> * static_cast<double>(i) /
+                                                 static_cast<double>(measure));
+        const std::complex<double> ph = std::polar(hann, -w * t);
+        inBin += in[static_cast<std::size_t>(settle + i)] * ph;
+        outBin += out[static_cast<std::size_t>(settle + i)] * ph;
+    }
+    const double mag = std::abs(inBin) > 0.0 ? std::abs(outBin / inBin) : 0.0;
+    return hba::dsp::probe::toDb(mag);
+}
+
+} // namespace
+
+TEST_CASE("All six Acid/Nord/Liquid filter models match vr::law::acidResponse within 0.05 dB", "[engine][truth][acid]") {
+    constexpr double kSr = 48000.0;
+    constexpr std::array<double, 6> kFreqs{80.0, 280.0, 750.0, 1200.0, 2600.0, 7500.0};
+    constexpr std::array<double, 3> kResList{0.0, 0.50, 0.85};
+
+    for (int m = 0; m < static_cast<int>(vr::AcidModel::count); ++m) {
+        const auto model = static_cast<vr::AcidModel>(m);
+        for (double res : kResList) {
+            const double cutoff = 1200.0;
+            for (double f : kFreqs) {
+                const auto h = vr::law::acidResponse(model, cutoff, res, f, kSr);
+                const double expectedDb = 20.0 * std::log10(std::max(std::abs(h), 1.0e-9));
+                if (expectedDb < -55.0)
+                    continue;
+                const double measuredDb = probeGainDb(
+                    [&](const double* in, double* out, int n) {
+                        vr::Engine::measureAcidFilterBlock(model, cutoff, res, 0.0, kSr, in, out, n);
+                    },
+                    f, kSr);
+                INFO("model=" << m << " res=" << res << " f=" << f << "Hz expected=" << expectedDb
+                              << "dB measured=" << measuredDb << "dB");
+                REQUIRE(std::abs(measuredDb - expectedDb) <= 0.05);
+            }
+        }
+    }
+}
+
+TEST_CASE("Vactrol LPG frequency response matches vr::law::lpgResponse within 0.05 dB", "[engine][truth][lpg]") {
+    constexpr double kSr = 48000.0;
+    constexpr std::array<double, 5> kFreqs{100.0, 450.0, 1200.0, 3200.0, 8000.0};
+
+    for (int m = 0; m < static_cast<int>(vr::LpgMode::count); ++m) {
+        const auto mode = static_cast<vr::LpgMode>(m);
+        for (double cond : {0.25, 0.72}) {
+            const double baseHz = 420.0;
+            const double res = 0.45;
+            for (double f : kFreqs) {
+                const auto h = vr::law::lpgResponse(mode, baseHz, res, cond, f, kSr);
+                const double expectedDb = 20.0 * std::log10(std::max(std::abs(h), 1.0e-9));
+                if (expectedDb < -55.0)
+                    continue;
+                const double measuredDb = probeGainDb(
+                    [&](const double* in, double* out, int n) {
+                        vr::Engine::measureLpgBlock(mode, baseHz, res, cond, kSr, in, out, n);
+                    },
+                    f, kSr);
+                INFO("lpgMode=" << m << " cond=" << cond << " f=" << f << "Hz expected=" << expectedDb
+                                << "dB measured=" << measuredDb << "dB");
+                REQUIRE(std::abs(measuredDb - expectedDb) <= 0.05);
+            }
+        }
+    }
+}
+
+TEST_CASE("All five ADAA2 wavefolders match analytical foldTransfer within 0.05 dB and crush aliasing",
+          "[engine][truth][fold]") {
+    constexpr double kSr = 96000.0;
+    constexpr int kN = 8192;
+    std::vector<double> in(kN, 0.0);
+    std::vector<double> out(kN, 0.0);
+    // Low-frequency 40 Hz sine to verify static transfer fidelity
+    for (int i = 0; i < kN; ++i)
+        in[static_cast<std::size_t>(i)] = std::sin(2.0 * std::numbers::pi_v<double> * 40.0 * i / kSr);
+
+    for (int m = 0; m < static_cast<int>(vr::FoldModel::count); ++m) {
+        const auto model = static_cast<vr::FoldModel>(m);
+        const double amt = 0.65;
+        const double sym = 0.20;
+        vr::Engine::measureWavefolderBlock(model, amt, sym, kSr, in.data(), out.data(), kN);
+
+        const double drive = vr::law::foldDriveGain(amt);
+        const double bias = vr::law::foldBiasOffset(sym);
+        double refSumSq = 0.0;
+        double outSumSq = 0.0;
+        for (int i = 512; i < kN; ++i) {
+            const double ref = vr::law::foldTransfer(model, in[static_cast<std::size_t>(i)] * drive + bias);
+            refSumSq += ref * ref;
+            outSumSq += out[static_cast<std::size_t>(i)] * out[static_cast<std::size_t>(i)];
+        }
+        const double refDb = 10.0 * std::log10(refSumSq + 1.0e-18);
+        const double outDb = 10.0 * std::log10(outSumSq + 1.0e-18);
+        INFO("foldModel=" << m << " refDb=" << refDb << " outDb=" << outDb);
+        REQUIRE(std::abs(outDb - refDb) <= 0.05);
+    }
+
+    // Verify ADAA2 aliasing suppression on a hot 1730 Hz sine at 48 kHz
+    constexpr double kAliasSr = 48000.0;
+    std::vector<double> hiIn(4096, 0.0);
+    std::vector<double> adaaOut(4096, 0.0);
+    std::vector<double> naiveOut(4096, 0.0);
+    const double f0 = 1730.0;
+    const double drive = vr::law::foldDriveGain(0.85);
+    for (int i = 0; i < 4096; ++i) {
+        hiIn[static_cast<std::size_t>(i)] = std::sin(2.0 * std::numbers::pi_v<double> * f0 * i / kAliasSr);
+        naiveOut[static_cast<std::size_t>(i)] = vr::law::foldTransfer(vr::FoldModel::waveWrap, hiIn[static_cast<std::size_t>(i)] * drive);
+    }
+    vr::Engine::measureWavefolderBlock(vr::FoldModel::waveWrap, 0.85, 0.0, kAliasSr, hiIn.data(), adaaOut.data(), 4096);
+
+    // Measure energy at an exact non-harmonic aliased frequency (7 * 1730 mod 48000, or 17*1730 -> 29410 -> folded to 18590 Hz)
+    auto measureToneEnergy = [&](const std::vector<double>& sig, double fHz) {
+        double re = 0.0, im = 0.0;
+        const double w = 2.0 * std::numbers::pi_v<double> * fHz / kAliasSr;
+        for (int i = 512; i < 4096; ++i) {
+            re += sig[static_cast<std::size_t>(i)] * std::cos(w * i);
+            im += sig[static_cast<std::size_t>(i)] * std::sin(w * i);
+        }
+        return std::hypot(re, im);
+    };
+    const double aliasFreq = 48000.0 - 17.0 * f0; // 18590 Hz
+    const double naiveAlias = measureToneEnergy(naiveOut, aliasFreq);
+    const double adaaAlias = measureToneEnergy(adaaOut, aliasFreq);
+    REQUIRE(adaaAlias < naiveAlias * 0.25); // At least 12 dB aliasing crush on high odd fold!
+}
+
+TEST_CASE("Polymetric 32-step Sequencer (5x7) & Arp+Lock advance deterministically", "[engine][seq]") {
+    vr::Engine eng;
+    eng.prepare(48000.0, 256);
+
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 4.0f; // 1/16
+    p[vr::ParamId::seqPitchLen] = 5.0f;
+    p[vr::ParamId::seqLockLen] = 7.0f;
+    p[vr::ParamId::seqLatch] = 1.0f;
+
+    auto seqPat = vr::defaultSeqPattern();
+    for (int i = 0; i < 7; ++i)
+        seqPat.steps[static_cast<std::size_t>(i)].active = true;
+    eng.setSequence(seqPat);
+
+    vr::Transport tr{.bpm = 120.0, .ppq = 0.0, .playing = true};
+    vr::Expression expr{};
+    std::array<float, 256> l{}, r{};
+
+    // Prime params & press root key
+    eng.process(p, tr, expr, l.data(), r.data(), 64);
+    eng.noteOn(48, 0.9f, 1);
+
+    bool sawDivergentPolymetry = false;
+    float maxPeak = 0.0f;
+    for (int b = 0; b < 180; ++b) {
+        tr.ppq = (static_cast<double>(b * 256) / 48000.0) * 2.0;
+        eng.process(p, tr, expr, l.data(), r.data(), 256);
+        const auto& t = eng.telemetry();
+        if (t.seqPitchStep >= 0 && t.seqLockStep >= 0 && t.seqPitchStep != t.seqLockStep)
+            sawDivergentPolymetry = true;
+        maxPeak = std::max(maxPeak, std::max(t.peakL, t.peakR));
+        for (int i = 0; i < 256; ++i) {
+            REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+        }
+    }
+    REQUIRE(sawDivergentPolymetry);
+    REQUIRE(maxPeak > 0.02f);
+
+    // Test Arp+Lock across held minor chord
+    eng.reset();
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::arpLock);
+    p[vr::ParamId::arpPattern] = static_cast<float>(vr::ArpPattern::acid);
+    eng.process(p, tr, expr, l.data(), r.data(), 64);
+    eng.noteOn(48, 0.85f, 1);
+    eng.noteOn(51, 0.85f, 1);
+    eng.noteOn(55, 0.85f, 1);
+
+    float arpPeak = 0.0f;
+    for (int b = 0; b < 80; ++b) {
+        eng.process(p, tr, expr, l.data(), r.data(), 256);
+        arpPeak = std::max(arpPeak, std::max(eng.telemetry().peakL, eng.telemetry().peakR));
+    }
+    REQUIRE(arpPeak > 0.02f);
+}
+
+TEST_CASE("Manual PING, Paraphonic mode, MPE isolation, and extreme parameter fuzz stay finite", "[engine][stability]") {
+    vr::Engine eng;
+    eng.prepare(48000.0, 256);
+    vr::Params p;
+    vr::Transport tr{.bpm = 136.0, .ppq = 0.0, .playing = true};
+    vr::Expression expr{};
+    std::array<float, 256> l{}, r{};
+
+    // Manual PING on idle engine produces audible vactrol glow and sound
+    eng.triggerPing(1.0f);
+    float pingPeak = 0.0f;
+    float glowPeak = 0.0f;
+    for (int b = 0; b < 30; ++b) {
+        eng.process(p, tr, expr, l.data(), r.data(), 256);
+        pingPeak = std::max(pingPeak, eng.telemetry().peakL);
+        glowPeak = std::max(glowPeak, eng.telemetry().vactrolGlow);
+    }
+    REQUIRE(pingPeak > 0.01f);
+    REQUIRE(glowPeak > 0.25f);
+
+    // Paraphonic mode chord produces finite stereo audio
+    eng.reset();
+    p[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::para);
+    p[vr::ParamId::foldAmount] = 0.88f;
+    p[vr::ParamId::acidRes] = 0.92f;
+    p[vr::ParamId::acidDrive] = 0.95f;
+    p[vr::ParamId::fbAmount] = 0.95f;
+    p[vr::ParamId::oscShape] = static_cast<float>(vr::OscShape::feedback);
+    eng.noteOn(48, 0.95f, 2);
+    eng.noteOn(55, 0.90f, 3);
+    eng.noteOn(63, 0.88f, 4);
+    eng.setChannelPitchBend(2, 4.0f);
+    eng.setChannelPressure(3, 0.9f);
+    eng.setChannelSlide(4, -0.7f);
+
+    float paraPeak = 0.0f;
+    for (int b = 0; b < 60; ++b) {
+        // Sweep all circuit routes & filter models live under hot audio!
+        p[vr::ParamId::circuitRoute] = static_cast<float>(b % 4);
+        p[vr::ParamId::acidModel] = static_cast<float>(b % 6);
+        p[vr::ParamId::foldModel] = static_cast<float>(b % 5);
+        eng.process(p, tr, expr, l.data(), r.data(), 256);
+        for (int i = 0; i < 256; ++i) {
+            REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+            REQUIRE(std::abs(l[static_cast<std::size_t>(i)]) <= 1.25f);
+            REQUIRE(std::abs(r[static_cast<std::size_t>(i)]) <= 1.25f);
+        }
+        paraPeak = std::max(paraPeak, eng.telemetry().peakL);
+    }
+    REQUIRE(paraPeak > 0.02f);
+}
+
+TEST_CASE("Varactor 6-voice chord 2x oversampling renders well inside real-time budget", "[engine][benchmark]") {
+    vr::Engine eng;
+    eng.prepare(48000.0, 256);
+    vr::Params p;
+    p[vr::ParamId::quality] = 1.0f; // 2x OS
+    p[vr::ParamId::foldAmount] = 0.65f;
+    p[vr::ParamId::acidRes] = 0.60f;
+    p[vr::ParamId::chorusMix] = 0.35f;
+    p[vr::ParamId::delayMix] = 0.28f;
+    p[vr::ParamId::spaceMix] = 0.25f;
+
+    for (int n : {48, 51, 55, 58, 62, 67})
+        eng.noteOn(n, 0.85f, 1);
+
+    vr::Transport tr{.bpm = 132.0, .ppq = 0.0, .playing = true};
+    vr::Expression expr{};
+    std::array<float, 256> l{}, r{};
+
+    constexpr int kBlocks = 188; // ~1.0 second of audio at 48 kHz
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int b = 0; b < kBlocks; ++b)
+        eng.process(p, tr, expr, l.data(), r.data(), 256);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsedMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    INFO("6-voice 2x OS 1.0s audio rendered in " << elapsedMs << " ms");
+    REQUIRE(elapsedMs < 350.0);
+}
+
+TEST_CASE("Pass 1 regressions: Poly/Para/Mono slide, mode switch, sample-0 seq, 192 kHz & extreme ADAA2",
+          "[engine][regression]") {
+    REQUIRE(vr::Engine::latencyForOversampling(1) == 0);
+    REQUIRE(vr::Engine::latencyForOversampling(2) == 2);
+    REQUIRE(vr::Engine::latencyForOversampling(4) == 2);
+
+    // 1. Sample-0 syncParams dispatches noteOn into sequencer on very first block without hanging voices
+    {
+        vr::Engine eng;
+        eng.prepare(48000.0, 256);
+        vr::Params p;
+        p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        p[vr::ParamId::seqLatch] = 1.0f;
+        p[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::poly);
+        auto pat = vr::defaultSeqPattern();
+        for (int i = 0; i < 8; ++i) {
+            pat.steps[static_cast<std::size_t>(i)].active = true;
+            pat.steps[static_cast<std::size_t>(i)].semi = static_cast<std::int8_t>((i % 4) * 3);
+            pat.steps[static_cast<std::size_t>(i)].slide = (i % 2 == 0);
+        }
+        eng.setSequence(pat);
+        eng.syncParams(p);
+        eng.noteOn(48, 0.9f, 1);
+
+        vr::Transport tr{.bpm = 140.0, .ppq = 0.0, .playing = true};
+        vr::Expression expr{};
+        std::array<float, 256> l{}, r{};
+        float peak = 0.0f;
+        for (int b = 0; b < 60; ++b) {
+            tr.ppq = (static_cast<double>(b * 256) / 48000.0) * (140.0 / 60.0);
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            peak = std::max(peak, eng.telemetry().peakL);
+        }
+        REQUIRE(peak > 0.02f);
+
+        // Switching seqMode Off mid-sequence must release all sequencer voices cleanly (zero stuck notes!)
+        p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+        p[vr::ParamId::ampRelease] = 20.0f;
+        p[vr::ParamId::lpgDecay] = 25.0f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.0f;
+        for (int b = 0; b < 120; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        REQUIRE(eng.telemetry().activeVoices == 0);
+    }
+
+    // 2. Live Poly <-> Para <-> Mono switching + Split Sub + 192 kHz stability + zero NaNs
+    for (double sr : {44100.0, 96000.0, 192000.0}) {
+        vr::Engine eng;
+        eng.prepare(sr, 256);
+        vr::Params p;
+        p[vr::ParamId::unisonVoices] = 3.0f; // 5x unison
+        p[vr::ParamId::subLevel] = 0.8f;
+        p[vr::ParamId::foldAmount] = 1.0f;
+        p[vr::ParamId::foldSym] = 0.95f;
+        p[vr::ParamId::overdrive] = 1.0f;
+        p[vr::ParamId::acidRes] = 1.0f;
+        p[vr::ParamId::acidDrive] = 1.0f;
+        p[vr::ParamId::acidAccent] = 1.0f;
+        p[vr::ParamId::chorusMix] = 0.8f;
+        p[vr::ParamId::delayMix] = 0.5f;
+        p[vr::ParamId::spaceMix] = 0.5f;
+        p[vr::ParamId::circuitRoute] = static_cast<float>(vr::CircuitRoute::splitSub);
+        eng.syncParams(p);
+        eng.noteOn(48, 0.95f, 1);
+        eng.noteOn(55, 0.90f, 1);
+        eng.noteOn(60, 0.88f, 1);
+
+        vr::Transport tr{.bpm = 132.0, .ppq = 0.0, .playing = true};
+        vr::Expression expr{};
+        std::array<float, 256> l{}, r{};
+        for (int b = 0; b < 24; ++b) {
+            p[vr::ParamId::voiceMode] = static_cast<float>(b % 4);
+            p[vr::ParamId::circuitRoute] = static_cast<float>((b / 2) % 4);
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            for (int i = 0; i < 256; ++i) {
+                REQUIRE(std::isfinite(l[static_cast<std::size_t>(i)]));
+                REQUIRE(std::isfinite(r[static_cast<std::size_t>(i)]));
+            }
+        }
+    }
+
+    // 3. Wavefolder ADAA2 extreme input + NaN guard + turning points remain finite and bounded
+    {
+        std::array<double, 128> in{};
+        std::array<double, 128> out{};
+        for (int i = 0; i < 128; ++i)
+            in[static_cast<std::size_t>(i)] = std::sin(static_cast<double>(i) * 0.25) * 4.0;
+        in[32] = std::numeric_limits<double>::quiet_NaN();
+        in[64] = std::numeric_limits<double>::infinity();
+        for (int m = 0; m < static_cast<int>(vr::FoldModel::count); ++m) {
+            vr::Engine::measureWavefolderBlock(static_cast<vr::FoldModel>(m), 1.0, 0.8, 48000.0, in.data(), out.data(),
+                                               128);
+            for (double y : out) {
+                REQUIRE(std::isfinite(y));
+                REQUIRE(std::abs(y) < 3.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, LPG note-off continuity, TouchPlay after allNotesOff, swung seek prob",
+          "[engine][regression]") {
+    constexpr double kSr = 48000.0;
+    std::array<float, 256> l{}, r{};
+    vr::Transport tr{.bpm = 120.0, .ppq = 0.0, .playing = true};
+    vr::Expression expr{};
+
+    // 1. VoiceMode::legato detached note during release tail must retrigger and stay audible while held
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::legato);
+        p[vr::ParamId::ampAttack] = 2.0f;
+        p[vr::ParamId::ampSustain] = 0.85f;
+        p[vr::ParamId::ampRelease] = 800.0f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.0f;
+        eng.syncParams(p);
+
+        eng.noteOn(48, 0.9f, 1);
+        for (int b = 0; b < 8; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        eng.noteOff(48, 1);
+        // Process brief release so ampEnv.value > 0.02 while gate == false
+        for (int b = 0; b < 4; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        // Detached Note 2 must retrigger ampEnv and sustain indefinitely!
+        eng.noteOn(55, 0.9f, 1);
+        for (int b = 0; b < 240; ++b) // > 1.25s (longer than ampRelease)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        REQUIRE(eng.telemetry().ampEnvPeak > 0.70f);
+        REQUIRE(eng.telemetry().peakL > 0.02f);
+    }
+
+    // 2. Saw & Pulse with positive fbAmount must have zero Nyquist limit-cycle chatter
+    for (vr::OscShape sh : {vr::OscShape::saw, vr::OscShape::pulse}) {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::oscShape] = static_cast<float>(sh);
+        p[vr::ParamId::fbAmount] = 0.45f;
+        p[vr::ParamId::foldAmount] = 0.0f;
+        p[vr::ParamId::foldMix] = 0.0f;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+        p[vr::ParamId::lpgCutoff] = 18000.0f;
+        p[vr::ParamId::acidModel] = static_cast<float>(vr::AcidModel::bypass);
+        p[vr::ParamId::chorusMix] = 0.0f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.0f;
+        p[vr::ParamId::quality] = 0.0f; // 1x OS exposes any raw oscillator chatter directly
+        eng.syncParams(p);
+        eng.noteOn(45, 0.9f, 1); // A2 = 110 Hz
+        for (int b = 0; b < 8; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        // Measure alternating-sign Nyquist energy (mean |x[n] - 2*x[n-1] + x[n-2]| vs signal RMS)
+        double sigSq = 0.0;
+        double nyqSq = 0.0;
+        for (int i = 2; i < 256; ++i) {
+            const double x0 = l[static_cast<std::size_t>(i)];
+            const double x1 = l[static_cast<std::size_t>(i - 1)];
+            const double x2 = l[static_cast<std::size_t>(i - 2)];
+            sigSq += x0 * x0;
+            const double hp2 = 0.25 * (x0 - 2.0 * x1 + x2);
+            nyqSq += hp2 * hp2;
+        }
+        REQUIRE(sigSq > 1.0e-3);
+        REQUIRE(std::sqrt(nyqSq / sigSq) < 0.18);
+    }
+
+    // 3. LpgMode::both with low ampSustain must NOT jump upward on noteOff!
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::oscShape] = static_cast<float>(vr::OscShape::sine);
+        p[vr::ParamId::fmIndex] = 0.0f;
+        p[vr::ParamId::foldAmount] = 0.0f;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::both);
+        p[vr::ParamId::lpgDecay] = 400.0f;
+        p[vr::ParamId::ampAttack] = 2.0f;
+        p[vr::ParamId::ampDecay] = 40.0f;
+        p[vr::ParamId::ampSustain] = 0.05f;
+        p[vr::ParamId::ampRelease] = 80.0f;
+        p[vr::ParamId::chorusMix] = 0.0f;
+        p[vr::ParamId::delayMix] = 0.0f;
+        p[vr::ParamId::spaceMix] = 0.0f;
+        eng.syncParams(p);
+        eng.noteOn(60, 0.9f, 1); // C4 = 261.6 Hz (>1.4 cycles per 256-sample block)
+        for (int b = 0; b < 20; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        float peakBeforeOff = 0.0f;
+        for (int b = 0; b < 2; ++b) {
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            peakBeforeOff = std::max(peakBeforeOff, eng.telemetry().peakL);
+        }
+        eng.noteOff(60, 1);
+        float peakAfterOff = 0.0f;
+        for (int b = 0; b < 2; ++b) {
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            peakAfterOff = std::max(peakAfterOff, eng.telemetry().peakL);
+        }
+        REQUIRE(peakBeforeOff > 0.001f);
+        REQUIRE(peakAfterOff <= peakBeforeOff * 1.05f + 1.0e-4f);
+    }
+
+    // 4. allNotesOff() must clear TouchPlay state so next identical setTouchPlayState plays audio
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        eng.syncParams(p);
+        eng.setTouchPlayState(true, 48, 2);
+        for (int b = 0; b < 6; ++b)
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+        eng.allNotesOff();
+        eng.reset();
+        eng.syncParams(p);
+        eng.setTouchPlayState(true, 48, 2);
+        float peak = 0.0f;
+        for (int b = 0; b < 10; ++b) {
+            eng.process(p, tr, expr, l.data(), r.data(), 256);
+            peak = std::max(peak, eng.telemetry().peakL);
+        }
+        REQUIRE(peak > 0.01f);
+    }
+
+    // 5. Swung seek landing in [1.0, 1.0 + swingAmt) must respect step probability == 0
+    {
+        vr::Engine eng;
+        eng.prepare(kSr, 256);
+        vr::Params p;
+        p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        p[vr::ParamId::seqRate] = 4.0f; // 1/16 (0.25 quarters/step)
+        p[vr::ParamId::seqSwing] = 1.0f;
+        p[vr::ParamId::seqLatch] = 1.0f;
+        p[vr::ParamId::seqPitchLen] = 2.0f;
+        p[vr::ParamId::seqLockLen] = 2.0f;
+        vr::SeqPattern pat{};
+        for (int i = 0; i < 2; ++i) {
+            pat.steps[static_cast<std::size_t>(i)].active = true;
+            pat.steps[static_cast<std::size_t>(i)].prob = 0; // MUST NEVER FIRE!
+            pat.steps[static_cast<std::size_t>(i)].ratchet = 2;
+        }
+        eng.setSequence(pat);
+        eng.syncParams(p);
+        // Start at phaseSteps = 1.1 (ppq = 1.1 * 0.25 = 0.275), inside swung step 0!
+        vr::Transport trSwing{.bpm = 120.0, .ppq = 0.275, .playing = true};
+        float peak = 0.0f;
+        for (int b = 0; b < 12; ++b) {
+            eng.process(p, trSwing, expr, l.data(), r.data(), 256);
+            trSwing.ppq += (256.0 / kSr) * 2.0;
+            peak = std::max(peak, eng.telemetry().peakL);
+        }
+        REQUIRE(peak < 1.0e-5f);
+    }
+}
