@@ -1038,8 +1038,9 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("HBA_AAX (cmake/StudioProduct.cmake) builds every plug-in as an AAX too. In each "
                       f"juce_add_plugin, list {repo_rules.AAX_FORMAT} last in FORMATS, and beside VST3_CATEGORIES "
                       f"give AAX_CATEGORY AAX_ePlugInCategory_{repo_rules.AAX_INSTRUMENT_CATEGORY} for an "
-                      "instrument, and for an effect AAX_ePlugInCategory_ followed by the one of "
-                      + ", ".join(repo_rules.AAX_EFFECT_CATEGORIES) + " Pro Tools should list it under:\n"
+                      "instrument, and for an effect, for each menu Pro Tools should list it in, "
+                      "AAX_ePlugInCategory_ followed by one of "
+                      + ", ".join(repo_rules.AAX_EFFECT_CATEGORIES) + ":\n"
                       + "\n".join(gaps))
 
     def test_aax_gaps_name_each_plug_in_that_builds_no_aax_or_misfiles_it(self):
@@ -1056,16 +1057,29 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "products/d/CMakeLists.txt": good.format(name="D", synth="FALSE", category="None"),
                 "products/e/plugin/CMakeLists.txt": "juce_add_plugin(E\n    FORMATS VST3 AU\n    IS_SYNTH FALSE\n"
                                                     "    # AAX_CATEGORY AAX_ePlugInCategory_EQ\n)\n",
+                "products/f/plugin/CMakeLists.txt": good.format(
+                    name="F", synth="FALSE", category="Dynamics AAX_ePlugInCategory_SoundField"),
+                "products/g/plugin/CMakeLists.txt": good.format(
+                    name="G", synth="FALSE", category="Reverb AAX_ePlugInCategory_SWGenerators"),
+                "products/h/plugin/CMakeLists.txt": good.format(
+                    name="H", synth="TRUE", category="SWGenerators AAX_ePlugInCategory_Effect"),
+                "products/i/plugin/CMakeLists.txt": good.format(
+                    name="I", synth="FALSE", category="Delay\n        Dither SWGenerators"),
             })
-            gaps = repo_rules.aax_gaps(["a", "b", "c", "d", "e"], files, root)
+            gaps = repo_rules.aax_gaps(["a", "b", "c", "d", "e", "f", "g", "h", "i"], files, root)
         self.assertEqual(gaps, [
             "studio.json: aaxManufacturerCode is 'Hbm', not the four characters Avid registered",
             "products/c/plugin/CMakeLists.txt: C is an instrument filed as AAX_ePlugInCategory_EQ, not "
-            "AAX_ePlugInCategory_SWGenerators",
+            "AAX_ePlugInCategory_SWGenerators alone",
             "products/d/CMakeLists.txt: D is an effect filed as AAX_ePlugInCategory_None, which is no effect's "
             "category",
             "products/e/plugin/CMakeLists.txt: E does not list ${HBA_aax_format} last in its FORMATS",
             "products/e/plugin/CMakeLists.txt: E names no AAX_CATEGORY",
+            "products/g/plugin/CMakeLists.txt: G is an effect filed as AAX_ePlugInCategory_SWGenerators, which is no "
+            "effect's category",
+            "products/h/plugin/CMakeLists.txt: H is an instrument filed as AAX_ePlugInCategory_SWGenerators "
+            "AAX_ePlugInCategory_Effect, not AAX_ePlugInCategory_SWGenerators alone",
+            "products/i/plugin/CMakeLists.txt: I is an effect filed as SWGenerators, which is no effect's category",
         ])
 
     def test_tail_test_gaps_skip_tested_and_tailless_products(self):
