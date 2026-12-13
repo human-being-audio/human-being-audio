@@ -1,5 +1,5 @@
 name: All Plugins bundle
-run-name: ${{ github.event_name == 'schedule' && 'Keep All Plugins current' || format('{0} All Plugins {1} from {2}', inputs.deliver && 'Deliver' || 'Qualify', inputs.edition || 'on sale', github.ref_name) }}
+run-name: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'Keep All Plugins current' || format('{0} All Plugins {1} from {2}', inputs.deliver && 'Deliver' || 'Qualify', inputs.edition || 'on sale', github.ref_name) }}
 
 # One installer per platform holding every paid plug-in, where the buyer ticks the ones to install.
 # Each paid product is rebuilt from the source commit its newest published release records: a paid
@@ -9,6 +9,8 @@ run-name: ${{ github.event_name == 'schedule' && 'Keep All Plugins current' || f
 # download from a public repository. factory/release/README.md describes the flow.
 # Each night the edition on sale is compared with the newest bundle in the installer archive, and
 # rebuilt and delivered when a paid product has a newer published release, so no one has to start it.
+# GitHub starts that timer hours late or not at all, so Queue watch also starts the same check, a dispatch
+# with nightly, once the newest run is a day old.
 on:
   schedule:
     - cron: '23 6 * * *'
@@ -28,6 +30,10 @@ on:
         default: false
       deliver:
         description: Deliver the qualified installers to the edition's store benefit
+        type: boolean
+        default: false
+      nightly:
+        description: Run the nightly check, as the timer does, and ignore the inputs above
         type: boolean
         default: false
 
@@ -71,22 +77,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check the store target before staging a delivery
-        if: inputs.deliver || github.event_name == 'schedule'
+        if: inputs.deliver || (github.event_name == 'schedule' || inputs.nightly)
         env:
           POLAR_SERVER: ${{ vars.POLAR_SERVER }}
         run: |
           [[ $POLAR_SERVER == production || $POLAR_SERVER == sandbox ]] \
             || { echo "::error::Set POLAR_SERVER explicitly to production or sandbox"; exit 1; }
       - name: Build what the dispatch asks for
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && !inputs.nightly
         run: echo "stale=true" >> "$GITHUB_OUTPUT"
         id: dispatch
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'schedule'
+        if: (github.event_name == 'schedule' || inputs.nightly)
         with:
           persist-credentials: false
       - name: Compare the newest paid releases with the newest delivered bundle
-        if: github.event_name == 'schedule'
+        if: (github.event_name == 'schedule' || inputs.nightly)
         id: compare
         env:
           INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
@@ -108,6 +114,37 @@ jobs:
           echo "stale=$stale" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+  # A run that stops before delivering keeps its staging draft, so that its failed jobs can be run again. Three days
+  # on nobody will, and the next run deletes it.
+  sweep:
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete the staging drafts of runs that ended three days ago or more
+        run: |
+          ended_by=$(date -u -d '3 days ago' +%s) made_by=$(date -u -d '7 days ago' +%s)
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,createdAt \
+            --jq '.[] | select(.isDraft and (.tagName | startswith("bundle-staging/"))) | "\(.tagName) \(.createdAt)"' \
+            > "$RUNNER_TEMP/drafts"
+          while read -r tag made; do
+            if ended=$(gh run view "${tag#bundle-staging/}" --repo "$GITHUB_REPOSITORY" --json status,updatedAt \
+                --jq 'select(.status == "completed") | .updatedAt'); then
+              if [[ -z $ended ]] || (( $(date -u -d "$ended" +%s) > ended_by )); then continue; fi
+              what="a run that ended at $ended"
+            else
+              # A deleted run's draft goes by its own age, long enough that a run GitHub failed to read is not in use.
+              (( $(date -u -d "$made" +%s) <= made_by )) || continue
+              what="a run GitHub no longer shows, made at $made"
+            fi
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+            echo "Deleted $tag, the staging draft of $what." >> "$GITHUB_STEP_SUMMARY"
+          done < "$RUNNER_TEMP/drafts"
+
   plan:
     needs: current
     if: needs.current.outputs.stale == 'true'
@@ -120,9 +157,9 @@ jobs:
       products: ${{ steps.plan.outputs.products }}
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ inputs.version || needs.current.outputs.version }}
-      ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' || inputs.allow-unreleased }}
-      EDITION: ${{ inputs.edition }}
+      VERSION: ${{ !inputs.nightly && inputs.version || needs.current.outputs.version }}
+      ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' || inputs.nightly || inputs.allow-unreleased }}
+      EDITION: ${{ !inputs.nightly && inputs.edition || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,14 +299,23 @@ jobs:
       - name: Build Release and run the native tests
         if: runner.os != 'Windows'
         working-directory: products/${{ matrix.product.slug }}
+        # Each tag passed these tests when it was released. One that fails here and passes again is a warning, not
+        # a bundle held back for every product: on 2026-12-12 one Linux editor test did that to all twenty.
         run: |
           cmake --preset release
           cmake --build --preset release
+          tests=(ctest --preset release)
           if [[ $RUNNER_OS == Linux ]]; then
-            xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset release
+            tests=(xvfb-run -a ../../cmake/with-window-manager.sh "${tests[@]}")
           else
             ccache --show-stats
-            ctest --preset release
+          fi
+          if ! "${tests[@]}"; then
+            # With no failed test listed, ctest itself failed, and --rerun-failed would run nothing and pass.
+            log=build/release/Testing/Temporary/LastTestsFailed.log
+            [[ -s $log ]] || exit 1
+            echo "::warning title=bundle tests::$PRODUCT on $RUNNER_OS: $(cut -d: -f2- "$log" | paste -sd, -) failed, and ran again"
+            "${tests[@]}" --rerun-failed
           fi
       - name: Build Release and run the native Windows tests
         if: runner.os == 'Windows'
@@ -491,7 +537,7 @@ jobs:
   # installers in the private draft for maintainers to try; delete it afterwards.
   deliver:
     needs: [plan, macos, windows, linux]
-    if: github.event_name == 'schedule' || inputs.deliver
+    if: (github.event_name == 'schedule' || inputs.nightly) || inputs.deliver
     environment: release
     # One queue for every job that writes a Polar benefit: see publish.yml.
     concurrency:

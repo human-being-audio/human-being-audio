@@ -2,19 +2,23 @@ name: Queue watch
 
 # Reads main and the merge queue into it with factory/release/queue_status.py. When main is red (its newest
 # finished build, a run of native.yml on main, failed), or the queue is stalled (pull requests queued and nothing
-# merged for an hour) or failing (a queue entry's run failed, or a pull request was ejected with auto-merge off), it
-# keeps one "Merge queue:" issue open, comments when the verdict changes and closes it when main is green and the
-# queue moves again. It also starts main's build when main has moved and its newest build is two hours old, and
-# keeps a comment on each open pull request that conflicts with another landing first, until they merge cleanly.
+# merged for an hour after the first was queued) or failing (a queue entry's run failed, or a pull request was ejected
+# with auto-merge off), it keeps one "Merge queue:" issue open, comments when the verdict changes and closes it when
+# main is green and the queue moves again. It also starts main's build when main has moved and its newest build is two
+# hours old, starts the bundle and Store watch when their newest run is a day old, and keeps a comment on each open
+# pull request that conflicts with another landing first, until they merge cleanly.
 #
-# It runs after every Studio checks run ends, and on a timer. The timer alone is not enough: on 2026-12-07 GitHub
-# started this workflow once in 14 hours, never started main's two-hourly build, and started the daily ones 7 to 9
-# hours late. It is never one of a pull request's or the merge queue's checks, where it would hold them up: each
-# run takes one Linux runner for under a minute, and one at most waits behind the one running.
+# It runs after every Studio checks run ends, after every push to main, and on a timer. A merge lands after its own
+# merge-queue run ends, so without the push the last merge of a burst went unseen until the timer, and the timer alone
+# is not enough: from 2026-12-06 to 12-13 GitHub started it 10 times in 7 days, and started the daily workflows 7 to 17
+# hours late. It is never one of a pull request's or the merge queue's checks, where it would hold them up: each run
+# takes one Linux runner for under a minute, and one at most waits behind the one running.
 on:
   workflow_run:
     workflows: ["Studio checks"]
     types: [completed]
+  push:
+    branches: [main]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
@@ -24,7 +28,7 @@ on:
         required: false
 
 permissions:
-  # Write, to start main's build (gh workflow run).
+  # Write, to start main's build and the daily workflows (gh workflow run).
   actions: write
   contents: read
   # Write, to comment on a pull request that conflicts with another.
@@ -59,4 +63,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 factory/release/queue_status.py --issue --build-main --comment-conflicts
+        run: python3 factory/release/queue_status.py --issue --build-main --start-daily --comment-conflicts

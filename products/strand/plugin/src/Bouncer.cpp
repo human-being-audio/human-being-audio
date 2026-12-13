@@ -13,18 +13,12 @@ namespace sn {
 Bouncer::Bouncer() : worker_("StrandWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("HumanBeingAudio")
-                         .getChildFile("Strand");
-    if (dir.createDirectory().failed())
+    const auto target = hba::host::exportFile("Strand", juce::String(presetName),
+                                              " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
+                                                  juce::String(req.audition.bars) +
+                                                  (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));
+    if (target == juce::File{})
         return false;
-    juce::String safeName(presetName.empty() ? "Strand" : presetName);
-    safeName = juce::File::createLegalFileName(safeName).trim();
-    if (safeName.isEmpty())
-        safeName = "Strand";
-    const auto target =
-        dir.getChildFile(safeName + " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
-                         juce::String(req.audition.bars) + (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));
 }
 

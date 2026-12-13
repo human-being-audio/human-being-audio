@@ -3,6 +3,7 @@
 #pragma once
 
 #include <hba/core/wav.h>
+#include <hba/host/directory.h>
 
 #include <juce_core/juce_core.h>
 
@@ -22,14 +23,31 @@ inline juce::File uniqueExportFile(const juce::File& target) {
                                  target.getFileExtension());
 }
 
-// Writes a uniquely named temporary .mid file under <temp>/HumanBeingAudio/<productSubdir>/ and returns it
-// (an invalid File on failure). Files beyond the newest maxKeep are deleted once they are over a day old.
+// <temp>/HumanBeingAudio/<product>, where a product's drag-out files are written, made if it is missing: an invalid
+// File when it can't be.
+inline juce::File exportFolder(const juce::String& product) {
+    auto dir =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("HumanBeingAudio").getChildFile(product);
+    return ensureDirectory(dir).wasOk() ? dir : juce::File{};
+}
+
+// <name><suffix> in the product's export folder, the name made a legal file name and the product's own when that
+// leaves nothing (the suffix, such as " C3 2 bars.wav", is the caller's and taken as it is): an invalid File when the
+// folder can't be made.
+inline juce::File exportFile(const juce::String& product, const juce::String& name, const juce::String& suffix) {
+    const auto dir = exportFolder(product);
+    if (dir == juce::File{})
+        return {};
+    const auto legal = juce::File::createLegalFileName(name).trim();
+    return dir.getChildFile((legal.isEmpty() ? product : legal) + suffix);
+}
+
+// Writes a uniquely named temporary .mid file in the product's export folder and returns it (an invalid File on
+// failure). Files beyond the newest maxKeep are deleted once they are over a day old.
 inline juce::File writeTempMidiFile(const juce::String& productSubdir, const juce::String& filename,
                                     std::span<const std::uint8_t> bytes, int maxKeep = 8) {
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("HumanBeingAudio")
-                         .getChildFile(productSubdir);
-    if (bytes.empty() || dir.createDirectory().failed())
+    const auto dir = bytes.empty() ? juce::File{} : exportFolder(productSubdir);
+    if (dir == juce::File{})
         return {};
     const auto file = uniqueExportFile(dir.getChildFile(filename));
     if (!file.replaceWithData(bytes.data(), bytes.size()))
@@ -164,7 +182,7 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
         }
         juce::TemporaryFile temporary(target);
         const bool ok =
-            !audio.empty() && target.getParentDirectory().createDirectory().wasOk() &&
+            !audio.empty() && ensureDirectory(target.getParentDirectory()).wasOk() &&
             hba::core::writeWavFloat(temporary.getFile().getFullPathName().toStdString(), audio, 2, sampleRate) &&
             temporary.overwriteTargetFileWithTemporary();
         state_.store(ok ? StateT::ready : StateT::failed, std::memory_order_release);

@@ -166,6 +166,24 @@ class JunitTests(unittest.TestCase):
         title, message = lines[0].removeprefix("::notice title=").split("::", 1)
         self.assertEqual(title, ci_summary.TESTS_TITLE)
 
+    def test_a_test_that_passed_on_a_second_try_is_a_warning(self):
+        said = ("Recovered: Datum painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
+                "Threads: Datum in futex_wait_queue")
+        self.junit.write_text(JUNIT.replace("<system-out>ok</system-out>", f"<system-out>launch\n{said}</system-out>"))
+        markdown, lines = self.report()
+        self.assertIn(f"::warning title=recovered test::datum: engine renders: {said}", lines)
+        self.assertIn("### Recovered tests\n\nThese passed on a second try:\n\n- **engine renders**: Datum painted its "
+                      "editor on launch 2 of 2.", markdown)
+        # A failed test's output is the failure's, not a recovery.
+        self.junit.write_text(JUNIT.replace("line 1", said))
+        markdown, lines = self.report()
+        self.assertNotIn("Recovered tests", markdown)
+        self.assertFalse([line for line in lines if line.startswith("::warning")])
+
+    def test_the_recovery_marker_is_the_one_the_editor_check_prints(self):
+        script = (ci_summary.ROOT / "factory/release/standalone-linux.py").read_text()
+        self.assertIn(f'RECOVERED = "{ci_summary.RECOVERED}"', script)
+
     def test_a_test_stopped_at_its_time_is_an_error_that_says_what_to_do(self):
         _, lines = self.report()
         self.assertEqual(lines[0], "::error title=test budget::datum: “ui.script.timeout” ran past the 60 s every test has "
