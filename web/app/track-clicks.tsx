@@ -31,9 +31,33 @@ const carryUtm = (link: HTMLAnchorElement): string | undefined => {
   return utm.utm_source;
 };
 
+// The utm_source the visit landed with, if it had one.
+const visitSource = (): string | undefined => {
+  const store = sessionStore();
+  return store === null ? undefined : recallUtm(store)?.utm_source;
+};
+
+// The email list's form posts the visit's source in its hidden field, for the signup counts.
+const carrySource = (event: SubmitEvent): void => {
+  const field =
+    event.target instanceof HTMLFormElement
+      ? event.target.elements.namedItem("source")
+      : null;
+  const source = visitSource();
+  if (
+    field instanceof HTMLInputElement &&
+    field.type === "hidden" &&
+    source !== undefined
+  ) {
+    field.value = source;
+  }
+};
+
 // One listener for the whole site: any link marked data-track="download" or "buy" reports a
 // custom event with its product (and platform for downloads, or the visit's utm_source for Buy).
-// The links still work without JavaScript; they are just not counted then.
+// Vercel's plan allows an event two properties, so a download from a tagged visit reports its
+// source in a second event, download_source. The links still work without JavaScript; they are
+// just not counted then.
 const TrackClicks = () => {
   useEffect(() => {
     const store = sessionStore();
@@ -57,6 +81,10 @@ const TrackClicks = () => {
       }
       if (os !== undefined && os.length > 0) {
         track(name, { os, product });
+        const from = visitSource();
+        if (from !== undefined) {
+          track(`${name}_source`, { product, source: from });
+        }
       } else if (source === undefined) {
         track(name, { product });
       } else {
@@ -71,7 +99,9 @@ const TrackClicks = () => {
     };
     document.addEventListener("click", onClick);
     document.addEventListener("auxclick", onAuxClick);
+    document.addEventListener("submit", carrySource);
     return () => {
+      document.removeEventListener("submit", carrySource);
       document.removeEventListener("click", onClick);
       document.removeEventListener("auxclick", onAuxClick);
     };

@@ -5,6 +5,7 @@ import { GET as buyersCron } from "../app/api/email/buyers/route.ts";
 import { POST as confirmRoute } from "../app/api/email/confirm/route.ts";
 import { GET as digestCron } from "../app/api/email/digest/route.ts";
 import { POST as subscribeRoute } from "../app/api/email/subscribe/route.ts";
+import { PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import { previousMonth, UNSUBSCRIBE } from "../lib/digest.ts";
 import type { EmailListConfig } from "../lib/email-list.ts";
@@ -17,6 +18,7 @@ import {
   optedInEmails,
   sendConfirmation,
   signToken,
+  signupTags,
   upsertContact,
   verifyToken,
 } from "../lib/email-list.ts";
@@ -559,6 +561,125 @@ void test("the signup form mails a confirmation and adds no one", async () => {
     ["https://api.resend.com/emails"]
   );
   assert.deepEqual(field(calls[0]?.body, "to"), ["new@example.test"]);
+});
+
+void test("a request to join is counted by its plug-in and link source, which reach neither the mail nor the contact, and a subscriber is counted once", async (t) => {
+  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+  assert.ok(free !== undefined);
+  let listed = false;
+  const { calls, send } = fake((call) => {
+    const { pathname } = new URL(call.url);
+    if (call.method === "POST" && pathname === "/contacts") {
+      listed = true;
+    }
+    if (call.method === "GET" && pathname.endsWith("/segments")) {
+      return Response.json({ data: [{ id: "segment-1" }] });
+    }
+    return call.method === "GET" && !listed
+      ? Response.json({ message: "not found" }, { status: 404 })
+      : Response.json({ id: "a-id", unsubscribed: false });
+  });
+  listOn(send);
+  const mode = process.env.NODE_ENV;
+  const quiet = process.env.VERCEL_WEB_ANALYTICS_DISABLE_LOGS;
+  t.after(() => {
+    Object.assign(process.env, { NODE_ENV: mode });
+    if (quiet !== undefined) {
+      process.env.VERCEL_WEB_ANALYTICS_DISABLE_LOGS = quiet;
+    }
+  });
+  Object.assign(process.env, { NODE_ENV: "test" });
+  Reflect.deleteProperty(process.env, "VERCEL_WEB_ANALYTICS_DISABLE_LOGS");
+  // Outside production and away from Vercel, the server's track() logs the event it would send.
+  const logged: string[] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => {
+    logged.push(args.map(String).join(" "));
+  });
+  const counted = (): string[] =>
+    logged
+      .filter((line) => line.includes("Track"))
+      .map((line) => line.replace(/^.*Track /u, "").trim());
+
+  const asked = await subscribeRoute(
+    form({
+      email: "a@example.test",
+      product: free,
+      source: "youtube",
+      website: "",
+    })
+  );
+  assert.equal(landing(asked), "?status=sent");
+  const tags = JSON.stringify({ product: free, source: "youtube" });
+  assert.deepEqual(counted(), [`"signup" with data ${tags}`]);
+  const mail = JSON.stringify(calls[0]?.body);
+  assert.ok(
+    !mail.includes(free) && !mail.includes("youtube"),
+    "the mail Resend keeps says nothing of where the signup came from"
+  );
+  const link = /https:\/\/site\.test\/email\/confirm\S+/u.exec(
+    text(calls[0]?.body, "text")
+  )?.[0];
+  assert.ok(link !== undefined, "the mail carries the confirm link");
+  const sent = new URL(link).searchParams;
+  assert.deepEqual([...sent.keys()], ["token"]);
+
+  const confirmed = await confirmRoute(form(Object.fromEntries(sent)));
+  assert.equal(landing(confirmed), "?status=confirmed");
+  const created = calls.find(
+    (call) => call.method === "POST" && call.url.endsWith("/contacts")
+  );
+  assert.deepEqual(created?.body, {
+    email: "a@example.test",
+    segments: [{ id: "segment-1" }],
+    unsubscribed: false,
+  });
+  const again = await confirmRoute(form(Object.fromEntries(sent)));
+  assert.equal(landing(again), "?status=confirmed");
+  assert.deepEqual(
+    counted(),
+    [`"signup" with data ${tags}`, `"subscribed" with data {}`],
+    "a second press of Confirm adds no one and counts no one"
+  );
+
+  // A plug-in the site doesn't show or a source outside the scheme's shape is not counted.
+  assert.deepEqual(signupTags("not-a-plugin", "You Tube&x=1"), {});
+  assert.deepEqual(signupTags(undefined, "creator-ada"), {
+    source: "creator-ada",
+  });
+});
+
+// Resend holding `contact`, a member of `segments`.
+const answering = (contact: unknown, segments: unknown[]): typeof fetch =>
+  fake((call) => {
+    const { pathname } = new URL(call.url);
+    if (call.method === "GET" && pathname.endsWith("/segments")) {
+      return Response.json({ data: segments });
+    }
+    return Response.json(contact);
+  }).send;
+
+const join = async (
+  contact: unknown,
+  segments: unknown[],
+  resubscribe: boolean
+): Promise<boolean> =>
+  await upsertContact(
+    CONFIG,
+    "a@example.test",
+    { resubscribe },
+    answering(contact, segments)
+  );
+
+void test("joining the list says whether the address was added: new, unsubscribed or missing from the segment, not already on it", async () => {
+  const on = [{ id: "segment-1" }];
+  assert.equal(await join({ id: "x", unsubscribed: false }, on, true), false);
+  assert.equal(await join({ id: "x", unsubscribed: true }, on, true), true);
+  assert.equal(await join({ id: "x", unsubscribed: false }, [], true), true);
+  assert.equal(
+    await join({ id: "x", unsubscribed: true }, on, false),
+    false,
+    "a buyer's checkbox undoes no unsubscribe"
+  );
 });
 
 void test("the signup form drops bots, refuses other sites and names a bad address", async () => {

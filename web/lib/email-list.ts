@@ -1,11 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 
+import { EXPERIMENTS, isProductSlug } from "./catalog.ts";
 import type { FetchLike } from "./checkout.ts";
 import { polarHeaders } from "./checkout.ts";
 import { escapeHtml } from "./digest.ts";
 import type { StoreEnv } from "./store.ts";
 import { polarApi, SUPPORT_EMAIL } from "./store.ts";
+import { isName } from "./utm.ts";
 
 // The email list lives in Resend: the site stores nothing. Resend sends the one mail the site
 // sends by itself, the confirmation of a signup here. Every other mail is a draft broadcast that
@@ -208,6 +210,33 @@ export const statusPage = (url: URL, status: SignupStatus): Response =>
     303
   );
 
+// Where a request to join came from, for the count in lib/signup-count.ts: the plug-in whose page
+// held the form and the visit's utm_source. They go no further than that count. The mail and its
+// link carry neither, so nothing Resend keeps puts them beside an address.
+export interface SignupTags {
+  readonly product?: string;
+  readonly source?: string;
+}
+
+const tagged = (input: unknown, allowed: (tag: string) => boolean) =>
+  typeof input === "string" && allowed(input) ? input : undefined;
+
+// The tags a form sent, each kept only if it is a plug-in the site shows or a source shaped like
+// the scheme's (lib/utm.ts), so a forged post can't fill the counts with its own words.
+export const signupTags = (product: unknown, source: unknown): SignupTags => {
+  const slug = tagged(
+    product,
+    (tag) =>
+      isProductSlug(tag) ||
+      EXPERIMENTS.some((experiment) => experiment.slug === tag)
+  );
+  const from = tagged(source, isName);
+  return {
+    ...(slug === undefined ? {} : { product: slug }),
+    ...(from === undefined ? {} : { source: from }),
+  };
+};
+
 export const confirmLink = (origin: string, token: string): string =>
   `${origin}/email/confirm?${new URLSearchParams({ token }).toString()}`;
 
@@ -258,13 +287,14 @@ export const sendConfirmation = async (
 };
 
 // Adds an address to the list's segment, creating the contact if Resend has none. `resubscribe`
-// is for an address confirmed on the site; a buyer's checkbox never undoes an unsubscribe.
+// is for an address confirmed on the site; a buyer's checkbox never undoes an unsubscribe. True
+// when the call put the address on the list, false when it was there and subscribed already.
 export const upsertContact = async (
   config: EmailListConfig,
   email: string,
   { resubscribe }: { resubscribe: boolean },
   send: FetchLike = fetch
-): Promise<void> => {
+): Promise<boolean> => {
   const path = `/contacts/${encodeURIComponent(email)}`;
   let existing = await resend(config, path, { method: "GET" }, send);
   if (existing.status === 404) {
@@ -282,7 +312,7 @@ export const upsertContact = async (
       send
     );
     if (created.ok) {
-      return;
+      return true;
     }
     // A second press of Confirm may have created the contact meanwhile: then carry on with it.
     existing = await resend(config, path, { method: "GET" }, send);
@@ -297,6 +327,7 @@ export const upsertContact = async (
     throw new Error("Resend contact read answered without an id");
   }
   const contactPath = `/contacts/${encodeURIComponent(id)}`;
+  const rejoined = resubscribe && field(contact, "unsubscribed") === true;
   if (resubscribe) {
     await expectOk(
       await resend(
@@ -320,7 +351,7 @@ export const upsertContact = async (
   const segments =
     isRecord(found) && Array.isArray(found.data) ? found.data : [];
   if (segments.some((segment) => field(segment, "id") === config.segmentId)) {
-    return;
+    return rejoined;
   }
   await expectOk(
     await resend(
@@ -331,6 +362,7 @@ export const upsertContact = async (
     ),
     "segment add"
   );
+  return true;
 };
 
 export interface Mail {
