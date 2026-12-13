@@ -62,8 +62,8 @@ CI builds and tests the product on every platform. It needs no release note, rec
 
 ### Release a product
 
-1. For a paid product, set up the store before merging. Once it is released, the daily **Store watch** expects its benefit, and `store.py deliver` stops if the benefit is missing.
-   - In Polar, create the product at its price with a File Downloads benefit, started with a note on the plug-in's licence and source.
+1. For a paid product, set up the store before merging. Once it is released, the daily **Store watch** expects its benefit and its checkout's email-list checkbox, and `store.py deliver` stops if the benefit is missing.
+   - In Polar, create the product at its price with a File Downloads benefit, started with a note on the plug-in's licence and source. Under **Checkout Page → Checkout Fields** add `email-updates` and leave **Required** off ([Email list](#email-list), step 5).
    - Add `"<slug>": "<benefit id>"` to the **release** environment's `POLAR_BENEFITS`.
    - Add `"<slug>": "<product id>"` to the website's `POLAR_PRODUCT_IDS` in Vercel.
 2. In one pull request:
@@ -125,7 +125,7 @@ Buyers of an All Plugins edition get one installer per platform holding every pa
 
 Open next year's edition before the first plug-in that belongs to it ships, so that release reaches it:
 
-1. In Polar create the product **All Plugins 2028** (one-time price) with a new File Downloads benefit. Polar won't create one without a file, so start it with a short read-me naming the edition's plug-ins and the source repository, as each benefit was started.
+1. In Polar create the product **All Plugins 2028** (one-time price) with a new File Downloads benefit. Polar won't create one without a file, so start it with a short read-me naming the edition's plug-ins and the source repository, as each benefit was started. Under **Checkout Page → Checkout Fields** add `email-updates` and leave **Required** off ([Email list](#email-list), step 5).
 2. Add `"edition-2028": "<benefit id>"` to the **release** environment's `POLAR_BENEFITS` variable, and `"edition-2028": "<product id>"` to the website's `POLAR_PRODUCT_IDS` in Vercel. From then on `store.py deliver` adds every paid release to the new edition too, even before it goes on sale.
 3. In GitHub Actions run **Open an All Plugins edition** with `year` 2028 (`gh workflow run edition.yml -R human-being-audio/human-being-audio --ref main -f year=2028`). It copies every installer the edition's products' own buyers can download into the edition's benefit, leaving archived files and the products' read-me notes out.
 4. Run **All Plugins bundle** with `-f edition=2028 -f deliver=true` to add the edition's own installers.
@@ -175,7 +175,7 @@ Its downloads count in the benefits' download statistics.
 
 **Store watch** (`store-watch.yml`) runs `store_watch.py` every day at 14:23 UTC, and on demand with `gh workflow run store-watch.yml -R human-being-audio/human-being-audio --ref main`. It checks each paid product and the All Plugins edition on sale against `studio.json` and `POLAR_BENEFITS`:
 
-- The live site's `/api/store` (`web/lib/store-status.ts`) reads, with the site's own Polar token, every product named in Vercel's `POLAR_PRODUCT_IDS`, and reports what Polar answers. That shows Polar still accepts the token, and the watch checks that each item has a product, that the product isn't archived, sells once at `studio.json`'s price, and grants the benefit `POLAR_BENEFITS` names for the item. The site names no token or product id, and gives each benefit only as the SHA-256 of its id. It never opens a checkout, so the watch leaves nothing in Polar's checkouts or the site's analytics.
+- The live site's `/api/store` (`web/lib/store-status.ts`) reads, with the site's own Polar token, every product named in Vercel's `POLAR_PRODUCT_IDS`, and reports what Polar answers. That shows Polar still accepts the token, and the watch checks that each item has a product, that the product isn't archived, sells once at `studio.json`'s price, grants the benefit `POLAR_BENEFITS` names for the item, and offers the email list's `email-updates` checkbox at checkout without requiring it ([Email list](#email-list), step 5). The site names no token or product id, gives each benefit only as the SHA-256 of its id, and each checkout field as its slug, type and whether it is required. It never opens a checkout, so the watch leaves nothing in Polar's checkouts or the site's analytics.
 - With the release token, `POLAR_SERVER` and `POLAR_BENEFITS`, the watch reads every benefit `POLAR_BENEFITS` names: each lists a file a buyer can download, and every such file finished uploading and isn't flagged as malicious.
 - Polar's API doesn't say when a token expires. When the release environment's `POLAR_TOKEN_EXPIRY` variable records each token's expiry date as JSON, such as `{"Vercel": "2027-12-04", "GitHub release": "2027-12-04"}`, the watch fails from 14 days before a token expires.
 
@@ -209,7 +209,7 @@ Polar doesn't email buyers when a benefit gets a new file, so the site keeps an 
 2. Create a segment for the list and copy its id.
 3. Under **API keys**, create a key with **Full access**: a Sending access key can't add contacts or create broadcasts.
 4. In Vercel's Production environment set `RESEND_API_KEY` (the key), `RESEND_SEGMENT_ID` (the segment's id), `EMAIL_FROM` (a sender on the verified domain, such as `Human Being Audio <news@humanbeingaudio.com>`), `EMAIL_POSTAL_ADDRESS` (the postal address every mail's footer must carry, on one line), `EMAIL_SIGNING_SECRET` and `CRON_SECRET` (each from `openssl rand -hex 32`). The site's `POLAR_ACCESS_TOKEN` also needs `orders:read`. Redeploy: the pages read the variables when they build.
-5. In Polar, under **Settings → Custom Fields**, create a **Checkbox** field with the slug `email-updates` (the site reads that slug) and a label such as "Email me about updates and new plugins, about once a month". On every paid product and every All Plugins edition, under **Checkout Page → Checkout Fields**, add it and leave **Required** off: a required checkbox must be ticked to pay. It starts unticked.
+5. In Polar, under **Settings → Custom Fields**, create a **Checkbox** field with the slug `email-updates` (the site reads that slug) and a label such as "Email me about updates and new plugins, about once a month". On every paid product and every All Plugins edition, under **Checkout Page → Checkout Fields**, add it and leave **Required** off: a required checkbox must be ticked to pay. It starts unticked. A product added later needs it too: [Store watch](#watch-the-store) fails each day, naming the product, while a product the site sells lacks the field or requires it.
 6. Check it: sign up on `/email` with your own address, press Confirm in the mail, and see the contact in the segment in Resend. Vercel's **Settings → Cron Jobs** runs either scheduled route on demand.
 7. Send each draft by hand. On the 1st a "What's new" appears under **Broadcasts** as a draft (none in a month without paid releases): open it, read it, send a test to yourself, then **Send**. For a new plug-in's launch mail, from `web/` run `vercel env pull --environment=production .env.production.local`, then `node --env-file=.env.production.local scripts/launch-draft.ts <slug>`, delete `.env.production.local`, and send the draft the same way.
 
