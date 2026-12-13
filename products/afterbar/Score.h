@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "Capture.h"
 #include <string>
@@ -11,7 +11,6 @@ struct Plan {
     Mode mode;
     int bars;
     bool drums;
-    std::string direction;
 };
 
 std::vector<std::uint8_t> midiFile(const Clip& clip, int channel = 0, int bendRange = 0);
@@ -42,5 +41,4 @@ inline size_t uploadFrames(size_t frames, double sampleRate) {
 std::string waveUrl(const Clip& clip, size_t first = 0, std::string* note = nullptr);
 void appendBends(Clip& dest, const Clip& src, int offset);
 Clip joined(const Clip& a, const Clip& result, const Clip* b);
-Clip decode(const std::string& response, Grid grid, const Plan& plan);
 } // namespace afterbar

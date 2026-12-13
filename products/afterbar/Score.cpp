@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Score.h"
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -186,7 +186,7 @@ Json partials(const Clip& clip) {
     };
     auto flush = [&](int p) {
         auto& hit = live[p];
-        if (hit.end - hit.start >= 2 * hop)
+        if (hit.peak)
             spans.push_back({ticks(hit.start), ticks(hit.end), p, int(std::round(10 * hit.pan))});
         hit = {};
     };
@@ -432,8 +432,5 @@ Clip parseScore(const Json& score, Grid grid, const Plan& plan, std::string* rep
     if (omitted)
         *repairs += "Omitted " + std::to_string(omitted) + (omitted == 1 ? " non-GM hit. " : " non-GM hits. ");
     return clip;
-}
-Clip decode(const std::string& response, Grid grid, const Plan& plan) {
-    return parseScore(output(Json::parse(response, nullptr, false)), grid, plan);
 }
 } // namespace afterbar

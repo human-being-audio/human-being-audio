@@ -2821,3 +2821,21 @@ def module_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
         if "SPDX-License-Identifier: GPL-3.0-or-later" not in header:
             gaps.append(f"{path}: first line is {header!r}, expected `// SPDX-License-Identifier: GPL-3.0-or-later`")
     return gaps
+
+
+_SPDX_LINE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
+
+
+def product_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Product sources whose SPDX line names another licence than the product's `license` in studio.json."""
+    licences = {slug: item["license"] for slug, item in catalog.products(root).items()}
+    gaps: list[str] = []
+    for path in sorted(files):
+        parts = Path(path).parts
+        if (len(parts) < 3 or parts[0] != "products" or parts[1] not in licences
+                or Path(path).suffix not in _C_SUFFIXES | {".py"} or not (root / path).is_file()):
+            continue
+        stated = _SPDX_LINE.search("\n".join((root / path).read_text(encoding="utf-8", errors="replace").splitlines()[:5]))
+        if stated and stated[1] != licences[parts[1]]:
+            gaps.append(f"{path}: says {stated[1]}, studio.json says {licences[parts[1]]}")
+    return gaps

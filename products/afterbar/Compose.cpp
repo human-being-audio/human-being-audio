@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Compose.h"
 #include "Provider.h"
 #include <nlohmann/json.hpp>
@@ -481,7 +481,9 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
 Json output(const Json&);
 Clip parseScore(const Json&, Grid, const Plan&, std::string*, bool);
 
-static Json send(const std::string& body, Invoice& bill, const Submit& submit) {
+static constexpr auto unexpected = "OpenAI returned an unexpected response. No notes imported.";
+
+static Json send(const std::string& body, Invoice& bill, const Submit& submit) try {
     auto response = Json::parse(submit(body));
     Usage usage;
     auto count = [](const Json& record, const char* name, int missing) {
@@ -509,9 +511,11 @@ static Json send(const std::string& body, Invoice& bill, const Submit& submit) {
     }
     bill.calls.push_back(usage);
     return output(response);
+} catch (const Json::exception&) {
+    throw Error(unexpected);
 }
 
-Song discover(Source recording, Invoice& bill, const Submit& submit) {
+Song discover(Source recording, Invoice& bill, const Submit& submit) try {
     if (!recording || recording->audio.empty())
         throw Error("Select a mix recording in A or B first.");
     Song layout;
@@ -566,6 +570,8 @@ Song discover(Source recording, Invoice& bill, const Submit& submit) {
     if (layout.mode == Mode::transcribe)
         layout.lane().a = recording;
     return layout;
+} catch (const Json::exception&) {
+    throw Error(unexpected);
 }
 
 struct Draft {
@@ -651,9 +657,8 @@ static Song validated(Song song, const Proposal& p, const Json& result, Invoice&
                 throw Error("Duplicate track.");
             const auto& part = *found;
             std::string repairs;
-            Clip clip =
-                parseScore({{"bars", part.at("bars")}}, p.grid, {song.mode, p.bars, lane.voice == Voice::drums, {}},
-                           &repairs, lane.voice == Voice::mono);
+            Clip clip = parseScore({{"bars", part.at("bars")}}, p.grid, {song.mode, p.bars, lane.voice == Voice::drums},
+                                   &repairs, lane.voice == Voice::mono);
             if (!repairs.empty())
                 bill.warning += lane.name + " / " + repairs;
             if (song.mode == Mode::transcribe && lane.voice != Voice::drums) {

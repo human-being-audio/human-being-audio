@@ -5,6 +5,7 @@
 #include "Provider.h"
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
+#include <limits>
 using namespace afterbar;
 using Json = nlohmann::json;
 
@@ -113,10 +114,51 @@ TEST_CASE("A project carries the selected alternatives, source audio, settings a
     CHECK(loaded.lane().takes[0].idea == "Anticipate beat three");
     CHECK(loaded.lanes[3].mute);
     CHECK(loaded.brief == song.brief);
+    CHECK(bytes.size() <= song.encodedBound());
     bytes.resize(bytes.size() / 2);
     CHECK_THROWS(readSong(bytes));
-    auto importedSong = readSong(midiFile(phrase(39)));
-    CHECK(importedSong.lane().selected()->notes == phrase(39).notes);
+    CHECK_THROWS(readSong(midiFile(phrase(39))));
+}
+
+TEST_CASE("A project with an overlong recording or unreadable take details does not open") {
+    Song song;
+    song.grid = {120, 4, 4};
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 76, {}, std::vector<float>(1'216'000, 0.2f), 8000});
+    CHECK_THROWS_WITH(readSong(saveSong(song)), "Invalid project recording.");
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 75, {}, std::vector<float>(1'200'000, 0.2f), 8000});
+    song.lane().add(phrase(42), "Bass", "Anticipate beat three", 0.044);
+    const auto saved = Json::from_cbor(saveSong(song));
+    CHECK_NOTHROW(readSong(Json::to_cbor(saved)));
+    auto broken = [&](const char* field, Json value) {
+        auto j = saved;
+        j["tracks"][size_t(song.focus)]["takes"][0][field] = std::move(value);
+        return Json::to_cbor(j);
+    };
+    for (const auto& bytes : {broken("name", std::string(257, 'n')), broken("idea", std::string(1025, 'i')),
+                              broken("cost", -0.01), broken("cost", std::numeric_limits<double>::quiet_NaN()),
+                              broken("cost", std::numeric_limits<double>::infinity())})
+        CHECK_THROWS_WITH(readSong(bytes), "Invalid take details.");
+    CHECK_NOTHROW(readSong(broken("name", std::string(256, 'n'))));
+    CHECK_THROWS(song.lane().add(phrase(42), std::string(257, 'n')));
+    CHECK_THROWS(song.lane().add(phrase(42), "Bass", std::string(1025, 'i')));
+}
+
+TEST_CASE("A reply that is not the expected JSON reads as one plain sentence") {
+    Song s;
+    s.lane().a = std::make_shared<Clip>(phrase());
+    s.bars = 1;
+    const auto req = proposal(s, false);
+    const auto plain = "OpenAI returned an unexpected response. No notes imported.";
+    for (const char* reply : {"<html>Bad gateway</html>", R"({"status":"completed"})",
+                              R"({"status":"completed","output":[{"content":[]}]})"}) {
+        Invoice bill;
+        CHECK_THROWS_WITH(compose(s, req, false, bill, [&](const auto&) { return std::string(reply); }), plain);
+    }
+    auto wav = std::make_shared<Clip>(Clip{s.grid, 1, {}, std::vector<float>(16000, .1f), 8000});
+    Invoice bill;
+    CHECK_THROWS_WITH(
+        discover(wav, bill, [](auto&) { return completion(Json::parse(R"([{"name":"Bass","character":"Round."}])")); }),
+        plain);
 }
 
 #include <juce_audio_formats/juce_audio_formats.h>

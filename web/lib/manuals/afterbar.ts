@@ -3,7 +3,7 @@ import type { ProductManual } from "../manuals.ts";
 const afterbar: ProductManual = {
   intro: [
     "Afterbar turns short recordings into editable MIDI and writes parts from a musical example and a brief. You can audition, edit, arpeggiate, save and export offline.",
-    "Experimental. Features, presets and saved projects may change at any time. There is no guarantee that a request will work or that a transcription will be accurate. Keep your recordings and export the notes you want to keep.",
+    "Experimental. Features and saved projects may change at any time. There is no guarantee that a request will work or that a transcription will be accurate. Keep your recordings and export the notes you want to keep.",
   ],
   quickStart: [
     "In Ableton Live, put the VST3 after an instrument or on an audio track. In the standalone app, choose your audio device. Start with Try example to explore the four parts without an API key.",

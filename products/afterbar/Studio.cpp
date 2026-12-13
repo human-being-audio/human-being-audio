@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Studio.h"
 #include <nlohmann/json.hpp>
 #include <bit>
@@ -228,6 +228,7 @@ static Source readSource(const Json& j, bool take = false, bool print = false) {
         const auto& bytes = j.at("pcm").get_binary();
         if (!(c.sampleRate >= 8000 && c.sampleRate <= 192000) || bytes.empty() ||
             bytes.size() > maxFrames * sizeof(float) || bytes.size() % sizeof(float) ||
+            bytes.size() / sizeof(float) > maxSeconds * c.sampleRate ||
             std::abs(c.ticks() * 60. * c.sampleRate / (resolution * c.grid.bpm) - bytes.size() / sizeof(float)) > 2.)
             throw Error("Invalid project recording.");
         c.audio.resize(bytes.size() / sizeof(float));
@@ -284,7 +285,7 @@ static Source readSource(const Json& j, bool take = false, bool print = false) {
 
 // CBOR writes every clip occurrence, even when A and a take share their backing store.
 // Bound container headers and scalar fields here so a large session never has to be encoded to check it.
-void Song::checkSize() const {
+size_t Song::encodedBound() const {
     size_t size = 1024 + brief.size();
     auto countClip = [&](const Source& c) {
         if (!c)
@@ -302,7 +303,10 @@ void Song::checkSize() const {
             countClip(t.clip);
         }
     }
-    if (size > size_t(projectMiB) * 1024 * 1024)
+    return size;
+}
+void Song::checkSize() const {
+    if (encodedBound() > size_t(projectMiB) * 1024 * 1024)
         throw Error("This exceeds the project size limit. Shorten a recording or remove an unused print.");
 }
 Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
@@ -345,20 +349,17 @@ Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
         }
         j["tracks"].push_back(std::move(track));
     }
-    return Json::to_cbor(j);
+    // A buffer that grows as it fills holds the recordings again at every doubling.
+    Bytes out;
+    out.reserve(s.encodedBound());
+    Json::to_cbor(j, out);
+    return out;
 }
 
 Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* audition) {
     Song s;
     if (bytes.empty())
         return s;
-    if (bytes.size() >= 4 && std::memcmp(bytes.data(), "MThd", 4) == 0) {
-        auto clip = readMidi(bytes, {});
-        s.grid = clip.grid;
-        s.focus = clip.drums ? 0 : 2;
-        s.lane().add(std::move(clip), "Recovered take");
-        return s;
-    }
     auto j = Json::from_cbor(bytes.begin(), bytes.end());
     if (audition) {
         const float value = j.value("audition", 1.f);
@@ -442,16 +443,18 @@ Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* au
             const bool landing = item.value("landing", false);
             if (from < standalone || from >= int(l.takes.size()) + 2 || (landing && (from < 0 || from == 1)))
                 throw Error("Invalid take reference.");
-            l.takes.push_back(
-                {readSource(item.at("clip"), true), item.at("name"), item.at("idea"), item.at("cost"), from, landing});
+            Take take{
+                readSource(item.at("clip"), true), item.at("name"), item.at("idea"), item.at("cost"), from, landing};
+            if (take.name.size() > takeNameBytes || take.idea.size() > takeIdeaBytes || !std::isfinite(take.dollars) ||
+                take.dollars < 0)
+                throw Error("Invalid take details.");
+            l.takes.push_back(std::move(take));
         }
     }
     s.checkSize();
     return s;
 }
-} // namespace afterbar
 
-namespace afterbar {
 Song exampleSong() {
     Song s;
     s.grid = {174, 4, 4};

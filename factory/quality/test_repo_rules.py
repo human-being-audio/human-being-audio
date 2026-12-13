@@ -2696,6 +2696,25 @@ class ModuleLicenseTests(unittest.TestCase):
             self.fail("Every shared source under modules/ must carry `// SPDX-License-Identifier: GPL-3.0-or-later` "
                       "on its first line so GPL-3.0 products can link it cleanly:\n" + "\n".join(gaps))
 
+    def test_every_product_source_names_its_products_licence(self):
+        gaps = repo_rules.product_spdx_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail("A product is distributed under the one licence studio.json gives it. Make each file's SPDX "
+                      "line say that licence, or change the product's `license` there:\n" + "\n".join(gaps))
+
+    def test_a_product_source_under_another_licence_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "studio.json").write_text(json.dumps(
+                {"products": {"one": {"license": "AGPL-3.0-or-later"}}, "archive": {}}), encoding="utf-8")
+            (root / "products/one").mkdir(parents=True)
+            (root / "products/one/a.h").write_text("// SPDX-License-Identifier: GPL-3.0-or-later\n", encoding="utf-8")
+            (root / "products/one/b.cpp").write_text("// SPDX-License-Identifier: AGPL-3.0-or-later\n", encoding="utf-8")
+            (root / "products/one/c.py").write_text("print()\n", encoding="utf-8")
+            self.assertEqual(
+                repo_rules.product_spdx_gaps(["products/one/a.h", "products/one/b.cpp", "products/one/c.py"], root),
+                ["products/one/a.h: says GPL-3.0-or-later, studio.json says AGPL-3.0-or-later"])
+
 
 if __name__ == "__main__":
     unittest.main()

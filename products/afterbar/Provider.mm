@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #if !__has_feature(objc_arc)
 #error "Compile Afterbar Provider.mm with -fobjc-arc so response data survives the NSURLSession callback."
 #endif
@@ -58,8 +58,6 @@ std::string post(const std::string& key, const std::string& body, std::stop_toke
             throw std::runtime_error("Cancelled.");
         if (failure)
             throw std::runtime_error("Network error " + std::to_string(failure) + ". Check your connection.");
-        if (!result.length)
-            checkResponse(status, 0);
         return responseBody(status, mime ? mime.UTF8String : "",
                             {static_cast<const char*>(result.bytes), result.length});
     }
@@ -100,6 +98,7 @@ std::string afterbar::credential(Credential action, const std::string& value) {
         }
         if (status == errSecItemNotFound)
             throw std::runtime_error("No saved Afterbar key found.");
-        throw std::runtime_error("Keychain operation failed (" + std::to_string(status) + "). No session change.");
+        throw std::runtime_error(std::string(vaultName) + " is unavailable or locked (" + std::to_string(status) +
+                                 "). Check access, or choose Session only.");
     }
 }
