@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { buildSitemap } from "../app/sitemap.ts";
-import { isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { isComposer, isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import {
   anchor,
   describe,
@@ -50,10 +50,15 @@ void test("each manual teaches track examples from shipped sounds and links the 
       const key = anchor(example.title);
       assert.ok(key && !anchors.has(key), `Give ${where} a distinct title`);
       anchors.add(key);
-      assert.ok(
-        presets.has(example.preset),
-        `Start ${where} on a shipped preset. Check "${example.preset}"`
-      );
+      if ("start" in example) {
+        assert.ok(isComposer(slug), where);
+        assert.equal(example.start, "Try example");
+      } else {
+        assert.ok(
+          presets.has(example.preset),
+          `Start ${where} on a shipped preset. Check "${example.preset}"`
+        );
+      }
       assert.ok(
         example.setup.trim() &&
           example.steps.length &&
@@ -120,12 +125,26 @@ void test("every plug-in has a parameter reference generated for it, readable as
       }
       assert.ok(rangeText(parameter).length > 0, where);
     }
-    // The kit's macro bar: every product's first eight parameters are its macros.
-    assert.deepEqual(
-      parameters.slice(0, 8).map(({ id, section }) => [id, section]),
-      Array.from({ length: 8 }, (_, index) => [`macro${index + 1}`, "Macros"]),
-      `${slug}'s first eight parameters are not its eight macros`
-    );
+    if (isComposer(slug)) {
+      assert.deepEqual(
+        parameters.map(({ id, name }) => [id, name]),
+        [["audition", "Audition level"]]
+      );
+      assert.ok(
+        read(`products/${slug}/Processor.cpp`).includes(
+          'juce::ParameterID{"audition", 1}, "Audition level", 0.f, 1.f, 1.f'
+        )
+      );
+    } else {
+      assert.deepEqual(
+        parameters.slice(0, 8).map(({ id, section }) => [id, section]),
+        Array.from({ length: 8 }, (_, index) => [
+          `macro${index + 1}`,
+          "Macros",
+        ]),
+        `${slug}'s first eight parameters are not its eight macros`
+      );
+    }
     const anchors = referenceSections(PARAMETER_REFERENCES[slug]).map(
       ({ name }) => anchor(name)
     );
@@ -218,7 +237,9 @@ void test("every plug-in's manual has a quick start and the kit's shared section
     const shared = kitSections(product);
     assert.deepEqual(
       shared.map(({ id }) => id),
-      ["presets", "macros", "modulation", "history", "values", "midi"]
+      isComposer(product.slug)
+        ? []
+        : ["presets", "macros", "modulation", "history", "values", "midi"]
     );
     for (const { body } of shared) {
       assert.ok(
@@ -273,6 +294,9 @@ void test("the kit's sections say what the shared code does", () => {
   );
   const marked: string[] = [];
   for (const { slug, name } of PRODUCTS) {
+    if (isComposer(slug)) {
+      continue;
+    }
     const source = [`products/${slug}/plugin/src`, `products/${slug}/src`].find(
       (dir) =>
         existsSync(new URL(`../../${dir}/PluginProcessor.h`, import.meta.url))

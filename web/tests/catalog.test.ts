@@ -11,6 +11,7 @@ import { FORM_BUILDERS } from "../app/sculpture/forms/index.ts";
 import { buildSitemap } from "../app/sitemap.ts";
 import {
   FAMILIES,
+  isComposer,
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS,
@@ -597,6 +598,11 @@ void test("the CI credential only accompanies release API requests", async (t) =
 void test("every product’s catalog credits match the factory bank shipped in products/*/presets", async () => {
   await Promise.all(
     PRODUCTS.map(async (product) => {
+      if (isComposer(product.slug)) {
+        assert.ok(product.credits.includes("example"));
+        assert.ok(!product.credits.includes("factory presets"));
+        return;
+      }
       const presetDir = new URL(
         `../../products/${product.slug}/presets/`,
         import.meta.url

@@ -137,6 +137,15 @@ const ProductHero = ({
           </ViewTransition>
         </h1>
         <p className="product-hero__lede">{product.tagline}</p>
+        {slug === "afterbar" && (
+          <p className="product-hero__notice">
+            <strong>Experimental.</strong> Features and presets may change at
+            any time. Saved projects may stop opening. There’s no guarantee it
+            will work. Keep your originals and export the MIDI. Try the example
+            offline. Analysis and generation send the selected music and brief
+            to OpenAI. You supply an API key and pay for API usage.
+          </p>
+        )}
         <div id="offer">
           <ProductOffer
             product={product}
@@ -522,7 +531,12 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           </ul>
         </section>
 
-        <ProductPresetsSection bank={FACTORY_PRESETS[slug]} product={product} />
+        {FACTORY_PRESETS[slug].total > 0 && (
+          <ProductPresetsSection
+            bank={FACTORY_PRESETS[slug]}
+            product={product}
+          />
+        )}
 
         <ProductInstallSection product={product} release={release} />
 

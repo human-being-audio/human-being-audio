@@ -1,4 +1,8 @@
-# Afterbar 0.12.1
+# Afterbar 0.12.2
+
+**[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.12.2)
+
+Experimental. Features, presets and saved projects may change or stop working. Keep your originals and export the MIDI. Analysis and generation send your selected music and brief to OpenAI using your own API key and incur usage charges.
 
 Afterbar is an experimental MIDI composer for macOS, Windows and Linux. Use the VST3 as an audio effect in Live or open the standalone app. Projects, editing, arpeggios, audition and MIDI export work offline.
 

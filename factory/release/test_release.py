@@ -424,6 +424,13 @@ class InstallerPluginTests(unittest.TestCase):
         self.assertIn('${scripts[@]+"${scripts[@]}"} "$packages/$PRODUCT-notices.pkg"', components)
         self.assertNotIn('vst3 "" ${scripts[@]+"${scripts[@]}"}', components)
 
+    def test_windows_checks_the_editor_in_its_actual_host(self):
+        script = (release.HERE / "windows-test.ps1").read_text()
+        self.assertIn("if ($env:PRODUCT -eq 'afterbar')", script,
+                      "Afterbar draws in JUCE's window. Check its accessible controls instead of requiring a Visage HWND.")
+        self.assertIn('& "$PSScriptRoot/afterbar-editor.ps1" $standalone.MainWindowHandle', script)
+        self.assertIn('python factory/release/verify_windows_editor.py $standalone.MainWindowHandle', script)
+
     def test_every_packager_and_check_takes_the_plug_ins_from_release_py(self):
         # Each holds or checks the plug-in only as the list gives it, with the formats its release recorded.
         wiring = {

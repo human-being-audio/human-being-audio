@@ -403,8 +403,7 @@
       "manufacturerCode": "Hbmu",
       "pluginCode": "Afbr",
       "license": "AGPL-3.0-or-later",
-      "tier": "free",
-      "stage": "experiment"
+      "tier": "free"
     }
   },
   "archive": {

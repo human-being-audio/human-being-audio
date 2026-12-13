@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { EXPERIMENTS, STUDIO } from "../../lib/catalog.ts";
 import { LAB_MEDIA, LAB_NOTES } from "../../lib/lab.ts";
@@ -13,15 +13,14 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   ...pageMeta("/lab"),
-  description:
-    "Free experimental plugins from Human Being Audio. Try Afterbar for AI audio-to-MIDI transcription and composition.",
+  description: "Free experimental plugins from Human Being Audio.",
   robots: { index: false },
   title: "Lab",
 };
 
 const LabPage = async () => {
   if (EXPERIMENTS.length === 0) {
-    notFound();
+    redirect("/plugins/afterbar");
   }
   const { errors, releases, unavailable } = await readExperimentsForPage();
   const products: UnlistedProduct[] = EXPERIMENTS.map(
@@ -34,14 +33,7 @@ const LabPage = async () => {
         license,
         name,
         media: LAB_MEDIA[slug],
-        notes: [
-          LAB_NOTES[slug] ?? "",
-          ...(slug === "afterbar"
-            ? [
-                "Try the example offline. Analysis and generation send your selected audio, MIDI and instructions to OpenAI. You need your own OpenAI API key and pay for API usage. Check the estimate before sending.",
-              ]
-            : []),
-        ].filter(Boolean),
+        notes: [LAB_NOTES[slug] ?? ""],
         release,
         slug,
         source: `${STUDIO.repository}/tree/main/products/${slug}`,

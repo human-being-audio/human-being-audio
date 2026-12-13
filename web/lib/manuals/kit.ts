@@ -1,6 +1,7 @@
 // What every Human Being Audio editor shares, because each is built on the studio kit
 // (modules/visage-ui/include/hba/kit). Each sentence is true of the kit's code for every product; what
 // differs between products lives in that product's own manual.
+import { isComposer } from "../catalog.ts";
 import type { Product, ProductFamily, ProductSlug } from "../catalog.ts";
 
 export interface KitSection {
@@ -15,6 +16,7 @@ export const HISTORY_DEPTH = 64;
 // The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
 // `learn_` member of the product's PluginProcessor.h.
 export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
+  afterbar: [],
   aperture: [1, 74],
   bench: [1],
   catenary: [1, 64, 74],
@@ -103,6 +105,9 @@ export const kitSections = (
   product: Pick<Product, "name" | "slug">
 ): KitSection[] => {
   const { name, slug } = product;
+  if (isComposer(slug)) {
+    return [];
+  }
   const mutates = MUTATES.includes(slug);
   return [
     {

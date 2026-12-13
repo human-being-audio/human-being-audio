@@ -284,7 +284,7 @@ void test("Product Sessions have matching titles, poster descriptions and Englis
     }
     const { name } = PRODUCTS_BY_SLUG[slug];
     assert.equal(video.title, `${name} · Product Sessions`);
-    assert.equal(video.seconds, 56, slug);
+    assert.equal(video.seconds, slug === "afterbar" ? 58 : 56, slug);
     assert.ok(video.posterAlt.includes(name), slug);
     assert.notEqual(video.posterAlt, PRODUCTS_BY_SLUG[slug].alt, slug);
     assert.equal(video.captions, `/media/${slug}/${slug}-demo.vtt`);

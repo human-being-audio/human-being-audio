@@ -103,7 +103,8 @@ export const parseSessions = (
       );
     }
   }
-  return { order: Object.keys(direction).filter(isProductSlug), titles };
+  const order = Object.keys(direction).filter(isProductSlug);
+  return { order, titles };
 };
 
 const link = (path: string, campaign: string, content: string): string =>
@@ -145,7 +146,7 @@ export const videoCopies = (sessions: Sessions): VideoCopy[] =>
     if (video === undefined || session === 0) {
       return [];
     }
-    const chapters = chaptersOf(sessions.titles.get(slug));
+    const chapters = video.chapters ?? chaptersOf(sessions.titles.get(slug));
     const description = [
       // The two lines YouTube shows before "more".
       product.tagline,
@@ -157,7 +158,14 @@ export const videoCopies = (sessions: Sessions): VideoCopy[] =>
       "",
       product.body,
       "",
-      ...(product.tier === "free" ? ["Free.", ""] : []),
+      ...(product.tier === "free"
+        ? [
+            slug === "afterbar"
+              ? "Free experimental plug-in. AI features require your OpenAI API key and incur usage charges. Features and saved projects can change."
+              : "Free.",
+            "",
+          ]
+        : []),
       `${formatsLine()}.`,
       `Manual: ${link(manualPath(slug), slug, "manual")}`,
       `Every ${STUDIO.publisher} plugin: ${link("/", slug, "catalogue")}`,
@@ -214,17 +222,15 @@ const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
 const chapterProblems = (
   name: string,
-  chapters: readonly Chapter[]
+  chapters: readonly Chapter[],
+  duration: number
 ): string[] => {
   if (chapters.length < CHAPTERS_MIN || chapters[0]?.seconds !== 0) {
     return [
       `${name}: chapters need at least ${CHAPTERS_MIN}, the first at 00:00`,
     ];
   }
-  const ends = [
-    ...chapters.slice(1).map(({ seconds }) => seconds),
-    SESSION_FRAMES / SESSION_FPS,
-  ];
+  const ends = [...chapters.slice(1).map(({ seconds }) => seconds), duration];
   return chapters.flatMap(({ seconds, title }, index) =>
     (ends[index] ?? 0) - seconds < CHAPTER_MIN_SECONDS
       ? [
@@ -263,7 +269,13 @@ export const youtubeProblems = (
     if (FORBIDDEN.test(title) || FORBIDDEN.test(description)) {
       problems.push(`${product.name}: the title or description holds < or >`);
     }
-    problems.push(...chapterProblems(product.name, chapters));
+    problems.push(
+      ...chapterProblems(
+        product.name,
+        chapters,
+        PRODUCT_MEDIA[product.slug]?.video?.seconds ?? 0
+      )
+    );
   }
   return problems;
 };

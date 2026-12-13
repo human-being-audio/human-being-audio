@@ -1449,7 +1449,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_composers_save_scores_without_preset_banks(self):
         for slug in set(repo_rules.studio_products()) - set(repo_rules.preset_products()):
             item = repo_rules.catalog.products()[slug]
-            self.assertEqual((item["stage"], item["tier"]), ("experiment", "free"))
+            self.assertEqual((item["kind"], item["tier"]), ("composer", "free"))
             root = repo_rules.ROOT / "products" / slug
             self.assertFalse((root / "presets").exists())
             self.assertIn("PROCESSOR_STATE", (root / "tests/Tests.cpp").read_text())
