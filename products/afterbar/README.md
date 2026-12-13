@@ -58,7 +58,7 @@ MIDI describes the hits. The same hits can come from a tight kit or a kit ringin
 3. Stop the transport. Match tempo and meter, choose **Full clip** or **One bar of sound**, then click **Arm audio print** and play from the downbeat. Use **Escape** to cancel. In standalone, select the input device, turn MIDI out off and play the instrument into that input after the count-in. A bounced WAV is usually easier if the instrument is in a DAW.
 4. Already bounced it? Drop one WAV on the MIDI cell or the sound strip, or choose **Load WAV**. Include the exact clip length or one whole bar at the clip tempo. Trim any extra effect tail. A one-bar recording on a longer phrase is treated as an example of the sound, with its position unspecified.
 5. Use **Hear print** to check the recording. **Play clip** still auditions the notes with the built-in preview. **Local only** is the default for every new or replacement print. **Last bar** sends only the end of a longer print, often enough for drum tone. **Full print** includes the whole recording, useful for phrasing across bars. The waveform highlights the chosen interval. A silent final bar cannot be selected.
-6. Choose the next action. The audio duration beside the estimate opens **What the model will hear**. Check the lanes, slots and excerpts, especially when writing a different part. An asterisk means **Regenerate** uses a different set of recordings from the original request. **No extra recording** clears the separate A/B reference. A muted mix can still be the source of **Split mix** or an explicitly selected extra recording.
+6. Choose the next action. The audio duration beside the estimate opens **What the model will hear**. Check the lanes, slots and excerpts, especially when writing a different part. An asterisk means the two generation buttons use different recordings. Check the list for each button. A print marked **Extend only** accompanies the selected take when you extend it. **No extra recording** clears the separate A/B reference. A muted mix can still be the source of **Split mix** or an explicitly selected extra recording.
 
 ### See and hear the spaces
 
@@ -77,7 +77,15 @@ A print follows its MIDI into Continue, Bridge, Replace and New part when the cl
 1. Start from **Try example**, a recording, or a brief. **+ Part** adds a named instrument. **Edit part** changes its name, voicing or arpeggio source, or removes it. Start with drums, bass, chords and lead, then choose any combination of 1–16 parts. The arrows beside **PARTS** move through groups of five.
 2. Choose **New part → All parts**, set a length and write a brief. Try “Four bars in D minor. Pizzicato bass on the offbeats, woodwinds answer the strings, leave beat four open.” Mute unused rows or solo a subset. **All parts** includes eligible rows on every page. Check the target count and estimate before pressing **Write … parts**. One structured request covers the entire score. A long or dense arrangement may exceed the provider’s output limit. An incomplete score adds no takes.
 3. **Play mix** auditions every checked clip. **Play clip** isolates the focus. **Play context** includes its source and any bridge landing. **Play song** does the same for all audible parts. Click the active play button again to stop. The guide sounds are simple. Imported audio plays in its original form.
-4. Compare with the take arrows or **[** and **]** while the editor has focus. Playback keeps its position. **Regenerate** repeats the previous paid request with the same inputs and brief, adding alternatives. It is available while that request is current in this editor. **Continue** advances from the selected take. **Use idea** copies the suggested next move into the brief.
+4. Compare with the take arrows or **[** and **]** while the editor has focus. Playback keeps its position. **Use idea** copies the suggested next move into the brief.
+
+### Try several endings for the same loop
+
+1. Select A, **Continue** and **Focus**. Press **Continue from A**. Use **Play context** to hear the loop lead into Take 01.
+2. Press **Another from A** for a second ending. Leave the brief alone for another interpretation, or change it and the bar count. Use **[** and **]** to compare takes without changing the first loop.
+3. For a longer phrase, select a favourite and press **Extend Take 02**. Play context now pairs Take 02 with its new ending. **Another from A** still starts at A, even after you reopen the project. Each generation is a separate paid request.
+
+The first loop can also be B or a standalone take, including a transcription. The button names that source. Replacing A or B changes the music in that slot. In **All parts**, Continue advances the selected clips together. There and in other modes, **Regenerate** repeats the previous paid request with the same inputs and brief while that request is current in this editor.
 5. Use **Save** to keep an independent `.afterbar` session. Open or drop it back on the editor. DAW state contains the same clips, source audio, choices, output channels, bend ranges, ideas, brief and take costs. Long recordings can make projects large.
 
 ## Drum kit output
@@ -122,7 +130,7 @@ For audio, choose **Mono → Transcribe** on a clean isolated melody. Afterbar c
 
 During a request, follow the activity strip for preparation, the OpenAI call, local checks and any optional second call. The clock shows elapsed time. You can audition the current phrase, clip or mix while waiting. **Escape** or **Cancel request** stops the request and keeps the score. A call already sent may still incur charges. Reopening the editor shows the same pending request. The provider streams the response. Afterbar checks the finished score before playing it.
 
-The API bills separately from ChatGPT. **Analyse audio**, the large generation button and **Regenerate** send musical context to OpenAI. Only use recordings you can share. Review is off by default.
+The API bills separately from ChatGPT. **Analyse audio** and the generation buttons, including **Another**, **Extend** and **Regenerate**, send musical context to OpenAI. Only use recordings you can share. Review is off by default.
 
 ## Find your place
 
@@ -134,7 +142,7 @@ Click a bar ruler position to start there. **Rewind** plays from the beginning. 
 
 1. Put an aligned recording on **Chords A**. Set the BPM and meter before dropping a WAV. Choose **Transcribe** and check the request strip. Click **Transcribe Chords**. Audition the resulting MIDI against the original by selecting each cell and playing the clip.
 2. Click **+ New take** on the empty Bass row. This chooses **New part**. Set the length and describe the bass. The **No extra recording** menu lets you include the original A/B recording alongside the selected MIDI. Leave it unchanged to use the selected clips and their enabled prints. Check this choice for each request.
-3. Click **Write Bass**. The first part also fills an empty A. Click **Continue** to extend the selected take, or **Replace** to write a different take for that section. Transcribe needs audio. A generated bass already contains MIDI.
+3. Click **Write Bass**. The first part also fills an empty A. Choose **Continue** and press **Continue from Take 01** to write the next phrase, or **Replace** to write a different take for that section. Transcribe needs audio. A generated bass already contains MIDI.
 4. Use **Play context** for the source and reply, or **Play mix** to hear all the checked clips together. Pick an earlier take to branch. **Join** saves the complete MIDI phrase as another take.
 
 ## Arpeggios
@@ -153,7 +161,7 @@ Choose **Mono**, **Polyphonic** or **GM drums** to guide voicing. Check the requ
 
 | Mode | Context sent from audible lanes | Result |
 | --- | --- | --- |
-| Continue | The selected source or take and audible accompaniment | Music immediately after the selected clip |
+| Continue | The named loop or take and audible accompaniment | An alternative after the first loop, or an extension after the selected take |
 | Bridge | A, B and other lanes' selected accompaniment takes | Only the missing bars |
 | New part | Selected clips or a brief alone | A complementary line or new section |
 | Vary | The selected MIDI performance and audible accompaniment | Three pitch choices per phrase, with timing locked |
@@ -161,7 +169,7 @@ Choose **Mono**, **Polyphonic** or **GM drums** to guide voicing. Check the requ
 | Transcribe | Selected recording, or the lane’s recording in A or B | An estimate of the played notes at the recording’s length |
 | Split mix | One recording, with spectral pitch, time and stereo position cues | Separate MIDI takes for the audible roles |
 
-Continue follows your selection. Bridge uses A and B even when you are comparing older bridges. A group continuation skips empty lanes. New part can fill blank lanes. Check the named targets and the optional audio reference before sending. Context includes track names and roles. Generation uses the clips' clock when present. Tempo and meter fields set the clock for WAV import, MIDI files without clock events and writing from scratch.
+In Focus, Continue keeps the first loop on the main button. Extend follows the selected continuation. Bridge uses A and B even when you are comparing older bridges. A group continuation skips empty lanes. New part can fill blank lanes. Check the named targets and the optional audio reference before sending. Context includes track names and roles. Generation uses the clips' clock when present. Tempo and meter fields set the clock for WAV import, MIDI files without clock events and writing from scratch.
 
 - **Edit** — Click a note in the active clip. Drag it or stretch its right edge. Left and Right shift by one tick, Up and Down by one semitone. Shift changes those steps to 60 ticks and one octave. Option with horizontal arrows changes length, with vertical arrows changes velocity. Editing A or B creates a take. Editing a take updates it in place. Same-pitch overlaps are blocked.
 - **Develop** — Rename a lane by selecting its A or B and editing the name field below the grid. The same field names a selected take. **Use as A** replaces the lane’s A with the selection. **Join** combines the previous source or take, the current result and any bridge landing. A continuation stores a reference to its immediate predecessor. Clearing that take detaches its replies. Editing its notes changes what you hear before the reply. Choose **Play clip** to hear the joined take on its own.

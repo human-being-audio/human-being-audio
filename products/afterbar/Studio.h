@@ -76,6 +76,16 @@ struct Lane {
     }
     Source selected() const { return at(pick); }
     void setSound(Source recording, SoundUse use);
+    int continuationStart() const {
+        int slot = pick;
+        while (slot >= 2) {
+            const auto& t = takes.at(size_t(slot - 2));
+            if (t.landing || t.from >= slot || !at(t.from))
+                break;
+            slot = t.from;
+        }
+        return slot;
+    }
     int predecessor() const {
         if (pick < 2)
             return pick;

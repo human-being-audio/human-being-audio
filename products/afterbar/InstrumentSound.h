@@ -34,7 +34,7 @@ class InstrumentSound final : public juce::Component {
     Button options[3];
     Source current;
     String title;
-    bool included = false, drums = false;
+    bool drums = false;
     int playhead = -1;
     static constexpr int bins = 174;
     std::array<float, bins> peaks{};
@@ -53,6 +53,12 @@ class InstrumentSound final : public juce::Component {
                 for (size_t f = ch->size() * i / bins; f < ch->size() * (i + 1) / bins; ++f)
                     peaks[i] = std::max(peaks[i], std::abs((*ch)[f]));
     }
+
+  public:
+    enum class Use { none, main, extend };
+
+  private:
+    Use use = Use::none;
 
   public:
     Button record, load, hear, remove;
@@ -83,7 +89,7 @@ class InstrumentSound final : public juce::Component {
             "Include just the final bar with these notes when generating. Useful for drum tone and decay.");
         options[2].setTooltip("Include the entire recording with these notes when generating.");
     }
-    void display(const Lane& lane, bool sent) {
+    void display(const Lane& lane, Use sent) {
         using namespace juce;
         auto next = lane.selected();
         if (!next || next->notes.empty()) {
@@ -95,7 +101,7 @@ class InstrumentSound final : public juce::Component {
         current = next;
         drums = lane.voice == Voice::drums;
         title = String(lane.name) + "   /   " + slotName(lane.pick);
-        included = sent;
+        use = sent;
         bool printed = bool(current->sound);
         for (auto* b : {&remove, &hear, &options[0], &options[1], &options[2]})
             b->setVisible(printed);
@@ -108,8 +114,10 @@ class InstrumentSound final : public juce::Component {
         }
         String state = !printed                          ? "MIDI only"
                        : current->use == SoundUse::local ? "Local only"
-                       : included ? current->use == SoundUse::last ? "Sending last bar" : "Sending full print"
-                                  : "Outside this request";
+                       : use == Use::extend
+                           ? current->use == SoundUse::last ? "Extend only, last bar" : "Extend only, full print"
+                       : use == Use::main ? current->use == SoundUse::last ? "Sending last bar" : "Sending full print"
+                                          : "Outside this request";
         setDescription(title + ". " + state);
         repaint();
     }
@@ -127,6 +135,7 @@ class InstrumentSound final : public juce::Component {
         using namespace juce;
         auto bg = getLocalBounds().toFloat();
         auto sound = current->sound;
+        const bool included = use != Use::none;
         g.setColour(ground.interpolatedWith(accent, dropping ? .18f : .045f));
         g.fillRoundedRectangle(bg, 6);
         g.setColour(dropping ? accent : accent.withAlpha(included ? .56f : .16f));
@@ -134,10 +143,11 @@ class InstrumentSound final : public juce::Component {
         label(g, title, {14, 4, 194, 20}, 15, ink, true);
         String info = !sound                            ? "MIDI ONLY"
                       : current->use == SoundUse::local ? "PRINT   /   LOCAL ONLY"
-                      : !included                       ? "OUTSIDE THIS REQUEST"
-                      : current->use == SoundUse::last
-                          ? "REQUEST   /   LAST BAR"
-                          : "REQUEST   /   " + String(sound->bars) + (sound->bars == 1 ? " BAR" : " BARS");
+                      : !included ? "OUTSIDE THIS REQUEST"
+                                  : String(use == Use::extend ? "EXTEND ONLY   /   " : "REQUEST   /   ") +
+                                        (current->use == SoundUse::last
+                                             ? String("LAST BAR")
+                                             : String(sound->bars) + (sound->bars == 1 ? " BAR" : " BARS"));
         label(g, info, {14, 23, 194, 18}, 12, included ? accent : muted, true);
         if (!sound) {
             label(g,

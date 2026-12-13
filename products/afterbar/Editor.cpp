@@ -47,7 +47,7 @@ class Cell final : public ExportButton {
   public:
     Source data;
     Colour hue;
-    bool chosen = false, focused = false, audible = true, pairing = false;
+    bool chosen = false, focused = false, audible = true, pairing = false, firstLoop = false;
     void paintButton(Graphics& g, bool over, bool down) override {
         auto area = getLocalBounds().toFloat();
         const bool lit = chosen && data;
@@ -68,6 +68,10 @@ class Cell final : public ExportButton {
             g.setColour(ground.withAlpha(.80f));
             g.drawRoundedRectangle(area.reduced(2.2f), 3, 1.2f);
         }
+        if (firstLoop) {
+            g.setColour(hue);
+            g.fillRoundedRectangle(0.f, 3.f, 2.f, area.getHeight() - 6.f, 1.f);
+        }
         if (lit || focused || hasKeyboardFocus(true)) {
             g.setColour(hasKeyboardFocus(true) ? ink : hue.withAlpha(audible ? .9f : .55f));
             g.drawRoundedRectangle(area.reduced(.95f), 4, solid ? 2.f : 1.7f);
@@ -77,7 +81,7 @@ class Cell final : public ExportButton {
                   Justification::centred);
             return;
         }
-        Colour fg = solid ? ground : lit ? hue : muted;
+        Colour fg = solid ? ground : lit || firstLoop ? hue : muted;
         if (!audible && !solid)
             fg = fg.withAlpha(.6f);
         if (lit) {
@@ -195,6 +199,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     int page = 0;
     double estimate = 0;
     Route plan;
+    int firstLoop = standalone;
+    InstrumentSound::Use printUse = InstrumentSound::Use::none;
     Listen listening = Listen::context;
     Activity activity;
     Song submitted;
@@ -250,6 +256,27 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 expected.lanes[i].kit = view.lanes[i].kit;
         }
         return expected == view;
+    }
+    bool singleContinuation() const { return view.mode == Mode::continuation && !bandRequest(); }
+    struct Requests {
+        Generation main;
+        std::optional<Generation> other;
+    };
+    Requests requests(const Song& song) const {
+        Requests actions{{song, bandRequest(), extra}, {}};
+        if (singleContinuation()) {
+            auto& lane = actions.main.origin.lane();
+            const int source = lane.continuationStart();
+            if (source != lane.pick) {
+                if (!p.recovered)
+                    actions.other = actions.main;
+                lane.pick = source;
+                if (lane.selected() == extra)
+                    actions.main.extra.reset();
+            }
+        } else if (!p.recovered && canRepeat())
+            actions.other = previous->request;
+        return actions;
     }
     static int restoredPage(const Song& song) {
         auto& lane = song.lane();
@@ -1138,8 +1165,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         case Mode::transcribe:
             return name + " " + origin + " audio    >    " + dest + "    /    Check timing and pitch by ear.";
         case Mode::continuation:
-            return "Continue " + name + " " + origin + "    >    " + dest +
-                   "    /    Select any take to branch from it.";
+            return name + "    /    Source " + origin + "    >    " + slotName(int(lane.takes.size()) + 2) +
+                   (lane.pick == plan.from[view.focus]
+                        ? "    /    Write after this clip."
+                        : "    /    Comparing " + slotName(lane.pick) +
+                              (again.isEnabled() && !p.recovered ? ". Extend to write after it." : "."));
         case Mode::replace:
             return "Rework " + name + " " + origin + "    >    " + dest + "    /    Original kept.";
         case Mode::part: {
@@ -1173,12 +1203,19 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         head("PARTS   " + String(firstPart() + 1) + "-" + String(lastPart()) + " / " + String(view.count()), 22, 103);
         head("OUT", 165, 42);
-        head("A    /    SOURCE", 233, 143);
-        head("B    /    LANDING", 391, 150);
+        for (int slot = 0; slot < 2; ++slot) {
+            if (slot == firstLoop)
+                label(g, slotName(slot) + "    /    FIRST LOOP", {233 + slot * 158, 52, 143, 32}, 12, hues[view.focus],
+                      true);
+            else
+                head(slot == 0 ? "A    /    SOURCE" : "B    /    LANDING", 233 + slot * 158, 143);
+        }
         for (int j = 0; j < 4; ++j) {
             auto heading = "TAKE    " + String(1 + page + j).paddedLeft('0', 2);
             if (focus.pick == page + j + 2)
                 label(g, heading + "  /  EDIT", {549 + j * 158, 52, 103, 32}, 11, hues[view.focus], true);
+            else if (firstLoop == page + j + 2)
+                label(g, heading + "  /  FIRST LOOP", {549 + j * 158, 52, 124, 32}, 11, hues[view.focus], true);
             else
                 head(heading, 549 + j * 158, 98);
         }
@@ -1266,7 +1303,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         String hint;
         switch (view.mode) {
         case Mode::continuation:
-            hint = "Continue extends the selected clip. Click an earlier take to branch from it.";
+            hint = p.recovered ? "Recover take opens the paid result in its original project."
+                   : allParts  ? "Continue extends each selected clip. Regenerate repeats the previous request."
+                               : "Another keeps the source. Extend writes after the selected take.";
             break;
         case Mode::bridge:
             hint = "Supply A and B. Play context auditions the source, the missing bars and the landing.";
@@ -1515,7 +1554,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         p.book.push(s, 1, Time::currentTimeMillis());
         lock.unlock();
         if (sound.isVisible())
-            sound.display(view.lane(), plan.issue.empty() && plan.sends(view.focus, view.lane().selected()));
+            sound.display(view.lane(), printUse);
         p.updateHostDisplay(AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
         undo.setEnabled(p.book.canUndo());
         redo.setEnabled(p.book.canRedo());
@@ -1523,42 +1562,63 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void updatePlan() {
         bool band = bandRequest();
-        plan = route(view, band, extra);
-        bool repeat = !p.recovered && canRepeat();
-        again.setEnabled(!busy() && (repeat || p.recovered.has_value()));
+        const auto actions = requests(view);
+        const auto& origin = actions.main.origin;
+        plan = route(origin, band, actions.main.extra);
+        const bool single = singleContinuation();
+        const bool another = single && origin.lane().pick != view.lane().pick;
+        firstLoop = another && plan.issue.empty() ? origin.lane().pick : standalone;
+        const String primary = (another ? "Another from " : "Continue from ") + slotName(origin.lane().pick);
+        String other = single ? "Extend " + slotName(view.lane().pick) : String("Regenerate");
+        auto audio = audioList(origin, plan);
+        Route secondary;
+        if (actions.other)
+            secondary = route(actions.other->origin, band, actions.other->extra);
+        const bool available = actions.other && secondary.issue.empty();
+        const auto selected = view.lane().selected();
+        printUse = plan.issue.empty() && plan.sends(view.focus, selected)         ? InstrumentSound::Use::main
+                   : single && available && secondary.sends(view.focus, selected) ? InstrumentSound::Use::extend
+                                                                                  : InstrumentSound::Use::none;
+        const auto prior = available ? audioList(actions.other->origin, secondary) : AudioList{};
+        const bool differs = available && prior.text != audio.text;
+        if (!single && differs && prior.duration > 0)
+            other = "Regen + audio";
+        again.setEnabled(!busy() && (available || p.recovered.has_value()));
         again.setTooltip(p.recovered ? "Open the paid result with its source project. Undo returns here. No charge."
-                                     : "Another paid take from the same input and brief. Compare with [ and ].");
-        again.setButtonText(
-            repeat ? "Regenerate   " + dollars(forecast(previous->request.origin, band, review.getToggleState(), extra))
-            : p.recovered ? "Recover take"
-                          : "Regenerate");
+                         : !secondary.issue.empty() ? String(secondary.issue)
+                         : single ? "Use the selected take as the starting point for the next paid generation."
+                                  : "Another paid take from the same input and brief. Compare with [ and ].");
+        again.setButtonText(available       ? other + "   " +
+                                                  dollars(forecast(actions.other->origin, band, review.getToggleState(),
+                                                                   actions.other->extra))
+                            : p.recovered   ? "Recover take"
+                            : actions.other ? other
+                            : single        ? "Extend a take"
+                                            : "Regenerate");
+        again.setTitle(again.getButtonText());
         again.setColour(TextButton::textColourOffId, hues[view.focus]);
-        auto audio = audioList(view, plan);
-        AudioList prior;
-        if (repeat)
-            prior = audioList(previous->request.origin, route(previous->request.origin, band, extra));
-        bool differs = prior.text != audio.text && repeat;
         bool hasAudio = audio.text.isNotEmpty() || prior.text.isNotEmpty();
         requestAudio.setVisible(hasAudio && !start.isVisible());
         if (hasAudio) {
-            String lines = "GENERATE\n" + (audio.text.isEmpty() ? String("No audio\n") : audio.text);
-            if (differs) {
-                lines += "\nREGENERATE    /    Original request\n" +
+            String lines = (single ? primary : String("GENERATE")) + "\n" +
+                           (!plan.issue.empty()    ? String(plan.issue)
+                            : audio.text.isEmpty() ? String("No audio\n")
+                                                   : audio.text);
+            if (differs)
+                lines += "\n" + (single ? other : String("REGENERATE    /    Original request")) + "\n" +
                          (prior.text.isEmpty() ? String("No audio\n") : prior.text);
-                if (prior.duration > 0)
-                    again.setButtonText("Regen + audio   " + dollars(forecast(previous->request.origin, band,
-                                                                              review.getToggleState(), extra)));
-            }
             const bool mapped = std::any_of(plan.audio.begin(), plan.audio.end(),
                                             [&](auto& a) { return mapsSpace(*a.source, view.mode, a.extra); });
             requestAudio.setButtonText(audio.text.isEmpty()
-                                           ? "Regen audio"
+                                           ? (single ? "Extend audio" : "Regen audio")
                                            : (mapped ? String("Sound map   /   ") : String("Audio   /   ")) +
                                                  String(audio.duration, 1) + " s" + (differs ? " *" : ""));
             requestAudio.setDescription(lines);
-            requestAudio.setTooltip("Check audio inputs and quiet intervals. * means Regenerate uses different audio.");
+            requestAudio.setTooltip(
+                single ? "Check the recordings for each button. * means the inputs differ."
+                       : "Check audio inputs and quiet intervals. * means Regenerate uses different audio.");
         }
-        estimate = forecast(view, band, review.getToggleState(), extra);
+        estimate = forecast(origin, band, review.getToggleState(), actions.main.extra);
         String name = band || view.mode == Mode::extract
                           ? String(plan.targets.size()) + (plan.targets.size() == 1 ? " part" : " parts")
                           : String(view.lane().name);
@@ -1570,12 +1630,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             name = view.lanes[plan.targets.front()].name;
         }
         generate.setEnabled(p.capture.state() == State::idle && (bool(p.running) || plan.issue.empty()));
-        generate.setButtonText(bool(p.running)           ? "Cancel request"
-                               : view.mode == Mode::vary ? "Write 3 takes"
-                               : plan.issue.empty()      ? action + " " + name
-                                                         : "Generate");
+        generate.setButtonText(bool(p.running)                ? "Cancel request"
+                               : view.mode == Mode::vary      ? "Write 3 takes"
+                               : single && plan.issue.empty() ? primary
+                               : plan.issue.empty()           ? action + " " + name
+                                                              : "Generate");
+        generate.setTitle(generate.getButtonText());
         generate.setTooltip(bool(p.running) ? "Cancel this request with Escape. Charges may still apply."
-                                            : "Send the selected music to OpenAI. The estimate uses uncached input.");
+                            : another ? "Write a different continuation of the same source using the current brief."
+                                      : "Send the selected music to OpenAI. The estimate uses uncached input.");
         generate.setColour(TextButton::buttonColourId, bool(p.running)      ? line
                                                        : plan.issue.empty() ? hues[view.focus]
                                                                             : line);
@@ -1712,6 +1775,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 b.chosen = slot == lane.pick;
                 b.focused = b.chosen && view.focus == i;
                 b.audible = view.audible(i);
+                b.firstLoop = i == view.focus && slot == firstLoop;
+                b.setDescription(b.firstLoop ? "First loop for Another from " + slotName(slot) : String{});
                 b.setButtonText(b.data                               ? (j < 2 ? (b.data->audio.empty()   ? "MIDI"
                                                                                  : b.data->right.empty() ? "Audio"
                                                                                                          : "Stereo")
@@ -1792,7 +1857,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         bandMidiButton.setColour(TextButton::buttonColourId, accent.withAlpha(.15f));
         sound.setVisible(!onboarding && midi && !recording.active());
         if (!onboarding)
-            sound.display(l, plan.issue.empty() && plan.sends(view.focus, c));
+            sound.display(l, printUse);
         roll.setBounds(22, 397, width, sound.isVisible() ? 136 : 185);
         roll.display(view, listening);
         StringArray printed;
@@ -2304,8 +2369,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 sheet.open(Sheet::account, view);
                 return;
             }
-            if (repeat && !canRepeat())
-                throw Error("Inputs changed. Make a new request.");
             auto work = std::make_shared<Work>();
             work->analyse = analyse;
             stopPreview();
@@ -2315,15 +2378,19 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (!analyse && submitted.mode != Mode::transcribe && submitted.mode != Mode::extract &&
                 submitted.mode != Mode::vary)
                 submitted.bars = barCount();
+            auto actions = requests(submitted);
+            if (repeat && !actions.other)
+                throw Error("Inputs changed. Make a new request.");
             {
                 std::lock_guard lock(p.stateLock);
                 if (p.book.get() != view)
                     throw Error("Project changed. Check the audio selection before generating.");
                 p.book.push(submitted);
             }
-            work->job = repeat ? previous->request : Generation{submitted, bandRequest(), extra};
+            work->job = repeat ? std::move(*actions.other) : std::move(actions.main);
             String task = analyse                        ? "Identifying instruments"
                           : submitted.mode == Mode::vary ? "Writing three variations"
+                          : singleContinuation()         ? "Continuing from " + slotName(work->job.origin.lane().pick)
                           : repeat                       ? "Regenerating a take"
                           : submitted.mode == Mode::extract || submitted.mode == Mode::transcribe ? "Transcribing audio"
                           : submitted.mode == Mode::bridge                                        ? "Writing a bridge"
@@ -2368,7 +2435,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             }
             previous = Previous{work->job, result};
             allParts = work->job.band;
-            extra = work->job.extra;
+            if (!singleContinuation() || extra != work->job.origin.lane().selected())
+                extra = work->job.extra;
             bool chained = result.mode == Mode::continuation || result.mode == Mode::bridge;
             page = restoredPage(result);
             listening = result.mode == Mode::vary ? Listen::mix
@@ -2378,6 +2446,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             refresh();
             if (!bill.warning.empty())
                 tell(bill.warning, true);
+            else if (singleContinuation() && !p.recovered && again.isEnabled())
+                tell("Compare with [ and ]. Another keeps the same source. Extend writes after the selected take.");
             else if (view.mode == Mode::vary)
                 tell(
                     !pick.isEnabled()

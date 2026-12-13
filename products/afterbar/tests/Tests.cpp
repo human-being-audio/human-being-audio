@@ -2940,6 +2940,154 @@ TEST_CASE("Open the phrase study, audition a combination and export a new take w
     }
 }
 
+TEST_CASE("Continue labels and sends the loop for another take and the take for an extension", "[continue-source]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    std::vector<std::string> bodies;
+    Session s(song);
+    s.p.sessionKey = "offline";
+    s.p.services.request = [&](auto&, auto& body, std::stop_token) {
+        bodies.push_back(body);
+        return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
+    };
+    auto ask = [&](const char* id, const char* caption, int from) {
+        auto& action = control(*s.window, id);
+        REQUIRE(action.getButtonText().startsWith(caption));
+        size_t count = s.p.book.get().lane().takes.size();
+        action.onClick();
+        untilUI([&] { return !s.window->findChildWithID("Activity")->isVisible(); });
+        REQUIRE(s.p.book.get().lane().takes.size() == count + 1);
+        CHECK(s.p.book.get().lane().predecessor() == from);
+    };
+    ask("Generate", "Continue from A", 0);
+    ask("Generate", "Another from A", 0);
+    REQUIRE(bodies.size() == 2);
+    CHECK(bodies[0] == bodies[1]);
+    s.open();
+    control<juce::TextEditor>(*s.window, "Brief").setText("Leave a gap");
+    untilUI([&] { return s.p.book.get().brief == "Leave a gap"; });
+    ask("Generate", "Another from A", 0);
+    CHECK(bodies.back().find("Leave a gap") != std::string::npos);
+    CHECK(bodies.back().find("0,41,480,98") != std::string::npos);
+    CHECK(bodies.back().find("4,53,480,96") == std::string::npos);
+    ask("Regenerate", "Extend Take 03", 4);
+    auto& roll = control<Roll>(*s.window, "Piano roll");
+    REQUIRE(roll.sections().size() == 2);
+    CHECK(roll.sections().front().slot == 4);
+    CHECK(roll.sections().back().slot == 5);
+    CHECK(roll.getDescription().contains("Take 03   /   Lead-in"));
+    CHECK(bodies.back().find("4,53,480,96") != std::string::npos);
+    CHECK(bodies.back().find("0,41,480,98") == std::string::npos);
+    ask("Generate", "Another from A", 0);
+    CHECK(roll.getDescription().contains("A   /   Lead-in"));
+    CHECK(roll.sections().front().slot == 0);
+    CHECK(roll.sections().back().slot == 6);
+}
+
+TEST_CASE("Continuation alternatives show the original recording independently of the selected MIDI",
+          "[continue-source]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    Clip audio{song.grid, 1};
+    audio.sampleRate = 24000;
+    audio.audio.resize(48000, .1f);
+    song.lane().b = std::make_shared<Clip>(std::move(audio));
+    song.lane().add({song.grid, 1, {{0, 55, 240, 127}}}, "Reply", {}, 0, 1);
+    Session s(song);
+    auto& ed = *s.window;
+    CHECK(control(ed, "Generate").getButtonText() == "Another from B");
+    CHECK(control(ed, "2 B").getDescription().contains("First loop"));
+    CHECK_FALSE(control(ed, "2 Take 1").getDescription().contains("First loop"));
+    CHECK(control(ed, "Regenerate").getButtonText().startsWith("Extend Take 01"));
+    auto text = control(ed, "Request audio").getDescription();
+    CHECK(text.contains("Another from B"));
+    CHECK(text.contains("Source audio"));
+    CHECK(text.contains("Extend Take 01"));
+    CHECK(text.contains("No audio"));
+}
+
+TEST_CASE("Only Extend sends the take's print, and an extra reference never doubles its own source",
+          "[continue-source]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    auto& l = song.lane();
+    l.b = std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(48000, .12f), 24000});
+    l.add({song.grid, 1, {{0, 55, 240, 127}}}, "Reply", {}, 0, 1);
+    l.setSound(std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(48000, .24f), 24000}), SoundUse::full);
+    std::string sent;
+    Session s(song);
+    auto& ed = *s.window;
+    s.p.sessionKey = "offline";
+    s.p.services.request = [&](auto&, auto& body, std::stop_token) {
+        sent = body;
+        return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
+    };
+    CHECK(control<juce::Component>(ed, "Instrument sound").getDescription().contains("Extend only"));
+    control<juce::ComboBox>(ed, "Audio reference").setSelectedId(song.focus * 2 + 3, juce::sendNotificationSync);
+    REQUIRE(control(ed, "Generate").getButtonText() == "Another from B");
+    auto& action = control(ed, "Regenerate");
+    CHECK(action.getButtonText().contains("$" + juce::String(forecast(song, false, false, l.b), 4)));
+    SECTION("The primary action sends the original loop once") {
+        control(ed, "Generate").onClick();
+        untilUI([&] { return !ed.findChildWithID("Activity")->isVisible(); });
+        auto original = song;
+        original.lane().pick = 1;
+        CHECK((sent == proposal(original, false).body));
+    }
+    SECTION("Extend sends the take's print plus the explicitly selected original reference") {
+        action.onClick();
+        untilUI([&] { return !ed.findChildWithID("Activity")->isVisible(); });
+        CHECK((sent == proposal(song, false, l.b).body));
+    }
+}
+
+TEST_CASE("A standalone phrase or a bridge can start its own sequence of alternatives", "[continue-source]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    auto& l = song.lane();
+    l.a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    SECTION("Generated part") { l.add(*l.a, "Bass", {}, 0, standalone); }
+    SECTION("Bridge") {
+        l.b = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 43, 480, 98}}});
+        l.add(*l.a, "Bridge", {}, 0, 0, true);
+    }
+    l.add(*l.a, "Answer", {}, 0, 2);
+    l.add(*l.a, "Extension", {}, 0, 3);
+    Session s(song);
+    auto& ed = *s.window;
+    CHECK(control(ed, "Generate").getButtonText() == "Another from Take 01");
+    CHECK(control(ed, "Regenerate").getButtonText().startsWith("Extend Take 03"));
+    CHECK(control(ed, "2 Take 1").getDescription().contains("First loop"));
+    CHECK(s.p.book.get().lane().predecessor() == 3);
+    control(ed, "Previous take").onClick();
+    CHECK(control(ed, "Generate").getButtonText() == "Another from Take 01");
+    CHECK(control(ed, "Regenerate").getButtonText().startsWith("Extend Take 02"));
+    control(ed, "2 A").onClick();
+    CHECK(control(ed, "Generate").getButtonText() == "Continue from A");
+    CHECK_FALSE(ed.findChildWithID("Regenerate")->isEnabled());
+    CHECK_FALSE(control(ed, "2 Take 1").getDescription().contains("First loop"));
+}
+
+TEST_CASE("Unavailable continuations never offer a second paid action", "[continue-source]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    auto& l = song.lane();
+    l.a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    l.add(*l.a, "Reply", {}, 0, 0);
+    SECTION("Muted") { l.mute = true; }
+    SECTION("No free take slot") {
+        while (l.takes.size() < takeLimit)
+            l.add(*l.a, "Reply", {}, 0, 0);
+    }
+    Session s(song);
+    CHECK_FALSE(s.window->findChildWithID("Generate")->isEnabled());
+    CHECK_FALSE(s.window->findChildWithID("Regenerate")->isEnabled());
+}
+
 TEST_CASE("A paid request survives editor closure and a reopened window sees it once", "[durable]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Song song;
