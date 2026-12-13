@@ -172,7 +172,8 @@ class SoundMap final : public juce::Component {
                        6.f);
         }
         label(g, message, {0, 211, 500, 28}, 16, ink, true);
-        label(g, "Mint marks sound at least 18 dB below the loudest sixteenth.", {0, 237, 504, 24}, 14, muted);
+        label(g, "Mint marks sound at least " + juce::String(-SpaceMap::threshold) + " dB below the loudest sixteenth.",
+              {0, 237, 504, 24}, 14, muted);
     }
 };
 } // namespace afterbar

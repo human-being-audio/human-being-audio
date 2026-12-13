@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Score Afterbar's saved experiments offline. Dependencies are cbor2 and mido."""
 
 import json

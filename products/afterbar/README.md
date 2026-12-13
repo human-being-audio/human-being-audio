@@ -2,7 +2,7 @@
 
 **[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.12.2)
 
-Experimental. Features, presets and saved projects may change or stop working. Keep your originals and export the MIDI. Analysis and generation send your selected music and brief to OpenAI using your own API key and incur usage charges.
+Experimental. Features and saved projects may change or stop working. Keep your originals and export the MIDI. Analysis and generation send your selected music and brief to OpenAI using your own API key and incur usage charges.
 
 Afterbar is an experimental MIDI composer for macOS, Windows and Linux. Use the VST3 as an audio effect in Live or open the standalone app. Projects, editing, arpeggios, audition and MIDI export work offline.
 
@@ -309,7 +309,7 @@ The native editor recorded a two-bar stereo quartet at 120 BPM from a simulated 
 
 For transcription, a match requires the correct MIDI pitch within 50 ms of an authored onset, one-to-one. Initially none of the 12 chord tones matched. Spectral pitch analysis recovered the pitches but a review pass split held chords into 96 notes. A longer energy comparison reduced false attacks from 32 to the four actual chords. Across four subsequent runs on the same two bars, all 152 pitched notes matched with no extras. Drums matched 88 of 96 hits with 14 extras. In the last run the mean absolute duration error was 78 ticks on bass, 108 on chords and 30 on lead. At 120 BPM these are about 41, 56 and 16 ms. Real instruments, bleed, effects and full mixes need separate evaluation.
 
-Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. Physical drag from the floating editor into a Live slot and host channel routing remain unverified. No public release or cross-platform compatibility is implied.
+Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. The 0.12.2 packages for macOS, Windows and Ubuntu come from the studio's release workflow. It builds each platform, runs these tests, installs the package and validates the installed plug-in. On Windows it also opens the installed app and checks that the editor's controls are on screen. Physical drag from the floating editor into a Live slot and host channel routing remain unverified.
 
 ## Build and check on macOS
 
@@ -390,3 +390,19 @@ uv run --no-project --with cbor2 --with mido python ../../../../measure_phrases.
 ```
 
 The wave arm removes the pitch measurements from the request. The hints arm removes the waveform. Both keep the timing map. The saved projects retain the same original audio for audition in every condition.
+
+### Offline selections that need files or a desktop
+
+These hidden selections make no calls. The ordinary suite leaves them out because each needs something it does not have. Run them from `build/release/tests`.
+
+```sh
+AFTERBAR_EXAMPLES="/path/to/a folder of projects" ./afterbar-tests '[examples]'
+./afterbar-tests '[kit-examples]'
+./afterbar-tests '[arranger-examples]'
+./afterbar-tests '[desktop-keyboard]'
+```
+
+- `[examples]` reopens every `.afterbar` project under the folder, checks that saving it again gives the same bytes and reads every MIDI file there.
+- `[kit-examples]` writes one groove through the GM, BFD3 and Addictive Drums 2 layouts into a **Kit maps** folder.
+- `[arranger-examples]` opens results saved by `[ten-live]`, `[discover-live]` and `[bend-live]` in the editor. Those trials write to `Chamber-<id>`, `Discovery-<id>` and `Slide-<id>` so a rerun never overwrites a result. Rename the run you want to check to `Chamber`, `Discovery` and `Slide` first.
+- `[desktop-keyboard]` types into the editor, so it needs a desktop session with keyboard focus.

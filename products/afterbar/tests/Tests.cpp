@@ -81,7 +81,25 @@ TEST_CASE("A seek or missing bar anchor cannot splice together a plausible take"
 
 using Json = nlohmann::json;
 
-static std::string request(const Clip& a, const Clip& b, const Plan& plan) {
+namespace afterbar {
+Json output(const Json&);
+Clip parseScore(const Json&, Grid, const Plan&, std::string*, bool);
+Json partials(const Clip&);
+} // namespace afterbar
+
+static Clip decode(const std::string& response, Grid grid, const Plan& plan) {
+    return parseScore(output(Json::parse(response, nullptr, false)), grid, plan, nullptr, false);
+}
+
+struct Ask {
+    Mode mode;
+    int bars;
+    bool drums;
+    std::string direction;
+    operator Plan() const { return {mode, bars, drums}; }
+};
+
+static std::string request(const Clip& a, const Clip& b, const Ask& plan) {
     Song s;
     s.mode = plan.mode;
     s.focus = plan.drums ? 0 : 1;
@@ -97,7 +115,7 @@ static std::string request(const Clip& a, const Clip& b, const Plan& plan) {
 TEST_CASE("The bridge request labels the music on both sides and demands exactly the gap") {
     const Clip a{{174, 4, 4}, 2, {{0, 36, 48, 99}, {3852, 42, 12, 65}}};
     const Clip b{{174, 4, 4}, 1, {{12, 38, 18, 110}}};
-    const Plan plan{Mode::bridge, 4, true, "Half-time break"};
+    const Ask plan{Mode::bridge, 4, true, "Half-time break"};
     const auto req = Json::parse(request(a, b, plan));
     CHECK(req.at("model") == "gpt-6.3-astra");
     CHECK(req.at("store") == false);
@@ -134,7 +152,7 @@ static std::string reply(std::string text) {
 }
 
 TEST_CASE("Responses decoding keeps rests and ties across bar lines and rejects unplayable replies") {
-    const Plan plan{Mode::part, 2, true, {}};
+    const Plan plan{Mode::part, 2, true};
     const Grid grid{174, 3, 4};
     auto read = [&](std::string text) { return decode(reply(text), grid, plan); };
     auto clip = read(R"({"bars":[[2856,36,48,118],[24,36,24,96]]})");
@@ -152,6 +170,41 @@ TEST_CASE("Responses decoding keeps rests and ties across bar lines and rejects 
         decode(R"({"status":"completed","output":[{"type":"message","content":[{"type":"refusal"}]}]})", grid, plan));
 }
 
+TEST_CASE("Split mix evidence names each sustained pitch with its place and side", "[partials]") {
+    Clip mix{{120, 4, 4}, 1, {}, std::vector<float>(96000), 48000};
+    mix.right.resize(96000);
+    for (int i = 0; i < 96000; ++i) {
+        const bool second = i >= 48000;
+        const float tone = float(.4 * std::sin(6.283185307179586 * i * (second ? 329.6276 : 220.) / 48000.));
+        (second ? mix.right : mix.audio)[size_t(i)] = tone;
+    }
+    // Each span is a start tick, an end tick, a pitch and a side from -10 (left) to 10 (right).
+    // The measuring window is 240 ticks long here, so the change of note can read that much early or late.
+    const auto spans = partials(mix);
+    REQUIRE(spans.size() == 2);
+    CHECK(spans[0][0] == 0);
+    CHECK(std::abs(spans[0][1].get<int>() - 1920) <= 240);
+    CHECK(spans[0][2] == 57);
+    CHECK(spans[0][3] == -10);
+    CHECK(std::abs(spans[1][0].get<int>() - 1920) <= 240);
+    CHECK(spans[1][1] == 3840);
+    CHECK(spans[1][2] == 64);
+    CHECK(spans[1][3] == 10);
+}
+
+TEST_CASE("An empty reply reads the same whatever the status") {
+    for (long status : {200L, 401L, 403L, 429L, 500L}) {
+        std::string expected;
+        try {
+            checkResponse(status, 0);
+        } catch (const std::exception& e) {
+            expected = e.what();
+        }
+        REQUIRE_FALSE(expected.empty());
+        CHECK_THROWS_WITH(responseBody(status, "application/json", ""), expected);
+    }
+}
+
 TEST_CASE("A cancelled request cannot leave this machine") {
     std::stop_source stop;
     stop.request_stop();
@@ -159,7 +212,7 @@ TEST_CASE("A cancelled request cannot leave this machine") {
     CHECK_THROWS_WITH(post("", "{}", {}), "Enter an OpenAI API key.");
 }
 
-static Clip readPart(const std::string& response, Grid g, Plan plan) {
+static Clip readPart(const std::string& response, Grid g, const Ask& plan) {
     auto body = Json::parse(response);
     for (auto& item : body["output"])
         if (item["type"] == "message") {
@@ -187,7 +240,7 @@ TEST_CASE("Astra writes a drum continuation, a bridge, a new line and transcribe
         for (int j = 0; j < 18000; ++j)
             wav.audio[size_t(i * 24000 + j)] =
                 float(0.45 * std::sin(6.283185307179586 * j * 440.0 / 48000.0) * std::exp(-j / 12000.));
-    auto exercise = [&](const char* name, const Clip& from, const Clip& to, Plan plan) {
+    auto exercise = [&](const char* name, const Clip& from, const Clip& to, const Ask& plan) {
         auto response = post(*key, request(from, to, plan), {});
         auto json = Json::parse(response);
         std::cout << name << " " << json.at("model") << " tokens " << json["usage"]["input_tokens"] << "/"
@@ -511,7 +564,7 @@ TEST_CASE("Astra continues two minutes of MIDI and reads a changing pitch from a
             if (i % 4 == 3)
                 clip.notes.push_back({t + 3600, 38, 120, 58});
         }
-        const Plan plan{Mode::continuation, 4, true, "Keep the DnB groove. End with a one-beat fill."};
+        const Ask plan{Mode::continuation, 4, true, "Keep the DnB groove. End with a one-beat fill."};
         const auto response = post(*key, request(clip, {}, plan), {});
         const auto score = readPart(response, clip.grid, plan);
         std::cout << clip.notes.size() << " in, " << score.notes.size() << " out. "
@@ -529,7 +582,7 @@ TEST_CASE("Astra continues two minutes of MIDI and reads a changing pitch from a
                 clip.audio[size_t(i * 22050 + j)] =
                     float(0.45 * std::sin(6.283185307179586 * j * hz / 44100.) * std::exp(-j / 12000.));
         }
-        const Plan plan{Mode::transcribe, 1, false, "Transcribe the isolated notes."};
+        const Ask plan{Mode::transcribe, 1, false, "Transcribe the isolated notes."};
         auto score = readPart(post(*key, request(clip, {}, plan), {}), clip.grid, plan);
         for (auto n : score.notes)
             std::cout << n.tick << "/" << n.pitch << "/" << n.length << "/" << n.velocity << " ";
@@ -560,8 +613,8 @@ TEST_CASE("Attack positions and periodicity follow the signal inside a partially
 
 TEST_CASE("A drum result must stay on the GM percussion map") {
     const auto phrase = reply(R"({"bars":[[0,32,12,80]]})");
-    CHECK_THROWS(decode(phrase, {}, {Mode::part, 1, true, {}}));
-    CHECK(decode(phrase, {}, {Mode::part, 1, false, {}}).notes.front().pitch == 32);
+    CHECK_THROWS(decode(phrase, {}, {Mode::part, 1, true}));
+    CHECK(decode(phrase, {}, {Mode::part, 1, false}).notes.front().pitch == 32);
 }
 
 TEST_CASE("Selecting a WAV loads whole bars only, and a rejected import leaves A intact") {
@@ -1925,6 +1978,9 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     untilUI([&] { return activity.getDescription().contains("OpenAI"); });
     CHECK_FALSE(activity.getBounds().intersects(control(ed, "Generate").getBounds()));
     CHECK_FALSE(ed.findChildWithID("Undo")->isEnabled());
+    // The key sheet and the Sound map in the audio list run on the one worker the request holds.
+    for (const auto* id : {"OpenAI", "Request audio"})
+        CHECK_FALSE(ed.findChildWithID(id)->isEnabled());
     auto& roll = *dynamic_cast<Roll*>(ed.findChildWithID("Piano roll"));
     roll.selected = 0;
     CHECK_FALSE(roll.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));

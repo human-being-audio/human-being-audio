@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "Score.h"
 #include <hba/core/history.h>
@@ -30,6 +30,9 @@ using Source = std::shared_ptr<const Clip>;
 enum class Send { off, focus, all };
 enum class Voice { poly, mono, drums };
 inline constexpr int takeLimit = 32;
+// Requested titles run to 30 characters and ideas to 160. A take keeps these limits when it is made, so a saved
+// project always reopens.
+inline constexpr size_t takeNameBytes = 256, takeIdeaBytes = 1024;
 inline constexpr int legacy = -1, standalone = -2;
 struct Take {
     Source clip;
@@ -113,6 +116,8 @@ struct Lane {
              bool landing = false) {
         if (takes.size() >= takeLimit)
             throw std::runtime_error("This lane has 32 takes. Save and clear one first.");
+        if (title.size() > takeNameBytes || idea.size() > takeIdeaBytes)
+            throw std::runtime_error("This take's name or idea is too long.");
         takes.push_back(
             {std::make_shared<const Clip>(std::move(clip)), std::move(title), std::move(idea), dollars, from, landing});
         pick = int(takes.size()) + 1;
@@ -129,6 +134,7 @@ bool samePerformance(const Clip&, const Clip&);
 Clip pickBars(const Lane&, const std::vector<int>& slots);
 inline constexpr int projectMiB = 640;
 struct Song {
+    size_t encodedBound() const;
     void checkSize() const;
     std::vector<Lane> lanes{
         {"Drums", 10, Voice::drums}, {"Bass", 1, Voice::mono}, {"Chords", 2, Voice::poly}, {"Lead", 3, Voice::mono}};

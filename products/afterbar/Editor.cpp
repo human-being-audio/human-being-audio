@@ -500,7 +500,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             listening = Listen::context;
             commit(exampleSong(), "Example loaded. Play context to hear the seven-bar bridge, or listen to the mix.");
         });
-        example.setButtonText("Example");
+        example.setButtonText("Try example");
         button(undo, "Undo", 492, 12, 53, [this] { history(false); });
         button(redo, "Redo", 549, 12, 53, [this] { history(true); });
         button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(Sheet::account, view, p.sessionKey); });

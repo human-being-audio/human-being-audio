@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Preview.h"
 #include "MidiOut.h"
 #include <catch2/catch_test_macros.hpp>

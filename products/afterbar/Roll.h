@@ -179,7 +179,7 @@ class Roll final : public juce::Component {
             g.fillRect(getLocalBounds().reduced(232, 44));
             label(g, "Drop MIDI, a stereo mix or aligned WAV stems", getLocalBounds().translated(0, -11), 19, ink, true,
                   Justification::centred);
-            label(g, "Choose Example to hear a four-part bridge, or start a New part from a description.",
+            label(g, "Choose Try example to hear a four-part bridge, or start a New part from a description.",
                   getLocalBounds().translated(0, 14), 14, muted, false, Justification::centred);
         }
         int lastOffset = -1;
