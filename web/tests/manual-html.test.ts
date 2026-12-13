@@ -18,6 +18,7 @@ import type { ManualDocument } from "../lib/manual-document.ts";
 import { manualDocument } from "../lib/manual-document.ts";
 import { manualHtml } from "../lib/manual-html.ts";
 import { MANUALS, manualPath, PARAMETER_REFERENCES } from "../lib/manuals.ts";
+import { importClosure } from "./imports.ts";
 
 // The manual every installer carries, so a player has it offline (factory/release/release.py manual).
 const web = fileURLToPath(new URL("..", import.meta.url));
@@ -271,32 +272,17 @@ void test("the website's manual page shows only the document's words", () => {
 // What a release runs: plain Node, without web/node_modules.
 void test("the manual script runs on plain Node and writes the packaged manual", () => {
   const script = path.join(web, "scripts/manual.ts");
-  const seen = new Set<string>();
-  const visit = (file: string): void => {
-    if (seen.has(file)) {
-      return;
+  const imports = importClosure([script]);
+  for (const { file, specifier, typeOnly } of imports) {
+    if (typeOnly || specifier.startsWith("node:")) {
+      continue;
     }
-    seen.add(file);
-    const source = readFileSync(file, "utf-8");
-    for (const { groups } of source.matchAll(
-      /^(?:import|export)\s+(?<kind>type\s+)?[^;]*?from\s+"(?<specifier>[^"]+)"/gmu
-    )) {
-      const kind = groups?.kind;
-      const specifier = groups?.specifier ?? "";
-      if (kind !== undefined || specifier.startsWith("node:")) {
-        continue;
-      }
-      assert.ok(
-        specifier.startsWith("."),
-        `${path.relative(web, file)} imports ${specifier}, which a release, having no web/node_modules, cannot load`
-      );
-      if (specifier.endsWith(".ts")) {
-        visit(path.resolve(path.dirname(file), specifier));
-      }
-    }
-  };
-  visit(script);
-  assert.ok(seen.size > 5);
+    assert.ok(
+      specifier.startsWith("."),
+      `${path.relative(web, file)} imports ${specifier}, which a release, having no web/node_modules, cannot load`
+    );
+  }
+  assert.ok(new Set(imports.map(({ file }) => file)).size > 5);
 
   const folder = mkdtempSync(path.join(tmpdir(), "manual-"));
   try {

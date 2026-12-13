@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
 import { installNotes } from "../lib/install-notes.ts";
-import { knownIssuesOf, readKnownIssues } from "../lib/known-issues.ts";
+import { knownIssuesOf } from "../lib/known-issues.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import {
   PLATFORM_NAMES,
@@ -29,14 +29,6 @@ const sources = (directory: string): string[] =>
     }
     return /\.(?:ts|tsx)$/u.test(name) ? [file] : [];
   });
-
-const failing = async (): Promise<unknown> =>
-  await Promise.reject(new Error("503"));
-const empty = async (): Promise<unknown> => await Promise.resolve([]);
-
-const noop = (): void => {
-  // Intentional silence for console mocks.
-};
 
 void test("every system the store sells for has requirements from studio.json", () => {
   const keys = Object.keys(platforms).toSorted();
@@ -144,57 +136,28 @@ void test("no page or library spells out a system version studio.json holds", ()
   }
 });
 
-void test("known issues are the plug-in's own and the studio-wide ones, never pull requests", () => {
-  const rows = [
-    { html_url: "https://x/1", title: "Pole Field clicks on bypass" },
-    { html_url: "https://x/2", title: "Tract Form drops notes" },
-    { html_url: "https://x/3", title: "Installers fail on a full disk" },
-    {
-      html_url: "https://x/4",
-      pull_request: {},
-      title: "Pole Field: fix clicks",
-    },
+void test("known issues are the plug-in's own and the studio-wide ones", () => {
+  const issues = [
+    { title: "Pole Field clicks on bypass", url: "https://x/1" },
+    { title: "Tract Form drops notes", url: "https://x/2" },
+    { title: "Installers fail on a full disk", url: "https://x/3" },
   ];
   assert.deepEqual(
-    knownIssuesOf(PRODUCTS_BY_SLUG["pole-field"], rows).map((i) => i.url),
+    knownIssuesOf(PRODUCTS_BY_SLUG["pole-field"], issues).map((i) => i.url),
     ["https://x/1", "https://x/3"]
   );
 });
 
 void test("archived names still count and Benchmark is distinct from Bench", () => {
-  const rows = [
-    { html_url: "https://x/1", title: "Ligature Link fails to pair" },
-    { html_url: "https://x/2", title: "Benchmark results fail to load" },
-    { html_url: "https://x/3", title: "Bench and Ligature: timing" },
+  const issues = [
+    { title: "Ligature Link fails to pair", url: "https://x/1" },
+    { title: "Benchmark results fail to load", url: "https://x/2" },
+    { title: "Bench and Ligature: timing", url: "https://x/3" },
   ];
   const urls = (name: string) =>
-    knownIssuesOf({ name }, rows).map((issue) => issue.url);
+    knownIssuesOf({ name }, issues).map((issue) => issue.url);
   assert.deepEqual(urls("Bench"), ["https://x/2", "https://x/3"]);
   assert.deepEqual(urls("Pole Field"), ["https://x/2"]);
-});
-
-void test("known issues continue after a full page even when every row was filtered out", async (t) => {
-  const product = PRODUCTS_BY_SLUG["pole-field"];
-  const full = Array.from({ length: 100 }, () => ({
-    html_url: "https://x/1",
-    title: "Cutline: notes",
-  }));
-  const issue = { html_url: "https://x/2", title: "Pole Field: clicks" };
-  const pages: string[] = [];
-  const issues = await readKnownIssues(product, async (url) => {
-    pages.push(new URL(url).searchParams.get("page") ?? "1");
-    return await Promise.resolve(pages.length === 1 ? full : [issue]);
-  });
-  assert.deepEqual(pages, ["1", "2"]);
-  assert.deepEqual(issues, [{ title: issue.title, url: issue.html_url }]);
-  const logged = t.mock.method(console, "error", noop);
-  let calls = 0;
-  const failed = await readKnownIssues(product, async () => {
-    calls += 1;
-    return await Promise.resolve(calls === 1 ? full : {});
-  });
-  assert.equal(failed, null);
-  assert.equal(logged.mock.callCount(), 1);
 });
 
 void test("macOS install notes explain format customization and how to uninstall bundles", () => {
@@ -252,17 +215,5 @@ void test("testedHosts names the same pluginval strictness level as pluginval.sh
   assert.match(
     testedHosts(PRODUCTS_BY_SLUG["pole-field"]).join(" "),
     new RegExp(`pluginval at strictness ${level}\\b`, "u")
-  );
-});
-
-void test("an unreadable issue list is unknown, not empty", async (t) => {
-  t.mock.method(console, "error", noop);
-  assert.equal(
-    await readKnownIssues(PRODUCTS_BY_SLUG["pole-field"], failing),
-    null
-  );
-  assert.deepEqual(
-    await readKnownIssues(PRODUCTS_BY_SLUG["pole-field"], empty),
-    []
   );
 });

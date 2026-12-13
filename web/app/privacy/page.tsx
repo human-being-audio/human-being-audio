@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 // Each claim here is checked against the code: the analytics events in app/track-clicks.tsx,
-// app/thanks/track-once.tsx, app/api/checkout/route.ts and lib/signup-count.ts, the link tags in
+// app/thanks/track-once.tsx, app/api/checkout/route.ts and server/analytics.ts, the link tags in
 // lib/utm.ts, plug-ins that open no connection, and the email list in lib/email-list.ts, which the
 // page mentions only where the list is configured.
 const PrivacyPage = () => {

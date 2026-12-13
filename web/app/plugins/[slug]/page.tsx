@@ -16,7 +16,6 @@ import {
 } from "../../../lib/catalog.ts";
 import { changelogPath } from "../../../lib/changelog.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
-import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { INTRO_PRICE_NOTE } from "../../../lib/legal.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
@@ -48,6 +47,8 @@ import {
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import { readKnownIssues } from "../../../server/known-issues.ts";
+import { run } from "../../../server/runtime.ts";
 import manifest from "../../audioManifest.json" with { type: "json" };
 import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
@@ -455,7 +456,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
   const [{ release, unavailable: productUnavailable }, knownIssues] =
     await Promise.all([
       readProductReleaseForPage(slug),
-      readKnownIssues(product),
+      run(readKnownIssues(product)),
     ]);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
