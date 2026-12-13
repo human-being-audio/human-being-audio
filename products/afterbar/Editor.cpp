@@ -579,9 +579,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             auto name = StringArray{"Up", "Down", "Bounce"}[i];
             button(patterns[i], name, 799 + 88 * i, 587, 83, [this, i, name] {
                 change([&](Song& s) {
-                    auto source = s.lanes.at(s.lane().arpSource).selected();
+                    const auto& from = s.lanes.at(s.lane().arpSource);
+                    auto source = from.selected();
                     if (!source)
-                        throw Error("Select MIDI on Chords first.");
+                        throw Error("Select MIDI on " + from.name + " first.");
                     auto part =
                         arpeggiate(*source, Arp(i), std::array{240, 480, 320, 120}[division.getSelectedItemIndex()]);
                     auto& l = s.lane();

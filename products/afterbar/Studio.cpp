@@ -6,7 +6,7 @@
 namespace afterbar {
 Clip arpeggiate(const Clip& source, Arp direction, int step) {
     if (source.notes.empty() || source.drums || step <= 0 || step > resolution)
-        throw std::runtime_error("Select pitched MIDI on Chords first.");
+        throw std::runtime_error("Select pitched MIDI on the arpeggio source first.");
     Clip out{source.grid, source.bars};
     std::vector<Note> held;
     size_t next = 0;
@@ -108,7 +108,7 @@ Timeline timeline(const Song& song, Listen listen) {
             if (song.audible(i) && song.lanes[i].pick >= 2)
                 put(i, song.lanes[i].pick, before);
         for (int i = 0; i < song.count(); ++i)
-            if (song.audible(i) && song.lanes[i].pick != 1 && song.lanes[i].lands())
+            if (song.audible(i) && song.lanes[i].lands())
                 put(i, 1, before + section);
     } else if (listen == Listen::mix) {
         for (int i = 0; i < song.count(); ++i)

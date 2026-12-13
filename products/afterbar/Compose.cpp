@@ -194,7 +194,6 @@ double forecast(const Song& s, bool band, bool review, const Source& extra) {
             }
         }
         if (r.includes(i)) {
-            int bars = r.bars;
             const double notes = a && !a->notes.empty()            ? double(a->notes.size()) / a->bars
                                  : s.lanes[i].voice == Voice::mono ? 8.
                                                                    : 18.;
@@ -202,7 +201,7 @@ double forecast(const Song& s, bool band, bool review, const Source& extra) {
                 input += 125 + a->notes.size() * 2.25;
                 output += variationCount * (48 + 2.25 * a->notes.size());
             } else
-                output += 70 + bars * (notes * 9 + 2);
+                output += 70 + r.bars * (notes * 9 + 2);
         }
     }
     const double first = Usage{int(input), 0, input >= 1024 ? int(input) : 0, int(output)}.usd();
