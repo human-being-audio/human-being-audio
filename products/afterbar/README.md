@@ -348,6 +348,7 @@ cd build/release/tests
 ./afterbar-tests '[discover-live]'
 ./afterbar-tests '[bend-live]'
 ./afterbar-tests '[welcome-live]'
+./afterbar-tests '[print-live]'
 ```
 
 To check real-time capture and preview on Ubuntu with Clang 22, run `cmake --workflow --preset rtsan` from the product directory.
@@ -362,9 +363,9 @@ These tests make paid calls using OPENAI_API_KEY from the process environment. F
 mkdir build/listening
 cd build/listening
 for arm in midi print guidance measured; do
-    AFTERBAR_STUDY="$arm" ../afterbar-tests '[listening]' || break
+    AFTERBAR_STUDY="$arm" ../release/tests/afterbar-tests '[listening]' || break
 done
-../afterbar-tests '[listening-odd]'
+../release/tests/afterbar-tests '[listening-odd]'
 python3 ../../study.py
 ```
 
