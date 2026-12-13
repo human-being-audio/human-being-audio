@@ -14,19 +14,7 @@ You can close the plug-in window while Afterbar works. Keep the device and the L
 
 Afterbar sorts out-of-order notes, trims releases at the end or the next conflicting note, and omits out-of-range GM hits. It reports the changes. A simultaneous chord on a mono lane is ambiguous. Check that lane's voicing. If only some lanes or variations work, Afterbar keeps them and names the skipped ones. Comparing takes with **[** and **]** preserves your edits and redo history.
 
-## Hear a whole arrangement first
-
-Open **Examples 0.12.1 → Vary → One key band → Piano A → One key.afterbar**. Click **Pick bars → Play loop**. Choose Source A to hear the original rhythm played on one note. Click Close to anchor each chord, Lift to play the third, or Twist for the fifth. Choose Close, Close, Lift, Twist across the grid for the descending D–B♭–A–G cut. Try **Piano B** for the same rhythm under new chords. The request box holds the exact brief that produced the takes.
-
-The piano MIDI comes from the notes used to make the original stereo recording. We attached it after generation so you can drag out all three tracks. The drums come from the two-step experiment, played twice at 102 BPM. The projects use GM. For Addictive Drums 2, set the kit map in Afterbar or drag **Drums AD2.mid** to a kit on its factory map. Each folder includes separate MIDI files for Live and a multitrack **Band.mid**.
-
 ## Play one key and build a bass line
-
-Open **Examples 0.12.1 → Vary → One key bass.afterbar**. Click **Pick bars → Play loop**. Click **Source A** to hear the tapped rhythm on one note. Click **Close**, **Lift** or **Twist** to hear three ways to play it against the piano. Pick a cell for each bar. Try Close for the opening, Lift for bar three and Twist for the turnaround. **Save take** adds your cut to the lane. Drag the new MIDI to your instrument or click Undo to go back. All of this works offline.
-
-Open **New chords** for the same taps over a second progression. The **Cuts** folder has finished examples, including a lead in 7/8 and drum parts mapped to Addictive Drums 2 and XO. Set the receiving instrument to the corresponding map.
-
-### Use your own rhythm
 
 1. Record or import a chord part on another audible lane. An audio recording of a single instrument gives Afterbar timing and pitch clues. MIDI works too.
 2. On Bass, play the rhythm on one key. Leave space, play accents and push or drag the beat. For a riff, play the actual notes. Select the MIDI clip and **Vary**. The phrase can span 1–8 bars with up to 256 notes. Leave three free take slots.
@@ -34,10 +22,6 @@ Open **New chords** for the same taps over a second progression. The **Cuts** fo
 4. Turn on **Loop** and **Play mix**. Use **[** and **]** to compare. **Pick bars** works on phrases of at least two bars with matching performances and different pitches. Select a whole take on the left or individual bars in the grid. **Solo** isolates your part. **Cancel** or Escape leaves your takes alone.
 
 Afterbar keeps the timing, note lengths, velocities, rests and pitch wheel locally. Vary asks only for replacement pitches and one idea per take. A note that crosses a bar line belongs to its starting bar. If a new combination would overlap a note of the same pitch, change one of the neighbouring bars. The new notes use the guide sound. **Print sound** attaches the real instrument to your finished take.
-
-## Hear the effect of an instrument print
-
-Open **Examples 0.12.1 → Sound map → Keys and bass.afterbar**. Turn on **Loop** and press **Play mix**. Click across the four bass takes as the same keyboard pattern plays. Tap **1 print on** above the roll to compare the actual echoes to a plain MIDI guide. Turn the print back on, then try **Echoes reversed**. Its keyboard notes are identical, but the delays land on different beats. The other projects use a faster groove and a ringing mallet in 7/8. Auditioning is free.
 
 ## Start with a phrase
 
@@ -303,7 +287,7 @@ A macOS test host played the same four-bar, 52-hit phrase through the VST3 with 
 
 ### First phrase in 0.5.0
 
-The native editor recorded a two-bar stereo quartet at 120 BPM from a simulated host. The captured channels matched the source sample for sample. In one live API run, Identify parts proposed Bass, Kit, Chords and Lead. Transcription produced a four-track MIDI file. Using the same one-to-one pitch match within 50 ms, bass matched 10 of 10, chords 12 of 12 and lead 16 of 16. The kit matched 18 of 24 with two extra hits. The two requests together cost about $0.0605 at the rates above. The packaged **First phrase** example includes the stereo recording, project and exported MIDI.
+The native editor recorded a two-bar stereo quartet at 120 BPM from a simulated host. The captured channels matched the source sample for sample. In one live API run, Identify parts proposed Bass, Kit, Chords and Lead. Transcription produced a four-track MIDI file. Using the same one-to-one pitch match within 50 ms, bass matched 10 of 10, chords 12 of 12 and lead 16 of 16. The kit matched 18 of 24 with two extra hits. The two requests together cost about $0.0605 at the rates above.
 
 ### Earlier isolated-stem tests
 
