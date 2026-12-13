@@ -90,14 +90,29 @@ class VerdictTests(unittest.TestCase):
 
     def test_an_hour_without_a_merge_with_the_queue_waiting_is_stalled(self):
         mine = run(1, 270)
-        stalled = queue_status.assess(snapshot(queue=[entry(270)], last_merge=60, queue_runs=[mine],
-                                               active_runs=[mine], jobs={1: []}))
+        stalled = queue_status.assess(snapshot(queue=[entry(270, enqueued=90), entry(271, 2, enqueued=70)],
+                                               last_merge=60, queue_runs=[mine], active_runs=[mine], jobs={1: []}))
         self.assertEqual(stalled.kind, "stalled")
-        self.assertIn("since 2026-12-07 04:00 UTC", stalled.reason)
+        # On the owner's clock: NOW is 05:00 UTC, midnight in Boston.
+        self.assertEqual(stalled.reason, "2 pull requests queued, the first since 2026-12-06 22:30 EST, and nothing "
+                                         "merged to main since 2026-12-06 23:00 EST")
         self.assertEqual(queue_status.EXIT[stalled.kind], 1)
-        not_yet = queue_status.assess(snapshot(queue=[entry(270)], last_merge=59, queue_runs=[mine],
+        not_yet = queue_status.assess(snapshot(queue=[entry(270, enqueued=90)], last_merge=59, queue_runs=[mine],
                                                active_runs=[mine], jobs={1: []}))
         self.assertEqual(not_yet.kind, "moving")
+
+    def test_a_pull_request_queued_after_a_quiet_spell_has_an_hour_to_merge(self):
+        # Measured over 2026-12-06 to 12-13: 23 of 27 stall alarms opened within the hour of an entry joining an idle
+        # queue, 10 of them in its first minute.
+        mine = run(1, 270)
+        for enqueued, kind in ((1, "moving"), (59, "moving"), (60, "stalled")):
+            with self.subTest(enqueued=enqueued):
+                verdict = queue_status.assess(snapshot(queue=[entry(270, enqueued=enqueued)], last_merge=600,
+                                                       queue_runs=[mine], active_runs=[mine], jobs={1: []}))
+                self.assertEqual(verdict.kind, kind)
+        self.assertIsNone(queue_status.stalled_since(snapshot(queue=[], last_merge=600)))
+        self.assertIsNone(queue_status.stalled_since(snapshot(queue=None)))
+        self.assertIsNone(queue_status.stalled_since(snapshot(queue=[entry(270)], last_merge=None)))
 
     def test_an_empty_queue_never_stalls(self):
         self.assertEqual(queue_status.assess(snapshot(last_merge=24 * 60)).kind, "moving")
@@ -105,7 +120,7 @@ class VerdictTests(unittest.TestCase):
     def test_a_stall_names_the_pull_request_runs_holding_runners_the_queue_needs(self):
         mine, theirs = run(1, 270), run(2, event="pull_request", branch="agent/everything")
         verdict = queue_status.assess(snapshot(
-            queue=[entry(270)], last_merge=75, queue_runs=[mine], active_runs=[mine, theirs],
+            queue=[entry(270, enqueued=75)], last_merge=75, queue_runs=[mine], active_runs=[mine, theirs],
             jobs={1: [job("cutline · macOS", "queued", None, "macos-26")],
                   2: [job("valence · macOS", "in_progress", None, "macos-26")]}))
         self.assertEqual(verdict.kind, "stalled")
@@ -130,7 +145,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_a_failure_while_stalled_says_both(self):
         mine = run(1, 270, status="completed", conclusion="failure")
-        verdict = queue_status.assess(snapshot(queue=[entry(270)], last_merge=80, queue_runs=[mine],
+        verdict = queue_status.assess(snapshot(queue=[entry(270, enqueued=80)], last_merge=80, queue_runs=[mine],
                                                jobs={1: [job("plan", conclusion="failure")]}))
         self.assertEqual(verdict.kind, "failing")
         self.assertIn("nothing merged to main since", verdict.reason)
@@ -226,7 +241,8 @@ class VerdictTests(unittest.TestCase):
 
     def test_a_stall_during_a_github_outage_says_so(self):
         mine = run(1, 270)
-        case = snapshot(queue=[entry(270)], last_merge=75, queue_runs=[mine], active_runs=[mine], jobs={1: []},
+        case = snapshot(queue=[entry(270, enqueued=75)], last_merge=75, queue_runs=[mine], active_runs=[mine],
+                        jobs={1: []},
                         actions="major_outage")
         verdict = queue_status.assess(case)
         self.assertEqual(verdict.kind, "stalled")
@@ -283,6 +299,11 @@ class VerdictTests(unittest.TestCase):
     def test_the_screen_ends_with_the_verdict_and_the_next_action(self):
         verdict = queue_status.assess(snapshot())
         self.assertRegex(queue_status.screen(snapshot(), verdict)[-1], r"^Verdict: moving: .+\. Next: .+\.$")
+
+    def test_the_screen_tells_the_time_on_the_owners_clock(self):
+        case = snapshot(last_merge=10)
+        self.assertEqual(queue_status.screen(case, queue_status.assess(case))[0],
+                         "Last merge to main: 10 minutes ago (23:50 EST)")
 
 
 class IssueTests(unittest.TestCase):
@@ -384,7 +405,68 @@ class BuildMainTests(unittest.TestCase):
     def test_a_build_that_couldnt_be_started_is_reported(self):
         started, _, said = self.start(snapshot(**self.DUE), fails=True)
         self.assertFalse(started)
-        self.assertIn("Couldn't start main's build: gh workflow run: HTTP 403", said)
+        self.assertIn("Couldn't start main's build of ffffffff: gh workflow run: HTTP 403", said)
+
+
+def daily(created, conclusion="success", status="completed", workflow="bundle.yml"):
+    return {"id": created, "event": "schedule", "status": status, "conclusion": conclusion, "branch": "main",
+            "created": at(created), "sha": "c30858c9f27f", "title": workflow}
+
+
+class DailyTests(unittest.TestCase):
+    """GitHub started the bundle's and Store watch's timers 7 to 17 hours late (2026-12-06 to 12-13)."""
+
+    def case(self, bundle=(), store=(), **kwargs):
+        found = snapshot(**kwargs)
+        found["daily"] = {"bundle.yml": None if bundle is None else list(bundle),
+                          "store-watch.yml": None if store is None else list(store)}
+        return found
+
+    def test_a_workflow_whose_newest_run_started_a_day_ago_is_due(self):
+        day = queue_status.DAILY_MINUTES
+        self.assertEqual(queue_status.daily_due(self.case([daily(day)], [daily(day - 1)], queue=[])), ["bundle.yml"])
+        self.assertEqual(queue_status.daily_due(self.case([daily(day - 1)], [daily(day, "failure")], queue=[])),
+                         ["store-watch.yml"])
+
+    def test_one_running_or_waiting_unread_or_never_run_is_not_started(self):
+        day = queue_status.DAILY_MINUTES
+        for runs in ([daily(day + 60), daily(10, "", "queued")], [daily(day + 60), daily(5, "", "in_progress")],
+                     None, []):
+            with self.subTest(runs=runs):
+                self.assertEqual(queue_status.daily_due(self.case(runs, runs, queue=[])), [])
+        self.assertEqual(queue_status.daily_due(self.case([daily(day)], [daily(day)], queue=[],
+                                                          actions="major_outage")), [])
+
+    def test_the_bundle_yields_to_a_waiting_queue_and_store_watch_does_not(self):
+        day, yields = queue_status.DAILY_MINUTES, queue_status.MAIN_YIELDS_MINUTES
+        for queue in ([entry(400)], None):
+            with self.subTest(queue=queue):
+                self.assertEqual(queue_status.daily_due(self.case([daily(day + yields - 1)], [daily(day)], queue=queue)),
+                                 ["store-watch.yml"])
+                self.assertEqual(queue_status.daily_due(self.case([daily(day + yields)], [], queue=queue)),
+                                 ["bundle.yml"])
+
+    def test_a_due_workflow_is_started_on_main_as_its_timer_would(self):
+        calls, printed = [], io.StringIO()
+
+        def gh(*args):
+            calls.append(args)
+            return json.dumps([{"createdAt": at(-1)}]) if args[:2] == ("run", "list") else ""
+
+        day = queue_status.DAILY_MINUTES
+        with contextlib.redirect_stdout(printed):
+            started = queue_status.start_daily(self.case([daily(day + 120)], [daily(day)], queue=[]), "o/r", False,
+                                               run=gh, wait=lambda seconds: None)
+        self.assertTrue(started)
+        dispatched = [call for call in calls if call[:2] == ("workflow", "run")]
+        self.assertEqual(dispatched, [("workflow", "run", "bundle.yml", "-R", "o/r", "--ref", "main", "-f", "nightly=true"),
+                                      ("workflow", "run", "store-watch.yml", "-R", "o/r", "--ref", "main")])
+        self.assertIn("Started bundle.yml, whose newest run on main started 26 hours ago.", printed.getvalue())
+
+    def test_the_screen_says_when_each_daily_workflow_last_started(self):
+        case = self.case([daily(25 * 60, "failure")], None)
+        self.assertIn("Daily runs: bundle.yml started 25 hours ago (failure); store-watch.yml unread",
+                      queue_status.screen(case, queue_status.assess(case)))
 
 
 class ReadTests(unittest.TestCase):
@@ -408,6 +490,11 @@ class ReadTests(unittest.TestCase):
             if args[:2] == ("run", "list"):
                 if "merge_group" in args or "in_progress" in args:
                     return json.dumps(merge_runs)
+                if "bundle.yml" in args:
+                    return json.dumps([{"databaseId": 5, "event": "schedule", "status": "completed",
+                                        "conclusion": "failure", "headBranch": "main", "createdAt": at(1500)}])
+                if "store-watch.yml" in args:
+                    raise queue_status.GhError("gh run list: HTTP 502")
                 if "--workflow" in args:
                     return json.dumps(list(main_runs))
                 return "[]"
@@ -432,6 +519,9 @@ class ReadTests(unittest.TestCase):
         self.assertEqual([e["number"] for e in data["queue"]], [270])
         self.assertEqual(queue_status.tally(data["jobs"][1]), {"macOS": [0, 1]})
         self.assertEqual(queue_status.assess(data).kind, "moving")
+        # A daily workflow that can't be read is only not started: it doesn't make the queue unreadable.
+        self.assertEqual([run["id"] for run in data["daily"]["bundle.yml"]], [5])
+        self.assertIsNone(data["daily"]["store-watch.yml"])
 
     def test_the_last_merge_is_when_the_pull_request_merged_not_when_the_queue_dated_its_commit(self):
         # The fake dates main's commit 15 minutes ago; its pull request landed 2 minutes ago.

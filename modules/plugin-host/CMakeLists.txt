@@ -27,6 +27,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/audio_file_loader.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_scale.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/directory.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_programs.h"

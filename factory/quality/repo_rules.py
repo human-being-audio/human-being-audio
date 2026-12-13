@@ -973,8 +973,9 @@ def visage_clones(text: str, fetches: dict[str, dict[str, str]] = VISAGE_GIT_FET
 
 
 QUEUE_WATCH = ".github/workflows/queue-watch.yml"
-# Events that start a run beside the pull requests and merge-queue entries the watch reads, taking their runners.
-_QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group", "push")
+# Events that start a run beside the pull requests and merge-queue entries the watch reads, taking their runners. A push
+# is one too, but for a push to main, which comes once a merge.
+_QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group")
 
 
 def queue_watch_gaps(text: str) -> list[str]:
@@ -993,6 +994,17 @@ def queue_watch_gaps(text: str) -> list[str]:
         gaps.append(f"{QUEUE_WATCH}: doesn't run when a Studio checks run ends, so the alarm and main's build wait "
                     "for GitHub's timer, which started this workflow once in 14 hours on 2026-12-07. Keep "
                     '`on: workflow_run: workflows: ["Studio checks"]` in it')
+    push = re.search(r"^  push:[ \t]*\n((?:    .*\n)*)", on.group(2) if on else "", re.M)
+    if "push" not in triggers:
+        gaps.append(f"{QUEUE_WATCH}: doesn't run on a push to main, so the last merge of a burst, which lands after its "
+                    "own queue run ends, waits for GitHub's timer, which started this workflow 10 times in the 7 days "
+                    "to 2026-12-13. Keep `on: push: branches: [main]` in it")
+    elif not push or not re.search(r"^\s+branches:\s*(?:\[\s*main\s*\]|\n\s+-\s*main)\s*$", push.group(1), re.M):
+        gaps.append(f"{QUEUE_WATCH}: runs on every push, so it takes a runner from the pull requests and the merge queue "
+                    "it watches. Run it only on a push to main: `push: branches: [main]`")
+    if not re.search(r"queue_status\.py\b.*--start-daily", text):
+        gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --start-daily, so the bundle and Store watch wait "
+                    "for GitHub's timers, which started them 7 to 17 hours late from 2026-12-06 to 12-13")
     if not re.search(r"queue_status\.py\b.*--build-main", text):
         gaps.append(f"{QUEUE_WATCH}: doesn't run queue_status.py with --build-main, so main is built on every "
                     "platform only when GitHub's timer starts native.yml, which it never did on 2026-12-07")
@@ -1010,8 +1022,8 @@ def queue_watch_gaps(text: str) -> list[str]:
                     "with its files. Keep actions/checkout's sparse-checkout, which makes the clone blob-less")
     for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
         gaps.append(f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
-                    "queue it watches. Remove that trigger: workflow_run, the schedule and workflow_dispatch are "
-                    "enough")
+                    "queue it watches. Remove that trigger: workflow_run, a push to main, the schedule and "
+                    "workflow_dispatch are enough")
     if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
         gaps.append(f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
                     "issue twice. Add `concurrency: group: studio-queue-watch`")

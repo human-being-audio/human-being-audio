@@ -154,12 +154,13 @@ jobs:
         run: |
           cmake --preset release
           cmake --build --preset release
+          tests=(ctest --preset release)
           if [[ $RUNNER_OS == Linux ]]; then
-            xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset release
+            tests=(xvfb-run -a ../../cmake/with-window-manager.sh "${tests[@]}")
           else
             ccache --show-stats
-            ctest --preset release
           fi
+          "${tests[@]}"
       - name: Build Release and run the native Windows tests
         if: runner.os == 'Windows'
         shell: pwsh

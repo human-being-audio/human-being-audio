@@ -1,6 +1,7 @@
 """Read the merge queue into main in one screen, ending with what it needs from someone.
 
-    python3 factory/release/queue_status.py [--issue] [--build-main] [--comment-conflicts] [--json] [--dry-run]
+    python3 factory/release/queue_status.py [--issue] [--build-main] [--start-daily] [--comment-conflicts] [--json]
+                                            [--dry-run]
 
 Prints the minutes since the last merge to main; whether main's newest finished build (a run of
 native.yml on the branch main, started by Queue watch, its timer or by hand) passed, and whether
@@ -12,7 +13,8 @@ queue entry it put out is told to queue again. The last line is the verdict
 and the next action, the first that holds of: main is red (that build failed), failing (a queue
 entry's run failed, or a pull request was ejected), stalled (pull requests queued and no merge for
 STALL_MINUTES), unreadable (gh couldn't read what the verdict needs: never "moving"), waiting on
-runners, moving.
+runners, moving. The queue stalls an hour after the later of the last merge and when its longest-waiting entry was
+queued: an entry queued after a quiet spell has had no time to merge.
 
 Open pull requests into main are paired before either reaches the queue. git fetches their heads into
 refs/queue-watch/, merges each onto main with git merge-tree, and merges two that change a common path with each
@@ -31,7 +33,10 @@ alarm is the issue rather than a failed run every quarter hour. --build-main sta
 (gh workflow run native.yml --ref main) when main's head has no finished build, none is building or
 waiting, and the newest started BUILD_EVERY_MINUTES ago or more (MAIN_YIELDS_MINUTES while pull requests
 wait in the queue): GitHub's own timers ran 7 to 12 hours late on this repository, or never (measured
-2026-12-06 and 12-07). --dry-run prints the issue and build commands instead of running them.
+2026-12-06 and 12-07). --start-daily starts each of DAILY's workflows when its newest run on main started a day ago
+or more, the bundle only once the queue is empty or MAIN_YIELDS_MINUTES later still: their timers ran 7 to 17
+hours late (measured 2026-12-06 to 12-13). --dry-run prints the issue, build and comment commands instead of
+running them. Times are printed on the owner's clock, America/New_York.
 
 Every read goes through gh (GH_REPO, else studio.json's repository). Python 3.9, standard library.
 """
@@ -47,6 +52,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import zoneinfo
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,6 +83,13 @@ EXIT = {"moving": 0, "waiting on runners": 0, "main is red": 1, "stalled": 1, "f
 MAIN_WORKFLOW = "native.yml"
 # What starts one of main's builds. A fork's pull request from its own branch "main" is listed with them.
 MAIN_EVENTS = {"push", "schedule", "workflow_dispatch"}
+# Each daily workflow and the inputs that make a dispatched run do what its timer's would. The bundle builds every
+# paid product on macOS when a release is newer than the bundle on sale, so like main's build it yields to the queue.
+DAILY = {"bundle.yml": ("-f", "nightly=true"), "store-watch.yml": ()}
+DAILY_YIELDS = {"bundle.yml"}
+DAILY_MINUTES = 24 * 60
+# The owner reads the screen and the alarm issues in Boston.
+OWNER_CLOCK = zoneinfo.ZoneInfo("America/New_York")
 # A build started by gh workflow run is listed some seconds later; the next Queue watch run must find it.
 BUILD_LISTED_TRIES, BUILD_LISTED_SECONDS = 6, 5
 # Completed runs that say nothing about main: a cancelled run neither breaks nor clears it.
@@ -156,6 +169,19 @@ def minutes_since(then, now):
     return int((now - then).total_seconds() // 60)
 
 
+def clock(moment, form="%Y-%m-%d %H:%M %Z"):
+    return moment.astimezone(OWNER_CLOCK).strftime(form)
+
+
+def stalled_since(snapshot):
+    """When the queue last moved: the later of the last merge and when its longest-waiting entry was queued. None with
+    an empty or unread queue or an unread last merge."""
+    queue, last = snapshot["queue"], snapshot["last_merge"]
+    if not queue or last is None:
+        return None
+    return max(last, min(parse_time(entry["enqueued"]) for entry in queue))
+
+
 def entries(snapshot):
     """Each queue entry with its run (or None), that run's jobs (None if unread) and failed job names."""
     rows = []
@@ -229,6 +255,23 @@ def main_build_due(snapshot):
     return minutes_since(parse_time(newest["created"]), snapshot["now"]) >= every
 
 
+def daily_due(snapshot):
+    """The DAILY workflows to start now: each whose runs on main were read, none running or waiting, the newest started
+    DAILY_MINUTES ago or more, and one in DAILY_YIELDS only once the queue is empty or MAIN_YIELDS_MINUTES later still.
+    Never one with no run on main to count from, nor while GitHub reports Actions down."""
+    if outage(snapshot):
+        return []
+    due = []
+    for workflow, runs in (snapshot.get("daily") or {}).items():
+        if not runs or any(run["status"] != "completed" for run in runs):
+            continue
+        newest = max(runs, key=lambda run: run["created"])
+        after = DAILY_MINUTES + (MAIN_YIELDS_MINUTES if workflow in DAILY_YIELDS and snapshot["queue"] != [] else 0)
+        if minutes_since(parse_time(newest["created"]), snapshot["now"]) >= after:
+            due.append(workflow)
+    return due
+
+
 def outage(snapshot):
     """GitHub's word on Actions when it isn't working ("major outage"), else None."""
     status = snapshot.get("actions")
@@ -251,10 +294,11 @@ def assess(snapshot):
     last = snapshot["last_merge"]
     held, branches = holders(snapshot)
     starved = starving(snapshot, held, branches)
-    stall = None
-    if queue and last is not None and minutes_since(last, now) >= STALL_MINUTES:
-        stall = (f"{len(queue)} pull request{'s' * (len(queue) != 1)} queued and nothing merged to main since "
-                 f"{last:%Y-%m-%d %H:%M} UTC")
+    stall, since = None, stalled_since(snapshot)
+    if since is not None and minutes_since(since, now) >= STALL_MINUTES:
+        first = min(parse_time(entry["enqueued"]) for entry in queue)
+        stall = (f"{len(queue)} pull request{'s' * (len(queue) != 1)} queued, the first since {clock(first)}, and "
+                 f"nothing merged to main since {clock(last)}")
     broken = red_run(snapshot["main_runs"], snapshot["jobs"])
     if broken:
         failed = run_failed(broken, snapshot["jobs"].get(broken["id"]))
@@ -303,7 +347,7 @@ def starving(snapshot, held, branches):
 
 def screen(snapshot, verdict):
     now, last = snapshot["now"], snapshot["last_merge"]
-    lines = [f"Last merge to main: {minutes_since(last, now)} minutes ago ({last:%H:%M} UTC)" if last
+    lines = [f"Last merge to main: {minutes_since(last, now)} minutes ago ({clock(last, '%H:%M %Z')})" if last
              else "Last merge to main: unread"]
     down = outage(snapshot)
     if down:
@@ -324,6 +368,9 @@ def screen(snapshot, verdict):
             started = max(main_runs, key=lambda run: run["created"])
             lines.append(f"  main's head {head[:8]} has no finished build; the newest started "
                          f"{minutes_since(parse_time(started['created']), now)} minutes ago")
+    if snapshot.get("daily"):
+        lines.append("Daily runs: " + "; ".join(daily_line(workflow, runs, now)
+                                                for workflow, runs in snapshot["daily"].items()))
     queue = snapshot["queue"]
     if queue is None:
         lines.append("Queue: unread")
@@ -362,6 +409,16 @@ def screen(snapshot, verdict):
         lines.append(f"Couldn't read {what}")
     lines.append(verdict_line(verdict, snapshot.get("conflicts")))
     return lines
+
+
+def daily_line(workflow, runs, now):
+    if runs is None:
+        return f"{workflow} unread"
+    if not runs:
+        return f"{workflow} never ran on main"
+    newest = max(runs, key=lambda run: run["created"])
+    return (f"{workflow} started {minutes_since(parse_time(newest['created']), now) // 60} hours ago "
+            f"({newest['conclusion'] or newest['status']})")
 
 
 def verdict_line(verdict, found=None):
@@ -491,6 +548,16 @@ def read(repo, now, run=gh):
             wanted[found["id"]] = found
     for run_id in sorted(set(wanted) - set(snapshot["jobs"])):
         read_jobs(run_id)
+
+    # Unread, a daily workflow is only not started: the queue's verdict doesn't need it.
+    snapshot["daily"] = {}
+    for workflow in DAILY:
+        try:
+            snapshot["daily"][workflow] = runs_of(json.loads(run(
+                "run", "list", "-R", repo, "--workflow", workflow, "--branch", "main", "--limit", "5",
+                "--json", RUN_FIELDS)))
+        except (GhError, ValueError, KeyError, TypeError):
+            snapshot["daily"][workflow] = None
     return snapshot
 
 
@@ -541,12 +608,10 @@ def keep_issue(verdict, repo, run_url, dry_run, run=gh):
             run(*command)
 
 
-def start_main_build(snapshot, repo, dry_run, run=gh, wait=time.sleep):
-    """Starts main's build if it is due, and waits until GitHub lists it. False only when it was due and couldn't
-    be started, or never appeared."""
-    if not main_build_due(snapshot):
-        return True
-    command = ("workflow", "run", MAIN_WORKFLOW, "-R", repo, "--ref", "main")
+def dispatch(workflow, inputs, what, snapshot, repo, dry_run, run=gh, wait=time.sleep):
+    """Starts `workflow` on main with `inputs` and waits until GitHub lists the run, which the next reading must find.
+    False when it couldn't be started, or never appeared."""
+    command = ("workflow", "run", workflow, "-R", repo, "--ref", "main", *inputs)
     if dry_run:
         print("Would run: " + shlex.join(["gh", *command]))
         return True
@@ -554,17 +619,36 @@ def start_main_build(snapshot, repo, dry_run, run=gh, wait=time.sleep):
         run(*command)
         for _ in range(BUILD_LISTED_TRIES):
             wait(BUILD_LISTED_SECONDS)
-            newest = json.loads(run("run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main",
+            newest = json.loads(run("run", "list", "-R", repo, "--workflow", workflow, "--branch", "main",
                                     "--event", "workflow_dispatch", "--limit", "1", "--json", "createdAt"))
             if newest and parse_time(newest[0]["createdAt"]) >= snapshot["now"]:
-                print(f"Started main's build of {snapshot['main_sha'][:8]}.")
+                print(f"Started {what}.")
                 return True
     except (GhError, ValueError, KeyError, TypeError) as error:
-        print(f"Couldn't start main's build: {error}", file=sys.stderr)
+        print(f"Couldn't start {what}: {error}", file=sys.stderr)
         return False
-    print(f"Started main's build, but GitHub lists no such run {BUILD_LISTED_TRIES * BUILD_LISTED_SECONDS} seconds "
+    print(f"Started {what}, but GitHub lists no such run {BUILD_LISTED_TRIES * BUILD_LISTED_SECONDS} seconds "
           "later: the next reading may start another.", file=sys.stderr)
     return False
+
+
+def start_main_build(snapshot, repo, dry_run, run=gh, wait=time.sleep):
+    """Starts main's build if it is due. False only when it was due and couldn't be started, or never appeared."""
+    if not main_build_due(snapshot):
+        return True
+    return dispatch(MAIN_WORKFLOW, (), f"main's build of {snapshot['main_sha'][:8]}", snapshot, repo, dry_run, run,
+                    wait)
+
+
+def start_daily(snapshot, repo, dry_run, run=gh, wait=time.sleep):
+    """Starts each daily workflow that is due. False when one was due and couldn't be started, or never appeared."""
+    started = True
+    for workflow in daily_due(snapshot):
+        newest = max(snapshot["daily"][workflow], key=lambda found: found["created"])
+        hours = minutes_since(parse_time(newest["created"]), snapshot["now"]) // 60
+        what = f"{workflow}, whose newest run on main started {hours} hours ago"
+        started = dispatch(workflow, DAILY[workflow], what, snapshot, repo, dry_run, run, wait) and started
+    return started
 
 
 # Two pull requests that conflict are otherwise found when the first lands: the queue puts the second out and its
@@ -783,6 +867,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--issue", action="store_true", help="open, update or close the merge-queue issue")
     parser.add_argument("--build-main", action="store_true", help="start main's build when it is due")
+    parser.add_argument("--start-daily", action="store_true",
+                        help="start each daily workflow whose newest run on main is a day old")
     parser.add_argument("--comment-conflicts", action="store_true",
                         help="keep the comment on each pull request that conflicts with one landing first")
     parser.add_argument("--json", action="store_true", help="print the verdict, the conflicts and the screen as JSON")
@@ -802,6 +888,7 @@ def main(argv=None):
     # What the actions print would follow the JSON document and spoil it.
     with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
         built = start_main_build(snapshot, repo, args.dry_run) if args.build_main else True
+        built = (start_daily(snapshot, repo, args.dry_run) if args.start_daily else True) and built
         commented = keep_conflict_comments(snapshot["conflicts"], repo, args.dry_run) if args.comment_conflicts \
             else True
         if not args.issue:

@@ -11,16 +11,9 @@ namespace hl {
 Bouncer::Bouncer() : worker_("HalideWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("HumanBeingAudio")
-                         .getChildFile("Halide");
-    if (dir.createDirectory().failed())
+    const auto target = hba::host::exportFile("Halide", juce::String(presetName), ".wav");
+    if (target == juce::File{})
         return false;
-    juce::String safeName(presetName.empty() ? "Halide" : presetName);
-    safeName = juce::File::createLegalFileName(safeName).trim();
-    if (safeName.isEmpty())
-        safeName = "Halide";
-    const auto target = dir.getChildFile(safeName + ".wav");
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));
 }
 

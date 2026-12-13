@@ -12,7 +12,8 @@ a job whose rate cannot be read says why in a warning.
 
 `junit` writes each suite's test count, the sum of its tests' times, its real time and its slowest tests, and prints
 them as a `tests` notice, which ci_health.py reads back too. A test that ran out of its time (the test presets'
-budget, or its allowance in cmake/test-budget/allowance.json) is an error that says what to do. GitHub keeps 50
+budget, or its allowance in cmake/test-budget/allowance.json) is an error that says what to do, and a test that passed
+on a second try, saying so in a line of its output that begins with RECOVERED, is a warning. GitHub keeps 50
 annotations a job, so a job of more products than that allows sets HBA_TESTS_NOTICES: each `junit` adds its lines to
 that file, and `tests` prints them as one notice at the job's end.
 
@@ -37,6 +38,9 @@ from pathlib import Path
 NOTICE_TITLE = "ccache"
 TESTS_TITLE = "tests"
 BUDGET_TITLE = "test budget"
+RECOVERED_TITLE = "recovered test"
+# How a test that passed on a second try says so: factory/release/standalone-linux.py.
+RECOVERED = "Recovered: "
 MAX_LISTED = 50
 SLOWEST_LISTED = 10
 OUTPUT_LINES = 30
@@ -220,7 +224,7 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
     if not paths:
         return "### Tests\n\nNo JUnit results: the tests did not run.\n", []
     budget, allowed = test_budget(budget_file, allowance_file)
-    markdown, lines, total, failed = [], [], 0, []
+    markdown, lines, total, failed, recovered = [], [], 0, [], []
     for path in paths:
         label = suite_label(path)
         try:
@@ -232,6 +236,9 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
         total += len(cases)
         for name, took, message, output in cases:
             if message is None:
+                for said in (line for line in output.splitlines() if line.startswith(RECOVERED)):
+                    recovered.append((name, said.removeprefix(RECOVERED)))
+                    lines.append(f"::warning title={RECOVERED_TITLE}::{command_data(f'{label}: {name}: {said}')}")
                 continue
             failed.append((name, message, output))
             if message == "Timeout":
@@ -263,6 +270,9 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
         markdown.append("\n".join(out) + "\n")
     elif outcome == "failure":
         markdown.append(f"### Failed tests\n\nNone of {total} tests failed: the step failed elsewhere.\n")
+    if recovered:
+        markdown.append("### Recovered tests\n\nThese passed on a second try:\n\n"
+                        + "\n".join(f"- **{html.escape(name)}**: {html.escape(said)}" for name, said in recovered) + "\n")
     return "\n".join(markdown), lines
 
 

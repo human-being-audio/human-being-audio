@@ -587,6 +587,15 @@ class WorkflowTests(unittest.TestCase):
         # The payload checks out each product's release tag and asks that tag's own script for its Windows toolchain
         # pins, which a tag cut before the script printed them names only in its download file names.
         self.assertIn("id: pins #0", shared)
+        # Each tag passed its tests when it was released, so the bundle runs a test that fails once more, and says so.
+        tests = "Build Release and run the native tests"
+        again = re.search(r'(?ms)^          if ! "\$\{tests\[@\]\}"; then\n.*?^          fi$', payload_steps[tests])
+        self.assertIsNotNone(again, "the bundle runs a failed test once more")
+        self.assertIn("::warning title=bundle tests::", again[0])
+        self.assertIn('"${tests[@]}" --rerun-failed', again[0])
+        self.assertIn("[[ -s $log ]] || exit 1", again[0], "with no failed test listed, ctest itself failed")
+        payload_steps[tests] = "\n".join(line for line in payload_steps[tests].replace(again[0], '          "${tests[@]}"')
+                                         .splitlines() if not line.lstrip().startswith("#"))
         for key in shared:
             if not key.startswith("uses: actions/checkout@") and key != "id: pins #0":
                 self.assertEqual(payload_steps[key], release_steps[key], key)
@@ -624,7 +633,10 @@ class WorkflowTests(unittest.TestCase):
         current = jobs["current"]
         self.assertNotRegex(current, r"(?m)^    if:", "A skipped `current` job would skip every build job "
                             "downstream of it on a dispatch: let it run, and decide in its steps")
-        self.assertIn("if: github.event_name == 'schedule'", current, todo)
+        # Queue watch dispatches the nightly run (nightly=true) when GitHub's timer runs late.
+        nightly = "(github.event_name == 'schedule' || inputs.nightly)"
+        self.assertIn(f"if: {nightly}", current, todo)
+        self.assertIn("if: github.event_name != 'schedule' && !inputs.nightly", current, todo)
         self.assertIn('echo "stale=true" >> "$GITHUB_OUTPUT"', current, todo)
         for use in ("bash factory/release/delivered-bundle.sh", "python3 factory/release/store.py bundle-versions",
                     "python3 factory/release/bundle.py stale", 'echo "stale=$stale" >> "$GITHUB_OUTPUT"'):
@@ -632,9 +644,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("needs: current", jobs["plan"], todo)
         self.assertIn("if: needs.current.outputs.stale == 'true'", jobs["plan"], todo)
         self.assertIn("needs.current.outputs.version", jobs["plan"], todo)
-        self.assertIn("if: github.event_name == 'schedule' || inputs.deliver", jobs["deliver"], todo)
+        self.assertIn(f"if: {nightly} || inputs.deliver", jobs["deliver"], todo)
         for name in ("macos", "windows", "linux", "payload"):
             self.assertNotRegex(jobs[name], r"(?m)^    if:", todo)
+
+    def test_a_failed_run_keeps_its_staging_draft_for_a_rerun_and_a_later_run_deletes_it(self):
+        text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
+        sweep = re.search(r"(?ms)^  sweep:\n(.*?)(?=^  [\w-]+:\n)", text)
+        self.assertIsNotNone(sweep, "bundle.yml has a sweep job that deletes the staging drafts runs left behind")
+        job = sweep[1]
+        self.assertNotRegex(job, r"(?m)^    (?:needs|if):", "the sweep runs on every run, whatever the others do")
+        self.assertIn('startswith("bundle-staging/")', job)
+        self.assertIn('select(.status == "completed")', job, "a running run's draft is still in use")
+        self.assertIn("date -u -d '3 days ago'", job)
+        self.assertIn("actions: read", job)
+        self.assertIn("contents: write", job)
+        # Only delivery deletes the run's own draft: a failed run keeps it, so `gh run rerun --failed` can deliver.
+        self.assertEqual(text.count('gh release delete "$STAGING"'), 1)
 
     def test_each_delivery_lists_the_bundles_plug_in_versions_in_the_editions_note(self):
         todo = ("The bundle's installers carry only its version in their names, so bundle.yml's deliver job (and "
