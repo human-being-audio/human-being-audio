@@ -6,6 +6,11 @@ import { PRODUCT_MEDIA } from "../../lib/media.ts";
 import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
+  FEATURED,
+  newLaunches,
+  STOCKED_SHELVES,
+} from "../../lib/storefront.ts";
+import {
   allowPerPage,
   noSideScroll,
   onceThePageHasTheRelease,
@@ -55,12 +60,24 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   const cards = page.locator(".card[data-plugin]");
   await expect(cards).toHaveCount(PRODUCTS.length);
 
-  await runSequentially(PRODUCTS, async ({ slug, name, tagline }, index) => {
+  // The cards stand shelf by shelf, each shelf's newest first.
+  expect(
+    await cards.evaluateAll((elements) => elements.map((card) => card.id))
+  ).toEqual(
+    STOCKED_SHELVES.flatMap(({ products }) =>
+      products.map((product) => product.slug)
+    )
+  );
+  await expect(page.locator(".shelf__title")).toHaveText(
+    STOCKED_SHELVES.map(({ shelf }) => shelf.label)
+  );
+
+  await runSequentially(PRODUCTS, async ({ slug, name, tagline }) => {
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
       new RegExp(name, "u")
     );
-    const card = cards.nth(index);
+    const card = page.locator(`#${slug}`);
     await expect(card.getByRole("link", { exact: true, name })).toHaveAttribute(
       "href",
       `/plugins/${slug}`
@@ -99,13 +116,32 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     links.filter((url) => /github\.com\/seandearnaley\//u.test(url))
   ).toEqual([]);
 
-  // The family filter is radio chips and CSS alone.
+  // The Show chips are radio chips and CSS alone: a chip leaves its cards and only the shelves
+  // that still hold one.
+  const shelves = page.locator(".shelf__title");
   await page.locator(".filter label").filter({ hasText: "MIDI" }).click();
   await expect(cards.filter({ visible: true })).toHaveCount(
     PRODUCTS.filter((product) => product.family === "midi").length
   );
+  await expect(shelves.filter({ visible: true })).toHaveText(
+    STOCKED_SHELVES.filter(({ shelf }) => shelf.family === "midi").map(
+      ({ shelf }) => shelf.label
+    )
+  );
+  await page.locator(".filter label").filter({ hasText: "Free" }).click();
+  await expect(cards.filter({ visible: true })).toHaveCount(
+    PRODUCTS.filter((product) => product.tier === "free").length
+  );
+  await expect(shelves.filter({ visible: true })).toHaveText(
+    STOCKED_SHELVES.filter(({ products }) =>
+      products.some((product) => product.tier === "free")
+    ).map(({ shelf }) => shelf.label)
+  );
   await page.locator(".filter label").filter({ hasText: "All" }).click();
   await expect(cards.filter({ visible: true })).toHaveCount(PRODUCTS.length);
+  await expect(shelves.filter({ visible: true })).toHaveCount(
+    STOCKED_SHELVES.length
+  );
 
   await runSequentially(
     ["macOS", "Windows", "Ubuntu", "Verify a download"],
@@ -134,6 +170,27 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
         `v${release.version}`
       );
     });
+    // The spotlight lists the launches that are new and the catalogue flags the same cards. The
+    // featured plug-in is one of FEATURED and not one the list already shows.
+    const fresh = newLaunches(releases, new Date()).map(
+      (release) => release.product
+    );
+    const listed = await page
+      .locator(".spotlight__row")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("href")));
+    if (fresh.length > 0) {
+      expect(listed).toEqual(fresh.map((slug) => `/plugins/${slug}`));
+    }
+    expect(
+      await page
+        .locator(".card:has(.flag)")
+        .evaluateAll((flagged) => flagged.map((card) => card.id).toSorted())
+    ).toEqual(fresh.toSorted());
+    const featured = await page
+      .locator(".spotlight__link")
+      .getAttribute("href");
+    expect(FEATURED.map((slug) => `/plugins/${slug}`)).toContain(featured);
+    expect(listed).not.toContain(featured);
   });
   expect(errors).toEqual([]);
 });
@@ -213,7 +270,7 @@ test("a row of catalogue cards keeps each line level, with the price and version
       : [viewport.width, 1024];
   await runSequentially(widths, async (width) => {
     await page.setViewportSize({ height: viewport.height, width });
-    await runSequentially(["All", "Effects"], async (family) => {
+    await runSequentially(["All", "Effects", "Free"], async (family) => {
       await page.locator(".filter label").filter({ hasText: family }).click();
       expect(
         await cards.evaluateAll(readCardFaults),
@@ -604,7 +661,7 @@ test("the catalogue and plug-in pages work without JavaScript", async ({
   await expect(page.locator("a.card__link")).toHaveCount(PRODUCTS.length);
   await hashLinksResolve();
 
-  await page.locator("a.card__link").first().click();
+  await page.locator(`#${firstProduct.slug} a.card__link`).click();
   await expect(page).toHaveURL(
     new RegExp(`/plugins/${firstProduct.slug}$`, "u")
   );

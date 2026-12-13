@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { FAMILIES, PRODUCTS, SHELVES } from "../lib/catalog.ts";
+import type { ProductSlug } from "../lib/catalog.ts";
+import type { ProductRelease } from "../lib/releases.ts";
+import {
+  FEATURED,
+  featuredOn,
+  NEW_DAYS,
+  NEW_LIMIT,
+  newLaunches,
+  spotlightList,
+  STOCKED_SHELVES,
+} from "../lib/storefront.ts";
+
+const DAY_MS = 86_400_000;
+// A Saturday: the featured week turns over on Thursdays, so the days either side share its week.
+const NOW = new Date("2027-03-20T15:00:00Z");
+
+const daysAgo = (days: number): string =>
+  new Date(NOW.getTime() - days * DAY_MS).toISOString().slice(0, 10);
+
+const launched = (
+  product: ProductSlug,
+  first: number,
+  latest = first
+): ProductRelease => ({
+  date: daysAgo(latest),
+  downloads: [],
+  firstDate: daysAgo(first),
+  product,
+  url: "",
+  version: "1.0.0",
+});
+
+const slugs = (releases: readonly ProductRelease[]): ProductSlug[] =>
+  releases.map((release) => release.product);
+
+void test("every plug-in stands on one shelf of its own family, the newest in the catalogue first", () => {
+  const families = new Set(FAMILIES.map((family) => family.id));
+  for (const { shelf, products } of STOCKED_SHELVES) {
+    assert.ok(families.has(shelf.family), `${shelf.id} names no family`);
+    assert.ok(
+      products.length > 0,
+      `No plug-in stands on the ${shelf.label} shelf: give one that shelf in SHELF (lib/catalog.ts), or remove it from SHELVES`
+    );
+    for (const product of products) {
+      assert.equal(
+        product.family,
+        shelf.family,
+        `${product.slug} is on ${shelf.label} but not in its family`
+      );
+    }
+    const order = products.map((product) => PRODUCTS.indexOf(product));
+    assert.deepEqual(
+      order,
+      order.toSorted((a, b) => b - a),
+      `${shelf.label} must list its newest plug-in first`
+    );
+  }
+  assert.deepEqual(
+    STOCKED_SHELVES.map(({ shelf }) => shelf.id),
+    SHELVES.map((shelf) => shelf.id)
+  );
+  assert.deepEqual(
+    STOCKED_SHELVES.flatMap(({ products }) =>
+      products.map((product) => product.slug)
+    ).toSorted(),
+    PRODUCTS.map((product) => product.slug).toSorted(),
+    "the shelves hold every plug-in once"
+  );
+  // A family's shelves stand together, in the order of the Show chips.
+  const shelfFamilies = SHELVES.map((shelf) => shelf.family);
+  assert.deepEqual(
+    shelfFamilies.filter(
+      (family, index) => family !== shelfFamilies[index - 1]
+    ),
+    FAMILIES.map((family) => family.id)
+  );
+});
+
+void test("New is the latest launches inside the window, newest first, and never more than the limit", () => {
+  const releases = [
+    launched("valence", NEW_DAYS + 1),
+    launched("halide", 20),
+    launched("catenary", 3),
+    launched("vernier", 3),
+    launched("aperture", NEW_DAYS),
+    launched("datum", 400, 1),
+    { ...launched("bench", 0), firstDate: "" },
+  ];
+  // Catenary and Vernier launched the same day: the later in the catalogue leads.
+  assert.deepEqual(slugs(newLaunches(releases, NOW)), [
+    "catenary",
+    "vernier",
+    "halide",
+  ]);
+  assert.equal(NEW_LIMIT, 3);
+  assert.deepEqual(
+    slugs(newLaunches(releases.slice(0, 1), NOW)),
+    [],
+    "a launch past the window is not new, however recently it was updated"
+  );
+  assert.deepEqual(slugs(newLaunches([launched("aperture", NEW_DAYS)], NOW)), [
+    "aperture",
+  ]);
+});
+
+void test("the spotlight lists the new launches, and the latest updates once none is new", () => {
+  const fresh = spotlightList(
+    [launched("valence", 300, 2), launched("halide", 5)],
+    NOW
+  );
+  assert.equal(fresh.kind, "new");
+  assert.equal(fresh.title, "New");
+  assert.deepEqual(slugs(fresh.releases), ["halide"]);
+
+  const settled = spotlightList(
+    [
+      launched("valence", 300, 9),
+      launched("halide", 200, 2),
+      launched("datum", 400, 30),
+      launched("bench", 500, 4),
+    ],
+    NOW
+  );
+  assert.equal(settled.kind, "updated");
+  assert.equal(settled.title, "Just updated");
+  assert.deepEqual(slugs(settled.releases), ["halide", "bench", "valence"]);
+
+  // A release GitHub gave no date for is never listed: the list prints each row's date.
+  assert.deepEqual(
+    spotlightList([{ ...launched("valence", 300), date: "" }], NOW).releases,
+    []
+  );
+  assert.deepEqual(spotlightList([], NOW).releases, []);
+});
+
+void test("the featured plug-ins take a week each in turn and pass over what the list already shows", () => {
+  assert.ok(FEATURED.length > 0);
+  assert.equal(new Set(FEATURED).size, FEATURED.length, "FEATURED repeats one");
+
+  const week = (index: number): Date =>
+    new Date(NOW.getTime() + index * 7 * DAY_MS);
+  const turns = FEATURED.map((_, index) => featuredOn(week(index)));
+  assert.deepEqual(
+    new Set(turns),
+    new Set<ProductSlug | undefined>(FEATURED),
+    "each has one week in a round"
+  );
+  assert.equal(featuredOn(week(FEATURED.length)), turns[0]);
+  for (const days of [-1, 1]) {
+    assert.equal(
+      featuredOn(new Date(NOW.getTime() + days * DAY_MS)),
+      turns[0],
+      "the pick holds through its week"
+    );
+  }
+
+  for (let index = 0; index < FEATURED.length; index += 1) {
+    const listed = FEATURED.filter((slug) => slug !== FEATURED[0]);
+    assert.equal(featuredOn(week(index), listed), FEATURED[0]);
+  }
+  assert.equal(featuredOn(NOW, FEATURED), undefined);
+});

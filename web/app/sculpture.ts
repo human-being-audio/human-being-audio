@@ -334,7 +334,7 @@ export const createSculpture = (): SculptureController => {
     for (const el of queryEls("[data-plugin][data-form]")) {
       const { plugin: id, form, hue, bpm, kind } = el.dataset;
       if (id !== undefined && form !== undefined) {
-        const name = queryEl("h1, h3", el)?.textContent ?? id;
+        const name = queryEl("h1, .card__name", el)?.textContent ?? id;
         plugins.set(id, {
           bpm: Number(bpm),
           form,
@@ -564,7 +564,7 @@ export const createSculpture = (): SculptureController => {
     const keep =
       stage.pluginId !== null && plugins.has(stage.pluginId)
         ? stage.pluginId
-        : queryEl("[data-plugin][data-form]")?.dataset.plugin;
+        : buildReel(plugins)[0];
     if (!show(pinned ?? keep)) {
       paint();
     }
