@@ -11,6 +11,7 @@ using Error = std::runtime_error;
 Json pack(const Clip&);
 Json attacks(const Clip&, bool);
 Json partials(const Clip&);
+Json drumHits(const Clip&);
 std::vector<Bend> movement(const Clip&);
 
 // GPT-6.3 Astra Standard USD per million, 30-minute cache, 2026-12-12.
@@ -250,14 +251,19 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             p.seconds += clip.audio.size() / clip.sampleRate;
             info += clip.right.empty() ? "Mono" : "Stereo";
             info += " recording starts at beat one. ";
-            if (s.mode == Mode::extract)
+            if (s.mode == Mode::extract) {
                 info +=
                     "Measured sustained spectral lines [approx start tick, end tick, MIDI pitch, pan -10 left to +10 "
                     "right]. "
                     "These spans include 60ms window padding both sides, overtones and percussion. Merge fragments, "
                     "group by pan and register. Check against the audio. " +
                     partials(clip).dump();
-            else
+                if (const auto drums = drumHits(clip); !drums.empty())
+                    info += " Measured sharp rises above 4 kHz [absolute tick, dB below the loudest], as hats, "
+                            "cymbals, snares and bright attacks make. A quieter repeat can be an echo. A kick may not "
+                            "appear. " +
+                            drums.dump();
+            } else
                 info +=
                     "Detected [absolute tick, possible MIDI pitches...] " + attacks(clip, voice == Voice::poly).dump();
             if (voice == Voice::mono && channel >= 0 && s.mode == Mode::transcribe && r.includes(channel)) {

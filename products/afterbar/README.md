@@ -155,7 +155,7 @@ Choose **Mono**, **Polyphonic** or **GM drums** to guide voicing. Check the requ
 | Vary | The selected MIDI performance and audible accompaniment | Three pitch choices per phrase, with timing locked |
 | Replace | Selected clips, including the part being replaced | Alternatives for the requested lanes |
 | Transcribe | Selected recording, or the lane’s recording in A or B | An estimate of the played notes at the recording’s length |
-| Split mix | One recording, with spectral pitch, time and stereo position cues | Separate MIDI takes for the audible roles |
+| Split mix | One recording, with spectral pitch, time and stereo position cues and the times of drum hits | Separate MIDI takes for the audible roles |
 
 In Focus, Continue keeps the first loop on the main button. Extend follows the selected continuation. Bridge uses A and B even when you are comparing older bridges. A group continuation skips empty lanes. New part can fill blank lanes. Check the named targets and the optional audio reference before sending. Context includes track names and roles. Generation uses the clips' clock when present. Tempo and meter fields set the clock for WAV import, MIDI files without clock events and writing from scratch.
 
@@ -182,7 +182,7 @@ Silence or missing MIDI keeps the previous clip in place. A stopped transport ho
 
 The timing scheme draws on [REMI's bar and position representation](https://arxiv.org/abs/2002.00212). Each bar is a flat array of integer groups. Each group gives the onset within that bar, MIDI pitch, duration in ticks and velocity. For example, `[[0,60,466,98,477,64,231,75],[],0]` plays two notes, rests a bar, then reuses bar zero. Only exact input repeats get references. Every output bar is explicit in these modes. Vary returns one MIDI key per original note in order, including repeated bars. Durations can cross bar lines. At 174 BPM one tick is about 0.36 ms.
 
-[Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) constrains the response layout. Local checks enforce track order, bars, ranges, note counts, releases, chronology, monophony when requested and the GM percussion range. [Audio input](https://developers.openai.com/api/docs/guides/audio-understanding) uses mono or stereo 16-bit WAV. Isolated clips get measured attacks, YIN pitch clues or spectral peaks for polyphonic material. Split mix measures sustained spectral peaks in overlapping 125 ms windows at 25 ms intervals, including their left and right balance. Peaks can be overtones. Legato and quiet notes can escape detection.
+[Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) constrains the response layout. Local checks enforce track order, bars, ranges, note counts, releases, chronology, monophony when requested and the GM percussion range. [Audio input](https://developers.openai.com/api/docs/guides/audio-understanding) uses mono or stereo 16-bit WAV. Isolated clips get measured attacks, YIN pitch clues or spectral peaks for polyphonic material. Split mix measures sustained spectral peaks in overlapping 125 ms windows at 25 ms intervals, including their left and right balance. Peaks can be overtones. It also lists each sharp rise above 4 kHz with its level, which is where hats, cymbals and snares show. A kick does not show there. Legato and quiet notes can escape detection.
 
 **Review on** permits one additional paid request if no part of the draft is usable. It sends the original context and draft again. Pitch differences are listening hints and never trigger a paid review alone. No automatic retries on HTTP errors, incomplete streams or refusals. Requests use [Responses streaming](https://developers.openai.com/api/docs/guides/streaming-responses/) over HTTPS with redirects refused and `store: false`. This setting does not guarantee zero provider retention.
 
@@ -210,6 +210,23 @@ The API trials used authored MIDI, synthetic stems and mixes rendered from them.
 | Four-stem continuation | One request returned 29 drum hits, 14 bass notes, 22 chord notes and 18 lead notes, 17.75 s and $0.0451. |
 | Editor bridge with selected backing takes | A two-bar source, four-bar bass bridge and one-bar landing. 26 generated notes in 5.55 s. Estimate $0.0427, reported usage valued at $0.0359. |
 | Reusing eight bars across bass and lead requests | 1,026 cache tokens written, then 1,026 read. First request $0.0197, second $0.0100. The two output lengths differed slightly. |
+
+### Split mix drums on 13 December 2026
+
+Repeating the mix test under **Earlier workflow trials** showed that its drums were the unstable part. Twelve runs, four of each mix, matched all 38 pitched notes every time. The drums matched between 8 and 24 of 24, and five runs matched 15 or fewer. Those requests carried the spectral lines and no list of drum hits.
+
+Split mix now also sends each sharp rise above 4 kHz with its level. Twelve more runs with that list matched 22 drum hits every time.
+
+| Stereo quartet, four runs each | Matched of 248 | Matched drums of 96 | Runs with 15 or fewer drums |
+| --- | ---: | ---: | ---: |
+| Wide panning, before | 228 | 76 | 1 |
+| Narrower panning, before | 208 | 56 | 3 |
+| Changed panning and an echo, before | 232 | 80 | 1 |
+| Wide panning, with drum hits | 240 | 88 | 0 |
+| Narrower panning, with drum hits | 240 | 88 | 0 |
+| Changed panning and an echo, with drum hits | 239 | 88 | 0 |
+
+The two hits missed in every run with the list are the off-beat kicks, which the model placed on beat three. A kick has no rise above 4 kHz. On the echoed mix each of those four runs also returned a short extra chord of three or six notes. The twelve runs with the list cost $0.034 each on average.
 
 ### Arranger trials
 

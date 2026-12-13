@@ -85,6 +85,7 @@ namespace afterbar {
 Json output(const Json&);
 Clip parseScore(const Json&, Grid, const Plan&, std::string*, bool);
 Json partials(const Clip&);
+Json drumHits(const Clip&);
 } // namespace afterbar
 
 static Clip decode(const std::string& response, Grid grid, const Plan& plan) {
@@ -190,6 +191,71 @@ TEST_CASE("Split mix evidence names each sustained pitch with its place and side
     CHECK(spans[1][1] == 3840);
     CHECK(spans[1][2] == 64);
     CHECK(spans[1][3] == 10);
+}
+
+// A held note, a second note that starts at tick 2880 with no drum beside it, and four 40 ms noise bursts: at
+// ticks 480 and 2400, half as loud at 1440, and a fifth as loud at 2550, as an echo of the one before it.
+static Clip heldNoteWithBursts() {
+    Clip mix{{120, 4, 4}, 1, {}, std::vector<float>(96000), 48000};
+    mix.right.resize(96000);
+    for (int i = 0; i < 96000; ++i) {
+        const float held = float(.3 * std::sin(6.283185307179586 * i * 220. / 48000.));
+        const float late = i < 72000 ? 0.f : float(.3 * std::sin(6.283185307179586 * (i - 72000) * 110. / 48000.));
+        mix.audio[size_t(i)] = held + late;
+        mix.right[size_t(i)] = held - late;
+    }
+    unsigned seed = 59;
+    auto burst = [&](int tick, float level) {
+        const int start = tick * 25;
+        for (int j = 0; j < 1920; ++j) {
+            seed = seed * 1664525u + 1013904223u;
+            const float noise = float(double(seed >> 8) / 8388608. - 1.) * level * float(std::exp(-j / 480.));
+            mix.audio[size_t(start + j)] += noise;
+            mix.right[size_t(start + j)] += noise;
+        }
+    };
+    burst(480, .4f);
+    burst(1440, .2f);
+    burst(2400, .4f);
+    burst(2550, .08f);
+    return mix;
+}
+
+TEST_CASE("Split mix evidence lists each drum hit with its level, and no note attack", "[hits]") {
+    // Each hit is a tick and its level in dB below the loudest.
+    const auto list = drumHits(heldNoteWithBursts());
+    INFO(list.dump());
+    REQUIRE(list.size() == 4);
+    const std::array ticks{480, 1440, 2400, 2550}, levels{0, -6, 0, -14};
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK(std::abs(list[i][0].get<int>() - ticks[i]) <= 4);
+        CHECK(std::abs(list[i][1].get<int>() - levels[i]) <= 1);
+    }
+    // Nothing above 4 kHz can be measured in a recording sampled below 12 kHz.
+    const Clip narrow{{120, 4, 4}, 1, {}, std::vector<float>(16000, .1f), 8000};
+    CHECK(drumHits(narrow).empty());
+    // A loop cut while a note sounds starts at full level. That is no hit.
+    Clip cut{{120, 4, 4}, 1, {}, std::vector<float>(96000), 48000};
+    for (int i = 0; i < 96000; ++i)
+        cut.audio[size_t(i)] = float(.5 * std::cos(6.283185307179586 * i * 220. / 48000.));
+    CHECK(drumHits(cut).empty());
+}
+
+TEST_CASE("A Split mix request carries the drum hits beside the pitch lines, and no list when there are none") {
+    const auto text = [](const Clip& mix) {
+        return Json::parse(request(mix, {}, {Mode::extract, 1, false, {}}))["input"][0]["content"].dump();
+    };
+    const auto mix = heldNoteWithBursts();
+    const auto with = text(mix);
+    CHECK(with.find("Measured sustained spectral lines") != std::string::npos);
+    CHECK(with.find("Measured sharp rises above 4 kHz [absolute tick, dB below the loudest]") != std::string::npos);
+    CHECK(with.find(drumHits(mix).dump()) != std::string::npos);
+    Clip tone = mix;
+    for (int i = 0; i < 96000; ++i)
+        tone.audio[size_t(i)] = tone.right[size_t(i)] = float(.3 * std::sin(6.283185307179586 * i * 220. / 48000.));
+    const auto without = text(tone);
+    CHECK(without.find("Measured sustained spectral lines") != std::string::npos);
+    CHECK(without.find("Measured sharp rises") == std::string::npos);
 }
 
 TEST_CASE("An empty reply reads the same whatever the status") {
