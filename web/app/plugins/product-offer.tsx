@@ -17,6 +17,7 @@ import {
   sellsHere,
   storeKey,
 } from "../../lib/store.ts";
+import EmailSignup from "../email-signup.tsx";
 import SaleTerms from "../sale-terms.tsx";
 
 interface OfferNotesInput {
@@ -94,6 +95,7 @@ export interface ProductOfferProps {
 
 // What a plug-in page offers at the top: Buy when this deployment's store sells it and a release
 // exists (or the feed is temporarily unavailable), and every download its GitHub release links.
+// Under a free plug-in's downloads sits the email list's form, which the download never waits on.
 // Buy links are GETs that open a checkout, so crawlers must not follow them (rel="nofollow";
 // robots.txt also keeps them off /api/).
 export const ProductOffer = ({
@@ -191,6 +193,9 @@ export const ProductOffer = ({
         </p>
       )}
       {product.tier === "paid" && <SaleTerms className="offer__note" />}
+      {product.tier === "free" && downloads.length > 0 && (
+        <EmailSignup id="download-signup" product={{ name, slug }} />
+      )}
     </div>
   );
 };

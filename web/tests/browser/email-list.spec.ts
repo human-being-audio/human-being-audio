@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { PRODUCTS } from "../../lib/catalog.ts";
 import { emailList } from "../../lib/email-list.ts";
+
+// A free plug-in's page: its downloads are where the list's form sits once there is a list.
+const free = PRODUCTS.find((product) => product.tier === "free")?.slug ?? "";
 
 // The site's build in CI has no email list configured: nothing may offer a list that isn't there.
 test("without the email list configured, no page offers a signup or mentions the list", async ({
@@ -8,7 +12,7 @@ test("without the email list configured, no page offers a signup or mentions the
 }) => {
   test.skip(emailList() !== null, "this server has the email list configured");
   const pages = await Promise.all(
-    ["/", "/support", "/privacy"].map(async (path) => {
+    ["/", "/support", "/privacy", `/plugins/${free}`].map(async (path) => {
       const response = await request.get(path);
       return { html: await response.text(), path };
     })

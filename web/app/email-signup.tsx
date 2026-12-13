@@ -5,11 +5,14 @@ import "./email-signup.css";
 interface EmailSignupProps {
   readonly id: string;
   readonly invalid?: boolean;
+  // The plug-in whose free download the form sits beside: it names the form and its counts.
+  readonly product?: { readonly slug: string; readonly name: string };
 }
 
 // The list's signup form: a plain POST, so it works without JavaScript. Absent until the list is
 // configured. `invalid` shows it again after an address that wasn't one, focused, with the error.
-const EmailSignup = ({ id, invalid = false }: EmailSignupProps) => {
+// app/track-clicks.tsx fills `source` with the visit's utm_source as the form is sent.
+const EmailSignup = ({ id, invalid = false, product }: EmailSignupProps) => {
   if (emailList() === null) {
     return null;
   }
@@ -23,7 +26,11 @@ const EmailSignup = ({ id, invalid = false }: EmailSignupProps) => {
       id={id}
       method="post"
     >
-      <label htmlFor={field}>Get our email about plugin updates</label>
+      <label htmlFor={field}>
+        {product === undefined
+          ? "Get our email about plugin updates"
+          : `Hear when ${product.name} is updated`}
+      </label>
       <div className="signup__row">
         <input
           aria-describedby={invalid ? `${error} ${hint}` : hint}
@@ -46,10 +53,16 @@ const EmailSignup = ({ id, invalid = false }: EmailSignupProps) => {
         </p>
       )}
       <p className="muted" id={hint}>
-        About one email a month on what changed, plus one when a new plugin
+        {product !== undefined && "Optional: the download needs no address. "}
+        About one email a month on what changed
+        {product !== undefined && " in our plugins"}, plus one when a new plugin
         comes out. We’ll mail you a link to confirm first, and every email has a
         link to leave.
       </p>
+      {product !== undefined && (
+        <input name="product" type="hidden" value={product.slug} />
+      )}
+      <input name="source" type="hidden" />
       <div aria-hidden="true" className="signup__trap">
         <label>
           Leave this empty

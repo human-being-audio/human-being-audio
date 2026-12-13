@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { PLATFORMS, STUDIO } from "../lib/catalog.ts";
 import type { Release } from "../lib/releases.ts";
 
@@ -18,6 +20,8 @@ export interface UnlistedProductsProps {
   title: string;
   lede: string;
   products: readonly UnlistedProduct[];
+  // Shown after the products: /lab's email signup.
+  after?: ReactNode;
 }
 
 // GitHub's release list, searched for the product: every version it published.
@@ -89,6 +93,7 @@ const UnlistedProducts = ({
   title,
   lede,
   products,
+  after,
 }: UnlistedProductsProps) => (
   <main className="page" id="main">
     <div className="wrap">
@@ -124,6 +129,7 @@ const UnlistedProducts = ({
             </ul>
           </section>
         ))}
+        {after}
       </div>
     </div>
   </main>
