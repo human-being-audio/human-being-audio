@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate all 100 factory presets for Varactor 1.0.0 plus presets/programs.txt.
+"""Generate all 100 factory presets for Varactor plus presets/programs.txt.
 
 Spans 9 categories (Init, Acid Seq, Arp & Rave, Techno, West Coast, Bass, Leads, IDM, Pads & Chords)
 with bespoke 32-step polymetric sequences, arpeggiator lock patterns, 4 Motion LFO curves, and
