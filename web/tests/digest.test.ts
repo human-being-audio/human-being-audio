@@ -78,7 +78,7 @@ void test("a release's headlines are the bold lead-ins under What's new, as plai
   assert.deepEqual(headlines(NOTES[SECOND][0]), []);
 });
 
-void test("a month without paid releases makes no digest", () => {
+void test("a month without releases makes no digest", () => {
   assert.equal(composeDigest("2026-11", [], notesOf, ADDRESS), null);
 });
 
@@ -116,6 +116,40 @@ void test("one product's digest names its versions, its headlines, its notes and
     );
     assert.ok(part.includes(ADDRESS), "every mail carries the postal address");
   }
+});
+
+void test("a free plug-in's release links its download, and only a paid one sends owners to the portal", () => {
+  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+  assert.ok(free !== undefined);
+  const { name } = PRODUCTS_BY_SLUG[free];
+  const notes = (slug: ProductSlug): ReleaseNoteEntry[] =>
+    slug === free ? [note(free, "1.0.1", "Fixes.")] : notesOf(slug);
+  const alone = composeDigest(
+    "2026-11",
+    [{ slug: free, version: "1.0.1" }],
+    notes,
+    ADDRESS
+  );
+  assert.ok(alone !== null);
+  assert.ok(
+    alone.text.includes(
+      `Download ${name}, free: ${STUDIO.website}/plugins/${free}`
+    ),
+    alone.text
+  );
+  assert.ok(!alone.text.includes(PORTAL), "nothing free is in the portal");
+  const mixed = composeDigest(
+    "2026-11",
+    [
+      { slug: free, version: "1.0.1" },
+      { slug: FIRST, version: "1.2.0" },
+    ],
+    notes,
+    ADDRESS
+  );
+  assert.ok(mixed !== null);
+  assert.ok(mixed.text.includes("Own one of the paid plugins here?"));
+  assert.ok(mixed.text.includes(PORTAL));
 });
 
 void test("note text is escaped in the HTML and can't become a Resend variable", () => {
@@ -181,7 +215,7 @@ const row = (
   ...extra,
 });
 
-void test("the month's releases are read from GitHub: paid, listed, published that month, not drafts or pre-releases", async () => {
+void test("the month's releases are read from GitHub: listed, free ones included, published that month, not drafts or pre-releases", async () => {
   const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
   const pages: unknown[][] = [
     [
@@ -209,6 +243,7 @@ void test("the month's releases are read from GitHub: paid, listed, published th
   assert.equal(urls.length, 2);
   assert.deepEqual(found, [
     { slug: FIRST, version: "1.2.0" },
+    { slug: free, version: "1.0.0" },
     { slug: SECOND, version: "0.2.0" },
   ]);
 });

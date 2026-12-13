@@ -10,7 +10,7 @@ import {
   emailList,
 } from "../../../../lib/email-list.ts";
 
-// Monthly (vercel.json): last month's paid plug-in releases as one "What's new", created in
+// Monthly (vercel.json): last month's plug-in releases as one "What's new", created in
 // Resend as a draft for the owner to read and send. No releases, no draft.
 export const dynamic = "force-dynamic";
 

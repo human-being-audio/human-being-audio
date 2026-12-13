@@ -5,6 +5,7 @@ import { EXPERIMENTS, STUDIO } from "../../lib/catalog.ts";
 import { LAB_NOTES } from "../../lib/lab.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { readExperimentsForPage } from "../../lib/releases.ts";
+import EmailSignup from "../email-signup.tsx";
 import type { UnlistedProduct } from "../unlisted-products.tsx";
 import UnlistedProducts, { releasesOf } from "../unlisted-products.tsx";
 
@@ -41,6 +42,7 @@ const LabPage = async () => {
   );
   return (
     <UnlistedProducts
+      after={<EmailSignup id="lab-signup" />}
       eyebrow="Lab"
       lede="Plugins still being made. They are free and unfinished, with no support, and any of them may change or disappear."
       products={products}

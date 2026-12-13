@@ -24,9 +24,9 @@ export const metadata: Metadata = {
 };
 
 // Each claim here is checked against the code: the analytics events in app/track-clicks.tsx,
-// app/thanks/track-once.tsx and app/api/checkout/route.ts, the link tags in lib/utm.ts, plug-ins
-// that open no connection, and the email list in lib/email-list.ts, which the page mentions only
-// where the list is configured.
+// app/thanks/track-once.tsx, app/api/checkout/route.ts and lib/signup-count.ts, the link tags in
+// lib/utm.ts, plug-ins that open no connection, and the email list in lib/email-list.ts, which the
+// page mentions only where the list is configured.
 const PrivacyPage = () => {
   const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
   const list = emailList() !== null;
@@ -105,7 +105,10 @@ const PrivacyPage = () => {
                 How Vercel Web Analytics handles privacy ↗
               </a>
             </p>
-            <p>We also count four moments, to know whether the store works:</p>
+            <p>
+              We also count a few moments, to know whether the store and our
+              links work:
+            </p>
             <ul>
               <li>
                 someone pressed a Buy button, for which plugin or the bundle,
@@ -114,9 +117,16 @@ const PrivacyPage = () => {
               <li>our server opened a Polar checkout for it, with the same;</li>
               <li>Polar sent a buyer back to our thank-you page;</li>
               <li>
-                someone pressed a free download, and for which plugin and
-                platform.
+                someone pressed a free download, for which plugin and platform,
+                and the link tag’s source if there is one{list ? ";" : "."}
               </li>
+              {list && (
+                <li>
+                  someone asked to join our email list, from which plugin’s
+                  page, if it was one, and the link tag’s source if there is
+                  one; and someone confirmed and joined it. Never the address.
+                </li>
+              )}
             </ul>
             <p>
               These go to the same Vercel Web Analytics with the same details as
@@ -130,8 +140,12 @@ const PrivacyPage = () => {
               arrive by one, this browser tab keeps its tags in session storage,
               not a cookie, until you close the tab, and a Buy button passes
               them to the checkout. Polar then saves them with your order, so we
-              can see which post, video or email led to a sale. The tags name
-              the link, never you. A visit without them sends none.
+              can see which post, video or email led to a sale.{" "}
+              {list
+                ? "A free download and the email signup form pass"
+                : "A free download passes"}{" "}
+              on only the tag’s source, and only to the counts above. The tags
+              name the link, never you. A visit without them sends none.
             </p>
             <p>
               Fonts, pictures, audio and video all come from this site itself.

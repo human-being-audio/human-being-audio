@@ -179,8 +179,9 @@ export const previousMonth = (now: number = Date.now()): string => {
     .slice(0, 7);
 };
 
-// Paid plug-ins' releases published on GitHub during `month` (YYYY-MM): drafts and pre-releases
-// are left out, as the site's release list leaves them out.
+// The listed plug-ins' releases published on GitHub during `month` (YYYY-MM), free ones included:
+// the form beside a free download promises its updates. Drafts and pre-releases are left out, as
+// the site's release list leaves them out.
 export const releasesInMonth = async (
   month: string,
   read: JsonReader = readJson
@@ -189,7 +190,6 @@ export const releasesInMonth = async (
   for await (const { row, slug, version } of publishedEntries(read)) {
     if (
       isProductSlug(slug) &&
-      PAID.has(slug) &&
       typeof row.published_at === "string" &&
       row.published_at.startsWith(month)
     ) {
@@ -212,6 +212,7 @@ export const composeDigest = (
   postalAddress: string
 ): Mail | null => {
   const sections: Section[] = [];
+  let paid = 0;
   for (const slug of PRODUCT_SLUGS) {
     const versions = [
       ...new Set(releases.filter((r) => r.slug === slug).map((r) => r.version)),
@@ -228,10 +229,21 @@ export const composeDigest = (
         throw new Error(`No release note for ${slug} ${missing.join(", ")}`);
       }
       const points = entries.flatMap(headlines);
+      const { name } = PRODUCTS_BY_SLUG[slug];
+      paid += PAID.has(slug) ? 1 : 0;
       sections.push({
-        links: [changelogLink(slug)],
+        // A buyer's new version is in the portal (the outro); a free one is on its page.
+        links: PAID.has(slug)
+          ? [changelogLink(slug)]
+          : [
+              {
+                href: absolute(pluginPath(slug)),
+                text: `Download ${name}, free`,
+              },
+              changelogLink(slug),
+            ],
         points: [...new Set(points)].slice(0, MAX_POINTS),
-        title: `${PRODUCTS_BY_SLUG[slug].name} ${andList.format(versions)}`,
+        title: `${name} ${andList.format(versions)}`,
       });
     }
   }
@@ -239,17 +251,24 @@ export const composeDigest = (
     return null;
   }
   const label = monthLabel(month);
+  const owners =
+    paid === sections.length
+      ? "Own one of these?"
+      : "Own one of the paid plugins here?";
   return render(
     {
       heading: `What's new: ${label}`,
       intro: [[`What changed in our plugins in ${label}.`]],
-      outro: [
-        [
-          "Own one of these? The new version is in your ",
-          { href: PORTAL, text: "customer portal" },
-          ": sign in with the email you bought with, download it and install it over the old one.",
-        ],
-      ],
+      outro:
+        paid === 0
+          ? []
+          : [
+              [
+                `${owners} The new version is in your `,
+                { href: PORTAL, text: "customer portal" },
+                ": sign in with the email you bought with, download it and install it over the old one.",
+              ],
+            ],
       sections,
       subject: `What's new in ${STUDIO.publisher} plugins, ${label}`,
     },
