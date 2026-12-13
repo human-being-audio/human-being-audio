@@ -68,7 +68,7 @@ std::vector<NoteEvent> buildPhrase(const std::string& phrase, double sr, double 
     } else if (phrase == "pluck" || phrase == "westcoast" || phrase == "idm") {
         // Elastic West Coast LPG bongo / melodic percussion scatter across octaves & dynamics.
         constexpr std::array<int, 14> notes{48, 60, 55, 67, 51, 63, 58, 70, 48, 62, 55, 65, 51, 67};
-        constexpr std::array<double, 14> beats{0.0, 0.5, 0.875, 1.5, 2.0, 2.5, 3.0,
+        constexpr std::array<double, 14> beats{0.0, 0.5, 0.875, 1.5,  2.0,  2.5, 3.0,
                                                3.5, 4.0, 4.625, 5.25, 5.75, 6.5, 7.25};
         for (std::size_t i = 0; i < notes.size(); ++i) {
             const float vel = (i % 3 == 0) ? 0.96f : ((i % 2 == 0) ? 0.78f : 0.62f);

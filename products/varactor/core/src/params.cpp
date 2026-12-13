@@ -56,8 +56,7 @@ std::string stripStSuffix(std::string s) {
 }
 
 bool isSpeedParam(ParamId id) noexcept {
-    return id == ParamId::mod1Speed || id == ParamId::mod2Speed || id == ParamId::mod3Speed ||
-           id == ParamId::mod4Speed;
+    return id == ParamId::mod1Speed || id == ParamId::mod2Speed || id == ParamId::mod3Speed || id == ParamId::mod4Speed;
 }
 
 } // namespace
@@ -193,8 +192,8 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
         if (!pSt.active)
             continue;
         if (lSt.prob < 100) {
-            const std::uint32_t h = (static_cast<std::uint32_t>(i) * 2654435761u) ^
-                                    (static_cast<std::uint32_t>(lIdx) * 1597334677u);
+            const std::uint32_t h =
+                (static_cast<std::uint32_t>(i) * 2654435761u) ^ (static_cast<std::uint32_t>(lIdx) * 1597334677u);
             if (static_cast<int>(h % 100u) >= static_cast<int>(lSt.prob))
                 continue;
         }
@@ -207,15 +206,15 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
         const std::uint8_t vel = lSt.accent ? 122u : 94u;
         for (int r = 0; r < ratch; ++r) {
             const bool slideTail = lSt.slide && (r == ratch - 1);
-            const double durQ = slideTail ? (subStepQ * 1.08)
-                                          : std::max(0.03, subStepQ * (ratch > 1 ? std::min(gate, 0.90) : gate));
-            const auto tOn = static_cast<std::uint32_t>(
-                std::clamp<long long>(std::llround((startQ + static_cast<double>(r) * subStepQ) * kPpq), 0, endTick - 1));
-            const auto nextSubTick = (r + 1 < ratch)
-                                         ? static_cast<std::uint32_t>(std::clamp<long long>(
-                                               std::llround((startQ + static_cast<double>(r + 1) * subStepQ) * kPpq),
-                                               tOn + 1, endTick))
-                                         : endTick;
+            const double durQ =
+                slideTail ? (subStepQ * 1.08) : std::max(0.03, subStepQ * (ratch > 1 ? std::min(gate, 0.90) : gate));
+            const auto tOn = static_cast<std::uint32_t>(std::clamp<long long>(
+                std::llround((startQ + static_cast<double>(r) * subStepQ) * kPpq), 0, endTick - 1));
+            const auto nextSubTick =
+                (r + 1 < ratch)
+                    ? static_cast<std::uint32_t>(std::clamp<long long>(
+                          std::llround((startQ + static_cast<double>(r + 1) * subStepQ) * kPpq), tOn + 1, endTick))
+                    : endTick;
             const auto tOff = static_cast<std::uint32_t>(std::clamp<long long>(
                 std::llround((startQ + static_cast<double>(r) * subStepQ + durQ) * kPpq), tOn + 1, nextSubTick));
             events.push_back(hba::core::SmfEvent::msg(tOn, 1, 0x90u, midiNote, vel));

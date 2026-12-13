@@ -40,9 +40,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override {
-        return engine_.tailSeconds(currentParams(), modulation.routes());
-    }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modulation.routes()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -58,7 +56,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void enqueuePing(float strength) noexcept {
         const float clamped = std::clamp(strength, 0.1f, 1.4f);
         float cur = pendingPing_.load(std::memory_order_relaxed);
-        while (cur < clamped && !pendingPing_.compare_exchange_weak(cur, clamped, std::memory_order_acq_rel)) {}
+        while (cur < clamped && !pendingPing_.compare_exchange_weak(cur, clamped, std::memory_order_acq_rel)) {
+        }
     }
     void enqueueTouchPlay(bool active, int midiNote, int chordMode) noexcept {
         touchCmd_.store(packTouchCmd(active, midiNote, chordMode), std::memory_order_release);

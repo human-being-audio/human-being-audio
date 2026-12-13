@@ -9,7 +9,8 @@
 //   Right Top-Right (x=850..1256, y=12..214): Live 48-Band Spectrum & Analytical Diode-Acid + LPG Response
 //     (draggable A=Acid Cutoff/Res & L=LPG Offset/Bloom orbs, clickable Circuit Route & Acid Model).
 //   Right Bottom (x=654..1256, y=224..354): Live Interactive 16/32-Step Polymetric Groove Ribbon
-//     (dual chartreuse pitch playhead + cyan lock playhead; click toggles gate, drag Y=pitch, right-click cycles Accent/Slide/Ratchet).
+//     (dual chartreuse pitch playhead + cyan lock playhead; click toggles gate, drag Y=pitch, right-click cycles
+//     Accent/Slide/Ratchet).
 //   Bottom Strip (y=364..404): 6 station tabs on left + canonical hba::kit::SourceStrip on right.
 #include "panels.h"
 
@@ -157,10 +158,11 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                         return "Ping Vactrol LPG";
                     if (i == 3)
                         return std::string("Sequencer mode, ") +
-                               std::string(choices::seqMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::seqMode))]);
+                               std::string(
+                                   choices::seqMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::seqMode))]);
                     if (i == 4)
                         return ctx_.model.bounceState() == BounceState::ready ? "Drag WAV loop, ready"
-                                                                               : "Bounce WAV loop";
+                                                                              : "Bounce WAV loop";
                     return "Drag sequence MIDI clip";
                 },
                 [this, i]() { activateChipFromKeyboard(i); });
@@ -243,12 +245,12 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0a0b0fu);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float foldAmt =
-            snap.active ? std::clamp(snap.effectiveFoldAmount, 0.0f, 1.0f) : std::clamp(played[ParamId::foldAmount], 0.0f, 1.0f);
-        const float foldSym =
-            snap.active ? std::clamp(snap.effectiveFoldSym, -1.0f, 1.0f) : std::clamp(played[ParamId::foldSym], -1.0f, 1.0f);
-        const float fmIdx =
-            snap.active ? std::clamp(snap.effectiveFmIndex, 0.0f, 1.0f) : std::clamp(played[ParamId::fmIndex], 0.0f, 1.0f);
+        const float foldAmt = snap.active ? std::clamp(snap.effectiveFoldAmount, 0.0f, 1.0f)
+                                          : std::clamp(played[ParamId::foldAmount], 0.0f, 1.0f);
+        const float foldSym = snap.active ? std::clamp(snap.effectiveFoldSym, -1.0f, 1.0f)
+                                          : std::clamp(played[ParamId::foldSym], -1.0f, 1.0f);
+        const float fmIdx = snap.active ? std::clamp(snap.effectiveFmIndex, 0.0f, 1.0f)
+                                        : std::clamp(played[ParamId::fmIndex], 0.0f, 1.0f);
         const auto foldModel = static_cast<FoldModel>(played.choice(ParamId::foldModel));
         const float glow = std::clamp(std::max(snap.vactrolGlow, pingFlash_), 0.0f, 1.0f);
         const float acc = std::clamp(snap.accentSurge + pingFlash_ * 0.65f, 0.0f, 1.0f);
@@ -291,7 +293,8 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             "PLAY",
             "HOLD",
             "PING",
-            seqMode == SeqMode::off ? "SEQ" : (seqMode == SeqMode::seq ? "SEQ" : (seqMode == SeqMode::arp ? "ARP" : "LOCK")),
+            seqMode == SeqMode::off ? "SEQ"
+                                    : (seqMode == SeqMode::seq ? "SEQ" : (seqMode == SeqMode::arp ? "ARP" : "LOCK")),
             bState == BounceState::rendering ? "..." : "WAV",
             "MIDI",
         };
@@ -409,12 +412,14 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                 if (snap.active) {
                     const int wIdx = static_cast<int>(colT * static_cast<float>(kTelemetryWavePts - 1));
                     const double liveW = static_cast<double>(snap.foldWave[static_cast<std::size_t>(wIdx)]);
-                    const double liveBlend = (0.18 + 0.62 * static_cast<double>(z)) * (0.35 + 0.65 * static_cast<double>(glow));
+                    const double liveBlend =
+                        (0.18 + 0.62 * static_cast<double>(z)) * (0.35 + 0.65 * static_cast<double>(glow));
                     folded = folded * (1.0 - liveBlend * 0.55) + liveW * liveBlend * 0.95;
                 }
                 // Soft Hann window taper at outer X edges so the 3D manifold floats cleanly in space
                 const float edgeEnv = 0.25f + 0.75f * std::sin(kPi * colT);
-                const float yVal = static_cast<float>(std::clamp(folded, -1.45, 1.45)) * edgeEnv * (0.72f + 0.35f * energy);
+                const float yVal =
+                    static_cast<float>(std::clamp(folded, -1.45, 1.45)) * edgeEnv * (0.72f + 0.35f * energy);
                 mesh[static_cast<std::size_t>(s)][static_cast<std::size_t>(c)] = project(u, yVal, z);
             }
         }
@@ -483,8 +488,8 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             float ox = lx, oy = ly;
             constexpr int kLiss = 56;
             for (int pass = 0; pass < 2; ++pass) {
-                canvas.setColor(
-                    hba::ui::colour::withAlpha(lCol, pass == 0 ? (snap.active ? 0.26f : 0.12f) : (snap.active ? 0.88f : 0.36f)));
+                canvas.setColor(hba::ui::colour::withAlpha(lCol, pass == 0 ? (snap.active ? 0.26f : 0.12f)
+                                                                           : (snap.active ? 0.88f : 0.36f)));
                 const float lw = ctx_.px(pass == 0 ? 3.2f : 1.3f);
                 for (int i = 0; i < kLiss; ++i) {
                     const float frac = static_cast<float>(i) / static_cast<float>(kLiss - 1);
@@ -494,10 +499,11 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                         const int qIdx = (idx + kTelemetryWavePts / 4) % kTelemetryWavePts;
                         const float f0 = snap.foldWave[static_cast<std::size_t>(idx)];
                         const float fq = snap.foldWave[static_cast<std::size_t>(qIdx)];
-                        const float sDiff =
-                            (snap.outWaveL[static_cast<std::size_t>(idx)] - snap.outWaveR[static_cast<std::size_t>(idx)]);
+                        const float sDiff = (snap.outWaveL[static_cast<std::size_t>(idx)] -
+                                             snap.outWaveR[static_cast<std::size_t>(idx)]);
                         const float rx = std::clamp(f0 * 0.78f + sDiff * 0.35f, -1.0f, 1.0f);
-                        const float ry = std::clamp(fq * 0.78f + snap.outWaveL[static_cast<std::size_t>(idx)] * 0.25f, -1.0f, 1.0f);
+                        const float ry =
+                            std::clamp(fq * 0.78f + snap.outWaveL[static_cast<std::size_t>(idx)] * 0.25f, -1.0f, 1.0f);
                         pxPt = lx + rx * lr * 0.86f;
                         pyPt = ly - ry * lr * 0.86f;
                     } else {
@@ -554,15 +560,16 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         if (hit != hoveredChip_) {
             hoveredChip_ = hit;
             ctx_.leaveTip(*this);
-            if (hit == 4 && (ctx_.model.bounceState() == BounceState::idle ||
-                             ctx_.model.bounceState() == BounceState::failed)) {
+            if (hit == 4 &&
+                (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)) {
                 ctx_.model.prepareWavBounce(false);
             }
             redraw();
         }
         if (hit >= 0) {
             static constexpr std::array<std::string_view, 6> kTips{
-                "Toggle Touch Play to audition while dragging Fold Depth and FM Index; Shift-click or scroll for chord.",
+                "Toggle Touch Play to audition while dragging Fold Depth and FM Index; Shift-click or scroll for "
+                "chord.",
                 "Latch and hold an audition chord while sculpting parameters; Shift-click or scroll for chord.",
                 "Trigger a manual West Coast LED strike into the CdS vactrol cell.",
                 "Cycle Sequencer mode: Off, 32-Step Seq, Arp, or Arp+Lock.",
@@ -603,8 +610,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 filePressAt_ = e.position;
-                if (ctx_.model.bounceState() == BounceState::idle ||
-                    ctx_.model.bounceState() == BounceState::failed)
+                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
                     ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;
@@ -899,7 +905,8 @@ class VactrolHaloCard final : public visage::Frame, public Live {
         const auto mode = static_cast<LpgMode>(played.choice(ParamId::lpgMode));
         const float gFast = snap.active ? std::clamp(snap.vactrolFast, 0.0f, 1.0f) : 0.25f;
         const float gSlow = snap.active ? std::clamp(snap.vactrolSlow, 0.0f, 1.0f) : 0.35f;
-        const float glow = std::clamp(std::max(snap.vactrolGlow, (shockwave_ > 0.0f ? (1.0f - shockwave_) : 0.0f)), 0.0f, 1.0f);
+        const float glow =
+            std::clamp(std::max(snap.vactrolGlow, (shockwave_ > 0.0f ? (1.0f - shockwave_) : 0.0f)), 0.0f, 1.0f);
         const float lpgHz = snap.active ? snap.effectiveLpgHz : played[ParamId::lpgCutoff];
 
         // Header + clickable LPG Mode pill
@@ -1160,17 +1167,19 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         hline(canvas, 0.0f, headH, w, ctx_.px(1.0f), t.inkA(0.07f));
 
         const std::string title = "DIODE-ACID  ·  " + upper(choices::acidModel[static_cast<std::size_t>(acidModel)]);
-        caps(canvas, ctx_, title, ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(10.0f), 0.88f, 7.6f, visage::Font::kLeft,
-             0.0f, acidLight());
+        caps(canvas, ctx_, title, ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(10.0f), 0.88f, 7.6f, visage::Font::kLeft, 0.0f,
+             acidLight());
 
         // Clickable Circuit Route pill on top right
         layoutRouteRect();
         canvas.setColor(t.inkA(0.06f));
         canvas.roundedRectangle(routeRect_.x, routeRect_.y, routeRect_.w, routeRect_.h, ctx_.px(3.5f));
         canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.42f));
-        canvas.roundedRectangleBorder(routeRect_.x, routeRect_.y, routeRect_.w, routeRect_.h, ctx_.px(3.5f), ctx_.px(0.8f));
+        canvas.roundedRectangleBorder(routeRect_.x, routeRect_.y, routeRect_.w, routeRect_.h, ctx_.px(3.5f),
+                                      ctx_.px(0.8f));
         caps(canvas, ctx_, upper(choices::circuitRoute[static_cast<std::size_t>(route)]), routeRect_.x,
-             routeRect_.y + ctx_.px(4.0f), ctx_.px(10.0f), 0.90f, 6.8f, visage::Font::kCenter, routeRect_.w, cyanLight());
+             routeRect_.y + ctx_.px(4.0f), ctx_.px(10.0f), 0.90f, 6.8f, visage::Font::kCenter, routeRect_.w,
+             cyanLight());
 
         const float gx = ctx_.px(12.0f);
         const float gy = headH + ctx_.px(10.0f);
@@ -1363,9 +1372,7 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };
 
-    void layoutRouteRect() {
-        routeRect_ = {width() - ctx_.px(102.0f), ctx_.px(4.0f), ctx_.px(94.0f), ctx_.px(18.0f)};
-    }
+    void layoutRouteRect() { routeRect_ = {width() - ctx_.px(102.0f), ctx_.px(4.0f), ctx_.px(94.0f), ctx_.px(18.0f)}; }
 
     void updateOrbs() {
         const float gx = ctx_.px(12.0f);
@@ -1496,8 +1503,8 @@ class StageSeqRibbon final : public visage::Frame, public Live {
         char title[96];
         std::snprintf(title, sizeof title, "POLYMETRIC SEQ  ·  %d×%d  ·  %s", pitchLen, lockLen,
                       upper(choices::seqRate[static_cast<std::size_t>(choiceOf(ctx_, ParamId::seqRate))]).c_str());
-        caps(canvas, ctx_, title, ctx_.px(10.0f), ctx_.px(7.5f), ctx_.px(10.0f), 0.88f, 7.4f, visage::Font::kLeft,
-             0.0f, cyanLight());
+        caps(canvas, ctx_, title, ctx_.px(10.0f), ctx_.px(7.5f), ctx_.px(10.0f), 0.88f, 7.4f, visage::Font::kLeft, 0.0f,
+             cyanLight());
 
         // 4 compact top-right pills: MODE, 1-16/17-32, LATCH, OPEN SEQ
         layoutPills();
@@ -1608,7 +1615,8 @@ class StageSeqRibbon final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override {
         if (e.position.y >= ctx_.px(28.0f)) {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::seqMode),
-                          "Click a step to toggle, drag vertically for pitch, or right-click to cycle Accent, Slide, and Ratchet.");
+                          "Click a step to toggle, drag vertically for pitch, or right-click to cycle Accent, Slide, "
+                          "and Ratchet.");
         } else {
             ctx_.leaveTip(*this);
         }
@@ -1802,7 +1810,7 @@ class StationStrip final : public visage::Frame, public Live {
     explicit StationStrip(Context& ctx) : ctx_(ctx) {
         ctx_.live.push_back(this);
         static constexpr const char* kNames[kStationCount] = {
-            "Complex Osc station", "Fold and Vactrol LPG station", "Acid Filter station",
+            "Complex Osc station",       "Fold and Vactrol LPG station",  "Acid Filter station",
             "Sequencer and Arp station", "Envelopes and Voicing station", "Space and Drive station"};
         for (int i = 0; i < kStationCount; ++i) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
@@ -1831,7 +1839,7 @@ class StationStrip final : public visage::Frame, public Live {
         for (int i = 0; i < kStationCount; ++i)
             if (tabSpots_[static_cast<std::size_t>(i)])
                 tabSpots_[static_cast<std::size_t>(i)]->setBounds(tabs_[static_cast<std::size_t>(i)].x, 0.0f,
-                                                                   tabs_[static_cast<std::size_t>(i)].w, height());
+                                                                  tabs_[static_cast<std::size_t>(i)].w, height());
     }
 
     void tick() override {

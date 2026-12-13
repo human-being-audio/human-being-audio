@@ -87,7 +87,8 @@ struct Adaa2Wavefolder {
         return x * (1.0 - amt) + wet * comp * amt;
     }
 
-    // Core ADAA2 nonlinear fold step matching vr::law::foldTransfer(model, x) with zero aliasing & turning-point safety.
+    // Core ADAA2 nonlinear fold step matching vr::law::foldTransfer(model, x) with zero aliasing & turning-point
+    // safety.
     double processCore(FoldModel model, double x) noexcept HBA_NONBLOCKING {
         const double xSafe = std::isfinite(x) ? x : 0.0;
         const double x0 = std::clamp(xSafe, -12.0, 12.0);

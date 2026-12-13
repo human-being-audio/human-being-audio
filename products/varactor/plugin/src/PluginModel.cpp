@@ -18,8 +18,7 @@ PluginModel::~PluginModel() {
     if (seqEditDepth_ > 0) {
         if (seqDirty_) {
             processor_.sequence.commit();
-            processor_.updateHostDisplay(
-                juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
+            processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
             seqDirty_ = false;
         }
         seqEditDepth_ = 0;
@@ -58,8 +57,7 @@ void PluginModel::endSeqEdit() {
     if (seqEditDepth_ == 0) {
         if (seqDirty_) {
             processor_.sequence.commit();
-            processor_.updateHostDisplay(
-                juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
+            processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
             seqDirty_ = false;
         }
         dropIfUnchanged();
@@ -202,7 +200,8 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         int count = 0;
         for (int pos = 0; pos < kFrames; pos += 256) {
             const int n = std::min(256, kFrames - pos);
-            eng.process(preset.params, {132.0, static_cast<double>(pos) / 10909.0, true}, expr, bL.data(), bR.data(), n);
+            eng.process(preset.params, {132.0, static_cast<double>(pos) / 10909.0, true}, expr, bL.data(), bR.data(),
+                        n);
             if (pos >= 2560) {
                 const auto& snap = eng.telemetry();
                 for (int b = 0; b < 24; ++b) {

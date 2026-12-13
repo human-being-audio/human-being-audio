@@ -60,15 +60,18 @@ void readSeqJson(const hba::core::Json& arr, SeqPattern& out) {
         if (const auto it = item.find("on"); it != item.end() && it->is_boolean())
             s.active = it->get<bool>();
         if (const auto it = item.find("semi"); it != item.end() && it->is_number())
-            s.semi = static_cast<std::int8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), -24, 24));
+            s.semi =
+                static_cast<std::int8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), -24, 24));
         if (const auto it = item.find("accent"); it != item.end() && it->is_boolean())
             s.accent = it->get<bool>();
         if (const auto it = item.find("slide"); it != item.end() && it->is_boolean())
             s.slide = it->get<bool>();
         if (const auto it = item.find("ratchet"); it != item.end() && it->is_number())
-            s.ratchet = static_cast<std::uint8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), 1, 4));
+            s.ratchet =
+                static_cast<std::uint8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), 1, 4));
         if (const auto it = item.find("prob"); it != item.end() && it->is_number())
-            s.prob = static_cast<std::uint8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), 0, 100));
+            s.prob =
+                static_cast<std::uint8_t>(std::clamp<int>(static_cast<int>(std::lround(it->get<double>())), 0, 100));
         if (const auto it = item.find("fold"); it != item.end() && it->is_number())
             s.foldLock = it->get<float>();
         if (const auto it = item.find("cut"); it != item.end() && it->is_number())

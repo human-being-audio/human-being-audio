@@ -496,9 +496,8 @@ struct Engine::Impl {
         const bool wasGated = v.active && v.gate;
         const bool isSteal = v.active && !isMono && !sameVoiceNote;
         const bool doLegato = wasGated && (slide || (voiceMode == VoiceMode::legato && isMono));
-        const bool shouldGlide =
-            slide || (glideMode == GlideMode::always && hasLastNote) ||
-            (glideMode == GlideMode::legato && wasGated && (isMono || sameVoiceNote));
+        const bool shouldGlide = slide || (glideMode == GlideMode::always && hasLastNote) ||
+                                 (glideMode == GlideMode::legato && wasGated && (isMono || sameVoiceNote));
 
         if (!v.active || isSteal) {
             if (isSteal && (std::abs(v.lastOutL) > 1.0e-5 || std::abs(v.lastOutR) > 1.0e-5)) {
@@ -548,7 +547,8 @@ struct Engine::Impl {
             v.modEnv.trigger();
             v.pitchPunchEnv = 1.0;
             v.noiseBurstEnv = 1.0;
-            const double strikeEnergy = (0.35 + 0.65 * vel) + (trigAccent ? 0.35 : 0.0) + static_cast<double>(pingLock) * 0.45;
+            const double strikeEnergy =
+                (0.35 + 0.65 * vel) + (trigAccent ? 0.35 : 0.0) + static_cast<double>(pingLock) * 0.45;
             if (voiceMode == VoiceMode::para) {
                 paraLpgL.triggerStrike(strikeEnergy);
                 paraLpgR.triggerStrike(strikeEnergy);
@@ -712,7 +712,8 @@ struct Engine::Impl {
         }
     }
 
-    void handleNoteOn(int midiNote, float velocity, int memberChannel, const Params* paramsOpt) noexcept HBA_NONBLOCKING {
+    void handleNoteOn(int midiNote, float velocity, int memberChannel,
+                      const Params* paramsOpt) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
         const int ch = std::clamp(memberChannel, 0, 16);
@@ -778,10 +779,9 @@ struct Engine::Impl {
             }
             if (!anyActive) {
                 // Audition a crisp West Coast ping on last played note (or C3) when idle!
-                const std::size_t pingIdx =
-                    voiceNoteOn(hasLastNote ? lastPlayedMidiNote : 48,
-                                static_cast<float>(std::clamp(pStrength, 0.3, 1.0)), hba::dsp::MemberNotes::kAudition,
-                                true, false, 0.0f, 0.0f, 0.65f);
+                const std::size_t pingIdx = voiceNoteOn(
+                    hasLastNote ? lastPlayedMidiNote : 48, static_cast<float>(std::clamp(pStrength, 0.3, 1.0)),
+                    hba::dsp::MemberNotes::kAudition, true, false, 0.0f, 0.0f, 0.65f);
                 voices[pingIdx].ampEnv.value = 1.0;
                 voices[pingIdx].modEnv.value = 1.0;
                 releaseVoice(voices[pingIdx]);
@@ -804,7 +804,8 @@ struct Engine::Impl {
 
             // 1. Advance Polymetric Sequencer / Arpeggiator
             dsp::SeqEventQueue seqEvents{};
-            const double chunkPpq = transport.playing ? (transport.ppq + (static_cast<double>(offset) / sampleRate) * (bpm / 60.0)) : 0.0;
+            const double chunkPpq =
+                transport.playing ? (transport.ppq + (static_cast<double>(offset) / sampleRate) * (bpm / 60.0)) : 0.0;
             seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, params, sequence, seqEvents);
             const double slideMs = static_cast<double>(params[ParamId::seqSlideTime]);
             for (int e = 0; e < seqEvents.count; ++e) {
@@ -967,14 +968,13 @@ struct Engine::Impl {
                 const double mSlide = std::clamp(static_cast<double>(expression.slide) +
                                                      static_cast<double>(chanSlide[static_cast<std::size_t>(mCh)]),
                                                  -1.0, 1.0);
-                const double mPres =
-                    std::clamp(std::max(static_cast<double>(expression.pressure),
-                                        std::max(static_cast<double>(chanPressure[static_cast<std::size_t>(mCh)]),
-                                                 static_cast<double>(notePressure[static_cast<std::size_t>(v.midiNote)]))),
-                               0.0, 1.0);
+                const double mPres = std::clamp(
+                    std::max(static_cast<double>(expression.pressure),
+                             std::max(static_cast<double>(chanPressure[static_cast<std::size_t>(mCh)]),
+                                      static_cast<double>(notePressure[static_cast<std::size_t>(v.midiNote)]))),
+                    0.0, 1.0);
 
-                vSrc[static_cast<std::size_t>(ModSource::vactrol)] =
-                    isPara ? paraLpgL.conductance : v.lpgL.conductance;
+                vSrc[static_cast<std::size_t>(ModSource::vactrol)] = isPara ? paraLpgL.conductance : v.lpgL.conductance;
                 vSrc[static_cast<std::size_t>(ModSource::seqFold)] = v.stepFoldLock;
                 vSrc[static_cast<std::size_t>(ModSource::seqCut)] = v.stepCutLock;
                 vSrc[static_cast<std::size_t>(ModSource::seqAcc)] = std::clamp(v.accentCap, 0.0, 1.0);
@@ -984,7 +984,8 @@ struct Engine::Impl {
                     std::clamp((v.currentNotePitch - 60.0) / 48.0, -1.0, 1.0);
                 vSrc[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
                 vSrc[static_cast<std::size_t>(ModSource::bend)] =
-                    std::clamp(static_cast<double>(expression.pitchBend) + mBendSt / std::max(1.0, static_cast<double>(memberBendRange)),
+                    std::clamp(static_cast<double>(expression.pitchBend) +
+                                   mBendSt / std::max(1.0, static_cast<double>(memberBendRange)),
                                -1.0, 1.0);
                 vSrc[static_cast<std::size_t>(ModSource::slide)] = mSlide;
                 vSrc[static_cast<std::size_t>(ModSource::pressure)] = mPres;
@@ -998,15 +999,17 @@ struct Engine::Impl {
                 const AdsrCoefs modCoefs = makeAdsrCoefs(sampleRate, vp[ParamId::modAttack], vp[ParamId::modDecay],
                                                          vp[ParamId::modSustain], vp[ParamId::modRelease]);
 
-                const double activeGlideMs = (v.slideRateMs >= 0.0) ? v.slideRateMs : static_cast<double>(vp[ParamId::glideMs]);
-                const double glideAlpha = (activeGlideMs <= 0.1)
-                                              ? 1.0
-                                              : (1.0 - std::exp(-1.0 / (activeGlideMs * 0.001 * sampleRate)));
-                // Snappy 7.5 ms analog drum-head transient decay (decays cleanly within ~22 ms — zero Atari laser tail!).
+                const double activeGlideMs =
+                    (v.slideRateMs >= 0.0) ? v.slideRateMs : static_cast<double>(vp[ParamId::glideMs]);
+                const double glideAlpha =
+                    (activeGlideMs <= 0.1) ? 1.0 : (1.0 - std::exp(-1.0 / (activeGlideMs * 0.001 * sampleRate)));
+                // Snappy 7.5 ms analog drum-head transient decay (decays cleanly within ~22 ms — zero Atari laser
+                // tail!).
                 const double punchDecay = std::exp(-1.0 / (0.0075 * sampleRate));
                 const double accentDecay = std::exp(-1.0 / (0.140 * sampleRate));
                 const double noiseBurstDecay = std::exp(-1.0 / (0.024 * sampleRate));
-                // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on chords).
+                // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on
+                // chords).
                 const double analogDriftSt =
                     0.015 * std::sin(freePhaseSec * (0.43 + 0.17 * static_cast<double>(vi)) + v.voiceRnd * 3.14) +
                     0.012 * v.voiceRnd;
@@ -1023,7 +1026,8 @@ struct Engine::Impl {
                 const double subLevel = static_cast<double>(vp[ParamId::subLevel]);
                 const double detuneAmt = static_cast<double>(vp[ParamId::unisonDetune]);
 
-                const double foldAmt = std::clamp(static_cast<double>(vp[ParamId::foldAmount]) + v.stepFoldLock * 0.65, 0.0, 1.0);
+                const double foldAmt =
+                    std::clamp(static_cast<double>(vp[ParamId::foldAmount]) + v.stepFoldLock * 0.65, 0.0, 1.0);
                 const double foldSym = static_cast<double>(vp[ParamId::foldSym]);
                 const double foldTone = static_cast<double>(vp[ParamId::foldTone]);
                 const double foldMix = static_cast<double>(vp[ParamId::foldMix]);
@@ -1031,7 +1035,8 @@ struct Engine::Impl {
                 const double noiseLevel = static_cast<double>(vp[ParamId::noiseLevel]);
 
                 const double lpgBaseHz = static_cast<double>(vp[ParamId::lpgCutoff]);
-                const double lpgStrike = static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.velocity);
+                const double lpgStrike =
+                    static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.velocity);
                 const double lpgDecayMs = static_cast<double>(vp[ParamId::lpgDecay]);
                 const double lpgRes = static_cast<double>(vp[ParamId::lpgRes]);
                 const double lpgDamp = static_cast<double>(vp[ParamId::lpgDamp]);
@@ -1080,15 +1085,17 @@ struct Engine::Impl {
                     }
 
                     // Compute Acid cutoff with keytrack, CV envelope sweep, step lock & accent surge.
-                    // Clamp consistently to audible ceiling (never osFs*0.44 = 42 kHz) so 1x/2x/4x Quality match identically!
+                    // Clamp consistently to audible ceiling (never osFs*0.44 = 42 kHz) so 1x/2x/4x Quality match
+                    // identically!
                     const double ktOct = acidKeytrack * ((v.currentNotePitch - 60.0) / 12.0);
                     const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(mEnv) *
                                           (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.velocity);
                     const double accOct = acidAccentAmt * 2.5 * v.accentCap;
                     const double lockOct = v.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
-                    const double effAcidHz = std::clamp(
-                        acidBaseHz * analogFilterSpread * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, maxAcidHz);
+                    const double effAcidHz =
+                        std::clamp(acidBaseHz * analogFilterSpread * std::exp2(ktOct + envOct + accOct + lockOct), 20.0,
+                                   maxAcidHz);
                     const double effAcidRes = std::clamp(acidResBase + acidAccentAmt * 0.22 * v.accentCap, 0.0, 1.0);
                     const double effAcidDrive = std::clamp(acidDrive + acidAccentAmt * 0.25 * v.accentCap, 0.0, 1.0);
 
@@ -1111,14 +1118,16 @@ struct Engine::Impl {
                         double crossBiasSum = 0.0;
 
                         for (int u = 0; u < uniCount; ++u) {
-                            const double detCents = kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
-                                                    detuneAmt * 38.0;
+                            const double detCents =
+                                kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
+                                detuneAmt * 38.0;
                             const double layerHz = baseHz * std::exp2(detCents / 1200.0);
                             const double layerModHz = std::clamp(layerHz * modMult, 4.0, osFs * 0.43);
                             const auto res = v.osc[static_cast<std::size_t>(u)].tick(
                                 layerHz, layerModHz, osFs, oscShape, xmodMode, oscSym, fmIndex, fbAmount, modLevel);
-                            const double pan = kUnisonPanTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
-                                               (0.35 + 0.65 * detuneAmt);
+                            const double pan =
+                                kUnisonPanTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
+                                (0.35 + 0.65 * detuneAmt);
                             const double gL = std::sqrt(0.5 * (1.0 - pan)) * uniGain;
                             const double gR = std::sqrt(0.5 * (1.0 + pan)) * uniGain;
                             oscL += res.mainSig * gL;
@@ -1155,11 +1164,10 @@ struct Engine::Impl {
                             const double paraTailFloor =
                                 v.gate ? 0.0 : std::min(v.releaseFloorCap, paraLpgL.conductance * 0.45);
                             const double paraVoiceGate =
-                                (lpgMode == LpgMode::ping)
-                                    ? std::max(aEnv, std::min(1.0, paraLpgL.conductance * 1.35))
-                                    : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca)
-                                           ? std::max(aEnv, paraTailFloor)
-                                           : aEnv);
+                                (lpgMode == LpgMode::ping) ? std::max(aEnv, std::min(1.0, paraLpgL.conductance * 1.35))
+                                                           : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca)
+                                                                  ? std::max(aEnv, paraTailFloor)
+                                                                  : aEnv);
                             const double paraScale = paraVoiceGate * velAmpScale * 0.54;
                             if (circuitRoute == CircuitRoute::splitSub) {
                                 const double sL = fL * paraScale;
@@ -1193,15 +1201,19 @@ struct Engine::Impl {
                             case CircuitRoute::lpgToAcid: {
                                 const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
                                 const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL = v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR = v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aL =
+                                    v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aR =
+                                    v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                                 outVoiceL = l1 * (1.0 - acidMix) + aL * acidMix;
                                 outVoiceR = r1 * (1.0 - acidMix) + aR * acidMix;
                                 break;
                             }
                             case CircuitRoute::acidToLpg: {
-                                const double aL = v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR = v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aL =
+                                    v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aR =
+                                    v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                                 const double mL = sigL * (1.0 - acidMix) + aL * acidMix;
                                 const double mR = sigR * (1.0 - acidMix) + aR * acidMix;
                                 outVoiceL = v.lpgL.processAudio(mL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
@@ -1211,8 +1223,10 @@ struct Engine::Impl {
                             case CircuitRoute::parallel: {
                                 const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
                                 const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL = v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR = v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aL =
+                                    v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aR =
+                                    v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                                 outVoiceL = 0.5 * l1 + 0.5 * (sigL * (1.0 - acidMix) + aL * acidMix);
                                 outVoiceR = 0.5 * r1 + 0.5 * (sigR * (1.0 - acidMix) + aR * acidMix);
                                 break;
@@ -1220,8 +1234,10 @@ struct Engine::Impl {
                             case CircuitRoute::splitSub: {
                                 const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
                                 const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL = v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR = v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aL =
+                                    v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aR =
+                                    v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                                 const double subVca = law::vactrolVcaGain(lpgMode, lpgBaseHz, vactrolG);
                                 outVoiceL = l1 * (1.0 - acidMix) + aL * acidMix + subAudio * subVca;
                                 outVoiceR = r1 * (1.0 - acidMix) + aR * acidMix + subAudio * subVca;
@@ -1235,7 +1251,8 @@ struct Engine::Impl {
                             const double envGain =
                                 (lpgMode == LpgMode::ping)
                                     ? std::max(aEnv, std::min(1.0, vactrolG * 1.35))
-                                    : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca) ? std::max(aEnv, tailFloor) : aEnv);
+                                    : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca) ? std::max(aEnv, tailFloor)
+                                                                                             : aEnv);
                             const double amp = envGain * velAmpScale * 0.60;
                             const double vOutL = outVoiceL * amp;
                             const double vOutR = outVoiceR * amp;
@@ -1314,8 +1331,8 @@ struct Engine::Impl {
                     paraLpgR.vSlow = paraLpgL.vSlow;
 
                     const double ktOct = acidKeytrack * ((paraLeadPitch[ni] - 60.0) / 12.0);
-                    const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(pMod) *
-                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * pVel);
+                    const double envOct =
+                        acidEnvAmt * 5.0 * law::acidCvCurve(pMod) * (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * pVel);
                     const double accOct = acidAccentAmt * 2.5 * pAcc;
                     const double lockOct = paraLeadCutLock[ni] * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
@@ -1343,15 +1360,19 @@ struct Engine::Impl {
                         case CircuitRoute::lpgToAcid: {
                             const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
                             const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double aL = paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR = paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL =
+                                paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aR =
+                                paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             outBusL = l1 * (1.0 - acidMix) + aL * acidMix;
                             outBusR = r1 * (1.0 - acidMix) + aR * acidMix;
                             break;
                         }
                         case CircuitRoute::acidToLpg: {
-                            const double aL = paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR = paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL =
+                                paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aR =
+                                paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double mL = sL * (1.0 - acidMix) + aL * acidMix;
                             const double mR = sR * (1.0 - acidMix) + aR * acidMix;
                             outBusL = paraLpgL.processAudio(mL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
@@ -1361,8 +1382,10 @@ struct Engine::Impl {
                         case CircuitRoute::parallel: {
                             const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
                             const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double aL = paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR = paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL =
+                                paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aR =
+                                paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             outBusL = 0.5 * l1 + 0.5 * (sL * (1.0 - acidMix) + aL * acidMix);
                             outBusR = 0.5 * r1 + 0.5 * (sR * (1.0 - acidMix) + aR * acidMix);
                             break;
@@ -1370,8 +1393,10 @@ struct Engine::Impl {
                         case CircuitRoute::splitSub: {
                             const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
                             const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double aL = paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR = paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL =
+                                paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aR =
+                                paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double subVca = law::vactrolVcaGain(lpgMode, lpgBaseHz, gCds);
                             outBusL = l1 * (1.0 - acidMix) + aL * acidMix + subS * subVca;
                             outBusR = r1 * (1.0 - acidMix) + aR * acidMix + subS * subVca;
@@ -1471,8 +1496,8 @@ struct Engine::Impl {
             snap.vactrolFast = static_cast<float>(maxVacFast);
             snap.vactrolSlow = static_cast<float>(maxVacSlow);
             snap.accentSurge = static_cast<float>(std::clamp(maxAccent, 0.0, 1.0));
-            snap.foldEnergy = static_cast<float>(
-                std::clamp(chunkFoldEnergy / std::max(1.0, static_cast<double>(chunk)), 0.0, 1.0));
+            snap.foldEnergy =
+                static_cast<float>(std::clamp(chunkFoldEnergy / std::max(1.0, static_cast<double>(chunk)), 0.0, 1.0));
             snap.phaseSpin = static_cast<float>(visualPhaseSpin);
             snap.modSends = globalSends;
             snap.modulated = Matrix::shown(params, globalSums);
@@ -1583,7 +1608,8 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
 void Engine::triggerPing(float strength) noexcept HBA_NONBLOCKING {
     const float clamped = std::clamp(strength, 0.1f, 1.4f);
     float cur = impl_->pendingPing.load(std::memory_order_relaxed);
-    while (cur < clamped && !impl_->pendingPing.compare_exchange_weak(cur, clamped, std::memory_order_acq_rel)) {}
+    while (cur < clamped && !impl_->pendingPing.compare_exchange_weak(cur, clamped, std::memory_order_acq_rel)) {
+    }
 }
 
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
@@ -1612,10 +1638,10 @@ void Engine::clearNotePressures() noexcept HBA_NONBLOCKING {
 
 void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
     constexpr std::array<std::array<int, 4>, 4> kChords{{
-        {0, -1, -1, -1},   // 0: Single note
-        {0, 7, 12, -1},    // 1: Power fifth + octave
-        {0, 3, 7, 10},     // 2: Minor 7th
-        {0, 4, 7, 11},     // 3: Major 7th
+        {0, -1, -1, -1}, // 0: Single note
+        {0, 7, 12, -1},  // 1: Power fifth + octave
+        {0, 3, 7, 10},   // 2: Minor 7th
+        {0, 4, 7, 11},   // 3: Major 7th
     }};
     const int cm = std::clamp(chordMode, 0, 3);
     const int base = std::clamp(midiNote, 12, 108);

@@ -16,14 +16,14 @@ namespace vr {
 
 struct SeqStep {
     bool active = false;
-    std::int8_t semi = 0;   // -24..+24 semitone offset from root / played key
-    bool accent = false;    // Triggers 303/SBS wow-capacitor accent surge + bright LED strike
-    bool slide = false;     // Exponential pitch slide into next active step without gate retrigger
+    std::int8_t semi = 0;     // -24..+24 semitone offset from root / played key
+    bool accent = false;      // Triggers 303/SBS wow-capacitor accent surge + bright LED strike
+    bool slide = false;       // Exponential pitch slide into next active step without gate retrigger
     std::uint8_t ratchet = 1; // 1..4 sub-step retrigger bursts
     std::uint8_t prob = 100;  // 0..100% deterministic trigger probability
-    float foldLock = 0.0f;  // -1..+1 bipolar wavefolder depth lock
-    float cutoffLock = 0.0f; // -1..+1 bipolar acid cutoff lock
-    float pingLock = 0.0f;  // 0..1 extra vactrol LED ping strike lock
+    float foldLock = 0.0f;    // -1..+1 bipolar wavefolder depth lock
+    float cutoffLock = 0.0f;  // -1..+1 bipolar acid cutoff lock
+    float pingLock = 0.0f;    // 0..1 extra vactrol LED ping strike lock
 };
 
 struct SeqPattern {
@@ -56,16 +56,16 @@ inline SeqStep clampStep(SeqStep s) noexcept HBA_NONBLOCKING {
 inline SeqPattern defaultSeqPattern() noexcept {
     SeqPattern p{};
     constexpr std::array<int, 16> notes{0, 0, 12, 0, 3, 7, 10, 0, 0, 12, 15, 12, 7, 3, 5, -2};
-    constexpr std::array<bool, 16> gates{true,  false, true,  true,  true,  false, true,  true,
-                                         true,  true,  false, true,  true,  true,  false, true};
-    constexpr std::array<bool, 16> accs{true,  false, false, false, true,  false, false, false,
-                                        false, true,  false, false, true,  false, false, true};
+    constexpr std::array<bool, 16> gates{true, false, true,  true, true, false, true,  true,
+                                         true, true,  false, true, true, true,  false, true};
+    constexpr std::array<bool, 16> accs{true,  false, false, false, true, false, false, false,
+                                        false, true,  false, false, true, false, false, true};
     constexpr std::array<bool, 16> slides{false, false, true,  false, false, false, true,  false,
                                           false, true,  false, false, false, true,  false, false};
-    constexpr std::array<float, 16> folds{0.35f,  0.0f, -0.15f, 0.10f, 0.55f, 0.0f,  0.25f, -0.10f,
-                                          0.20f,  0.70f, 0.0f,  0.30f, 0.50f, 0.15f, 0.0f,  0.45f};
-    constexpr std::array<float, 16> cuts{0.30f,  0.0f,  0.15f, -0.15f, 0.45f, 0.0f,  0.20f, -0.10f,
-                                         0.10f,  0.60f, 0.0f,  0.25f,  0.40f, 0.10f, 0.0f,  0.35f};
+    constexpr std::array<float, 16> folds{0.35f, 0.0f,  -0.15f, 0.10f, 0.55f, 0.0f,  0.25f, -0.10f,
+                                          0.20f, 0.70f, 0.0f,   0.30f, 0.50f, 0.15f, 0.0f,  0.45f};
+    constexpr std::array<float, 16> cuts{0.30f, 0.0f,  0.15f, -0.15f, 0.45f, 0.0f,  0.20f, -0.10f,
+                                         0.10f, 0.60f, 0.0f,  0.25f,  0.40f, 0.10f, 0.0f,  0.35f};
     for (int i = 0; i < 16; ++i) {
         auto& st = p.steps[static_cast<std::size_t>(i)];
         st.active = gates[static_cast<std::size_t>(i)];

@@ -14,10 +14,10 @@ namespace {
 constexpr int kPresses = 10;
 
 constexpr std::array kLeftAlone{
-    vr::ParamId::oscShape,  vr::ParamId::foldModel, vr::ParamId::lpgMode,   vr::ParamId::acidModel,
+    vr::ParamId::oscShape,   vr::ParamId::foldModel, vr::ParamId::lpgMode,   vr::ParamId::acidModel,
     vr::ParamId::outputGain, vr::ParamId::touchPlay, vr::ParamId::voiceMode, vr::ParamId::glideMode,
-    vr::ParamId::glideMs,   vr::ParamId::bendRange, vr::ParamId::octave,    vr::ParamId::quality,
-    vr::ParamId::limit,     vr::ParamId::ceiling,
+    vr::ParamId::glideMs,    vr::ParamId::bendRange, vr::ParamId::octave,    vr::ParamId::quality,
+    vr::ParamId::limit,      vr::ParamId::ceiling,
 };
 
 struct Session {
@@ -36,9 +36,8 @@ void checkMutate(hba::host::MutateStart start) {
     REQUIRE(hba::host::startMutateFrom(model, start));
     const auto take =
         hba::host::probeMutate(model, kPresses, 1.0f, [&] { return model.noteLevel(s.processor->currentParams()); });
-    INFO("Preset=" << model.presetName() << ": " << take.made << " made, " << take.refused
-                   << " refused, loudest rise " << take.loudestRiseDb << " dB, deepest fall " << take.deepestFallDb
-                   << " dB");
+    INFO("Preset=" << model.presetName() << ": " << take.made << " made, " << take.refused << " refused, loudest rise "
+                   << take.loudestRiseDb << " dB, deepest fall " << take.deepestFallDb << " dB");
     CHECK(take.made >= kPresses / 2);
     CHECK(take.overLimit == 0);
     CHECK(take.silent == 0);
@@ -48,8 +47,9 @@ void checkMutate(hba::host::MutateStart start) {
 }
 } // namespace
 
-HBA_MUTATE_TESTS("Varactor Mutate stays within level limit, never falls silent, moves only marked params, undoes in one step",
-                 "[plugin][mutate]", checkMutate)
+HBA_MUTATE_TESTS(
+    "Varactor Mutate stays within level limit, never falls silent, moves only marked params, undoes in one step",
+    "[plugin][mutate]", checkMutate)
 
 TEST_CASE("Varactor Mutate never varies macros or protected controls", "[plugin][mutate]") {
     Session s;

@@ -125,8 +125,8 @@ TEST_CASE("Varactor preset JSON, via-scaled matrix, and 32-step polymetric seque
     REQUIRE(ratchMidi.size() > 32);
     // Walk MTrk events and verify NoteOn/NoteOff alternate cleanly without overlapping same pitch
     std::size_t pos = 0;
-    while (pos + 4 < ratchMidi.size() &&
-           !(ratchMidi[pos] == 'M' && ratchMidi[pos + 1] == 'T' && ratchMidi[pos + 2] == 'r' && ratchMidi[pos + 3] == 'k'))
+    while (pos + 4 < ratchMidi.size() && !(ratchMidi[pos] == 'M' && ratchMidi[pos + 1] == 'T' &&
+                                           ratchMidi[pos + 2] == 'r' && ratchMidi[pos + 3] == 'k'))
         ++pos;
     REQUIRE(pos + 8 < ratchMidi.size());
     pos += 8;
@@ -170,8 +170,10 @@ TEST_CASE("All five ADAA2 wavefolder laws have exact F2' == F1 and F1' == F0 der
         const auto model = static_cast<vr::FoldModel>(m);
         for (int k = -45; k <= 45; ++k) {
             const double x = static_cast<double>(k) * 0.113; // Avoids exact knot corners
-            const double numF0 = (vr::law::foldAntiderivative1(model, x + h) - vr::law::foldAntiderivative1(model, x - h)) / (2.0 * h);
-            const double numF1 = (vr::law::foldAntiderivative2(model, x + h) - vr::law::foldAntiderivative2(model, x - h)) / (2.0 * h);
+            const double numF0 =
+                (vr::law::foldAntiderivative1(model, x + h) - vr::law::foldAntiderivative1(model, x - h)) / (2.0 * h);
+            const double numF1 =
+                (vr::law::foldAntiderivative2(model, x + h) - vr::law::foldAntiderivative2(model, x - h)) / (2.0 * h);
             const double f0 = vr::law::foldTransfer(model, x);
             const double f1 = vr::law::foldAntiderivative1(model, x);
             REQUIRE(numF0 == Catch::Approx(f0).margin(1.0e-4));
@@ -180,7 +182,8 @@ TEST_CASE("All five ADAA2 wavefolder laws have exact F2' == F1 and F1' == F0 der
     }
 }
 
-TEST_CASE("Mod Ratio Lock snaps in log-frequency space and Vactrol cutoff blooms musically", "[core][math][regression]") {
+TEST_CASE("Mod Ratio Lock snaps in log-frequency space and Vactrol cutoff blooms musically",
+          "[core][math][regression]") {
     // Log-space Ratio Lock must map 0 st -> 1.0x, +7 st -> 1.5x, +12 st -> 2.0x, +19 st -> 3.0x, -12 st -> 0.5x!
     REQUIRE(vr::modFreqMultiplier(-24.0, 0.0, true) == Catch::Approx(0.25).margin(1.0e-6));
     REQUIRE(vr::modFreqMultiplier(-12.0, 0.0, true) == Catch::Approx(0.50).margin(1.0e-6));

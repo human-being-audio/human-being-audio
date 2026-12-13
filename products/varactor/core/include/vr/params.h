@@ -33,19 +33,7 @@ using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
-enum class Section : std::uint8_t {
-    macro,
-    osc,
-    fold,
-    lpg,
-    acid,
-    envelopes,
-    seq,
-    space,
-    voicing,
-    motion,
-    setup
-};
+enum class Section : std::uint8_t { macro, osc, fold, lpg, acid, envelopes, seq, space, voicing, motion, setup };
 
 enum class ParamId : std::uint8_t {
     // Bank 0 (0..7): Performance Macros
@@ -259,7 +247,14 @@ constexpr ParamId macroParam(int macro) noexcept {
 
 enum class OscShape : std::uint8_t { sine = 0, triangle = 1, saw = 2, pulse = 3, feedback = 4, count = 5 };
 enum class XModMode : std::uint8_t { tzFm = 0, sync = 1, ring = 2, feedback = 3, dualFold = 4, count = 5 };
-enum class FoldModel : std::uint8_t { buchla5 = 0, sineFold = 1, waveWrap = 2, asymPinch = 3, chebyshev = 4, count = 5 };
+enum class FoldModel : std::uint8_t {
+    buchla5 = 0,
+    sineFold = 1,
+    waveWrap = 2,
+    asymPinch = 3,
+    chebyshev = 4,
+    count = 5
+};
 enum class LpgMode : std::uint8_t { both = 0, lp = 1, vca = 2, ping = 3, count = 4 };
 enum class CircuitRoute : std::uint8_t { lpgToAcid = 0, acidToLpg = 1, parallel = 2, splitSub = 3, count = 4 };
 enum class AcidModel : std::uint8_t {
@@ -272,7 +267,16 @@ enum class AcidModel : std::uint8_t {
     count = 6
 };
 enum class SeqMode : std::uint8_t { off = 0, seq = 1, arp = 2, arpLock = 3, count = 4 };
-enum class ArpPattern : std::uint8_t { up = 0, down = 1, upDown = 2, random = 3, chord = 4, order = 5, acid = 6, count = 7 };
+enum class ArpPattern : std::uint8_t {
+    up = 0,
+    down = 1,
+    upDown = 2,
+    random = 3,
+    chord = 4,
+    order = 5,
+    acid = 6,
+    count = 7
+};
 enum class VoiceMode : std::uint8_t { poly = 0, para = 1, mono = 2, legato = 3, count = 4 };
 enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
 
@@ -304,7 +308,10 @@ inline constexpr std::array<std::string_view, 5> foldModel{
 };
 inline constexpr std::array<std::string_view, 4> lpgMode{"Both", "LP", "VCA", "Ping"};
 inline constexpr std::array<std::string_view, 4> circuitRoute{
-    "LPG -> Acid", "Acid -> LPG", "Parallel", "Split Sub",
+    "LPG -> Acid",
+    "Acid -> LPG",
+    "Parallel",
+    "Split Sub",
 };
 inline constexpr std::array<std::string_view, 6> acidModel{
     "Acid 18", "Ladder 24", "Liquid 12", "Acid BP", "Notch Morph", "Bypass",
@@ -323,7 +330,16 @@ inline constexpr std::array<std::string_view, 8> delayTime{
 inline constexpr std::array<std::string_view, 4> voiceMode{"Poly", "Para", "Mono", "Legato"};
 inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
 inline constexpr std::array<std::string_view, 5> bendRange{
-    "\xc2\xb1" "2 st", "\xc2\xb1" "7 st", "\xc2\xb1" "12 st", "\xc2\xb1" "24 st", "\xc2\xb1" "48 st",
+    "\xc2\xb1"
+    "2 st",
+    "\xc2\xb1"
+    "7 st",
+    "\xc2\xb1"
+    "12 st",
+    "\xc2\xb1"
+    "24 st",
+    "\xc2\xb1"
+    "48 st",
 };
 inline constexpr std::array<std::string_view, 5> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct", "+2 oct"};
 inline constexpr std::array<std::string_view, 3> quality{"1\xc3\x97", "2\xc3\x97", "4\xc3\x97"};
@@ -361,7 +377,8 @@ inline double modFreqMultiplier(double ratioSt, double fineCents, bool ratioLock
     const double fineMult = std::exp2(fineCents / 1200.0);
     if (!ratioLock)
         return rawRatio * fineMult;
-    // Snap to the nearest harmonic / West Coast bell ratio in log-frequency space so 0 st -> 1x, +12 st -> 2x, +19 st -> 3x!
+    // Snap to the nearest harmonic / West Coast bell ratio in log-frequency space so 0 st -> 1x, +12 st -> 2x, +19 st
+    // -> 3x!
     double best = kModRatios[0];
     double bestDist = std::abs(std::log2(rawRatio / best));
     for (std::size_t i = 1; i < kModRatios.size(); ++i) {
@@ -574,7 +591,8 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::mutates(0.36f, detail::bip(ParamId::foldSym, "foldSym", "Fold Bias", 0.0f, Section::fold, 0.0f, 1.2f)),
     detail::mutates(0.34f, detail::bip(ParamId::foldTone, "foldTone", "Fold Tilt", 0.08f, Section::fold, 0.0f, 1.2f)),
     detail::mutates(0.26f, detail::pct(ParamId::foldMix, "foldMix", "Fold Mix", 0.78f, Section::fold, 0.0f, 0.85f)),
-    detail::mutates(0.30f, detail::pct(ParamId::overdrive, "overdrive", "Overdrive", 0.18f, Section::fold, 0.0f, 0.85f)),
+    detail::mutates(0.30f,
+                    detail::pct(ParamId::overdrive, "overdrive", "Overdrive", 0.18f, Section::fold, 0.0f, 0.85f)),
     detail::mutates(0.22f,
                     detail::pct(ParamId::noiseLevel, "noiseLevel", "Noise Burst", 0.0f, Section::fold, 0.0f, 0.85f)),
     detail::mutates(0.28f,
@@ -598,9 +616,11 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::mutates(0.38f, detail::rng(ParamId::acidCutoff, "acidCutoff", "Acid Cutoff", 20.0f, 20000.0f, 3200.0f,
                                        Unit::hz, 0.0f, Section::acid, 0.0f, 6.0f)),
     detail::mutates(0.34f, detail::pct(ParamId::acidRes, "acidRes", "Acid Res", 0.32f, Section::acid, 0.0f, 0.85f)),
-    detail::mutates(0.34f, detail::bip(ParamId::acidEnvAmt, "acidEnvAmt", "Acid Env", 0.36f, Section::acid, 0.0f, 1.2f)),
+    detail::mutates(0.34f,
+                    detail::bip(ParamId::acidEnvAmt, "acidEnvAmt", "Acid Env", 0.36f, Section::acid, 0.0f, 1.2f)),
     detail::mutates(0.30f, detail::pct(ParamId::acidAccent, "acidAccent", "Accent", 0.45f, Section::acid, 0.0f, 0.90f)),
-    detail::mutates(0.30f, detail::pct(ParamId::acidDrive, "acidDrive", "Diode Drive", 0.24f, Section::acid, 0.0f, 0.85f)),
+    detail::mutates(0.30f,
+                    detail::pct(ParamId::acidDrive, "acidDrive", "Diode Drive", 0.24f, Section::acid, 0.0f, 0.85f)),
     detail::pct(ParamId::acidKeytrack, "acidKeytrack", "Key Track", 0.45f, Section::acid, 0.0f, 1.0f),
     detail::pct(ParamId::acidMix, "acidMix", "Filter Mix", 1.0f, Section::acid, 0.0f, 0.85f),
 
@@ -633,12 +653,14 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::pct(ParamId::seqLockDepth, "seqLockDepth", "Lock Depth", 0.85f, Section::seq, 0.0f, 1.0f),
 
     // Bank 7 (56..63): Dimension Chorus, Ping-Pong Delay, Dark Chamber & Master
-    detail::mutates(0.24f, detail::pct(ParamId::chorusMix, "chorusMix", "Dimension", 0.22f, Section::space, 0.0f, 0.90f)),
+    detail::mutates(0.24f,
+                    detail::pct(ParamId::chorusMix, "chorusMix", "Dimension", 0.22f, Section::space, 0.0f, 0.90f)),
     detail::mutates(0.22f, detail::pct(ParamId::delayMix, "delayMix", "Delay Mix", 0.20f, Section::space, 0.0f, 0.90f)),
     detail::ch(ParamId::delayTime, "delayTime", "Delay Time", choices::delayTime, 2, Section::space, 0.0f),
     detail::mutates(0.24f, detail::rng(ParamId::delayFb, "delayFb", "Delay Feedback", 0.0f, 0.92f, 0.42f, Unit::percent,
                                        1.0f, Section::space, 0.0f, 0.85f)),
-    detail::mutates(0.22f, detail::pct(ParamId::spaceMix, "spaceMix", "Dark Space", 0.18f, Section::space, 0.0f, 0.90f)),
+    detail::mutates(0.22f,
+                    detail::pct(ParamId::spaceMix, "spaceMix", "Dark Space", 0.18f, Section::space, 0.0f, 0.90f)),
     detail::mutates(0.22f, detail::rng(ParamId::stereoWidth, "stereoWidth", "Stereo Width", 0.0f, 2.0f, 1.15f,
                                        Unit::percent, 1.0f, Section::space, 0.0f, 1.0f)),
     detail::pct(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 0.0f, 1.0f),
@@ -655,7 +677,8 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
 
     // Non-automatable Setup, Calibration, Polymetry & Motion Speeds
-    detail::ch(ParamId::unisonVoices, "unisonVoices", "Unison", choices::unisonVoices, 0, Section::voicing, 0.0f, false),
+    detail::ch(ParamId::unisonVoices, "unisonVoices", "Unison", choices::unisonVoices, 0, Section::voicing, 0.0f,
+               false),
     detail::tog(ParamId::modRatioLock, "modRatioLock", "Ratio Lock", true, Section::osc, false),
     detail::rng(ParamId::modFine, "modFine", "Mod Fine", -100.0f, 100.0f, 0.0f, Unit::cents, 1.0f, Section::osc, 0.0f,
                 100.0f, false),

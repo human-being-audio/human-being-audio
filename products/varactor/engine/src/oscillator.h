@@ -42,7 +42,7 @@ inline double evalCoreWave(OscShape shape, double phase, double dt, double sym) 
     case OscShape::sine: {
         // Phase-skewed sine: s = 0.5 is pure sine; off-center adds smooth warm 2nd harmonic belly.
         const double skew = (s - 0.5) * 1.15;
-        const double pw = p + skew * (0.5 / std::numbers::pi_v<double>) * std::sin(kTwoPi * p);
+        const double pw = p + skew * (0.5 / std::numbers::pi_v<double>)*std::sin(kTwoPi * p);
         return std::sin(kTwoPi * pw);
     }
     case OscShape::triangle: {
@@ -114,7 +114,8 @@ struct FeedbackOscLine {
 
     double tick(double driveSaw, double freqHz, double fs, double fbAmt, double sym) noexcept HBA_NONBLOCKING {
         const double safeFs = std::max(fs, 8000.0);
-        const double period = std::clamp(safeFs / std::max(freqHz, 20.0), 3.0, static_cast<double>(kFeedbackBufSize - 5));
+        const double period =
+            std::clamp(safeFs / std::max(freqHz, 20.0), 3.0, static_cast<double>(kFeedbackBufSize - 5));
         // Symmetry shifts comb resonance polarity smoothly & harmonic tap ratio.
         const double tapScale = 0.5 + 0.5 * std::clamp(sym, 0.05, 0.95);
         const double delayed = readCubic(period * tapScale);

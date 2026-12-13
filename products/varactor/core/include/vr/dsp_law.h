@@ -207,9 +207,7 @@ inline double foldDriveGain(double foldAmount) noexcept HBA_NONBLOCKING {
     return 1.0 + 8.5 * a * (0.45 + 0.55 * a);
 }
 
-inline double foldBiasOffset(double foldSym) noexcept HBA_NONBLOCKING {
-    return std::clamp(foldSym, -1.0, 1.0) * 1.15;
-}
+inline double foldBiasOffset(double foldSym) noexcept HBA_NONBLOCKING { return std::clamp(foldSym, -1.0, 1.0) * 1.15; }
 
 inline double foldTransfer(FoldModel model, double x) noexcept HBA_NONBLOCKING {
     switch (model) {
@@ -399,7 +397,8 @@ inline std::complex<double> acidResponse(AcidModel model, double cutoffHz, doubl
         return (g * g) / denom;
     }
     case AcidModel::acidBp: {
-        // Warm, punchy 12/24 dB hybrid ladder bandpass (p - p^3) retains rich low-mid body instead of thin 9 kHz shriek.
+        // Warm, punchy 12/24 dB hybrid ladder bandpass (p - p^3) retains rich low-mid body instead of thin 9 kHz
+        // shriek.
         const double k = acidFeedbackK(model, res);
         const auto p = g / (g + jT);
         const auto p2 = p * p;

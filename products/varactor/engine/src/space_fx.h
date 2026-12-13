@@ -125,7 +125,8 @@ struct SpaceFx {
         // Allocate 2-stage stereo Schroeder input diffusers.
         constexpr std::array<double, kDiffStages> kDiffMs{4.3, 11.7, 5.1, 13.1};
         for (int i = 0; i < kDiffStages; ++i) {
-            const int len = std::max(16, static_cast<int>(std::lround(kDiffMs[static_cast<std::size_t>(i)] * 0.001 * fs)));
+            const int len =
+                std::max(16, static_cast<int>(std::lround(kDiffMs[static_cast<std::size_t>(i)] * 0.001 * fs)));
             diffLen[static_cast<std::size_t>(i)] = len;
             diffBufs[static_cast<std::size_t>(i)].assign(static_cast<std::size_t>(len), 0.0);
         }
@@ -312,10 +313,14 @@ struct SpaceFx {
             const double sB = std::sin(kTwoPi * chorusPhaseB);
             const double cB = std::cos(kTwoPi * chorusPhaseB);
 
-            const double tL1 = readLinearMask(chorusR.data(), kChorusMask, chorusWrite, (0.0062 + 0.0026 * sA) * safeFs);
-            const double tL2 = readLinearMask(chorusL.data(), kChorusMask, chorusWrite, (0.0098 - 0.0022 * cB) * safeFs);
-            const double tR1 = readLinearMask(chorusL.data(), kChorusMask, chorusWrite, (0.0068 + 0.0026 * cA) * safeFs);
-            const double tR2 = readLinearMask(chorusR.data(), kChorusMask, chorusWrite, (0.0104 + 0.0022 * sB) * safeFs);
+            const double tL1 =
+                readLinearMask(chorusR.data(), kChorusMask, chorusWrite, (0.0062 + 0.0026 * sA) * safeFs);
+            const double tL2 =
+                readLinearMask(chorusL.data(), kChorusMask, chorusWrite, (0.0098 - 0.0022 * cB) * safeFs);
+            const double tR1 =
+                readLinearMask(chorusL.data(), kChorusMask, chorusWrite, (0.0068 + 0.0026 * cA) * safeFs);
+            const double tR2 =
+                readLinearMask(chorusR.data(), kChorusMask, chorusWrite, (0.0104 + 0.0022 * sB) * safeFs);
 
             const double rawWetL = 0.52 * (tL1 + tL2);
             const double rawWetR = 0.52 * (tR1 + tR2);
@@ -336,10 +341,10 @@ struct SpaceFx {
             delaySmoothedSamples += delaySmoothG * (c.delayTargetSamples - delaySmoothedSamples);
 
             const double tapL = readLinearMask(delayBufL.data(), delayMask, delayWrite, delaySmoothedSamples);
-            const double tapR = readLinearMask(
-                delayBufR.data(), delayMask, delayWrite,
-                c.pingPong ? delaySmoothedSamples
-                           : std::min(delaySmoothedSamples * 1.018, static_cast<double>(delayMask - 8)));
+            const double tapR =
+                readLinearMask(delayBufR.data(), delayMask, delayWrite,
+                               c.pingPong ? delaySmoothedSamples
+                                          : std::min(delaySmoothedSamples * 1.018, static_cast<double>(delayMask - 8)));
 
             delayDampL += delayLpG * (tapL - delayDampL);
             delayDampR += delayLpG * (tapR - delayDampR);
@@ -385,8 +390,8 @@ struct SpaceFx {
             double stepE = 0.0;
             for (int i = 0; i < kFdnLines; ++i) {
                 const auto idx = static_cast<std::size_t>(i);
-                const double raw = readLinearMod(fdnBufs[idx].data(), fdnBufSize[idx], fdnWrite[idx],
-                                                 fdnBaseDelay[idx] + modOff[idx]);
+                const double raw =
+                    readLinearMod(fdnBufs[idx].data(), fdnBufSize[idx], fdnWrite[idx], fdnBaseDelay[idx] + modOff[idx]);
                 fdnLp[idx] += c.spaceDampG * (raw - fdnLp[idx]);
                 fdnHp[idx] += fdnHpG * (fdnLp[idx] - fdnHp[idx]);
                 rd[idx] = fdnLp[idx] - fdnHp[idx];
@@ -414,7 +419,8 @@ struct SpaceFx {
             const double dR = tickDiffuser(3, tickDiffuser(2, r * send));
             stepE += std::abs(dL) + std::abs(dR);
 
-            const std::array<double, kFdnLines> inj{dL, dR, -dL * 0.8, dR * 0.8, dR * 0.7, -dL * 0.7, dL * 0.6, -dR * 0.6};
+            const std::array<double, kFdnLines> inj{dL,       dR,        -dL * 0.8, dR * 0.8,
+                                                    dR * 0.7, -dL * 0.7, dL * 0.6,  -dR * 0.6};
             for (int i = 0; i < kFdnLines; ++i) {
                 const auto idx = static_cast<std::size_t>(i);
                 const double nxt = std::tanh((inj[idx] + gFb * h[idx]) * 0.94);

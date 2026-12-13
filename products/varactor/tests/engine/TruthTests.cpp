@@ -25,8 +25,7 @@
 namespace {
 
 // Hann-windowed whole-cycle single-bin DFT ratio (matches hba::dsp::probe::responseAt accuracy to ~1e-5).
-template <typename ProcFn>
-double probeGainDb(ProcFn&& fn, double freqHz, double sampleRate) {
+template <typename ProcFn> double probeGainDb(ProcFn&& fn, double freqHz, double sampleRate) {
     const double w = 2.0 * std::numbers::pi_v<double> * freqHz / sampleRate;
     const double period = sampleRate / freqHz;
     const int settle = static_cast<int>(std::ceil(std::max(0.20 * sampleRate, 32.0 * period)));
@@ -55,7 +54,8 @@ double probeGainDb(ProcFn&& fn, double freqHz, double sampleRate) {
 
 } // namespace
 
-TEST_CASE("All six Acid/Nord/Liquid filter models match vr::law::acidResponse within 0.05 dB", "[engine][truth][acid]") {
+TEST_CASE("All six Acid/Nord/Liquid filter models match vr::law::acidResponse within 0.05 dB",
+          "[engine][truth][acid]") {
     constexpr double kSr = 48000.0;
     constexpr std::array<double, 6> kFreqs{80.0, 280.0, 750.0, 1200.0, 2600.0, 7500.0};
     constexpr std::array<double, 3> kResList{0.0, 0.50, 0.85};
@@ -96,11 +96,10 @@ TEST_CASE("Vactrol LPG frequency response matches vr::law::lpgResponse within 0.
                 const double expectedDb = 20.0 * std::log10(std::max(std::abs(h), 1.0e-9));
                 if (expectedDb < -55.0)
                     continue;
-                const double measuredDb = probeGainDb(
-                    [&](const double* in, double* out, int n) {
-                        vr::Engine::measureLpgBlock(mode, baseHz, res, cond, kSr, in, out, n);
-                    },
-                    f, kSr);
+                const double measuredDb =
+                    probeGainDb([&](const double* in, double* out,
+                                    int n) { vr::Engine::measureLpgBlock(mode, baseHz, res, cond, kSr, in, out, n); },
+                                f, kSr);
                 INFO("lpgMode=" << m << " cond=" << cond << " f=" << f << "Hz expected=" << expectedDb
                                 << "dB measured=" << measuredDb << "dB");
                 REQUIRE(std::abs(measuredDb - expectedDb) <= 0.05);
@@ -149,11 +148,13 @@ TEST_CASE("All five ADAA2 wavefolders match analytical foldTransfer within 0.05 
     const double drive = vr::law::foldDriveGain(0.85);
     for (int i = 0; i < 4096; ++i) {
         hiIn[static_cast<std::size_t>(i)] = std::sin(2.0 * std::numbers::pi_v<double> * f0 * i / kAliasSr);
-        naiveOut[static_cast<std::size_t>(i)] = vr::law::foldTransfer(vr::FoldModel::waveWrap, hiIn[static_cast<std::size_t>(i)] * drive);
+        naiveOut[static_cast<std::size_t>(i)] =
+            vr::law::foldTransfer(vr::FoldModel::waveWrap, hiIn[static_cast<std::size_t>(i)] * drive);
     }
     vr::Engine::measureWavefolderBlock(vr::FoldModel::waveWrap, 0.85, 0.0, kAliasSr, hiIn.data(), adaaOut.data(), 4096);
 
-    // Measure energy at an exact non-harmonic aliased frequency (7 * 1730 mod 48000, or 17*1730 -> 29410 -> folded to 18590 Hz)
+    // Measure energy at an exact non-harmonic aliased frequency (7 * 1730 mod 48000, or 17*1730 -> 29410 -> folded to
+    // 18590 Hz)
     auto measureToneEnergy = [&](const std::vector<double>& sig, double fHz) {
         double re = 0.0, im = 0.0;
         const double w = 2.0 * std::numbers::pi_v<double> * fHz / kAliasSr;
@@ -227,7 +228,8 @@ TEST_CASE("Polymetric 32-step Sequencer (5x7) & Arp+Lock advance deterministical
     REQUIRE(arpPeak > 0.02f);
 }
 
-TEST_CASE("Manual PING, Paraphonic mode, MPE isolation, and extreme parameter fuzz stay finite", "[engine][stability]") {
+TEST_CASE("Manual PING, Paraphonic mode, MPE isolation, and extreme parameter fuzz stay finite",
+          "[engine][stability]") {
     vr::Engine eng;
     eng.prepare(48000.0, 256);
     vr::Params p;
@@ -409,7 +411,8 @@ TEST_CASE("Pass 1 regressions: Poly/Para/Mono slide, mode switch, sample-0 seq, 
     }
 }
 
-TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, LPG note-off continuity, TouchPlay after allNotesOff, swung seek prob",
+TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, LPG note-off continuity, TouchPlay "
+          "after allNotesOff, swung seek prob",
           "[engine][regression]") {
     constexpr double kSr = 48000.0;
     std::array<float, 256> l{}, r{};
@@ -567,7 +570,8 @@ TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, L
     }
 }
 
-TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid cutoff, diffused SpaceFx sleep & crisp membrane punch",
+TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid cutoff, diffused SpaceFx sleep & crisp "
+          "membrane punch",
           "[engine][regression]") {
     constexpr double kSr = 48000.0;
     std::array<float, 256> l{}, r{};
@@ -684,8 +688,8 @@ TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid c
             eng.process(p, tr, expr, l.data(), r.data(), 256);
         float tailPeak = 0.0f;
         for (int i = 0; i < 256; ++i)
-            tailPeak = std::max(tailPeak, std::max(std::abs(l[static_cast<std::size_t>(i)]),
-                                                   std::abs(r[static_cast<std::size_t>(i)])));
+            tailPeak = std::max(
+                tailPeak, std::max(std::abs(l[static_cast<std::size_t>(i)]), std::abs(r[static_cast<std::size_t>(i)])));
         REQUIRE(tailPeak < 1.0e-5f);
     }
 }

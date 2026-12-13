@@ -33,12 +33,12 @@ struct TelemetrySnapshot {
     // Live music-reactive visual drivers (0..1)
     float ampEnvPeak = 0.0f;
     float modEnvPeak = 0.0f;
-    float vactrolGlow = 0.0f;      // Peak CdS photocell conductance (0..1)
-    float vactrolFast = 0.0f;      // Fast LED strike pulse component (0..1)
-    float vactrolSlow = 0.0f;      // Slow CdS trap persistence tail (0..1)
-    float accentSurge = 0.0f;      // Live wow-capacitor accent flash (0..1)
-    float foldEnergy = 0.0f;       // Post-wavefolder RMS energy (0..1)
-    float phaseSpin = 0.0f;        // Continuous music-reactive phase angle for 3D manifold parallax
+    float vactrolGlow = 0.0f; // Peak CdS photocell conductance (0..1)
+    float vactrolFast = 0.0f; // Fast LED strike pulse component (0..1)
+    float vactrolSlow = 0.0f; // Slow CdS trap persistence tail (0..1)
+    float accentSurge = 0.0f; // Live wow-capacitor accent flash (0..1)
+    float foldEnergy = 0.0f;  // Post-wavefolder RMS energy (0..1)
+    float phaseSpin = 0.0f;   // Continuous music-reactive phase angle for 3D manifold parallax
 
     // Effective post-modulation parameters for truthful live display curves
     float effectiveFoldAmount = 0.32f;

@@ -55,8 +55,8 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
 double Model::probeAcidDb(const Params& p, double hz) const {
     const auto& v = visuals();
     const auto model = static_cast<AcidModel>(p.choice(ParamId::acidModel));
-    const double cutHz =
-        v.active ? std::clamp(static_cast<double>(v.effectiveAcidHz), 20.0, 20000.0) : static_cast<double>(p[ParamId::acidCutoff]);
+    const double cutHz = v.active ? std::clamp(static_cast<double>(v.effectiveAcidHz), 20.0, 20000.0)
+                                  : static_cast<double>(p[ParamId::acidCutoff]);
     const double res = v.active ? static_cast<double>(v.effectiveAcidRes) : static_cast<double>(p[ParamId::acidRes]);
     const double mix = std::clamp(static_cast<double>(p[ParamId::acidMix]), 0.0, 1.0);
     const auto h = (1.0 - mix) + mix * law::acidResponse(model, cutHz, res, hz, engineRate());
@@ -78,8 +78,8 @@ double Model::probeCombinedDb(const Params& p, double hz) const {
     const auto lpgMode = static_cast<LpgMode>(p.choice(ParamId::lpgMode));
     const auto acidModel = static_cast<AcidModel>(p.choice(ParamId::acidModel));
     const double cond = v.active ? static_cast<double>(v.vactrolGlow) : 0.45;
-    const double cutHz =
-        v.active ? std::clamp(static_cast<double>(v.effectiveAcidHz), 20.0, 20000.0) : static_cast<double>(p[ParamId::acidCutoff]);
+    const double cutHz = v.active ? std::clamp(static_cast<double>(v.effectiveAcidHz), 20.0, 20000.0)
+                                  : static_cast<double>(p[ParamId::acidCutoff]);
     const double res = v.active ? static_cast<double>(v.effectiveAcidRes) : static_cast<double>(p[ParamId::acidRes]);
     const auto h = law::circuitResponse(route, lpgMode, static_cast<double>(p[ParamId::lpgCutoff]),
                                         static_cast<double>(p[ParamId::lpgRes]), cond, acidModel, cutHz, res,
@@ -115,8 +115,8 @@ std::string_view Model::destGroup(int param) const {
 }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Complex Osc", "Wavefolder", "Vactrol LPG", "Acid Filter", "Envelopes",
-            "Seq & Arp",   "Space & Drive", "Voicing", "Motion"};
+    return {"Complex Osc", "Wavefolder",    "Vactrol LPG", "Acid Filter", "Envelopes",
+            "Seq & Arp",   "Space & Drive", "Voicing",     "Motion"};
 }
 
 } // namespace vr::ui

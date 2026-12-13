@@ -238,8 +238,8 @@ struct SequencerRuntime {
     }
 
     // Advance sequencer by `numSamples` control-chunk samples; emits sample-accurate block events.
-    void advance(int numSamples, double sampleRate, double bpm, bool hostPlaying, double hostPpq,
-                 const Params& params, const SeqPattern& pattern, SeqEventQueue& out) noexcept HBA_NONBLOCKING {
+    void advance(int numSamples, double sampleRate, double bpm, bool hostPlaying, double hostPpq, const Params& params,
+                 const SeqPattern& pattern, SeqEventQueue& out) noexcept HBA_NONBLOCKING {
         out.clear();
         const auto mode = static_cast<SeqMode>(params.choice(ParamId::seqMode));
         const bool latch = params.on(ParamId::seqLatch);
@@ -326,8 +326,8 @@ struct SequencerRuntime {
         } else if (hostPlaying && hostPpq >= 0.0) {
             // Detect Ableton Live loop wraps or Arrangement seeks while running.
             const double expectedBeats = (static_cast<double>(numSamples) / safeFs) * (safeBpm / 60.0);
-            if (hasHostPpq && (hostPpq < prevHostPpq - 1.0e-4 ||
-                               std::abs(hostPpq - (prevHostPpq + expectedBeats)) > 0.12)) {
+            if (hasHostPpq &&
+                (hostPpq < prevHostPpq - 1.0e-4 || std::abs(hostPpq - (prevHostPpq + expectedBeats)) > 0.12)) {
                 releaseActiveNotes(out);
                 phaseSteps = hostPpq / stepQuarters;
                 currentStepIdx = swungIndexAt(phaseSteps) - 1;
@@ -459,7 +459,8 @@ struct SequencerRuntime {
                     return;
 
                 // In Arp+Lock mode, inactive steps in lock lane can act as rhythmic rests if pattern has rests,
-                // OR always play if Arp mode. Keep Arp+Lock always rhythmic & dense by respecting active if >= 4 steps active.
+                // OR always play if Arp mode. Keep Arp+Lock always rhythmic & dense by respecting active if >= 4 steps
+                // active.
                 if (pat == ArpPattern::chord) {
                     releaseActiveNotes(out);
                     const int chordN = std::min(poolCount, 6);
@@ -581,8 +582,8 @@ struct SequencerRuntime {
                 triggerCurrentStep(true);
             }
             // Check gate-off (skip if current step slides into next step!)
-            const double subStepFrac = fracInStep * static_cast<double>(ratchet) -
-                                       std::floor(fracInStep * static_cast<double>(ratchet));
+            const double subStepFrac =
+                fracInStep * static_cast<double>(ratchet) - std::floor(fracInStep * static_cast<double>(ratchet));
             if (gateOpen && !prevStepSlid && subStepFrac >= gateFrac) {
                 releaseActiveNotes(out);
             }
