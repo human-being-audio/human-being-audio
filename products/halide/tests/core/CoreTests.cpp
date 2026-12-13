@@ -180,6 +180,17 @@ TEST_CASE("Every mip removes harmonics above its octave limit", "[core]") {
     }
 }
 
+TEST_CASE("Osc B's Saw and Pulse pictures bend their phase as the engine does", "[core]") {
+    for (double fb : {0.25, 0.6, 1.0}) {
+        for (double phase = 0.01; phase < 1.0; phase += 0.0371) {
+            CAPTURE(fb, phase);
+            const double bent = hl::oscBEdgeFeedbackPhase(phase, fb);
+            CHECK(hl::evalOscBShape(hl::OscBShape::saw, phase, fb) == Catch::Approx(2.0 * bent - 1.0).margin(1.0e-12));
+            CHECK(hl::evalOscBShape(hl::OscBShape::pulse, phase, fb) == (bent < 0.5 ? 0.88 : -0.88));
+        }
+    }
+}
+
 TEST_CASE("Shaper first antiderivatives match raw nonlinearities numerically", "[core]") {
     constexpr double h = 1.0e-5;
     for (int m = 0; m < static_cast<int>(hl::DriveMode::count); ++m) {

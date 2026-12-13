@@ -280,11 +280,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             const float heroAmp = ampH * 1.18f;
 
             std::array<float, kTelemetryWavePts> liveWave{};
-            if (sounding) {
-                liveWave = snap.oscWave;
-            } else {
-                sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, bMult, fbAmt);
-            }
+            sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, bMult, fbAmt);
 
             // Subtle vertical baseline rail at active slice
             canvas.setColor(hba::ui::colour::withAlpha(prismLight(), 0.22f));

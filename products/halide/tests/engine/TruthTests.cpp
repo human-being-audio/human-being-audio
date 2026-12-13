@@ -137,7 +137,7 @@ TEST_CASE("Engine polyphonic rendering, Thru-Zero FM, MPE, Sustain, and TouchPla
     }
     CHECK(energy > 1.0);
     CHECK(diffEnergy > 0.05); // True stereo spread from Unison + Ensemble + Phaser + Echo
-    CHECK(engine.tailSeconds(params, hl::defaultRoutes()) > 0.3);
+    CHECK(engine.tailSeconds(params) > 0.3);
 }
 
 TEST_CASE("Thru-Zero Linear FM maintains exact fundamental pitch across modulation depths", "[engine]") {
@@ -282,7 +282,7 @@ TEST_CASE("GlideMode::always glides from previous note and high-rate 192kHz Spac
     }
     // Synced 1/2 note echo at 120 BPM with 0.65 feedback must report > 4 s tail even if echoTime is short.
     params[hl::ParamId::echoTime] = 40.0f;
-    CHECK(engine.tailSeconds(params, hl::defaultRoutes()) > 4.0);
+    CHECK(engine.tailSeconds(params) > 4.0);
 }
 
 TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {
@@ -753,4 +753,91 @@ TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's cl
     CHECK(tel.modClock[1] > 0.45);
     CHECK(tel.modClock[2] < 0.05);
     CHECK(tel.modClock[3] < 0.05);
+}
+
+namespace {
+
+hl::Params shortNoteParams(hl::VoiceMode mode) {
+    hl::Params p;
+    p[hl::ParamId::voiceMode] = static_cast<float>(mode);
+    p[hl::ParamId::strikeLevel] = 0.0f;
+    p[hl::ParamId::ampAttack] = 5.0f;
+    p[hl::ParamId::ampDecay] = 60.0f;
+    p[hl::ParamId::ampSustain] = 0.5f;
+    p[hl::ParamId::ampRelease] = 20.0f;
+    return p;
+}
+
+void play(hl::Engine& eng, const hl::Params& p, int blocks) {
+    std::array<float, 256> l{}, r{};
+    eng.setVoicing(static_cast<hl::VoiceMode>(p.choice(hl::ParamId::voiceMode)),
+                   static_cast<hl::GlideMode>(p.choice(hl::ParamId::glideMode)));
+    for (int b = 0; b < blocks; ++b)
+        eng.process(p, {120.0, 0.0, true}, {}, l.data(), r.data(), 256);
+}
+
+constexpr int kTwoSeconds = 375;
+
+} // namespace
+
+TEST_CASE("A chord held in Poly ends when its keys lift after a switch to Mono", "[engine][voicing]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    auto p = shortNoteParams(hl::VoiceMode::poly);
+    play(eng, p, 1);
+    for (int note : {60, 64, 67})
+        eng.noteOn(note, 0.85f, 1);
+    play(eng, p, 20);
+    REQUIRE(eng.telemetry().activeVoices == 3);
+
+    p[hl::ParamId::voiceMode] = static_cast<float>(hl::VoiceMode::mono);
+    play(eng, p, 4);
+    for (int note : {60, 64, 67})
+        eng.noteOff(note, 1);
+    play(eng, p, kTwoSeconds);
+    CHECK(eng.telemetry().activeVoices == 0);
+}
+
+TEST_CASE("A note lifted in Poly does not come back after a later Mono note", "[engine][voicing]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    auto p = shortNoteParams(hl::VoiceMode::mono);
+    play(eng, p, 1);
+    eng.noteOn(60, 0.85f, 1);
+    play(eng, p, 20);
+
+    p[hl::ParamId::voiceMode] = static_cast<float>(hl::VoiceMode::poly);
+    play(eng, p, 4);
+    eng.noteOff(60, 1);
+    play(eng, p, kTwoSeconds);
+    REQUIRE(eng.telemetry().activeVoices == 0);
+
+    p[hl::ParamId::voiceMode] = static_cast<float>(hl::VoiceMode::mono);
+    play(eng, p, 4);
+    eng.noteOn(72, 0.85f, 1);
+    play(eng, p, 20);
+    eng.noteOff(72, 1);
+    play(eng, p, kTwoSeconds);
+    CHECK(eng.telemetry().activeVoices == 0);
+}
+
+TEST_CASE("Mono: lifting a held key that is not sounding leaves the sounding note's envelope alone",
+          "[engine][voicing]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    eng.setOversamplingOverride(1);
+    const auto p = shortNoteParams(hl::VoiceMode::mono);
+    play(eng, p, 1);
+    eng.noteOn(60, 0.85f, 1);
+    eng.noteOn(64, 0.85f, 1);
+    play(eng, p, kTwoSeconds);
+    const float settled = eng.telemetry().voices[0].ampEnv;
+    REQUIRE(eng.telemetry().voices[0].midiNote == 64);
+
+    eng.noteOff(60, 1);
+    play(eng, p, 2);
+    CHECK(eng.telemetry().voices[0].midiNote == 64);
+    CHECK(eng.telemetry().voices[0].ampEnv == Catch::Approx(settled).margin(0.02f));
 }

@@ -2,13 +2,15 @@
 // One-sentence plain-English help strings for every Halide parameter (manual, hover tips, screen readers).
 #pragma once
 
+#include "hl/params.h"
+
 #include <hba/core/param_help.h>
 
 #include <array>
 
 namespace hl {
 
-inline constexpr std::array<hba::core::ParamHelp, 143> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp{{
     // Bank 0: Macros
     {"macro1", "Drives the first programmable performance macro across its matrix routes."},
     {"macro2", "Drives the second programmable performance macro across its matrix routes."},
@@ -33,7 +35,7 @@ inline constexpr std::array<hba::core::ParamHelp, 143> kParamHelp{{
     {"oscBShape", "Selects the waveform of Oscillator B for audio output and thru-zero FM."},
     {"oscBPitch", "Tunes Oscillator B in semitones or harmonic FM ratios when Ratio Mode is on."},
     {"oscBFine", "Applies fine cent detuning to Oscillator B for animated beating and shimmer."},
-    {"oscBFmAmt", "Modulates Oscillator A phase linearly through zero using Oscillator B."},
+    {"oscBFmAmt", "Modulates Oscillator A's frequency linearly through zero with Oscillator B."},
     {"oscBRingAmt", "Blends balanced ring modulation between Oscillator A and Oscillator B."},
     {"oscBLevel", "Adjusts direct Oscillator B level into the dual-filter stage."},
     {"strikeMode", "Selects the attack transient model or continuous LFSR air noise generator."},
@@ -102,7 +104,7 @@ inline constexpr std::array<hba::core::ParamHelp, 143> kParamHelp{{
     {"oscBRatioMode", "Snaps Oscillator B pitch to pure harmonic FM ratios instead of semitones."},
     {"oscBFeedback", "Feeds Oscillator B back into its own phase for warm harmonic richness."},
     {"strikeTone", "Adjusts brightness and filter center frequency of the Strike exciter."},
-    {"strikeDecay", "Sets the burst duration of pitched Strike transient modes in milliseconds."},
+    {"strikeDecay", "Sets how long the Strike burst lasts in milliseconds; LFSR Air sustains and ignores it."},
     {"filt1KeyTrack", "Scales how closely Filter 1 cutoff follows played note pitch."},
     {"filt2KeyTrack", "Scales how closely Filter 2 cutoff follows played note pitch."},
     {"filtGainComp", "Preserves low-end passband weight as filter resonance increases."},
