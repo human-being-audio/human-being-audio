@@ -494,7 +494,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = ("aperture", "bench", "catenary", "conduit", "continuum", "coriolis", "crestline", "crossdrive", "cutline",
                       "datum", "diptych", "halide", "lineage", "livecut-redux", "pole-field", "prism-vein", "recoil",
-                      "remanence", "soliton", "strand", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "vernier")
+                      "remanence", "soliton", "strand", "strike-body", "tessera", "torus-glide", "tract-form", "valence", "varactor", "vernier")
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
 
@@ -2135,6 +2135,7 @@ ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
     ("products/bench/ui/src/deck.cpp", "masterPage"),
     ("products/halide/ui/src/deck.cpp", "envelopesPage"),
     ("products/lineage/ui/src/deck.cpp", "strataPage"),
+    ("products/varactor/ui/src/deck.cpp", "voicingPage"),
 )
 
 

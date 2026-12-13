@@ -62,10 +62,9 @@ void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
-    blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
     cpuLoad.prepare(sampleRate_);
-    engine_.prepare(sampleRate_, blockSize_);
+    engine_.prepare(sampleRate_, std::max(1, samplesPerBlock));
     engine_.setRoutes(modulation.routes());
     engine_.setModCurves(curves.all());
     engine_.setMemberBendRange(midiParser_.memberBendRangeSt());

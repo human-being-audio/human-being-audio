@@ -35,14 +35,14 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     const auto vMode = static_cast<VoiceMode>(req.params.choice(ParamId::voiceMode));
     const auto gMode = static_cast<GlideMode>(req.params.choice(ParamId::glideMode));
     engine.setVoicing(vMode, gMode);
+    constexpr int kRoot = 48;
     if (vMode == VoiceMode::poly) {
-        const int root = std::clamp(req.rootMidi, 36, 60);
-        engine.noteOn(root, 0.86f);
-        engine.noteOn(root + 7, 0.78f);
-        engine.noteOn(root + 10, 0.76f);
-        engine.noteOn(root + 14, 0.78f);
+        engine.noteOn(kRoot, 0.86f);
+        engine.noteOn(kRoot + 7, 0.78f);
+        engine.noteOn(kRoot + 10, 0.76f);
+        engine.noteOn(kRoot + 14, 0.78f);
     } else {
-        engine.noteOn(std::clamp(req.rootMidi, 36, 52), 0.90f);
+        engine.noteOn(kRoot, 0.90f);
     }
 
     std::vector<float> interleaved(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);

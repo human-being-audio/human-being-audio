@@ -27,7 +27,7 @@ from factory import catalog
 from research.performance.metrics import summarize
 
 ROLES = {
-    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand"),
+    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand", "varactor"),
     "chord": ("catenary", "halide", "soliton", "tessera"),
     "kick": ("datum",),
     "snare": ("strike-body",),

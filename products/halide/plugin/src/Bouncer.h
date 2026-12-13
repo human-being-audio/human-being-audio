@@ -18,7 +18,6 @@ struct BounceRequest {
     double sampleRate = 48000.0;
     double bpm = 120.0;
     int oversampling = 2;
-    int rootMidi = 48;
 };
 
 class Bouncer {

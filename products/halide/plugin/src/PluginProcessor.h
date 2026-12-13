@@ -39,7 +39,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modulation.routes()); }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -87,7 +87,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     double sampleRate_ = 48000.0;
-    int blockSize_ = 512;
     double standalonePpq_ = 0.0;
     std::atomic<double> lastBpm_{120.0};
     std::array<float, 2048> monoScratchR_{};
