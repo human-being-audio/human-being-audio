@@ -10,8 +10,8 @@
 
 #include <hba/kit/graph.h>
 
+#include <algorithm>
 #include <array>
-#include <complex>
 #include <string>
 #include <vector>
 
@@ -62,6 +62,35 @@ Responses computeResponses(const Params& params, const ImprintData& imprint, dou
 
 // A key that changes whenever computeResponses would draw something else.
 float responsesKey(const Params& params, const ImprintData& imprint, double sampleRate, int oversampling);
+
+// The responses at rest and as played, worked out again only when what they show moves. The editor has one
+// (Context::responses), so a picture on the stage and one on the deck share what either worked out.
+class ResponseCache {
+  public:
+    explicit ResponseCache(Context& ctx) : ctx_(ctx) {}
+    // At rest: where a handle's ring sits.
+    const Responses& rest() { return get(ctx_.model.restParams(), rest_); }
+    // As played while the engine sounds, else at rest.
+    const Responses& now() { return ctx_.model.sounding() ? get(ctx_.model.playedParams(), now_) : rest(); }
+
+  private:
+    struct Cached {
+        Responses r{};
+        float key = 0.0f;
+        bool valid = false;
+    };
+    const Responses& get(const Params& params, Cached& cached);
+
+    Context& ctx_;
+    Cached now_{}, rest_{};
+};
+
+// Where `db` sits from `lo` to `hi`, 0..1.
+inline float dbUnit(float db, float lo, float hi) { return (std::clamp(db, lo, hi) - lo) / (hi - lo); }
+
+// A corner's name on `cube`: the cube's own, or on the Imprint Cube's front corners what its imprint is called.
+std::string cornerName(const Context& ctx, int corner, int cube, const ImprintData& imprint);
+std::string cornerName(const Context& ctx, int corner);
 
 // The live spectrum (dBFS per band, 20 Hz..20 kHz log in Visuals::kSpectrumBands) read at `hz`.
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);

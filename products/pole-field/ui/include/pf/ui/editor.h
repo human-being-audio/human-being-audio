@@ -15,6 +15,8 @@ namespace pf::ui {
 
 inline constexpr int kDefaultWidth = 1280;
 inline constexpr int kDefaultHeight = 800;
+// setFocus's number for the Imprint page, which a dropped file shows.
+inline constexpr int kImprintPage = 5;
 
 class Editor : public hba::kit::EditorBase {
   public:

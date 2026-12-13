@@ -26,11 +26,9 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aiff" || ext == ".aif" || ext == ".flac")
+    for (const auto& path : files)
+        if (PluginModel::isImprintFile(juce::File(path)))
             return true;
-    }
     return false;
 }
 
@@ -41,10 +39,9 @@ void PluginEditor::filesDropped(const juce::StringArray& files, int x, int y) {
     const int slot = std::max(0, view_.imprintSlotAt(static_cast<float>(x) * sx, static_cast<float>(y) * sy));
     for (const auto& path : files) {
         const juce::File file(path);
-        const auto ext = file.getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aiff" || ext == ".aif" || ext == ".flac") {
+        if (PluginModel::isImprintFile(file)) {
             if (model_.imprintFileToSlot(file, slot))
-                view_.setFocus(5); // the Imprint page, so the corner it went to shows
+                view_.setFocus(ui::kImprintPage); // so the corner it went to shows
             return;
         }
     }

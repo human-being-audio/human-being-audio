@@ -46,40 +46,6 @@ using hba::kit::Trace;
 using Look = hba::kit::Trace::Look;
 using Page = hba::kit::PageOf<Context>;
 
-std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
-
-float dbUnit(float db, float lo, float hi) { return (std::clamp(db, lo, hi) - lo) / (hi - lo); }
-
-// The responses the deck's pictures draw, at rest and as played, worked out again only when what they show moves.
-class SharedResponses {
-  public:
-    explicit SharedResponses(Context& ctx) : ctx_(ctx) {}
-    // As played while the engine sounds, else at rest.
-    const Responses& now() { return ctx_.model.sounding() ? get(ctx_.model.playedParams(), now_) : rest(); }
-    // At rest: where a handle's ring sits.
-    const Responses& rest() { return get(ctx_.model.restParams(), rest_); }
-
-  private:
-    struct Cached {
-        Responses r{};
-        float key = 0.0f;
-        bool valid = false;
-    };
-    const Responses& get(const Params& p, Cached& c) {
-        const auto imp = ctx_.model.imprint();
-        const float key = responsesKey(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-        if (key != c.key || !c.valid) {
-            c.r = computeResponses(p, imp, ctx_.model.sampleRate(), ctx_.model.oversampling());
-            c.key = key;
-            c.valid = true;
-        }
-        return c.r;
-    }
-
-    Context& ctx_;
-    Cached now_{}, rest_{};
-};
-
 // The cube's corners as tiles, the front face (Z 0) on the left and the back (Z 1) on the right, each with the
 // response that corner alone plays at the current Freq, Res and Transform, lit by how much of it plays now. Click one
 // and the morph goes there (one undo step).
@@ -95,7 +61,7 @@ class CornerGallery final : public visage::Frame, public Live {
                     const Params played = ctx_.model.playedParams();
                     const auto w =
                         cornerWeights(played[ParamId::morphX], played[ParamId::morphY], played[ParamId::morphZ]);
-                    return "Morph to " + cornerLabel(c) + ", " +
+                    return "Morph to " + cornerName(ctx_, c) + ", " +
                            std::to_string(std::lround(w[static_cast<std::size_t>(c)] * 100.0f)) + "% now";
                 },
                 [this, c] { goTo(c); })));
@@ -147,7 +113,7 @@ class CornerGallery final : public visage::Frame, public Live {
             canvas.setColor(t.accentA(0.35f + 0.6f * std::sqrt(weight)));
             canvas.graphLine(d, x + ctx_.px(6.0f), y + ctx_.px(20.0f), tw - ctx_.px(12.0f), th - ctx_.px(26.0f),
                              std::max(1.0f, ctx_.px(1.2f)));
-            text(canvas, ctx_, fitText(ctx_, cornerLabel(c, cube, imp), tw - ctx_.px(40.0f), 9.8f, Weight::medium),
+            text(canvas, ctx_, fitText(ctx_, cornerName(ctx_, c, cube, imp), tw - ctx_.px(40.0f), 9.8f, Weight::medium),
                  x + ctx_.px(7.0f), y + ctx_.px(4.0f), tw - ctx_.px(40.0f), ctx_.px(14.0f), 9.8f,
                  0.5f + 0.48f * std::sqrt(weight), Weight::medium);
             char pc[8];
@@ -193,13 +159,6 @@ class CornerGallery final : public visage::Frame, public Live {
         m.endPair(ParamId::morphX, ParamId::morphY);
     }
 
-    std::string cornerLabel(int c, int cube, const ImprintData& imp) const {
-        if (cube == kNumCubes - 1 && c < kNumImprintSlots && imp.slotEnabled(c))
-            return ctx_.model.imprintSlotLabel(c);
-        return std::string(cubeAt(cube).cornerNames[static_cast<std::size_t>(c)]);
-    }
-    std::string cornerLabel(int c) const { return cornerLabel(c, choiceOf(ctx_, ParamId::cube), ctx_.model.imprint()); }
-
     struct Box {
         float x, y, w, h;
     };
@@ -239,7 +198,6 @@ class CornerGallery final : public visage::Frame, public Live {
         for (const auto id :
              {ParamId::freq, ParamId::res, ParamId::transform, ParamId::cube, ParamId::topology, ParamId::stages})
             k(static_cast<double>(played[id]));
-        (void)imp;
         k(static_cast<double>(ctx_.model.imprintKey() % 1000003ull));
         k(ctx_.model.sampleRate())(static_cast<double>(ctx_.model.oversampling()));
         if (k.value() == curvesKey_)
@@ -282,7 +240,7 @@ class CornerGallery final : public visage::Frame, public Live {
 };
 
 std::unique_ptr<Page> morphPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "MORPH", [&ctx] { return choiceText(ctx, ParamId::cube); });
+    auto page = std::make_unique<Page>(ctx, "MORPH", [&ctx] { return hba::kit::choiceName(ctx, ParamId::cube); });
     Page& p = *page;
     p.setRole("Fourteen poles and zeros morphed between a cube's eight corners: X, Y and Z are where you stand in it.");
     p.chooser(ParamId::cube, "CUBE");
@@ -300,8 +258,8 @@ std::unique_ptr<Page> morphPage(Context& ctx) {
     return page;
 }
 
-std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> shared) {
-    auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] { return choiceText(ctx, ParamId::topology); });
+std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<ResponseCache> shared) {
+    auto page = std::make_unique<Page>(ctx, "FILTER", [&ctx] { return hba::kit::choiceName(ctx, ParamId::topology); });
     Page& p = *page;
     p.setRole("Seven pole-zero sections in a row, in two branches, or side by side: how the fourteen poles add up.");
     p.tokens(ParamId::topology, "TOPOLOGY", 11.5f, 12.0f);
@@ -344,7 +302,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
             }
             hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
                                Axis{kFloorDb, kCeilingDb}, ys);
-            hba::kit::drawCaption(canvas, graph, "SECTIONS  \xc2\xb7  " + choiceText(ctx, ParamId::stages));
+            hba::kit::drawCaption(canvas, graph, "SECTIONS  \xc2\xb7  " + hba::kit::choiceName(ctx, ParamId::stages));
             for (int s = 0; s < r.stages; ++s) {
                 auto& tr = (*traces)[static_cast<std::size_t>(s)];
                 tr.set(r.sections[static_cast<std::size_t>(s)], kFloorDb, kCeilingDb);
@@ -373,7 +331,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
             }
         }
     };
-    g.describe = [&ctx, shared, view](visage::Point unit) {
+    g.describe = [shared, view](visage::Point unit) {
         const auto& r = shared->now();
         const auto i = static_cast<std::size_t>(std::clamp(
             static_cast<int>(std::lround(unit.x * static_cast<float>(kCurvePoints - 1))), 0, kCurvePoints - 1));
@@ -382,7 +340,6 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
             std::snprintf(buf, sizeof buf, "  %+.1f dB", static_cast<double>(r.latticeLeft[i]));
         else
             std::snprintf(buf, sizeof buf, "  %+.0f\xc2\xb0", static_cast<double>(r.phaseLeft[i]));
-        (void)ctx;
         return hzText(static_cast<double>(gridHz(static_cast<int>(i)))) + buf;
     };
     p.valueAt(ParamId::freq, "FREQ", 0, 0);
@@ -393,7 +350,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<SharedResponses> 
 }
 
 std::unique_ptr<Page> drivePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "DRIVE", [&ctx] { return choiceText(ctx, ParamId::foldType); });
+    auto page = std::make_unique<Page>(ctx, "DRIVE", [&ctx] { return hba::kit::choiceName(ctx, ParamId::foldType); });
     Page& p = *page;
     p.setRole("A shaper before, between or after the sections, driving the resonances from inside them.");
     p.chooser(ParamId::foldType, "SHAPER");
@@ -568,7 +525,8 @@ std::unique_ptr<Page> subPage(Context& ctx) {
 }
 
 std::unique_ptr<Page> followPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "FOLLOWER", [&ctx] { return choiceText(ctx, ParamId::envSource); });
+    auto page =
+        std::make_unique<Page>(ctx, "FOLLOWER", [&ctx] { return hba::kit::choiceName(ctx, ParamId::envSource); });
     Page& p = *page;
     p.setRole("How loud what comes in is (or the sidechain), as the Env source: route it to anything that moves.");
     p.tokens(ParamId::envSource, "LISTENS TO", 11.5f, 12.0f);
@@ -769,7 +727,6 @@ class ImprintSlots final : public visage::Frame, public Live {
             ctx_.model.clearImprintSlot(s);
     }
 
-  private:
     struct Box {
         float x, y, w, h;
     };
@@ -969,7 +926,7 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);
     auto page = std::make_unique<Page>(ctx, eyebrow, [&ctx, field] {
         const auto mode = static_cast<ModMode>(std::lround(ctx.model.get(field(ModField::mode))));
-        return mode == ModMode::oneShot ? std::string("Envelope") : choiceText(ctx, field(ModField::shape));
+        return mode == ModMode::oneShot ? std::string("Envelope") : hba::kit::choiceName(ctx, field(ModField::shape));
     });
     Page& p = *page;
     p.toggle(field(ModField::on), "On");
@@ -1012,9 +969,8 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
     explicit Deck(Context& ctx) : DeckPages(ctx) {
-        auto shared = std::make_shared<SharedResponses>(ctx);
         addPage(morphPage(ctx));
-        addPage(filterPage(ctx, shared));
+        addPage(filterPage(ctx, ctx.responses));
         addPage(drivePage(ctx));
         addPage(subPage(ctx));
         addPage(followPage(ctx));
@@ -1054,7 +1010,6 @@ std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck
 int imprintSlotAt(const Context& context, float designX, float designY) {
     if (context.focus != Focus::imprint)
         return -1;
-    constexpr float kDeckY = 467.0f;
     const float y = designY - kDeckY - kImprintTop;
     const float x = designX - kImprintX;
     if (y < 0.0f || y > kImprintH || x < 0.0f || x > kImprintW)

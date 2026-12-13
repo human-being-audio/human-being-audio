@@ -337,7 +337,7 @@ TEST_CASE("The Imprint page's cube button says whether the Imprint Cube plays, t
     auto& shell = editor.shell();
     shell.openOffscreen(pf::ui::kDefaultWidth, pf::ui::kDefaultHeight);
     model.set(pf::ParamId::cube, 0.0f);
-    editor.setFocus(5);
+    editor.setFocus(pf::ui::kImprintPage);
     shell.advance(10);
     const auto find = [&shell](const std::string& name) -> hba::ui::ActionControl* {
         hba::ui::ActionControl* found = nullptr;

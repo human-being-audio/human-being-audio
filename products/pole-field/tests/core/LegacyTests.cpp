@@ -194,9 +194,9 @@ TEST_CASE("A user preset 1.1.3 saved converts lane by lane", "[core][preset][leg
     CHECK(preset->macroNames == pf::defaultMacroNames());
     CHECK(preset->curves[2] == kOldLanesCurve);
     CHECK(preset->curves[0] == pf::defaultModCurves()[0]);
-    CHECK(preset->imprint.active);
-    CHECK(preset->imprint.corner.stages[0].poleHz == Catch::Approx(420.0f));
-    CHECK(preset->imprint.corner.stages[6].zeroHz == Catch::Approx(11000.0f));
+    CHECK(preset->imprint.slotEnabled(0));
+    CHECK(preset->imprint.slotCorner(0).stages[0].poleHz == Catch::Approx(420.0f));
+    CHECK(preset->imprint.slotCorner(0).stages[6].zeroHz == Catch::Approx(11000.0f));
 }
 
 TEST_CASE("A 1.1 session at its defaults is a new Pole Field", "[core][preset][legacy]") {

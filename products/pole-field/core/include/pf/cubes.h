@@ -63,16 +63,12 @@ struct ZPlanePoint {
 const std::array<CubeSpec, kNumCubes>& factoryCubes() noexcept HBA_NONBLOCKING;
 const CubeSpec& cubeAt(int index) noexcept HBA_NONBLOCKING;
 
-// Multi-corner user-imprinted spectral data (up to 4 front-face corners on Imprint Cube).
+// What the Imprint Cube's four front corners (A..D) were imprinted with: each its own, or none.
 struct ImprintData {
-    bool active = false;
-    CornerSpec corner {};
     std::array<bool, kNumImprintSlots> slotActive{};
     std::array<CornerSpec, kNumImprintSlots> slots{};
 
     bool hasAny() const noexcept HBA_NONBLOCKING {
-        if (active)
-            return true;
         for (bool s : slotActive)
             if (s)
                 return true;
@@ -80,14 +76,10 @@ struct ImprintData {
     }
 
     bool slotEnabled(int idx) const noexcept HBA_NONBLOCKING {
-        if (idx < 0 || idx >= kNumImprintSlots)
-            return false;
-        return idx == 0 ? (active || slotActive[0]) : slotActive[static_cast<std::size_t>(idx)];
+        return idx >= 0 && idx < kNumImprintSlots && slotActive[static_cast<std::size_t>(idx)];
     }
 
     const CornerSpec& slotCorner(int idx) const noexcept HBA_NONBLOCKING {
-        if (idx == 0 && active && !slotActive[0])
-            return corner;
         return slots[static_cast<std::size_t>(std::clamp(idx, 0, kNumImprintSlots - 1))];
     }
 
@@ -96,10 +88,6 @@ struct ImprintData {
             return;
         slotActive[static_cast<std::size_t>(idx)] = true;
         slots[static_cast<std::size_t>(idx)] = c;
-        if (idx == 0) {
-            active = true;
-            corner = c;
-        }
     }
 
     void clearSlot(int idx) noexcept {
@@ -107,10 +95,6 @@ struct ImprintData {
             return;
         slotActive[static_cast<std::size_t>(idx)] = false;
         slots[static_cast<std::size_t>(idx)] = {};
-        if (idx == 0) {
-            active = false;
-            corner = {};
-        }
     }
 
     friend bool operator==(const ImprintData&, const ImprintData&) = default;

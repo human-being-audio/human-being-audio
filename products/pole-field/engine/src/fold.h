@@ -15,8 +15,6 @@
 
 namespace pf::dsp {
 
-using pf::toShaperModel;
-
 class Saturator {
 public:
   void prepare(double sampleRate) noexcept HBA_NONBLOCKING {

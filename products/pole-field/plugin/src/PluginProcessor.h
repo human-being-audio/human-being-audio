@@ -9,7 +9,6 @@
 #include "pf/ui/model.h"
 
 #include <hba/core/history.h>
-#include <hba/dsp/control.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
@@ -23,7 +22,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
-#include <atomic>
 #include <string>
 #include <vector>
 

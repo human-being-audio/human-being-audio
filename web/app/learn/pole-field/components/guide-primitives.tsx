@@ -87,12 +87,12 @@ const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
 const double r = gz / gp;
 const double norm = 1.0 / std::max(0.25, r);
 
-// Resonance damping (engine/src/pole_zero.h:212-214):
+// Resonance damping (engine/src/pole_zero.h:217-219):
 const double e = v1Lin * (1.0 / 3.2);
 const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
 const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
 
-export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:173-180
+export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:172-179
 const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
     return std::exp(linTrilerp(corners_[0].stages[s].*field, corners_[1].stages[s].*field,
                                corners_[2].stages[s].*field, corners_[3].stages[s].*field,

@@ -200,8 +200,7 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, cu
                                                       {0.5f, 0.75f, 0.0f, hba::dsp::Segment::line},
                                                       {1.0f, 1.0f, 0.0f, hba::dsp::Segment::line}}));
     p.macroNames = {"Vowel", "Throat", "Bite", "", "", "", "", "Width"};
-    p.imprint.active = true;
-    p.imprint.corner = pf::cubeAt(0).corners[0];
+    p.imprint.setSlot(0, pf::cubeAt(0).corners[0]);
 
     const auto text = pf::serialisePreset(p);
     std::string err;
@@ -212,8 +211,7 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, cu
     CHECK(loaded->curves[0] == p.curves[0]);
     CHECK(loaded->routes == p.routes);
     CHECK(loaded->macroNames == p.macroNames);
-    CHECK(loaded->imprint.active);
-    CHECK(loaded->imprint.corner.stages[0].poleHz == Catch::Approx(p.imprint.corner.stages[0].poleHz));
+    CHECK(loaded->imprint == p.imprint);
     // Session strings keep every slot in place.
     CHECK(pf::parseRoutes(pf::serialiseRoutes(p.routes)) == p.routes);
     CHECK(pf::parseMacroNames(pf::serialiseMacroNames(p.macroNames)) == p.macroNames);
@@ -339,35 +337,22 @@ TEST_CASE("Multi-corner 4-slot Imprint JSON round-trips cleanly", "[core]") {
     REQUIRE_FALSE(loaded->imprint.slotEnabled(1));
     REQUIRE(loaded->imprint.slotEnabled(2));
     REQUIRE_FALSE(loaded->imprint.slotEnabled(3));
-    REQUIRE(loaded->imprint.active);
     REQUIRE(loaded->imprint.slotCorner(2).stages[0].poleHz == Catch::Approx(pf::cubeAt(3).corners[1].stages[0].poleHz));
 }
 
-TEST_CASE("The single-slot imprint fields mirror slot 0 through setSlot and clearSlot", "[core]") {
-    pf::ImprintData d;
-    const auto& first = pf::cubeAt(1).corners[0];
-    const auto& third = pf::cubeAt(3).corners[1];
+TEST_CASE("An imprint saved before there were four corners loads into corner A", "[core]") {
+    pf::ImprintData four;
+    four.setSlot(0, pf::cubeAt(1).corners[0]);
+    auto one = hba::core::Json::parse(pf::serialiseImprint(four))["slots"][0];
+    one["active"] = true;
+    const auto loaded = pf::parseImprint(one.dump());
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == four);
 
-    d.setSlot(2, third);
-    {
-        INFO("setSlot(2) must leave the single-slot `active` and `corner` alone: only slot 0 is mirrored in them");
-        CHECK_FALSE(d.active);
-    }
-
-    d.setSlot(0, first);
-    {
-        INFO("setSlot(0) must set the single-slot `active` and `corner` too: callers with one corner read those");
-        CHECK(d.active);
-        CHECK(d.corner == first);
-    }
-
-    d.clearSlot(0);
-    {
-        INFO("clearSlot(0) must clear the single-slot `active` and `corner` with slot 0");
-        CHECK_FALSE(d.active);
-        CHECK(d.corner == pf::CornerSpec{});
-        CHECK(d.slotEnabled(2));
-    }
+    one["active"] = false;
+    const auto none = pf::parseImprint(one.dump());
+    REQUIRE(none.has_value());
+    CHECK_FALSE(none->hasAny());
 }
 
 TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {

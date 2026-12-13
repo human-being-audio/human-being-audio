@@ -49,52 +49,35 @@ void ImprintStore::writeToState(const ImprintData& imprint, const std::array<std
 }
 
 void ImprintStore::setAll(const ImprintData& imprint, const std::array<std::string, kNumImprintSlots>& labels) {
-    ImprintData normalized = imprint;
-    if (normalized.active && !normalized.slotActive[0])
-        normalized.setSlot(0, normalized.corner);
-    else if (normalized.slotActive[0]) {
-        normalized.active = true;
-        normalized.corner = normalized.slots[0];
-    }
-
     std::array<std::string, kNumImprintSlots> cleanLabels{};
     for (int i = 0; i < kNumImprintSlots; ++i) {
-        if (normalized.slotEnabled(i)) {
+        if (imprint.slotEnabled(i)) {
             const auto& src = labels[static_cast<std::size_t>(i)];
             cleanLabels[static_cast<std::size_t>(i)] = src.empty() ? defaultSlotName(i) : src;
         }
     }
 
-    mailbox_.set(normalized);
+    mailbox_.set(imprint);
     {
         const juce::SpinLock::ScopedLockType scoped(labelLock_);
         slotLabels_ = cleanLabels;
     }
-    writeToState(normalized, cleanLabels);
+    writeToState(imprint, cleanLabels);
 }
 
 void ImprintStore::set(const ImprintData& imprint, std::string sourceName) {
-    ImprintData normalized = imprint;
-    // Keep the single-slot active/corner fields and slot 0 in sync so both kinds of caller see the same imprint.
-    if (normalized.active && !normalized.slotActive[0])
-        normalized.setSlot(0, normalized.corner);
-    else if (normalized.slotActive[0]) {
-        normalized.active = true;
-        normalized.corner = normalized.slots[0];
-    }
-
     std::array<std::string, kNumImprintSlots> labels{};
     for (int i = 0; i < kNumImprintSlots; ++i) {
-        if (normalized.slotEnabled(i))
+        if (imprint.slotEnabled(i))
             labels[static_cast<std::size_t>(i)] = (i == 0 && !sourceName.empty()) ? sourceName : defaultSlotName(i);
     }
 
-    mailbox_.set(normalized);
+    mailbox_.set(imprint);
     {
         const juce::SpinLock::ScopedLockType scoped(labelLock_);
         slotLabels_ = labels;
     }
-    writeToState(normalized, labels);
+    writeToState(imprint, labels);
 }
 
 void ImprintStore::setSlot(int slot, const CornerSpec& corner, std::string sourceName) {

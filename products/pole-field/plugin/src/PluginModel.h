@@ -29,6 +29,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void clearImprintSlot(int slot) override;
     // A file dropped on the editor: imprinted into `slot` as one undo step. False if it could not be read.
     bool imprintFileToSlot(const juce::File& file, int slot);
+    // The audio files an imprint reads: what the file dialog lists and a drop takes.
+    static constexpr std::array<const char*, 4> kImprintExtensions{".wav", ".aiff", ".aif", ".flac"};
+    static bool isImprintFile(const juce::File& file);
 
     const ui::Visuals& visuals() const override { return visuals_; }
     void refreshVisuals() override;
