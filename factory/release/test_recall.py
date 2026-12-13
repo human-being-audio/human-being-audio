@@ -139,10 +139,24 @@ class AudioUnitRecall(unittest.TestCase):
         for session in sorted(verify_recall.FIXTURES.glob("*.vststate")):
             with self.subTest(session=session.stem):
                 state = verify_recall.plugin_state(session.read_bytes())
+                if PRODUCTS.get(session.stem, {}).get("kind") == "composer":
+                    self.assertIn(b"afterbar", state)
+                    self.assertIn(b"tracks", state)
+                    self.assertIn(b"brief", state)
+                    continue
                 size, = struct.unpack("<I", state[4:8])
                 self.assertEqual(state[:4], b"VC2!")
                 self.assertIn(len(state), (size + 8, size + 9))
                 self.assertNotIn(verify_recall.PRIVATE_DATA, state)
+
+    def test_composition_must_survive_both_formats_even_without_parameters(self):
+        class Forgetful:
+            raw_state = property(lambda self: b"", lambda self, state: None)
+
+        with self.assertRaises(ValueError):
+            verify_recall.verify_vst3("afterbar", "x", lambda path: Forgetful())
+        with self.assertRaisesRegex(ValueError, "composition changed"):
+            verify_recall.verify_audio_unit("afterbar", "x", {}, lambda *args: [{"preservedState": False}])
 
     def test_macos_checks_the_installed_audio_unit_beside_the_vst3(self):
         vst3 = "/Library/Audio/Plug-Ins/VST3/Pole Field.vst3"

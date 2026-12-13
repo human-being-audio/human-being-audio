@@ -107,6 +107,25 @@ GrooveBank exportBank() {
 
 } // namespace
 
+TEST_CASE("BFD3 sends closed tip, open tip and crash hits and keeps explicit overrides", "[smf][drum-map]") {
+    GrooveBank bank;
+    auto& lanes = bank.scenes[0].lanes;
+    lanes[5].steps[3].velocity = 110;
+    lanes[7].steps[2].velocity = 110;
+    Params p;
+    p[ParamId::noteMap] = static_cast<float>(NoteMap::bfd3);
+    auto render = [&] { return parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), HeldNotes{}, 120., 0, bank)); };
+    auto smf = render();
+    for (auto note : {30, 34, 72}) {
+        CAPTURE(note);
+        CHECK(count(smf, note, 0, smf.endTick) > 0);
+    }
+    lanes[4].midiNote = 42;
+    smf = render();
+    CHECK(count(smf, 42, 0, smf.endTick) > 0);
+    CHECK(count(smf, 30, 0, smf.endTick) == 0);
+}
+
 TEST_CASE("Export writes the pattern once through at the current Rate", "[smf]") {
     const GrooveBank bank; // default beat, one bar, 12 note-ons
     for (int rate = 0; rate < 3; ++rate) {

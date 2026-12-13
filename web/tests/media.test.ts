@@ -13,10 +13,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  EXPERIMENTS,
   isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
 } from "../lib/catalog.ts";
+import { LAB_MEDIA } from "../lib/lab.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 
 // lib/product-images.ts statically imports PNGs for next/image; outside the bundler each one
@@ -187,8 +189,14 @@ const mp4VideoTrack = (
 };
 
 void test("every product media entry points at real, correctly sized, budgeted files", () => {
-  for (const [slug, media] of Object.entries(PRODUCT_MEDIA)) {
-    assert.ok(isProductSlug(slug), `Unknown product ${slug}`);
+  for (const [slug, media] of Object.entries({
+    ...PRODUCT_MEDIA,
+    ...LAB_MEDIA,
+  })) {
+    assert.ok(
+      isProductSlug(slug) || EXPERIMENTS.some((item) => item.slug === slug),
+      `Unknown product ${slug}`
+    );
     if (media === undefined) {
       continue;
     }
@@ -252,8 +260,9 @@ void test("every product media entry points at real, correctly sized, budgeted f
       assert.ok(shot.src.startsWith(`/media/${slug}/gallery/`), shot.src);
       assert.deepEqual(webpSize(shot.src), [shot.width, shot.height], shot.src);
       // Full views stay Retina-sharp in the 1600 px lightbox; details are 1:1 crops of the interface.
+      const catalogueWidth = shot.detail === true ? 1920 : 2560;
       assert.ok(
-        shot.width >= (shot.detail === true ? 1920 : 2560),
+        shot.width >= (slug in LAB_MEDIA ? 1600 : catalogueWidth),
         `${shot.src} is too small to stay sharp`
       );
       assert.ok(statSync(file(shot.src)).size <= IMAGE_BUDGET, shot.src);
@@ -287,7 +296,10 @@ void test("Product Sessions have matching titles, poster descriptions and Englis
 });
 
 void test("every product with a demo ships a 30-60 s video and an eight-shot gallery", () => {
-  for (const [slug, media] of Object.entries(PRODUCT_MEDIA)) {
+  for (const [slug, media] of Object.entries({
+    ...PRODUCT_MEDIA,
+    ...LAB_MEDIA,
+  })) {
     if (media?.video === undefined) {
       continue;
     }

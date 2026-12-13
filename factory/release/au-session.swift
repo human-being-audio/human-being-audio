@@ -72,6 +72,7 @@ func parameters(_ unit: AudioUnit) -> (names: [String: String], values: [String:
     var size: UInt32 = 0
     check(AudioUnitGetPropertyInfo(unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, &size, nil),
           "AudioUnitGetPropertyInfo(ParameterList)")
+    guard size > 0 else { return ([:], [:]) }
     var ids = [AudioUnitParameterID](repeating: 0, count: Int(size) / MemoryLayout<AudioUnitParameterID>.size)
     check(AudioUnitGetProperty(unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, &ids, &size),
           "AudioUnitGetProperty(ParameterList)")
@@ -108,9 +109,10 @@ for path in CommandLine.arguments.dropFirst(2) {
     let second = open()
     restore(second, saved)
     let reopened = parameters(second)
+    let preserved = saved["jucePluginState"] as? Data == state && session(second)["jucePluginState"] as? Data == state
     close(second)
     let line = try JSONSerialization.data(withJSONObject: ["names": restored.names, "restored": restored.values,
-                                                           "reopened": reopened.values],
+                                                           "reopened": reopened.values, "preservedState": preserved],
                                           options: [.sortedKeys])
     print(String(decoding: line, as: UTF8.self))
 }

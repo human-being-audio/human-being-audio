@@ -40,3 +40,7 @@ expect note.0 40
 shot build/shots/script-output.png
 dbl 642 494
 expect note.0 0
+# Pressing a lane label must leave its assignment alone.
+down 400 494
+up 400 494
+expect note.0 0

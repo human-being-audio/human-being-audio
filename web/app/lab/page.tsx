@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { EXPERIMENTS, STUDIO } from "../../lib/catalog.ts";
-import { LAB_NOTES } from "../../lib/lab.ts";
+import { LAB_MEDIA, LAB_NOTES } from "../../lib/lab.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { readExperimentsForPage } from "../../lib/releases.ts";
 import EmailSignup from "../email-signup.tsx";
@@ -14,7 +14,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   ...pageMeta("/lab"),
   description:
-    "Unfinished Human Being Audio plugins: free to download and try, and open source.",
+    "Free experimental plugins from Human Being Audio. Try Afterbar for AI audio-to-MIDI transcription and composition.",
   robots: { index: false },
   title: "Lab",
 };
@@ -33,7 +33,15 @@ const LabPage = async () => {
           (unavailable || errors.has(slug) ? releasesOf(slug) : undefined),
         license,
         name,
-        notes: [LAB_NOTES[slug] ?? ""].filter((note) => note.length > 0),
+        media: LAB_MEDIA[slug],
+        notes: [
+          LAB_NOTES[slug] ?? "",
+          ...(slug === "afterbar"
+            ? [
+                "Try the example offline. Analysis and generation send your selected audio, MIDI and instructions to OpenAI. You need your own OpenAI API key and pay for API usage. Check the estimate before sending.",
+              ]
+            : []),
+        ].filter(Boolean),
         release,
         slug,
         source: `${STUDIO.repository}/tree/main/products/${slug}`,
@@ -44,7 +52,7 @@ const LabPage = async () => {
     <UnlistedProducts
       after={<EmailSignup id="lab-signup" />}
       eyebrow="Lab"
-      lede="Plugins still being made. They are free and unfinished, with no support, and any of them may change or disappear."
+      lede="Experimental plugins are free to try and can change or disappear at any time. Features and presets may change. Saved projects may stop opening. There’s no guarantee they’ll work. Keep your originals and export any MIDI you want to keep."
       products={products}
       title="Experiments"
     />

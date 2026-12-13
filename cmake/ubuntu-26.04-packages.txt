@@ -11,6 +11,7 @@ libfontconfig-dev
 libfreetype-dev
 libgl-dev
 libjack-jackd2-dev
+libsecret-1-dev
 libvulkan-dev
 libwayland-dev
 libx11-dev

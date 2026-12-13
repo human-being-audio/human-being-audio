@@ -689,7 +689,7 @@ std::unique_ptr<Page> slicerPage(Context& ctx) {
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT", [&ctx] { return choiceOf(ctx, ParamId::noteMap); });
     Page& p = *page;
-    p.setRole("Which note each lane sends, for the drums you play it into; and the kit you hear in this editor.");
+    p.setRole("Drag a dot to change the MIDI key sent by that lane. Double-click to restore the kit note.");
     p.chooser(ParamId::noteMap, "KIT MAP");
     p.toggle(ParamId::audition, "Audition kit");
     p.tokens(ParamId::ccThinMs, "CC EVERY", 11.0f, 12.0f);

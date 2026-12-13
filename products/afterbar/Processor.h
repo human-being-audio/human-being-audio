@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "Score.h"
+#include <hba/host/effect_buses.h>
+#include "Routing.h"
+#include "Services.h"
+#include "Preview.h"
+#include "MidiOut.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <mutex>
+#include <hba/host/peak_meter.h>
+
+namespace afterbar {
+class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
+    void handleAsyncUpdate() override;
+
+  public:
+    Processor();
+    ~Processor() override;
+    std::shared_ptr<Work> running, completed;
+    std::optional<Song> recovered;
+    std::function<void()> notifyEditor;
+    void begin(std::shared_ptr<Work>, std::string secret, bool review);
+
+    const juce::String getName() const override { return "Afterbar"; }
+    void prepareToPlay(double rate, int) override {
+        if (standaloneApp())
+            click.prepare(rate);
+        sampleRate.store(rate);
+    }
+    void releaseResources() override { sampleRate.store(0); }
+    void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    bool isBusesLayoutSupported(const BusesLayout& layout) const override {
+        return hba::host::isEffectLayoutSupported(layout);
+    }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    double getTailLengthSeconds() const override { return 0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    bool hasEditor() const override { return true; }
+    juce::AudioProcessorEditor* createEditor() override;
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+
+    Book book;
+    Capture capture;
+    struct InputMonitor {
+        std::atomic<bool> enabled{false};
+        hba::host::PeakSinceLastRead left, right;
+        std::atomic<int> note{0};
+        void clear() {
+            left.takePeak();
+            right.takePeak();
+            note = 0;
+        }
+    } monitor;
+    ClickTrack click;
+    Preview preview;
+    MidiOut output;
+    bool standaloneApp() const { return wrapperType == wrapperType_Standalone; }
+    void syncOutput(const Song& s) {
+        std::lock_guard lock(outputLock);
+        try {
+            output.publish(s, s.send, standaloneApp());
+        } catch (...) {
+            output.publish(s, Send::off);
+            throw;
+        }
+    }
+    std::mutex outputLock, stateLock;
+    std::uint64_t captureRevision = 0, stateRevision = 0;
+    juce::AudioParameterFloat* auditionLevel;
+    std::atomic<double> sampleRate{0};
+    Services services;
+    juce::String sessionKey;
+    std::atomic<bool> stateError{false}, outputMuted{false};
+    int guide = hostGuide();
+    bool skipWelcome = false;
+    std::atomic<bool> cancelCapture{false};
+    int firstBend = 0;
+    int captureLane = 0, captureSlot = 0;
+    Source printTarget;
+};
+} // namespace afterbar

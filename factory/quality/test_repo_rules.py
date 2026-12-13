@@ -277,7 +277,7 @@ class TreeTests(unittest.TestCase):
 
 class ManualTests(unittest.TestCase):
     def test_every_product_checks_the_parameter_reference_its_manual_lists(self):
-        hits = repo_rules.parameter_reference_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        hits = repo_rules.parameter_reference_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if hits:
             self.fail("Every product's web manual lists products/<slug>/docs/parameters.json, generated from its "
                       "parameter table by a core test like products/tract-form/tests/core/"
@@ -315,7 +315,7 @@ class ManualTests(unittest.TestCase):
         ])
 
     def test_described_products_keep_a_sentence_for_every_parameter(self):
-        gaps = repo_rules.description_gaps(repo_rules.studio_products(), repo_rules.DESCRIBED_PRODUCTS,
+        gaps = repo_rules.description_gaps(repo_rules.preset_products(), repo_rules.DESCRIBED_PRODUCTS,
                                            repo_rules.DESCRIPTIONS_TO_DO)
         if gaps:
             self.fail("Every product is on DESCRIBED_PRODUCTS or DESCRIPTIONS_TO_DO (factory/quality/repo_rules.py). "
@@ -1120,7 +1120,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
 
     def test_midi_learn_reserves_exactly_the_controllers_each_product_plays(self):
-        gaps = repo_rules.played_controller_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        gaps = repo_rules.played_controller_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("A controller a product plays itself (its MidiExpressionParser sink's onModWheel, onSustain "
                       "or onTimbre with a body, a sustain-pedal test, getControllerNumber() == N, "
@@ -1172,7 +1172,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         ])
 
     def test_every_product_runs_the_shared_processor_tests(self):
-        gaps = repo_rules.shared_processor_test_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        gaps = repo_rules.shared_processor_test_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("Each product's plug-in runs the shared processor tests in modules/plugin-host/tests: "
                       "hba_product_tests in cmake/StudioProject.cmake builds each of them (keep every file in its "
@@ -1343,7 +1343,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "do not put `hba/core/history.h` or `core::History` in UI or editor sources:\n" + "\n".join(hits))
 
     def test_host_parameter_layout_and_parsers(self):
-        gaps = repo_rules.host_parameter_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        gaps = repo_rules.host_parameter_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("Every product must put automatable `macro1`..`macro8` first, pass `parseValue` to "
                       "`hba::host::makeParameterLayout`, and test `isAutomatable()` + `getValueForText()`:\n"
@@ -1398,7 +1398,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         ])
 
     def test_every_product_has_at_least_16_mod_slots_and_valid_factory_macros(self):
-        slugs = repo_rules.studio_products()
+        slugs = repo_rules.preset_products()
         files = set(repo_rules.tracked_files())
         capacities, cap_gaps = repo_rules.mod_slot_capacities(slugs, files)
         if cap_gaps:
@@ -1412,7 +1412,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_factory_choice_indices_do_not_need_clamping(self):
         files = repo_rules.tracked_files()
         gaps = []
-        for slug in repo_rules.studio_products():
+        for slug in repo_rules.preset_products():
             root = f"products/{slug}/"
             reference = repo_rules.ROOT / root / "docs/parameters.json"
             params = json.loads(reference.read_text(encoding="utf-8"))["parameters"]
@@ -1446,10 +1446,18 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "with either name compiles on macOS and Linux and fails on Windows, which only the merge queue "
                       "builds. Give it another name:\n" + "\n".join(hits))
 
-    def test_plugins_send_nothing(self):
+    def test_composers_save_scores_without_preset_banks(self):
+        for slug in set(repo_rules.studio_products()) - set(repo_rules.preset_products()):
+            item = repo_rules.catalog.products()[slug]
+            self.assertEqual((item["stage"], item["tier"]), ("experiment", "free"))
+            root = repo_rules.ROOT / "products" / slug
+            self.assertFalse((root / "presets").exists())
+            self.assertIn("PROCESSOR_STATE", (root / "tests/Tests.cpp").read_text())
+
+    def test_network_is_confined_to_afterbar_requests(self):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
         if hits:
-            self.fail("Plug-ins send nothing: no URL streams, downloads, sockets, web views or HTTP clients in "
+            self.fail("Outside Afterbar’s two OpenAI transports, no URL streams, downloads, sockets or HTTP clients in "
                       "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
                       "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
                       "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
@@ -1482,7 +1490,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       + "\n".join(stale))
 
     def test_every_product_saves_presets_the_shared_way(self):
-        gaps = repo_rules.preset_save_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        gaps = repo_rules.preset_save_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail("Save presets the one shared way: `Presets` is `hba::host::StudioPresetBank<PresetTraits>` "
                       "(`modules/plugin-host/include/hba/host/studio_preset_bank.h`) and `PluginModel` derives from "

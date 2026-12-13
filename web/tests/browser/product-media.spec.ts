@@ -211,3 +211,30 @@ test("every product with media shows its demo link and screenshot thumbnails", a
       .toBeGreaterThan(0);
   });
 });
+
+test("the Lab explains experiments and OpenAI usage before playing Afterbar", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const main = page.locator("main");
+  await expect(main).toContainText("Features and presets may change");
+  await expect(main).toContainText("no guarantee");
+  const afterbar = main.locator("#afterbar");
+  await expect(afterbar).toContainText("pay for API usage");
+  await afterbar
+    .getByRole("link", { name: /Play the .* Afterbar demo video/u })
+    .click();
+  const video = afterbar.locator("video");
+  await expect(video.locator('track[kind="captions"]')).toHaveAttribute(
+    "src",
+    "/media/afterbar/afterbar-demo.vtt"
+  );
+  await expect
+    .poll(
+      async () => await video.evaluate((el: HTMLVideoElement) => el.currentTime)
+    )
+    .toBeGreaterThan(0);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)
+  ).toBe(true);
+});

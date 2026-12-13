@@ -215,7 +215,7 @@ test("the terms of sale name Polar as the seller, the refund window, support and
   await fitsTheScreen(page);
 });
 
-test("the privacy page says what the site counts, what Polar keeps and that the plugins send nothing", async ({
+test("the privacy page says what the site counts, what Polar keeps and when Afterbar sends data", async ({
   page,
 }) => {
   await page.goto("/privacy");
@@ -229,9 +229,7 @@ test("the privacy page says what the site counts, what Polar keeps and that the 
   await expect(
     main.getByRole("link", { name: "Polar’s privacy policy ↗" })
   ).toHaveAttribute("href", POLAR_PRIVACY);
-  await expect(main.locator("#plugins")).toContainText(
-    "Nothing in them connects to the internet"
-  );
+  await expect(main.locator("#plugins")).toContainText("directly to OpenAI");
   await expect(
     main.locator(`a[href="mailto:${SUPPORT_EMAIL}"]`).first()
   ).toBeAttached();

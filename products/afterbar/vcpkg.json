@@ -1,0 +1,13 @@
+{
+    "dependencies": [
+        {
+            "name": "curl",
+            "platform": "windows",
+            "default-features": false,
+            "features": [
+                "sspi",
+                "ssl"
+            ]
+        }
+    ]
+}

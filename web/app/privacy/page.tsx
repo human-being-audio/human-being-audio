@@ -54,8 +54,9 @@ const PrivacyPage = () => {
             <h2 id="summary-title">In short</h2>
             <ul>
               <li>
-                The plugins send nothing anywhere: no sign-in, no license check,
-                no update check and no usage statistics.
+                Our instruments and effects work offline. The experimental
+                Afterbar composer sends material to OpenAI when you request
+                analysis or generation.
               </li>
               <li>
                 This site has no accounts, ads or third-party trackers. It
@@ -202,17 +203,35 @@ const PrivacyPage = () => {
           <section aria-labelledby="plugins-title" id="plugins">
             <h2 id="plugins-title">The plugins</h2>
             <p>
-              The plugins work offline. Nothing in them connects to the
-              internet: they don’t sign in, check a license, look for updates or
-              report how you use them. They keep presets, favorites and settings
-              on your own computer, in the {STUDIO.publisher} folder of your
-              Music folder, and in your projects. Conduit and Crestline
-              instances on a Peer Bus find each other through memory on your
-              computer, never the network. The What’s new, Manual and Source
-              code links on a plugin’s About screen open your browser only when
-              you click them; What’s new includes the installed version in the
-              page’s URL fragment so the changelog highlights what is new since
-              it.
+              Our instruments and effects work offline. They don’t sign in,
+              check a license, look for updates or report how you use them. They
+              keep presets, favorites and settings on your own computer, in the{" "}
+              {STUDIO.publisher} folder of your Music folder, and in your
+              projects. Conduit and Crestline instances on a Peer Bus find each
+              other through memory on your computer, never the network. The
+              What’s new, Manual and Source code links on a plugin’s About
+              screen open your browser only when you click them; What’s new
+              includes the installed version in the page’s URL fragment so the
+              changelog highlights what is new since it.
+            </p>
+            <h3>Afterbar · experimental</h3>
+            <p>
+              Recording, editing and auditioning stay local. When you request
+              analysis or generation, Afterbar sends the musical context for
+              that request directly to OpenAI. This can include recordings,
+              MIDI, tempo, track names and your written instructions. Review can
+              send a second request. Only use material you have permission to
+              share.
+            </p>
+            <p>
+              You supply your own OpenAI API key. You can keep it for the
+              session or save it in your operating system’s credential store.
+              The key stays out of saved projects. OpenAI handles the requests
+              under its{" "}
+              <a href="https://developers.openai.com/api/docs/guides/your-data/">
+                API data controls ↗
+              </a>{" "}
+              and charges your account for usage.
             </p>
             <p>
               Every line is <a href={STUDIO.repository}>open on GitHub ↗</a>, so
