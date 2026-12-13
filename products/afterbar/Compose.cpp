@@ -136,8 +136,8 @@ Route route(const Song& s, bool band, const Source& extra) {
                 }
             }
         }
-        for (auto [slot, c] : {std::pair{r.from[i], source}, std::pair{l.pick, r.accompaniment[i]},
-                               std::pair{1, s.audible(i) && s.mode == Mode::bridge ? l.b : Source{}}}) {
+        for (const auto& [slot, c] : {std::pair{r.from[i], source}, std::pair{l.pick, r.accompaniment[i]},
+                                      std::pair{1, s.audible(i) && s.mode == Mode::bridge ? l.b : Source{}}}) {
             if (!c)
                 continue;
             if (grid && *grid != c->grid)
@@ -182,7 +182,8 @@ double forecast(const Song& s, bool band, bool review, const Source& extra) {
     }
     for (int i = 0; i < s.count(); ++i) {
         auto a = s.lanes[i].at(r.from[i]);
-        for (auto context : {a, s.audible(i) && s.mode == Mode::bridge ? s.lanes[i].b : Source{}, r.accompaniment[i]}) {
+        for (const auto& context :
+             {a, s.audible(i) && s.mode == Mode::bridge ? s.lanes[i].b : Source{}, r.accompaniment[i]}) {
             if (!context)
                 continue;
             input += 40;

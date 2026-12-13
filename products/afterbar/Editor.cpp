@@ -2009,7 +2009,7 @@ class Editor final : public AudioProcessorEditor, private Timer, public FileDrag
         Song s = view;
         s.grid = grid(start.isVisible());
         std::vector<TrackFile> parts;
-        for (auto path : files) {
+        for (const auto& path : files) {
             File file(path);
             if (file.hasFileExtension(".mid;.midi")) {
                 auto bytes = read(file, 4);

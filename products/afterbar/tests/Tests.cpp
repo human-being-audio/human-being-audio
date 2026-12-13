@@ -384,7 +384,7 @@ TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[
     std::vector<float> audio(size_t(int(std::round(48000. * 60 * 7 * 4 / 174))));
     preview.mix(audio.data(), nullptr, int(audio.size()), 48000);
     REQUIRE(hba::core::writeWavFloat(dir.getChildFile("Bridge.wav").getFullPathName().toStdString(), audio, 1, 48000));
-    for (auto source : {p.book.get().lane().a, p.book.get().lane().selected(), p.book.get().lane().b}) {
+    for (const auto& source : {p.book.get().lane().a, p.book.get().lane().selected(), p.book.get().lane().b}) {
         auto file = dir.getChildFile(source == p.book.get().lane().a   ? "A.mid"
                                      : source == p.book.get().lane().b ? "B.mid"
                                                                        : "Bridge.mid");

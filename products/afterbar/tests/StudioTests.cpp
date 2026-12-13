@@ -883,7 +883,7 @@ TEST_CASE("Vary returns three distinct playable takes with the exact source perf
     CHECK(saveSong(readSong(saveSong(result))) == saveSong(result));
     auto again = Generation{s, false, {}}.write(result, false, bill, [&](const auto&) { return completion(response); });
     CHECK(again.lane().takes.size() == 6);
-    for (auto pitches : {Json{43, 45}, Json{43}, Json{0, 128}, Json{43, 47}, Json{43, 4.25}}) {
+    for (const auto& pitches : {Json{43, 45}, Json{43}, Json{0, 128}, Json{43, 47}, Json{43, 4.25}}) {
         auto bad = response;
         bad[2]["pitches"] = pitches;
         Invoice rejected;
