@@ -74,6 +74,7 @@ export interface ProductDetail {
 
 interface ProductBase extends ProductDetail {
   slug: ProductSlug;
+  shelf: ShelfId;
   family: ProductFamily;
   name: string;
   artifacts: string;
@@ -818,35 +819,73 @@ export const ARCHIVE: ArchivedProduct[] = Object.entries(ARCHIVE_META).map(
 // What a host loads each plug-in as: an instrument, an audio effect (Audio Unit Music Effect on
 // macOS) or a MIDI effect (Audio Unit MIDI FX). The catalogue filters by it; the install notes
 // name the Audio Unit type from it.
-const FAMILY: Partial<Record<ProductSlug, ProductFamily>> = {
-  "livecut-redux": "effect",
-  "pole-field": "effect",
-  "prism-vein": "effect",
-  continuum: "effect",
-  bench: "effect",
-  conduit: "effect",
-  diptych: "effect",
-  aperture: "effect",
-  remanence: "effect",
-  crestline: "effect",
-  recoil: "effect",
-  coriolis: "effect",
-  cutline: "midi",
-  afterbar: "midi",
-};
-
 export const FAMILIES: readonly { id: ProductFamily; label: string }[] = [
   { id: "instrument", label: "Instruments" },
   { id: "effect", label: "Effects" },
   { id: "midi", label: "MIDI" },
 ];
 
+// The catalogue's shelves, in the order the home page lists them: what a plug-in is for, each
+// within one family.
+export const SHELVES = [
+  { family: "instrument", id: "synths", label: "Synths" },
+  { family: "instrument", id: "bass", label: "Bass" },
+  { family: "instrument", id: "drums", label: "Drums" },
+  { family: "effect", id: "filters", label: "Filters & resonators" },
+  { family: "effect", id: "space", label: "Reverb, echo & space" },
+  { family: "effect", id: "spectral", label: "Spectral & multiband" },
+  { family: "effect", id: "mix", label: "Loudness & mix" },
+  { family: "effect", id: "breaks", label: "Breaks & fills" },
+  { family: "midi", id: "midi", label: "Sequencing & MIDI" },
+] as const satisfies readonly {
+  family: ProductFamily;
+  id: string;
+  label: string;
+}[];
+
+export type Shelf = (typeof SHELVES)[number];
+export type ShelfId = Shelf["id"];
+
+// The shelf each plug-in stands on. Its family is its shelf's, so a new product needs only this.
+const SHELF: Record<ProductSlug, ShelfId> = {
+  "torus-glide": "synths",
+  valence: "synths",
+  tessera: "synths",
+  halide: "synths",
+  vernier: "synths",
+  catenary: "synths",
+  "tract-form": "bass",
+  lineage: "bass",
+  "strike-body": "drums",
+  datum: "drums",
+  "pole-field": "filters",
+  "prism-vein": "filters",
+  diptych: "filters",
+  aperture: "space",
+  remanence: "space",
+  coriolis: "space",
+  continuum: "spectral",
+  bench: "spectral",
+  conduit: "mix",
+  crestline: "mix",
+  "livecut-redux": "breaks",
+  recoil: "breaks",
+  cutline: "midi",
+  afterbar: "midi",
+};
+
+const FAMILY_OF_SHELF: ReadonlyMap<ShelfId, ProductFamily> = new Map(
+  SHELVES.map(({ family, id }) => [id, family])
+);
+
 const buildProduct = (slug: ProductSlug): Product => {
   const meta: StudioProductMeta = studio.products[slug];
   const detail = PRODUCT_DETAILS[slug];
+  const shelf = SHELF[slug];
   const base: ProductBase = {
     slug,
-    family: FAMILY[slug] ?? "instrument",
+    shelf,
+    family: FAMILY_OF_SHELF.get(shelf) ?? "instrument",
     name: meta.name,
     artifacts: meta.artifacts,
     bundle: meta.bundle,

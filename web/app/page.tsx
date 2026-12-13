@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ViewTransition } from "react";
 
-import type { Product } from "../lib/catalog.ts";
+import type { Product, ProductFamily } from "../lib/catalog.ts";
 import {
   FAMILIES,
   PRODUCTS,
@@ -35,6 +35,13 @@ import {
   sellsHere,
   storeKey,
 } from "../lib/store.ts";
+import type { SpotlightList } from "../lib/storefront.ts";
+import {
+  featuredOn,
+  newLaunches,
+  spotlightList,
+  STOCKED_SHELVES,
+} from "../lib/storefront.ts";
 import {
   catalogueJsonLd,
   organizationJsonLd,
@@ -63,15 +70,25 @@ const releaseLabel = (
   return unavailable ? "Status unavailable" : "Coming soon";
 };
 
+const priceLabel = (product: Product): string =>
+  product.tier === "free" ? "Free" : formatPrice(product.price);
+
+const shortDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
 interface CardProps {
   product: Product;
   release: ProductRelease | undefined;
   unavailable: boolean;
+  isNew: boolean;
 }
 
 // One plug-in in the catalogue: a link to its page. Hovering, focusing or scrolling to it shows its
 // sculpture on the stage (app/sculpture.ts reads the data attributes).
-const Card = ({ product, release, unavailable }: CardProps) => {
+const Card = ({ product, release, unavailable, isNew }: CardProps) => {
   const { slug } = product;
   return (
     <article
@@ -82,6 +99,7 @@ const Card = ({ product, release, unavailable }: CardProps) => {
       data-hue={product.hue}
       data-kind={product.kind}
       data-plugin={slug}
+      data-tier={product.tier}
       id={slug}
       style={hueStyle(product.hue)}
     >
@@ -92,13 +110,14 @@ const Card = ({ product, release, unavailable }: CardProps) => {
           sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
           src={cardPicture(slug)}
         />
+        {isNew && <span className="flag mono">New</span>}
       </div>
       <div className="card__body">
         <p className="card__kind mono">
           <FormGlyph form={product.form} />
           <span>{product.kind}</span>
         </p>
-        <h3 className="card__name">
+        <h4 className="card__name">
           <Link
             className="card__link"
             href={pluginPath(slug)}
@@ -112,11 +131,11 @@ const Card = ({ product, release, unavailable }: CardProps) => {
               <span>{product.name}</span>
             </ViewTransition>
           </Link>
-        </h3>
+        </h4>
         <p className="card__tagline">{product.tagline}</p>
         <p className="card__meta mono">
           <span className="badge" data-tier={product.tier}>
-            {product.tier === "free" ? "Free" : formatPrice(product.price)}
+            {priceLabel(product)}
           </span>
           <span className="muted">{releaseLabel(release, unavailable)}</span>
         </p>
@@ -125,8 +144,115 @@ const Card = ({ product, release, unavailable }: CardProps) => {
   );
 };
 
+interface SpotlightProps {
+  featured: Product | undefined;
+  list: SpotlightList;
+}
+
+// Above the shelves: the plug-in featured this week beside the newest launches. Each is in the
+// catalogue below as well, so these are plain links and the stage does not follow them.
+const Spotlight = ({ featured, list }: SpotlightProps) => (
+  <div className="spotlight">
+    {featured !== undefined && (
+      <article
+        className="spotlight__lead plugin"
+        style={hueStyle(featured.hue)}
+      >
+        <div className="spotlight__frame">
+          <Image
+            alt=""
+            className="card__shot"
+            sizes="(max-width: 40rem) 92vw, (max-width: 64rem) 52vw, 28rem"
+            src={cardPicture(featured.slug)}
+          />
+        </div>
+        <div className="spotlight__copy">
+          <p className="spotlight__tag mono">Featured</p>
+          <h3>
+            <Link className="spotlight__link" href={pluginPath(featured.slug)}>
+              {featured.name}
+            </Link>
+          </h3>
+          <p className="card__kind mono">
+            <FormGlyph form={featured.form} />
+            <span>{featured.kind}</span>
+          </p>
+          <p className="card__tagline">{featured.tagline}</p>
+          <p className="card__meta mono">
+            <span className="badge" data-tier={featured.tier}>
+              {priceLabel(featured)}
+            </span>
+          </p>
+        </div>
+      </article>
+    )}
+    {list.releases.length > 0 && (
+      <section aria-labelledby="spotlight-list" className="spotlight__list">
+        <h3 className="spotlight__title mono" id="spotlight-list">
+          {list.title}
+        </h3>
+        {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+        <ul className="spotlight__rows" role="list">
+          {list.releases.map((release) => {
+            const product = PRODUCTS_BY_SLUG[release.product];
+            const day = list.kind === "new" ? release.firstDate : release.date;
+            return (
+              <li key={product.slug} style={hueStyle(product.hue)}>
+                <Link
+                  className="spotlight__row"
+                  href={pluginPath(product.slug)}
+                >
+                  <span className="spotlight__thumb">
+                    <Image
+                      alt=""
+                      sizes="8rem"
+                      src={cardPicture(product.slug)}
+                    />
+                  </span>
+                  <span className="spotlight__row-copy">
+                    <b>{product.name}</b>
+                    <span className="muted">{product.kind}</span>
+                    <span className="mono muted">
+                      {list.kind === "new"
+                        ? "Released "
+                        : `v${release.version} · `}
+                      <time dateTime={day}>
+                        {shortDate.format(new Date(day))}
+                      </time>
+                    </span>
+                  </span>
+                  <span className="badge mono" data-tier={product.tier}>
+                    {priceLabel(product)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </div>
+);
+
+// What the Show chips offer besides everything: each family, then the free plug-ins.
+const FILTERS: readonly { id: ProductFamily | "free"; label: string }[] = [
+  ...FAMILIES,
+  { id: "free", label: "Free" },
+];
+
+const countIn = (filter: ProductFamily | "free"): number =>
+  PRODUCTS.filter(({ family, tier }) => family === filter || tier === filter)
+    .length;
+
 const Page = async () => {
   const { releases, errors, unavailable } = await readReleasesForPage();
+  const now = new Date();
+  const isNew = new Set(newLaunches(releases, now).map((r) => r.product));
+  const list = spotlightList(releases, now);
+  const featured = featuredOn(
+    now,
+    list.releases.map((r) => r.product)
+  );
   const free = PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name);
   const edition = bundleSummary();
   return (
@@ -141,18 +267,6 @@ const Page = async () => {
         <div className="wrap">
           <div className="section__head">
             <h2 id="plugins-title">The plugins</h2>
-            <fieldset aria-label="Show" className="filter">
-              <label className="chip">
-                <input defaultChecked name="family" type="radio" value="all" />
-                All {PRODUCTS.length}
-              </label>
-              {FAMILIES.map(({ id, label }) => (
-                <label className="chip" key={id}>
-                  <input name="family" type="radio" value={id} />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
             <a className="btn btn--quiet" href="#guide">
               Which one should I get? ↓
             </a>
@@ -167,6 +281,12 @@ const Page = async () => {
               </output>
             </p>
           )}
+          <Spotlight
+            featured={
+              featured === undefined ? undefined : PRODUCTS_BY_SLUG[featured]
+            }
+            list={list}
+          />
           {sellsHere(BUNDLE) && (
             <div className="bundle-banner">
               <div className="bundle-banner__copy">
@@ -194,15 +314,43 @@ const Page = async () => {
               </div>
             </div>
           )}
+          <fieldset aria-label="Show" className="filter">
+            <label className="chip">
+              <input defaultChecked name="show" type="radio" value="all" />
+              All <span className="chip__count">{PRODUCTS.length}</span>
+            </label>
+            {FILTERS.map(({ id, label }) => (
+              <label className="chip" key={id}>
+                <input name="show" type="radio" value={id} />
+                {label} <span className="chip__count">{countIn(id)}</span>
+              </label>
+            ))}
+          </fieldset>
           <div className="catalog__grid">
             <div className="catalog__list">
-              {PRODUCTS.map((product) => (
-                <Card
-                  key={product.slug}
-                  product={product}
-                  release={releases.find((r) => r.product === product.slug)}
-                  unavailable={unavailable || errors.has(product.slug)}
-                />
+              {STOCKED_SHELVES.map(({ shelf, products }) => (
+                <div
+                  className="shelf"
+                  data-family={shelf.family}
+                  key={shelf.id}
+                >
+                  <div className="shelf__head">
+                    <h3 className="shelf__title">{shelf.label}</h3>
+                    <p className="shelf__meta mono">
+                      {FAMILIES.find(({ id }) => id === shelf.family)?.label}
+                      <span className="shelf__count"> · {products.length}</span>
+                    </p>
+                  </div>
+                  {products.map((product) => (
+                    <Card
+                      isNew={isNew.has(product.slug)}
+                      key={product.slug}
+                      product={product}
+                      release={releases.find((r) => r.product === product.slug)}
+                      unavailable={unavailable || errors.has(product.slug)}
+                    />
+                  ))}
+                </div>
               ))}
             </div>
             <div
