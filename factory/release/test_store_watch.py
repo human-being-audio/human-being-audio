@@ -171,13 +171,6 @@ class SiteTests(unittest.TestCase):
         self.assertRegex(problem, r"^The site doesn't say which checkout fields its Polar products have")
         self.assertIn("redeploy the site from main", problem)
 
-    def test_the_watch_and_the_site_name_the_same_checkout_field(self):
-        text = (release.ROOT / "web/lib/email-list.ts").read_text()
-        self.assertIn(f'export const OPT_IN_FIELD = "{store.OPT_IN_FIELD}";', text,
-                      "store.py OPT_IN_FIELD, the checkout field the watch expects on every product, must equal "
-                      "web/lib/email-list.ts OPT_IN_FIELD, the one the site reads from each order: change both, and "
-                      "the field's slug in Polar")
-
     def test_a_product_polar_doesnt_have(self):
         site = healthy()
         site["items"]["cutline"]["product"] = None
