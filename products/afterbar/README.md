@@ -2,6 +2,8 @@
 
 Afterbar is an experimental MIDI composer for macOS, Windows and Linux. Use the VST3 as an audio effect in Live or open the standalone app. Projects, editing, arpeggios, audition and MIDI export work offline.
 
+Use **Audition level** in your host’s automation controls to balance Afterbar’s previews against the incoming track. The control leaves audio input and outgoing MIDI unchanged.
+
 ## When a take arrives
 
 You can close the plug-in window while Afterbar works. Keep the device and the Live set loaded. Takes arrive on the processor, including while the editor is closed. Save the set after completion to include the music and latest receipt. If a host recall replaces the arrangement mid-request, **Recover take** opens the result in its original arrangement with MIDI out off. Undo returns to the recalled project. Recover the result before unloading the device. A pending request cannot survive removing the plug-in or quitting the host.

@@ -229,8 +229,8 @@ class Book {
     }
 };
 using Bytes = std::vector<std::uint8_t>;
-Bytes saveSong(const Song&, const ClickSettings* app = nullptr);
-Song readSong(std::span<const std::uint8_t>, ClickSettings* app = nullptr);
+Bytes saveSong(const Song&, const ClickSettings* app = nullptr, float audition = 1.f);
+Song readSong(std::span<const std::uint8_t>, ClickSettings* app = nullptr, float* audition = nullptr);
 struct TrackFile {
     Source clip;
     int channel;

@@ -6,6 +6,8 @@ Processor::Processor()
     : AudioProcessor(BusesProperties{}
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+    auditionLevel = new juce::AudioParameterFloat(juce::ParameterID{"audition", 1}, "Audition level", 0.f, 1.f, 1.f);
+    addParameter(auditionLevel);
     if (standaloneApp())
         guide = standaloneGuide;
 }
@@ -132,7 +134,8 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     if (audio.getNumChannels() && audio.getNumSamples()) {
         auto* left = audio.getWritePointer(0);
         auto* right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
-        const bool hearingPrint = preview.mix(left, right, audio.getNumSamples(), sampleRate.load(), &playback);
+        const bool hearingPrint =
+            preview.mix(left, right, audio.getNumSamples(), sampleRate.load(), &playback, auditionLevel->get());
         if (standaloneApp() && !hearingPrint)
             click.process(recording.end  ? recording
                           : playback.end ? playback
@@ -143,17 +146,19 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
 
 void Processor::getStateInformation(juce::MemoryBlock& state) {
     auto settings = click.settings.load();
-    auto bytes = saveSong(book.get(), standaloneApp() ? &settings : nullptr);
+    auto bytes = saveSong(book.get(), standaloneApp() ? &settings : nullptr, auditionLevel->get());
     state.replaceAll(bytes.data(), bytes.size());
 }
 void Processor::setStateInformation(const void* data, int size) {
     try {
         ClickSettings settings;
+        float level = 1.f;
         auto song = size > 0 ? readSong({static_cast<const std::uint8_t*>(data), size_t(size)},
-                                        standaloneApp() ? &settings : nullptr)
+                                        standaloneApp() ? &settings : nullptr, &level)
                              : Song{};
         if (standaloneApp())
             song.send = Send::off;
+        *auditionLevel = level;
         std::lock_guard lock(stateLock);
         try {
             syncOutput(song);

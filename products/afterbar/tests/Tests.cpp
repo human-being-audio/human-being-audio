@@ -3042,9 +3042,12 @@ TEST_CASE("The effect passes audio dry and reports no tail", "[host]") {
     REQUIRE(samples.getMagnitude(0, 128) == 0.0f);
 }
 
-TEST_CASE("A composition reopens with its notes and brief and without host parameters", "[PROCESSOR_STATE]") {
+TEST_CASE("A composition reopens with its notes, brief and audition level", "[PROCESSOR_STATE]") {
     afterbar::Processor original;
-    REQUIRE(original.getParameters().isEmpty());
+    REQUIRE(original.getParameters().size() == 1);
+    auto* level = original.getParameters()[0];
+    REQUIRE(level->getName(64) == "Audition level");
+    level->setValueNotifyingHost(0.5f);
     auto song = afterbar::exampleSong();
     song.brief = "Play the roots";
     original.book.restore(song);
@@ -3053,6 +3056,33 @@ TEST_CASE("A composition reopens with its notes and brief and without host param
     afterbar::Processor reopened;
     reopened.setStateInformation(saved.getData(), int(saved.getSize()));
     REQUIRE(afterbar::saveSong(reopened.book.get()) == afterbar::saveSong(song));
+    REQUIRE(reopened.getParameters()[0]->getValue() == 0.5f);
+}
+
+TEST_CASE("Audition level changes preview gain without attenuating the stereo input", "[host]") {
+    Processor p;
+    REQUIRE(p.getParameters().size() == 1);
+    p.prepareToPlay(48000, 512);
+    auto audition = [&](float level) {
+        p.getParameters()[0]->setValueNotifyingHost(level);
+        p.preview.start(Clip{{120, 4, 4}, 1, {{0, 69, 3600, 96}}}, 48000);
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 512; ++i) {
+            audio.setSample(0, i, 0.25f);
+            audio.setSample(1, i, -0.125f);
+        }
+        p.processBlock(audio, midi);
+        return audio;
+    };
+    const auto full = audition(1.f), half = audition(0.5f), silentPreview = audition(0.f);
+    REQUIRE(full.getMagnitude(0, 0, 512) > .26f);
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < 512; ++i) {
+            const float dry = ch == 0 ? .25f : -.125f;
+            CHECK(silentPreview.getSample(ch, i) == dry);
+            CHECK(std::abs(2 * half.getSample(ch, i) - full.getSample(ch, i) - dry) < 1.e-6f);
+        }
 }
 
 TEST_CASE("A mono track reaches both sides of a stereo output", "[host]") {

@@ -223,5 +223,7 @@
     "dispersion": 0.6399999856948853,
     "morph": 0.4300000071525574
   },
-  "afterbar": {}
+  "afterbar": {
+    "audition_level": 0.5
+  }
 }

@@ -73,6 +73,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     }
     std::mutex outputLock, stateLock;
     std::uint64_t captureRevision = 0, stateRevision = 0;
+    juce::AudioParameterFloat* auditionLevel;
     std::atomic<double> sampleRate{0};
     Services services;
     juce::String sessionKey;

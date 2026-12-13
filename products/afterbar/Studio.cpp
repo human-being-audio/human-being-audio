@@ -305,9 +305,11 @@ void Song::checkSize() const {
     if (size > size_t(projectMiB) * 1024 * 1024)
         throw Error("This exceeds the project size limit. Shorten a recording or remove an unused print.");
 }
-Bytes saveSong(const Song& s, const ClickSettings* app) {
+Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
     Json j{{"afterbar", 2},       {"focus", s.focus}, {"clock", encode(s.grid)},
            {"mode", int(s.mode)}, {"bars", s.bars},   {"brief", s.brief}};
+    if (audition != 1.f)
+        j["audition"] = audition;
     if (app)
         j["metronome"] = {{"mode", int(app->mode)}, {"bars", app->bars}};
     if (!s.receipt.empty())
@@ -346,7 +348,7 @@ Bytes saveSong(const Song& s, const ClickSettings* app) {
     return Json::to_cbor(j);
 }
 
-Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app) {
+Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* audition) {
     Song s;
     if (bytes.empty())
         return s;
@@ -358,6 +360,12 @@ Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app) {
         return s;
     }
     auto j = Json::from_cbor(bytes.begin(), bytes.end());
+    if (audition) {
+        const float value = j.value("audition", 1.f);
+        if (!(value >= 0.f && value <= 1.f))
+            throw std::runtime_error("Invalid audition level.");
+        *audition = value;
+    }
     if (app && j.contains("metronome")) {
         const auto& click = j.at("metronome");
         auto mode = click.at("mode").get<int>();

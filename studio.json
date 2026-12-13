@@ -87,7 +87,9 @@
       "libraries": {
         "libasound.so.2": "libasound2t64|libasound2",
         "libcurl.so.4": "libcurl4t64|libcurl4",
+        "libgio-2.0.so.0": "libglib2.0-0t64|libglib2.0-0",
         "libglib-2.0.so.0": "libglib2.0-0t64|libglib2.0-0",
+        "libgobject-2.0.so.0": "libglib2.0-0t64|libglib2.0-0",
         "libsecret-1.so.0": "libsecret-1-0",
         "libfontconfig.so.1": "libfontconfig1",
         "libfreetype.so.6": "libfreetype6",

@@ -72,6 +72,7 @@ func parameters(_ unit: AudioUnit) -> (names: [String: String], values: [String:
     var size: UInt32 = 0
     check(AudioUnitGetPropertyInfo(unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, &size, nil),
           "AudioUnitGetPropertyInfo(ParameterList)")
+    guard size > 0 else { return ([:], [:]) }
     var ids = [AudioUnitParameterID](repeating: 0, count: Int(size) / MemoryLayout<AudioUnitParameterID>.size)
     check(AudioUnitGetProperty(unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0, &ids, &size),
           "AudioUnitGetProperty(ParameterList)")

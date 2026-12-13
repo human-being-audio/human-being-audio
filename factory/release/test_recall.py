@@ -25,10 +25,7 @@ class RecallFixtures(unittest.TestCase):
         for key in keys:
             with self.subTest(plugin=key):
                 self.assertTrue((fixtures / f"{key}.vststate").read_bytes())
-                if PRODUCTS[key].get("kind") == "composer":
-                    self.assertEqual(parameters[key], {})
-                else:
-                    self.assertTrue(parameters[key])
+                self.assertTrue(parameters[key])
                 for value in parameters[key].values():
                     self.assertGreaterEqual(value, 0)
                     self.assertLessEqual(value, 1)

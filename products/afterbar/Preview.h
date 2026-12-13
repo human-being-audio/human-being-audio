@@ -3,6 +3,7 @@
 #include "Studio.h"
 #include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/pitch.h>
+#include <hba/dsp/control.h>
 
 namespace afterbar {
 class Preview {
@@ -130,9 +131,11 @@ class Preview {
         queue.publish();
     }
 
-    bool mix(float* left, float* right, int count, double rate, BeatWindow* beats = nullptr) noexcept HBA_NONBLOCKING {
+    bool mix(float* left, float* right, int count, double rate, BeatWindow* beats = nullptr,
+             float level = 1.f) noexcept HBA_NONBLOCKING {
         if (queue.pull()) {
             const auto& seq = queue.current();
+            gain.snap(level);
             sample = seq.cursor;
             next = seq.first;
             active = 0;
@@ -145,6 +148,8 @@ class Preview {
             rendered.store(seq.revision);
             return false;
         }
+        if (gain.target != level)
+            gain.to(level, int(rate * .005));
         const bool loop = seq.sectionLoop || looping.load(std::memory_order_relaxed);
         if (beats && !seq.print)
             *beats = {sample, seq.samplesPerTick * (4 * resolution / seq.grid.denominator), seq.grid.numerator, seq.end,
@@ -188,9 +193,10 @@ class Preview {
                        (wave + (noise - wave) * tone.noise);
             }
             const auto limit = [](float x) noexcept HBA_NONBLOCKING { return x / (1.f + std::abs(x)); };
-            left[i] += limit(sum + (right ? l : (l + r) * .5f));
+            const float amplitude = float(gain.next());
+            left[i] += amplitude * limit(sum + (right ? l : (l + r) * .5f));
             if (right)
-                right[i] += limit(sum + r);
+                right[i] += amplitude * limit(sum + r);
             if (++sample == seq.end && loop) {
                 sample = seq.print ? seq.cursor : 0;
                 next = active = 0;
@@ -202,6 +208,7 @@ class Preview {
     }
 
   private:
+    hba::dsp::Ramp gain;
     unsigned revision = 0;
     std::atomic<unsigned> rendered{0};
     hba::dsp::SampleExchange<Sequence> queue;

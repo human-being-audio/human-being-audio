@@ -1432,13 +1432,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "with either name compiles on macOS and Linux and fails on Windows, which only the merge queue "
                       "builds. Give it another name:\n" + "\n".join(hits))
 
-    def test_composers_save_scores_and_expose_no_synth_controls(self):
+    def test_composers_save_scores_without_preset_banks(self):
         for slug in set(repo_rules.studio_products()) - set(repo_rules.preset_products()):
             item = repo_rules.catalog.products()[slug]
             self.assertEqual((item["stage"], item["tier"]), ("experiment", "free"))
             root = repo_rules.ROOT / "products" / slug
             self.assertFalse((root / "presets").exists())
-            self.assertIn("getParameters().isEmpty()", (root / "tests/Tests.cpp").read_text())
             self.assertIn("PROCESSOR_STATE", (root / "tests/Tests.cpp").read_text())
 
     def test_network_is_confined_to_afterbar_requests(self):
