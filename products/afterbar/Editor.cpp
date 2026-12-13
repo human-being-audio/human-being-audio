@@ -118,7 +118,7 @@ class Cell final : public ExportButton {
 };
 using Error = std::runtime_error;
 static String dollars(double amount) { return "$" + String(amount, 4); }
-class Editor final : public AudioProcessorEditor, private Timer, public FileDragAndDropTarget {
+class Editor final : public AudioProcessorEditor, public Timer, public FileDragAndDropTarget {
     struct Row {
         TextButton title, mute, solo;
         ComboBox channel;

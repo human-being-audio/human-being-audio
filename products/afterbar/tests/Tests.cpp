@@ -1509,13 +1509,20 @@ TEST_CASE("The chooser proves audio and MIDI are reaching this instance before a
     Session s;
     auto& ed = *s.window;
     auto& guide = control<juce::Component>(ed, "First phrase");
+    // Reading a peak consumes it. Drive one editor frame at a time so a second refresh cannot erase the first.
+    auto& refresh = dynamic_cast<juce::Timer&>(ed);
     s.play(0, 5, true, false);
-    untilUI([&] { return guide.getDescription().contains("dBFS"); });
+    refresh.timerCallback();
+    REQUIRE(guide.getDescription().contains("dBFS"));
     picture(ed, "welcome-signal");
+    s.play(5, 10, false, false);
+    refresh.timerCallback();
+    CHECK(guide.getDescription() == "Waiting for audio");
     CHECK(s.p.capture.state() == State::idle);
     control(guide, "Record MIDI").onClick();
     s.play(25, 26, false, true);
-    untilUI([&] { return guide.getDescription().contains("Velocity 80"); });
+    refresh.timerCallback();
+    REQUIRE(guide.getDescription().contains("Velocity 80"));
     picture(ed, "welcome-midi-in");
     CHECK(s.p.book.get() == Song{});
     control(guide, "Record audio").onClick();
