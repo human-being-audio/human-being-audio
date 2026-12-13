@@ -9,6 +9,7 @@ import {
   allowPerPage,
   noSideScroll,
   onceThePageHasTheRelease,
+  requireViewport,
   runSequentially,
   waitForFonts,
 } from "./helpers.ts";
@@ -135,6 +136,91 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     });
   });
   expect(errors).toEqual([]);
+});
+
+// What is out of line among the catalogue's cards as they are laid out now: one line per fault.
+// Run in the page, so it reads nothing from this file.
+const readCardFaults = (cards: (SVGElement | HTMLElement)[]): string[] => {
+  const tolerance = 0.5;
+  const measured = cards
+    .filter(
+      (card): card is HTMLElement =>
+        card instanceof HTMLElement && card.offsetHeight > 0
+    )
+    .map((card) => {
+      const box = card.getBoundingClientRect();
+      const part = (selector: string): DOMRect =>
+        (card.querySelector(selector) ?? card).getBoundingClientRect();
+      const price = part(".badge");
+      const version = part(".card__meta .muted");
+      return {
+        fromBottom: box.bottom - price.bottom,
+        fromLeft: price.left - box.left,
+        fromRight: box.right - version.right,
+        row: card.offsetTop,
+        slug: card.dataset.plugin ?? "",
+        tops: {
+          kind: part(".card__kind").top - box.top,
+          name: part(".card__name").top - box.top,
+          price: price.top - box.top,
+          tagline: part(".card__tagline").top - box.top,
+        },
+        versionOffCentre:
+          (version.top + version.bottom - price.top - price.bottom) / 2,
+      };
+    });
+  const faults: string[] = [];
+  for (const card of measured) {
+    const row = measured.filter((other) => other.row === card.row);
+    for (const line of ["kind", "name", "tagline", "price"] as const) {
+      const highest = Math.min(...row.map((other) => other.tops[line]));
+      if (card.tops[line] - highest > tolerance) {
+        faults.push(
+          `${card.slug}: its ${line} starts ${(card.tops[line] - highest).toFixed(1)}px below its row's`
+        );
+      }
+    }
+    if (Math.abs(card.fromBottom - card.fromLeft) > tolerance) {
+      faults.push(
+        `${card.slug}: its price is ${card.fromLeft.toFixed(1)}px from the left edge and ${card.fromBottom.toFixed(1)}px from the bottom`
+      );
+    }
+    if (Math.abs(card.fromRight - card.fromLeft) > tolerance) {
+      faults.push(
+        `${card.slug}: its price is ${card.fromLeft.toFixed(1)}px from the left edge and its version ${card.fromRight.toFixed(1)}px from the right`
+      );
+    }
+    if (Math.abs(card.versionOffCentre) > tolerance) {
+      faults.push(
+        `${card.slug}: its version sits ${card.versionOffCentre.toFixed(1)}px off its price's centre line`
+      );
+    }
+  }
+  return faults;
+};
+
+test("a row of catalogue cards keeps each line level, with the price and version on the bottom edge", async ({
+  page,
+}) => {
+  await page.goto("/#plugins");
+  await waitForFonts(page);
+  const cards = page.locator(".card[data-plugin]");
+  const viewport = requireViewport(page);
+  // Desktop shows two cards across beside the stage and three below 72rem; a phone shows one.
+  const widths =
+    test.info().project.name === "mobile"
+      ? [viewport.width]
+      : [viewport.width, 1024];
+  await runSequentially(widths, async (width) => {
+    await page.setViewportSize({ height: viewport.height, width });
+    await runSequentially(["All", "Effects"], async (family) => {
+      await page.locator(".filter label").filter({ hasText: family }).click();
+      expect(
+        await cards.evaluateAll(readCardFaults),
+        `${family} at ${width}px. A card's picture, kind, name, tagline and price line take the catalogue list's own rows (.card and .card__body: grid-template-rows: subgrid in app/globals.css), so anything added to a card needs a row of its own and the spans raised to match.`
+      ).toEqual([]);
+    });
+  });
 });
 
 test("every plug-in page states its facts, offer, files, structured data and install notes", async ({
