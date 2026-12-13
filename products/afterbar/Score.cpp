@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Score.h"
 #include <nlohmann/json.hpp>
+#include <numeric>
 #include <sstream>
+#include <hba/dsp/biquad.h>
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/stft.h>
@@ -273,6 +275,33 @@ std::vector<Bend> movement(const Clip& clip) {
     return result;
 }
 
+// Samples where short-term power jumps, each placed at the start of its rise.
+template <class Power> std::vector<int> rises(int frames, double rate, Power power) {
+    const int hop = static_cast<int>(std::round(rate * 0.005));
+    std::vector<int> found;
+    double previous = 0;
+    std::array<double, 4> sustain{};
+    int next = 0;
+    for (int i = 0; i + hop <= frames; i += hop) {
+        double energy = 0;
+        for (int j = i; j < i + hop; ++j)
+            energy += power(j);
+        if (i >= next && energy > hop * 1e-6 && energy > previous * 6 &&
+            energy > 2 * *std::max_element(sustain.begin(), sustain.end())) {
+            // A window can straddle silence and a downbeat. Locate the rise inside it.
+            int onset = i;
+            const auto floor = std::max(4 * previous, energy * 0.04) / hop;
+            while (onset < i + hop - 1 && power(onset) < floor)
+                ++onset;
+            found.push_back(onset);
+            next = i + 6 * hop;
+        }
+        sustain[(i / hop) % sustain.size()] = energy;
+        previous = energy;
+    }
+    return found;
+}
+
 Json attacks(const Clip& clip, bool poly = false) {
     if (!clip.right.empty()) {
         Clip mid{clip.grid, clip.bars, {}, clip.audio, clip.sampleRate};
@@ -285,40 +314,57 @@ Json attacks(const Clip& clip, bool poly = false) {
     }
     auto peaks = poly ? std::make_unique<Peaks>() : nullptr;
     const int frames = static_cast<int>(clip.audio.size());
-    const int hop = static_cast<int>(std::round(clip.sampleRate * 0.005));
     const int window = static_cast<int>(std::round(clip.sampleRate * 0.05));
     Json hits = Json::array();
-    double previous = 0;
-    std::array<double, 4> sustain{};
-    int next = 0;
-    for (int i = 0; i + hop <= frames; i += hop) {
-        double energy = 0;
-        for (int j = i; j < i + hop; ++j)
-            energy += clip.audio[j] * clip.audio[j];
-        if (i >= next && energy > hop * 1e-6 && energy > previous * 6 &&
-            energy > 2 * *std::max_element(sustain.begin(), sustain.end())) {
-            // A window can straddle silence and a downbeat. Locate the rise before measuring periodicity.
-            int onset = i;
-            const auto floor = std::max(4 * previous, energy * 0.04) / hop;
-            while (onset < i + hop - 1 && clip.audio[onset] * clip.audio[onset] < floor)
-                ++onset;
-            const int tick = static_cast<int>(std::round(onset * clip.grid.bpm * resolution / (60 * clip.sampleRate)));
-            auto hit = Json::array({tick});
-            if (peaks)
-                peaks->append(hit, clip, onset);
-            else {
-                auto yin = hba::dsp::estimateYinPitch(clip.audio.data() + onset, std::min(window, frames - onset),
-                                                      clip.sampleRate);
-                if (yin.confidence >= 0.94 && yin.hz > 0)
-                    hit.push_back(static_cast<int>(std::round(hba::dsp::hzToMidi(yin.hz))));
-            }
-            hits.push_back(std::move(hit));
-            next = i + 6 * hop;
+    for (int onset : rises(frames, clip.sampleRate, [&](int j) { return clip.audio[j] * clip.audio[j]; })) {
+        const int tick = static_cast<int>(std::round(onset * clip.grid.bpm * resolution / (60 * clip.sampleRate)));
+        auto hit = Json::array({tick});
+        if (peaks)
+            peaks->append(hit, clip, onset);
+        else {
+            auto yin = hba::dsp::estimateYinPitch(clip.audio.data() + onset, std::min(window, frames - onset),
+                                                  clip.sampleRate);
+            if (yin.confidence >= 0.94 && yin.hz > 0)
+                hit.push_back(static_cast<int>(std::round(hba::dsp::hzToMidi(yin.hz))));
         }
-        sustain[(i / hop) % sustain.size()] = energy;
-        previous = energy;
+        hits.push_back(std::move(hit));
     }
     return hits;
+}
+
+// Sharp rises above 4 kHz, past every pitch measured here, as hats, cymbals and snares make. Each carries its
+// level, so an echo reads as one. A kick rises below 4 kHz and does not show.
+Json drumHits(const Clip& clip) {
+    constexpr double corner = 4000;
+    Json list = Json::array();
+    if (clip.sampleRate < 3 * corner)
+        return list;
+    // Sum powers so opposite stereo phases cannot cancel each other.
+    std::vector<float> power(clip.audio.size());
+    for (auto* channel : {&clip.audio, &clip.right}) {
+        // Fourth-order Butterworth.
+        const auto first = hba::dsp::BiquadCoefs::highpass(corner, 0.5412, clip.sampleRate);
+        const auto second = hba::dsp::BiquadCoefs::highpass(corner, 1.3066, clip.sampleRate);
+        hba::dsp::BiquadState a, b;
+        // Start as if the first sample had always been there, so a recording cut mid-sound does not click.
+        if (!channel->empty())
+            a = {-first.b0 * channel->front(), first.b2 * channel->front()};
+        for (size_t i = 0; i < std::min(power.size(), channel->size()); ++i) {
+            const double v = b.process(second, a.process(first, (*channel)[i]));
+            power[i] += static_cast<float>(v * v);
+        }
+    }
+    const int frames = static_cast<int>(power.size());
+    const auto onsets = rises(frames, clip.sampleRate, [&](int j) { return power[j]; });
+    const int span = static_cast<int>(std::round(clip.sampleRate * 0.02));
+    std::vector<double> levels;
+    for (int onset : onsets)
+        levels.push_back(std::accumulate(power.begin() + onset, power.begin() + std::min(frames, onset + span), 0.));
+    const double loudest = levels.empty() ? 1 : *std::max_element(levels.begin(), levels.end());
+    for (size_t i = 0; i < onsets.size(); ++i)
+        list.push_back({static_cast<int>(std::round(onsets[i] * clip.grid.bpm * resolution / (60 * clip.sampleRate))),
+                        static_cast<int>(std::round(10 * std::log10(std::max(1e-9, levels[i] / loudest))))});
+    return list;
 }
 
 void appendBends(Clip& dest, const Clip& src, int offset) {
