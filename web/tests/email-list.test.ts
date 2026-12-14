@@ -1,30 +1,49 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { once } from "node:events";
+import { test } from "node:test";
 
-import { GET as buyersCron } from "../app/api/email/buyers/route.ts";
-import { POST as confirmRoute } from "../app/api/email/confirm/route.ts";
-import { GET as digestCron } from "../app/api/email/digest/route.ts";
-import { POST as subscribeRoute } from "../app/api/email/subscribe/route.ts";
+import { Effect, Fiber, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
+
+import * as buyersRoute from "../app/api/email/buyers/route.ts";
+import * as digestRoute from "../app/api/email/digest/route.ts";
 import { PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
-import { previousMonth, UNSUBSCRIBE } from "../lib/digest.ts";
-import type { EmailListConfig } from "../lib/email-list.ts";
+import { UNSUBSCRIBE } from "../lib/digest.ts";
+import type { BuyerOrder } from "../lib/email-list.ts";
 import {
-  addOptedInBuyers,
-  createDraft,
-  emailList,
   isSignupStatus,
   normalizeEmail,
   OPT_IN_FIELD,
   optedInEmails,
-  sendConfirmation,
   SIGNUP_STATUSES,
   signToken,
   signupTags,
-  upsertContact,
   verifyToken,
+  withoutAddresses,
 } from "../lib/email-list.ts";
 import { PAID_SLUGS } from "../lib/store.ts";
+import { analyticsWith } from "../server/analytics.ts";
+import {
+  addOptedInBuyers,
+  confirm,
+  digestDraft,
+  emailListOn,
+  subscribe,
+  tokenCheck,
+} from "../server/email-list.ts";
+import { GithubLive } from "../server/github.ts";
+import { PolarLive } from "../server/polar.ts";
+import { Resend, ResendLive } from "../server/resend.ts";
+import type { FetchCall } from "./effect.ts";
+import {
+  after,
+  capturedLogs,
+  environment,
+  fakeFetch,
+  runWith,
+} from "./effect.ts";
 
 const SECRET = "s".repeat(32);
 const ENV: Record<string, string> = {
@@ -36,59 +55,58 @@ const ENV: Record<string, string> = {
   RESEND_API_KEY: "re_test",
   RESEND_SEGMENT_ID: "segment-1",
 };
-const requireConfig = (env: Record<string, string>): EmailListConfig => {
-  const config = emailList(env);
-  if (config === null) {
-    throw new Error("the test variables should configure the list");
-  }
-  return config;
-};
-const CONFIG = requireConfig(ENV);
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 6, 12);
 
-interface Call {
-  url: string;
-  method: string;
-  body: unknown;
-  headers: Record<string, string>;
-}
-
-// A stand-in for Resend and Polar that records every request and answers from `route`.
-const fake = (
-  route: (call: Call) => Response = () => Response.json({ id: "x" })
-): { calls: Call[]; send: typeof fetch } => {
-  const calls: Call[] = [];
-  const send: typeof fetch = async (input, init) => {
-    const body: unknown =
-      typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    const call: Call = {
-      body,
-      headers: Object.fromEntries(new Headers(init?.headers)),
-      method: init?.method ?? "GET",
-      url: input instanceof Request ? input.url : String(input),
-    };
-    calls.push(call);
-    return await Promise.resolve(route(call));
-  };
-  return { calls, send };
+// The list's services on a Resend, Polar and GitHub that answer `answer`: no request leaves the
+// test, and every count and log line is kept.
+const listOn = (
+  answer: Parameters<typeof fakeFetch>[0] = () => Response.json({ id: "x" }),
+  variables: Record<string, string> = ENV
+) => {
+  const fetch = fakeFetch(answer);
+  const logs = capturedLogs();
+  const counted: [string, unknown][] = [];
+  const layer = Layer.mergeAll(
+    GithubLive,
+    PolarLive,
+    ResendLive,
+    analyticsWith(async (event, properties) => {
+      counted.push([event, properties]);
+      await Promise.resolve();
+    })
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FetchHttpClient.layer,
+        fetch.layer,
+        environment(variables),
+        logs.layer
+      )
+    )
+  );
+  return { calls: fetch.calls, counted, layer, logs: logs.logs };
 };
 
-const sendsNoBroadcast = (calls: readonly Call[]): void => {
-  for (const call of calls) {
-    assert.ok(
-      !/\/broadcasts\/[^/]+\/send/u.test(call.url),
-      `${call.url}: the owner sends every broadcast by hand`
-    );
-    assert.ok(
-      !(
-        typeof call.body === "object" &&
-        call.body !== null &&
-        "send" in call.body
-      ),
-      `${call.url}: a broadcast is created as a draft, never with send`
-    );
-  }
+// A program at `time` on the test clock. Outside `after`, so the clock is set before it moves.
+const at =
+  (time: number) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    TestClock.setTime(time).pipe(Effect.andThen(effect));
+
+const asked = (calls: readonly FetchCall[]): string[] =>
+  calls.map(
+    ({ request }) => `${request.method} ${new URL(request.url).pathname}`
+  );
+
+const toResend = (calls: readonly FetchCall[]): FetchCall[] =>
+  calls.filter(({ request }) =>
+    request.url.startsWith("https://api.resend.com/")
+  );
+
+const bodyOf = async (call: FetchCall | undefined): Promise<unknown> => {
+  assert.ok(call !== undefined, "the request was made");
+  return (await call.request.clone().json()) as unknown;
 };
 
 const isRecord = (input: unknown): input is Record<string, unknown> =>
@@ -100,36 +118,72 @@ const text = (input: unknown, key: string): string => {
   return typeof found === "string" ? found : "";
 };
 
-const realFetch = globalThis.fetch;
-const realEnv = { ...process.env };
-const noop = (): void => {
-  // Errors the routes log are expected here.
+const sendsNoBroadcast = async (calls: readonly FetchCall[]): Promise<void> => {
+  const bodies = await Promise.all(
+    calls.map(async ({ request }) => await request.clone().text())
+  );
+  for (const [index, { request }] of calls.entries()) {
+    assert.ok(
+      !/\/broadcasts\/[^/]+\/send/u.test(request.url),
+      `${request.url}: the owner sends every broadcast by hand`
+    );
+    const body = bodies[index] ?? "";
+    const parsed: unknown = body.length === 0 ? {} : JSON.parse(body);
+    assert.ok(
+      !(isRecord(parsed) && "send" in parsed),
+      `${request.url}: a broadcast is created as a draft, never with send`
+    );
+  }
 };
-const realError = console.error;
 
-afterEach(() => {
-  globalThis.fetch = realFetch;
-  console.error = realError;
-  for (const key of Object.keys(ENV)) {
-    if (realEnv[key] === undefined) {
-      Reflect.deleteProperty(process.env, key);
-    } else {
-      process.env[key] = realEnv[key];
+const notFound = () =>
+  Response.json(
+    { message: "Contact not found", name: "not_found" },
+    { status: 404 }
+  );
+
+const rateLimited = (retryAfter?: string) =>
+  Response.json(
+    { message: "Too many requests", name: "rate_limit_exceeded" },
+    {
+      headers: retryAfter === undefined ? {} : { "Retry-After": retryAfter },
+      status: 429,
     }
-  }
-});
+  );
 
-const listOn = (send?: typeof fetch): void => {
-  Object.assign(process.env, ENV);
-  if (send !== undefined) {
-    globalThis.fetch = send;
-  }
-};
+const post = (
+  path: string,
+  fields: Record<string, string>,
+  headers: Record<string, string> = {}
+): Request =>
+  new Request(`https://site.test${path}`, {
+    body: new URLSearchParams(fields),
+    headers,
+    method: "POST",
+  });
 
-const listOff = (): void => {
-  for (const key of Object.keys(ENV)) {
-    Reflect.deleteProperty(process.env, key);
-  }
+const signup = (
+  fields: Record<string, string>,
+  headers?: Record<string, string>
+) => subscribe(post("/api/email/subscribe", fields, headers));
+
+const confirming = (token: string) =>
+  confirm(post("/api/email/confirm", { token }));
+
+const cron = (path: string, authorization?: string): Request =>
+  new Request(`https://site.test${path}`, {
+    headers: authorization === undefined ? {} : { authorization },
+  });
+
+const daily = (authorization = "Bearer cron-secret") =>
+  addOptedInBuyers(cron("/api/email/buyers", authorization));
+
+const monthly = (authorization = "Bearer cron-secret") =>
+  digestDraft(cron("/api/email/digest", authorization));
+
+const landing = (response: Response): string | null => {
+  const location = response.headers.get("location");
+  return location === null ? null : new URL(location).search;
 };
 
 void test("a confirmation token carries its address until it expires, and only with the right secret", () => {
@@ -180,17 +234,6 @@ void test("a tampered, truncated or foreign token is invalid, never confirmed", 
   );
 });
 
-void test("the list is off until every variable is set, and with a signing secret too short to trust", () => {
-  assert.notEqual(CONFIG, null);
-  assert.equal(CONFIG.segmentId, "segment-1");
-  for (const key of Object.keys(ENV)) {
-    assert.equal(emailList({ ...ENV, [key]: "" }), null, `${key} empty`);
-    assert.equal(emailList({ ...ENV, [key]: undefined }), null, `${key} unset`);
-  }
-  assert.equal(emailList({ ...ENV, EMAIL_SIGNING_SECRET: "short" }), null);
-  assert.equal(emailList({}), null);
-});
-
 void test("only a plain address is accepted, lower-cased", () => {
   assert.equal(
     normalizeEmail("  Someone@Example.TEST "),
@@ -211,7 +254,10 @@ void test("only a plain address is accepted, lower-cased", () => {
   }
 });
 
-const order = (email: string, extra: Record<string, unknown> = {}) => ({
+const buyer = (
+  email: string | null,
+  extra: Partial<BuyerOrder> = {}
+): BuyerOrder => ({
   custom_field_data: { [OPT_IN_FIELD]: true },
   customer: { email },
   status: "paid",
@@ -220,46 +266,95 @@ const order = (email: string, extra: Record<string, unknown> = {}) => ({
 
 void test("only a paid order whose buyer ticked the box adds them, once per address", () => {
   const orders = [
-    order("ticked@example.test"),
-    order("TICKED@example.test"),
-    order("unticked@example.test", {
+    buyer("ticked@example.test"),
+    buyer("TICKED@example.test"),
+    buyer("unticked@example.test", {
       custom_field_data: { [OPT_IN_FIELD]: false },
     }),
-    order("missing@example.test", { custom_field_data: {} }),
-    order("no-data@example.test", { custom_field_data: null }),
-    order("text@example.test", {
+    buyer("missing@example.test", { custom_field_data: {} }),
+    buyer("no-data@example.test", { custom_field_data: undefined }),
+    buyer("text@example.test", {
       custom_field_data: { [OPT_IN_FIELD]: "true" },
     }),
-    order("refunded@example.test", { status: "refunded" }),
-    order("not-an-address"),
-    { status: "paid" },
-    null,
+    buyer("refunded@example.test", { status: "refunded" }),
+    buyer("not-an-address"),
+    buyer(null),
+    { ...buyer(null), customer: {} },
   ];
   assert.deepEqual(optedInEmails(orders), ["ticked@example.test"]);
 });
 
+void test("a vendor's words lose every address before they reach a log line", () => {
+  assert.equal(
+    withoutAddresses(
+      'Invalid `to` field: A.B+c@Example.test; GET /contacts/a%40example.test "<html>a@ex'
+    ),
+    'Invalid `to` field: <address>; GET /contacts/<address> "<html><address>'
+  );
+  assert.equal(withoutAddresses("Too many requests"), "Too many requests");
+});
+
+void test("the list is on only with every variable set, and the confirm page knows a token only then", async () => {
+  assert.equal(await runWith(listOn().layer, emailListOn), true);
+  assert.equal(await runWith(listOn(undefined, {}).layer, emailListOn), false);
+  const token = signToken("a@example.test", SECRET, NOW);
+  assert.deepEqual(
+    await runWith(listOn().layer, tokenCheck(token).pipe(at(NOW))),
+    { email: "a@example.test", kind: "ok" }
+  );
+  assert.deepEqual(
+    await runWith(listOn().layer, tokenCheck(token).pipe(at(NOW + 4 * DAY))),
+    { kind: "expired" }
+  );
+  assert.deepEqual(
+    await runWith(listOn(undefined, {}).layer, tokenCheck(token)),
+    { kind: "invalid" }
+  );
+});
+
+const polarOrder = (email: string, extra: Record<string, unknown> = {}) => ({
+  checkout_id: "c1",
+  currency: "usd",
+  custom_field_data: { [OPT_IN_FIELD]: true },
+  customer: { created_at: "2026-12-05T00:00:00Z", email },
+  metadata: {},
+  net_amount: 4900,
+  refunded_amount: 0,
+  status: "paid",
+  ...extra,
+});
+
+const orderPage = (items: unknown[], maxPage = 1) =>
+  Response.json({
+    items,
+    pagination: { max_page: maxPage, total_count: items.length },
+  });
+
+const isPolar = (request: Request) => request.url.includes("polar.sh");
+
 void test("the daily run reads every page of recent paid orders and adds each ticked buyer, never resubscribing", async () => {
-  const { calls, send } = fake((call) => {
-    const url = new URL(call.url);
-    if (url.pathname.endsWith("/orders/")) {
-      const page = url.searchParams.get("page");
-      return Response.json({
-        items:
-          page === "1"
-            ? [order("new@example.test"), order("old@example.test")]
-            : [
-                order("new@example.test"),
-                order("member@example.test"),
-                order("quiet@example.test", { custom_field_data: {} }),
-              ],
-        pagination: { max_page: 2, total_count: 5 },
-      });
+  const list = listOn((request) => {
+    const url = new URL(request.url);
+    if (isPolar(request)) {
+      return url.searchParams.get("page") === "1"
+        ? orderPage(
+            [polarOrder("new@example.test"), polarOrder("old@example.test")],
+            2
+          )
+        : orderPage(
+            [
+              polarOrder("new@example.test"),
+              polarOrder("member@example.test"),
+              polarOrder("quiet@example.test", { custom_field_data: {} }),
+            ],
+            2
+          );
     }
     if (
-      call.method === "GET" &&
+      request.method === "GET" &&
       url.pathname === "/contacts/new%40example.test"
     ) {
-      return Response.json({ message: "not found" }, { status: 404 });
+      return notFound();
     }
     if (url.pathname === "/contacts/member%40example.test") {
       return Response.json({ id: "member-id" });
@@ -267,26 +362,34 @@ void test("the daily run reads every page of recent paid orders and adds each ti
     if (url.pathname === "/contacts/member-id/segments") {
       return Response.json({ data: [{ id: "segment-1" }], has_more: false });
     }
-    if (url.pathname === "/contacts/old-id/segments" && call.method === "GET") {
+    if (
+      url.pathname === "/contacts/old-id/segments" &&
+      request.method === "GET"
+    ) {
       return Response.json({ data: [{ id: "other" }], has_more: false });
     }
     return Response.json({ id: "old-id" });
   });
-  const result = await addOptedInBuyers(CONFIG, ENV, send, NOW);
-  assert.deepEqual(result, { listed: 3, failed: 0 });
-  const polar = calls.filter((call) => call.url.includes("polar.sh"));
+  const response = await runWith(list.layer, daily().pipe(at(NOW)));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { listed: 3, failed: 0 });
+  const polar = list.calls.filter(({ request }) => isPolar(request));
   assert.equal(polar.length, 2);
-  const query = new URL(polar[0]?.url ?? "").searchParams;
-  assert.equal(query.get("status"), "paid");
-  assert.equal(
-    query.get("created_after"),
-    new Date(NOW - 3 * DAY).toISOString()
+  const query = new URL(polar[0]?.request.url ?? "").searchParams;
+  assert.deepEqual(
+    [...query],
+    [
+      ["created_after", new Date(NOW - 3 * DAY).toISOString()],
+      ["limit", "100"],
+      ["page", "1"],
+      ["status", "paid"],
+    ]
   );
-  assert.equal(polar[0]?.headers.authorization, "Bearer polar-test");
-  const resend = calls
-    .filter((call) => call.url.startsWith("https://api.resend.com"))
-    .map((call) => `${call.method} ${new URL(call.url).pathname}`);
-  assert.deepEqual(resend, [
+  assert.equal(
+    polar[0]?.request.headers.get("authorization"),
+    "Bearer polar-test"
+  );
+  assert.deepEqual(asked(toResend(list.calls)), [
     "GET /contacts/new%40example.test",
     "POST /contacts",
     "GET /contacts/old%40example.test",
@@ -295,381 +398,210 @@ void test("the daily run reads every page of recent paid orders and adds each ti
     "GET /contacts/member%40example.test",
     "GET /contacts/member-id/segments",
   ]);
-  assert.deepEqual(calls.find((call) => call.url.endsWith("/contacts"))?.body, {
-    email: "new@example.test",
-    segments: [{ id: "segment-1" }],
-    unsubscribed: false,
-  });
-  assert.ok(!calls.some((call) => call.method === "PATCH"));
-  sendsNoBroadcast(calls);
-});
-
-void test("an address confirmed on the site rejoins even after unsubscribing", async () => {
-  const { calls, send } = fake();
-  await upsertContact(CONFIG, "back@example.test", { resubscribe: true }, send);
-  assert.deepEqual(
-    calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
-    [
-      "GET /contacts/back%40example.test",
-      "PATCH /contacts/x",
-      "GET /contacts/x/segments",
-      "POST /contacts/x/segments/segment-1",
-    ]
-  );
-  assert.deepEqual(calls[1]?.body, { unsubscribed: false });
-});
-
-void test("the confirmation mail links to the confirm page with a working token, once a day per address", async () => {
-  const { calls, send } = fake();
-  await sendConfirmation(
-    CONFIG,
-    "a@example.test",
-    "https://site.test",
-    send,
-    NOW
-  );
-  await sendConfirmation(
-    CONFIG,
-    "a@example.test",
-    "https://site.test",
-    send,
-    NOW + 60_000
-  );
-  const [first, second] = calls;
-  assert.equal(first?.url, "https://api.resend.com/emails");
-  assert.equal(first?.headers.authorization, "Bearer re_test");
   assert.equal(
-    first?.headers["idempotency-key"],
-    second?.headers["idempotency-key"]
-  );
-  assert.deepEqual(first?.body, second?.body);
-  const body = first?.body;
-  assert.deepEqual(field(body, "to"), ["a@example.test"]);
-  const link = /https:\/\/site\.test\/email\/confirm\?token=\S+/u.exec(
-    text(body, "text")
-  )?.[0];
-  assert.ok(link !== undefined, text(body, "text"));
-  const token = new URL(link).searchParams.get("token");
-  assert.deepEqual(verifyToken(token, SECRET, NOW), {
-    email: "a@example.test",
-    kind: "ok",
-  });
-  assert.ok(text(body, "html").includes(`href="${link}"`));
-  sendsNoBroadcast(calls);
-});
-
-void test("a draft is created for the list's segment and never sent", async () => {
-  const { calls, send } = fake(() => Response.json({ id: "draft-1" }));
-  const id = await createDraft(
-    CONFIG,
-    { html: "<p>Hi</p>", subject: "Hi", text: "Hi" },
-    send
-  );
-  assert.equal(id, "draft-1");
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0]?.url, "https://api.resend.com/broadcasts");
-  assert.deepEqual(calls[0]?.body, {
-    from: ENV.EMAIL_FROM,
-    html: "<p>Hi</p>",
-    segment_id: "segment-1",
-    subject: "Hi",
-    text: "Hi",
-  });
-  sendsNoBroadcast(calls);
-});
-
-const cron = (path: string, authorization?: string): Request =>
-  new Request(`https://site.test${path}`, {
-    headers: authorization === undefined ? {} : { authorization },
-  });
-
-void test("without the list configured the scheduled routes answer 200 and call nothing", async () => {
-  listOff();
-  const { calls, send } = fake();
-  globalThis.fetch = send;
-  const responses = await Promise.all(
-    [buyersCron, digestCron].map(
-      async (handler) => await handler(cron("/api/email/x"))
-    )
-  );
-  assert.deepEqual(
-    responses.map((response) => response.status),
-    [200, 200]
-  );
-  assert.equal(calls.length, 0);
-});
-
-void test("the scheduled routes refuse a missing or wrong bearer token", async () => {
-  const { calls, send } = fake();
-  listOn(send);
-  const refusals = await Promise.all(
-    [buyersCron, digestCron].flatMap((handler) =>
-      [undefined, "Bearer nope", "cron-secret", "bearer cron-secret"].map(
-        async (authorization) =>
-          await handler(cron("/api/email/x", authorization))
-      )
-    )
-  );
-  assert.deepEqual(
-    refusals.map((response) => response.status),
-    Array.from({ length: 8 }, () => 401)
-  );
-  assert.equal(calls.length, 0);
-});
-
-void test("the daily route adds opted-in buyers when Vercel calls it", async () => {
-  const { calls, send } = fake((call) =>
-    call.url.includes("/orders/")
-      ? Response.json({
-          items: [order("buyer@example.test")],
-          pagination: { max_page: 1 },
-        })
-      : Response.json({ id: "ok" })
-  );
-  listOn(send);
-  const response = await buyersCron(
-    cron("/api/email/buyers", "Bearer cron-secret")
-  );
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { listed: 1, failed: 0 });
-  sendsNoBroadcast(calls);
-});
-
-void test("the monthly route makes no draft for a month without releases", async () => {
-  const { calls, send } = fake((call) =>
-    call.url.startsWith("https://api.github.com")
-      ? Response.json([])
-      : Response.json({ id: "x" })
-  );
-  listOn(send);
-  const response = await digestCron(
-    cron("/api/email/digest", "Bearer cron-secret")
-  );
-  assert.equal(response.status, 200);
-  const payload: unknown = await response.json();
-  assert.equal(field(payload, "draft"), null);
-  assert.ok(!calls.some((call) => call.url.includes("resend")));
-});
-
-void test("the monthly route turns last month's paid releases into one unsent draft", async () => {
-  const slug = PAID_SLUGS.find(
-    (candidate) => readProductChangelog(candidate).length > 0
-  );
-  assert.ok(slug !== undefined);
-  const [latest] = readProductChangelog(slug);
-  assert.ok(latest !== undefined);
-  const { calls, send } = fake((call) =>
-    call.url.startsWith("https://api.github.com")
-      ? Response.json([
-          {
-            draft: false,
-            prerelease: false,
-            published_at: `${previousMonth()}-15T10:00:00Z`,
-            tag_name: `${slug}/v${latest.version}`,
-          },
-        ])
-      : Response.json({ id: "draft-9" })
-  );
-  listOn(send);
-  const response = await digestCron(
-    cron("/api/email/digest", "Bearer cron-secret")
-  );
-  assert.equal(response.status, 200);
-  const payload: unknown = await response.json();
-  assert.equal(field(payload, "draft"), "draft-9");
-  const resend = calls.filter((call) => call.url.includes("resend"));
-  assert.deepEqual(
-    resend.map((call) => call.url),
-    ["https://api.resend.com/broadcasts"]
-  );
-  assert.ok(text(resend[0]?.body, "html").includes(UNSUBSCRIBE));
-  assert.ok(text(resend[0]?.body, "text").includes(latest.version));
-  sendsNoBroadcast(calls);
-});
-
-void test("the monthly route makes no draft when a release's note can't be read", async () => {
-  console.error = noop;
-  const { calls, send } = fake((call) =>
-    call.url.startsWith("https://api.github.com")
-      ? Response.json([
-          {
-            published_at: `${previousMonth()}-15T10:00:00Z`,
-            tag_name: `${PAID_SLUGS[0]}/v99.0.0`,
-          },
-        ])
-      : Response.json({ id: "x" })
-  );
-  listOn(send);
-  const response = await digestCron(
-    cron("/api/email/digest", "Bearer cron-secret")
-  );
-  assert.equal(response.status, 502);
-  assert.ok(!calls.some((call) => call.url.includes("resend")));
-});
-
-void test("a second press of Confirm on a new address still joins it", async () => {
-  let reads = 0;
-  const { calls, send } = fake((call) => {
-    const { pathname } = new URL(call.url);
-    if (call.method === "GET" && pathname === "/contacts/a%40example.test") {
-      reads += 1;
-      return reads === 1
-        ? Response.json({ message: "not found" }, { status: 404 })
-        : Response.json({ id: "a-id" });
-    }
-    if (call.method === "POST" && pathname === "/contacts") {
-      return Response.json({ message: "exists" }, { status: 422 });
-    }
-    if (pathname === "/contacts/a-id/segments" && call.method === "GET") {
-      return Response.json({ data: [{ id: "segment-1" }] });
-    }
-    return Response.json({ id: "ok" });
-  });
-  await upsertContact(CONFIG, "a@example.test", { resubscribe: true }, send);
-  assert.deepEqual(
-    calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
-    [
-      "GET /contacts/a%40example.test",
-      "POST /contacts",
-      "GET /contacts/a%40example.test",
-      "PATCH /contacts/a-id",
-      "GET /contacts/a-id/segments",
-    ]
-  );
-});
-
-const form = (fields: Record<string, string>, origin?: string): Request =>
-  new Request("https://site.test/api/email/subscribe", {
-    body: new URLSearchParams(fields),
-    headers: origin === undefined ? {} : { host: "site.test", origin },
-    method: "POST",
-  });
-
-const landing = (response: Response): string | null => {
-  const location = response.headers.get("location");
-  return location === null ? null : new URL(location).search;
-};
-
-void test("the signup form mails a confirmation and adds no one", async () => {
-  const { calls, send } = fake();
-  listOn(send);
-  const response = await subscribeRoute(
-    form({ email: "New@Example.test", website: "" }, "https://site.test")
-  );
-  assert.equal(response.status, 303);
-  assert.equal(landing(response), "?status=sent");
-  assert.deepEqual(
-    calls.map((call) => call.url),
-    ["https://api.resend.com/emails"]
-  );
-  assert.deepEqual(field(calls[0]?.body, "to"), ["new@example.test"]);
-});
-
-void test("a request to join is counted by its plug-in and link source, which reach neither the mail nor the contact, and a subscriber is counted once", async (t) => {
-  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
-  assert.ok(free !== undefined);
-  let listed = false;
-  const { calls, send } = fake((call) => {
-    const { pathname } = new URL(call.url);
-    if (call.method === "POST" && pathname === "/contacts") {
-      listed = true;
-    }
-    if (call.method === "GET" && pathname.endsWith("/segments")) {
-      return Response.json({ data: [{ id: "segment-1" }] });
-    }
-    return call.method === "GET" && !listed
-      ? Response.json({ message: "not found" }, { status: 404 })
-      : Response.json({ id: "a-id", unsubscribed: false });
-  });
-  listOn(send);
-  const mode = process.env.NODE_ENV;
-  const quiet = process.env.VERCEL_WEB_ANALYTICS_DISABLE_LOGS;
-  t.after(() => {
-    Object.assign(process.env, { NODE_ENV: mode });
-    if (quiet !== undefined) {
-      process.env.VERCEL_WEB_ANALYTICS_DISABLE_LOGS = quiet;
-    }
-  });
-  Object.assign(process.env, { NODE_ENV: "test" });
-  Reflect.deleteProperty(process.env, "VERCEL_WEB_ANALYTICS_DISABLE_LOGS");
-  // Outside production and away from Vercel, the server's track() logs the event it would send.
-  const logged: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => {
-    logged.push(args.map(String).join(" "));
-  });
-  const counted = (): string[] =>
-    logged
-      .filter((line) => line.includes("Track"))
-      .map((line) => line.replace(/^.*Track /u, "").trim());
-
-  const asked = await subscribeRoute(
-    form({
-      email: "a@example.test",
-      product: free,
-      source: "youtube",
-      website: "",
+    await list.calls
+      .find(({ request }) => request.url.endsWith("/contacts"))
+      ?.request.clone()
+      .text(),
+    JSON.stringify({
+      email: "new@example.test",
+      segments: [{ id: "segment-1" }],
+      unsubscribed: false,
     })
   );
-  assert.equal(landing(asked), "?status=sent");
-  const tags = JSON.stringify({ product: free, source: "youtube" });
-  assert.deepEqual(counted(), [`"signup" with data ${tags}`]);
-  const mail = JSON.stringify(calls[0]?.body);
-  assert.ok(
-    !mail.includes(free) && !mail.includes("youtube"),
-    "the mail Resend keeps says nothing of where the signup came from"
-  );
-  const link = /https:\/\/site\.test\/email\/confirm\S+/u.exec(
-    text(calls[0]?.body, "text")
-  )?.[0];
-  assert.ok(link !== undefined, "the mail carries the confirm link");
-  const sent = new URL(link).searchParams;
-  assert.deepEqual([...sent.keys()], ["token"]);
+  assert.ok(!list.calls.some(({ request }) => request.method === "PATCH"));
+  await sendsNoBroadcast(list.calls);
+});
 
-  const confirmed = await confirmRoute(form(Object.fromEntries(sent)));
-  assert.equal(landing(confirmed), "?status=confirmed");
-  const created = calls.find(
-    (call) => call.method === "POST" && call.url.endsWith("/contacts")
-  );
-  assert.deepEqual(created?.body, {
-    email: "a@example.test",
-    segments: [{ id: "segment-1" }],
-    unsubscribed: false,
-  });
-  const again = await confirmRoute(form(Object.fromEntries(sent)));
-  assert.equal(landing(again), "?status=confirmed");
-  assert.deepEqual(
-    counted(),
-    [`"signup" with data ${tags}`, `"subscribed" with data {}`],
-    "a second press of Confirm adds no one and counts no one"
-  );
+void test("the daily run asks Polar for 50 pages at most", async () => {
+  const list = listOn(() => orderPage([], 60));
+  const response = await runWith(list.layer, daily());
+  assert.deepEqual(await response.json(), { listed: 0, failed: 0 });
+  assert.equal(list.calls.length, 50);
+});
 
-  // A plug-in the site doesn't show or a source outside the scheme's shape is not counted.
-  assert.deepEqual(signupTags("not-a-plugin", "You Tube&x=1"), {});
-  assert.deepEqual(signupTags(undefined, "creator-ada"), {
-    source: "creator-ada",
+void test("the daily run answers 502 when Polar's orders can't be read, and asks Resend nothing", async () => {
+  const list = listOn(() =>
+    Response.json({ detail: "Unauthorized" }, { status: 401 })
+  );
+  const response = await runWith(list.layer, daily());
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), {
+    error: "Polar orders unavailable",
   });
+  assert.equal(toResend(list.calls).length, 0);
+  assert.equal(list.logs.length, 1);
+});
+
+void test("one buyer Resend can't add doesn't stop the rest, and the run answers 502 with both counts", async () => {
+  const list = listOn((request) => {
+    const { pathname } = new URL(request.url);
+    if (isPolar(request)) {
+      return orderPage([
+        polarOrder("broken@example.test"),
+        polarOrder("member@example.test"),
+      ]);
+    }
+    if (pathname === "/contacts/broken%40example.test") {
+      return Response.json({ message: "bad" }, { status: 422 });
+    }
+    if (pathname.endsWith("/segments")) {
+      return Response.json({ data: [{ id: "segment-1" }] });
+    }
+    return Response.json({ id: "member-id" });
+  });
+  const response = await runWith(list.layer, daily());
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { listed: 1, failed: 1 });
+  assert.deepEqual(asked(toResend(list.calls)), [
+    "GET /contacts/broken%40example.test",
+    "GET /contacts/member%40example.test",
+    "GET /contacts/member-id/segments",
+  ]);
+});
+
+void test("Resend's 429 is asked again 1.1 s later on the test clock, and three of them fail the buyer", async () => {
+  const list = listOn((request) =>
+    isPolar(request)
+      ? orderPage([polarOrder("member@example.test")])
+      : rateLimited("1")
+  );
+  const started = performance.now();
+  const response = await runWith(
+    list.layer,
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(daily());
+      yield* TestClock.adjust("1099 millis");
+      const early = toResend(list.calls).length;
+      yield* TestClock.adjust("1 millis");
+      const second = toResend(list.calls).length;
+      yield* TestClock.adjust("1100 millis");
+      const answered = yield* Fiber.join(fiber);
+      assert.deepEqual([early, second], [1, 2]);
+      return answered;
+    })
+  );
+  assert.ok(performance.now() - started < 1000, "the test waited in real time");
+  assert.equal(toResend(list.calls).length, 3, "the first ask and two more");
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { listed: 0, failed: 1 });
+  assert.match(list.logs[0]?.text ?? "", /ResendRefused.* 429 /u);
+});
+
+void test("a 429 then an answer sends the confirmation after 1.1 s, and the visitor hears it was sent", async () => {
+  const list = listOn((_, call) =>
+    call === 1 ? rateLimited() : Response.json({ id: "mail-1" })
+  );
+  const { asked: early, response } = await runWith(
+    list.layer,
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        signup({ email: "a@example.test", website: "" })
+      );
+      yield* TestClock.adjust("1099 millis");
+      const before = list.calls.length;
+      yield* TestClock.adjust("1 millis");
+      return { asked: before, response: yield* Fiber.join(fiber) };
+    })
+  );
+  assert.equal(early, 1, "no second ask before 1.1 s");
+  assert.equal(list.calls.length, 2);
+  assert.equal(landing(response), "?status=sent");
+});
+
+void test(
+  "a Retry-After longer than the list waits is not waited for",
+  {
+    timeout: 5000,
+  },
+  async () => {
+    const list = listOn(() => rateLimited("30"));
+    const response = await runWith(
+      list.layer,
+      signup({ email: "a@example.test", website: "" })
+    );
+    assert.equal(landing(response), "?status=failed");
+    assert.equal(list.calls.length, 1);
+  }
+);
+
+void test("a change to a contact is sent again only after a 429, a read after any passing failure", async () => {
+  const list = listOn((request, call) => {
+    const { pathname } = new URL(request.url);
+    if (request.method === "GET" && pathname === "/contacts/a%40example.test") {
+      return call === 1
+        ? new Response("down", { status: 503 })
+        : Response.json({ id: "a-id" });
+    }
+    return new Response("down", { status: 503 });
+  });
+  const response = await runWith(
+    list.layer,
+    confirming(signToken("a@example.test", SECRET, NOW)).pipe(
+      after("10 seconds"),
+      at(NOW)
+    )
+  );
+  assert.equal(landing(response), "?status=failed");
+  assert.deepEqual(asked(list.calls), [
+    "GET /contacts/a%40example.test",
+    "GET /contacts/a%40example.test",
+    "PATCH /contacts/a-id",
+  ]);
+});
+
+void test("a Resend that never answers is given up after 10 seconds, its retries included", async () => {
+  const list = listOn(async (request) => {
+    await once(request.signal, "abort");
+    throw new Error("aborted");
+  });
+  const { early, response } = await runWith(
+    list.layer,
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        signup({ email: "a@example.test", website: "" })
+      );
+      yield* TestClock.adjust("9999 millis");
+      const pending = fiber.pollUnsafe();
+      yield* TestClock.adjust("1 millis");
+      return { early: pending, response: yield* Fiber.join(fiber) };
+    })
+  );
+  assert.equal(early, undefined, "still waiting on Resend at 9.999 s");
+  assert.equal(landing(response), "?status=failed");
+  assert.equal(list.calls.length, 1);
+});
+
+const upsert = (email: string, resubscribe: boolean) =>
+  Effect.gen(function* () {
+    const resend = yield* Resend;
+    return yield* resend.upsertContact(email, { resubscribe });
+  });
+
+void test("an address confirmed on the site rejoins even after unsubscribing", async () => {
+  const list = listOn();
+  await runWith(list.layer, upsert("back@example.test", true));
+  assert.deepEqual(asked(list.calls), [
+    "GET /contacts/back%40example.test",
+    "PATCH /contacts/x",
+    "GET /contacts/x/segments",
+    "POST /contacts/x/segments/segment-1",
+  ]);
+  assert.deepEqual(await bodyOf(list.calls[1]), { unsubscribed: false });
 });
 
 // Resend holding `contact`, a member of `segments`.
-const answering = (contact: unknown, segments: unknown[]): typeof fetch =>
-  fake((call) => {
-    const { pathname } = new URL(call.url);
-    if (call.method === "GET" && pathname.endsWith("/segments")) {
-      return Response.json({ data: segments });
-    }
-    return Response.json(contact);
-  }).send;
+const holding = (contact: unknown, segments: unknown[]) =>
+  listOn((request) =>
+    request.method === "GET" && request.url.endsWith("/segments")
+      ? Response.json({ data: segments })
+      : Response.json(contact)
+  );
 
-const join = async (
-  contact: unknown,
-  segments: unknown[],
-  resubscribe: boolean
-): Promise<boolean> =>
-  await upsertContact(
-    CONFIG,
-    "a@example.test",
-    { resubscribe },
-    answering(contact, segments)
+const join = async (contact: unknown, segments: unknown[], again: boolean) =>
+  await runWith(
+    holding(contact, segments).layer,
+    upsert("a@example.test", again)
   );
 
 void test("joining the list says whether the address was added: new, unsubscribed or missing from the segment, not already on it", async () => {
@@ -684,67 +616,494 @@ void test("joining the list says whether the address was added: new, unsubscribe
   );
 });
 
+void test("a second press of Confirm on a new address still joins it", async () => {
+  let reads = 0;
+  const list = listOn((request) => {
+    const { pathname } = new URL(request.url);
+    if (request.method === "GET" && pathname === "/contacts/a%40example.test") {
+      reads += 1;
+      return reads === 1 ? notFound() : Response.json({ id: "a-id" });
+    }
+    if (request.method === "POST" && pathname === "/contacts") {
+      return Response.json({ message: "exists" }, { status: 422 });
+    }
+    if (pathname === "/contacts/a-id/segments" && request.method === "GET") {
+      return Response.json({ data: [{ id: "segment-1" }] });
+    }
+    return Response.json({ id: "ok" });
+  });
+  assert.equal(
+    await runWith(list.layer, upsert("a@example.test", true)),
+    false
+  );
+  assert.deepEqual(asked(list.calls), [
+    "GET /contacts/a%40example.test",
+    "POST /contacts",
+    "GET /contacts/a%40example.test",
+    "PATCH /contacts/a-id",
+    "GET /contacts/a-id/segments",
+  ]);
+});
+
+// A request's body is read once: each press is its own request.
+const ask = () => signup({ email: "A@example.test", website: "" });
+
+void test("the confirmation mail links to the confirm page with a working token, once a day per address", async () => {
+  const list = listOn();
+  await runWith(list.layer, ask().pipe(at(NOW)));
+  await runWith(list.layer, ask().pipe(at(NOW + 60_000)));
+  const [first, second] = list.calls;
+  assert.equal(first?.request.url, "https://api.resend.com/emails");
+  assert.equal(first?.request.headers.get("authorization"), "Bearer re_test");
+  const key = first?.request.headers.get("idempotency-key");
+  assert.match(key ?? "", /^confirm\/[0-9a-f]{64}\/\d+$/u);
+  assert.equal(key, second?.request.headers.get("idempotency-key"));
+  const body = await bodyOf(first);
+  assert.deepEqual(body, await bodyOf(second));
+  assert.deepEqual(
+    Object.keys(isRecord(body) ? body : {}),
+    ["from", "html", "subject", "text", "to"],
+    "Resend is sent the body it always was, key for key"
+  );
+  assert.deepEqual(field(body, "to"), ["a@example.test"]);
+  const link = /https:\/\/site\.test\/email\/confirm\?token=\S+/u.exec(
+    text(body, "text")
+  )?.[0];
+  assert.ok(link !== undefined, text(body, "text"));
+  const token = new URL(link).searchParams.get("token");
+  assert.deepEqual(verifyToken(token, SECRET, NOW), {
+    email: "a@example.test",
+    kind: "ok",
+  });
+  assert.ok(text(body, "html").includes(`href="${link}"`));
+  await sendsNoBroadcast(list.calls);
+});
+
+void test("the scheduled routes keep Vercel's settings: always run, and the daily one may take five minutes", () => {
+  assert.equal(buyersRoute.dynamic, "force-dynamic");
+  assert.equal(buyersRoute.maxDuration, 300);
+  assert.equal(digestRoute.dynamic, "force-dynamic");
+});
+
+void test("without the list configured the scheduled routes answer 200 and call nothing", async () => {
+  const list = listOn(undefined, {});
+  const answers = await Promise.all(
+    [daily(), monthly()].map(async (program) => {
+      const response = await runWith(list.layer, program);
+      const body: unknown = await response.json();
+      return [response.status, body];
+    })
+  );
+  const skipped = [200, { skipped: "the email list is not configured" }];
+  assert.deepEqual(answers, [skipped, skipped]);
+  assert.equal(list.calls.length, 0);
+});
+
+void test("the scheduled routes refuse a missing or wrong bearer token", async () => {
+  const list = listOn();
+  const refusals = await Promise.all(
+    [undefined, "Bearer nope", "cron-secret", "bearer cron-secret"].flatMap(
+      (authorization) =>
+        [
+          addOptedInBuyers(cron("/api/email/buyers", authorization)),
+          digestDraft(cron("/api/email/digest", authorization)),
+        ].map(async (program) => await runWith(list.layer, program))
+    )
+  );
+  assert.deepEqual(
+    refusals.map((response) => response.status),
+    Array.from({ length: 8 }, () => 401)
+  );
+  assert.equal(list.calls.length, 0);
+});
+
+const isGithub = (request: Request) =>
+  request.url.startsWith("https://api.github.com");
+
+void test("the monthly route makes no draft for a month without releases", async () => {
+  const list = listOn((request) =>
+    isGithub(request) ? Response.json([]) : Response.json({ id: "x" })
+  );
+  const response = await runWith(list.layer, monthly().pipe(at(NOW)));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { draft: null, month: "2026-11" });
+  assert.equal(toResend(list.calls).length, 0);
+});
+
+const month = async (time: number) => {
+  const list = listOn(() => Response.json([]));
+  const response = await runWith(list.layer, monthly().pipe(at(time)));
+  const body: unknown = await response.json();
+  return field(body, "month");
+};
+
+void test("the monthly draft is for the calendar month before the run, on either side of a month's end", async () => {
+  assert.equal(await month(Date.UTC(2026, 11, 31, 23, 59, 59, 999)), "2026-11");
+  assert.equal(await month(Date.UTC(2027, 0, 1)), "2026-12");
+  assert.equal(await month(Date.UTC(2027, 1, 28, 23, 59, 59, 999)), "2027-01");
+  assert.equal(await month(Date.UTC(2027, 2, 1)), "2027-02");
+});
+
+void test("the monthly route turns last month's paid releases into one unsent draft", async () => {
+  const slug = PAID_SLUGS.find(
+    (candidate) => readProductChangelog(candidate).length > 0
+  );
+  assert.ok(slug !== undefined);
+  const [latest] = readProductChangelog(slug);
+  assert.ok(latest !== undefined);
+  const list = listOn((request) =>
+    isGithub(request)
+      ? Response.json([
+          {
+            draft: false,
+            prerelease: false,
+            published_at: "2026-11-15T10:00:00Z",
+            tag_name: `${slug}/v${latest.version}`,
+          },
+        ])
+      : Response.json({ id: "draft-9", object: "broadcast" })
+  );
+  const response = await runWith(list.layer, monthly().pipe(at(NOW)));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    draft: "draft-9",
+    month: "2026-11",
+  });
+  const resend = toResend(list.calls);
+  assert.deepEqual(asked(resend), ["POST /broadcasts"]);
+  const body = await bodyOf(resend[0]);
+  assert.deepEqual(Object.keys(isRecord(body) ? body : {}), [
+    "from",
+    "html",
+    "segment_id",
+    "subject",
+    "text",
+  ]);
+  assert.equal(field(body, "from"), ENV.EMAIL_FROM);
+  assert.equal(field(body, "segment_id"), "segment-1");
+  assert.ok(text(body, "html").includes(UNSUBSCRIBE));
+  assert.ok(text(body, "text").includes(latest.version));
+  await sendsNoBroadcast(list.calls);
+});
+
+void test("the monthly route makes no draft when a release's note can't be read, or GitHub can't be", async () => {
+  const githubs = [
+    () =>
+      Response.json([
+        {
+          published_at: "2026-11-15T10:00:00Z",
+          tag_name: `${PAID_SLUGS[0]}/v99.0.0`,
+        },
+      ]),
+    () =>
+      Response.json({ message: "API rate limit exceeded" }, { status: 403 }),
+  ];
+  const runs = await Promise.all(
+    githubs.map(async (github) => {
+      const list = listOn((request) =>
+        isGithub(request) ? github() : Response.json({ id: "x" })
+      );
+      const response = await runWith(list.layer, monthly().pipe(at(NOW)));
+      return {
+        answer: [response.status, await response.json()],
+        logged: list.logs.length,
+        resend: toResend(list.calls).length,
+      };
+    })
+  );
+  for (const run of runs) {
+    assert.deepEqual(run, {
+      answer: [502, { error: "No draft made", month: "2026-11" }],
+      logged: 1,
+      resend: 0,
+    });
+  }
+});
+
+void test("the signup form mails a confirmation and adds no one", async () => {
+  const list = listOn();
+  const response = await runWith(
+    list.layer,
+    signup(
+      { email: " New@Example.test ", website: "" },
+      { host: "site.test", origin: "https://site.test" }
+    )
+  );
+  assert.equal(response.status, 303);
+  assert.equal(landing(response), "?status=sent");
+  assert.deepEqual(asked(list.calls), ["POST /emails"]);
+  assert.deepEqual(field(await bodyOf(list.calls[0]), "to"), [
+    "new@example.test",
+  ]);
+});
+
+void test("a request to join is counted by its plug-in and link source, which reach neither the mail nor the contact, and a subscriber is counted once", async () => {
+  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+  assert.ok(free !== undefined);
+  let listed = false;
+  const list = listOn((request) => {
+    const { pathname } = new URL(request.url);
+    if (request.method === "POST" && pathname === "/contacts") {
+      listed = true;
+    }
+    if (request.method === "GET" && pathname.endsWith("/segments")) {
+      return Response.json({ data: [{ id: "segment-1" }] });
+    }
+    return request.method === "GET" && !listed
+      ? notFound()
+      : Response.json({ id: "a-id", unsubscribed: false });
+  });
+
+  const joining = await runWith(
+    list.layer,
+    signup({
+      email: "a@example.test",
+      product: free,
+      source: "youtube",
+      website: "",
+    }).pipe(at(NOW))
+  );
+  assert.equal(landing(joining), "?status=sent");
+  assert.deepEqual(list.counted, [
+    ["signup", { product: free, source: "youtube" }],
+  ]);
+  const mail = await list.calls[0]?.request.clone().text();
+  assert.ok(
+    mail !== undefined && !mail.includes(free) && !mail.includes("youtube"),
+    "the mail Resend keeps says nothing of where the signup came from"
+  );
+  const link = /https:\/\/site\.test\/email\/confirm\S+/u.exec(
+    text(await bodyOf(list.calls[0]), "text")
+  )?.[0];
+  assert.ok(link !== undefined, "the mail carries the confirm link");
+  const sent = new URL(link).searchParams;
+  assert.deepEqual([...sent.keys()], ["token"]);
+  const token = sent.get("token") ?? "";
+
+  const confirmed = await runWith(list.layer, confirming(token).pipe(at(NOW)));
+  assert.equal(landing(confirmed), "?status=confirmed");
+  const created = list.calls.find(
+    ({ request }) =>
+      request.method === "POST" && request.url.endsWith("/contacts")
+  );
+  assert.deepEqual(await bodyOf(created), {
+    email: "a@example.test",
+    segments: [{ id: "segment-1" }],
+    unsubscribed: false,
+  });
+  const again = await runWith(list.layer, confirming(token).pipe(at(NOW)));
+  assert.equal(landing(again), "?status=confirmed");
+  assert.deepEqual(
+    list.counted,
+    [
+      ["signup", { product: free, source: "youtube" }],
+      ["subscribed", {}],
+    ],
+    "a second press of Confirm adds no one and counts no one"
+  );
+
+  // A plug-in the site doesn't show or a source outside the scheme's shape is not counted.
+  assert.deepEqual(signupTags("not-a-plugin", "You Tube&x=1"), {});
+  assert.deepEqual(signupTags(undefined, "creator-ada"), {
+    source: "creator-ada",
+  });
+});
+
 void test("the signup form drops bots, refuses other sites and names a bad address", async () => {
-  const { calls, send } = fake();
-  listOn(send);
-  const trapped = await subscribeRoute(
-    form({ email: "bot@example.test", website: "x" })
+  const list = listOn();
+  const answers = await Promise.all(
+    [
+      signup({ email: "bot@example.test", website: "x" }),
+      signup({ email: "bot@example.test" }),
+      signup(
+        { email: "a@example.test", website: "" },
+        { host: "site.test", origin: "https://elsewhere.test" }
+      ),
+      signup(
+        { email: "a@example.test", website: "" },
+        { host: "site.test", origin: "null" }
+      ),
+      signup({ email: "nope", website: "" }),
+      signup({ website: "" }),
+    ].map(async (program) => await runWith(list.layer, program))
   );
-  assert.equal(landing(trapped), "?status=sent");
-  const bare = await subscribeRoute(form({ email: "bot@example.test" }));
-  assert.equal(landing(bare), "?status=sent");
-  const foreign = await subscribeRoute(
-    form({ email: "a@example.test", website: "" }, "https://elsewhere.test")
+  assert.deepEqual(
+    answers.map((response) => [response.status, landing(response)]),
+    [
+      [303, "?status=sent"],
+      [303, "?status=sent"],
+      [403, null],
+      [403, null],
+      [303, "?status=address"],
+      [303, "?status=address"],
+    ]
   );
-  assert.equal(foreign.status, 403);
-  const bad = await subscribeRoute(form({ email: "nope", website: "" }));
-  assert.equal(landing(bad), "?status=address");
-  assert.equal(calls.length, 0);
+  assert.equal(list.calls.length, 0);
+  assert.deepEqual(list.counted, [], "a bot is not counted");
+});
+
+void test("a signup body that isn't a form names the address, and asks Resend nothing", async () => {
+  const list = listOn();
+  const response = await runWith(
+    list.layer,
+    subscribe(
+      new Request("https://site.test/api/email/subscribe", {
+        body: JSON.stringify({ email: "a@example.test", website: "" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    )
+  );
+  assert.equal(landing(response), "?status=address");
+  assert.equal(list.calls.length, 0);
 });
 
 void test("a failed confirmation mail says so instead of claiming it was sent", async () => {
-  console.error = noop;
-  listOn(fake(() => new Response("down", { status: 500 })).send);
-  const response = await subscribeRoute(
-    form({ email: "a@example.test", website: "" })
+  const list = listOn(() =>
+    Response.json(
+      { message: "nope", name: "validation_error" },
+      { status: 422 }
+    )
+  );
+  const response = await runWith(
+    list.layer,
+    signup({ email: "a@example.test", website: "" })
   );
   assert.equal(landing(response), "?status=failed");
+  assert.deepEqual(list.counted, []);
 });
 
 void test("without the list configured the signup and confirm routes are not there", async () => {
-  listOff();
-  const signup = await subscribeRoute(
-    form({ email: "a@example.test", website: "" })
+  const list = listOn(undefined, {});
+  const signed = await runWith(
+    list.layer,
+    signup({ email: "a@example.test", website: "" })
   );
-  assert.equal(signup.status, 404);
-  const confirm = await confirmRoute(form({ token: "x" }));
-  assert.equal(confirm.status, 404);
+  assert.equal(signed.status, 404);
+  assert.equal(await signed.text(), "Not found");
+  const confirmed = await runWith(list.layer, confirming("x"));
+  assert.equal(confirmed.status, 404);
+  assert.equal(list.calls.length, 0);
 });
 
 void test("only a valid token from the mail joins the list", async () => {
-  const { calls, send } = fake((call) =>
-    call.method === "GET"
-      ? Response.json({ message: "not found" }, { status: 404 })
-      : Response.json({ id: "ok" })
+  const list = listOn((request) =>
+    request.method === "GET" ? notFound() : Response.json({ id: "ok" })
   );
-  listOn(send);
-  const expired = await confirmRoute(
-    form({ token: signToken("a@example.test", SECRET, Date.now() - 9 * DAY) })
+  const answer = async (program: ReturnType<typeof confirming>) =>
+    landing(await runWith(list.layer, program.pipe(at(NOW))));
+  assert.equal(
+    await answer(
+      confirming(signToken("a@example.test", SECRET, NOW - 9 * DAY))
+    ),
+    "?status=expired"
   );
-  assert.equal(landing(expired), "?status=expired");
-  const forged = await confirmRoute(
-    form({ token: signToken("a@example.test", "t".repeat(32)) })
+  assert.equal(
+    await answer(confirming(signToken("a@example.test", "t".repeat(32), NOW))),
+    "?status=invalid"
   );
-  assert.equal(landing(forged), "?status=invalid");
-  assert.equal(calls.length, 0);
-  const good = await confirmRoute(
-    form({ token: signToken("a@example.test", SECRET) })
+  assert.equal(
+    await answer(confirm(post("/api/email/confirm", {}))),
+    "?status=invalid"
   );
-  assert.equal(landing(good), "?status=confirmed");
-  assert.deepEqual(
-    calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
-    ["GET /contacts/a%40example.test", "POST /contacts"]
+  assert.equal(
+    await answer(
+      confirm(
+        new Request("https://site.test/api/email/confirm", {
+          body: "{}",
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+      )
+    ),
+    "?status=invalid"
   );
+  assert.equal(list.calls.length, 0);
+  assert.equal(
+    await answer(confirming(signToken("a@example.test", SECRET, NOW))),
+    "?status=confirmed"
+  );
+  assert.deepEqual(asked(list.calls), [
+    "GET /contacts/a%40example.test",
+    "POST /contacts",
+  ]);
+});
+
+const echo = (request: Request) =>
+  Response.json(
+    {
+      message: `Invalid \`to\` field: a@example.test (${request.url})`,
+      name: "validation_error",
+    },
+    { status: 422 }
+  );
+
+const noAddressIn = (logs: readonly { text: string }[]) => {
+  for (const { text: line } of logs) {
+    assert.doesNotMatch(line, /a(?:@|%40)example/iu, line);
+  }
+};
+
+void test("no address reaches a log line when Resend refuses, can't be reached or answers what it shouldn't", async () => {
+  // A mail's answer isn't read, so an odd 2xx still sends it; the contact read decodes its answer.
+  const resends: [string, Parameters<typeof fakeFetch>[0], string][] = [
+    ["refused", echo, "?status=failed"],
+    [
+      "undecodable",
+      () => Response.json({ email: "a@example.test", object: "contact" }),
+      "?status=sent",
+    ],
+    [
+      "not JSON",
+      () => new Response("<html>a@example.test</html>"),
+      "?status=sent",
+    ],
+    [
+      "unreachable",
+      () => {
+        throw new TypeError("fetch failed for a@example.test");
+      },
+      "?status=failed",
+    ],
+  ];
+  const token = signToken("a@example.test", SECRET, NOW);
+  const runs = await Promise.all(
+    resends.map(async ([name, answer, mailed]) => {
+      const list = listOn(answer);
+      const answers = await runWith(
+        list.layer,
+        Effect.all([
+          signup({ email: "a@example.test", website: "" }),
+          confirming(token),
+        ]).pipe(after("30 seconds"), at(NOW))
+      );
+      return { landed: answers.map(landing), list, mailed, name };
+    })
+  );
+  for (const { landed, list, mailed, name } of runs) {
+    assert.deepEqual(landed, [mailed, "?status=failed"], name);
+    assert.equal(list.logs.length, mailed === "?status=sent" ? 1 : 2, name);
+    noAddressIn(list.logs);
+  }
+  const buyers = listOn((request) =>
+    isPolar(request) ? orderPage([polarOrder("a@example.test")]) : echo(request)
+  );
+  const response = await runWith(buyers.layer, daily());
+  assert.deepEqual(await response.json(), { listed: 0, failed: 1 });
+  assert.equal(buyers.logs.length, 1);
+  noAddressIn(buyers.logs);
+  // An order Polar answers in a shape the site doesn't read, a buyer's address in it.
+  const odd = listOn(() =>
+    orderPage([
+      polarOrder("a@example.test", {
+        customer: { created_at: 7, email: "a@example.test" },
+      }),
+    ])
+  );
+  const unread = await runWith(odd.layer, daily());
+  assert.equal(unread.status, 502);
+  assert.equal(odd.logs.length, 1);
+  noAddressIn(odd.logs);
 });
 
 void test("the /email page reads only a status the signup and confirm routes send", () => {

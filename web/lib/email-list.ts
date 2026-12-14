@@ -1,84 +1,27 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { setTimeout as wait } from "node:timers/promises";
 
 import { EXPERIMENTS, isProductSlug } from "./catalog.ts";
 import { escapeHtml } from "./digest.ts";
-import type { FetchLike, StoreEnv } from "./store.ts";
-import { polarApi, polarHeaders, SUPPORT_EMAIL } from "./store.ts";
+import { SUPPORT_EMAIL } from "./store.ts";
 import { isName } from "./utm.ts";
 
 // The email list lives in Resend: the site stores nothing. Resend sends the one mail the site
 // sends by itself, the confirmation of a signup here. Every other mail is a draft broadcast that
-// the owner reads and sends from Resend's dashboard, so nothing here calls a broadcast's send.
-export interface EmailListConfig {
-  readonly apiKey: string;
-  readonly segmentId: string;
-  readonly from: string;
-  readonly postalAddress: string;
-  readonly signingSecret: string;
-  readonly cronSecret: string;
-}
+// the owner reads and sends from Resend's dashboard. The programs that talk to Resend and Polar
+// are in server/email-list.ts; what is here is plain.
 
 // The slug of the unticked checkbox the owner adds to every product's checkout in Polar.
 export const OPT_IN_FIELD = "email-updates";
 export const SIGNING_SECRET_MIN = 32;
 export const TOKEN_DAYS = 3;
 
-const DAY_MS = 86_400_000;
-const RESEND = "https://api.resend.com";
-
-const isRecord = (input: unknown): input is Record<string, unknown> =>
-  typeof input === "object" && input !== null;
-
-const field = (input: unknown, key: string): unknown =>
-  isRecord(input) ? input[key] : undefined;
-
-const value = (env: StoreEnv, name: string): string | null => {
-  const raw = env[name]?.trim() ?? "";
-  return raw.length > 0 ? raw : null;
-};
-
-// The one gate. Null until every variable the list needs is set: then no form shows, the privacy
-// and support pages say nothing about a list, and the scheduled routes do nothing.
-export const emailList = (
-  env: StoreEnv = process.env
-): EmailListConfig | null => {
-  const apiKey = value(env, "RESEND_API_KEY");
-  const segmentId = value(env, "RESEND_SEGMENT_ID");
-  const from = value(env, "EMAIL_FROM");
-  const postalAddress = value(env, "EMAIL_POSTAL_ADDRESS");
-  const signingSecret = value(env, "EMAIL_SIGNING_SECRET");
-  const cronSecret = value(env, "CRON_SECRET");
-  const polarToken = value(env, "POLAR_ACCESS_TOKEN");
-  if (
-    apiKey === null ||
-    segmentId === null ||
-    from === null ||
-    postalAddress === null ||
-    signingSecret === null ||
-    signingSecret.length < SIGNING_SECRET_MIN ||
-    cronSecret === null ||
-    polarToken === null
-  ) {
-    return null;
-  }
-  return {
-    apiKey,
-    cronSecret,
-    from,
-    postalAddress,
-    segmentId,
-    signingSecret,
-  };
-};
+export const DAY_MS = 86_400_000;
+export const LOOK_BACK_DAYS = 3;
 
 // Vercel calls each scheduled route with CRON_SECRET as a bearer token.
-export const cronAuthorized = (
-  request: Request,
-  config: EmailListConfig
-): boolean => {
+export const cronAuthorized = (request: Request, secret: string): boolean => {
   const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${config.cronSecret}`);
+  const expected = Buffer.from(`Bearer ${secret}`);
   return given.length === expected.length && timingSafeEqual(given, expected);
 };
 
@@ -146,48 +89,6 @@ export const verifyToken = (
   return email === null ? { kind: "invalid" } : { email, kind: "ok" };
 };
 
-// One call to Resend's API. Resend allows a few requests a second, so a 429 waits and tries again.
-const resend = async (
-  config: EmailListConfig,
-  path: string,
-  init: { method: string; body?: unknown; headers?: Record<string, string> },
-  send: FetchLike
-): Promise<Response> => {
-  for (let attempt = 1; ; attempt += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- a retry must wait for the answer before it
-    const response = await send(`${RESEND}${path}`, {
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
-      method: init.method,
-      signal: AbortSignal.timeout(8000),
-    });
-    if (response.status !== 429 || attempt === 3) {
-      return response;
-    }
-    // oxlint-disable-next-line no-await-in-loop -- the wait is the retry's point
-    await wait(1100);
-  }
-};
-
-const expectOk = async (response: Response, what: string): Promise<void> => {
-  if (response.ok) {
-    return;
-  }
-  let detail = "";
-  try {
-    detail = await response.text();
-  } catch {
-    detail = "";
-  }
-  throw new Error(
-    `Resend ${what} returned ${response.status}: ${detail.slice(0, 300)}`
-  );
-};
-
 export const SIGNUP_STATUSES = [
   "sent",
   "confirmed",
@@ -238,15 +139,27 @@ export const signupTags = (product: unknown, source: unknown): SignupTags => {
 export const confirmLink = (origin: string, token: string): string =>
   `${origin}/email/confirm?${new URLSearchParams({ token }).toString()}`;
 
+export interface Mail {
+  readonly subject: string;
+  readonly html: string;
+  readonly text: string;
+}
+
+export interface Confirmation {
+  readonly to: string;
+  readonly mail: Mail;
+  // Resend sends one mail a key: asking twice on one day makes the same mail and the same key.
+  readonly idempotencyKey: string;
+}
+
 // The confirmation of a signup on the site: the only mail the site sends by itself.
-export const sendConfirmation = async (
-  config: EmailListConfig,
+export const confirmation = (
   email: string,
   origin: string,
-  send: FetchLike = fetch,
-  now: number = Date.now()
-): Promise<void> => {
-  const link = confirmLink(origin, signToken(email, config.signingSecret, now));
+  secret: string,
+  now: number
+): Confirmation => {
+  const link = confirmLink(origin, signToken(email, secret, now));
   const lines = [
     "Someone, we hope you, asked for Human Being Audio's email at this address: about one a month on what changed in our plugins, plus one when a new plugin comes out.",
     `To join, open this link within ${TOKEN_DAYS} days and press Confirm:`,
@@ -254,240 +167,48 @@ export const sendConfirmation = async (
     "If it wasn't you, ignore this email and you won't hear from us again.",
     `Questions: ${SUPPORT_EMAIL}`,
   ];
-  const response = await resend(
-    config,
-    "/emails",
-    {
-      body: {
-        from: config.from,
-        html: lines
-          .map((line) =>
-            line === link
-              ? `<p><a href="${escapeHtml(link)}">Confirm your email</a></p>`
-              : `<p>${escapeHtml(line)}</p>`
-          )
-          .join("\n"),
-        subject: "Confirm your email for Human Being Audio",
-        text: lines.join("\n\n"),
-        to: [email],
-      },
-      headers: {
-        "Idempotency-Key": `confirm/${createHash("sha256").update(email).digest("hex")}/${Math.floor(now / DAY_MS)}`,
-      },
-      method: "POST",
+  return {
+    idempotencyKey: `confirm/${createHash("sha256").update(email).digest("hex")}/${Math.floor(now / DAY_MS)}`,
+    mail: {
+      html: lines
+        .map((line) =>
+          line === link
+            ? `<p><a href="${escapeHtml(link)}">Confirm your email</a></p>`
+            : `<p>${escapeHtml(line)}</p>`
+        )
+        .join("\n"),
+      subject: "Confirm your email for Human Being Audio",
+      text: lines.join("\n\n"),
     },
-    send
-  );
-  // 409: the same request is still running.
-  if (response.status !== 409) {
-    await expectOk(response, "email");
-  }
+    to: email,
+  };
 };
 
-// Adds an address to the list's segment, creating the contact if Resend has none. `resubscribe`
-// is for an address confirmed on the site; a buyer's checkbox never undoes an unsubscribe. True
-// when the call put the address on the list, false when it was there and subscribed already.
-export const upsertContact = async (
-  config: EmailListConfig,
-  email: string,
-  { resubscribe }: { resubscribe: boolean },
-  send: FetchLike = fetch
-): Promise<boolean> => {
-  const path = `/contacts/${encodeURIComponent(email)}`;
-  let existing = await resend(config, path, { method: "GET" }, send);
-  if (existing.status === 404) {
-    const created = await resend(
-      config,
-      "/contacts",
-      {
-        body: {
-          email,
-          segments: [{ id: config.segmentId }],
-          unsubscribed: false,
-        },
-        method: "POST",
-      },
-      send
-    );
-    if (created.ok) {
-      return true;
-    }
-    // A second press of Confirm may have created the contact meanwhile: then carry on with it.
-    existing = await resend(config, path, { method: "GET" }, send);
-    if (existing.status === 404) {
-      await expectOk(created, "contact create");
-    }
-  }
-  await expectOk(existing, "contact read");
-  const contact: unknown = await existing.json();
-  const id = isRecord(contact) ? contact.id : undefined;
-  if (typeof id !== "string" || id.length === 0) {
-    throw new Error("Resend contact read answered without an id");
-  }
-  const contactPath = `/contacts/${encodeURIComponent(id)}`;
-  const rejoined = resubscribe && field(contact, "unsubscribed") === true;
-  if (resubscribe) {
-    await expectOk(
-      await resend(
-        config,
-        contactPath,
-        { body: { unsubscribed: false }, method: "PATCH" },
-        send
-      ),
-      "contact update"
-    );
-  }
-  // A buyer is read again on each of the days the daily run looks back over: add them once.
-  const memberships = await resend(
-    config,
-    `${contactPath}/segments`,
-    { method: "GET" },
-    send
-  );
-  await expectOk(memberships, "segment list");
-  const found: unknown = await memberships.json();
-  const segments =
-    isRecord(found) && Array.isArray(found.data) ? found.data : [];
-  if (segments.some((segment) => field(segment, "id") === config.segmentId)) {
-    return rejoined;
-  }
-  await expectOk(
-    await resend(
-      config,
-      `${contactPath}/segments/${encodeURIComponent(config.segmentId)}`,
-      { method: "POST" },
-      send
-    ),
-    "segment add"
-  );
-  return true;
-};
-
-export interface Mail {
-  readonly subject: string;
-  readonly html: string;
-  readonly text: string;
+// What the daily run reads of a Polar order (server/polar.ts).
+export interface BuyerOrder {
+  readonly status: string;
+  readonly custom_field_data?: Readonly<Record<string, unknown>> | undefined;
+  readonly customer: { readonly email?: string | null | undefined };
 }
 
-// Creates a broadcast to the list and leaves it a draft: the owner reviews and sends it in
-// Resend's dashboard. Returns the draft's id.
-export const createDraft = async (
-  config: EmailListConfig,
-  mail: Mail,
-  send: FetchLike = fetch
-): Promise<string> => {
-  const response = await resend(
-    config,
-    "/broadcasts",
-    {
-      body: {
-        from: config.from,
-        html: mail.html,
-        segment_id: config.segmentId,
-        subject: mail.subject,
-        text: mail.text,
-      },
-      method: "POST",
-    },
-    send
-  );
-  await expectOk(response, "broadcast create");
-  const created: unknown = await response.json();
-  const id =
-    typeof created === "object" && created !== null && "id" in created
-      ? created.id
-      : undefined;
-  return typeof id === "string" ? id : "";
-};
-
 // The buyers to add from Polar's orders: paid, with the opt-in box ticked, each address once.
-export const optedInEmails = (orders: readonly unknown[]): string[] => {
-  const emails = new Set<string>();
-  for (const order of orders) {
-    if (
-      isRecord(order) &&
-      order.status === "paid" &&
-      isRecord(order.custom_field_data) &&
-      order.custom_field_data[OPT_IN_FIELD] === true &&
-      isRecord(order.customer)
-    ) {
-      const email = normalizeEmail(order.customer.email);
-      if (email !== null) {
-        emails.add(email);
-      }
-    }
-  }
-  return [...emails];
-};
+export const optedInEmails = (orders: readonly BuyerOrder[]): string[] => [
+  ...new Set(
+    orders.flatMap((order) => {
+      const email =
+        order.status === "paid" &&
+        order.custom_field_data?.[OPT_IN_FIELD] === true
+          ? normalizeEmail(order.customer.email)
+          : null;
+      return email === null ? [] : [email];
+    })
+  ),
+];
 
-const MAX_PAGES = 50;
+const ANY_ADDRESS =
+  /[^\s"'`<>()[\]{},;:/\\?#&=@]*(?:@|%40)[^\s"'`<>()[\]{},;:/\\?#&=@]*/giu;
 
-// Paid orders created since `since`, every page of them.
-export const paidOrdersSince = async (
-  since: Date,
-  env: StoreEnv = process.env,
-  send: FetchLike = fetch
-): Promise<unknown[]> => {
-  const orders: unknown[] = [];
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const query = new URLSearchParams({
-      created_after: since.toISOString(),
-      limit: "100",
-      page: String(page),
-      status: "paid",
-    });
-    // oxlint-disable-next-line no-await-in-loop -- each page says whether there is another
-    const response = await send(`${polarApi(env)}/orders/?${query}`, {
-      headers: polarHeaders(env),
-      method: "GET",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) {
-      throw new Error(`Polar orders returned ${response.status}`);
-    }
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.items)) {
-      throw new Error("Polar orders answered without items");
-    }
-    const items: readonly unknown[] = payload.items;
-    orders.push(...items);
-    const maxPage = isRecord(payload.pagination)
-      ? payload.pagination.max_page
-      : undefined;
-    if (typeof maxPage !== "number" || page >= maxPage) {
-      return orders;
-    }
-  }
-  return orders;
-};
-
-export const LOOK_BACK_DAYS = 3;
-
-// The daily run: every buyer who ticked the box in the last few days goes on the list. Running
-// over days already done changes nothing, so a missed day is caught up by the next.
-export const addOptedInBuyers = async (
-  config: EmailListConfig,
-  env: StoreEnv = process.env,
-  send: FetchLike = fetch,
-  now: number = Date.now()
-): Promise<{ listed: number; failed: number }> => {
-  const orders = await paidOrdersSince(
-    new Date(now - LOOK_BACK_DAYS * DAY_MS),
-    env,
-    send
-  );
-  let listed = 0;
-  let failed = 0;
-  for (const email of optedInEmails(orders)) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- one at a time keeps under Resend's rate limit
-      await upsertContact(config, email, { resubscribe: false }, send);
-      listed += 1;
-    } catch (error) {
-      failed += 1;
-      console.error(error instanceof Error ? error.message : String(error));
-    }
-  }
-  return { listed, failed };
-};
+// A vendor's words with every address in them, plain, inside a URL or cut short, taken out: what
+// a log line may keep. A vendor's refusal can quote the request it refused.
+export const withoutAddresses = (text: string): string =>
+  text.replaceAll(ANY_ADDRESS, "<address>");
