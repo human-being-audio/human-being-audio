@@ -294,9 +294,7 @@
       "manufacturerCode": "Hbmu",
       "pluginCode": "Rmnn",
       "license": "AGPL-3.0-or-later",
-      "tier": "paid",
-      "price": 19,
-      "firstEdition": 2027
+      "tier": "free"
     },
     "crestline": {
       "name": "Crestline",
