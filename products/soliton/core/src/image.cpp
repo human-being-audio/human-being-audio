@@ -177,23 +177,23 @@ ImageResult analysePixels(std::string name, std::span<const float> luminance, in
 
 ImageResult analyseAudio(std::string name, std::span<const float> samples, double sampleRate) {
     if (!(sampleRate >= 8000 && sampleRate <= 192000))
-        return {nullptr, "Use a WAV between 8 and 192 kHz."};
+        return {nullptr, "Use a sound between 8 and 192 kHz."};
     if (samples.size() < 64 || static_cast<double>(samples.size()) > kMaxImageSeconds * sampleRate)
-        return {nullptr, "Use a WAV of at least 64 samples and up to 8 seconds."};
+        return {nullptr, "Use a sound of at least 64 samples and up to 8 seconds."};
     float peak = 0;
     double sumSamples = 0;
     for (const float v : samples) {
         if (!std::isfinite(v))
-            return {nullptr, "The WAV contains invalid samples."};
+            return {nullptr, "The sound contains invalid samples."};
         peak = std::max(peak, std::abs(v));
         sumSamples += v;
     }
     if (peak < 1.e-20f)
-        return {nullptr, "The WAV is silent."};
+        return {nullptr, "The sound is silent."};
 
     const auto dc = static_cast<float>(sumSamples / static_cast<double>(samples.size()));
     if (std::abs(dc) == peak)
-        return {nullptr, "The WAV contains only DC."};
+        return {nullptr, "The sound contains only DC."};
     std::vector<float> audio(samples.size());
     std::transform(samples.begin(), samples.end(), audio.begin(),
                    [peak, bias = dc / peak](float x) { return x / peak - bias; });
@@ -252,7 +252,7 @@ ImageResult analyseAudio(std::string name, std::span<const float> samples, doubl
     }
     const float root = tuning(sum, binHz);
     if (!(root > 0))
-        return {nullptr, "No pitched energy was found in this WAV."};
+        return {nullptr, "No pitched energy was found in this sound."};
     auto image = std::make_shared<SpectralImage>();
     image->name = std::move(name);
     for (std::size_t c = 0; c < columns; ++c) {

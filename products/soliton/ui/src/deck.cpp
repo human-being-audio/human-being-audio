@@ -139,8 +139,8 @@ std::unique_ptr<Page> flowPage(Context& ctx) {
 std::unique_ptr<Page> sourcePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SOURCE   /   RESYNTHESIS", [] { return "Imprint"; });
     auto& p = *page;
-    p.setRole("Drop a WAV or PNG to play its spectrum. Scan from left to right.");
-    auto& load = p.own<hba::kit::TextButton>(ctx, "Import WAV or PNG…", [&ctx] { ctx.model.chooseImage(); });
+    p.setRole("Drop an audio file or PNG to play its spectrum. Scan from left to right.");
+    auto& load = p.own<hba::kit::TextButton>(ctx, "Import audio or PNG…", [&ctx] { ctx.model.chooseImage(); });
     auto& clear = p.own<hba::kit::TextButton>(ctx, "Clear", [&ctx] { ctx.model.clearImage(); });
     p.place(load, kLeftX, 143, 156, 28);
     p.place(clear, kLeftX + 170, 143, 64, 28);

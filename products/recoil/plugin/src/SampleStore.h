@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Message-thread owner of Recoil's dropped/loaded stereo transient sample (and session-persisted
-// frozen live captures): decodes WAV/AIFF/FLAC/OGG, trims leading silence, runs spectral imprint
+// frozen live captures): decodes any file hba::host::isAudioFile takes, trims leading silence, runs spectral imprint
 // analysis, publishes lock-free into Engine's SampleExchange, and serializes compactly into ValueTree.
 #pragma once
 

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -35,6 +36,19 @@ inline std::string audioFileWildcards() {
     for (const auto extension : kAudioFileExtensions)
         patterns.append(patterns.empty() ? "*" : ";*").append(extension);
     return patterns;
+}
+
+// The same files named for the player, as their extensions read: "WAV, BWF, ... or MP3". A hint or tooltip that names
+// them takes the names from here, so it never offers fewer or more than a drop takes.
+inline std::string audioFileTypes() {
+    std::string names;
+    for (std::size_t i = 0; i < kAudioFileExtensions.size(); ++i) {
+        if (i > 0)
+            names.append(i + 1 == kAudioFileExtensions.size() ? " or " : ", ");
+        for (const char c : kAudioFileExtensions[i].substr(1))
+            names.push_back(c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c);
+    }
+    return names;
 }
 
 } // namespace hba::host

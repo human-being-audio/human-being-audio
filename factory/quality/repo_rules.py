@@ -1618,6 +1618,42 @@ def focus_in_mouse_down_hits(files: Iterable[str], root: Path = ROOT) -> list[st
     return hits
 
 
+AUDIO_FILES_HEADER = "modules/plugin-host/core/include/hba/host/audio_files.h"
+_C_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
+
+
+def audio_file_types(root: Path = ROOT) -> list[str]:
+    """The shared list's extensions without their dots (wav, bwf, ...), as kAudioFileExtensions spells them."""
+    header = root / AUDIO_FILES_HEADER
+    if not header.is_file():
+        return []
+    listed = re.search(r"kAudioFileExtensions\s*\{([^}]*)\}", header.read_text(encoding="utf-8"))
+    return [name.lower() for name in re.findall(r'"\.(\w+)"', listed.group(1))] if listed else []
+
+
+def audio_format_list_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """String literals in shipped product and module code that name two or more of the shared audio file types."""
+    types = audio_file_types(root)
+    if not types:
+        return []
+    named = re.compile(r"(?<!\w)\.?(" + "|".join(types) + r")(?!\w)", re.I)
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if path == AUDIO_FILES_HEADER or any(part in path for part in ("/tests/", "/tools/", "/studies/",
+                                                                        "/third_party/")):
+            continue
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if not named.search(raw):
+            continue
+        for line_no, line in enumerate(strip_c(raw, keep_strings=True).split("\n"), 1):
+            for literal in _C_STRING.findall(line):
+                if len({name.lower() for name in named.findall(literal)}) >= 2:
+                    hits.append(f"{path}:{line_no}: {literal}")
+    return hits
+
+
 _FORBIDDEN_QUALITY = re.compile(r"\b(?:Live|HQ)\b", re.I)
 
 

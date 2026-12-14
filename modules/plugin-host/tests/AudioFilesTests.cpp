@@ -41,6 +41,7 @@ TEST_CASE("A file that is not one of the listed audio files is refused", "[audio
     }
 }
 
-TEST_CASE("A file chooser lists the same files", "[audio-files]") {
+TEST_CASE("A file chooser lists the same files, and a hint names them", "[audio-files]") {
     CHECK(hba::host::audioFileWildcards() == "*.wav;*.bwf;*.aif;*.aiff;*.flac;*.ogg;*.opus;*.mp3");
+    CHECK(hba::host::audioFileTypes() == "WAV, BWF, AIF, AIFF, FLAC, OGG, OPUS or MP3");
 }

@@ -138,7 +138,7 @@ class WaysIn {
             b.setToggleState(b.path == path, juce::dontSendNotification);
         recording.button(primary, false);
         if (path == InputPath::file)
-            primary.setTooltip("Import MIDI or a whole-bar WAV file.");
+            primary.setTooltip("Import MIDI or a whole-bar audio file.");
         if (!recording.active())
             primary.setButtonText(path == InputPath::file ? juce::String("Choose file")
                                   : bars()                ? "Arm " + count(bars())

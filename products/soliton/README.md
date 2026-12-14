@@ -30,9 +30,9 @@ CLAP dispatches host changes at their event offsets. AU and VST3 use the paramet
 
 ## Play a file
 
-Drop one WAV or PNG on the editor, or choose **Import WAV or PNG** on **Source**. A new import sets Import mix to 100%. Factory sounds scan automatically. Each new attack starts at Position. The scanner reflects at both edges, so positive and negative rates start the same way at the very edge. Set Scan depth to zero to freeze a frame, then draw a Position automation lane to set the timing yourself. Anchor controls the independent fundamental.
+Drop one audio file or PNG on the editor, or choose **Import audio or PNG** on **Source**. A new import sets Import mix to 100%. Factory sounds scan automatically. Each new attack starts at Position. The scanner reflects at both edges, so positive and negative rates start the same way at the very edge. Set Scan depth to zero to freeze a frame, then draw a Position automation lane to set the timing yourself. Anchor controls the independent fundamental.
 
-- WAV accepts 64 samples through eight seconds at 8–192 kHz. A mono fold and frequency-reassigned short-time spectra yield 128 frames using one estimated fundamental for the clip. A sustained pitched sound is a useful starting point. Changing pitches and chords become timbral movement. Original phase and independent pitch tracks are discarded.
+- An audio file accepts 64 samples through eight seconds at 8–192 kHz. A mono fold and frequency-reassigned short-time spectra yield 128 frames using one estimated fundamental for the clip. A sustained pitched sound is a useful starting point. Changing pitches and chords become timbral movement. Original phase and independent pitch tracks are discarded.
 - PNG accepts up to 16 megapixels and 160 MiB. Time runs left to right and harmonic order increases logarithmically from the bottom. Bright, opaque pixels sound strongest. The first harmonic stays under Anchor control.
 
 Analysis runs on a background worker. The most recent valid result can be undone, compared in A/B, saved to a preset and recalled in a session. The preset carries the quantised amplitude map and checksum. The original file can move.

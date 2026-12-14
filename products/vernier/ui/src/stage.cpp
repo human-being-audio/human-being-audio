@@ -5,6 +5,7 @@
 #include "drawn.h"
 #include "panels.h"
 
+#include <hba/host/audio_files.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
@@ -144,7 +145,7 @@ class Caliper final : public visage::Frame, public Live {
 
         if (s == nullptr) {
             caps(canvas, ctx_,
-                 ctx_.model.sampleDropHover() ? "Release to load" : "Drop a WAV, AIFF or FLAC here, or press Load",
+                 ctx_.model.sampleDropHover() ? "Release to load" : "Drop an audio file here, or press Load",
                  pl.x, pl.y + pl.h * 0.5f - ctx_.px(8.0f), ctx_.px(14.0f), 0.55f, 10.0f, visage::Font::kCenter, pl.w);
         } else if (scansFrames(s, played)) {
             drawLouvres(canvas, pl, *s, played, snap);
@@ -658,7 +659,7 @@ class Caliper final : public visage::Frame, public Live {
         case kChipMode:
             return "Chromatic, Wavescan, Slice or Loop Synth. Click for the next.";
         default:
-            return "Load a WAV, AIFF or FLAC as the source. Or drop one on the caliper.";
+            return "Load an audio file as the source (" + hba::host::audioFileTypes() + "). Or drop one on the caliper.";
         }
     }
 

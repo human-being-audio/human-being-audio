@@ -233,7 +233,7 @@ class Roll final : public juce::Component {
             }
         }
         if (path.empty())
-            label(g, "Drop MIDI or WAV files here", getLocalBounds().withTrimmedTop(top), 15, muted, false,
+            label(g, "Drop MIDI or audio files here", getLocalBounds().withTrimmedTop(top), 15, muted, false,
                   Justification::centred);
         int lastOffset = -1;
         auto name = names.begin();

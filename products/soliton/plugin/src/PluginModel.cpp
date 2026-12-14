@@ -3,6 +3,7 @@
 
 #include <hba/core/hash.h>
 #include <hba/dsp/log_spectrum.h>
+#include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 
 #include <algorithm>
@@ -44,7 +45,8 @@ void PluginModel::applySnapshot(const PluginProcessor::HistorySnapshot& s) {
 }
 
 void PluginModel::chooseImage() {
-    chooser_ = std::make_unique<juce::FileChooser>("Import a sound or picture", juce::File{}, "*.wav;*.png");
+    chooser_ = std::make_unique<juce::FileChooser>("Import a sound or picture", juce::File{},
+                                                   hba::host::audioFileWildcards() + ";*.png");
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this](const juce::FileChooser& dialog) {
                               if (auto file = dialog.getResult(); file != juce::File{})

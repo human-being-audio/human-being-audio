@@ -2,6 +2,7 @@
 #include "ImageLoader.h"
 
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 #include <juce_graphics/juce_graphics.h>
 
 #include <algorithm>
@@ -26,7 +27,7 @@ template <class Pixel> void readLuma(const juce::Image::BitmapData& data, float*
 } // namespace
 
 ImageResult loadImage(const juce::File& file) try {
-    if (file.hasFileExtension("wav")) {
+    if (hba::host::isAudioFile(file.getFullPathName().toStdString())) {
         // One extra sample distinguishes an exact fit from a clip that would be truncated.
         const auto audio = hba::host::loadAudioFile(file, {.maxFrames = kMaxImageSeconds * 192000 + 1, .mono = true});
         if (!audio.ok())
@@ -34,7 +35,7 @@ ImageResult loadImage(const juce::File& file) try {
         return analyseAudio(audio.audio.name, audio.audio.channels.front(), audio.audio.sampleRate);
     }
     if (!file.hasFileExtension("png"))
-        return {nullptr, "Choose a WAV sound or PNG picture."};
+        return {nullptr, "Choose an audio file or a PNG picture."};
 
     juce::FileInputStream stream(file);
     if (!stream.openedOk())

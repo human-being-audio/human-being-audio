@@ -453,7 +453,7 @@ class Stage final : public Panel {
     Rect strataWaveRect() const { return {px(kStrataX + 12.0f), px(kHeroY + 34.0f), px(kStrataW - 24.0f), px(112.0f)}; }
     Rect genMixBarRect() const { return {px(kStrataX + 68.0f), px(kHeroY + 151.0f), px(kStrataW - 120.0f), px(20.0f)}; }
 
-    // 6 Strata deck actions: 0=Print, 1=Stack+1, 2=Back, 3=Clear, 4=Load WAV, 5=Drag WAV
+    // 6 Strata deck actions: 0=Print, 1=Stack+1, 2=Back, 3=Clear, 4=Load audio, 5=Drag WAV
     Rect strataActionRect(int idx) const {
         const float bx = px(kStrataX + 12.0f);
         const float bw = px(kStrataW - 24.0f);
@@ -471,7 +471,7 @@ class Stage final : public Panel {
                 x += ws[static_cast<std::size_t>(k)] + gap;
             return {x, y, ws[static_cast<std::size_t>(idx)], h};
         }
-        // Row 2: Load WAV, Drag WAV
+        // Row 2: Load audio, Drag WAV
         const float y = px(kHeroY + 210.0f), h = px(26.0f);
         const float half = (bw - gap) * 0.5f;
         return {idx == 4 ? bx : bx + half + gap, y, half, h};
@@ -614,7 +614,7 @@ class Stage final : public Panel {
         case 3: // CLEAR
             context_.model.clearPrint();
             break;
-        case 4: // LOAD WAV
+        case 4: // LOAD AUDIO
             context_.model.loadAudioFile();
             break;
         case 5: // DRAG WAV
@@ -858,7 +858,7 @@ class Stage final : public Panel {
             "STACK +1",
             "BACK",
             "CLEAR",
-            "LOAD WAV",
+            "LOAD AUDIO",
             resState == ResampleState::rendering
                 ? "RENDER..."
                 : (resState == ResampleState::ready ? "DRAG WAV \xe2\x86\x97" : "BOUNCE WAV"),
