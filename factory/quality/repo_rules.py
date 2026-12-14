@@ -1476,6 +1476,24 @@ _STATIC_JUCE_INITIALISER = re.compile(r"\bstatic\b[^;{}]*\bScopedJuceInitialiser
 _UNCOUNTED_JUCE_START = re.compile(r"\b(?:initialiseJuce_GUI|shutdownJuce_GUI)\s*\(")
 
 
+_ENABLE_TESTING = re.compile(r"^[ \t]*enable_testing[ \t]*\(", re.MULTILINE | re.IGNORECASE)
+
+
+def product_enable_testing_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products whose CMake starts testing without hba_enable_catch2_tests (cmake/StudioProject.cmake), which is
+    what registers the CLAP host test for each CLAP the product builds."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith("products/") or not (path.endswith("CMakeLists.txt") or path.endswith(".cmake")):
+            continue
+        if not (root / path).is_file():
+            continue
+        text = "\n".join(line.split("#", 1)[0] for line in (root / path).read_text(encoding="utf-8").split("\n"))
+        for match in _ENABLE_TESTING.finditer(text):
+            hits.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
 def juce_initialiser_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Flag JUCE started any way but a local ScopedJuceInitialiser_GUI. A static one shuts JUCE down at exit, in
     whatever order statics die, freeing JUCE's DeletedAtShutdown list after that list is gone when a test made it

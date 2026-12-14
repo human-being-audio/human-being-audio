@@ -1445,6 +1445,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
+    def test_products_start_testing_through_the_shared_macro(self):
+        hits = repo_rules.product_enable_testing_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Start a product's tests with hba_product_tests(<NS>), or hba_enable_catch2_tests() where the "
+                      "product declares its test targets itself, never enable_testing() by hand: the macro also "
+                      "plays every CLAP the product builds in the studio's CLAP host "
+                      "(modules/plugin-host/testing/clap_probe.cpp):\n" + "\n".join(hits))
+
     def test_juce_starts_only_through_a_local_scoped_initialiser(self):
         hits = repo_rules.juce_initialiser_hits(repo_rules.tracked_files())
         if hits:
@@ -1637,6 +1645,16 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_a_product_starting_its_tests_by_hand_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/CMakeLists.txt": "if(A_BUILD_TESTS)\n    hba_enable_catch2_tests()  # not enable_testing()\nendif()\n",
+                "products/b/CMakeLists.txt": "# enable_testing() is the macro's\nif(B_BUILD_TESTS)\n    enable_testing()\nendif()\n",
+                "modules/CMakeLists.txt": "enable_testing()\n",
+            })
+            self.assertEqual(repo_rules.product_enable_testing_hits(files, root), ["products/b/CMakeLists.txt:3"])
 
     def test_juce_started_by_hand_or_statically_is_caught_and_a_local_initialiser_allowed(self):
         with tempfile.TemporaryDirectory() as tmp:

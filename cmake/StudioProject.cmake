@@ -80,13 +80,15 @@ macro(hba_product_plugin ns)
     endif()
 endmacro()
 
-# Catch2 plus catch_discover_tests. Call inside `if(<NS>_BUILD_TESTS)` when the product declares its
-# test targets itself; hba_product_tests does both.
+# Catch2 plus catch_discover_tests, and a CLAP host test for every CLAP the product builds. Call inside
+# `if(<NS>_BUILD_TESTS)` when the product declares its test targets itself; hba_product_tests does both.
 macro(hba_enable_catch2_tests)
     enable_testing()
     hba_add_catch2()
     list(APPEND CMAKE_MODULE_PATH "${Catch2_SOURCE_DIR}/extras")
     include(Catch)
+    # After the deferred hba_clap_plugins that declares the product's CLAPs, wherever its plug-in is declared.
+    cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hba_add_clap_host_tests)
 endmacro()
 
 function(hba_add_sealed_plugin_tests)
@@ -149,8 +151,6 @@ macro(hba_product_tests ns)
         endif()
         unset(_hba_plugin)
         hba_add_sealed_plugin_tests()
-        # After the directory's deferred hba_clap_plugins, where the plug-in is declared beside this call.
-        cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hba_add_clap_host_tests)
         add_subdirectory("${HBA_STUDIO_ROOT}/cmake/test-budget" "${PROJECT_BINARY_DIR}/test-budget")
     endif()
 endmacro()
