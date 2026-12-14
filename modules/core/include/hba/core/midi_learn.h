@@ -281,6 +281,7 @@ inline constexpr const char* kNotAutomated = "your host does not automate it";
 
 // The controllers the studio's products play through hba/host/midi_expression.h, each with the editor's reason.
 inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};
+inline const MidiLearn::Reserved kFootPedalCc{4, "plays the hi-hat foot clutch"};
 inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};
 inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source (MPE slide)"};
 
