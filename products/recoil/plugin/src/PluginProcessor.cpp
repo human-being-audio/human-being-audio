@@ -37,6 +37,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
+    dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     samples.republish();
@@ -95,7 +96,8 @@ void PluginProcessor::reset() { engine_.reset(); }
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    (void)hba::host::MonoInputWidener::widenMain(*this, buffer);
+    const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
+    dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -116,6 +118,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int mainCh = input.channels();
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
+    if (input.advance(dryDelay_))
+        engine_.clearAudio();
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
@@ -144,6 +148,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, scL, scR);
+            dryDelay_.blend(offset, count, left, right);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
             outL = std::max(outL, sliceMeters.outPeakL);

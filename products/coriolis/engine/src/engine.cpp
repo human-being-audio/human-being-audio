@@ -1040,7 +1040,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the nodes hold of their input: their lines, feedback, tank, filters, limiter and followers.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         for (auto& n : nodes)
             n.reset();
         for (auto& p : prevNode)
@@ -1063,7 +1064,13 @@ struct Engine::Impl {
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
+        envLevel = 0.0;
+        duckGain = 1.0;
+        fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
+    }
 
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         keySmooth.reset();
         noteStack.clear();
         for (auto& x : heldSources)
@@ -1093,17 +1100,12 @@ struct Engine::Impl {
         duckSmooth.reset();
         ceilingSmooth.reset();
         subLockSmooth.reset();
-
-        envLevel = 0.0;
-        duckGain = 1.0;
         freePhaseQuarters = 0.0;
         freeSec = 0.0;
         notePpq = 0.0;
         noteSec = 0.0;
         releasePpq = -1.0;
         noteSeed = 0u;
-        fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
-
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sr);
         telemetry.duckGain = 1.0f;
@@ -1116,6 +1118,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
@@ -1174,29 +1177,17 @@ double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) co
     if (baseParams.on(ParamId::freeze))
         return std::numeric_limits<double>::infinity();
 
-    // Evaluate resting Macro/MIDI modulation (including Morph/Swirl feedback pass) so tails match played state.
-    auto src = restingSources(baseParams);
-    const auto pre = modSums(routes, src);
-    src[static_cast<std::size_t>(ModSource::morph)] = Matrix::moved(baseParams, pre, ParamId::morph);
-    src[static_cast<std::size_t>(ModSource::swirl)] = Matrix::moved(baseParams, pre, ParamId::swirl);
-    const Params params = Matrix::apply(baseParams, modSums(routes, src));
+    // Every route at either end of its travel: a Motion lane, a macro or a key may raise a node's feedback, depth or
+    // level, or move the post filter, after the host has asked. The resting state lies between the two.
+    const auto [low, high] = Matrix::ends(baseParams, routes);
+    const std::array<const Params*, 2> ends{&low, &high};
+    const auto value = [&](std::size_t end, ParamId id) noexcept { return static_cast<double>((*ends[end])[id]); };
 
-    double maxNodeTail = 0.12;
-    const double morph = std::clamp(static_cast<double>(params[ParamId::morph]), 0.0, 1.0);
-    const double swirl = std::clamp(static_cast<double>(params[ParamId::swirl]), 0.0, 1.0);
-    const bool syncOn = params.on(ParamId::tempoSync);
+    const bool syncOn = baseParams.on(ParamId::tempoSync);
     const double obsBpm = impl_->lastBpm.load(std::memory_order_relaxed);
     const double refBpm = (obsBpm > 20.0) ? std::clamp(obsBpm, 60.0, 200.0) : 120.0;
-    for (int n = 0; n < kNodeCount; ++n) {
-        const double lvl = static_cast<double>(params[nodeParam(n, NodeField::level)]);
-        if (lvl <= 1.0e-3)
-            continue;
-        const auto eng = static_cast<NodeEngine>(params.choice(nodeParam(n, NodeField::engine)));
-        const double rate = static_cast<double>(params[nodeParam(n, NodeField::rate)]);
-        const double depth = static_cast<double>(params[nodeParam(n, NodeField::depth)]);
-        const double spread = static_cast<double>(params[nodeParam(n, NodeField::spread)]);
-        const double fb = std::abs(static_cast<double>(params[nodeParam(n, NodeField::feedback)]));
-
+    const auto nodeTail = [&](NodeEngine eng, double rate, double depth, double spread, double fb, double morph,
+                              double swirl) noexcept {
         double t = 0.15;
         switch (eng) {
         case NodeEngine::phaserDdl: {
@@ -1244,14 +1235,31 @@ double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) co
         case NodeEngine::count:
             break;
         }
-        maxNodeTail = std::max(maxNodeTail, t);
+        return t;
+    };
+
+    // Each node's longest ring over every corner of its controls' travel.
+    double maxNodeTail = 0.12;
+    for (int n = 0; n < kNodeCount; ++n) {
+        if (std::max(value(0, nodeParam(n, NodeField::level)), value(1, nodeParam(n, NodeField::level))) <= 1.0e-3)
+            continue;
+        const auto eng = static_cast<NodeEngine>(baseParams.choice(nodeParam(n, NodeField::engine)));
+        for (unsigned corner = 0; corner < 64u; ++corner) {
+            const auto at = [&](unsigned bit, ParamId id) noexcept { return value((corner >> bit) & 1u, id); };
+            const double t =
+                nodeTail(eng, at(0, nodeParam(n, NodeField::rate)), at(1, nodeParam(n, NodeField::depth)),
+                         at(2, nodeParam(n, NodeField::spread)), std::abs(at(3, nodeParam(n, NodeField::feedback))),
+                         std::clamp(at(4, ParamId::morph), 0.0, 1.0), std::clamp(at(5, ParamId::swirl), 0.0, 1.0));
+            maxNodeTail = std::max(maxNodeTail, t);
+        }
     }
 
-    // Include resonant Post Filter decay (especially tuned Comb+/Comb- and high-Q resonant shapes).
+    // Include resonant Post Filter decay (especially tuned Comb+/Comb- and high-Q resonant shapes): it rings longest
+    // at the lowest cutoff and the most resonance.
     double postTail = 0.0;
-    const auto fltModel = static_cast<hba::dsp::FilterModel>(params.choice(ParamId::filterModel));
-    const double fltCutoff = std::max(20.0, static_cast<double>(params[ParamId::filterCutoff]));
-    const double fltRes = std::clamp(static_cast<double>(params[ParamId::filterRes]), 0.0, 1.0);
+    const auto fltModel = static_cast<hba::dsp::FilterModel>(baseParams.choice(ParamId::filterModel));
+    const double fltCutoff = std::max(20.0, std::min(value(0, ParamId::filterCutoff), value(1, ParamId::filterCutoff)));
+    const double fltRes = std::clamp(std::max(value(0, ParamId::filterRes), value(1, ParamId::filterRes)), 0.0, 1.0);
     if (fltModel == hba::dsp::FilterModel::combPos || fltModel == hba::dsp::FilterModel::combNeg) {
         const double combFb =
             std::clamp(hba::dsp::CombTuning::kFeedbackFloor + fltRes * hba::dsp::CombTuning::kFeedbackSpan, 0.18, 0.96);
@@ -1261,9 +1269,10 @@ double Engine::tailSeconds(const Params& baseParams, const ModRoutes& routes) co
         postTail = (0.35 + 1.8 * (fltRes - 0.75) / 0.25) * std::clamp(250.0 / fltCutoff, 0.4, 3.0);
     }
 
-    const double crossFb = std::max(std::abs(static_cast<double>(params[ParamId::fbBtoA])),
-                                    std::max(std::abs(static_cast<double>(params[ParamId::fbDtoC])),
-                                             std::abs(static_cast<double>(params[ParamId::fbSpiral]))));
+    double crossFb = 0.0;
+    for (std::size_t end = 0; end < ends.size(); ++end)
+        for (const auto id : {ParamId::fbBtoA, ParamId::fbDtoC, ParamId::fbSpiral})
+            crossFb = std::max(crossFb, std::abs(value(end, id)));
     const double crossMult = 1.0 + 3.4 * crossFb * crossFb;
     return std::clamp(std::max(maxNodeTail * crossMult, postTail), 0.20, 16.0);
 }

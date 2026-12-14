@@ -249,22 +249,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
-        notes.clear();
-        lastNote = 60;
-        noteGate = false;
-        targetNote = 60.0;
-        glidedNote = 60.0;
-        bendSemitones = 0.0;
-        wheel = 0.0;
-        slide = 0.0;
-        aftertouch = 0.0;
-        freeSeconds = 0.0;
-        freePpq = 0.0;
-        noteAgeSeconds = 0.0;
-        noteAgeQuarters = 0.0;
-        releaseNotePpq = -1.0;
-        noteSeed = 1u;
+    // What the tape holds of its input: the heads, loop, spring, filters, limiter and followers.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         busTapeL.reset();
         busTapeR.reset();
         loopTapeL.reset();
@@ -317,10 +303,6 @@ struct Engine::Impl {
         smChokeGate = 1.0;
         activeHold = 0.0;
         controlCountdown = 0;
-        for (auto& x : sources)
-            x = 0.0;
-        for (auto& x : sends)
-            x = 0.0;
         for (double& h : headRms)
             h = 0.0;
         for (auto& r : reverseHeads)
@@ -334,12 +316,35 @@ struct Engine::Impl {
         reverseRamp = 0.0;
         kickReturn = 0.0;
         kickWasOn = false;
-        kickSeed = noteSeed;
         for (auto& x : tapeHistory)
             x = 0.0f;
         tapeHistoryHead = 0;
         historyCount = 0;
         historyPeak = 0.0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        notes.clear();
+        lastNote = 60;
+        noteGate = false;
+        targetNote = 60.0;
+        glidedNote = 60.0;
+        bendSemitones = 0.0;
+        wheel = 0.0;
+        slide = 0.0;
+        aftertouch = 0.0;
+        freeSeconds = 0.0;
+        freePpq = 0.0;
+        noteAgeSeconds = 0.0;
+        noteAgeQuarters = 0.0;
+        releaseNotePpq = -1.0;
+        noteSeed = 1u;
+        for (auto& x : sources)
+            x = 0.0;
+        for (auto& x : sends)
+            x = 0.0;
+        kickSeed = noteSeed;
         telemetry = TelemetrySnapshot{};
         telemetry.sampleRate = static_cast<float>(sr);
     }
@@ -456,6 +461,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
@@ -510,7 +516,8 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
-    if (params.flag(ParamId::freeze))
+    // MIDI Mode Freeze holds the loop for as long as a key is down, which the host cannot know ahead.
+    if (params.flag(ParamId::freeze) || static_cast<MidiMode>(params.choice(ParamId::midiMode)) == MidiMode::freeze)
         return std::numeric_limits<double>::infinity();
 
     const auto reach = [&](ParamId id, bool highest) {

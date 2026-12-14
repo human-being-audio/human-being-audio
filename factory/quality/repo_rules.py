@@ -1472,6 +1472,25 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_STATIC_JUCE_INITIALISER = re.compile(r"\bstatic\b[^;{}]*\bScopedJuceInitialiser_GUI\b")
+
+
+def static_juce_initialiser_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Flag a ScopedJuceInitialiser_GUI with static storage: it shuts JUCE down at exit, in whatever order statics
+    die, and frees JUCE's own DeletedAtShutdown list after that list is gone when a test made it first."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "ScopedJuceInitialiser_GUI" not in raw:
+            continue
+        for line_no, line in enumerate(strip_c(raw).split("\n"), 1):
+            if _STATIC_JUCE_INITIALISER.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
 # <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
 _WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
 _JUCE_SIDE = re.compile(

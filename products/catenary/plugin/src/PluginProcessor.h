@@ -39,7 +39,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), ModRoutes{}); }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modulation.routes()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;

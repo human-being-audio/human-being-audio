@@ -82,12 +82,40 @@ TEST_CASE ("Plug-in is Livecut Redux by Human Being Audio, with Livecut's codes"
     STATIC_CHECK (JUCE_VST3_CAN_REPLACE_VST2 == 0);
 }
 
-// A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
-TEST_CASE("Processor reports an infinite tail for an indefinite Hold", "[processor]") {
+TEST_CASE("Processor reports a bar and its rings as the tail, and an infinite one while Hold or Freeze holds",
+          "[processor][tail]") {
     auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
+    useLayoutDefaults(processor);
+    processor.prepareToPlay(48000.0, 512);
+    const auto set = [&](const char* id, float value) {
+        auto* parameter = processor.getParameterState().getParameter(id);
+        REQUIRE(parameter != nullptr);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    };
 
-    CHECK (std::isinf (processor.getTailLengthSeconds()));
+    // A 4/4 bar at the 120 BPM a new instance assumes, and no latency in Live mode.
+    const double plain = processor.getTailLengthSeconds();
+    REQUIRE(std::isfinite(plain));
+    CHECK_THAT(plain, Catch::Matchers::WithinAbs(2.0, 1.0e-9));
+
+    set("resonatorOn", 1.0f);
+    set("resonatorDecay", 4000.0f);
+    INFO("a 4 s resonator reaches -90 dB in 6 s");
+    CHECK_THAT(processor.getTailLengthSeconds(), Catch::Matchers::WithinAbs(plain + 6.0, 1.0e-3));
+
+    set("freeze", 1.0f);
+    CHECK(std::isfinite(processor.getTailLengthSeconds())); // Freeze holds only the spectral engine
+    set("spectral", 1.0f);
+    CHECK(std::isinf(processor.getTailLengthSeconds()));
+    set("freeze", 0.0f);
+    CHECK(std::isfinite(processor.getTailLengthSeconds()));
+
+    set("hold", 1.0f);
+    CHECK(std::isinf(processor.getTailLengthSeconds()));
+    set("hold", 0.0f);
+    CHECK(std::isfinite(processor.getTailLengthSeconds()));
+    processor.releaseResources();
 }
 
 // Steinberg's VST3 validator rejects a program list containing an unnamed program.
@@ -109,7 +137,7 @@ TEST_CASE ("Processor defaults to a stereo input and output bus", "[processor][b
     CHECK (processor.getMainBusNumOutputChannels() == 2);
 }
 
-TEST_CASE("Processor accepts stereo-to-stereo and mono-to-stereo layouts", "[processor][buses]") {
+TEST_CASE("Processor accepts stereo-to-stereo, mono-to-mono and mono-to-stereo layouts", "[processor][buses]") {
     auto processorStorage = std::make_unique<LivecutAudioProcessor>();
     auto& processor = *processorStorage;
     const auto stereo = juce::AudioChannelSet::stereo();
@@ -117,7 +145,7 @@ TEST_CASE("Processor accepts stereo-to-stereo and mono-to-stereo layouts", "[pro
     const auto surround = juce::AudioChannelSet::create5point1();
 
     CHECK (processor.checkBusesLayoutSupported (makeLayout (stereo, stereo)));
-    CHECK_FALSE (processor.checkBusesLayoutSupported (makeLayout (mono, mono)));
+    CHECK(processor.checkBusesLayoutSupported(makeLayout(mono, mono)));
     CHECK(processor.checkBusesLayoutSupported(makeLayout(mono, stereo)));
     CHECK_FALSE (processor.checkBusesLayoutSupported (makeLayout (stereo, mono)));
     CHECK_FALSE (processor.checkBusesLayoutSupported (makeLayout (surround, surround)));
@@ -139,6 +167,24 @@ TEST_CASE ("Processor passes audio through when the host has no transport", "[pr
     processor.processBlock (buffer, midi);
 
     CHECK (sameAudio (buffer, expected));
+    processor.releaseResources();
+}
+
+TEST_CASE("A mono track plays through to its one output unchanged while nothing cuts", "[processor][buses]") {
+    constexpr int blockSize = 512;
+    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
+    auto& processor = *processorStorage;
+    const auto mono = juce::AudioChannelSet::mono();
+    REQUIRE(processor.setBusesLayout(makeLayout(mono, mono)));
+    processor.prepareToPlay(48000.0, blockSize);
+
+    juce::AudioBuffer<float> buffer(1, blockSize);
+    for (int i = 0; i < blockSize; ++i)
+        buffer.setSample(0, i, 0.5f * std::sin(0.05f * static_cast<float>(i)));
+    const juce::AudioBuffer<float> expected(buffer);
+    juce::MidiBuffer midi;
+    processor.processBlock(buffer, midi);
+    CHECK(sameAudio(buffer, expected));
     processor.releaseResources();
 }
 
@@ -635,13 +681,6 @@ TEST_CASE ("Capture follows real-rate tempo changes and discards meter-interrupt
     auto newMeter = processor.getCaptureService().rolling().acquireLatest();
     REQUIRE (newMeter);
     CHECK (newMeter.channel (0).size() == static_cast<std::size_t> (rate * 3 / 2));
-}
-
-TEST_CASE ("Hold-capable processor advertises an infinite tail", "[processor][perform]")
-{
-    auto processorStorage = std::make_unique<LivecutAudioProcessor>();
-    auto& processor = *processorStorage;
-    CHECK (std::isinf (processor.getTailLengthSeconds()));
 }
 
 TEST_CASE ("Audio Hold uses pre-mix wet audio and current live dry then releases on a bar", "[processor][perform][hold]")

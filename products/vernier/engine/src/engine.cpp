@@ -2073,11 +2073,17 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcept HBA_NONBLOCKING {
-    const double relSec = std::clamp(static_cast<double>(params[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
+    // Each control at the end of its routes' travel that rings longest: a Motion lane or a macro may lengthen the
+    // release or raise the delay's feedback after the host has asked.
+    const auto [low, high] = Matrix::ends(params, routes);
+    const auto most = [&](ParamId id) noexcept {
+        return std::max(static_cast<double>(low[id]), static_cast<double>(high[id]));
+    };
+    const double relSec = std::clamp(most(ParamId::ampRelease), 10.0, 10000.0) * 0.001;
     double tail = 0.0;
-    if (params[ParamId::delayMix] > 0.01f) {
-        const double fb = std::clamp(static_cast<double>(params[ParamId::delayFeedback]), 0.0, 0.95);
+    if (most(ParamId::delayMix) > 0.01) {
+        const double fb = std::clamp(most(ParamId::delayFeedback), 0.0, 0.95);
         const double rawBpm = impl_->lastBpm.load(std::memory_order_relaxed);
         const double bpm = (rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 120.0;
         const double delaySec =
@@ -2086,9 +2092,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes&) const noexcep
         const double repeats = (fb > 0.02) ? std::min(24.0, -3.0 / std::log10(std::max(0.05, fb))) : 1.0;
         tail = std::max(tail, delaySec * repeats);
     }
-    if (params[ParamId::roomMix] > 0.01f)
-        tail = std::max(tail, ShimmerRoom::decaySeconds(static_cast<double>(params[ParamId::roomSize])) *
-                                  (1.0 + static_cast<double>(params[ParamId::roomShimmer])));
+    if (most(ParamId::roomMix) > 0.01)
+        tail = std::max(tail, ShimmerRoom::decaySeconds(most(ParamId::roomSize)) * (1.0 + most(ParamId::roomShimmer)));
     return std::clamp(relSec + tail + 0.05, 0.05, 20.0);
 }
 
