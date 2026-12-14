@@ -491,12 +491,18 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
         REQUIRE(dir.getChildFile(name).replaceWithData(png.getData(), png.getDataSize()));
     };
     auto generate = [&] {
-        auto* secret = dynamic_cast<juce::TextEditor*>(child("Panel")->findChildWithID("API key"));
+        auto* sheet = child("Panel")->findChildWithID("Account");
+        auto* secret = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
         REQUIRE(secret);
         const auto n = p.book.get().lane().takes.size();
         click("OpenAI");
-        secret->setText(*key, false);
-        dynamic_cast<juce::Button*>(child("Panel")->findChildWithID("Session only"))->onClick();
+        const bool entry = secret->isVisible();
+        if (entry) {
+            secret->setText(*key, false);
+            dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))
+                ->setToggleState(false, juce::dontSendNotification);
+        }
+        dynamic_cast<juce::Button*>(sheet->findChildWithID(entry ? "Connect" : "Done"))->onClick();
         click("Generate");
         secret->setText("", false);
         while (!child("OpenAI")->isEnabled())
@@ -552,10 +558,10 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
         REQUIRE(dir.getChildFile(name).replaceWithData(data.data(), data.size()));
     };
     save("Keys and bass.afterbar", saveSong(out));
-    save("Bass.mid", midiFile(joined(*path[0].clip, *path[1].clip, nullptr), 1));
+    save("Bass.mid", midiFile(joined({path[0].clip.get(), path[1].clip.get()}), 1));
     save("Keys and bass.mid", bandMidi(out));
-    REQUIRE(dynamic_cast<juce::Button*>(child("Generate"))->getButtonText() == "Another from Take 01");
-    click("Generate");
+    REQUIRE(dynamic_cast<juce::Button*>(child("Regenerate"))->getTitle().startsWith("Another after Take 01"));
+    click("Regenerate");
     while (!child("OpenAI")->isEnabled())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     auto revised = p.book.get();
@@ -881,10 +887,12 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     REQUIRE(source);
     REQUIRE((source->audio == mix->audio && source->right == mix->right));
     click(guide, "Connect");
-    auto* field = dynamic_cast<juce::TextEditor*>(dialog->findChildWithID("API key"));
+    auto* sheet = dialog->findChildWithID("Account");
+    auto* field = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
     REQUIRE(field);
     field->setText(*key, false);
-    click(dialog, "Session only");
+    dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))->setToggleState(false, juce::dontSendNotification);
+    click(sheet, "Connect");
     click(guide, "Identify parts");
     click(dialog, "Apply");
     while (window->findChildWithID("Activity")->isVisible())

@@ -6,21 +6,25 @@
 #include "Services.h"
 #include "Preview.h"
 #include "MidiOut.h"
+#include "Kit.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <mutex>
 #include <hba/host/peak_meter.h>
 
 namespace afterbar {
+class Account;
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
     void handleAsyncUpdate() override;
 
   public:
-    Processor();
+    // The player's settings file, which createPluginFilter alone asks for. The tests answer with none.
+    static juce::File (*playerSettings)();
+    explicit Processor(juce::File settings = {});
     ~Processor() override;
     std::shared_ptr<Work> running, completed;
     std::optional<Song> recovered;
     std::function<void()> notifyEditor;
-    void begin(std::shared_ptr<Work>, std::string secret, bool review);
+    void begin(std::shared_ptr<Work>, bool review);
 
     const juce::String getName() const override { return "Afterbar"; }
     void prepareToPlay(double rate, int) override {
@@ -46,6 +50,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
+    KitMemory lastKit;
     Book book;
     Capture capture;
     struct InputMonitor {
@@ -76,7 +81,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     juce::AudioParameterFloat* auditionLevel;
     std::atomic<double> sampleRate{0};
     Services services;
-    juce::String sessionKey;
+    juce::SharedResourcePointer<Account> account;
     std::atomic<bool> stateError{false}, outputMuted{false};
     int guide = hostGuide();
     bool skipWelcome = false;

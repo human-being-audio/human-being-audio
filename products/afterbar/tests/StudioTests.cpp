@@ -324,10 +324,11 @@ TEST_CASE("A new bass under chords becomes a source and each continuation follow
     generate();
     s = readSong(saveSong(s));
     auto path = timeline(s, Listen::context);
-    REQUIRE(path.size() == 2);
-    CHECK(path[0].slot == 3);
-    CHECK(path[1].slot == 4);
-    CHECK(path[1].offset == 3840);
+    REQUIRE(path.size() == 3);
+    CHECK(path[0].slot == 2);
+    CHECK(path[1].slot == 3);
+    CHECK(path[2].slot == 4);
+    CHECK(path[2].offset == 7680);
     CHECK(s.lane().a->notes.front().pitch == 35);
     s.lane().a.reset();
     CHECK(proposal(s, false).body.find("13,37,330,96") != std::string::npos);
