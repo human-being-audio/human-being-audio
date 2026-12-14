@@ -34,7 +34,7 @@ struct TelemetrySnapshot {
 
     // Every parameter as played at the block's last control tick: the routes applied, held to their ranges (a
     // wrapping one wrapped); the smoothed value where the engine smooths one (the morph, the filter, the drive,
-    // spread, mix, the gains and the sub split).
+    // FM, spread, mix, the sub split, and Input, Output and Ceiling, smoothed as gains and reported in dB).
     std::array<float, kParamCount> played{};
     // Every source's level and every route's send (its source through its map, times its amount) at that tick.
     std::array<float, kModSourceCount> source{};

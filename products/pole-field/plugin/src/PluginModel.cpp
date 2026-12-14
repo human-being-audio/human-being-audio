@@ -123,7 +123,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         constexpr double kRate = 48000.0;
         constexpr int kBlock = 256, kBlocks = 94;
         auto engine = std::make_unique<Engine>();
-        engine->prepare(kRate, kBlock, 2);
+        engine->prepare(kRate, 2);
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);
