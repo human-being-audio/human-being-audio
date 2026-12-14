@@ -3,10 +3,10 @@
 import { track } from "@vercel/analytics";
 import { useEffect } from "react";
 
-import type { AnalyticsEvent } from "../../lib/analytics-events.ts";
+import type { BareEvent } from "../../lib/analytics-events.ts";
 
 interface TrackOnceProps {
-  name: AnalyticsEvent;
+  name: BareEvent;
   param: string;
 }
 

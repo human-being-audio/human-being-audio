@@ -4,6 +4,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import type {
   AnalyticsEvent,
   AnalyticsProperties,
+  EventProperties,
 } from "../lib/analytics-events.ts";
 import type { SignupTags } from "../lib/email-list.ts";
 
@@ -16,9 +17,9 @@ export class Analytics extends Context.Service<
   Analytics,
   {
     // Never fails: a count that doesn't reach Vercel is logged, and the caller goes on.
-    readonly count: (
-      event: AnalyticsEvent,
-      properties?: AnalyticsProperties
+    readonly count: <Event extends AnalyticsEvent>(
+      event: Event,
+      properties?: EventProperties<Event>
     ) => Effect.Effect<void>;
   }
 >()("web/server/Analytics") {}

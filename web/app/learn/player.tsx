@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { stems } from "../../lib/blind-corner.ts";
 import type { Takes } from "../../lib/lessons.ts";
+import { dispatchPlay, onPlay } from "../../lib/play-event.ts";
 import type { Practice, GuideSlug } from "../../lib/practice.ts";
-import { PLAY_EVENT, getPlayEventSlug } from "../showcase-player.tsx";
 import { TakeDiagram } from "./take-diagram.tsx";
 
 export const claim = (slug: string) => {
-  window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
+  dispatchPlay(slug);
 };
 
 export const Film = ({
@@ -25,17 +25,15 @@ export const Film = ({
 }) => {
   const ref = useRef<HTMLVideoElement>(null);
   const source = `${slug}:lesson`;
-  useEffect(() => {
-    const pause = (event: Event) => {
-      if (getPlayEventSlug(event) !== source) {
-        ref.current?.pause();
-      }
-    };
-    window.addEventListener(PLAY_EVENT, pause);
-    return () => {
-      window.removeEventListener(PLAY_EVENT, pause);
-    };
-  }, [source]);
+  useEffect(
+    () =>
+      onPlay((playing) => {
+        if (playing !== source) {
+          ref.current?.pause();
+        }
+      }),
+    [source]
+  );
   const base = `/learn/${slug}`;
   return (
     <figure className="guide-film">
@@ -157,14 +155,13 @@ export const useLoop = (slug: string, mode: keyof typeof tracks) => {
     setStatus("idle");
   }, [close]);
   useEffect(() => {
-    const pause = (e: Event) => {
-      if (getPlayEventSlug(e) !== source) {
+    const stopListening = onPlay((playing) => {
+      if (playing !== source) {
         stop();
       }
-    };
-    window.addEventListener(PLAY_EVENT, pause);
+    });
     return () => {
-      window.removeEventListener(PLAY_EVENT, pause);
+      stopListening();
       close();
     };
   }, [source, close, stop]);

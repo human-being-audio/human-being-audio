@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type { GalleryItem, ProductVideoMedia } from "../lib/media.ts";
-import { PLAY_EVENT } from "./showcase-player.tsx";
+import { dispatchPlay, onPlay } from "../lib/play-event.ts";
 
 // The product card's picture width, shared with page.tsx's screenshot fallback.
 export const CARD_SIZES =
@@ -33,22 +33,6 @@ const plainClick = (event: MouseEvent): boolean =>
 const clock = (seconds: number): string => {
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
-
-const getPlayEventSlug = (event: Event): string | undefined => {
-  if (!(event instanceof CustomEvent)) {
-    return undefined;
-  }
-  const detail: unknown = event.detail;
-  if (
-    typeof detail === "object" &&
-    detail !== null &&
-    "slug" in detail &&
-    typeof detail.slug === "string"
-  ) {
-    return detail.slug;
-  }
-  return undefined;
 };
 
 // The video owns the system media controls while it plays (keyboard media keys, lock screen),
@@ -93,14 +77,13 @@ export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
     video.sources.find((s) => s.src.endsWith(".mp4")) ?? video.sources[0];
 
   useEffect(() => {
-    const onOtherPlay = (event: Event) => {
-      if (getPlayEventSlug(event) !== source) {
+    const stopListening = onPlay((playing) => {
+      if (playing !== source) {
         videoRef.current?.pause();
       }
-    };
-    window.addEventListener(PLAY_EVENT, onOtherPlay);
+    });
     return () => {
-      window.removeEventListener(PLAY_EVENT, onOtherPlay);
+      stopListening();
       if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
         try {
           if (navigator.mediaSession.metadata?.title === video.title) {
@@ -127,9 +110,7 @@ export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
             controls
             height={video.height}
             onPlay={(event) => {
-              window.dispatchEvent(
-                new CustomEvent(PLAY_EVENT, { detail: { slug: source } })
-              );
+              dispatchPlay(source);
               claimMediaSession(event.currentTarget, video.title);
             }}
             playsInline
