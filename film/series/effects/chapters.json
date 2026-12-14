@@ -281,29 +281,29 @@
   ],
   "remanence": [
     {
-      "title": "Motor Dive Echo",
-      "detail": "Slow the tape under a lead line",
-      "source": "Valence",
-      "before": "Dry",
-      "after": "Processed"
-    },
-    {
-      "title": "Spring Dub Chamber",
-      "detail": "Send rim hits back around the loop",
+      "title": "Rim clicks",
+      "detail": "One head. One beat after each hit.",
       "source": "Strike Body",
       "before": "Dry",
-      "after": "Processed"
+      "after": "Tape · 700 ms"
     },
     {
-      "title": "Reverse Spring Swell",
-      "detail": "Play the echoes backwards through springs",
-      "source": "Valence",
+      "title": "Guitar chucks",
+      "detail": "A dotted eighth slips between chords.",
+      "source": "Modelled guitar",
       "before": "Dry",
-      "after": "Processed"
+      "after": "Tape · 525 ms"
     },
     {
-      "title": "Return to tape",
-      "detail": "Let the three delay lines play together",
+      "title": "Snare throw",
+      "detail": "Open the send only on beat three.",
+      "source": "Strike Body",
+      "before": "Dry",
+      "after": "Throw · 350 ms"
+    },
+    {
+      "title": "One drop",
+      "detail": "Leave a gap for the snare to answer.",
       "source": "Full mix"
     }
   ]

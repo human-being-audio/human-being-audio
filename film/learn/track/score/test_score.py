@@ -34,6 +34,13 @@ class TestScore(unittest.TestCase):
                 p = json.loads(score.patch(item).read_text())
                 self.assertFalse(item["changes"].keys() - p.get("params", p).keys())
 
+    def test_tape_return_uses_the_tracks_tempo(self):
+        hit = np.zeros((4 * score.BEAT, 2))
+        hit[0] = 0.6
+        tape = render.play(self.song["effects"]["remanence"], source=hit)
+        # Spring Dub Chamber's first dotted tap is 3/4 of a dotted quarter.
+        self.assertAlmostEqual(np.argmax(abs(tape[:, 0])) / score.BEAT, 1.125, delta=0.02)
+
     def test_pocket(self):
         for track in self.song["tracks"].values():
             if track["stem"] not in ("snare", "kick", "tops"):

@@ -144,15 +144,14 @@ def main():
         for slug in args.slugs or cuts:
             edit = cuts[slug]
             dest = OUTPUT / slug
-            detail = dest / "detail.webp"
             jobs = []
             if not args.check:
                 dest.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(
-                    ROOT / "web/public/media" / slug / "gallery" / edit["detail"],
-                    detail,
-                )
-            validate(detail)
+            if isinstance(edit["detail"], str):
+                detail = dest / "detail.webp"
+                if not args.check:
+                    shutil.copyfile(ROOT / "web/public/media" / slug / "gallery" / edit["detail"], detail)
+                validate(detail)
             for index, shot in enumerate(edit["shots"], 1):
                 path = dest / f"{index}.mp4"
                 if args.check:

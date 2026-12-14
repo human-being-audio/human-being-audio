@@ -146,7 +146,8 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "remanence",
       "Watch it echo",
       "tape echo with a spiral of gold fins",
-      "Compare the dry lead with the pitch dive as the tape slows. Rim hits feed the dub loop and the echoes run backwards through the springs before all three parts return."
+      "Compare dry rim clicks and offbeat guitar with a single tape echo. Watch the Throw pad light up on beat three and hear the snare repeat in the gaps between bass notes.",
+      null
     ),
     gallery: [
       {
