@@ -149,7 +149,8 @@ class Panel final : public juce::Component {
     std::function<void(int)> selectHost;
     std::function<void(const Song&, const drums::Map&)> assign;
     std::function<void(drums::Kit)> kitChosen;
-    std::function<void()> changed, analyse;
+    // changed: the project or the sheet on show changed. linked: only the account's state did.
+    std::function<void()> changed, linked, analyse;
     std::function<void(Song)> commit, useAnalysis;
     AccountSheet account;
     explicit Panel(Processor& owner) : soundMap(owner.services), picker(owner), account(*owner.account) {
@@ -229,7 +230,7 @@ class Panel final : public juce::Component {
         if (soundMap.isVisible())
             soundMap.collect();
         if (account.collect())
-            changed();
+            linked();
     }
     void visibilityChanged() override {
         if (!isVisible()) {

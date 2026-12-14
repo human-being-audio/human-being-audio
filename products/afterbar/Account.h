@@ -17,7 +17,9 @@ class Account {
         State state = State::unknown;
         // saved and ready: the key is in the vault. failed: the vault holds a key that could not be read.
         bool kept = false;
-        bool busy = false;
+        // busy: a vault call is in flight. changing: one of them reads, writes or deletes the key. The other kind only
+        // asks whether a key is saved, and the sheet takes a key meanwhile.
+        bool busy = false, changing = false;
         juce::String reason;
         bool connected() const { return state != State::none && state != State::failed; }
         bool canSend() const { return connected() || (state == State::failed && kept); }
@@ -39,23 +41,24 @@ class Account {
     std::string secret;
     Vault vault;
     bool looking = false;
-    int calls = 0;
+    int calls = 0, checks = 0;
     std::atomic<int> changes{0};
     Services worker;
 
     // The caller holds the lock. The vault is the one set when the call was asked for.
-    template <class Job> auto call(Job job) {
-        ++calls;
+    template <class Job> auto call(Job job, int Account::* count = &Account::calls) {
+        ++(this->*count);
         ++changes;
-        return worker.run([this, job = std::move(job), store = vault]() mutable {
+        return worker.run([this, count, job = std::move(job), store = vault]() mutable {
             struct Done {
                 Account& account;
+                int Account::* count;
                 ~Done() {
                     std::lock_guard guard(account.lock);
-                    --account.calls;
+                    --(account.*count);
                     ++account.changes;
                 }
-            } done{*this};
+            } done{*this, count};
             return job(store);
         });
     }
@@ -74,7 +77,8 @@ class Account {
     Status status() const {
         std::lock_guard guard(lock);
         auto now = current;
-        now.busy = calls > 0;
+        now.changing = calls > 0;
+        now.busy = now.changing || checks > 0;
         return now;
     }
     int revision() const { return changes.load(); }
@@ -98,20 +102,22 @@ class Account {
             (current.state == State::failed && current.kept))
             return;
         looking = true;
-        call([this](const Vault& store) {
-            Status found;
-            try {
-                const bool saved = !store(Credential::exists, {}).empty();
-                found = Status::of(saved ? State::saved : State::none, saved);
-            } catch (const std::exception& e) {
-                found = Status::of(State::failed, false, juce::String::fromUTF8(e.what()));
-            }
-            settle([&] {
-                looking = false;
-                if (current.state != State::ready)
-                    current = found;
-            });
-        });
+        call(
+            [this](const Vault& store) {
+                Status found;
+                try {
+                    const bool saved = !store(Credential::exists, {}).empty();
+                    found = Status::of(saved ? State::saved : State::none, saved);
+                } catch (const std::exception& e) {
+                    found = Status::of(State::failed, false, juce::String::fromUTF8(e.what()));
+                }
+                settle([&] {
+                    looking = false;
+                    if (current.state != State::ready)
+                        current = found;
+                });
+            },
+            &Account::checks);
     }
     // A key the player typed: written to the vault when kept, otherwise held for this process only, leaving any saved
     // key as it is.
@@ -312,12 +318,15 @@ class AccountSheet final : public juce::Component {
             told(said);
         } catch (const std::exception& e) {
             fail(e.what());
+            // Waiting disabled the field, which gave its focus away.
+            if (isShowing())
+                focus();
         }
         update();
     }
     void update() {
         const auto s = account.status();
-        const bool entry = typing(), waiting = s.busy || pending.valid(), switched = entry != field.isVisible();
+        const bool entry = typing(), waiting = s.changing || pending.valid(), switched = entry != field.isVisible();
         setBounds(getBounds().withSizeKeepingCentre(584, entry ? 257 : 207));
         for (auto* c : std::initializer_list<juce::Component*>{&field, &keep, &cancel, &connect})
             c->setVisible(entry);
