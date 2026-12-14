@@ -13,8 +13,8 @@ export const readKnownIssues = Effect.fn("readKnownIssues")(
     );
     return knownIssuesOf(product, issues);
   },
-  Effect.catchTag("GithubError", ({ cause }) =>
-    Effect.logError("The known issues could not be read", cause).pipe(
+  Effect.catchTag("GithubError", (error) =>
+    Effect.logError("The known issues could not be read", error).pipe(
       Effect.as(null)
     )
   )

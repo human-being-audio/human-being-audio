@@ -103,3 +103,10 @@ export const siteConfig = Config.all({
     Config.withDefault(false)
   ),
 });
+
+// Whether this is a Vercel deployment, for the layout. Reading it can't fail; if it ever did, the
+// analytics script would stay off rather than every page break.
+export const onVercel: Effect.Effect<boolean> = siteConfig.pipe(
+  Effect.map((site) => site.onVercel),
+  Effect.orElseSucceed(() => false)
+);

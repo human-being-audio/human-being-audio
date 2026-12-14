@@ -5,7 +5,6 @@ import type { Effect } from "effect";
 import { Layer, Option, Redacted } from "effect";
 
 import { SIGNING_SECRET_MIN } from "../lib/email-list.ts";
-import { polarApi, polarProductIds } from "../lib/store.ts";
 import {
   emailListConfig,
   githubConfig,
@@ -26,26 +25,33 @@ const read = async <A, E>(
   return { logs: logs.logs, value };
 };
 
-const noop = (): void => {
-  // The legacy readers log a malformed map too.
-};
-
 const secret = (value: Option.Option<Redacted.Redacted>) =>
   value.pipe(Option.map(Redacted.value));
 
-void test("Polar: no token sells nothing, any POLAR_SERVER but production is the sandbox, and a malformed map is no map", async (t) => {
-  t.mock.method(console, "error", noop);
-  const cases: Record<string, string>[] = [
-    {},
-    { POLAR_ACCESS_TOKEN: "", POLAR_PRODUCT_IDS: "", POLAR_SERVER: "" },
-    { POLAR_ACCESS_TOKEN: "  ", POLAR_SERVER: "Production" },
-    { POLAR_ACCESS_TOKEN: "polar", POLAR_SERVER: "production" },
-    { POLAR_PRODUCT_IDS: '{"pole-field":"p1","edition-2026":"e1"}' },
-    { POLAR_PRODUCT_IDS: "not json" },
-    { POLAR_PRODUCT_IDS: '{"pole-field":1}' },
-    { POLAR_PRODUCT_IDS: '["p1"]' },
+void test("Polar: no token sells nothing, any POLAR_SERVER but production is the sandbox, and a malformed map is no map", async () => {
+  const cases: [Record<string, string>, string, Record<string, string>][] = [
+    [{}, "sandbox", {}],
+    [
+      { POLAR_ACCESS_TOKEN: "", POLAR_PRODUCT_IDS: "", POLAR_SERVER: "" },
+      "sandbox",
+      {},
+    ],
+    [{ POLAR_ACCESS_TOKEN: "  ", POLAR_SERVER: "Production" }, "sandbox", {}],
+    [
+      { POLAR_ACCESS_TOKEN: "polar", POLAR_SERVER: "production" },
+      "production",
+      {},
+    ],
+    [
+      { POLAR_PRODUCT_IDS: '{"pole-field":"p1","edition-2026":"e1"}' },
+      "sandbox",
+      { "edition-2026": "e1", "pole-field": "p1" },
+    ],
+    [{ POLAR_PRODUCT_IDS: "not json" }, "sandbox", {}],
+    [{ POLAR_PRODUCT_IDS: '{"pole-field":1}' }, "sandbox", {}],
+    [{ POLAR_PRODUCT_IDS: '["p1"]' }, "sandbox", {}],
   ];
-  for (const variables of cases) {
+  for (const [variables, server, productIds] of cases) {
     // oxlint-disable-next-line no-await-in-loop -- one environment at a time
     const { value, logs } = await read(polarConfig, variables);
     const token = variables.POLAR_ACCESS_TOKEN ?? "";
@@ -54,16 +60,8 @@ void test("Polar: no token sells nothing, any POLAR_SERVER but production is the
       token.length > 0 ? Option.some(token) : Option.none(),
       JSON.stringify(variables)
     );
-    assert.equal(
-      value.server === "production",
-      polarApi(variables) === "https://api.polar.sh/v1",
-      JSON.stringify(variables)
-    );
-    assert.deepEqual(
-      value.productIds,
-      polarProductIds(variables),
-      JSON.stringify(variables)
-    );
+    assert.equal(value.server, server, JSON.stringify(variables));
+    assert.deepEqual(value.productIds, productIds, JSON.stringify(variables));
     const ids = variables.POLAR_PRODUCT_IDS ?? "";
     assert.equal(
       logs.length,
