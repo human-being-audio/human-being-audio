@@ -79,28 +79,36 @@ struct Lane {
     }
     Source selected() const { return at(pick); }
     void setSound(Source recording, SoundUse use);
-    int continuationStart() const {
-        int slot = pick;
-        while (slot >= 2) {
-            const auto& t = takes.at(size_t(slot - 2));
-            if (t.landing || t.from >= slot || !at(t.from))
-                break;
-            slot = t.from;
-        }
-        return slot;
+    // The slot a take was written after, or standalone when that slot is empty. A take saved before this was kept
+    // follows A and lands on B when there is one.
+    int follows(int slot) const {
+        if (slot < 2 || slot >= int(takes.size()) + 2)
+            return standalone;
+        const int from = takes[size_t(slot - 2)].from == legacy ? 0 : takes[size_t(slot - 2)].from;
+        return from >= 0 && from < slot && at(from) ? from : standalone;
     }
-    int predecessor() const {
-        if (pick < 2)
-            return pick;
-        const auto from = takes.at(size_t(pick - 2)).from;
-        return from == legacy ? 0 : from;
-    }
-    bool lands() const {
-        if (pick < 2)
+    bool lands(int slot) const {
+        if (slot < 2 || slot >= int(takes.size()) + 2)
             return false;
-        auto& t = takes.at(size_t(pick - 2));
+        const auto& t = takes[size_t(slot - 2)];
         return t.from == legacy ? bool(b) : t.landing;
     }
+    // From the clip the line started with to the slot itself, each written after the one before. A landing is not
+    // part of it.
+    std::vector<int> chain(int slot) const {
+        std::vector<int> path;
+        for (int step = at(slot) ? slot : standalone; step != standalone; step = follows(step))
+            path.insert(path.begin(), step);
+        return path;
+    }
+    // What Play context and Join run through: the chain, then its landing.
+    std::vector<int> context(int slot) const {
+        auto path = chain(slot);
+        if (!path.empty() && lands(slot) && b)
+            path.push_back(1);
+        return path;
+    }
+    int predecessor() const { return pick < 2 ? pick : follows(pick); }
     void eraseTake() {
         takes.erase(takes.begin() + pick - 2);
         for (auto& t : takes) {

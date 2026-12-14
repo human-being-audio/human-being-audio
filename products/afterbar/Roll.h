@@ -34,6 +34,8 @@ inline juce::String slotName(int slot) {
         return "Empty";
     return slot == 0 ? "A" : slot == 1 ? "B" : "Take " + juce::String(slot - 1).paddedLeft('0', 2);
 }
+// A, B, 01: a slot where its full name would not fit.
+inline juce::String stepName(int slot) { return slot < 2 ? slotName(slot) : juce::String(slot - 1).paddedLeft('0', 2); }
 inline void waveform(juce::Graphics& g, const std::vector<float>& data, juce::Rectangle<int> box) {
     for (int x = 0; x < box.getWidth(); ++x) {
         auto a = data.begin() + std::ptrdiff_t(size_t(x) * data.size() / size_t(box.getWidth())),
@@ -63,10 +65,51 @@ class Roll final : public juce::Component {
     bool ensemble = false;
     juce::String sectionName(const Segment& part) const {
         if (ensemble)
-            return part.offset == 0 ? "Sources" : part.slot == 1 ? "Landing" : "Takes";
-        return slotName(part.slot) + (part.slot == slot  ? "   /   Edit"
-                                      : part.offset == 0 ? "   /   Lead-in"
-                                                         : "   /   Landing");
+            return part.offset == 0                                      ? "Sources"
+                   : part.slot == 1 && part.offset == path.back().offset ? "Landing"
+                                                                         : "Takes";
+        const auto edited = std::find_if(path.begin(), path.end(), [&](const Segment& s) { return s.slot == slot; });
+        return slotName(part.slot) + (part.slot == slot                                      ? "   /   Edit"
+                                      : edited != path.end() && part.offset > edited->offset ? "   /   Landing"
+                                                                                             : "   /   Lead-in");
+    }
+    struct Mark {
+        juce::String text;
+        juce::Rectangle<int> box;
+    };
+    // A section's name in the bar ruler: the longest form that fits before the next bar number, else a short form
+    // over the section with the bar numbers under it left out.
+    std::vector<Mark> marks(float measure, int every) const {
+        std::vector<Mark> out;
+        if (path.size() < 2 || path.back().offset == 0)
+            return out;
+        const auto type = font(11, true);
+        const int bar = path.front().clip->grid.ticks();
+        for (auto part = path.begin(); part != path.end();) {
+            const auto next = std::find_if(part, path.end(), [&](auto& s) { return s.offset > part->offset; });
+            const int x = left + int(float(part->offset) * dx);
+            const int end = left + int(float(next == path.end() ? length : next->offset) * dx);
+            const int ruled = std::min(end, left + int(float((part->offset / bar / every + 1) * every) * measure));
+            const auto full = sectionName(*part).toUpperCase();
+            const auto name = full.upToFirstOccurrenceOf("   /", false, false);
+            const auto brief = ensemble ? name : stepName(part->slot);
+            auto width = [&](const juce::String& t) { return juce::GlyphArrangement::getStringWidthInt(type, t); };
+            Mark mark;
+            for (const auto& t : {full, name, brief})
+                if (width(t) <= ruled - x - 31) {
+                    mark = {t, {x + 27, 2, ruled - x - 30, top - 3}};
+                    break;
+                }
+            if (mark.text.isEmpty())
+                for (const auto& t : {name, brief})
+                    if (width(t) <= end - x - 31) {
+                        mark = {t, {x + 27, 2, width(t) + 2, top - 3}};
+                        break;
+                    }
+            out.push_back(mark);
+            part = next;
+        }
+        return out;
     }
     float dx = 1, dy = 1;
     std::vector<juce::Rectangle<float>> hits;
@@ -163,9 +206,12 @@ class Roll final : public juce::Component {
         int every = 1;
         while (measure * float(every) < 30)
             every *= 2;
+        const auto names = marks(measure, every);
         for (int bar = 0; bar < (path.empty() ? 4 : (length + grid.ticks() - 1) / grid.ticks()); ++bar) {
             int x = left + int(float(bar) * measure);
-            if (bar % every == 0)
+            const Rectangle<int> number{x + 5, 0, GlyphArrangement::getStringWidthInt(font(12), String(bar + 1)), top};
+            if (bar % every == 0 &&
+                std::none_of(names.begin(), names.end(), [&](const Mark& m) { return m.box.intersects(number); }))
                 label(g, String(bar + 1), {x + 5, 0, 35, top}, 12, muted);
             int div = measure / float(grid.numerator) > 66 ? 4 : 1;
             int count = measure / float(grid.numerator) < 6 ? 1 : grid.numerator * div;
@@ -183,6 +229,7 @@ class Roll final : public juce::Component {
                   getLocalBounds().translated(0, 14), 14, muted, false, Justification::centred);
         }
         int lastOffset = -1;
+        auto name = names.begin();
         for (auto& part : path) {
             auto& c = *part.clip;
             int x = left + int(float(part.offset) * dx), width = int(float(c.ticks()) * dx);
@@ -193,16 +240,15 @@ class Roll final : public juce::Component {
                 auto next =
                     std::find_if(path.begin(), path.end(), [&](auto& item) { return item.offset > part.offset; });
                 int sectionWidth = int((float((next == path.end() ? length : next->offset) - part.offset)) * dx);
-                bool isTake = ensemble ? part.offset > 0 && part.slot >= 2 : active;
-                const auto section = sectionName(part).toUpperCase();
+                bool isTake = ensemble ? sectionName(part) == "Takes" : active;
                 g.setColour((isTake ? hues[focus] : ink).withAlpha(isTake ? .065f : .025f));
                 g.fillRect(x, 0, sectionWidth, getHeight());
                 g.setColour(isTake ? hues[focus] : muted);
                 g.fillRect(x, 0, sectionWidth, 2);
-                if (measure > 72)
-                    label(g, measure > 138 ? section : section.upToFirstOccurrenceOf("   /", false, false),
-                          {x + 27, 2, std::min(sectionWidth, int(measure)) - 30, top - 3}, 11,
-                          isTake ? hues[focus] : muted, true);
+                if (name != names.end()) {
+                    label(g, name->text, name->box, 11, isTake ? hues[focus] : muted, true);
+                    ++name;
+                }
             }
             if (!c.audio.empty()) {
                 g.setColour(tint.withAlpha(active ? .9f : .45f));

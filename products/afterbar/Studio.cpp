@@ -2,6 +2,7 @@
 #include "Studio.h"
 #include <nlohmann/json.hpp>
 #include <bit>
+#include <numeric>
 
 namespace afterbar {
 Clip arpeggiate(const Clip& source, Arp direction, int step) {
@@ -94,33 +95,45 @@ Timeline timeline(const Song& song, Listen listen) {
     };
     const auto& lane = song.lane();
     if (listen == Listen::song) {
-        int before = 0, section = 0;
+        // Every selected take starts the last section together, each chain leading up to it from earlier sections,
+        // as the takes were written. A part playing A or B plays in the first section.
+        std::array<std::vector<int>, maxLanes> chains;
+        size_t sections = 1;
         for (int i = 0; i < song.count(); ++i)
             if (song.audible(i)) {
                 const auto& track = song.lanes[i];
-                if (auto lead = track.at(track.predecessor()))
-                    before = std::max(before, lead->ticks());
+                chains[i] = track.chain(track.pick);
                 if (track.pick >= 2)
-                    section = std::max(section, track.selected()->ticks());
-                put(i, track.predecessor(), 0);
+                    sections = std::max({sections, size_t(2), chains[i].size()});
             }
+        auto section = [&](int i, size_t step) {
+            return song.lanes[i].pick >= 2 ? sections - chains[i].size() + step : step;
+        };
+        std::vector<int> start(sections + 1);
         for (int i = 0; i < song.count(); ++i)
-            if (song.audible(i) && song.lanes[i].pick >= 2)
-                put(i, song.lanes[i].pick, before);
+            for (size_t step = 0; step < chains[i].size(); ++step) {
+                auto& end = start[section(i, step) + 1];
+                end = std::max(end, song.lanes[i].at(chains[i][step])->ticks());
+            }
+        std::partial_sum(start.begin(), start.end(), start.begin());
+        for (size_t k = 0; k < sections; ++k)
+            for (int i = 0; i < song.count(); ++i)
+                for (size_t step = 0; step < chains[i].size(); ++step)
+                    if (section(i, step) == k)
+                        put(i, chains[i][step], start[k]);
         for (int i = 0; i < song.count(); ++i)
-            if (song.audible(i) && song.lanes[i].lands())
-                put(i, 1, before + section);
+            if (song.audible(i) && song.lanes[i].lands(song.lanes[i].pick))
+                put(i, 1, start[sections]);
     } else if (listen == Listen::mix) {
         for (int i = 0; i < song.count(); ++i)
             if (song.audible(i))
                 put(i, song.lanes[i].pick, 0);
     } else if (listen == Listen::context && lane.pick >= 2) {
-        auto lead = lane.at(lane.predecessor());
-        put(song.focus, lane.predecessor(), 0);
-        int start = lead ? lead->ticks() : 0;
-        put(song.focus, lane.pick, start);
-        if (lane.lands())
-            put(song.focus, 1, start + lane.selected()->ticks());
+        int tick = 0;
+        for (int slot : lane.context(lane.pick)) {
+            put(song.focus, slot, tick);
+            tick += lane.at(slot)->ticks();
+        }
     } else
         put(song.focus, lane.pick, 0);
     return path;

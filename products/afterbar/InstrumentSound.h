@@ -55,7 +55,7 @@ class InstrumentSound final : public juce::Component {
     }
 
   public:
-    enum class Use { none, main, extend };
+    enum class Use { none, main };
 
   private:
     Use use = Use::none;
@@ -114,8 +114,6 @@ class InstrumentSound final : public juce::Component {
         }
         String state = !printed                          ? "MIDI only"
                        : current->use == SoundUse::local ? "Local only"
-                       : use == Use::extend
-                           ? current->use == SoundUse::last ? "Extend only, last bar" : "Extend only, full print"
                        : use == Use::main ? current->use == SoundUse::last ? "Sending last bar" : "Sending full print"
                                           : "Outside this request";
         setDescription(title + ". " + state);
@@ -144,7 +142,7 @@ class InstrumentSound final : public juce::Component {
         String info = !sound                            ? "MIDI ONLY"
                       : current->use == SoundUse::local ? "PRINT   /   LOCAL ONLY"
                       : !included ? "OUTSIDE THIS REQUEST"
-                                  : String(use == Use::extend ? "EXTEND ONLY   /   " : "REQUEST   /   ") +
+                                  : String("REQUEST   /   ") +
                                         (current->use == SoundUse::last
                                              ? String("LAST BAR")
                                              : String(sound->bars) + (sound->bars == 1 ? " BAR" : " BARS"));
