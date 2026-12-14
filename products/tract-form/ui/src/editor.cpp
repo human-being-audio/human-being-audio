@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tf/ui/editor.h"
 
 #include "panels.h"
@@ -18,7 +19,13 @@ constexpr hba::kit::DeckLayout kLayout{.width = kW,
 
 int Context::sourcePage(int source) const {
     const int mod = source - static_cast<int>(ModSource::mod1);
-    return mod >= 0 && mod < kModCount ? mod : kModCount; // the matrix for the rest
+    return (mod >= 0 && mod < kModCount) ? mod : kMatrixTab;
+}
+
+std::optional<Focus> Context::sourceStation(int source) const {
+    if (source == static_cast<int>(ModSource::fltEnv) || source == static_cast<int>(ModSource::modEnv))
+        return Focus::envelopes;
+    return std::nullopt;
 }
 
 struct Editor::Impl final : hba::kit::DeckEditor<Context> {

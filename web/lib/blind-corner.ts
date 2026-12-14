@@ -111,7 +111,7 @@ export const course: Chapter[] = [
     steps: [
       [
         "Write the floor",
-        "Keep the drum loop at bar 33. Add Tract Form with Warm Analog Sub. Take Body to zero, enable phase reset and set amp release to 48 ms. Use MIDI numbers to avoid octave labels. Start F (29) on step 1 for just under two beats, then G (31) on 11 for just under one beat.",
+        "Keep the drum loop at bar 33. The recording used Warm Analog Sub in an earlier Tract Form. In the current version, load Black Satin, raise Sub on Fseq and set Amp Release on Play to 48 ms. Use MIDI numbers to avoid octave labels. Start F (29) on step 1 for just under two beats, then G (31) on 11 for just under one beat.",
       ],
       [
         "Let the upper voice disagree",

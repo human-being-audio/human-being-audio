@@ -54,7 +54,7 @@ std::atomic<int> unshownPrints_{0};
 
 struct Entry {
     int index = 0; // position in the model's preset list
-    std::string name, category;
+    std::string name, category, searchTerms;
     std::optional<std::uint64_t> pendingKey;
     bool hasPrint = false;
     bool favourite = false;
@@ -72,9 +72,9 @@ std::string folded(std::string_view s) {
 // A favourite is remembered by category and name, so a user preset named like a factory one is its own.
 std::string favouriteKey(const Entry& e) { return e.category + "/" + e.name; }
 
-// Every word of the search must appear in the preset's name or category.
+// Match each word independently across name, category and any extra terms from the product.
 bool matches(const Entry& e, const std::string& search) {
-    const std::string hay = folded(e.name + " " + e.category);
+    const std::string hay = folded(e.name + " " + e.category + " " + e.searchTerms);
     std::size_t at = 0;
     while (at < search.size()) {
         const std::size_t end = std::min(search.find(' ', at), search.size());
@@ -363,8 +363,7 @@ class Library final : public Panel {
     }
 
     void resized() override {
-        categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f) - px(240.0f), px(24.0f));
-        search_.setBounds(width() - px(60.0f) - px(220.0f), px(15.0f), px(220.0f), px(26.0f));
+        layoutHeader();
         search_.restyle(12.0f); // the window may have been resized
         const float footer = hasActions() ? kFooter : 0.0f;
         grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f) - px(footer));
@@ -556,6 +555,13 @@ class Library final : public Panel {
         updateTabs();
     }
 
+    void layoutHeader() {
+        const float available = width() - px(120.0f);
+        const float search = std::clamp(available - categories_.widthWithTrailingGap(), px(128.0f), px(220.0f));
+        categories_.setBounds(px(60.0f), px(20.0f), available - search - px(8.0f), px(24.0f));
+        search_.setBounds(width() - px(60.0f) - search, px(15.0f), search, px(26.0f));
+    }
+
     void updateTabs() {
         int favourites = 0;
         for (const auto& e : entries_)
@@ -565,6 +571,7 @@ class Library final : public Panel {
         for (const auto& [name, n] : counts_)
             tabs.push_back(name + "  " + std::to_string(n));
         categories_.setItems(std::move(tabs));
+        layoutHeader();
     }
 
     void rebuild(hba::core::PresetScan& scan) {
@@ -580,6 +587,7 @@ class Library final : public Panel {
             e.index = static_cast<int>(i);
             e.name = std::move(list[i].name);
             e.category = std::move(list[i].category);
+            e.searchTerms = std::move(list[i].searchTerms);
             e.owned = files().firstUser >= 0 && e.index >= files().firstUser;
             std::uint64_t key = 0;
             std::function<Print()> job;

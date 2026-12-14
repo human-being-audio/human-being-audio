@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The modulation matrix: sources, destinations and routes. Every continuous parameter is a destination,
-// and how far a route moves it comes from the parameter table, so the engine that applies a route and
-// the interface that draws it read one definition.
+// Tract Form's 48-slot modulation matrix built on hba::core::ModMatrix & hba::core::runModulators.
 #pragma once
 
-#include "tf/curve.h"
 #include "tf/params.h"
 
 #include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
-#include <hba/dsp/lane_math.h>
-#include <hba/dsp/nonblocking.h>
+#include <hba/core/motion.h>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <type_traits>
 
 namespace tf {
 
@@ -30,17 +24,15 @@ enum class ModSource : std::uint8_t {
     mod2,
     mod3,
     mod4,
-    mod5,
-    mod6,
-    filterEnv, // Env 2 (dedicated Filter / Tract ADSR), 0..1
-    padX,      // Hero X/Y horizontal axis (Morph X), 0..1
-    padY,      // Hero X/Y vertical axis (Morph Y), 0..1
-    velocity,
-    note,     // the note's pitch: 0 at MIDI 36, -1 at MIDI 0, 1 at MIDI 72
-    wheel,    // CC1
-    pressure, // channel or polyphonic aftertouch, or MPE pressure on the sounding note's channel
-    slide,    // CC74 or MPE slide: 0 at 64
-    random,   // one level per note, seeded from the note and the note count
+    fltEnv,   // Filter Envelope (0..1)
+    modEnv,   // Mod Envelope (0..1)
+    key,      // Note pitch from middle C / 48 (-1..1)
+    vel,      // Note velocity (0..1)
+    bend,     // Pitch bend (-1..1)
+    wheel,    // Mod wheel CC1 (0..1)
+    slide,    // CC74 / MPE slide (-1..1)
+    pressure, // Aftertouch / MPE pressure (0..1)
+    voiceRnd, // Per-voice deterministic spread (-1..1)
     macro1,
     macro2,
     macro3,
@@ -52,106 +44,70 @@ enum class ModSource : std::uint8_t {
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
+inline constexpr int kModSlotCount = 48;
 
-constexpr ModSource modulatorSource(int mod) { return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + mod); }
-constexpr ModSource macroSource(int macro) {
-    return static_cast<ModSource>(static_cast<int>(ModSource::macro1) + macro);
+constexpr ModSource modulatorSource(int mod) noexcept {
+    return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + std::clamp(mod, 0, kModCount - 1));
+}
+constexpr ModSource macroSource(int macro) noexcept {
+    return static_cast<ModSource>(static_cast<int>(ModSource::macro1) + std::clamp(macro, 0, kMacroCount - 1));
 }
 
 struct ModSourceInfo {
     std::string_view name;
-    bool bipolar = false; // -1..1; otherwise 0..1
+    std::string_view tag;
+    bool bipolar = false;
 };
+
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", false},      {"Mod 1", true},    {"Mod 2", true},    {"Mod 3", true},     {"Mod 4", true},
-    {"Mod 5", true},     {"Mod 6", true},    {"Env 2", false},   {"Pad X", false},    {"Pad Y", false},
-    {"Velocity", false}, {"Note", true},     {"Wheel", false},   {"Pressure", false}, {"Slide", true},
-    {"Random", true},    {"Macro 1", false}, {"Macro 2", false}, {"Macro 3", false},  {"Macro 4", false},
-    {"Macro 5", false},  {"Macro 6", false}, {"Macro 7", false}, {"Macro 8", false},
+    {"Off", "", false},         {"Mod 1", "M1", true},      {"Mod 2", "M2", true},      {"Mod 3", "M3", true},
+    {"Mod 4", "M4", true},      {"Flt Env", "FEnv", false}, {"Mod Env", "MEnv", false}, {"Key", "Key", true},
+    {"Velocity", "Vel", false}, {"Bend", "Bnd", true},      {"Wheel", "Whl", false},    {"Slide", "Sld", true},
+    {"Pressure", "AT", false},  {"Voice Rnd", "Rnd", true}, {"Macro 1", "1", false},    {"Macro 2", "2", false},
+    {"Macro 3", "3", false},    {"Macro 4", "4", false},    {"Macro 5", "5", false},    {"Macro 6", "6", false},
+    {"Macro 7", "7", false},    {"Macro 8", "8", false},
 }};
-constexpr const ModSourceInfo& modSourceInfo(ModSource source) {
-    return kModSources[std::min(static_cast<std::size_t>(source), kModSources.size() - 1)];
+
+constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
+    return kModSources[std::min(static_cast<std::size_t>(source), kModSources.size() - 1u)];
 }
-std::optional<ModSource> findModSource(std::string_view name);
 
-inline constexpr int kModSlotCount = 48;
-
-// The matrix (hba/core/matrix.h): the destinations are every continuous parameter the table does not keep out of
-// reach, in table order. (`Matrix` is the plug-in's route store, so this one is ModMatrix.)
-using ModMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
-using hba::core::modScaleOf;
-using ModDest = ModMatrix::Dest;
-using ModDestInfo = ModMatrix::DestInfo;
-inline constexpr int kModDestCount = ModMatrix::kDestCount;
-inline constexpr auto& kModDests = ModMatrix::kDests;
-inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
-
-constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
-constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }
-
-static_assert(kModDestCount < 256, "ModDest is a byte");
-static_assert(!modDestFor(ParamId::macro1) && !modDestFor(ParamId::mod1Hz) && !modDestFor(ParamId::foldType));
-static_assert(modDestInfo(*modDestFor(ParamId::cutoff)).scale == ModScale::octaves &&
-              modDestInfo(*modDestFor(ParamId::cutoff)).reach == 4.0);
-static_assert(modDestInfo(*modDestFor(ParamId::morphX)).reach == 0.5 &&
-              modDestInfo(*modDestFor(ParamId::fit)).scale == ModScale::wrap &&
-              modDestInfo(*modDestFor(ParamId::fit)).reach == 180.0);
-
-using hba::core::applyModulation;
-using hba::core::displayValue;
-using hba::core::fromModDomain;
-using hba::core::modDomain;
-
-using ModRoute = ModMatrix::Route;
-using ModRoutes = ModMatrix::Routes;
+using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+using ModDest = Matrix::Dest;
+using ModRoute = Matrix::Route;
+using ModRoutes = Matrix::Routes;
+using ModSends = Matrix::Sends;
+using ModSourceValues = Matrix::SourceValues;
+using ModSums = Matrix::Sums;
 using MacroNames = std::array<std::string, kMacroCount>;
-using ModSourceValues = ModMatrix::SourceValues;
 
-struct ModulationState {
-    std::array<float, kModCount> modValue{};
-    std::array<float, kModCount> modPhase{};
-    std::array<hba::dsp::LaneTime, kModCount> modTime{};
-    std::array<double, kModCount> modClock{};
-    std::array<float, kModSourceCount> source{};
-    std::array<float, kModSlotCount> route{};
-    std::array<float, kParamCount> effective{};
+struct MotionTraits {
+    using Matrix = tf::Matrix;
+    static constexpr int count = kModCount;
+    static constexpr const auto& rates = kModRateQuarters;
+    using Field = ModField;
+    static constexpr ParamId scale = ParamId::motion;
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
 };
 
-static_assert(std::is_trivially_copyable_v<ModulationState>, "the engine hands it to the interface by copy");
+using ModCurves = hba::core::ModCurves<MotionTraits>;
+using ModConfigs = hba::core::ModConfigs<MotionTraits>;
 
-inline double routeSend(const ModRoute& route, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    return hba::core::routeSend(route, sources, kModSources);
+inline ModCurves defaultModCurves() {
+    ModCurves curves{};
+    for (auto& c : curves) {
+        c.count = 2;
+        c.points[0] = {0.0f, 1.0f, 0.0f, hba::dsp::Segment::smooth};
+        c.points[1] = {0.5f, -1.0f, 0.0f, hba::dsp::Segment::smooth};
+    }
+    return curves;
 }
 
-inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources,
-                               ModMatrix::Sends& sends) noexcept HBA_NONBLOCKING {
-    return ModMatrix::sums(routes, sources, sends);
+inline MacroNames defaultMacroNames() {
+    return {"Jaw", "Tongue", "Throat", "Body", "Breath", "Motion", "Decay", "Space"};
 }
 
-inline ModMatrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    return ModMatrix::sums(routes, sources);
-}
-
-inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return ModMatrix::shown(params, modSums(routes, sources));
-}
-
-inline double noteSourceValue(double midiNote) noexcept HBA_NONBLOCKING {
-    return std::clamp((midiNote - 36.0) / 36.0, -1.0, 1.0);
-}
-
-inline ModSourceValues restingSources(const Params& params, double velocity = 1.0, int note = 36) noexcept {
-    ModSourceValues s{};
-    s[static_cast<std::size_t>(ModSource::velocity)] = std::clamp(velocity, 0.0, 1.0);
-    s[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(note);
-    s[static_cast<std::size_t>(ModSource::padX)] = std::clamp(static_cast<double>(params[ParamId::morphX]), 0.0, 1.0);
-    s[static_cast<std::size_t>(ModSource::padY)] = std::clamp(static_cast<double>(params[ParamId::morphY]), 0.0, 1.0);
-    for (int k = 0; k < kMacroCount; ++k)
-        s[static_cast<std::size_t>(macroSource(k))] = params[macroParam(k)];
-    return s;
-}
-
-ModRoutes defaultRoutes() noexcept;
-MacroNames defaultMacroNames() noexcept;
+std::optional<ModSource> findModSource(std::string_view name);
+std::optional<ModDest> findModDest(std::string_view key);
 
 } // namespace tf

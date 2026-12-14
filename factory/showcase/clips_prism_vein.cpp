@@ -140,10 +140,10 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                                                    {8.0, 3.8, 44, 0.92f, 0.0f},  {12.0, 3.8, 39, 0.92f, 0.0f},
                                                    {16.0, 3.8, 41, 0.92f, 0.0f}, {20.0, 3.8, 37, 0.92f, 0.0f},
                                                    {24.0, 3.8, 44, 0.92f, 0.0f}, {28.0, 3.9, 39, 0.94f, 0.0f}};
-        auto reese = renderTractSequence(tfDir / "coupled-reese.json", bpm, 8, reeseNotes,
+        auto reese = renderTractSequence(tfDir / "24-night-bus.json", bpm, 8, reeseNotes,
                                          [](tf::Params& p, tf::Engine&, double) {
-                                             p[tf::ParamId::tract] = 0.0f;
-                                             p[tf::ParamId::drive] = 0.2f;
+                                             p[tf::ParamId::sequence] = 0.0f;
+                                             p[tf::ParamId::driveAmt] = 0.2f;
                                          });
         // No MIDI chords: the preset's own progression steps with the bars.
         auto wet = processWithPrismVein(
@@ -184,9 +184,9 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
                 roller.push_back(n);
             }
         auto bass =
-            renderTractSequence(tfDir / "coupled-reese.json", bpm, 8, roller, [](tf::Params& p, tf::Engine&, double) {
-                p[tf::ParamId::tract] = 0.0f;
-                p[tf::ParamId::drive] = 0.24f;
+            renderTractSequence(tfDir / "24-night-bus.json", bpm, 8, roller, [](tf::Params& p, tf::Engine&, double) {
+                p[tf::ParamId::sequence] = 0.0f;
+                p[tf::ParamId::driveAmt] = 0.24f;
             });
         auto wet =
             processWithPrismVein(pvDir / "13-growl-pit.json", bpm, bass, {}, 4.0, colour(0.7f),
@@ -203,7 +203,7 @@ void renderPrismVeinClips(const fs::path& repoRoot, const fs::path& outDir) {
             {8.0, 3.6, 29, 0.98f, 0.0f},  {12.0, 1.6, 36, 0.94f, 0.0f}, {14.0, 1.8, 34, 0.94f, -2.0f},
             {16.0, 3.6, 29, 0.98f, 0.0f}, {20.0, 1.6, 32, 0.92f, 0.0f}, {22.0, 1.7, 31, 0.92f, -1.0f},
             {24.0, 3.6, 29, 0.98f, 0.0f}, {28.0, 3.8, 24, 1.00f, 5.0f}};
-        auto bass = renderTractSequence(tfDir / "throat-wobble.json", bpm, 8, growl, nullptr);
+        auto bass = renderTractSequence(tfDir / "00-mouthprint.json", bpm, 8, growl, nullptr);
         auto wet = processWithPrismVein(
             pvDir / "18-saw-choir.json", bpm, bass, {}, 4.0, colour(0.75f),
             [](pv::Params& p, double t) { p.set(pv::ParamId::macro3, lerpF(0.0f, 0.6f, smoothStep(t))); });

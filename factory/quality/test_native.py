@@ -86,7 +86,7 @@ class NativeQualityTests(unittest.TestCase):
                               "Run test_released_names.py whenever a shipped name could stop loading")
 
     def test_lesson_sources_run_the_websites_line_checks(self):
-        for path in ("products/tract-form/tests/engine/EngineTests.cpp", "modules/dsp/tests/CurveTests.cpp",
+        for path in ("products/tract-form/tests/engine/TruthTests.cpp", "modules/dsp/tests/CurveTests.cpp",
                      "products/aperture/engine/src/engine.cpp"):
             for event in native.EVENTS:
                 with self.subTest(path=path, event=event):

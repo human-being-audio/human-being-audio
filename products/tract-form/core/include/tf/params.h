@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The parameter table. The engine's Params, the plugin's host parameters, the interface's labels and the
-// modulation destinations all derive from it, so a parameter is defined exactly once.
+// Tract Form parameter catalog, enums, scaling, and formatting shared by Engine and UI.
 #pragma once
-
-#include "tf/vocal_tract_law.h"
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
+#include <hba/core/param_math.h>
+#include <hba/core/value_text.h>
+#include <hba/dsp/control.h>
+#include <hba/dsp/dual_response.h>
+#include <hba/dsp/dual_shaper.h>
 #include <hba/dsp/lane_math.h>
+#include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -19,8 +24,33 @@
 
 namespace tf {
 
+inline constexpr int kMacroCount = 8;
+inline constexpr int kModCount = 4;
+inline constexpr int kMaxVoices = 12;
+inline constexpr int kPatternSteps = 16;
+
+using hba::core::ModScale;
+using hba::core::ModTiming;
+using hba::core::Unit;
+
+enum class ParamKind : std::uint8_t { continuous, toggle, choice };
+
+enum class Section : std::uint8_t {
+    macro,
+    osc,
+    filter,
+    envelopes,
+    space,
+    voicing,
+    motion,
+    setup,
+    operators,
+    sequence,
+    pattern
+};
+
 enum class ParamId : std::uint8_t {
-    // The eight assignable macros come first: hosts and controllers map a plugin's first eight parameters to bank 1.
+    // Bank 0 (0..7): Performance Macros
     macro1,
     macro2,
     macro3,
@@ -29,107 +59,101 @@ enum class ParamId : std::uint8_t {
     macro6,
     macro7,
     macro8,
-    // Expressive Hero X/Y Vocal-Tone Field (first-class DAW-automatable performance axes & Matrix sources).
-    morphX,
-    morphY,
-    // Primary performance & voicing controls.
-    coupling,
-    beat,
-    cutoff,
-    tract,
-    warp,
-    sculpt,
-    motion,
-    width,
-    glide,
-    phaseReset,
-    beatLock,
-    punchAmt,
-    punchMs,
-    // Cohesive dual oscillators + optional FM / Reese intermodulation / analog drift.
-    aDetune,
-    bDetune,
-    aRatio,
-    bRatio,
-    aPhase,
-    bPhase,
-    aPm,
-    bPm,
-    aModel,
-    bModel,
-    aShape,
-    bShape,
-    oscBalance,
-    stack,
-    spread,
-    fbTime,
-    fbAmount,
-    reeseCross,
-    crossFm,
-    drift,
-    // Physical & acoustic vocal tract (Kelly-Lochbaum Tube, All-Pole Formant Cascade, Z-Plane Cavity).
-    tractMode,
-    vowelA,
-    vowelB,
-    tractShift,
-    tractQ,
-    tractPos,
-    unvoiced,
-    // Warm analog color / saturation.
-    foldType,
-    drive,
-    asym,
-    weight,
-    // Creamy analog filter + companion Filter 2.
-    filterType,
-    filterRes,
-    filterDrive,
-    filterKeytrack,
-    filterPos,
-    filterRouting,
-    filter2Type,
-    filter2Cutoff,
-    filter2Res,
-    filterMix,
-    // Dedicated Filter / Tract ADSR (Env 2).
-    fEnvAttack,
-    fEnvDecay,
-    fEnvSustain,
-    fEnvRelease,
-    fEnvCutoff,
-    fEnvTract,
-    fEnvVel,
-    // Stereo Dimension chorus, Sculpt harmonic bands & Air high-shelf.
-    chorus,
-    chorusRate,
-    sculptDepth,
-    sculptCount,
-    sculptSpread,
-    sculptRes,
-    sculptMode,
+
+    // Articulation and spectral colour
+    jaw,
+    tongue,
+    throat,
+    focus,
+    breath,
+    friction,
+    algorithm,
+    index,
+    buzz,
     air,
-    // Cohesive Sub Oscillator, Mono Crossover & Output.
-    midGain,
-    sideGain,
-    xover,
-    subSplit,
-    fit,
-    subWarmth,
+    width,
+    attackNoise,
+    metal,
+    vibrato,
+    sequence,
+    follow,
+    seqPhase,
+
+    // Filter 1 and inter-stage shaper
+    filt1Model,
+    filt1Cutoff,
+    filt1Res,
+    filt1Shape,
+    filt1EnvAmt,
+    driveMode,
+    driveAmt,
+
+    // Bank 4 (32..39): Filter 2, Dual Routing & Clean Sub Anchor
+    filt2Model,
+    filt2Cutoff,
+    filt2Res,
+    filt2Shape,
+    filt2EnvAmt,
+    filtRouting,
+    filtBalance,
     subLevel,
-    subOctave,
-    subFuse,
-    growlLevel,
-    squash,
-    // Dedicated Amp ADSR (Env 1).
+
+    // Bank 5 (40..47): Amp & Filter Envelopes
     ampAttack,
     ampDecay,
     ampSustain,
     ampRelease,
-    ampVelocity,
+    fltAttack,
+    fltDecay,
+    fltSustain,
+    fltRelease,
+
+    // Bank 6 (48..55): Mod Envelope & Output Space Mix
+    modAttack,
+    modDecay,
+    modSustain,
+    modRelease,
+    chorusMix,
+    phaserMix,
+    echoMix,
+    outputGain,
+
+    // Bank 7 (56..63): Deep Space Shaping & Motion Global
+    chorusDepth,
+    phaserRate,
+    echoTime,
+    echoFeedback,
+    echoDiffusion,
+    motion,
+    mod1Speed,
+    mod2Speed,
+
+    // Non-automatable Standard Studio Voicing (hba::kit::Voicing)
+    voiceMode,
+    glideMode,
+    glideMs,
+    bendRange,
+    octave,
+    quality,
+
+    // Non-automatable Setup & Calibration
+    filt1KeyTrack,
+    filt2KeyTrack,
+    filtGainComp,
+    velToAmp,
+    velToFilt,
+    chorusRate,
+    phaserFeedback,
+    echoSync,
+    echoDiv,
+    echoDamp,
     limit,
     ceiling,
-    quality,
-    // Six Motion modulators (LFO / MSEG / Envelope / Drift).
+    touchPlay,
+    mod3Speed,
+    mod4Speed,
+
+    // Non-automatable 4 Motion Modulators (13 fields each; Speeds live above)
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -142,8 +166,8 @@ enum class ParamId : std::uint8_t {
     mod1Sustain,
     mod1Loop,
     mod1Feel,
-    mod1Speed,
     mod1Swing,
+
     mod2On,
     mod2Rate,
     mod2Phase,
@@ -156,8 +180,8 @@ enum class ParamId : std::uint8_t {
     mod2Sustain,
     mod2Loop,
     mod2Feel,
-    mod2Speed,
     mod2Swing,
+
     mod3On,
     mod3Rate,
     mod3Phase,
@@ -170,8 +194,8 @@ enum class ParamId : std::uint8_t {
     mod3Sustain,
     mod3Loop,
     mod3Feel,
-    mod3Speed,
     mod3Swing,
+
     mod4On,
     mod4Rate,
     mod4Phase,
@@ -184,48 +208,27 @@ enum class ParamId : std::uint8_t {
     mod4Sustain,
     mod4Loop,
     mod4Feel,
-    mod4Speed,
     mod4Swing,
-    mod5On,
-    mod5Rate,
-    mod5Phase,
-    mod5Depth,
-    mod5Shape,
-    mod5Follow,
-    mod5Ratio,
-    mod5Mode,
-    mod5Hz,
-    mod5Sustain,
-    mod5Loop,
-    mod5Feel,
-    mod5Speed,
-    mod5Swing,
-    mod6On,
-    mod6Rate,
-    mod6Phase,
-    mod6Depth,
-    mod6Shape,
-    mod6Follow,
-    mod6Ratio,
-    mod6Mode,
-    mod6Hz,
-    mod6Sustain,
-    mod6Loop,
-    mod6Feel,
-    mod6Speed,
-    mod6Swing,
-    // Voicing & expressive portamento.
-    playMode,
-    glideMode,
-    bendRange,
-    octave,
-    glideCurve,
+
+    seqLength,
+    seqMode,
+
+    op1Center,
+    op8Noise = op1Center + 8 * 5 - 1,
+
+    patternMode,
+    patternRate,
+    patternLength,
+    patternGate,
+    patternSwing,
+    step1Pitch,
+    step16Velocity = step1Pitch + 2 * kPatternSteps - 1,
     count
 };
 
-inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-inline constexpr int kMacroCount = 8;
-inline constexpr int kModCount = 6;
+inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
+inline constexpr int kAutomatableCount = 64;
+static_assert(kAutomatableCount <= 64, "Live and Push expose at most 64 automatable host parameters");
 
 enum class ModField : std::uint8_t {
     on,
@@ -244,18 +247,55 @@ enum class ModField : std::uint8_t {
     swing
 };
 inline constexpr int kModFieldCount = 14;
+inline constexpr int kModParamStride = 13;
 
-constexpr ParamId modParam(int mod, ModField field) {
-    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + mod * kModFieldCount + static_cast<int>(field));
+constexpr ParamId modParam(int mod, ModField field) noexcept {
+    const int m = std::clamp(mod, 0, kModCount - 1);
+    if (field == ModField::speed) {
+        if (m == 0)
+            return ParamId::mod1Speed;
+        if (m == 1)
+            return ParamId::mod2Speed;
+        return static_cast<ParamId>(static_cast<int>(ParamId::mod3Speed) + (m - 2));
+    }
+    const int f = static_cast<int>(field);
+    const int index = f < static_cast<int>(ModField::speed) ? f : f - 1;
+    return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + m * kModParamStride + index);
 }
-constexpr ParamId macroParam(int macro) { return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + macro); }
 
-enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Unit : std::uint8_t { none, percent, ms, cents, degrees, dB, hz, ratio, harmonic, semitones, speed };
+enum class OperatorField : std::uint8_t { center, bandwidth, skirt, voiced, noise };
 
-using hba::core::ModScale;
+constexpr ParamId operatorParam(int pair, OperatorField field) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::op1Center) + 5 * pair + static_cast<int>(field));
+}
+static_assert(operatorParam(7, OperatorField::noise) == ParamId::op8Noise);
+
+constexpr ParamId stepPitch(int step) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::step1Pitch) + 2 * step);
+}
+
+constexpr ParamId stepVelocity(int step) noexcept {
+    return static_cast<ParamId>(static_cast<int>(stepPitch(step)) + 1);
+}
+
+constexpr ParamId macroParam(int macro) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(macro, 0, kMacroCount - 1));
+}
+
+using hba::dsp::dual::DriveMode;
+using hba::dsp::dual::FilterModel;
+using hba::dsp::dual::FilterRouting;
+
+inline constexpr int kFilt1ModelCount = 10;
+inline constexpr int kFilt2ModelCount = 11;
+
+enum class PatternMode : std::uint8_t { off, sequence, up, down, pendulum };
+enum class SequenceMode : std::uint8_t { sync, retrig, once };
+enum class VoiceMode : std::uint8_t { poly = 0, mono = 1, legato = 2 };
+enum class GlideMode : std::uint8_t { always = 0, legato = 1 };
 
 struct ParamSpec {
+    ParamId id{};
     std::string_view key;
     std::string_view name;
     ParamKind kind = ParamKind::continuous;
@@ -263,487 +303,512 @@ struct ParamSpec {
     float max = 1.0f;
     float def = 0.0f;
     Unit unit = Unit::none;
-    // real = min + (max - min) * normalised^skew. Zero means logarithmic.
-    float skew = 1.0f;
-    std::span<const std::string_view> choices = {};
+    float skew = 1.0f; // 0 = logarithmic
+    std::span<const std::string_view> choices{};
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    ModTiming timing = ModTiming::block;
     float mutate = 0.0f;
+    Section section = Section::osc;
 };
 
 namespace choices {
+inline constexpr std::array<std::string_view, 5> patternMode{"Off", "Sequence", "Up", "Down", "Pendulum"};
+inline constexpr std::array<std::string_view, 6> patternRate{"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
+inline constexpr std::array<std::string_view, 6> seqLength{"1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars"};
+inline constexpr std::array<std::string_view, 3> seqMode{"Sync", "Retrig", "Once"};
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
-inline constexpr std::array<std::string_view, 5> fbTime{"1/4 cyc", "1/2 cyc", "1 cyc", "2 cyc", "4 cyc"};
-inline constexpr std::array<std::string_view, 9> beatLock{"8 bars", "4 bars", "2 bars", "1 bar", "1/2",
-                                                          "1/4",    "1/8",    "1/16",   "1/32"};
-inline constexpr std::array<std::string_view, 3> tractMode{"Tube", "Formant", "Cavity"};
-inline constexpr std::array<std::string_view, 6> vowel{"a", "\xc3\xa6", "e", "i", "o", "u"};
-inline constexpr std::array<std::string_view, 2> tractPos{"Pre", "Post"};
-inline constexpr std::array<std::string_view, 2> subOctave{"Unison", "-1 oct"};
-inline constexpr std::array<std::string_view, 8> voiceModel{"Saw",   "Glottal", "Tri",     "Pulse",
-                                                            "Hyper", "Sine",    "Soft PD", "Formant"};
-inline constexpr std::array<std::string_view, 7> stack{"1", "2", "3", "4", "5", "6", "7"};
-inline constexpr std::array<std::string_view, 16> filterType{
-    "Clean", "Ladder", "Sallen-Key", "Low-pass", "Notch", "Post-P1",   "LP 24", "HP 12",
-    "BP 12", "BP 24",  "Peak",       "Allpass",  "Vowel", "Stagger 5", "Comb+", "Comb-"};
-inline constexpr std::array<std::string_view, 4> filterRouting{"Serial", "Parallel", "Inter-Fold", "Split"};
-inline constexpr std::array<std::string_view, 16> filter2Type{
-    "Off",     "LP 12",     "LP 24",      "HP 12", "BP 12",     "BP 24", "Notch", "Peak",
-    "Allpass", "Ladder 24", "Sallen-Key", "Vowel", "Stagger 5", "Comb+", "Comb-", "FreqShift"};
-inline constexpr std::array<std::string_view, 11> foldType{"Fold",         "Sine",      "Tube",       "West Fold",
-                                                           "Clip",         "Parabolic", "Asym 7:1",   "Asym 4:1",
-                                                           "Digital Wrap", "Rectifier", "Soft Bounce"};
-inline constexpr std::array<std::string_view, 6> sculptCount{"1", "2", "3", "4", "5", "6"};
-inline constexpr std::array<std::string_view, 4> sculptMode{"Bell", "Phaser", "Comb", "Disperse"};
-inline constexpr std::array<std::string_view, 3> quality{"2×", "4×", "8×"};
-inline constexpr std::array<std::string_view, 2> playMode{"Mono", "Legato"};
+inline constexpr std::array<std::string_view, kFilt1ModelCount> filt1Model{
+    "Sine LP 24", "Comp LP 24", "Edge LP 24", "Morph 12", "Diode 18", "Phase Warp", "Comb+", "Comb-", "BP 24", "HP 24",
+};
+inline constexpr std::array<std::string_view, kFilt2ModelCount> filt2Model{
+    "Bypass",     "Sine LP 24", "Comp LP 24", "Edge LP 24", "Morph 12", "Diode 18",
+    "Phase Warp", "Comb+",      "Comb-",      "BP 24",      "HP 24",
+};
+inline constexpr std::array<std::string_view, 4> filtRouting{"Series", "Parallel", "Split", "Cross-FB"};
+inline constexpr std::array<std::string_view, 5> driveMode{"Clean", "Quartic", "Cubic", "WaveWrap", "SineClip"};
+inline constexpr std::array<std::string_view, 3> voiceMode{"Poly", "Mono", "Legato"};
 inline constexpr std::array<std::string_view, 2> glideMode{"Always", "Legato"};
-inline constexpr std::array<std::string_view, 5> bendRange{"\xc2\xb1"
-                                                           "2 st",
-                                                           "\xc2\xb1"
-                                                           "7 st",
-                                                           "\xc2\xb1"
-                                                           "12 st",
-                                                           "\xc2\xb1"
-                                                           "24 st",
-                                                           "\xc2\xb1"
-                                                           "48 st"};
-inline constexpr std::array<std::string_view, 4> octave{"-2 oct", "-1 oct", "0 oct", "+1 oct"};
+inline constexpr std::array<std::string_view, 5> bendRange{
+    "\xc2\xb1"
+    "2 st",
+    "\xc2\xb1"
+    "7 st",
+    "\xc2\xb1"
+    "12 st",
+    "\xc2\xb1"
+    "24 st",
+    "\xc2\xb1"
+    "48 st",
+};
+inline constexpr std::array<std::string_view, 3> quality{"1\xc3\x97", "2\xc3\x97", "4\xc3\x97"};
+inline constexpr std::array<std::string_view, 9> echoDiv{
+    "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1/1",
+};
+
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
-inline constexpr std::array<std::string_view, 9> modShape{"Sine",  "Triangle", "Ramp up", "Ramp down", "Square",
-                                                          "Steps", "Custom",   "Drift",   "ADSR"};
-inline constexpr std::array<std::string_view, 7> modFollow{"Own", "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6"};
+inline constexpr std::array<std::string_view, 9> modShape{
+    "Sine", "Triangle", "Ramp Up", "Ramp Down", "Square", "Steps", "Custom", "Drift", "ADSR",
+};
+inline constexpr std::array<std::string_view, kModCount + 1> modFollow{"Own", "Mod 1", "Mod 2", "Mod 3", "Mod 4"};
 inline constexpr auto& modRatio = hba::dsp::kLaneRatioLabels;
 inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
 } // namespace choices
 
-inline constexpr std::array<double, 5> kFbCycles{0.25, 0.5, 1.0, 2.0, 4.0};
-inline constexpr std::array<double, 9> kBeatLockQuarters{32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125};
+inline constexpr std::array<double, 6> kPatternQuarters{1., .5, 1. / 3., .25, 1. / 6., .125};
+inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
+inline constexpr std::array<float, 5> kBendSemitones{2.0f, 7.0f, 12.0f, 24.0f, 48.0f};
+inline constexpr std::array<double, 9> kEchoDivQuarters{0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0};
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
-inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
-inline constexpr std::array<int, 5> kBendSemitones{2, 7, 12, 24, 48};
-inline constexpr std::array<int, 4> kOctaveSemitones{-24, -12, 0, 12};
-using hba::dsp::kLaneRatios;
 
-enum class TractPos : std::uint8_t { pre, post };
-using TractMode = VocalTractMode;
-enum class SubOctave : std::uint8_t { unison, downOct };
-enum class SculptMode : std::uint8_t { bell, phaser, comb, disperse };
-enum class FoldType : std::uint8_t {
-    fold,
-    sine,
-    tube,
-    buchla,
-    clip,
-    parabolic,
-    asymSoft,
-    asymTube,
-    wrap,
-    rectifier,
-    bounce
-};
-enum class VoiceModel : std::uint8_t { saw, glottal, tri, pulse, hyper, sine, pd, formant };
-enum class FilterType : std::uint8_t {
-    clean,
-    ladder,
-    ms20,
-    lowpass,
-    notch,
-    postPole1,
-    lp24,
-    hp12,
-    bp12,
-    bp24,
-    peak,
-    allpass,
-    vowel,
-    stagger5,
-    combPos,
-    combNeg
-};
-enum class FilterRouting : std::uint8_t { serial, parallel, interFold, split };
-enum class Filter2Type : std::uint8_t {
-    off,
-    lp12,
-    lp24,
-    hp12,
-    bp12,
-    bp24,
-    notch,
-    peak,
-    allpass,
-    ladder24,
-    ms20,
-    vowel,
-    stagger5,
-    combPos,
-    combNeg,
-    freqShift
-};
-enum class PlayMode : std::uint8_t { mono, legato };
-enum class GlideMode : std::uint8_t { always, legato };
-enum class ModShape : std::uint8_t { sine, triangle, rampUp, rampDown, square, steps, custom, drift, adsr };
+constexpr FilterModel filt1ModelAt(int choice) noexcept {
+    return static_cast<FilterModel>(std::clamp(choice, 0, kFilt1ModelCount - 1));
+}
+
+constexpr FilterModel filt2ModelAt(int choice) noexcept {
+    const int c = std::clamp(choice, 0, kFilt2ModelCount - 1);
+    return c == 0 ? FilterModel::bypass : static_cast<FilterModel>(c - 1);
+}
+
 using ModMode = hba::dsp::LaneMode;
+using ModShape = hba::dsp::LaneWaveform;
 
 namespace detail {
-constexpr ParamSpec amount(std::string_view key, std::string_view name, float def, bool automatable = true) {
-    return {.key = key, .name = name, .def = def, .unit = Unit::percent, .automatable = automatable};
-}
-constexpr ParamSpec bipolar(std::string_view key, std::string_view name, float def, bool automatable = true) {
-    return {.key = key, .name = name, .min = -1.0f, .def = def, .unit = Unit::percent, .automatable = automatable};
-}
-constexpr ParamSpec toggle(std::string_view key, std::string_view name, bool def, bool automatable = true) {
-    return {.key = key,
+
+constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
+    return {.id = id,
+            .key = key,
             .name = name,
-            .kind = ParamKind::toggle,
-            .def = def ? 1.0f : 0.0f,
-            .choices = choices::offOn,
-            .automatable = automatable};
+            .unit = Unit::percent,
+            .automatable = true,
+            .mod = ModScale::none,
+            .section = Section::macro};
 }
-constexpr ParamSpec choice(std::string_view key, std::string_view name, std::span<const std::string_view> list, int def,
-                           bool automatable = true) {
-    return {.key = key,
+
+constexpr ParamSpec pct(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
+                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
             .name = name,
-            .kind = ParamKind::choice,
-            .max = static_cast<float>(list.size() - 1),
-            .def = static_cast<float>(def),
-            .choices = list,
-            .automatable = automatable};
+            .def = def,
+            .unit = Unit::percent,
+            .automatable = autoFlag,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
 }
-constexpr ParamSpec ranged(std::string_view key, std::string_view name, float min, float max, float def, Unit unit,
-                           float skew = 1.0f, bool automatable = true) {
-    return {.key = key,
+
+constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
+                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .min = -1.0f,
+            .max = 1.0f,
+            .def = def,
+            .unit = Unit::percent,
+            .automatable = autoFlag,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
+}
+
+constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
+                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool autoFlag = true,
+                        ModScale mod = ModScale::automatic) {
+    return {.id = id,
+            .key = key,
             .name = name,
             .min = min,
             .max = max,
             .def = def,
             .unit = unit,
             .skew = skew,
-            .automatable = automatable};
+            .automatable = autoFlag,
+            .mod = mod,
+            .modReach = reach,
+            .mutate = mut,
+            .section = sec};
 }
-constexpr ParamSpec moved(ParamSpec spec, ModScale scale, float reach = 0.0f) {
-    spec.mod = scale;
-    spec.modReach = reach;
-    return spec;
+
+constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, std::span<const std::string_view> list,
+                       int defIdx, Section sec, float mut = 0.0f, bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::choice,
+            .min = 0.0f,
+            .max = static_cast<float>(list.size() - 1u),
+            .def = static_cast<float>(defIdx),
+            .choices = list,
+            .automatable = autoFlag,
+            .mod = ModScale::none,
+            .mutate = mut,
+            .section = sec};
 }
-constexpr ParamSpec mutates(float share, ParamSpec s) {
-    s.mutate = share;
-    return s;
+
+constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name, bool defOn, Section sec,
+                        bool autoFlag = true) {
+    return {.id = id,
+            .key = key,
+            .name = name,
+            .kind = ParamKind::toggle,
+            .min = 0.0f,
+            .max = 1.0f,
+            .def = defOn ? 1.0f : 0.0f,
+            .choices = choices::offOn,
+            .automatable = autoFlag,
+            .mod = ModScale::none,
+            .section = sec};
 }
+
 } // namespace detail
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = {"", "rate", "phase", "depth", "shape", "follow", "ratio",
-                                                             "mode", "Hz", "sustain", "loop", "feel", "speed", "swing"},
-                                                   .hzFloor = hba::dsp::kLaneFloorHz,
-                                                   .depthMin = -1.0f};
-inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
-inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
-    hba::core::LaneField::on,      hba::core::LaneField::rate,  hba::core::LaneField::phase,
-    hba::core::LaneField::depth,   hba::core::LaneField::shape, hba::core::LaneField::follow,
-    hba::core::LaneField::ratio,   hba::core::LaneField::mode,  hba::core::LaneField::hz,
-    hba::core::LaneField::sustain, hba::core::LaneField::loop,  hba::core::LaneField::feel,
-    hba::core::LaneField::speed,   hba::core::LaneField::swing};
+inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>();
 
 constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
     using F = hba::core::LaneField;
-    const auto choice = static_cast<int>(row.def);
+    ParamSpec s{.id = modParam(row.lane, hba::core::laneField<ModField>(row.field)),
+                .key = row.key,
+                .name = row.name,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .automatable = false,
+                .mod = ModScale::automatic,
+                .section = Section::motion};
+    const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
+        s.kind = kind;
+        s.max = static_cast<float>(labels.size() - 1);
+        s.choices = labels;
+        s.mod = ModScale::none;
+    };
     switch (row.field) {
     case F::on:
     case F::loop:
-        return toggle(row.key, row.name, row.def != 0.0f, false);
+        discrete(ParamKind::toggle, choices::offOn);
+        break;
     case F::rate:
-        return detail::choice(row.key, row.name, choices::modRate, choice, false);
+        discrete(ParamKind::choice, choices::modRate);
+        break;
     case F::shape:
-        return detail::choice(row.key, row.name, choices::modShape, choice, false);
+        discrete(ParamKind::choice, choices::modShape);
+        break;
     case F::follow:
-        return detail::choice(row.key, row.name, choices::modFollow, choice, false);
+        discrete(ParamKind::choice, choices::modFollow);
+        break;
     case F::ratio:
-        return detail::choice(row.key, row.name, choices::modRatio, choice, false);
+        discrete(ParamKind::choice, choices::modRatio);
+        break;
     case F::mode:
-        return detail::choice(row.key, row.name, choices::modMode, choice, false);
+        discrete(ParamKind::choice, choices::modMode);
+        break;
     case F::feel:
-        return detail::choice(row.key, row.name, choices::modFeel, choice, false);
+        discrete(ParamKind::choice, choices::modFeel);
+        break;
     case F::phase:
-        return ranged(row.key, row.name, row.min, row.max, row.def, Unit::degrees, 1.0f, false);
+        s.unit = Unit::degrees;
+        s.modReach = 180.0f;
+        break;
     case F::depth:
-        return bipolar(row.key, row.name, row.def);
+        s.unit = Unit::percent;
+        s.modReach = 1.0f;
+        break;
     case F::hz:
-        return moved(ranged(row.key, row.name, row.min, row.max, row.def, Unit::hz, 0.0f, false), ModScale::none);
+        s.unit = Unit::hz;
+        s.skew = 0.0f;
+        s.modReach = 2.0f;
+        break;
     case F::sustain:
-        return amount(row.key, row.name, row.def, false);
-    case F::speed:
-        return moved(ranged(row.key, row.name, row.min, row.max, row.def, Unit::speed, 0.0f, false), ModScale::octaves,
-                     2.0f);
+        s.unit = Unit::percent;
+        s.modReach = 0.5f;
+        break;
     case F::swing:
-        return ranged(row.key, row.name, row.min, row.max, row.def, Unit::percent, 1.0f, false);
+        s.unit = Unit::percent;
+        s.modReach = row.max - row.min;
+        break;
+    default:
+        break;
     }
-    return {};
+    return s;
 }
 
 constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
     return hba::core::writeLane<ParamSpec>(
-        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, kLaneOrder, defaults, kLaneDesign), laneSpec);
+        hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, hba::core::kLaneOrder, defaults), laneSpec);
 }
 } // namespace detail
 
-#define TF_MACRO(n) detail::moved(detail::amount("macro" #n, "Macro " #n, 0.0f), ModScale::none)
-
-// Default Init patch ("Velvet Roller"): cohesive Saw + Glottal + phase-locked Sub fused through the
-// physical Kelly-Lochbaum vocal tube, creamy 24 dB Ladder LP with snappy Filter/Tract ADSR (Env 2),
-// warm Tube touch, and silky Stereo Dimension above 110 Hz — zero forced FM or harshness.
 namespace detail {
 inline constexpr ParamSpec kFixedRows[]{
-    TF_MACRO(1),
-    TF_MACRO(2),
-    TF_MACRO(3),
-    TF_MACRO(4),
-    TF_MACRO(5),
-    TF_MACRO(6),
-    TF_MACRO(7),
-    TF_MACRO(8),
-    detail::mutates(0.25f, detail::amount("morphX", "Morph X", 0.32f)),
-    detail::mutates(0.25f, detail::amount("morphY", "Morph Y", 0.48f)),
-    detail::mutates(0.15f, detail::amount("coupling", "Coupling", 0.0f)),
-    detail::amount("beat", "Beat", 0.45f),
-    detail::mutates(0.2f, detail::moved(detail::ranged("cutoff", "Cutoff", 28.0f, 18000.0f, 680.0f, Unit::hz, 0.0f),
-                                        ModScale::octaves, 4.0f)),
-    detail::mutates(0.2f, detail::amount("tract", "Tract", 0.42f)),
-    detail::mutates(0.2f, detail::amount("warp", "Warp", 0.14f)),
-    detail::mutates(0.15f, detail::ranged("sculpt", "Sculpt", 1.5f, 48.0f, 6.0f, Unit::harmonic, 0.0f)),
-    detail::mutates(0.15f, detail::amount("motion", "Motion", 0.70f)),
-    detail::mutates(0.15f, detail::amount("width", "Width", 0.55f)),
-    detail::ranged("glide", "Glide", 0.0f, 500.0f, 28.0f, Unit::ms, 3.0f),
-    detail::toggle("phaseReset", "Phase reset", false, false),
-    detail::toggle("beatLock", "Beat lock", false, false),
-    detail::mutates(0.15f, detail::ranged("punchAmt", "Punch", 0.0f, 24.0f, 0.0f, Unit::semitones)),
-    detail::mutates(0.15f,
-                    detail::moved(detail::ranged("punchMs", "Punch time", 5.0f, 180.0f, 30.0f, Unit::ms, 2.0f, false),
-                                  ModScale::octaves)),
-    detail::ranged("aDetune", "A detune", -50.0f, 50.0f, 6.0f, Unit::cents),
-    detail::ranged("bDetune", "B detune", -50.0f, 50.0f, -6.0f, Unit::cents),
-    detail::moved(detail::ranged("aRatio", "A ratio", 0.25f, 8.0f, 1.0f, Unit::ratio, 0.0f, false), ModScale::octaves,
-                  1.0f),
-    detail::moved(detail::ranged("bRatio", "B ratio", 0.25f, 8.0f, 1.0f, Unit::ratio, 0.0f, false), ModScale::octaves,
-                  1.0f),
-    detail::moved(detail::ranged("aPhase", "A phase", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, false), ModScale::wrap,
-                  90.0f),
-    detail::moved(detail::ranged("bPhase", "B phase", 0.0f, 360.0f, 90.0f, Unit::degrees, 1.0f, false), ModScale::wrap,
-                  90.0f),
-    detail::mutates(0.15f, detail::bipolar("aPm", "A PM", 0.0f, false)),
-    detail::mutates(0.15f, detail::bipolar("bPm", "B PM", 0.0f, false)),
-    detail::choice("aModel", "A model", choices::voiceModel, static_cast<int>(VoiceModel::saw), false),
-    detail::choice("bModel", "B model", choices::voiceModel, static_cast<int>(VoiceModel::glottal), false),
-    detail::mutates(0.25f, detail::amount("aShape", "A shape", 0.15f)),
-    detail::mutates(0.25f, detail::amount("bShape", "B shape", 0.45f)),
-    detail::mutates(0.2f, detail::amount("oscBalance", "Osc mix", 0.48f)),
-    detail::choice("stack", "Stack", choices::stack, 0, false),
-    detail::mutates(0.2f, detail::amount("spread", "Spread", 0.30f, false)),
-    detail::choice("fbTime", "Feedback time", choices::fbTime, 2, false),
-    detail::mutates(0.1f, detail::amount("fbAmount", "Feedback", 0.0f, false)),
-    detail::mutates(0.2f, detail::amount("reeseCross", "Reese cross", 0.40f)),
-    detail::mutates(0.1f, detail::bipolar("crossFm", "Cross FM", 0.0f)),
-    detail::mutates(0.15f, detail::amount("drift", "Drift", 0.18f, false)),
-    detail::choice("tractMode", "Tract mode", choices::tractMode, static_cast<int>(VocalTractMode::tube), false),
-    detail::choice("vowelA", "Vowel A", choices::vowel, 5, false),
-    detail::choice("vowelB", "Vowel B", choices::vowel, 2, false),
-    detail::mutates(0.15f, detail::moved(detail::ranged("tractShift", "Size", -12.0f, 12.0f, -2.0f, Unit::semitones),
-                                         ModScale::linear, 12.0f)),
-    detail::mutates(0.2f, detail::amount("tractQ", "Focus", 0.45f)),
-    detail::choice("tractPos", "Tract pos", choices::tractPos, static_cast<int>(TractPos::pre), false),
-    detail::mutates(0.1f, detail::amount("unvoiced", "Breath", 0.0f)),
-    detail::choice("foldType", "Color type", choices::foldType, static_cast<int>(FoldType::tube), false),
-    detail::mutates(0.2f, detail::amount("drive", "Drive", 0.18f)),
-    detail::mutates(0.15f, detail::amount("asym", "Asym", 0.12f)),
-    detail::mutates(0.15f, detail::amount("weight", "Weight", 0.10f)),
-    detail::choice("filterType", "Filter", choices::filterType, static_cast<int>(FilterType::ladder), false),
-    detail::mutates(0.2f, detail::amount("filterRes", "Resonance", 0.24f)),
-    detail::mutates(0.15f, detail::amount("filterDrive", "Filter drive", 0.18f)),
-    detail::amount("filterKeytrack", "Keytrack", 0.40f),
-    detail::choice("filterPos", "Filter pos", choices::tractPos, static_cast<int>(TractPos::post), false),
-    detail::choice("filterRouting", "Filter routing", choices::filterRouting, 0, false),
-    detail::choice("filter2Type", "Filter 2", choices::filter2Type, static_cast<int>(Filter2Type::off), false),
-    detail::mutates(0.2f, detail::moved(detail::ranged("filter2Cutoff", "Filter 2 cutoff", 28.0f, 18000.0f, 2400.0f,
-                                                       Unit::hz, 0.0f),
-                                        ModScale::octaves, 4.0f)),
-    detail::mutates(0.2f, detail::amount("filter2Res", "Filter 2 res", 0.25f)),
-    detail::mutates(0.15f, detail::amount("filterMix", "Filter mix", 0.50f)),
-    detail::mutates(
-        0.15f, detail::moved(detail::ranged("fEnvAttack", "Env 2 attack", 1.0f, 2000.0f, 4.0f, Unit::ms, 2.5f, false),
-                             ModScale::octaves)),
-    detail::mutates(0.2f,
-                    detail::moved(detail::ranged("fEnvDecay", "Env 2 decay", 10.0f, 4000.0f, 360.0f, Unit::ms, 2.5f),
-                                  ModScale::octaves)),
-    detail::mutates(0.2f, detail::amount("fEnvSustain", "Env 2 sustain", 0.28f)),
-    detail::mutates(0.15f, detail::moved(detail::ranged("fEnvRelease", "Env 2 release", 5.0f, 4000.0f, 260.0f, Unit::ms,
-                                                        2.5f, false),
-                                         ModScale::octaves)),
-    detail::mutates(0.2f, detail::bipolar("fEnvCutoff", "Env → Cutoff", 0.42f)),
-    detail::mutates(0.2f, detail::bipolar("fEnvTract", "Env → Tract", 0.22f)),
-    detail::amount("fEnvVel", "Env 2 velocity", 0.55f, false),
-    detail::mutates(0.2f, detail::amount("chorus", "Dimension", 0.24f)),
-    detail::ranged("chorusRate", "Dimension rate", 0.1f, 4.0f, 0.42f, Unit::hz, 0.0f, false),
-    detail::mutates(0.15f, detail::bipolar("sculptDepth", "Sculpt depth", 0.0f)),
-    detail::choice("sculptCount", "Sculpt bands", choices::sculptCount, 2, false),
-    detail::mutates(0.15f, detail::moved(detail::ranged("sculptSpread", "Sculpt spread", 1.2f, 4.0f, 2.0f, Unit::ratio,
-                                                        0.0f, false),
-                                         ModScale::octaves, 1.0f)),
-    detail::mutates(0.15f, detail::amount("sculptRes", "Sculpt resonance", 0.35f)),
-    detail::choice("sculptMode", "Sculpt mode", choices::sculptMode, 0, false),
-    detail::mutates(0.15f, detail::amount("air", "Air", 0.0f)),
-    detail::ranged("midGain", "Mid", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, false),
-    detail::ranged("sideGain", "Side", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, false),
-    detail::moved(detail::ranged("xover", "Mono below", 60.0f, 250.0f, 110.0f, Unit::hz, 0.0f), ModScale::octaves,
-                  1.0f),
-    detail::moved(detail::ranged("subSplit", "Sub split", 1.5f, 6.0f, 2.5f, Unit::harmonic, 0.0f, false),
-                  ModScale::octaves, 1.0f),
-    detail::ranged("fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, false),
-    detail::mutates(0.2f, detail::amount("subWarmth", "Sub warmth", 0.25f)),
-    detail::amount("subLevel", "Sub", 0.38f),
-    detail::choice("subOctave", "Sub octave", choices::subOctave, static_cast<int>(SubOctave::unison), false),
-    detail::amount("subFuse", "Sub bypass", 0.0f),
-    detail::amount("growlLevel", "Body", 0.90f, false),
-    detail::mutates(0.1f, detail::amount("squash", "Squash", 0.0f)),
-    detail::mutates(0.15f,
-                    detail::moved(detail::ranged("ampAttack", "Attack", 1.0f, 2000.0f, 3.0f, Unit::ms, 2.5f, false),
-                                  ModScale::octaves)),
-    detail::mutates(0.2f, detail::moved(detail::ranged("ampDecay", "Decay", 10.0f, 4000.0f, 480.0f, Unit::ms, 2.5f),
-                                        ModScale::octaves)),
-    detail::mutates(0.15f, detail::amount("ampSustain", "Sustain", 0.78f)),
-    detail::mutates(0.2f, detail::moved(detail::ranged("ampRelease", "Release", 5.0f, 4000.0f, 180.0f, Unit::ms, 2.5f),
-                                        ModScale::octaves)),
-    detail::amount("ampVelocity", "Velocity", 0.45f, false),
-    detail::toggle("limit", "Limit", true, false),
-    detail::ranged("ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB),
-    detail::choice("quality", "Quality", choices::quality, 1, false),
+    // Bank 0 (0..7): Performance Macros
+    detail::macro(ParamId::macro1, "macro1", "Macro 1"),
+    detail::macro(ParamId::macro2, "macro2", "Macro 2"),
+    detail::macro(ParamId::macro3, "macro3", "Macro 3"),
+    detail::macro(ParamId::macro4, "macro4", "Macro 4"),
+    detail::macro(ParamId::macro5, "macro5", "Macro 5"),
+    detail::macro(ParamId::macro6, "macro6", "Macro 6"),
+    detail::macro(ParamId::macro7, "macro7", "Macro 7"),
+    detail::macro(ParamId::macro8, "macro8", "Macro 8"),
+
+    // Articulation and spectral colour
+    detail::pct(ParamId::jaw, "jaw", "Jaw", .60f, Section::osc, .28f, 1.f),
+    detail::pct(ParamId::tongue, "tongue", "Tongue", .42f, Section::osc, .28f, 1.f),
+    detail::pct(ParamId::throat, "throat", "Throat", .5f, Section::osc, .16f, 1.f),
+    detail::pct(ParamId::focus, "focus", "Focus", .5f, Section::osc, .22f, 1.f),
+    detail::pct(ParamId::breath, "breath", "Breath", .06f, Section::osc, .15f, 1.f),
+    detail::pct(ParamId::friction, "friction", "Friction", .45f, Section::osc, .27f, 1.f),
+    detail::pct(ParamId::algorithm, "algorithm", "Algorithm", 0.f, Section::osc, .32f, 1.f),
+    detail::pct(ParamId::index, "index", "FM Index", .05f, Section::osc, .12f, 1.f),
+    detail::pct(ParamId::buzz, "buzz", "Buzz", .4f, Section::osc, .18f, 1.f),
+    detail::pct(ParamId::air, "air", "Air", .4f, Section::osc, .18f, 1.f),
+    detail::pct(ParamId::width, "width", "Width", .3f, Section::osc, .18f, 1.f),
+    detail::pct(ParamId::attackNoise, "attackNoise", "Attack noise", .2f, Section::osc, .17f, 1.f),
+    detail::pct(ParamId::metal, "metal", "Metal", 0.f, Section::osc, .13f, 1.f),
+    detail::pct(ParamId::vibrato, "vibrato", "Vibrato", 0.f, Section::osc, .09f, 1.f),
+    detail::pct(ParamId::sequence, "sequence", "Fseq depth", 0.f, Section::sequence, 0.f, 1.f),
+    detail::pct(ParamId::follow, "follow", "Sidechain", 0.f, Section::sequence, 0.f, 1.f),
+    detail::pct(ParamId::seqPhase, "seqPhase", "Fseq phase", 0.f, Section::sequence, .18f, 1.f),
+
+    // Filter 1 and inter-stage shaper
+    detail::ch(ParamId::filt1Model, "filt1Model", "Filter 1 Model", choices::filt1Model, 0, Section::filter, 0.0f),
+    detail::rng(ParamId::filt1Cutoff, "filt1Cutoff", "Filter 1 Cutoff", 20.0f, 20000.0f, 14000.0f, Unit::hz, 0.0f,
+                Section::filter, 0.36f, 6.0f),
+    detail::pct(ParamId::filt1Res, "filt1Res", "Filter 1 Res", 0.05f, Section::filter, 0.30f, 0.85f),
+    detail::pct(ParamId::filt1Shape, "filt1Shape", "Filter 1 Shape", 0.35f, Section::filter, 0.36f, 0.90f),
+    detail::bip(ParamId::filt1EnvAmt, "filt1EnvAmt", "Filter 1 Env", 0.f, Section::filter, 0.30f, 1.2f),
+    detail::ch(ParamId::driveMode, "driveMode", "Drive Mode", choices::driveMode, 0, Section::filter, 0.0f),
+    detail::pct(ParamId::driveAmt, "driveAmt", "Drive", 0.f, Section::filter, 0.28f, 0.85f),
+
+    // Bank 4 (32..39): Filter 2, Dual Routing & Sub Anchor
+    detail::ch(ParamId::filt2Model, "filt2Model", "Filter 2 Model", choices::filt2Model, 0, Section::filter, 0.0f),
+    detail::rng(ParamId::filt2Cutoff, "filt2Cutoff", "Filter 2 Cutoff", 20.0f, 20000.0f, 7600.0f, Unit::hz, 0.0f,
+                Section::filter, 0.36f, 6.0f),
+    detail::pct(ParamId::filt2Res, "filt2Res", "Filter 2 Res", 0.16f, Section::filter, 0.28f, 0.85f),
+    detail::pct(ParamId::filt2Shape, "filt2Shape", "Filter 2 Shape", 0.20f, Section::filter, 0.34f, 0.90f),
+    detail::bip(ParamId::filt2EnvAmt, "filt2EnvAmt", "Filter 2 Env", 0.12f, Section::filter, 0.28f, 1.2f),
+    detail::ch(ParamId::filtRouting, "filtRouting", "Filter Routing", choices::filtRouting, 0, Section::filter, 0.0f),
+    detail::bip(ParamId::filtBalance, "filtBalance", "Filter Balance", 0.0f, Section::filter, 0.32f, 1.2f),
+    detail::pct(ParamId::subLevel, "subLevel", "Sub Anchor", 0.24f, Section::filter, 0.0f, 0.85f),
+
+    // Bank 5 (40..47): Amp & Filter Envelopes
+    detail::rng(ParamId::ampAttack, "ampAttack", "Amp Attack", 1.0f, 6000.0f, 4.0f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 3.0f),
+    detail::rng(ParamId::ampDecay, "ampDecay", "Amp Decay", 10.0f, 8000.0f, 680.0f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 2.5f),
+    detail::pct(ParamId::ampSustain, "ampSustain", "Amp Sustain", 0.72f, Section::envelopes, 0.0f, 0.85f),
+    detail::rng(ParamId::ampRelease, "ampRelease", "Amp Release", 10.0f, 10000.0f, 480.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+    detail::rng(ParamId::fltAttack, "fltAttack", "Filter Attack", 1.0f, 6000.0f, 5.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+    detail::rng(ParamId::fltDecay, "fltDecay", "Filter Decay", 10.0f, 8000.0f, 540.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 2.5f),
+    detail::pct(ParamId::fltSustain, "fltSustain", "Filter Sustain", 0.36f, Section::envelopes, 0.0f, 0.85f),
+    detail::rng(ParamId::fltRelease, "fltRelease", "Filter Release", 10.0f, 10000.0f, 420.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+
+    // Bank 6 (48..55): Mod Envelope & Output Space
+    detail::rng(ParamId::modAttack, "modAttack", "Mod Attack", 1.0f, 6000.0f, 12.0f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 3.0f),
+    detail::rng(ParamId::modDecay, "modDecay", "Mod Decay", 10.0f, 8000.0f, 420.0f, Unit::ms, 0.0f, Section::envelopes,
+                0.0f, 2.5f),
+    detail::pct(ParamId::modSustain, "modSustain", "Mod Sustain", 0.0f, Section::envelopes, 0.0f, 0.85f),
+    detail::rng(ParamId::modRelease, "modRelease", "Mod Release", 10.0f, 10000.0f, 350.0f, Unit::ms, 0.0f,
+                Section::envelopes, 0.0f, 3.0f),
+    detail::pct(ParamId::chorusMix, "chorusMix", "Ensemble", 0.08f, Section::space, 0.0f, 0.90f),
+    detail::pct(ParamId::phaserMix, "phaserMix", "Phaser", 0.0f, Section::space, 0.0f, 0.90f),
+    detail::pct(ParamId::echoMix, "echoMix", "Crystal Echo", 0.f, Section::space, 0.0f, 0.90f),
+    detail::rng(ParamId::outputGain, "outputGain", "Output", -24.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::space, 0.0f,
+                18.0f),
+
+    // Bank 7 (56..63): Deep Space & Motion Global
+    detail::pct(ParamId::chorusDepth, "chorusDepth", "Ensemble Depth", 0.45f, Section::space, 0.30f, 0.85f),
+    detail::rng(ParamId::phaserRate, "phaserRate", "Phaser Rate", 0.05f, 6.0f, 0.45f, Unit::hz, 0.0f, Section::space,
+                0.32f, 2.5f),
+    detail::rng(ParamId::echoTime, "echoTime", "Echo Time", 40.0f, 1200.0f, 375.0f, Unit::ms, 0.0f, Section::space,
+                0.0f, 2.0f),
+    detail::rng(ParamId::echoFeedback, "echoFeedback", "Echo Feedback", 0.0f, 0.90f, 0.38f, Unit::percent, 1.0f,
+                Section::space, 0.0f, 0.80f),
+    detail::pct(ParamId::echoDiffusion, "echoDiffusion", "Diffusion", 0.48f, Section::space, 0.30f, 0.90f),
+    detail::pct(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 0.0f, 1.0f),
+    detail::rng(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
+                0.0f, 2.0f),
+    detail::rng(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
+                0.0f, 2.0f),
+
+    // Non-automatable Standard Studio Voicing
+    detail::ch(ParamId::voiceMode, "voiceMode", "Voice", choices::voiceMode, 0, Section::voicing, 0.0f, false),
+    detail::ch(ParamId::glideMode, "glideMode", "Portamento", choices::glideMode, 1, Section::voicing, 0.0f, false),
+    detail::rng(ParamId::glideMs, "glideMs", "Glide", 0.0f, 500.0f, 15.0f, Unit::ms, 2.5f, Section::voicing, 0.0f,
+                250.0f, false),
+    detail::ch(ParamId::bendRange, "bendRange", "Bend", choices::bendRange, 0, Section::voicing, 0.0f, false),
+    detail::rng(ParamId::octave, "octave", "Octave", -2.0f, 2.0f, 0.0f, Unit::none, 1.0f, Section::voicing, 0.0f, 0.0f,
+                false, ModScale::none),
+    detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
+
+    // Non-automatable Setup & Calibration
+    detail::pct(ParamId::filt1KeyTrack, "filt1KeyTrack", "F1 Key Track", 0.f, Section::filter, 0.0f, 1.0f, false),
+    detail::pct(ParamId::filt2KeyTrack, "filt2KeyTrack", "F2 Key Track", 0.50f, Section::filter, 0.0f, 1.0f, false),
+    detail::tog(ParamId::filtGainComp, "filtGainComp", "Gain Comp", true, Section::filter, false),
+    detail::pct(ParamId::velToAmp, "velToAmp", "Vel to Amp", 0.65f, Section::envelopes, 0.0f, 1.0f, false),
+    detail::pct(ParamId::velToFilt, "velToFilt", "Vel to Filter", 0.f, Section::envelopes, 0.0f, 1.0f, false),
+    detail::rng(ParamId::chorusRate, "chorusRate", "Ensemble Rate", 0.08f, 3.5f, 0.55f, Unit::hz, 0.0f, Section::space,
+                0.0f, 2.0f, false),
+    detail::rng(ParamId::phaserFeedback, "phaserFeedback", "Phaser Feedback", -0.82f, 0.82f, 0.35f, Unit::percent, 1.0f,
+                Section::space, 0.0f, 0.85f, false),
+    detail::tog(ParamId::echoSync, "echoSync", "Echo Sync", true, Section::space, false),
+    detail::ch(ParamId::echoDiv, "echoDiv", "Echo Division", choices::echoDiv, 3, Section::space, 0.0f, false),
+    detail::pct(ParamId::echoDamp, "echoDamp", "Echo Damp", 0.42f, Section::space, 0.30f, 0.85f, false),
+    detail::tog(ParamId::limit, "limit", "Limiter", true, Section::space, false),
+    detail::rng(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.5f, Unit::dB, 1.0f, Section::space, 0.0f, 0.0f,
+                false, ModScale::none),
+    detail::tog(ParamId::touchPlay, "touchPlay", "Touch Play", false, Section::setup, false),
+    detail::rng(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
+                0.0f, 2.0f, false),
+    detail::rng(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
+                0.0f, 2.0f, false),
 };
+constexpr auto stepRows(int step, std::string_view pitchKey, std::string_view pitchName, std::string_view velocityKey,
+                        std::string_view velocityName) {
+    return std::array{
+        rng(stepPitch(step), pitchKey, pitchName, -24.f, 24.f, 0.f, Unit::semitones, 1.f, Section::pattern, 0.f, 0.f,
+            false, ModScale::none),
+        rng(stepVelocity(step), velocityKey, velocityName, 0.f, 1.f, 1.f, Unit::percent, 1.f, Section::pattern, 0.f,
+            0.f, false, ModScale::none),
+    };
+}
+
+constexpr auto pairRows(int pair, float bandwidth, std::array<std::string_view, 5> keys,
+                        std::array<std::string_view, 5> names) {
+    using F = OperatorField;
+    constexpr auto sec = Section::operators;
+    return std::array{
+        rng(operatorParam(pair, F::center), keys[0], names[0], -24.f, 24.f, 0.f, Unit::semitones, 1.f, sec, .04f, 24.f,
+            false),
+        rng(operatorParam(pair, F::bandwidth), keys[1], names[1], 30.f, 2400.f, bandwidth, Unit::hz, 0.f, sec, .08f,
+            3.f, false),
+        pct(operatorParam(pair, F::skirt), keys[2], names[2], .5f, sec, .10f, 1.f, false),
+        pct(operatorParam(pair, F::voiced), keys[3], names[3], .8f, sec, .12f, 1.f, false),
+        pct(operatorParam(pair, F::noise), keys[4], names[4], .8f, sec, .12f, 1.f, false),
+    };
+}
 } // namespace detail
 
 inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
     std::to_array(detail::kFixedRows),
-    // Mod 1 breathes gently over 2 bars; Mods 2..6 ready on tap without turning Init into an LFO storm.
-    detail::lane(0, {.on = 1.0f,
-                     .rate = 4,
-                     .depth = 0.30f,
-                     .shape = static_cast<float>(ModShape::sine),
-                     .mode = static_cast<float>(ModMode::sync)}),
-    detail::lane(1, {.rate = 6,
-                     .phase = 90.0f,
-                     .depth = 0.35f,
-                     .shape = static_cast<float>(ModShape::triangle),
-                     .mode = static_cast<float>(ModMode::sync)}),
-    detail::lane(2, {.rate = 7,
-                     .phase = 180.0f,
-                     .depth = 0.30f,
-                     .shape = static_cast<float>(ModShape::sine),
-                     .mode = static_cast<float>(ModMode::sync)}),
-    detail::lane(3, {.rate = 8,
-                     .phase = 270.0f,
-                     .depth = 0.25f,
-                     .shape = static_cast<float>(ModShape::sine),
-                     .mode = static_cast<float>(ModMode::sync)}),
-    detail::lane(4, {.rate = 6,
-                     .shape = static_cast<float>(ModShape::adsr),
-                     .mode = static_cast<float>(ModMode::oneShot),
-                     .sustain = 0.5f}),
-    detail::lane(5, {.on = 1.0f,
-                     .rate = 3,
-                     .depth = 0.22f,
-                     .shape = static_cast<float>(ModShape::drift),
-                     .mode = static_cast<float>(ModMode::sync)}),
-    std::to_array<ParamSpec>({
-        detail::choice("playMode", "Play mode", choices::playMode, static_cast<int>(PlayMode::legato), false),
-        detail::choice("glideMode", "Portamento", choices::glideMode, static_cast<int>(GlideMode::legato), false),
-        detail::choice("bendRange", "Bend range", choices::bendRange, 2, false),
-        detail::choice("octave", "Octave", choices::octave, 2, false),
-        detail::bipolar("glideCurve", "Glide curve", 0.20f, false),
-    }));
+    // Non-automatable 4 Motion Modulators
+    detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
+    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
+    std::array{
+        detail::ch(ParamId::seqLength, "seqLength", "Fseq length", choices::seqLength, 3, Section::sequence, 0.f,
+                   false),
+        detail::ch(ParamId::seqMode, "seqMode", "Fseq mode", choices::seqMode, 0, Section::sequence, 0.f, false)},
+    detail::pairRows(0, 85.f, {"op1Center", "op1Bandwidth", "op1Skirt", "op1Voiced", "op1Noise"},
+                     {"Op 1 Center", "Op 1 Bandwidth", "Op 1 Skirt", "Op 1 Voiced", "Op 1 Noise"}),
+    detail::pairRows(1, 110.f, {"op2Center", "op2Bandwidth", "op2Skirt", "op2Voiced", "op2Noise"},
+                     {"Op 2 Center", "Op 2 Bandwidth", "Op 2 Skirt", "Op 2 Voiced", "Op 2 Noise"}),
+    detail::pairRows(2, 145.f, {"op3Center", "op3Bandwidth", "op3Skirt", "op3Voiced", "op3Noise"},
+                     {"Op 3 Center", "Op 3 Bandwidth", "Op 3 Skirt", "Op 3 Voiced", "Op 3 Noise"}),
+    detail::pairRows(3, 200.f, {"op4Center", "op4Bandwidth", "op4Skirt", "op4Voiced", "op4Noise"},
+                     {"Op 4 Center", "Op 4 Bandwidth", "Op 4 Skirt", "Op 4 Voiced", "Op 4 Noise"}),
+    detail::pairRows(4, 290.f, {"op5Center", "op5Bandwidth", "op5Skirt", "op5Voiced", "op5Noise"},
+                     {"Op 5 Center", "Op 5 Bandwidth", "Op 5 Skirt", "Op 5 Voiced", "Op 5 Noise"}),
+    detail::pairRows(5, 405.f, {"op6Center", "op6Bandwidth", "op6Skirt", "op6Voiced", "op6Noise"},
+                     {"Op 6 Center", "Op 6 Bandwidth", "Op 6 Skirt", "Op 6 Voiced", "Op 6 Noise"}),
+    detail::pairRows(6, 600.f, {"op7Center", "op7Bandwidth", "op7Skirt", "op7Voiced", "op7Noise"},
+                     {"Op 7 Center", "Op 7 Bandwidth", "Op 7 Skirt", "Op 7 Voiced", "Op 7 Noise"}),
+    detail::pairRows(7, 850.f, {"op8Center", "op8Bandwidth", "op8Skirt", "op8Voiced", "op8Noise"},
+                     {"Op 8 Center", "Op 8 Bandwidth", "Op 8 Skirt", "Op 8 Voiced", "Op 8 Noise"}),
+    std::array{
+        detail::ch(ParamId::patternMode, "patternMode", "Pattern", choices::patternMode, 0, Section::pattern, 0.f,
+                   false),
+        detail::ch(ParamId::patternRate, "patternRate", "Pattern rate", choices::patternRate, 3, Section::pattern, 0.f,
+                   false),
+        detail::rng(ParamId::patternLength, "patternLength", "Pattern length", 1.f, 16.f, 16.f, Unit::none, 1.f,
+                    Section::pattern, 0.f, 0.f, false, ModScale::none),
+        detail::rng(ParamId::patternGate, "patternGate", "Pattern gate", .1f, 1.f, .72f, Unit::percent, 1.f,
+                    Section::pattern, 0.f, 0.f, false, ModScale::none),
+        detail::rng(ParamId::patternSwing, "patternSwing", "Pattern swing", 0.f, .6f, 0.f, Unit::percent, 1.f,
+                    Section::pattern, 0.f, 0.f, false, ModScale::none),
+    },
+    detail::stepRows(0, "step1Pitch", "Step 1 Pitch", "step1Velocity", "Step 1 Velocity"),
+    detail::stepRows(1, "step2Pitch", "Step 2 Pitch", "step2Velocity", "Step 2 Velocity"),
+    detail::stepRows(2, "step3Pitch", "Step 3 Pitch", "step3Velocity", "Step 3 Velocity"),
+    detail::stepRows(3, "step4Pitch", "Step 4 Pitch", "step4Velocity", "Step 4 Velocity"),
+    detail::stepRows(4, "step5Pitch", "Step 5 Pitch", "step5Velocity", "Step 5 Velocity"),
+    detail::stepRows(5, "step6Pitch", "Step 6 Pitch", "step6Velocity", "Step 6 Velocity"),
+    detail::stepRows(6, "step7Pitch", "Step 7 Pitch", "step7Velocity", "Step 7 Velocity"),
+    detail::stepRows(7, "step8Pitch", "Step 8 Pitch", "step8Velocity", "Step 8 Velocity"),
+    detail::stepRows(8, "step9Pitch", "Step 9 Pitch", "step9Velocity", "Step 9 Velocity"),
+    detail::stepRows(9, "step10Pitch", "Step 10 Pitch", "step10Velocity", "Step 10 Velocity"),
+    detail::stepRows(10, "step11Pitch", "Step 11 Pitch", "step11Velocity", "Step 11 Velocity"),
+    detail::stepRows(11, "step12Pitch", "Step 12 Pitch", "step12Velocity", "Step 12 Velocity"),
+    detail::stepRows(12, "step13Pitch", "Step 13 Pitch", "step13Velocity", "Step 13 Velocity"),
+    detail::stepRows(13, "step14Pitch", "Step 14 Pitch", "step14Velocity", "Step 14 Velocity"),
+    detail::stepRows(14, "step15Pitch", "Step 15 Pitch", "step15Velocity", "Step 15 Velocity"),
+    detail::stepRows(15, "step16Pitch", "Step 16 Pitch", "step16Velocity", "Step 16 Velocity"));
 
-#undef TF_MACRO
-
-constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
-
-namespace detail {
-constexpr int automatableCount() {
-    int automatable = 0;
-    for (const auto& p : kParams)
-        automatable += p.automatable ? 1 : 0;
-    return automatable;
-}
-constexpr bool tableIsValid() {
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        const auto& p = kParams[i];
-        if (p.key.empty() || p.name.empty())
-            return false;
-        if (!(p.min < p.max))
-            return false;
-        if (p.def < p.min || p.def > p.max)
-            return false;
-        if (p.skew < 0.0f)
-            return false;
-        if (p.skew == 0.0f && p.min <= 0.0f)
-            return false;
-        if (p.kind != ParamKind::continuous && p.choices.size() != static_cast<std::size_t>(p.max) + 1)
-            return false;
-        if (p.mod == ModScale::octaves && p.min <= 0.0f)
-            return false;
-        if (p.modReach < 0.0f)
-            return false;
-        for (std::size_t j = 0; j < i; ++j)
-            if (kParams[j].key == p.key)
+static_assert(
+    [] {
+        int n = 0;
+        for (std::size_t i = 0; i < kParamCount; ++i) {
+            if (static_cast<std::size_t>(kParams[i].id) != i)
                 return false;
-    }
-    return true;
-}
-} // namespace detail
+            if (kParams[i].automatable)
+                ++n;
+        }
+        return n == kAutomatableCount;
+    }(),
+    "kParams order and kAutomatableCount must match");
 
-static_assert(detail::tableIsValid(), "parameter table is inconsistent");
-static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
-static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
-              "the eight macros are the first eight parameters");
-static_assert(spec(ParamId::morphX).key == "morphX" && spec(ParamId::morphY).key == "morphY", "Hero X/Y layout");
-static_assert(spec(ParamId::cutoff).key == "cutoff" && spec(ParamId::filterKeytrack).key == "filterKeytrack",
-              "kParams order");
-static_assert(spec(ParamId::fEnvAttack).key == "fEnvAttack" && spec(ParamId::fEnvVel).key == "fEnvVel", "Env 2 layout");
-static_assert(spec(ParamId::chorus).key == "chorus" && spec(ParamId::chorusRate).key == "chorusRate",
-              "Dimension layout");
-static_assert(spec(ParamId::subOctave).key == "subOctave" && spec(ParamId::subFuse).key == "subFuse", "Sub layout");
-static_assert(spec(ParamId::mod6Swing).key == "mod6Swing" && spec(modParam(2, ModField::depth)).key == "mod3Depth",
-              "modulator layout");
-static_assert(spec(ParamId::glideCurve).key == "glideCurve" && spec(ParamId::playMode).key == "playMode",
-              "voicing layout");
-static_assert(kFbCycles.size() == choices::fbTime.size());
-static_assert(kBeatLockQuarters.size() == choices::beatLock.size());
-static_assert(kModRateQuarters.size() == choices::modRate.size());
-static_assert(choices::modFeel.size() == hba::dsp::kLaneFeelFactors.size());
-static_assert(kLaneRatios.size() == choices::modRatio.size());
-static_assert(choices::modFollow.size() == static_cast<std::size_t>(kModCount) + 1);
-static_assert(choices::modShape.size() == static_cast<std::size_t>(ModShape::adsr) + 1);
-static_assert(static_cast<int>(ModShape::adsr) == static_cast<int>(hba::dsp::LaneWaveform::adsr));
+constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
+
+inline bool isIntegerParam(const ParamSpec& spec) noexcept HBA_NONBLOCKING {
+    return spec.kind != ParamKind::continuous || spec.id == ParamId::octave || spec.id == ParamId::patternLength ||
+           (spec.id >= ParamId::step1Pitch && spec.id <= ParamId::step16Velocity &&
+            (static_cast<int>(spec.id) - static_cast<int>(ParamId::step1Pitch)) % 2 == 0);
+}
+
+inline float toNormalized(const ParamSpec& spec, float real) noexcept HBA_NONBLOCKING {
+    return hba::core::toNormalisedLogSkew(real, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+}
+inline float fromNormalized(const ParamSpec& spec, float norm) noexcept HBA_NONBLOCKING {
+    return hba::core::fromNormalisedLogSkew(norm, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+}
+inline float clampValue(const ParamSpec& spec, float real) noexcept HBA_NONBLOCKING {
+    if (!std::isfinite(real))
+        return spec.def;
+    const float clamped = std::clamp(real, spec.min, spec.max);
+    if (isIntegerParam(spec))
+        return std::round(clamped);
+    return clamped;
+}
 
 struct Params {
     std::array<float, kParamCount> values{};
 
-    constexpr float operator[](ParamId id) const { return values[static_cast<std::size_t>(id)]; }
-    constexpr float& operator[](ParamId id) { return values[static_cast<std::size_t>(id)]; }
-    constexpr int choice(ParamId id) const { return static_cast<int>((*this)[id] + 0.5f); }
-    constexpr bool on(ParamId id) const { return (*this)[id] >= 0.5f; }
+    bool operator==(const Params&) const = default;
 
-    static constexpr Params defaults() {
-        Params p;
-        for (std::size_t i = 0; i < kParams.size(); ++i)
-            p.values[i] = kParams[i].def;
-        return p;
+    Params() noexcept {
+        for (std::size_t i = 0; i < kParamCount; ++i)
+            values[i] = kParams[i].def;
+    }
+
+    float& operator[](ParamId id) noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    float operator[](ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)]; }
+    bool on(ParamId id) const noexcept HBA_NONBLOCKING { return (*this)[id] >= 0.5f; }
+    int choice(ParamId id) const noexcept HBA_NONBLOCKING {
+        const auto& s = spec(id);
+        return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
+                          std::max(0, static_cast<int>(s.choices.size()) - 1));
     }
 };
 
-std::optional<ParamId> findParam(std::string_view key);
-float toNormalised(const ParamSpec& spec, float real);
-float fromNormalised(const ParamSpec& spec, float normalised);
-float clampValue(const ParamSpec& spec, float real);
 std::string formatValue(const ParamSpec& spec, float real);
-std::optional<float> parseValueText(const ParamSpec& spec, std::string_view text);
+std::optional<float> parseValue(const ParamSpec& spec, std::string_view text);
+std::optional<ParamId> findParam(std::string_view key);
 
 } // namespace tf

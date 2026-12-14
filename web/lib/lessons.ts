@@ -77,7 +77,7 @@ export const lessons = [
     visual:
       "Silver traces the low tones. Teal traces the higher tones that give the bass its voice.",
     setup:
-      "Tract Form plays a rhythm on one low G. The sub level is 60% with Sub bypass at 100%. Body rises from zero in A to 84% in B and C. Tract is at 100%, Focus at 83%. Only C moves Morph X.",
+      "This recording uses the earlier Tract Form engine. Listen to the difference between the sub alone and the sound with upper harmonics. The steps below use the current instrument.",
     title: "Keep the low note steady",
     topic: "Bass layers",
     intro:
@@ -96,21 +96,21 @@ export const lessons = [
       "Try the body first. Turning up a frequency the speaker can’t reproduce can eat into the room you have left before clipping. A little more upper tone can make the rhythm clear at the same listening level.",
     studio: "Make a bass line travel",
     steps: [
-      "Load Throat Formant. In Motion → Matrix, set Motion to 0%. Write four bars with a long first note and two short notes at the end.",
-      "On Sub, choose Unison and turn Sub bypass up to 100% to give the low sound its own path. Pull Body down. Play the kick and bass quietly. Raise Body until the short notes come through.",
-      "On Tract, choose Formant and Post. Set Vowel A to u and Vowel B to a. Move Morph X on the long note. Keep the short notes still. Check the result on a small speaker.",
+      "Load Mouthprint and hold a low G. Pull Fseq Depth down to hear the starting vowel.",
+      "On Fseq, move Sub down and back up. Notice the change in the lowest tone while the vowel is still clear.",
+      "On Mouth, move Tongue and Jaw on the long note. Bring Fseq Depth back up and listen to the difference between the long and short notes.",
     ],
     catch:
       "If the kick loses its edge, shorten the bass note before the kick. That gives the drum a clean start without changing the tone of the whole phrase.",
-    screenshot: 1,
-    line: 717,
-    code: "outL += subL;",
+    screenshot: 0,
+    line: 1030,
+    code: "subMix += sub * sm.subLevel * .62 * gain;",
     translation:
-      "The synth sets the volume of the body first, then adds the sub to each speaker. That order is why you can turn Body to zero and still hear the low note. In the code, += means “add this to what’s already there”.",
+      "The synth gives the sub its own level control. The same note envelope controls the sub and the pitched formants.",
     prompt:
-      "With Sub bypass at full, where does the low signal join the body? Show me the two paths and a test that isolates the sub when Body is zero.",
+      "Where does the sub join the voice? Trace both paths from the oscillator to the stereo output.",
     verify:
-      "Use the same MIDI notes twice. With Body at zero, listen for a centred sub. Then mute Sub too. Check that the notes disappear.",
+      "Use the same MIDI notes twice. Drop Sub Anchor to zero on the second pass and compare the lowest peak in each spectrum.",
   },
   {
     slug: "cutline",

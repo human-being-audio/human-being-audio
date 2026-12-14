@@ -89,24 +89,24 @@
   ],
   "tract-form": [
     {
-      "title": "Make it speak",
-      "detail": "Move between vowels on held notes",
-      "source": "throat-formant-post"
+      "title": "Mouthprint",
+      "detail": "Follow the vowels over a held bass note",
+      "source": "00-mouthprint"
     },
     {
-      "title": "Bounce",
-      "detail": "Give the Reese a pulse",
-      "source": "soft-bounce-neuro-reese"
+      "title": "Jungle Telegraph",
+      "detail": "Play a 16-step riff with one key",
+      "source": "56-jungle-telegraph"
     },
     {
-      "title": "Open the filter",
-      "detail": "Move the notch through a rolling bass",
-      "source": "dark-techstep-roller"
+      "title": "Prism Runner",
+      "detail": "Hold a chord for a rising arpeggio",
+      "source": "72-prism-runner"
     },
     {
       "title": "Call and response",
-      "detail": "Trade vowels for growls on the break",
-      "source": "Throat Formant, Soft Bounce Reese, Dark Techstep Roller"
+      "detail": "Trade all three voices over the break",
+      "source": "Mouthprint, Jungle Telegraph, Prism Runner"
     }
   ],
   "lineage": [

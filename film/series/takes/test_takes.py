@@ -13,23 +13,25 @@ class Sessions(unittest.TestCase):
         self.assertAlmostEqual(takes.start({"bar": 5, "onset": 1.0}), 1 + 4 * 240 / 172)
 
     def test_coverage(self):
-        products = json.loads((takes.ROOT / "studio.json").read_text())["products"]
-        self.assertEqual(
-            set(takes.sessions()),
-            {s for s, p in products.items() if not p.get("stage")},
-        )
+        episodes = json.loads((takes.HERE.parent / "direction.json").read_text())
+        self.assertEqual(set(takes.sessions()), set(episodes))
         for slug, edit in takes.sessions().items():
             with self.subTest(slug=slug):
                 self.assertEqual(len(edit["shots"]), 3)
                 self.assertEqual(len({shot["file"] for shot in edit["shots"]}), 3)
-                x, y = edit["xy"]
-                self.assertTrue(0 <= x <= 5120 - 2560 and 0 <= y <= 2880 - 1600)
-                left, top, width, height = edit["focus"]
-                self.assertTrue(0 <= left < left + width <= 2560)
-                self.assertTrue(0 <= top < top + height <= 1600)
+                if not edit.get("native"):
+                    x, y = edit["xy"]
+                    self.assertTrue(0 <= x <= 5120 - 2560 and 0 <= y <= 2880 - 1600)
                 for shot in edit["shots"]:
                     self.assertEqual(Path(shot["file"]).parts[0], slug)
                     self.assertRegex(shot["sha256"], r"^[0-9a-f]{64}$")
+                    left, top, width, height = shot.get("focus", edit["focus"])
+                    self.assertTrue(0 <= left < left + width <= 2560)
+                    self.assertTrue(0 <= top < top + height <= 1600)
+                    if edit.get("native"):
+                        self.assertEqual(Path(shot["file"]).suffix, ".mp4")
+                        self.assertNotIn("onset", shot)
+                        continue
                     self.assertLessEqual(1, shot["bar"])
                     self.assertLessEqual(shot["bar"], 9)
                     self.assertGreater(takes.start(shot), 0)

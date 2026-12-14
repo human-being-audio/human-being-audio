@@ -1,153 +1,107 @@
-// What the studio kit reads of Tract Form beyond its tables: its units and source tags, the scales with ticks of their
-// own, the matrix's groups and the engine's telemetry.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the studio kit reads of Tract Form beyond its tables: the scales with ticks of their own, the matrix's groups,
+// what plays at rest, the engine's telemetry and the filters' responses.
 #include "tf/ui/model.h"
 
-#include <algorithm>
 #include <cstddef>
-#include <string>
-#include <vector>
 
 namespace tf::ui {
 
-std::string_view Kit::unit(Unit unit) {
-    switch (unit) {
-    case Unit::percent:
-        return "%";
-    case Unit::ms:
-        return "ms";
-    case Unit::cents:
-        return "ct";
-    case Unit::degrees:
-        return "\xc2\xb0";
-    case Unit::dB:
-        return "dB";
-    case Unit::hz:
-        return "Hz";
-    case Unit::semitones:
-        return "st";
-    default:
-        return {};
-    }
+namespace {
+
+ModSourceValues restingSources(const Params& set, const TelemetrySnapshot& snap) {
+    ModSourceValues s{};
+    for (int m = 0; m < kMacroCount; ++m)
+        s[static_cast<std::size_t>(tf::macroSource(m))] = static_cast<double>(set[tf::macroParam(m)]);
+    s[static_cast<std::size_t>(ModSource::key)] = snap.source[static_cast<std::size_t>(ModSource::key)];
+    s[static_cast<std::size_t>(ModSource::bend)] = snap.source[static_cast<std::size_t>(ModSource::bend)];
+    s[static_cast<std::size_t>(ModSource::wheel)] = snap.source[static_cast<std::size_t>(ModSource::wheel)];
+    s[static_cast<std::size_t>(ModSource::slide)] = snap.source[static_cast<std::size_t>(ModSource::slide)];
+    s[static_cast<std::size_t>(ModSource::pressure)] = snap.source[static_cast<std::size_t>(ModSource::pressure)];
+    return s;
 }
 
+FilterSpec filterSpec1(const Params& p) {
+    return FilterSpec{filt1ModelAt(p.choice(ParamId::filt1Model)), static_cast<double>(p[ParamId::filt1Cutoff]),
+                      static_cast<double>(p[ParamId::filt1Res]), static_cast<double>(p[ParamId::filt1Shape]),
+                      p.on(ParamId::filtGainComp)};
+}
+
+FilterSpec filterSpec2(const Params& p) {
+    return FilterSpec{filt2ModelAt(p.choice(ParamId::filt2Model)), static_cast<double>(p[ParamId::filt2Cutoff]),
+                      static_cast<double>(p[ParamId::filt2Res]), static_cast<double>(p[ParamId::filt2Shape]),
+                      p.on(ParamId::filtGainComp)};
+}
+
+} // namespace
+
 void Kit::engrave(const hba::kit::Engrave<ParamId>& engrave) {
-    engrave(ParamId::tractShift, 12.0f, 1.0f, 9.0f); // octaves of semitones
-    engrave(ParamId::punchAmt, 12.0f, 1.0f, 9.0f);
-    engrave(ParamId::aDetune, 25.0f, 5.0f);
-    engrave(ParamId::bDetune, 25.0f, 5.0f);
-    engrave(ParamId::midGain, 6.0f, 1.0f);
-    engrave(ParamId::sideGain, 6.0f, 1.0f);
+    engrave(ParamId::outputGain, 6.0f, 1.0f);
+    engrave(ParamId::patternLength, 4.f, 1.f);
+    for (int i = 0; i < kPatternSteps; ++i)
+        engrave(stepPitch(i), 12.f, 1.f);
     engrave(ParamId::ceiling, 3.0f, 0.5f);
-    engrave(ParamId::crossFm, 0.5f, 0.25f);
-    engrave(ParamId::glideCurve, 0.5f, 0.25f);
-    engrave(ParamId::fEnvCutoff, 0.5f, 0.25f);
-    engrave(ParamId::fEnvTract, 0.5f, 0.25f);
-    for (ParamId id : {ParamId::aPhase, ParamId::bPhase, ParamId::fit})
-        engrave(id, 90.0f, 15.0f, 1.2f);
+    for (int pair = 0; pair < 8; pair++)
+        engrave(operatorParam(pair, OperatorField::center), 12.f, 1.f);
+    for (int m = 0; m < kModCount; ++m)
+        engrave(modParam(m, ModField::phase), 90.0f, 15.0f, 1.2f);
+}
+
+Params Kit::rest(const Params& set, const ModRoutes& routes, const ModSourceValues& sources) {
+    return Matrix::apply(set, Matrix::sums(routes, sources));
+}
+
+ModSourceValues Model::sourcesAtRest(const Params& set) const { return restingSources(set, visuals()); }
+
+hba::kit::LaneReport Model::reportedLane(int m) const {
+    const auto& v = visuals();
+    const auto i = static_cast<std::size_t>(m);
+    return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
+}
+
+double Model::probeFilter1Db(const Params& p, double hz) const {
+    return filterMagnitudeDb(filterSpec1(p), hz, filterRate());
+}
+
+double Model::probeFilter2Db(const Params& p, double hz) const {
+    return filterMagnitudeDb(filterSpec2(p), hz, filterRate());
+}
+
+double Model::probeDualFilterDb(const Params& p, double hz) const {
+    const auto routing = static_cast<FilterRouting>(p.choice(ParamId::filtRouting));
+    return dualFilterMagnitudeDb(filterSpec1(p), filterSpec2(p), routing, static_cast<double>(p[ParamId::filtBalance]),
+                                 hz, filterRate());
 }
 
 std::string_view Model::destGroup(int param) const {
-    const auto id = static_cast<ParamId>(param);
-    switch (id) {
-    case ParamId::coupling:
-    case ParamId::aDetune:
-    case ParamId::bDetune:
-    case ParamId::aRatio:
-    case ParamId::bRatio:
-    case ParamId::aPhase:
-    case ParamId::bPhase:
-    case ParamId::aPm:
-    case ParamId::bPm:
-    case ParamId::aShape:
-    case ParamId::bShape:
-    case ParamId::oscBalance:
-    case ParamId::spread:
-    case ParamId::fbAmount:
-    case ParamId::beat:
-    case ParamId::punchAmt:
-    case ParamId::punchMs:
-    case ParamId::reeseCross:
-    case ParamId::crossFm:
-    case ParamId::drift:
-        return "Voices";
-    case ParamId::glide:
-    case ParamId::glideCurve:
-    case ParamId::ampAttack:
-    case ParamId::ampDecay:
-    case ParamId::ampSustain:
-    case ParamId::ampRelease:
-    case ParamId::ampVelocity:
-    case ParamId::fEnvAttack:
-    case ParamId::fEnvDecay:
-    case ParamId::fEnvSustain:
-    case ParamId::fEnvRelease:
-    case ParamId::fEnvCutoff:
-    case ParamId::fEnvTract:
-    case ParamId::fEnvVel:
-        return "Play";
-    case ParamId::tract:
-    case ParamId::vowelA:
-    case ParamId::vowelB:
-    case ParamId::morphX:
-    case ParamId::morphY:
-    case ParamId::tractShift:
-    case ParamId::tractQ:
-    case ParamId::unvoiced:
-        return "Tract";
-    case ParamId::warp:
-    case ParamId::drive:
-    case ParamId::asym:
-    case ParamId::weight:
-        return "Fold";
-    case ParamId::cutoff:
-    case ParamId::filterKeytrack:
-    case ParamId::filterRes:
-    case ParamId::filterDrive:
-    case ParamId::filter2Cutoff:
-    case ParamId::filter2Res:
-    case ParamId::filterMix:
+    switch (spec(static_cast<ParamId>(param)).section) {
+    case Section::osc:
+        return "Voice";
+    case Section::filter:
         return "Filter";
-    case ParamId::sculpt:
-    case ParamId::sculptDepth:
-    case ParamId::sculptSpread:
-    case ParamId::sculptRes:
-    case ParamId::chorus:
-    case ParamId::chorusRate:
-    case ParamId::air:
-        return "Sculpt";
-    case ParamId::subSplit:
-    case ParamId::fit:
-    case ParamId::subWarmth:
-    case ParamId::subLevel:
-    case ParamId::subFuse:
-    case ParamId::growlLevel:
-    case ParamId::xover:
-        return "Sub";
-    case ParamId::width:
-    case ParamId::midGain:
-    case ParamId::sideGain:
-    case ParamId::squash:
-    case ParamId::ceiling:
+    case Section::envelopes:
+        return "Envelopes";
+    case Section::space:
+        return "Space";
+    case Section::voicing:
+        return "Voicing";
+    case Section::sequence:
+        return "Fseq";
+    case Section::operators:
+        return "Operators";
+    case Section::motion:
+        return "Motion";
+    case Section::pattern:
+        return "Pattern";
+    case Section::setup:
+    case Section::macro:
         return "Output";
-    default:
-        return "Movement";
     }
+    return "Voice";
 }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Play", "Voices", "Tract", "Fold", "Filter", "Sculpt", "Sub", "Output", "Movement"};
-}
-
-float Model::curveDepth(int index) const {
-    auto& model = const_cast<Model&>(*this);
-    return model.played(static_cast<int>(modParam(index, ModField::depth))) *
-           model.played(static_cast<int>(ParamId::motion));
-}
-
-hba::kit::LaneReport Model::reportedLane(int m) const {
-    const auto& v = seen().mod;
-    const auto i = static_cast<std::size_t>(m);
-    return {v.modPhase[i], v.modClock[i], v.modValue[i], v.modTime[i]};
+    return {"Voice", "Filter", "Envelopes", "Space", "Voicing", "Motion", "Operators", "Fseq"};
 }
 
 } // namespace tf::ui

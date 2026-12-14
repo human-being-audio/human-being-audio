@@ -1,0 +1,349 @@
+{
+    "format": "tract-form-4-preset",
+    "version": 1,
+    "name": "Pop Socket",
+    "category": "Percussion",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "voiceMode": "Mono",
+        "ampAttack": 1,
+        "ampDecay": 136,
+        "ampRelease": 48,
+        "ampSustain": 0,
+        "modDecay": 43,
+        "sequence": 0.9,
+        "seqMode": "Once",
+        "seqLength": "1/8",
+        "subLevel": 0.18,
+        "outputGain": 0.2,
+        "chorusMix": 0,
+        "throat": 0.29,
+        "buzz": 0.51,
+        "focus": 0.54,
+        "metal": 0.44,
+        "attackNoise": 0.48,
+        "driveMode": "Cubic",
+        "driveAmt": 0.12
+    },
+    "fseq": [
+        [
+            [
+                0,
+                -0.84,
+                0,
+                "smooth"
+            ],
+            [
+                0.044,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.11,
+                -0.3,
+                0,
+                "smooth"
+            ],
+            [
+                0.31,
+                0.06,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                -0.26,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.94,
+                0,
+                "smooth"
+            ],
+            [
+                0.044,
+                -0.52,
+                0,
+                "smooth"
+            ],
+            [
+                0.11,
+                0.4,
+                0,
+                "smooth"
+            ],
+            [
+                0.31,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                -0.38,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.96,
+                0,
+                "smooth"
+            ],
+            [
+                0.044,
+                -0.96,
+                0,
+                "smooth"
+            ],
+            [
+                0.11,
+                0.66,
+                0,
+                "smooth"
+            ],
+            [
+                0.31,
+                -0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                -0.8,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.14,
+                0,
+                "smooth"
+            ],
+            [
+                0.044,
+                1.0,
+                0,
+                "smooth"
+            ],
+            [
+                0.11,
+                0.44,
+                0,
+                "smooth"
+            ],
+            [
+                0.31,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                0.7,
+                0,
+                "smooth"
+            ]
+        ]
+    ],
+    "macroNames": [
+        "Lift",
+        "Smile",
+        "Snap",
+        "Whisper",
+        "Nasal",
+        "Hollow",
+        "Ring",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Wheel",
+            "dest": "throat",
+            "amount": 0.27
+        },
+        {
+            "source": "Pressure",
+            "dest": "vibrato",
+            "amount": 0.46
+        },
+        {
+            "source": "Slide",
+            "dest": "tongue",
+            "amount": 0.48
+        },
+        {
+            "source": "Mod Env",
+            "dest": "throat",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 1",
+            "dest": "throat",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op3Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op2Center",
+            "amount": 0.12
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sequence",
+            "amount": -0.49
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tongue",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jaw",
+            "amount": -0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "op2Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 3",
+            "dest": "ampDecay",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 3",
+            "dest": "attackNoise",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 3",
+            "dest": "op1Center",
+            "amount": 0.16
+        },
+        {
+            "source": "Macro 4",
+            "dest": "breath",
+            "amount": 0.57
+        },
+        {
+            "source": "Macro 4",
+            "dest": "sequence",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 4",
+            "dest": "friction",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 4",
+            "dest": "buzz",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 4",
+            "dest": "attackNoise",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op1Center",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op2Center",
+            "amount": -0.29
+        },
+        {
+            "source": "Macro 5",
+            "dest": "focus",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 6",
+            "dest": "op1Voiced",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 6",
+            "dest": "op2Center",
+            "amount": -0.31
+        },
+        {
+            "source": "Macro 6",
+            "dest": "buzz",
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampRelease",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 7",
+            "dest": "metal",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 7",
+            "dest": "op2Center",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.12
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": 0.49
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.42
+        }
+    ],
+    "genre": "Electro",
+    "bpm": 130
+}

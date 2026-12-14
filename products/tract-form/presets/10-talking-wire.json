@@ -1,0 +1,380 @@
+{
+    "format": "tract-form-4-preset",
+    "version": 1,
+    "name": "Talking Wire",
+    "category": "Leads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "voiceMode": "Legato",
+        "glideMs": 52,
+        "subLevel": 0.14,
+        "sequence": 0.94,
+        "seqLength": "1/2",
+        "seqMode": "Sync",
+        "vibrato": 0.23,
+        "ampRelease": 280,
+        "outputGain": -7,
+        "echoMix": 0.18,
+        "chorusMix": 0.23,
+        "throat": 0.46,
+        "focus": 0.69,
+        "index": 0.09,
+        "buzz": 0.73,
+        "driveMode": "Cubic",
+        "driveAmt": 0.1
+    },
+    "fseq": [
+        [
+            [
+                0,
+                0.26,
+                0,
+                "smooth"
+            ],
+            [
+                0.05,
+                0.06,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                -0.84,
+                0,
+                "smooth"
+            ],
+            [
+                0.38,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.6,
+                -0.52,
+                0,
+                "smooth"
+            ],
+            [
+                0.79,
+                0.04,
+                0,
+                "smooth"
+            ],
+            [
+                0.92,
+                -0.84,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.72,
+                0,
+                "smooth"
+            ],
+            [
+                0.05,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                -0.94,
+                0,
+                "smooth"
+            ],
+            [
+                0.38,
+                -0.52,
+                0,
+                "smooth"
+            ],
+            [
+                0.6,
+                0.72,
+                0,
+                "smooth"
+            ],
+            [
+                0.79,
+                0.46,
+                0,
+                "smooth"
+            ],
+            [
+                0.92,
+                0.92,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.66,
+                0,
+                "smooth"
+            ],
+            [
+                0.05,
+                -0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                -0.96,
+                0,
+                "smooth"
+            ],
+            [
+                0.38,
+                -0.96,
+                0,
+                "smooth"
+            ],
+            [
+                0.6,
+                -0.88,
+                0,
+                "smooth"
+            ],
+            [
+                0.79,
+                -0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.92,
+                -0.92,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.54,
+                0,
+                "smooth"
+            ],
+            [
+                0.05,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                0.14,
+                0,
+                "smooth"
+            ],
+            [
+                0.38,
+                1.0,
+                0,
+                "smooth"
+            ],
+            [
+                0.6,
+                0.9,
+                0,
+                "smooth"
+            ],
+            [
+                0.79,
+                1.0,
+                0,
+                "smooth"
+            ],
+            [
+                0.92,
+                0.74,
+                0,
+                "smooth"
+            ]
+        ]
+    ],
+    "macroNames": [
+        "Lift",
+        "Round",
+        "Shift",
+        "Chrome",
+        "Smoke",
+        "Whisper",
+        "Hollow",
+        "Ensemble"
+    ],
+    "modMatrix": [
+        {
+            "source": "Wheel",
+            "dest": "throat",
+            "amount": 0.27
+        },
+        {
+            "source": "Pressure",
+            "dest": "vibrato",
+            "amount": 0.46
+        },
+        {
+            "source": "Slide",
+            "dest": "tongue",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 1",
+            "dest": "throat",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op3Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op2Center",
+            "amount": 0.12
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sequence",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tongue",
+            "amount": -0.31
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jaw",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "op1Center",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 3",
+            "dest": "seqPhase",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 3",
+            "dest": "throat",
+            "amount": 0.13
+        },
+        {
+            "source": "Macro 4",
+            "dest": "metal",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 4",
+            "dest": "algorithm",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "index",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 4",
+            "dest": "op2Center",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 5",
+            "dest": "focus",
+            "amount": -0.49
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op2Skirt",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 5",
+            "dest": "throat",
+            "amount": -0.11
+        },
+        {
+            "source": "Macro 5",
+            "dest": "air",
+            "amount": -0.25
+        },
+        {
+            "source": "Macro 6",
+            "dest": "breath",
+            "amount": 0.57
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sequence",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 6",
+            "dest": "friction",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 6",
+            "dest": "buzz",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 6",
+            "dest": "attackNoise",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "op1Voiced",
+            "amount": -0.69
+        },
+        {
+            "source": "Macro 7",
+            "dest": "op2Center",
+            "amount": -0.31
+        },
+        {
+            "source": "Macro 7",
+            "dest": "buzz",
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.73
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusDepth",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.54
+        }
+    ],
+    "genre": "Drum & Bass",
+    "bpm": 172
+}

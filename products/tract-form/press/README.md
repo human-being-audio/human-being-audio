@@ -7,7 +7,7 @@ freely for editorial coverage.
 |---|---|
 | Facts and specifications | [fact-sheet.md](fact-sheet.md) |
 | Descriptions at four lengths | [copy.md](copy.md) |
-| Interface screenshots, 2560 × 1440 | [screenshots/](screenshots) |
+| Interface screenshots, 2560 × 1600 | [screenshots/](screenshots) |
 | Hero, social card and square images | [images/](images) |
 | Logotype, mark and app icon | [../brand/logo](../brand/logo), [../brand/icon](../brand/icon) |
 | Logo usage, colours and type | [../brand/README.md](../brand/README.md) |
@@ -16,12 +16,12 @@ freely for editorial coverage.
 
 | File | Shows |
 |---|---|
-| `tract-form-interface.png` | The default patch, Coupled Reese |
-| `tract-form-neuro.png` | Chrome Rasp: a notch-sculpted neuro bass |
-| `tract-form-talk.png` | Speaking Pipe: a vowel bass with resonant peaks |
-| `tract-form-reese.png` | Twin Filament: a reese locked to roll in time |
+| `tract-form-interface.png` | Mouthprint with four drawn articulation curves |
+| `tract-form-pattern.png` | Jungle Telegraph with pitch and velocity steps |
+| `tract-form-pairs.png` | Prism Runner with one of eight formant peaks selected |
+| `tract-form-choir.png` | Snow Choir with the Crystal Space echo display |
 
-They are rendered from the real plugin playing a real note, not mocked up.
+The instrument’s native editor renders these views while its engine plays.
 
 ## Images
 

@@ -1,21 +1,20 @@
-// Tract Form 3 (studio kit) factory preset -> plug-in state rows: @name, @modMatrix (every route, as the session
-// stores it), @macroNames (the eight names joined by a literal "\n", which make_live_set.py turns into line breaks),
-// @lane1Curve..@lane6Curve (Mod 1..6's drawn curves, stored as root attributes), then key<TAB>value<TAB>display name
-// for every parameter (real units, as the plug-in stores them).
+// Factory preset to the same state fields as the Tract Form processor.
 #include "tf/params.h"
 #include "tf/preset.h"
 #include <hba/core/preset_json.h>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 int main(int, char** argv) {
     std::ifstream in(argv[1]); std::stringstream ss; ss << in.rdbuf();
     std::string err; const auto p = tf::parsePreset(ss.str(), &err);
     if (!p) { std::cerr << err << "\n"; return 1; }
-    std::cout << "@name\t" << p->name << "\n@modMatrix\t" << tf::serialiseRoutes(p->routes) << "\n@macroNames\t";
-    for (std::size_t k = 0; k < p->macroNames.size(); ++k)
-        std::cout << (k ? "\\n" : "") << p->macroNames[k];
-    std::cout << "\n";
+    std::cout.precision(std::numeric_limits<float>::max_digits10);
+    std::cout << "@name\t" << p->name << "\n@modMatrix\t" << tf::serialiseRoutes(p->routes)
+              << "\n@macroNames\t" << tf::serialiseMacroNames(p->macroNames) << "\n";
+    for (std::size_t lane = 0; lane < p->sequence.size(); ++lane)
+        std::cout << "@fseq" << lane + 1 << "\t" << hba::core::serialiseCurveJson(p->sequence[lane]) << "\n";
     for (std::size_t lane = 0; lane < p->curves.size(); ++lane)
         std::cout << "@" << hba::core::curveKey(static_cast<int>(lane)) << "\t"
                   << hba::core::serialiseCurveJson(p->curves[lane]) << "\n";
