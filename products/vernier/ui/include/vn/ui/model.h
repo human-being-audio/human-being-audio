@@ -62,8 +62,6 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual bool sampleDropHover() const { return false; }
     // What the last load did, in a few words ("break.wav  ·  174.6 Hz  ·  8 slices", or why it failed).
     virtual std::string sampleNote() const { return {}; }
-    // Whether Vernier reads a file of this name (by its extension).
-    static bool readsAudioFile(std::string_view path);
 
     // The source `index` (the vault's, or the player's own as the last), null while the player has loaded none.
     const SampleData* sourceData(int index) const;

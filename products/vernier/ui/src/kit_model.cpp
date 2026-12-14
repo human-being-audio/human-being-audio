@@ -3,7 +3,6 @@
 #include "vn/ui/model.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <string>
 
@@ -71,16 +70,6 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     const auto& v = visuals();
     const auto i = static_cast<std::size_t>(m);
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
-}
-
-bool Model::readsAudioFile(std::string_view path) {
-    const auto dot = path.rfind('.');
-    if (dot == std::string_view::npos)
-        return false;
-    std::string ext(path.substr(dot + 1));
-    for (char& c : ext)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == "wav" || ext == "aif" || ext == "aiff" || ext == "flac";
 }
 
 const SampleData* Model::sourceData(int index) const {
