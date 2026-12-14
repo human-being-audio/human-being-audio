@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
-import { emailList } from "../../lib/email-list.ts";
 import {
   formatDate,
   GITHUB_PRIVACY,
@@ -15,6 +14,8 @@ import {
 } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
+import { emailListOn } from "../../server/email-list.ts";
+import { run } from "../../server/runtime.ts";
 
 export const metadata: Metadata = {
   ...pageMeta("/privacy"),
@@ -24,12 +25,12 @@ export const metadata: Metadata = {
 };
 
 // Each claim here is checked against the code: the analytics events in app/track-clicks.tsx,
-// app/thanks/track-once.tsx, app/api/checkout/route.ts and lib/signup-count.ts, the link tags in
-// lib/utm.ts, plug-ins that open no connection, and the email list in lib/email-list.ts, which the
-// page mentions only where the list is configured.
-const PrivacyPage = () => {
+// app/thanks/track-once.tsx, app/api/checkout/route.ts and server/analytics.ts, the link tags in
+// lib/utm.ts, plug-ins that open no connection, and the email list in server/email-list.ts, which
+// the page mentions only where the list is configured.
+const PrivacyPage = async () => {
   const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
-  const list = emailList() !== null;
+  const list = await run(emailListOn);
   return (
     <main className="page" id="main">
       <div className="wrap">

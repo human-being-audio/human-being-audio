@@ -1350,7 +1350,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the field holds of its input: the analysis, delays, splits, oversamplers, saturation, filters and limiter.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         stft.reset();
         subServo.reset(params.on(ParamId::subShield), params.choice(ParamId::subPolarity) == 1);
         for (auto& x : dryDelayL)
@@ -1362,16 +1363,13 @@ struct Engine::Impl {
         for (auto& x : keyDelayR)
             x = 0.0;
         delayPos = 0;
-
         mainLr4L.reset();
         mainLr4R.reset();
         keyLr4.reset();
         drySubApL.reset();
         drySubApR.reset();
-
         transSplit.reset();
         glueRmsSq = 0.0;
-
         wetOs2L.reset();
         wetOs2R.reset();
         wetOs4L.reset();
@@ -1393,18 +1391,20 @@ struct Engine::Impl {
         drivePreR.reset();
         drivePostL.reset();
         drivePostR.reset();
-
         autoDrySq = 0.0;
         autoWetSq = 0.0;
         smAutoMakeup = 1.0;
-
         postSvfL.reset();
         postSvfR.reset();
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
         audition.reset();
+        keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
+    }
 
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         smForce = static_cast<double>(params[ParamId::force]);
         smParting = static_cast<double>(params[ParamId::parting]);
         smPartWidth = static_cast<double>(params[ParamId::partWidth]);
@@ -1435,7 +1435,6 @@ struct Engine::Impl {
         cachedTransPunch = 1.0e9;
         cachedDrive = -1.0;
         cachedDriveTone = -1.0;
-
         for (auto& x : prevModSend)
             x = 0.0;
         freeSec = 0.0;
@@ -1445,7 +1444,6 @@ struct Engine::Impl {
         releasePpq = -1.0;
         noteSeed = 0;
         prevGate = false;
-
         const int initStale = static_cast<int>(sr);
         for (auto& x : peerReadCursor)
             x = 0;
@@ -1458,7 +1456,6 @@ struct Engine::Impl {
         for (auto& x : peerIdleSamples)
             x = initStale;
         releaseSendBus();
-        keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
         telemetry = {};
     }
 
@@ -1579,6 +1576,7 @@ Engine& Engine::operator=(Engine&&) noexcept = default;
 void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 
 void Engine::setParams(const Params& params) noexcept HBA_NONBLOCKING {
     // Freeze stftSize and osFactor during process() so host latency & bypass dryDelay_ never desync on the audio

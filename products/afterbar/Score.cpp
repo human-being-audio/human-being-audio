@@ -379,13 +379,15 @@ void appendBends(Clip& dest, const Clip& src, int offset) {
         dest.bends.push_back({offset + src.ticks(), 8192});
 }
 
-Clip joined(const Clip& a, const Clip& result, const Clip* b) {
-    Clip out{a.grid};
-    out.drums = a.drums;
-    out.bendRange = std::max({a.bendRange, result.bendRange, b ? b->bendRange : 0});
-    for (auto* section : {&a, &result, b}) {
-        if (!section)
-            continue;
+Clip joined(const std::vector<const Clip*>& sections) {
+    if (sections.empty())
+        throw Error("Join needs MIDI with the same tempo, meter and channel type.");
+    Clip out{sections.front()->grid};
+    out.drums = sections.front()->drums;
+    out.bendRange = 0;
+    for (auto* section : sections)
+        out.bendRange = std::max(out.bendRange, section->bendRange);
+    for (auto* section : sections) {
         if (section->grid != out.grid || section->drums != out.drums || section->notes.empty())
             throw Error("Join needs MIDI with the same tempo, meter and channel type.");
         if (out.bars + section->bars > 128 || out.notes.size() + section->notes.size() > maxNotes)

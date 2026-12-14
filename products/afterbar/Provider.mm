@@ -65,15 +65,28 @@ std::string post(const std::string& key, const std::string& body, std::stop_toke
 } // namespace afterbar
 
 std::string afterbar::credential(Credential action, const std::string& value) {
+    return keychainItem("com.humanbeingaudio.research.afterbar.openai", action, value);
+}
+
+std::string afterbar::keychainItem(const std::string& service, Credential action, const std::string& value) {
     @autoreleasepool {
         NSDictionary* identity = @{
             (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-            (__bridge id)kSecAttrService : @"com.humanbeingaudio.research.afterbar.openai",
+            (__bridge id)kSecAttrService : [NSString stringWithUTF8String:service.c_str()],
             (__bridge id)kSecAttrAccount : @"OpenAI API key"
         };
         NSMutableDictionary* query = [identity mutableCopy];
         OSStatus status;
-        if (action == Credential::load) {
+        if (action == Credential::exists) {
+            // Attributes are stored unencrypted. Only the item's data is behind the access control list.
+            query[(__bridge id)kSecReturnAttributes] = @YES;
+            query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+            CFTypeRef item = nullptr;
+            status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &item);
+            NSDictionary* attributes = CFBridgingRelease(item);
+            if (status == errSecSuccess && attributes)
+                return "saved";
+        } else if (action == Credential::load) {
             query[(__bridge id)kSecReturnData] = @YES;
             query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
             CFTypeRef item = nullptr;
@@ -96,9 +109,12 @@ std::string afterbar::credential(Credential action, const std::string& value) {
             if (status == errSecSuccess)
                 return {};
         }
-        if (status == errSecItemNotFound)
+        if (status == errSecItemNotFound) {
+            if (action == Credential::exists || action == Credential::forget)
+                return {};
             throw std::runtime_error("No saved Afterbar key found.");
-        throw std::runtime_error(std::string(vaultName) + " is unavailable or locked (" + std::to_string(status) +
-                                 "). Check access, or choose Session only.");
+        }
+        throw std::runtime_error("Could not reach " + std::string(vaultName) + " (" + std::to_string(status) +
+                                 "). Allow access when asked, or untick Keep in " + vaultName + ".");
     }
 }

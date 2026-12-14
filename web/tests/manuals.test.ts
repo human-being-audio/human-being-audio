@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { buildSitemap } from "../app/sitemap.ts";
 import { isComposer, isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import {
   anchor,
@@ -25,6 +24,7 @@ import {
   quickStartFor,
 } from "../lib/manuals/kit.ts";
 import { FACTORY_PRESETS } from "../lib/presets.ts";
+import { buildSitemap } from "../lib/sitemap.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
 const read = (filePath: string): string =>

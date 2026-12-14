@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PLAY_EVENT } from "../../../showcase-player.tsx";
+import { dispatchPlay, onPlay } from "../../../../lib/play-event.ts";
 import { POLE_FIELD_WORKLET_CODE } from "../dsp-math.ts";
 import type {
   AdaaOversampleRate,
@@ -101,7 +101,7 @@ const createAudioContext = (AudioCtx: typeof AudioContext): AudioContext => {
   }
 };
 
-const PLAY_OWNER = { slug: "pole-field:experiments" };
+const PLAY_OWNER = "pole-field:experiments";
 
 export const usePoleFieldAudio = (): PoleFieldAudioController => {
   const [activeAudioLab, setActiveAudioLab] = useState<AudioLabId | null>(null);
@@ -231,7 +231,7 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
         stopAllAudio();
         return;
       }
-      window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: PLAY_OWNER }));
+      dispatchPlay(PLAY_OWNER);
       void startLabAudio(labId);
     },
     [activeAudioLab, startLabAudio, stopAllAudio]
@@ -250,14 +250,13 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
 
   useEffect(() => {
     unmountedRef.current = false;
-    const onOtherPlay = (event: Event) => {
-      if (!(event instanceof CustomEvent && event.detail === PLAY_OWNER)) {
+    const stopListening = onPlay((playing) => {
+      if (playing !== PLAY_OWNER) {
         stopAllAudio();
       }
-    };
-    window.addEventListener(PLAY_EVENT, onOtherPlay);
+    });
     return () => {
-      window.removeEventListener(PLAY_EVENT, onOtherPlay);
+      stopListening();
       unmountedRef.current = true;
       if (audioCtxRef.current !== null) {
         closeContextQuietly(audioCtxRef.current);

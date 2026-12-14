@@ -115,7 +115,7 @@ const manual: ProductManual = {
     shape:
       "Ballistic kinematic trajectory: Accel (rhythm to pitch), Rebound (pitch to rhythm), Arc (rise-crest-fall), Gravity (bouncing-ball restitution) or Stutter (continuous rate scrub).",
     trigger:
-      "How ballistic phrases launch: Perform (FIRE/LATCH/MIDI with beat quantization), Auto Bar (last Span of every Cycle), MIDI (pitched note trigger + apex sustain) or Audio (transient threshold trigger).",
+      "How ballistic phrases launch: Perform (FIRE/LATCH/MIDI with beat quantization), Auto Bar (last Span of every Cycle), MIDI (pitched note trigger + apex sustain) or Audio (transient threshold trigger). In Auto Bar, and while Fire or Latch is on, Recoil tells your host its tail never ends.",
     span: "Musical length of one ballistic phrase, from 1/4 Beat to 2 Bars.",
     cycle:
       "Repeat period in Auto Bar mode, from 1 Bar to 8 Bars (the phrase occupies the final Span of each cycle).",

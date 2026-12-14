@@ -677,7 +677,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the lanes hold of their input: the split, delays, modules, oversamplers, feedback, filters and limiter.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         stn.reset();
         threeBandL.reset();
         threeBandR.reset();
@@ -688,7 +689,6 @@ struct Engine::Impl {
         for (auto& x : inDelayR)
             x = 0.0;
         inDelayPos = 0;
-
         const bool anySolo =
             params.on(ParamId::laneASolo) || params.on(ParamId::laneBSolo) || params.on(ParamId::laneCSolo);
         for (int i = 0; i < kLaneCount; ++i) {
@@ -714,7 +714,6 @@ struct Engine::Impl {
         dryOs2R.reset();
         dryOs4L.reset();
         dryOs4R.reset();
-
         postSvfL.reset();
         postSvfR.reset();
         tiltL.reset();
@@ -725,7 +724,10 @@ struct Engine::Impl {
         drySubApR.reset();
         limiter.reset();
         audition.reset();
+    }
 
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         smMix = static_cast<double>(params[ParamId::mix]);
         smOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
         smBusFb = static_cast<double>(params[ParamId::busFeedback]);
@@ -756,7 +758,6 @@ struct Engine::Impl {
         for (auto& x : prevModSend)
             x = 0.0;
         prevSubShieldOn = params.on(ParamId::subShield);
-
         freeSec = 0.0;
         internalBeat = 0.0;
         noteAgeSec = 0.0;
@@ -785,6 +786,7 @@ Engine& Engine::operator=(Engine&&) noexcept = default;
 void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 
 void Engine::setParams(const Params& params) noexcept HBA_NONBLOCKING {
     // Freeze stftSize and osFactor during process() so host latency & bypass dryDelay_ never desync on the audio

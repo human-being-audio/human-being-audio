@@ -837,7 +837,7 @@ class EmailListTests(unittest.TestCase):
         hits = repo_rules.broadcast_send_hits(repo_rules.tracked_files())
         if hits:
             self.fail("The site creates the list's mail as a draft broadcast and the owner sends it by hand from "
-                      "Resend's dashboard: create it with createDraft in web/lib/email-list.ts, and never call a "
+                      "Resend's dashboard: create it with createDraft in web/server/resend.ts, and never call a "
                       "broadcast's send or create one with send: true:\n" + "\n".join(hits))
 
     def test_broadcast_send_precision(self):
@@ -1445,6 +1445,23 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
+    def test_products_start_testing_through_the_shared_macro(self):
+        hits = repo_rules.product_enable_testing_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Start a product's tests with hba_product_tests(<NS>), or hba_enable_catch2_tests() where the "
+                      "product declares its test targets itself, never enable_testing() by hand: the macro also "
+                      "plays every CLAP the product builds in the studio's CLAP host "
+                      "(modules/plugin-host/testing/clap_probe.cpp):\n" + "\n".join(hits))
+
+    def test_juce_starts_only_through_a_local_scoped_initialiser(self):
+        hits = repo_rules.juce_initialiser_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Start JUCE with `const juce::ScopedJuceInitialiser_GUI gui;` declared without `static`, in the "
+                      "test case that needs the message thread. JUCE counts those, so one ending never shuts JUCE down "
+                      "under another. A static one shuts JUCE down at exit after statics it needs and aborts the "
+                      "test binary; initialiseJuce_GUI and shutdownJuce_GUI are not counted, so a scoped one ending "
+                      "leaves the next test with no message thread:\n" + "\n".join(hits))
+
     def test_nothing_beside_juce_is_named_near_or_far(self):
         hits = repo_rules.windows_macro_name_hits(repo_rules.tracked_files())
         if hits:
@@ -1628,6 +1645,39 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             hits = repo_rules.windows_crt_hits(files, root)
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
+
+    def test_a_product_starting_its_tests_by_hand_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/CMakeLists.txt": "if(A_BUILD_TESTS)\n    hba_enable_catch2_tests()  # not enable_testing()\nendif()\n",
+                "products/b/CMakeLists.txt": "# enable_testing() is the macro's\nif(B_BUILD_TESTS)\n    enable_testing()\nendif()\n",
+                "modules/CMakeLists.txt": "enable_testing()\n",
+            })
+            self.assertEqual(repo_rules.product_enable_testing_hits(files, root), ["products/b/CMakeLists.txt:3"])
+
+    def test_juce_started_by_hand_or_statically_is_caught_and_a_local_initialiser_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/tests/ok.cpp": (
+                    "TEST_CASE(\"x\") {\n"
+                    "    const juce::ScopedJuceInitialiser_GUI gui; // not initialiseJuce_GUI() by hand\n"
+                    "}\n"
+                ),
+                "products/a/tests/bad.cpp": (
+                    "TEST_CASE(\"y\") {\n"
+                    "    static const juce::ScopedJuceInitialiser_GUI gui;\n"
+                    "}\n"
+                    "struct Guard {\n"
+                    "    Guard() { juce::initialiseJuce_GUI(); }\n"
+                    "    ~Guard() { juce::shutdownJuce_GUI(); }\n"
+                    "};\n"
+                ),
+            })
+            hits = repo_rules.juce_initialiser_hits(files, root)
+            self.assertEqual([hit.split(": ")[0] for hit in hits],
+                             ["products/a/tests/bad.cpp:2", "products/a/tests/bad.cpp:5", "products/a/tests/bad.cpp:6"])
 
     def test_windows_macro_names_are_caught_beside_juce_only(self):
         with tempfile.TemporaryDirectory() as tmp:

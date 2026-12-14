@@ -23,11 +23,6 @@ using namespace cl;
 using Catch::Approx;
 
 namespace {
-struct ScopedJuceGui {
-    ScopedJuceGui() { juce::initialiseJuce_GUI(); }
-    ~ScopedJuceGui() { juce::shutdownJuce_GUI(); }
-};
-
 // Moves a processor away from its defaults, so a reset is visible.
 void disturb(PluginModel& model) {
     model.set(ParamId::density, 0.9f);
@@ -53,7 +48,7 @@ void requireDefaultState(PluginProcessor& proc) {
 } // namespace
 
 TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eight categories", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     const auto& all = proc.presets.all();
     std::set<std::string> categories;
@@ -73,14 +68,14 @@ TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eig
 }
 
 TEST_CASE("A new instance opens on the default beat", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     requireDefaultState(proc);
     CHECK(proc.presets.currentName() == "Default Beat");
 }
 
 TEST_CASE("State round-trips parameters, curves and the groove bank", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor a;
     PluginModel modelA(a);
     modelA.set(ParamId::density, 0.72f);
@@ -118,7 +113,7 @@ TEST_CASE("State round-trips parameters, curves and the groove bank", "[plugin]"
 }
 
 TEST_CASE("A session saved before Keys loads with Keys off; a new one keeps its Keys", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor saving;
     {
         PluginModel model(saving);
@@ -149,7 +144,7 @@ TEST_CASE("A session saved before Keys loads with Keys off; a new one keeps its 
 }
 
 TEST_CASE("Saving state does not republish the bank", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     const std::uint32_t revision = proc.patterns.revision();
     juce::MemoryBlock first;
@@ -161,7 +156,7 @@ TEST_CASE("Saving state does not republish the bank", "[plugin]") {
 }
 
 TEST_CASE("A Cutline 2 session loads the default state", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     {
         PluginModel model(proc);
@@ -200,7 +195,7 @@ juce::MemoryBlock sessionNaming(std::string_view now, std::string_view was) {
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
           "[plugin][presets]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto keyOf = [](const Preset& p) { return p.category + "/" + p.name; };
     PluginProcessor shipped;
     const auto& bank = shipped.presets.all();
@@ -226,7 +221,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
 
 TEST_CASE("A 3.1.3 session naming Amen opens Jungle Break, the pattern the library lists by its new name",
           "[plugin][presets]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto saved = sessionNaming("Jungle Break", "Amen");
     PluginProcessor restored;
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
@@ -241,7 +236,7 @@ TEST_CASE("A 3.1.3 session naming Amen opens Jungle Break, the pattern the libra
 }
 
 TEST_CASE("State that does not parse loads the default state", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
 
     PluginProcessor garbage;
     {
@@ -268,7 +263,7 @@ TEST_CASE("State that does not parse loads the default state", "[plugin]") {
 }
 
 TEST_CASE("State with another root tag, or with no bank, loads the default state", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto load = [](const juce::XmlElement& xml) {
         PluginProcessor proc;
         {
@@ -297,7 +292,7 @@ TEST_CASE("State with another root tag, or with no bank, loads the default state
 }
 
 TEST_CASE("A parameter the session does not carry takes its default, not the instance's value", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     {
         PluginModel model(proc);
@@ -363,7 +358,7 @@ int laneNote(int lane) {
 } // namespace
 
 TEST_CASE("With the transport playing, the plugin plays the bank it holds", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     FakePlayHead head;
     proc.setPlayHead(&head);
@@ -409,7 +404,7 @@ TEST_CASE("With the transport playing, the plugin plays the bank it holds", "[pl
 }
 
 TEST_CASE("Undo and redo restore a parameter edit", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
 
@@ -449,7 +444,7 @@ GrooveBank withHat(GrooveBank bank, int step) {
 } // namespace
 
 TEST_CASE("One grid gesture is one undo step and one state write", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     BankWrites writes(proc.state.state);
@@ -503,7 +498,7 @@ TEST_CASE("One grid gesture is one undo step and one state write", "[plugin]") {
 }
 
 TEST_CASE("Edits outside a gesture are each their own undo step, written at once", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     BankWrites writes(proc.state.state);
@@ -520,7 +515,7 @@ TEST_CASE("Edits outside a gesture are each their own undo step, written at once
 }
 
 TEST_CASE("The model serves a sanitised bank with the engine's density maps", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     GrooveBank bank = model.groove().bank;
@@ -537,7 +532,7 @@ TEST_CASE("The model serves a sanitised bank with the engine's density maps", "[
 }
 
 TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI through", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     for (const bool slicer : {false, true}) {
         INFO((slicer ? "MIDI Slicer with a held chord" : "drums"));
         PluginProcessor proc;
@@ -650,7 +645,7 @@ TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI thr
 }
 
 TEST_CASE("The model hands the UI every note the engine sent, once", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     FakePlayHead head;
     proc.setPlayHead(&head);
@@ -677,7 +672,7 @@ TEST_CASE("The model hands the UI every note the engine sent, once", "[plugin]")
 }
 
 TEST_CASE("While the Density pad is held, the UI resolves with its Density and Dynamics", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     model.set(ParamId::padProgram, static_cast<float>(PadProgram::density));
@@ -703,7 +698,7 @@ TEST_CASE("While the Density pad is held, the UI resolves with its Density and D
 }
 
 TEST_CASE("processBlock renders finite audition audio", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -722,7 +717,7 @@ TEST_CASE("processBlock renders finite audition audio", "[plugin]") {
 }
 
 TEST_CASE("The audition kit rings out inside the reported host tail", "[plugin][tail]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     constexpr int rate = 48000, block = 256;
     proc.prepareToPlay(rate, block);
@@ -790,7 +785,7 @@ TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin
 }
 
 TEST_CASE("The host reads typed values as the editor's fields do", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     REQUIRE(proc.getParameters().size() == kParamCount);
     // A host's typed entry reads the way the editor's fields do.
@@ -807,7 +802,7 @@ TEST_CASE("The host reads typed values as the editor's fields do", "[plugin][hos
 }
 
 TEST_CASE("A matrix edit, a rename and a curve stroke are each one undo step", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     model.beginMatrixEdit();
@@ -838,7 +833,7 @@ TEST_CASE("A matrix edit, a rename and a curve stroke are each one undo step", "
 }
 
 TEST_CASE("A route set outside a matrix edit is its own undo step", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     const ModRoute route{macroSource(0), destOf(ParamId::density), 0.5f, {}};
@@ -861,7 +856,7 @@ TEST_CASE("A route set outside a matrix edit is its own undo step", "[plugin][ho
 }
 
 TEST_CASE("A macro routed to Density plays, and the engine reports it played", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 512);
     PluginModel model(proc);
@@ -878,7 +873,7 @@ TEST_CASE("A macro routed to Density plays, and the engine reports it played", "
 }
 
 TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
 
@@ -908,7 +903,7 @@ TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage
 }
 
 TEST_CASE("Loading a preset neither releases nor engages Hold", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     model.set(ParamId::padHold, 1.0f);
@@ -926,7 +921,7 @@ TEST_CASE("Loading a preset neither releases nor engages Hold", "[plugin]") {
 }
 
 TEST_CASE("A preset's print is keyed on the values it is drawn from, not only its name and bank", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     std::uint64_t before = 0;
@@ -942,7 +937,7 @@ TEST_CASE("A preset's print is keyed on the values it is drawn from, not only it
 }
 
 TEST_CASE("Wheel nudges coalesce into one undo step and a session load clears history", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     PluginModel model(proc);
     const float start = model.get(ParamId::swing);

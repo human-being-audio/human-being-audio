@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.73,
     "macroNames": [
         "Bright",
         "Pitch",
@@ -128,6 +129,11 @@
             "source": "Macro 4",
             "dest": "wireWidth",
             "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "roomAmt",
+            "amount": 0.35
         },
         {
             "source": "Macro 5",

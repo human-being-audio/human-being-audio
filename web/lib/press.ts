@@ -68,10 +68,12 @@ export interface AudioDemo {
   src: string;
 }
 
+// factory/showcase/build_showcase.py writes the clips, and tests/contracts.test.ts holds them to
+// its shape.
+const DEMOS: Partial<Record<string, readonly AudioDemo[]>> = audioManifest;
+
 export const audioDemos = (slug: ProductSlug): AudioDemo[] =>
-  (audioManifest as Partial<Record<string, readonly AudioDemo[]>>)[slug]?.map(
-    ({ src, title }) => ({ src, title })
-  ) ?? [];
+  DEMOS[slug]?.map(({ src, title }) => ({ src, title })) ?? [];
 
 // The kit's facts are as of its newest release: a date that moves only when something ships.
 export const factsAsOf = (

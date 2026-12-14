@@ -71,6 +71,7 @@ class FirstPhrase final : public juce::Component {
     int position = -1;
     bool analysing = false;
     Processor::InputMonitor& monitor;
+    const KitMemory& kits;
     float left = 0, right = 0;
     int note = 0;
     String inputText;
@@ -212,7 +213,8 @@ class FirstPhrase final : public juce::Component {
     Source clip;
     bool standalone = false, hearClick = false;
     std::function<void()> changed;
-    FirstPhrase(const Recording& rec, Processor::InputMonitor& m) : recording(rec), monitor(m) {
+    FirstPhrase(const Recording& rec, Processor::InputMonitor& m, const KitMemory& k)
+        : recording(rec), monitor(m), kits(k) {
         using namespace juce;
         setOpaque(true);
         setFocusContainerType(FocusContainerType::keyboardFocusContainer);
@@ -268,10 +270,10 @@ class FirstPhrase final : public juce::Component {
         button(identify, "Identify parts", 831, 609, 267, 54);
         button(use, "Use phrase", 536, 609, 273, 54);
         addAndMakeVisible(voice);
-        style(voice, "Voicing", 361, 609, 151, 54);
-        voice.addItemList({"Polyphonic", "Mono", "GM drums"}, 1);
+        style(voice, "Voicing", 334, 609, 178, 54);
+        addVoices(voice);
         addAndMakeVisible(name);
-        style(name, "Part name", 94, 609, 255, 54);
+        style(name, "Part name", 94, 609, 228, 54);
         name.setFont(font(18));
         name.setIndents(13, 17);
         name.setInputRestrictions(24);
@@ -314,7 +316,8 @@ class FirstPhrase final : public juce::Component {
             lane.channel = channel;
         lane.bendRange = source->bendRange;
         name.setText(String::fromUTF8(lane.name.c_str()), false);
-        voice.setSelectedId(1 + int(type), dontSendNotification);
+        // The menu offers the kit chosen last. The part takes it with Use phrase, which reads the notes through it.
+        voice.setSelectedId(voiceItem(type, kits.get()), dontSendNotification);
         renderPreview();
         return song;
     }
@@ -401,8 +404,8 @@ class FirstPhrase final : public juce::Component {
             g.fillRect(115 + int(962LL * position / clip->ticks()), 315, 2, 148);
         }
         label(g, info, {116, 474, 960, 43}, 17, accent, true);
-        label(g, audio ? "ONE INSTRUMENT" : "PART NAME", {94, 567, 254, 32}, 14, muted, true);
-        label(g, "VOICING", {361, 567, 151, 32}, 14, muted, true);
+        label(g, audio ? "ONE INSTRUMENT" : "PART NAME", {94, 567, 228, 32}, 14, muted, true);
+        label(g, "VOICING", {334, 567, 178, 32}, 14, muted, true);
         if (audio)
             label(g, "FULL MIX", {831, 567, 267, 32}, 14, accent, true);
         label(g,

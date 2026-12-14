@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import type { SignupStatus } from "../../lib/email-list.ts";
-import { emailList, isSignupStatus } from "../../lib/email-list.ts";
+import { isSignupStatus } from "../../lib/email-list.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
+import { emailListOn } from "../../server/email-list.ts";
+import { run } from "../../server/runtime.ts";
 import EmailSignup from "../email-signup.tsx";
 
 export const metadata: Metadata = {
@@ -72,7 +74,7 @@ const STATUS: Record<
 // Where the signup and confirm routes land, saying what happened; with no status, the list's own
 // page. Absent until the list is configured.
 const EmailPage = async ({ searchParams }: EmailPageProps) => {
-  if (emailList() === null) {
+  if (!(await run(emailListOn))) {
     notFound();
   }
   const { status } = await searchParams;

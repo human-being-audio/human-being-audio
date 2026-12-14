@@ -1,15 +1,8 @@
 import type { ProductSlug } from "./catalog.ts";
-import {
-  isProductSlug,
-  PRODUCT_SLUGS,
-  PRODUCTS_BY_SLUG,
-  STUDIO,
-} from "./catalog.ts";
+import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { ReleaseNoteEntry } from "./changelog.ts";
 import { changelogPath, compareVersionsDesc } from "./changelog.ts";
 import type { Mail } from "./email-list.ts";
-import type { JsonReader } from "./releases.ts";
-import { publishedEntries, readJson } from "./releases.ts";
 import { BUNDLE, EDITION_SLUGS, nameOf, PAID_SLUGS, PORTAL } from "./store.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -177,26 +170,6 @@ export const previousMonth = (now: number = Date.now()): string => {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1))
     .toISOString()
     .slice(0, 7);
-};
-
-// The listed plug-ins' releases published on GitHub during `month` (YYYY-MM), free ones included:
-// the form beside a free download promises its updates. Drafts and pre-releases are left out, as
-// the site's release list leaves them out.
-export const releasesInMonth = async (
-  month: string,
-  read: JsonReader = readJson
-): Promise<PublishedRelease[]> => {
-  const found: PublishedRelease[] = [];
-  for await (const { row, slug, version } of publishedEntries(read)) {
-    if (
-      isProductSlug(slug) &&
-      typeof row.published_at === "string" &&
-      row.published_at.startsWith(month)
-    ) {
-      found.push({ slug, version });
-    }
-  }
-  return found;
 };
 
 const changelogLink = (slug: ProductSlug) => ({

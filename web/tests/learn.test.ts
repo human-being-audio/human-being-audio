@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
-import { buildSitemap } from "../app/sitemap.ts";
 import { PRODUCTS } from "../lib/catalog.ts";
 import { lessons } from "../lib/lessons.ts";
+import { buildSitemap } from "../lib/sitemap.ts";
 
 void test("four playable lessons link from the correct products and sitemap", () => {
   const listed = new Set(

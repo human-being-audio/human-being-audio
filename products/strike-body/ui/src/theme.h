@@ -28,8 +28,8 @@ using hba::kit::Weight;
 inline constexpr float kHue = 350.0f;
 
 // The hit, from what plays it to what leaves, and the pages beyond it.
-enum class Focus { play, body, shell, wire, punch, drive, output, motion, library };
-inline constexpr int kStationCount = 7;
+enum class Focus { play, body, shell, wire, strike, punch, drive, output, motion, library };
+inline constexpr int kStationCount = 8;
 // The motion tabs: a drawn curve's page (Env 1, Env 2, LFO), the matrix, the responses.
 inline constexpr int kMatrixTab = kModCurveCount;
 inline constexpr int kResponsesTab = kModCurveCount + 1;

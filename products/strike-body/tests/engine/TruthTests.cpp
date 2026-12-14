@@ -28,9 +28,10 @@ TEST_CASE("The click's filter is what the editor draws, across its tone range", 
             const auto c = sb::clickCoefs(tone, fs);
             for (double hz : kHz) {
                 hba::dsp::SvfState state;
+                sb::WireLowpass output(fs);
                 const auto drawn = sb::clickResponse(hz, tone, fs);
                 CAPTURE(fs, tone, hz);
-                CHECK(gainDbAt([&](double x) { return sb::clickFilterTick(state, c, x); }, hz, fs) ==
+                CHECK(gainDbAt([&](double x) { return output.process(sb::clickFilterTick(state, c, x)); }, hz, fs) ==
                       Catch::Approx(toDb(std::abs(drawn))).margin(0.05));
             }
         }
@@ -47,11 +48,15 @@ TEST_CASE("Each wire colour's filters are what the editor draws, across its tone
                 for (double hz : kHz) {
                     hba::dsp::SvfState b, h;
                     const auto drawn = sb::wireResponse(hz, wc, tone, fs);
-                    const auto tick = [&](double x) { return sb::wireFilterTick(wc, b, h, bp, hp, x); };
+                    sb::WireLowpass output(fs);
+                    const auto tick = [&](double x) { return output.process(sb::wireFilterTick(wc, b, h, bp, hp, x)); };
                     CAPTURE(fs, colour, tone, hz);
                     CHECK(gainDbAt(tick, hz, fs) == Catch::Approx(toDb(std::abs(drawn))).margin(0.05));
                     hba::dsp::SvfState b2, h2;
-                    const auto tick2 = [&](double x) { return sb::wireFilterTick(wc, b2, h2, bp, hp, x); };
+                    sb::WireLowpass output2(fs);
+                    const auto tick2 = [&](double x) {
+                        return output2.process(sb::wireFilterTick(wc, b2, h2, bp, hp, x));
+                    };
                     if (std::abs(drawn) > 0.05) // phase where there is level to have one
                         CHECK(phaseDiff(phaseDegAt(tick2, hz, fs), std::arg(drawn) * 180.0 / hba::dsp::kPi) ==
                               Catch::Approx(0.0).margin(1.0));

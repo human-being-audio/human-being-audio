@@ -20,7 +20,6 @@ import {
 } from "../lib/legal.ts";
 import { cardPicture } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
-import { readReleasesForPage } from "../lib/releases.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -47,6 +46,9 @@ import {
   organizationJsonLd,
   pluginPath,
 } from "../lib/structured-data.ts";
+import { readReleasesForPage } from "../server/releases.ts";
+import { run } from "../server/runtime.ts";
+import { readSales } from "../server/sales.ts";
 import EmailSignup from "./email-signup.tsx";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
@@ -245,7 +247,10 @@ const countIn = (filter: ProductFamily | "free"): number =>
     .length;
 
 const Page = async () => {
-  const { releases, errors, unavailable } = await readReleasesForPage();
+  const [{ releases, errors, unavailable }, sales] = await Promise.all([
+    run(readReleasesForPage),
+    run(readSales),
+  ]);
   const now = new Date();
   const isNew = new Set(newLaunches(releases, now).map((r) => r.product));
   const list = spotlightList(releases, now);
@@ -258,7 +263,7 @@ const Page = async () => {
   return (
     <main id="main">
       <JsonLd data={[organizationJsonLd(), catalogueJsonLd(PRODUCTS)]} />
-      <Hero />
+      <Hero sales={sales} />
       <section
         aria-labelledby="plugins-title"
         className="section catalog"
@@ -287,7 +292,7 @@ const Page = async () => {
             }
             list={list}
           />
-          {sellsHere(BUNDLE) && (
+          {sellsHere(BUNDLE, sales) && (
             <div className="bundle-banner">
               <div className="bundle-banner__copy">
                 <p className="bundle-banner__title">
@@ -416,7 +421,7 @@ const Page = async () => {
           </div>
         </div>
       </section>
-      {sellsHere(BUNDLE) && (
+      {sellsHere(BUNDLE, sales) && (
         <section aria-labelledby="buy-title" className="section" id="buy">
           <div className="wrap bundle">
             <div className="section__head">

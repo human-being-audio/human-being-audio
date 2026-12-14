@@ -142,6 +142,7 @@ std::unique_ptr<Page> playPage(Context& ctx) {
     // How hard the hit is played: the layers' gain and the shell's tension bend follow it. Every preset routes
     // Velocity to it (the matrix's first slot), so it follows the keys unless that route is changed.
     p.valueAt(ParamId::force, "FORCE", 1, 2);
+    p.valueAt(ParamId::dynamics, "DYNAMICS", 1, 3);
     // In Kit mode a soft Main hit plays as a Ghost: below this velocity (0: never).
     p.valueAt(ParamId::ghostBelow, "GHOST BELOW", 0, 3).setRelevant([&ctx] {
         return choiceIndex(ctx, ParamId::keyTrack) == 0;
@@ -395,6 +396,88 @@ std::unique_ptr<Page> wirePage(Context& ctx) {
     p.valueAt(ParamId::clickAmt, "CLICK", 1, 2);
     p.valueAt(ParamId::wireDuck, "DUCK", 0, 3);
     p.valueAt(ParamId::wireDuckMs, "DUCK TIME", 1, 3);
+    return page;
+}
+
+std::unique_ptr<Page> strikePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "STRIKE", [] { return std::string("Width and clap"); });
+    Page& p = *page;
+    p.setRole("Open the stereo field over time. Add hand strikes to the wire.");
+    p.tokens(ParamId::clapHands, "CLAP HANDS");
+    p.leftValue(ParamId::wireLevel, "WIRE LEVEL");
+    const auto spreading = [&ctx] { return at(ctx, ParamId::widthTime, false) > 0.0f; };
+    const auto clapping = [&ctx] { return choiceIndex(ctx, ParamId::clapHands) > 0; };
+    p.valueAt(ParamId::attackWidth, "ATTACK WIDTH", 0, 0).setRelevant(spreading);
+    p.valueAt(ParamId::widthTime, "WIDTH TIME", 1, 0);
+    p.valueAt(ParamId::wireWidth, "WIRE TAIL", 0, 1);
+    p.valueAt(ParamId::shellSpread, "SHELL SPREAD", 1, 1);
+    p.valueAt(ParamId::clapGap, "CLAP GAP", 0, 2).setRelevant(clapping);
+    p.valueAt(ParamId::clapTexture, "TEXTURE", 1, 2).setRelevant(clapping);
+    p.valueAt(ParamId::wireTone, "WIRE TONE", 0, 3);
+    p.valueAt(ParamId::wireDecay, "WIRE DECAY", 1, 3);
+
+    constexpr float half = kPlotH * 0.5f;
+    const Axis time{0.0f, 0.2f, false, true};
+    auto& width = p.display(kCentreX, kPlotTop, kCentreW, half);
+    width.setInsets(36.0f, 22.0f, 12.0f, 21.0f);
+    width.watch = [&ctx] {
+        const auto v = playedParams(ctx);
+        return v[ParamId::widthTime] + v[ParamId::attackWidth] * 31.0f + v[ParamId::wireWidth] * 67.0f;
+    };
+    width.onPaint = [&ctx, time, trace = std::make_shared<Trace>()](visage::Canvas& canvas, Graph& g) {
+        hba::kit::drawGrid(canvas, g, time, msLines({10, 40, 100, 200}), Axis{}, {{0.0f, "0%"}, {1.0f, "100%"}});
+        const auto values = playedParams(ctx);
+        const StrikeWidth curve{values[ParamId::attackWidth], values[ParamId::widthTime]};
+        trace->set(sample<240>(time, [&](float t) { return curve.at(1000.0 * t, values[ParamId::wireWidth]); }), 0.0f,
+                   1.0f);
+        trace->draw(canvas, g, Look::light);
+        hba::kit::drawCaption(canvas, g, "Wire width");
+    };
+    auto attack = handleY(ctx.model, "Attack", ParamId::attackWidth);
+    attack.shown = spreading;
+    attack.place = [&ctx](bool live) { return visage::Point{0.0f, at(ctx, ParamId::attackWidth, live)}; };
+    attack.pick = [&ctx](visage::Point u) {
+        setClamped(ctx, ParamId::attackWidth, u.y - playedOffset(ctx, ParamId::attackWidth));
+    };
+    width.addHandle(std::move(attack));
+    auto tail = handle(ctx.model, "Tail", ParamId::widthTime, ParamId::wireWidth);
+    tail.place = [&ctx, time](bool live) {
+        return visage::Point{time.unit(0.001f * at(ctx, ParamId::widthTime, live)), at(ctx, ParamId::wireWidth, live)};
+    };
+    tail.pick = [&ctx, time](visage::Point u) {
+        setClamped(ctx, ParamId::widthTime, 1000.0f * time.value(u.x) - playedOffset(ctx, ParamId::widthTime));
+        setClamped(ctx, ParamId::wireWidth, u.y - playedOffset(ctx, ParamId::wireWidth));
+    };
+    width.addHandle(std::move(tail));
+
+    const Axis spacing{0.0f, 0.1f};
+    auto& clap = p.display(kCentreX, kPlotTop + half, kCentreW, half);
+    clap.setInsets(36.0f, 22.0f, 12.0f, 21.0f);
+    clap.watch = [&ctx] {
+        const auto v = playedParams(ctx);
+        return v[ParamId::clapHands] * 43.0f + v[ParamId::clapGap] + v[ParamId::clapTexture] * 13.0f;
+    };
+    clap.onPaint = [&ctx, spacing, trace = std::make_shared<Trace>()](visage::Canvas& canvas, Graph& g) {
+        hba::kit::drawGrid(canvas, g, spacing, msLines({10, 30, 50, 70, 90}), Axis{}, {{0.0f, ""}, {1.0f, ""}});
+        const auto values = playedParams(ctx);
+        const auto hands = clapOf(values);
+        trace->set(sample<512>(spacing, [&](float t) { return hands.gain(t * 1000.0); }), 0.0f, 1.0f);
+        trace->draw(canvas, g, hands.gaps == 0 ? Look::ghost : Look::light);
+        hba::kit::drawCaption(canvas, g, hands.gaps == 0 ? "Clap off" : "Clap excitation");
+    };
+    auto gap = handleX(ctx.model, "Clap gap", ParamId::clapGap);
+    gap.shown = clapping;
+    gap.place = [&ctx, spacing](bool live) {
+        const float gaps = at(ctx, ParamId::clapHands, live);
+        return visage::Point{spacing.unit(0.001f * gaps * at(ctx, ParamId::clapGap, live)), 0.0f};
+    };
+    gap.pick = [&ctx, spacing](visage::Point u) {
+        const int gaps = choiceIndex(ctx, ParamId::clapHands);
+        if (gaps > 0)
+            setClamped(ctx, ParamId::clapGap,
+                       1000.0f * spacing.value(u.x) / static_cast<float>(gaps) - playedOffset(ctx, ParamId::clapGap));
+    };
+    clap.addHandle(std::move(gap));
     return page;
 }
 
@@ -716,6 +799,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(bodyPage(ctx));
         addPage(shellPage(ctx));
         addPage(wirePage(ctx));
+        addPage(strikePage(ctx));
         addPage(punchPage(ctx));
         addPage(drivePage(ctx));
         addPage(outputPage(ctx));

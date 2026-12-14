@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { buildSitemap } from "../app/sitemap.ts";
 import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
@@ -17,6 +16,7 @@ import {
   scopedHeadingId,
   versionAnchor,
 } from "../lib/changelog.ts";
+import { buildSitemap } from "../lib/sitemap.ts";
 
 const RELEASE_NOTE_FILE = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?\.md$/u;
 

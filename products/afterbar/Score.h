@@ -40,5 +40,5 @@ inline size_t uploadFrames(size_t frames, double sampleRate) {
 }
 std::string waveUrl(const Clip& clip, size_t first = 0, std::string* note = nullptr);
 void appendBends(Clip& dest, const Clip& src, int offset);
-Clip joined(const Clip& a, const Clip& result, const Clip* b);
+Clip joined(const std::vector<const Clip*>& sections);
 } // namespace afterbar

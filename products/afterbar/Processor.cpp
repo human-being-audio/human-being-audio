@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
+#include "Account.h"
+#include <hba/host/editor_scale.h>
 
 namespace afterbar {
-Processor::Processor()
+Processor::Processor(juce::File settings)
     : AudioProcessor(BusesProperties{}
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      lastKit(std::move(settings)) {
+    book.restore(newSong(lastKit.get()));
     auditionLevel = new juce::AudioParameterFloat(juce::ParameterID{"audition", 1}, "Audition level", 0.f, 1.f, 1.f);
     addParameter(auditionLevel);
     if (standaloneApp())
@@ -19,11 +23,20 @@ Processor::~Processor() {
     cancelPendingUpdate();
 }
 
-void Processor::begin(std::shared_ptr<Work> work, std::string secret, bool review) {
+void Processor::begin(std::shared_ptr<Work> work, bool review) {
     if (running)
         throw std::runtime_error("A request is already running.");
-    services.run([this, work, secret = std::move(secret), review, send = services.request] {
+    services.run([this, work, review, send = services.request] {
         try {
+            // The first request in the process reads the saved key, so a system prompt follows the player's click.
+            const auto secret = [&] {
+                try {
+                    return account->key(work->stop.get_token());
+                } catch (...) {
+                    work->keyFailed = true;
+                    throw;
+                }
+            }();
             auto submit = [&](const auto& body) {
                 if (work->stop.stop_requested())
                     throw std::runtime_error("Cancelled.");
@@ -49,8 +62,11 @@ void Processor::handleAsyncUpdate() {
     if (!running)
         return;
     auto work = std::move(running);
-    if (work->stop.stop_requested())
-        work->error = "Cancelled. Charges may still apply.";
+    if (work->stop.stop_requested()) {
+        // Nothing is sent before the stage leaves preparing, the read of the key included.
+        work->error = work->stage == Stage::preparing ? "Cancelled." : "Cancelled. Charges may still apply.";
+        work->keyFailed = false;
+    }
     if (work->error.isEmpty() && !work->analyse) {
         bool changed = false;
         {
@@ -155,7 +171,7 @@ void Processor::setStateInformation(const void* data, int size) {
         float level = 1.f;
         auto song = size > 0 ? readSong({static_cast<const std::uint8_t*>(data), size_t(size)},
                                         standaloneApp() ? &settings : nullptr, &level)
-                             : Song{};
+                             : newSong(lastKit.get());
         if (standaloneApp())
             song.send = Send::off;
         *auditionLevel = level;
@@ -181,4 +197,9 @@ void Processor::setStateInformation(const void* data, int size) {
 }
 } // namespace afterbar
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new afterbar::Processor(); }
+juce::File (*afterbar::Processor::playerSettings)() = [] {
+    return hba::host::EditorScaleDefault(JucePlugin_Name).file();
+};
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new afterbar::Processor(afterbar::Processor::playerSettings());
+}

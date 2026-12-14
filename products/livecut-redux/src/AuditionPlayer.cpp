@@ -299,7 +299,7 @@ void AuditionPlayer::render(float* left, float* right, int numSamples, bool tran
             }
         }
         if (left != nullptr)
-            left[i] += l;
+            left[i] += right != nullptr ? l : 0.5f * (l + r);
         if (right != nullptr)
             right[i] += r;
         if (!s.playing && s.tailPos >= s.tailLength)

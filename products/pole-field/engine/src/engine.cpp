@@ -197,7 +197,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the filterbank holds of its input: its lattices, oversamplers, splits, delays, limiter and follower.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         for (auto& sp : subSplit)
             sp.reset();
         postSideHp.reset();
@@ -228,11 +229,6 @@ struct Engine::Impl {
         prevMakeupL = 1.0;
         prevMakeupR = 1.0;
         snapNewMakeup = false;
-
-        for (auto* s : {&morphX,    &morphY,     &morphZ,   &freq,    &res,        &transform,  &drive,
-                        &asym,      &spread,     &mix,      &subLock, &subSplitHz, &fitCos,     &fitSin,
-                        &inputGain, &outputGain, &limitAmt, &ceiling, &fmAmount,   &envSensGain})
-            s->reset();
         for (auto& st : smStagesL)
             st.reset();
         for (auto& st : smStagesR)
@@ -241,10 +237,17 @@ struct Engine::Impl {
         smMakeupR.reset();
         for (auto& se : smStageEnable)
             se.reset();
-
         envState = 0.0;
-        fmSinePhase = 0.0;
-        splitCoefs = hba::dsp::butterworth(110.0, sampleRate);
+        activeHold = 0;
+        sampleIndex = 0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        for (auto* s : {&morphX,    &morphY,     &morphZ,   &freq,    &res,        &transform,  &drive,
+                        &asym,      &spread,     &mix,      &subLock, &subSplitHz, &fitCos,     &fitSin,
+                        &inputGain, &outputGain, &limitAmt, &ceiling, &fmAmount,   &envSensGain})
+            s->reset();
         noteCount = 0;
         activeNote = -1;
         glideSt = 0.0;
@@ -259,8 +262,8 @@ struct Engine::Impl {
         noteSeed = 0;
         sources = {};
         sends = {};
-        sampleIndex = 0;
-        activeHold = 0;
+        fmSinePhase = 0.0;
+        splitCoefs = hba::dsp::butterworth(110.0, sampleRate);
         telemetry = {};
     }
 
@@ -741,6 +744,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING {

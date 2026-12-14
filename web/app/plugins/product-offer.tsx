@@ -17,6 +17,7 @@ import {
   sellsHere,
   storeKey,
 } from "../../lib/store.ts";
+import type { Sales } from "../../lib/store.ts";
 import EmailSignup from "../email-signup.tsx";
 import SaleTerms from "../sale-terms.tsx";
 
@@ -90,6 +91,7 @@ const BundleNotes = ({ buy, product }: BundleNotesProps) => (
 export interface ProductOfferProps {
   product: Product;
   release: ProductRelease | undefined;
+  sales: Sales;
   unavailable: boolean;
 }
 
@@ -101,10 +103,11 @@ export interface ProductOfferProps {
 export const ProductOffer = ({
   product,
   release,
+  sales,
   unavailable,
 }: ProductOfferProps) => {
   const { slug, name } = product;
-  const { buy, bundle, linked } = productOffer(product, process.env, {
+  const { buy, bundle, linked } = productOffer(product, sales, {
     hasRelease: release !== undefined,
     unavailable,
   });
@@ -167,7 +170,7 @@ export const ProductOffer = ({
             >
               Source on GitHub ↗
             </a>
-            {inEdition(slug) && sellsHere(BUNDLE) && (
+            {inEdition(slug) && sellsHere(BUNDLE, sales) && (
               <Link className="btn btn--quiet" href="/#buy">
                 Included in {nameOf(BUNDLE)} →
               </Link>
@@ -203,14 +206,19 @@ export const ProductOffer = ({
 export interface ProductFilesProps {
   product: Product;
   release: ProductRelease | undefined;
+  sales: Sales;
 }
 
 // Every file of the release, with its size and SHA-256, including the ones the store delivers.
-export const ProductFiles = ({ product, release }: ProductFilesProps) => {
+export const ProductFiles = ({
+  product,
+  release,
+  sales,
+}: ProductFilesProps) => {
   if (release === undefined) {
     return null;
   }
-  const { linked } = productOffer(product);
+  const { linked } = productOffer(product, sales);
   return (
     <details className="files">
       <summary>Files and checksums</summary>

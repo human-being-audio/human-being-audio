@@ -15,7 +15,7 @@ struct Work {
     juce::String title, error;
     Generation job;
     Song submitted, result;
-    bool analyse = false;
+    bool analyse = false, keyFailed = false;
     Invoice bill;
     juce::String receipt() const {
         if (bill.calls.empty())
@@ -36,7 +36,6 @@ struct Work {
 };
 
 struct Services {
-    std::function<decltype(credential)> vault = credential;
     std::function<decltype(post)> request = post;
 
     template <typename Task> auto run(Task task) {

@@ -28,12 +28,13 @@ double wireTau(const Params& p, Articulation art) {
                     perf::t60TauSeconds(at(p, ParamId::wireDecay)) * profileFor(art).wireDecayMult);
 }
 
-// The wire's envelope times its duck: e^(-t/tau) x (1 - duck e^(-t/tauDuck)).
 double wireGainAt(const Params& p, double seconds, Articulation art) {
     const double duck = std::clamp(at(p, ParamId::wireDuck), 0.0, 1.0);
     const double duckTau = perf::t60TauSeconds(at(p, ParamId::wireDuckMs));
     const double t = std::max(0.0, seconds);
-    return std::exp(-t / wireTau(p, art)) * (1.0 - duck * std::exp(-t / duckTau));
+    const auto clap = clapOf(p);
+    const double tail = std::max(0.0, t - clap.tailMs() * 0.001);
+    return clap.gain(t * 1000.0) * std::exp(-tail / wireTau(p, art)) * (1.0 - duck * std::exp(-t / duckTau));
 }
 } // namespace
 
@@ -136,7 +137,7 @@ double wireLevelDb(const Params& p, double seconds, Articulation art) {
     const double tauW = wireTau(p, art);
     const double factor = duck * (1.0 + tauW / duckTau);
     const double tPeak = factor > 1.0 ? duckTau * std::log(factor) : 0.0;
-    const double peak = wireGainAt(p, tPeak, art);
+    const double peak = wireGainAt(p, std::max(tPeak, 0.001 * clapOf(p).tailMs()), art);
     return dbOf(wireGainAt(p, seconds, art)) - dbOf(peak);
 }
 
@@ -173,12 +174,13 @@ double clickSeconds(const Params& p, Articulation /*art*/) {
     const auto burst = static_cast<int>(std::lround(kClickBurstSeconds * kClickRate));
     const double noise = kClickNoiseGain * kClickNoiseGain * kNoiseVariance * std::pow(g, 2.0 * burst);
     hba::dsp::SvfState onBurst{}, onImpulse{};
+    WireLowpass burstLowpass(kClickRate), impulseLowpass(kClickRate);
     double env = 1.0, noisePower = 0.0, peak = 0.0, previousDb = 0.0;
     const int limit = static_cast<int>(0.2 * kClickRate);
     for (int n = 0; n < limit; ++n, env *= g) {
-        const double y = clickFilterTick(onBurst, c, n < burst ? env : 0.0);
+        const double y = burstLowpass.process(clickFilterTick(onBurst, c, n < burst ? env : 0.0));
         // The impulse response, `burst` samples late: h[n - burst], what the noise's first sample reaches now.
-        const double h = clickFilterTick(onImpulse, c, n == burst ? 1.0 : 0.0);
+        const double h = impulseLowpass.process(clickFilterTick(onImpulse, c, n == burst ? 1.0 : 0.0));
         noisePower = g * g * noisePower + noise * h * h;
         const double power = y * y + noisePower;
         if (power > peak) {

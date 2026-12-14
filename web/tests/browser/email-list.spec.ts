@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { Effect } from "effect";
 
 import { PRODUCTS } from "../../lib/catalog.ts";
-import { emailList } from "../../lib/email-list.ts";
+import { emailListOn } from "../../server/email-list.ts";
 
 // A free plug-in's page: its downloads are where the list's form sits once there is a list.
 const free = PRODUCTS.find((product) => product.tier === "free")?.slug ?? "";
@@ -10,7 +11,10 @@ const free = PRODUCTS.find((product) => product.tier === "free")?.slug ?? "";
 test("without the email list configured, no page offers a signup or mentions the list", async ({
   request,
 }) => {
-  test.skip(emailList() !== null, "this server has the email list configured");
+  test.skip(
+    Effect.runSync(emailListOn),
+    "this server has the email list configured"
+  );
   const pages = await Promise.all(
     ["/", "/support", "/privacy", `/plugins/${free}`].map(async (path) => {
       const response = await request.get(path);

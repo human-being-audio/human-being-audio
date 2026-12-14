@@ -11,6 +11,7 @@
 
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
+#include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
@@ -94,6 +95,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     int blockSize_ = 512;
     juce::CriticalSection frozenLock_;
     UserSample pendingFrozenLive_{};
+    hba::host::StereoDryDelay dryDelay_;
     std::vector<float> monoScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();

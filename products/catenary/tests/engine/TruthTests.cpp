@@ -205,6 +205,27 @@ TEST_CASE("Engine polyphonic rendering, Coupled Resonators, VPM, Formant, and Ch
     CHECK(engine.tailSeconds(params, ct::defaultRoutes()) > 0.4);
 }
 
+TEST_CASE("A route that lengthens the release lengthens the tail, with its source at rest", "[engine][tail]") {
+    ct::Engine engine;
+    engine.prepare(48000.0, 256);
+    ct::Params p;
+    const double plain = engine.tailSeconds(p, ct::defaultRoutes());
+    const auto release = ct::Matrix::destFor(ct::ParamId::ampRelease);
+    REQUIRE(release.has_value());
+    ct::ModRoutes routes = ct::defaultRoutes();
+    routes[0].source = ct::ModSource::mod1;
+    routes[0].dest = *release;
+    routes[0].amount = 0.8f;
+    // The route's top end: the release moved 0.8 of its reach in octaves, as the engine plays it.
+    const double rest = p[ct::ParamId::ampRelease];
+    const double top = rest * std::exp2(0.8 * ct::Matrix::destInfo(*release).reach);
+    INFO("resting, the tail is " << plain << " s; the route takes the release from " << rest << " to " << top << " ms");
+    CHECK(engine.tailSeconds(p, routes) - plain ==
+          Catch::Approx((top - rest) * 0.001 * 1.333).epsilon(1.0e-4)); // the envelope idles 1.333 releases on
+    routes[0].amount = -0.8f;
+    CHECK(engine.tailSeconds(p, routes) >= plain);
+}
+
 TEST_CASE("Acoustic Chamber flushes stale diffusion feedback when muted and re-enabled", "[engine]") {
     ct::Engine eng;
     eng.prepare(48000.0, 256);
