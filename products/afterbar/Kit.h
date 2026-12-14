@@ -96,16 +96,10 @@ class KitMemory {
     }
 };
 
-// A part's voice menu. On a drum part it ends with Custom keys, and it can open from the kit named above the roll.
+// A part's voice menu. On a drum part it ends with Custom keys.
 class VoiceMenu final : public juce::ComboBox {
-    juce::Component* anchor = nullptr;
-
   public:
     std::function<void()> customKeys;
-    void open(juce::Component& target) {
-        anchor = &target;
-        showPopup();
-    }
     void showPopup() override {
         if (!isEnabled())
             return;
@@ -122,14 +116,12 @@ class VoiceMenu final : public juce::ComboBox {
                                  safe->customKeys();
                          });
         }
-        auto& target = anchor ? *anchor : static_cast<juce::Component&>(*this);
-        anchor = nullptr;
         menu.setLookAndFeel(&getLookAndFeel());
         menu.showMenuAsync(juce::PopupMenu::Options()
-                               .withTargetComponent(&target)
+                               .withTargetComponent(this)
                                .withItemThatMustBeVisible(selected)
                                .withInitiallySelectedItem(selected)
-                               .withMinimumWidth(std::max(getWidth(), target.getWidth()))
+                               .withMinimumWidth(getWidth())
                                .withMaximumNumColumns(1)
                                .withStandardItemHeight(getHeight() - 2),
                            [safe = SafePointer<VoiceMenu>(this)](int result) {

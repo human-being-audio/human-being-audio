@@ -75,7 +75,7 @@ void Processor::handleAsyncUpdate() {
             if (book.get() != work->submitted) {
                 result.send = Send::off;
                 recovered = std::move(result);
-                work->error = "The project changed. Restore the paid result with Recover take. Undo returns here.";
+                work->error = "The project changed meanwhile. Recover take opens the paid result.";
             } else {
                 preview.stop();
                 try {

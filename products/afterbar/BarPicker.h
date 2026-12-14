@@ -133,7 +133,7 @@ class BarPicker final : public juce::Component {
             auto existing = std::find_if(slots.begin(), slots.end(),
                                          [&](int slot) { return song.lane().at(slot)->notes == draft->notes; });
             fresh = existing == slots.end();
-            message = fresh ? "New combination ready. The original takes stay in place."
+            message = fresh ? "New combination."
                             : "Matches " + name(*existing) + ". Pick a different bar to make a new take.";
             if (running)
                 audition();
@@ -168,7 +168,7 @@ class BarPicker final : public juce::Component {
         next.setName("Later takes");
         play.setColour(Button::textColourOffId, accent);
         solo.setToggleable(true);
-        solo.setTooltip("Isolate this part. Turn off to hear the other audible tracks.");
+        solo.setTooltip("Hear this part alone. Turn off to hear the other audible parts with it.");
         play.onClick = [this] {
             if (running)
                 stop();
@@ -259,20 +259,19 @@ class BarPicker final : public juce::Component {
     void paint(juce::Graphics& g) override {
         if (choices.empty())
             return;
-        label(g, "VARY    /    " + String(song.lane().name).toUpperCase() + "    /    LOCAL PREVIEW", {15, 6, 587, 29},
-              14, accent, true);
-        label(g, "Pick a take for each bar", {14, 37, 587, 51}, 33, ink, true);
-        label(g,
-              "TAKES   " + String(page + 1) + "-" + String(std::min(int(slots.size()), page + pageSize)) + " / " +
-                  String(slots.size()),
-              {15, 91, 164, 33}, 13, muted, true);
-        label(g, "YOUR TAKE", {15, 447, 159, 30}, 12, muted, true);
+        heading(g, "Pick bars    /    " + String(song.lane().name), {15, 6, 587, 29}, accent);
+        headline(g, "Pick a take for each bar", {14, 37, 587, 51});
+        heading(g,
+                "Takes   " + String(page + 1) + "-" + String(std::min(int(slots.size()), page + pageSize)) + " / " +
+                    String(slots.size()),
+                {15, 91, 164, 33});
+        heading(g, "Your take", {15, 447, 159, 30});
         label(g, String(choices.size()) + " bars    /    " + String(song.lane().selected()->grid.bpm, 1) + " BPM",
               {15, 473, 166, 28}, 14, ink);
         for (int b = 0; b < int(choices.size()); ++b) {
             int x = left + b * width();
             auto hue = colour(choices[b]);
-            label(g, "BAR " + String(b + 1), {x + 10, 91, width() - 12, 33}, 13, hue, true);
+            heading(g, "Bar " + String(b + 1), {x + 10, 91, width() - 12, 33}, hue);
             g.setColour(hue.withAlpha(.12f));
             g.fillRoundedRectangle(float(x + 3), 450.f, float(width() - 6), 52.f, 4);
             g.setColour(hue);
@@ -280,9 +279,7 @@ class BarPicker final : public juce::Component {
             auto title = width() >= 140 ? name(choices[b]) : slotName(choices[b]);
             label(g, title, {x + 11, 458, width() - 20, 40}, 15, hue, true);
         }
-        label(g, "Choose a row for the whole phrase. Play loop uses a guide sound for this part.", {15, 513, 870, 34},
-              16, ink);
-        label(g, message, {15, 549, 865, 33}, 15, draft ? muted : hues[0]);
+        label(g, message, {15, 513, 865, 34}, 15, draft ? muted : hues[0]);
     }
     void paintOverChildren(juce::Graphics& g) override {
         if (cursor < 0 || !draft)

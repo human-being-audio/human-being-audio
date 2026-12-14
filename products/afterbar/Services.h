@@ -21,7 +21,7 @@ struct Work {
         if (bill.calls.empty())
             return {};
         if (!bill.metered)
-            return "Cost unavailable. Check OpenAI usage.";
+            return "Price unknown. Check OpenAI usage.";
         long long in = 0, read = 0, written = 0, out = 0;
         for (auto& u : bill.calls) {
             in += u.input;

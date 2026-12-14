@@ -47,7 +47,7 @@ struct Recording {
     bool silent() const { return live && (trace.audio ? peak <= silenceThreshold : trace.notes.empty()); }
     String guidance() const {
         if (!live)
-            return "Press Esc to cancel.";
+            return "Esc cancels.";
         if (silent())
             return trace.audio ? "Check the source and input monitoring." : "Check MIDI routing to Afterbar.";
         return "Keep the transport running.";

@@ -42,27 +42,29 @@ Route route(const Song& s, bool band, const Source& extra) {
                     r.mixLane = i;
     }
     r.bars = audio ? 0 : s.bars;
-    auto fail = [&](std::string why) {
+    auto fail = [&](std::string why, std::string need) {
         r.issue = std::move(why);
+        r.need = std::move(need);
         return r;
     };
     if (!s.audible(s.focus) && !band && !extract)
-        return fail("Unmute the target or include it in the solo group.");
+        return fail("Unmute the target or include it in the solo group.", "Needs " + s.lane().name + " audible");
     if (s.mode == Mode::vary) {
         if (band)
-            return fail("Vary writes three takes for the focused part.");
+            return fail("Vary writes three takes for the focused part.", "Needs one part");
         auto c = s.lane().selected();
         if (!c || c->notes.empty())
-            return fail("Select a MIDI phrase to vary. Transcribe audio first.");
+            return fail("Select a MIDI phrase to vary. Transcribe audio first.", "Needs MIDI selected");
         if (c->bars > variationBars || c->notes.size() > 256)
-            return fail("Select a phrase up to 8 bars and 256 notes for three variations.");
+            return fail("Select a phrase up to 8 bars and 256 notes for three variations.", "Needs a shorter phrase");
         if (s.lane().takes.size() + variationCount > takeLimit)
-            return fail("Vary needs three free take slots. Save and clear takes first.");
+            return fail("Vary needs three free take slots. Save and clear takes first.", "Needs three free takes");
         if (s.lane().voice == Voice::mono) {
             int end = 0;
             for (auto n : c->notes) {
                 if (n.tick < end)
-                    return fail("This phrase has overlapping notes. Choose Polyphonic before varying it.");
+                    return fail("This phrase has overlapping notes. Choose Polyphonic before varying it.",
+                                "Needs a polyphonic voice");
                 end = n.tick + n.length;
             }
         }
@@ -82,17 +84,19 @@ Route route(const Song& s, bool band, const Source& extra) {
                 else if (l.b && !l.b->audio.empty())
                     slot = 1;
                 else if (extract)
-                    return fail("Select a lane with a mix in A or B. Mute or solo lanes to choose outputs.");
+                    return fail("Select a part with a mix in A or B. Mute or solo parts to choose outputs.",
+                                "Needs a mix in A or B");
                 else if (!band)
                     return fail(l.selected()
                                     ? l.name +
                                           " is already MIDI. Choose Continue or Replace, or import audio into A or B."
-                                    : "Import or capture audio in A or B to transcribe " + l.name + ".");
+                                    : "Import or capture audio in A or B to transcribe " + l.name + ".",
+                                "Needs audio in A or B");
                 else
                     continue;
             }
             if (r.bars && r.bars != l.at(slot)->bars)
-                return fail("Transcribing together requires equal lengths.");
+                return fail("Transcribing together requires equal lengths.", "Needs equal lengths");
             r.bars = l.at(slot)->bars;
         } else if (extract)
             slot = standalone;
@@ -112,16 +116,19 @@ Route route(const Song& s, bool band, const Source& extra) {
         if (!c && !extract && s.mode != Mode::part) {
             if (band && !l.a && !l.b && l.takes.empty())
                 continue;
-            return fail("Select a clip on " + l.name + " or choose New part to write its first phrase.");
+            return fail("Select a clip on " + l.name + " or choose New part to write its first phrase.",
+                        "Needs a clip on " + l.name);
         }
         if (s.mode == Mode::bridge && !l.b)
-            return fail("Add a landing in B on " + l.name + " to bridge from A.");
+            return fail("Add a landing in B on " + l.name + " to bridge from A.",
+                        band ? "Needs a landing in B on " + l.name : "Needs a landing in B");
         if (l.takes.size() >= takeLimit)
-            return fail(l.name + " has 32 takes. Save and clear a take first.");
+            return fail(l.name + " has 32 takes. Save and clear a take first.", "Needs a free take on " + l.name);
         r.targets.push_back(i);
     }
     if (r.targets.empty())
-        return fail(audio ? "Choose an audible recording in A or B." : "Choose an audible clip or use New part.");
+        return fail(audio ? "Choose an audible recording in A or B." : "Choose an audible clip or use New part.",
+                    audio ? "Needs audio in A or B" : "Needs an audible clip");
     size_t samples = 0;
     std::optional<Grid> grid;
     for (int i = 0; i < s.count(); ++i) {
@@ -142,7 +149,7 @@ Route route(const Song& s, bool band, const Source& extra) {
             if (!c)
                 continue;
             if (grid && *grid != c->grid)
-                return fail("Use one tempo and meter. Check " + l.name + " or mute it.");
+                return fail("Use one tempo and meter. Check " + l.name + " or mute it.", "Needs one tempo and meter");
             grid = c->grid;
             if (!c->audio.empty() || includesPrint(*c, s.mode))
                 r.audio.push_back({i, slot, c});
@@ -150,20 +157,20 @@ Route route(const Song& s, bool band, const Source& extra) {
     }
     if (extra) {
         if (r.extraLane < 0)
-            return fail("Select an available audio reference.");
+            return fail("Select an available audio reference.", "Needs an available reference");
         if (grid && *grid != extra->grid)
-            return fail("The extra audio needs the same tempo and meter.");
+            return fail("The extra audio needs the same tempo and meter.", "Needs one tempo and meter");
         r.audio.push_back({r.extraLane, s.lanes[r.extraLane].a == extra ? 0 : 1, extra, true});
         context = true;
     }
     for (auto& a : r.audio)
         samples += uploadFrames(a.frames(), a.audio().sampleRate) * (a.audio().right.empty() ? 1 : 2);
     if (samples > 33'500'000)
-        return fail("Too much audio. Shorten the clips or mute a recording.");
+        return fail("Too much audio. Shorten the clips or mute a recording.", "Needs less audio");
     if (!context && s.brief.empty())
-        return fail("Describe the music or import a phrase first.");
+        return fail("Describe the music or import a phrase first.", "Needs a brief or a phrase");
     if (r.bars < 1 || r.bars > 64)
-        return fail("Choose 1 to 64 bars.");
+        return fail("Choose 1 to 64 bars.", "Needs 1 to 64 bars");
     return r;
 }
 
@@ -235,7 +242,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             anchored = true;
         }
         if (clip.grid != p.grid)
-            throw Error("The band needs one tempo and meter. Mute incompatible tracks.");
+            throw Error("The band needs one tempo and meter. Mute the parts that differ.");
         auto addSpace = [&] {
             if (!mapsSpace(clip, s.mode, supplemental))
                 return;

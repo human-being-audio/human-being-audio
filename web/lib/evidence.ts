@@ -102,7 +102,8 @@ export interface TestSource {
 
 const drivesEditor = (body: string, tags: string): boolean =>
   body.includes(".createEditor()") &&
-  body.includes("findChildWithID") &&
+  // Afterbar's controls sit inside zones: its tests find them with byId.
+  (body.includes("findChildWithID") || body.includes("byId(")) &&
   !tags.includes("[.");
 
 export const countTests = (

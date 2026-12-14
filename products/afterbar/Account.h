@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Roll.h"
+#include "Sheet.h"
+#include "Tick.h"
 #include <atomic>
 #include <future>
 #include <mutex>
@@ -184,7 +185,7 @@ class Account {
                     if (current.state == State::ready)
                         return secret;
                     if (!current.canSend())
-                        throw std::runtime_error("Connect to OpenAI first.");
+                        throw std::runtime_error("No key saved. Connect to OpenAI.");
                     was = current.state;
                 }
                 std::string value, why;
@@ -205,7 +206,7 @@ class Account {
                 if (!saved) {
                     if (current.state == State::unknown)
                         current = Status::of(State::none);
-                    throw std::runtime_error("Connect to OpenAI first.");
+                    throw std::runtime_error("No key saved. Connect to OpenAI.");
                 }
                 if (!why.empty()) {
                     current = Status::of(State::failed, true, juce::String::fromUTF8(why.c_str()));
@@ -225,36 +226,10 @@ class Account {
     }
 };
 
-// The account sheet the Panel shows: the key field, Keep in the vault and Connect; once connected, where the key is
+// The account sheet: the key field, Keep in the vault and Connect; once connected, where the key is
 // kept, Replace key and Remove key.
 class AccountSheet final : public juce::Component {
     using String = juce::String;
-    class Tick final : public juce::ToggleButton {
-        void paintButton(juce::Graphics& g, bool over, bool) override {
-            const bool on = getToggleState();
-            const float alpha = isEnabled() ? 1.f : .55f;
-            const juce::Rectangle<float> box{1.f, float(getHeight()) / 2.f - 8.f, 16.f, 16.f};
-            if (on) {
-                g.setColour(accent.withMultipliedAlpha(alpha));
-                g.fillRoundedRectangle(box, 3.f);
-                juce::Path check;
-                check.startNewSubPath(box.getX() + 4.f, box.getCentreY() + .5f);
-                check.lineTo(box.getX() + 7.f, box.getCentreY() + 3.5f);
-                check.lineTo(box.getRight() - 3.5f, box.getY() + 4.5f);
-                g.setColour(ground);
-                g.strokePath(check,
-                             juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            } else {
-                g.setColour((over ? muted : quiet).withMultipliedAlpha(alpha));
-                g.drawRoundedRectangle(box.reduced(.5f), 3.f, 1.2f);
-            }
-            if (hasKeyboardFocus(false)) {
-                g.setColour(ink);
-                g.drawRoundedRectangle(box.expanded(2.5f), 4.5f, 1.f);
-            }
-            label(g, getButtonText(), getLocalBounds().withTrimmedLeft(27), 14, isEnabled() ? ink : muted);
-        }
-    };
     enum class Job { connect, remove };
     Account& account;
     juce::TextEditor field;
@@ -447,10 +422,10 @@ class AccountSheet final : public juce::Component {
         g.setColour(accent);
         g.fillRoundedRectangle(31, 23, 34, 3, 1);
         if (entry) {
-            label(g, replacing ? "Replace key" : "Connect to OpenAI", {30, 37, 524, 31}, 23, ink, true);
-            label(g, "OPENAI API KEY", {30, 82, 490, 20}, 12, accent, true);
+            headline(g, replacing ? "Replace key" : "Connect to OpenAI", {30, 33, 524, 36});
+            heading(g, "OpenAI API key", {30, 82, 490, 20}, accent);
         } else {
-            label(g, "Connected to OpenAI", {30, 37, 524, 31}, 23, ink, true);
+            headline(g, "Connected to OpenAI", {30, 33, 524, 36});
             label(g, s.kept ? "Key kept in " + String(vaultName) + "." : String("Key kept for this session."),
                   {30, 72, 524, 24}, 15, muted);
         }
@@ -458,5 +433,35 @@ class AccountSheet final : public juce::Component {
         g.setFont(font(13));
         g.drawFittedText(message, 30, entry ? 154 : 104, 524, 34, juce::Justification::centredLeft, 2, .95f);
     }
+};
+
+// The account sheet in the editor's sheet frame, which has no Apply or Cancel of its own on this sheet.
+class AccountPage final : public Sheet::Page {
+  public:
+    AccountSheet view;
+    AccountPage(Sheet& frame, Account& account) : Page(frame), view(account) {
+        view.setName("Account");
+        view.setComponentID("Account");
+        view.setBounds(304, 275, 584, 257);
+        view.close = [this] { sheet.close(); };
+        frame.add(*this);
+    }
+    juce::Component& body() override { return view; }
+    void prepare(juce::TextButton& apply, juce::TextButton& cancel) override {
+        apply.setVisible(false);
+        cancel.setVisible(false);
+        view.open();
+    }
+    void accept() override {}
+    void escape() override { view.leave(); }
+    bool focus() override {
+        view.focus();
+        return true;
+    }
+    void collect() override {
+        if (view.collect())
+            sheet.linked();
+    }
+    void closed(bool) override { view.reset(); }
 };
 } // namespace afterbar

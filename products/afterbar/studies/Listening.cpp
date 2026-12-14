@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "tests/Paid.h"
 #include <hba/core/test/environment.h>
 #include "Compose.h"
 #include "Provider.h"
@@ -77,7 +78,7 @@ void setCondition(Proposal& p, std::string_view condition) {
 }
 
 TEST_CASE("Measure bass responses against counterbalanced keyboard echoes", "[.listening]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     const auto arm = hba::core::test::environment("AFTERBAR_STUDY");
     REQUIRE(key);
     REQUIRE(arm);
@@ -129,7 +130,7 @@ TEST_CASE("Measure bass responses against counterbalanced keyboard echoes", "[.l
 }
 
 TEST_CASE("A second instrument answers one ringing mallet in 7/8", "[.listening-odd]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     REQUIRE(std::filesystem::create_directory("odd"));
     Song s;
