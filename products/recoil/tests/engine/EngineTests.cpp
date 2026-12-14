@@ -171,6 +171,49 @@ TEST_CASE("Engine: all 6 internal kits, all 5 shapes, Reverse, Freeze, and MIDI 
     CHECK(!eng.telemetry().phraseActive);
 }
 
+TEST_CASE("Engine: Auto Bar, a held Fire and a held Latch play with no input, so the tail is infinite",
+          "[engine][tail]") {
+    struct Case {
+        const char* name;
+        rc::TriggerMode trigger;
+        rc::ParamId held;
+    };
+    for (const Case c : {Case{"Auto Bar", rc::TriggerMode::autoBar, rc::ParamId::count},
+                         Case{"Fire", rc::TriggerMode::perform, rc::ParamId::fire},
+                         Case{"Latch", rc::TriggerMode::perform, rc::ParamId::latch}}) {
+        INFO(c.name);
+        rc::Engine eng;
+        eng.prepare(kSr, 128);
+        rc::Params p = rc::Params::defaults();
+        p[rc::ParamId::trigger] = static_cast<float>(c.trigger);
+        p[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+        p[rc::ParamId::mix] = 1.0f;
+        if (c.held != rc::ParamId::count)
+            p[c.held] = 1.0f;
+        eng.setRoutes(rc::ModRoutes{});
+
+        // Four bars of silence in, transport playing.
+        const int frames = static_cast<int>(4.0 * 4.0 * 60.0 / 140.0 * kSr);
+        std::vector<float> l(static_cast<std::size_t>(frames), 0.0f), r(static_cast<std::size_t>(frames), 0.0f);
+        for (int pos = 0; pos < frames; pos += 128) {
+            const int n = std::min(128, frames - pos);
+            eng.process(p, {140.0, static_cast<double>(pos) * 140.0 / 60.0 / kSr, true}, l.data() + pos, r.data() + pos,
+                        n);
+        }
+        float peak = 0.0f;
+        for (std::size_t i = 0; i < l.size(); ++i)
+            peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+        CHECK(peak > 1.0e-2f);
+        CHECK(std::isinf(eng.tailSeconds(p, rc::ModRoutes{})));
+
+        if (c.held != rc::ParamId::count)
+            p[c.held] = 0.0f;
+        else
+            p[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::perform);
+        CHECK(std::isfinite(eng.tailSeconds(p, rc::ModRoutes{})));
+    }
+}
+
 TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longest space settings", "[engine]") {
     rc::Engine eng;
     eng.prepare(kSr, 128);
@@ -187,7 +230,6 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
 
     const auto routes = rc::ModRoutes{};
     eng.setRoutes(routes);
-    const double reportedTail = eng.tailSeconds(p, routes);
 
     // Fire a short burst (~0.25 s) then release and measure tail until staying below -90 dBFS.
     constexpr int kExcite = 12000;
@@ -198,6 +240,8 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
     }
 
     p[rc::ParamId::fire] = 0.0f;
+    // Fire held plays on: what the host must wait for is the tail once it is released.
+    const double reportedTail = eng.tailSeconds(p, routes);
     constexpr int kMeasureSec = 8;
     const int tailFrames = static_cast<int>(kSr * kMeasureSec);
     std::vector<float> tl(static_cast<std::size_t>(tailFrames), 0.0f);
@@ -229,8 +273,6 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
     rp[rc::ParamId::spaceMix] = 0.0f;
     rp[rc::ParamId::mix] = 1.0f;
     rp[rc::ParamId::fire] = 1.0f;
-    const double ringTail = ringEng.tailSeconds(rp, routes);
-    CHECK(ringTail >= 1.05);
     // Run long enough to finish the 1/2-beat phrase and trigger Beat-1 Ring, then release fire.
     constexpr int kRingExcite = 10500;
     std::vector<float> rl(kRingExcite, 0.0f), rr(kRingExcite, 0.0f);
@@ -240,6 +282,8 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
                         rr.data() + pos, n);
     }
     rp[rc::ParamId::fire] = 0.0f;
+    const double ringTail = ringEng.tailSeconds(rp, routes);
+    CHECK(ringTail >= 1.05);
     const int rTailFrames = static_cast<int>(kSr * 2.0);
     std::vector<float> rtl(static_cast<std::size_t>(rTailFrames), 0.0f);
     std::vector<float> rtr(static_cast<std::size_t>(rTailFrames), 0.0f);

@@ -36,6 +36,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
@@ -116,7 +117,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<bool> pendingStateRestore_{false};
     std::atomic<bool> suppressParamPrepare_{false};
-    bool wasBypassed_ = false;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};

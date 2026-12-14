@@ -217,6 +217,140 @@ TEST_CASE("Bypassed, the plug-in plays its input late by its latency, and silenc
     }
 }
 
+namespace {
+// A host's stream for the bypass cases: one input played block by block, each block through the effect or its bypass,
+// and what came out.
+struct BypassRun {
+    juce::AudioProcessor& processor;
+    std::vector<std::vector<float>> in, out;
+    int played = 0;
+
+    static constexpr int kBlock = 512;
+
+    BypassRun(juce::AudioProcessor& p, int frames) : processor(p) {
+        in.assign(static_cast<std::size_t>(p.getTotalNumInputChannels()), std::vector<float>(frames, 0.0f));
+        out.assign(static_cast<std::size_t>(p.getTotalNumOutputChannels()), std::vector<float>(frames, 0.0f));
+    }
+
+    void noise(int from, int to, float level, int seed) {
+        juce::Random random(seed);
+        for (auto& channel : in)
+            for (int i = from; i < to; ++i)
+                channel[static_cast<std::size_t>(i)] = level * (random.nextFloat() - 0.5f);
+    }
+
+    void play(int blocks, bool bypassed) {
+        juce::AudioBuffer<float> buffer(std::max(static_cast<int>(in.size()), static_cast<int>(out.size())), kBlock);
+        juce::MidiBuffer midi;
+        for (int block = 0; block < blocks; ++block, played += kBlock) {
+            buffer.clear();
+            for (std::size_t ch = 0; ch < in.size(); ++ch)
+                buffer.copyFrom(static_cast<int>(ch), 0, in[ch].data() + played, kBlock);
+            if (bypassed)
+                processor.processBlockBypassed(buffer, midi);
+            else
+                processor.processBlock(buffer, midi);
+            midi.clear();
+            for (std::size_t ch = 0; ch < out.size(); ++ch)
+                std::copy_n(buffer.getReadPointer(static_cast<int>(ch)), kBlock, out[ch].data() + played);
+        }
+    }
+
+    // The first sample in [from, to) of a main output that is not the input `latency` samples late, or -1.
+    int firstNotLate(int from, int to, int latency, int& channel) const {
+        const int dry = std::min(processor.getMainBusNumInputChannels(), static_cast<int>(out.size()));
+        for (channel = 0; channel < dry; ++channel)
+            for (int i = from; i < to; ++i) {
+                const float expected =
+                    i >= latency ? in[static_cast<std::size_t>(channel)][static_cast<std::size_t>(i - latency)] : 0.0f;
+                if (out[static_cast<std::size_t>(channel)][static_cast<std::size_t>(i)] != expected)
+                    return i;
+            }
+        return -1;
+    }
+
+    double rms(int from, int to) const {
+        double sum = 0.0;
+        for (const auto& channel : out)
+            for (int i = from; i < to; ++i)
+                sum += static_cast<double>(channel[static_cast<std::size_t>(i)]) * channel[static_cast<std::size_t>(i)];
+        return std::sqrt(sum / std::max(1, static_cast<int>(out.size()) * (to - from)));
+    }
+};
+
+int blocksFor(int samples) { return (samples + BypassRun::kBlock - 1) / BypassRun::kBlock; }
+} // namespace
+
+TEST_CASE("A host's reset as it turns the bypass on leaves the bypass playing its input late, with no gap",
+          "[formats][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    if (processor->getMainBusNumInputChannels() == 0)
+        return;
+    const int latency = processor->getLatencySamples();
+    const int before = blocksFor(latency) + 2, after = blocksFor(latency) + 2;
+    BypassRun run(*processor, (before + after) * BypassRun::kBlock);
+    run.noise(0, (before + after) * BypassRun::kBlock, 1.0f, 4243);
+    run.play(before, false);
+    // JUCE's AU wrapper resets the plug-in as the host turns its bypass on (kAudioUnitProperty_BypassEffect).
+    processor->reset();
+    run.play(after, true);
+    int channel = 0;
+    const int at = run.firstNotLate(before * BypassRun::kBlock, run.played, latency, channel);
+    INFO("output " << channel << ", sample " << at - before * BypassRun::kBlock << " of the bypass after a reset is "
+                   << "not the input " << latency << " samples late: reset() must leave the bypass's delay "
+                   << "(hba::host::StereoDryDelay) as it is; only prepareToPlay empties it");
+    CHECK(at == -1);
+}
+
+TEST_CASE("Back from a bypass, the effect plays its input late by its latency before its own sound takes over",
+          "[formats][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    if (processor->getMainBusNumInputChannels() == 0)
+        return;
+    const int latency = processor->getLatencySamples();
+    const int effect = 4, bypassed = blocksFor(latency) + 2, back = blocksFor(latency) + 2;
+    BypassRun run(*processor, (effect + bypassed + back) * BypassRun::kBlock);
+    run.noise(0, (effect + bypassed + back) * BypassRun::kBlock, 1.0f, 4244);
+    run.play(effect, false);
+    run.play(bypassed, true);
+    const int returned = run.played;
+    run.play(back, false);
+    int channel = 0;
+    const int at = run.firstNotLate(returned, returned + latency, latency, channel);
+    INFO("output " << channel << ", sample " << at - returned << " after the bypass ended is not the input " << latency
+                   << " samples late: what the host sent before the bypass ended still plays, through "
+                   << "hba::host::StereoDryDelay's advance() and blend()");
+    CHECK(at == -1);
+}
+
+TEST_CASE("Back from a bypass on silence, nothing the effect held from before it plays", "[formats][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    if (processor->getMainBusNumInputChannels() == 0)
+        return;
+    const int latency = processor->getLatencySamples();
+    const int loud = blocksFor(24000), bypassed = blocksFor(latency) + 2, back = blocksFor(latency + 12000);
+    BypassRun run(*processor, (loud + bypassed + back) * BypassRun::kBlock);
+    run.noise(0, loud * BypassRun::kBlock, 1.0f, 4245);
+    run.play(loud, false);
+    run.play(bypassed, true);
+    const int returned = run.played;
+    run.play(back, false);
+
+    const auto fresh = plugin();
+    BypassRun quiet(*fresh, back * BypassRun::kBlock);
+    quiet.play(back, false);
+    const double heard = run.rms(returned, run.played), rest = quiet.rms(0, quiet.played);
+    INFO("back from a bypass on silence the effect plays "
+         << juce::Decibels::gainToDecibels(heard, -200.0) << " dBFS, a fresh one "
+         << juce::Decibels::gainToDecibels(rest, -200.0) << " dBFS: the effect's tails and "
+         << "delays are from before the bypass. Empty them on the first block after it, when "
+         << "hba::host::StereoDryDelay::advance() says so (the engine's clearAudio())");
+    CHECK(heard <= 2.0 * rest + 1.0e-5);
+}
+
 TEST_CASE("The editor's size survives a save and reload of the session", "[formats][state]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto saver = plugin();

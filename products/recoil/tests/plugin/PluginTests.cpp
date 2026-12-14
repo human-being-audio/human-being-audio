@@ -204,10 +204,7 @@ TEST_CASE("Processor getTailLengthSeconds delegates to Engine::tailSeconds and c
     model.set(rc::ParamId::spaceMix, 0.65f);
     model.set(rc::ParamId::spaceDecay, 600.0f);
     model.set(rc::ParamId::fire, 1.0f);
-
-    const double tail = proc->getTailLengthSeconds();
-    REQUIRE(std::isfinite(tail));
-    REQUIRE(tail > 0.5);
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
 
     juce::AudioBuffer<float> buf(2, 256);
     juce::MidiBuffer midi;
@@ -216,6 +213,9 @@ TEST_CASE("Processor getTailLengthSeconds delegates to Engine::tailSeconds and c
         proc->processBlock(buf, midi);
     }
     model.set(rc::ParamId::fire, 0.0f);
+    const double tail = proc->getTailLengthSeconds();
+    REQUIRE(std::isfinite(tail));
+    REQUIRE(tail > 0.5);
 
     const int tailBlocks = static_cast<int>(std::ceil((tail + 1.0) * 48000.0 / 256.0)) + 8;
     for (int b = 0; b < tailBlocks; ++b) {

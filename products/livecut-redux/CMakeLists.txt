@@ -180,6 +180,7 @@ if(LC_BUILD_PLUGIN)
     # Livecut stays at top level so build/dev/Livecut_artefacts matches studio.json and CI; expose HBA_PLUGIN now so
     # hba_product_tests builds the shared hba_program_tests suite against it.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN Livecut)
+    set_property(TARGET Livecut PROPERTY HBA_CLAP_PROBE --infinite Hold=1)
 endif()
 
 hba_product_tests(LC)

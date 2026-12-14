@@ -192,7 +192,7 @@ export const practice = {
     sources: [
       [
         "products/aperture/engine/src/engine.cpp",
-        985,
+        988,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],

@@ -121,6 +121,19 @@ struct ModMatrix {
     static constexpr std::pair<double, double> bounds(const Routes& routes, Dest dest) noexcept {
         return modSumBounds(routes, dest, kSourceTable);
     }
+
+    // `params` with every route at the low end of its travel, and at the high end, as an engine plays them: what a
+    // reported tail must cover however the sources move. A parameter a route moves lies between the two.
+    template <typename Params>
+    static std::pair<Params, Params> ends(const Params& params, const Routes& routes) noexcept {
+        Sums lowest{}, highest{};
+        for (std::size_t d = 0; d < lowest.size(); ++d) {
+            const auto [lo, hi] = bounds(routes, static_cast<Dest>(d));
+            lowest[d] = lo;
+            highest[d] = hi;
+        }
+        return {apply(params, lowest), apply(params, highest)};
+    }
 };
 
 } // namespace hba::core
