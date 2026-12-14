@@ -29,6 +29,12 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 - [motion.py](motion.py) defines six new camera paths, ring positions and beat responses. [forms.py](forms.py) uses the mesh, studio and materials in `public/metal/hook.blend` from [Signal Matter](../blender/README.md). Run `./series/forms.sh pulse` on the production Mac to replace one 168-frame plate and scene, or omit the argument for all six. The renderer uses Blender 5.2.2 LTS on Metal. Keep hand-edited scenes separately. The return and tunnel use the original flagship plates.
 - The opening speech uses Lily and Eleven v4. The closing line is the approved Signal Matter recording. After changing a line, move that product’s `prompt.mp3` aside and explicitly run `zsh -lic '.venv/bin/python series/sessions.py record datum'` from `film/` with the shell key available. This uses credits. Keep the selected take because new readings can vary.
 
+### Remanence
+
+For the dub cut, copy `~/Movies/HBA - Remanence Dub/Source/film/public/sessions/remanence/` over the original Remanence assets. Use the new intro, mix, waveform and three editor takes together. Render with `.venv/bin/python series/deliver_sessions.py "$dest" remanence`.
+
+The 56-second edit runs at half the usual tempo. Each comparison plays two bars dry and two through the tape. The full mix uses the exact solo performances, including the snare send on beat three. The final close-up follows that send. See [the score](effects/README.md) for automation and [the takes](takes/README.md) for capture.
+
 ### Tract Form
 
 The Tract Form replacement uses the native editor at 30 fps. Its three performances use the score’s MIDI and automation at 48 kHz, with 1,600 samples per frame. The native takes go straight through the format and hash checks in `takes.py`. Each shot can override the shared focus rectangle to frame the ribbon, pattern or operator pairs.

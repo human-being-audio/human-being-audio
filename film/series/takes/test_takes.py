@@ -36,6 +36,11 @@ class Sessions(unittest.TestCase):
                     self.assertLessEqual(shot["bar"], 9)
                     self.assertGreater(takes.start(shot), 0)
 
+    def test_dub_reprises_the_last_bar_of_the_snare_take(self):
+        edit = takes.sessions()["remanence"]
+        self.assertTrue(edit.get("native"), "Match the editor to the dub score")
+        self.assertEqual(edit["detail"], {"shot": 3, "trim": takes.FRAMES - 84})
+
     def test_bad_video(self):
         with self.assertRaisesRegex(ValueError, "nb_frames"):
             takes.check({"nb_frames": "335"}, {"nb_frames": "336"})

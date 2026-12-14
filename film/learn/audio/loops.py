@@ -105,6 +105,7 @@ def play(product, patch, events=(), *, source=None, lanes=None, frames=LENGTH, r
         "preset": preset,
         "events": sorted(midi),
         "frames": frames,
+        "beatSamples": BEAT,
         "lanes": lanes or {},
         "chords": [],
     }
