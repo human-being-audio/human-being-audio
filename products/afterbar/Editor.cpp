@@ -1005,6 +1005,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         add(sheet, "Panel", 0, 0, 1192, 820);
         sheet.setVisible(false);
         sheet.changed = [this] { refresh(); };
+        // The account answers in its own time, so only what shows it follows: a refresh then would write the project
+        // back over a field the player is typing in.
+        sheet.linked = [this] {
+            link();
+            if (start.isVisible())
+                start.sync(p.account->status().connected(), bool(p.running), problem ? status : String{});
+        };
         sheet.saveBars = [this](const Song& original, Clip clip) {
             guard([&] {
                 auto s = original;
@@ -1763,6 +1770,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                                                             : line);
         generate.setColour(TextButton::textColourOffId, !p.running && plan.issue.empty() ? ground : ink);
     }
+    void link() {
+        const auto s = p.account->status();
+        account.setButtonText(s.connected() ? "OpenAI" : "Connect");
+        account.setTooltip("OpenAI API key and " + String(vaultName));
+        account.setColour(TextButton::textColourOffId,
+                          s.state == Account::State::saved || s.state == Account::State::ready ? accent : ink);
+    }
     void refresh() {
         auto snapshot = p.book.get();
         if (snapshot != view && hearingPrint)
@@ -1821,11 +1835,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         destination.setSelectedId(1 + int(view.send), dontSendNotification);
         destination.setColour(ComboBox::outlineColourId, view.send == Send::off ? line : accent);
         detect.setEnabled(free && c && !c->audio.empty());
-        const auto link = p.account->status();
-        account.setButtonText(link.connected() ? "OpenAI" : "Connect");
-        account.setTooltip("OpenAI API key and " + String(vaultName));
-        account.setColour(TextButton::textColourOffId,
-                          link.state == Account::State::saved || link.state == Account::State::ready ? accent : ink);
+        link();
         input.changeItemText(3, "MIDI x" + String(view.count()));
         auto harmony = l.arpSource >= 0 ? view.lanes[l.arpSource].selected() : Source{};
         const bool arpReady = free && harmony && !harmony->notes.empty() && !harmony->drums;

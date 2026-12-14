@@ -326,6 +326,45 @@ TEST_CASE("A vault failure opens the sheet with its reason, and no reason shows 
     CHECK(machine.saved() == "sk-saved-test-key");
 }
 
+TEST_CASE("The account sheet opened while the vault is still being asked takes a key at once", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine;
+    std::unique_lock held(machine.vault->lock);
+    Instance a;
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    auto& field = find<juce::TextEditor>(sheet, "API key");
+    CHECK(machine.account->status().busy);
+    CHECK(field.isVisible());
+    CHECK(field.isEnabled());
+    CHECK(find(sheet, "Connect").isEnabled());
+    CHECK(sheet.getDescription().isEmpty());
+    field.setText("sk-typed-test-key", false);
+    held.unlock();
+    until([&] { return machine.account->status().state == Account::State::none && !machine.account->status().busy; });
+    CHECK(field.isEnabled());
+    CHECK(field.getText() == "sk-typed-test-key");
+    press(sheet, "Connect");
+    until([&] { return !a.panel().isVisible(); });
+    CHECK(machine.saved() == "sk-typed-test-key");
+}
+
+TEST_CASE("The account's answer arriving while a field is being typed in leaves the typing", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    std::unique_lock held(machine.vault->lock);
+    Instance a;
+    REQUIRE(a.p.book.get().grid.bpm != 75);
+    // The field reports its text on the next turn of the message loop. The vault answers before that turn.
+    find<juce::TextEditor>(*a.editor, "Tempo").setText("75");
+    held.unlock();
+    while (machine.account->status().busy)
+        juce::Thread::sleep(1);
+    dynamic_cast<juce::Timer&>(*a.editor).timerCallback();
+    CHECK(a.linked());
+    until([&] { return a.p.book.get().grid.bpm == 75; });
+}
+
 TEST_CASE("A vault that could not be asked when the editor opened is asked again when the sheet opens", "[account]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Machine machine("sk-saved-test-key");
