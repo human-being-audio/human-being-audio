@@ -70,14 +70,14 @@ CUTS = {
         ('12-talking-reese', {'color': .66, 'macro1': .54, 'macro2': .35}),
     ],
     'remanence': [
-        ('motor-dive-echo', {'mix': .51, 'macro4': .4}),
-        ('spring-dub-chamber', {'mix': .57, 'feedback': .75, 'macro4': .32}),
-        ('reverse-spring-swell', {'mix': .55, 'spring': .88}),
+        ('Single rim echo', {'headBeats': '1/4', 'head1Time': 700., 'feedback': 0., 'mix': .29}),
+        ('Offbeat guitar', {'headBeats': '1/8.', 'head1Time': 525., 'feedback': 0., 'mix': .29}),
+        ('Backbeat throw', {'headBeats': '1/8', 'head1Time': 350., 'feedback': .24, 'mix': .37, 'sendThrow': True}),
     ],
 }
 
 
-def play(product, name, midi=(), beats=16, src=None, key=None, chords=(), **changes):
+def preset(product, name, **changes):
     patch = json.loads((FILM.parent / 'products' / product / 'presets' / (name + '.json')).read_text())
     params = patch.get('params', patch)
     if name == 'glitch-warpcut-drill':
@@ -85,11 +85,19 @@ def play(product, name, midi=(), beats=16, src=None, key=None, chords=(), **chan
     if changes.keys() - params.keys():
         raise KeyError((name, changes.keys() - params.keys()))
     params.update(changes)
+    return patch
+
+
+def play(product, name, midi=(), beats=16, src=None, key=None, chords=(), **changes):
+    return bounce(product, preset(product, name, **changes), midi, beats, src, key, chords)
+
+
+def bounce(product, patch, midi=(), beats=16, src=None, key=None, chords=(), automation=()):
     events = []
     for at, length, pitch, vel in midi:
         events.extend([(round(at * BEAT), pitch, vel), (round((at + length) * BEAT), pitch, 0)])
     n = round(beats * BEAT)
-    data = {'product': product, 'preset': patch, 'events': sorted(events), 'frames': n, 'chords': chords}
+    data = {'product': product, 'preset': patch, 'events': sorted(events), 'frames': n, 'chords': chords, 'automation': automation}
     payload = (json.dumps(data) + '\n').encode()
     for pcm in (src, key):
         if pcm is not None:
@@ -99,7 +107,7 @@ def play(product, name, midi=(), beats=16, src=None, key=None, chords=(), **chan
     raw = subprocess.check_output([BIN / exe], input=payload)
     audio = np.frombuffer(raw, 'f4').reshape(n, 2).astype(float)
     if not np.isfinite(audio).all() or abs(audio).max() < 1e-6:
-        raise ValueError(f'Invalid bounce from {name}')
+        raise ValueError(f'Invalid bounce from {product}')
     return audio
 
 
@@ -178,10 +186,6 @@ SONGS = {
                        ((.5, 14), (1.5, 10), (2.5, 7), (4, 7), (5.5, 3), (6.75, 0),
                         (8, 10), (9.5, 14), (10, 17), (11, 14), (12.5, 10), (13.5, 5), (14.5, 0)),
                        ('069', '0b', '069', '03b'), '38 Finger Snap', '17-ukg-skipper', .055),
-    'remanence': Song(32, (0, 0, 5, 3), '23-speaker-safe-warm-sub', '54-lofi-bit-organ', '51-comb-resin-pluck',
-                      ((0, 7), (1.5, 3), (2, 0), (4.75, 3), (5.5, 0),
-                       (8, 8), (9.5, 5), (10, 0), (12, 7), (13.5, 3)),
-                      ('06b', '07', '06b', '039'), '33 Rimshot Crack Snare', '16-halftime-weight-41', .063, True),
 }
 
 
@@ -280,6 +284,9 @@ def master(mix):
 
 
 def render(slug):
+    if slug == 'remanence':
+        from dub import render_dub
+        return render_dub()
     s = SONGS[slug]
     kick, snare, small, hats = rhythm(s)
     drums = kick + snare + small + hats
@@ -299,7 +306,6 @@ def render(slug):
         'livecut-redux': (drums, drums, bed),
         'pole-field': (bass, held, fifths),
         'prism-vein': (bass, held, fifths),
-        'remanence': (mono, snips, stabs),
     }
     c = []
     peers = (None,) * 3
@@ -329,7 +335,6 @@ def render(slug):
         'livecut-redux': z + level(lead, -27),
         'pole-field': level(drums, -19) + x * 1.45 + y * .84 + z * .69 + level(lead, -25),
         'prism-vein': level(drums, -19) + x * 1.43 + y * .81 + z * .75 + level(lead, -26),
-        'remanence': level(kick + hats, -19) + level(bass, -20) + x + y * 1.4 + z * .82,
     }[slug]
     hook = scored.copy()
     hook[BAR:] *= np.linspace(.98, .63, len(hook) - BAR)[:, None]

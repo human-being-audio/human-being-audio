@@ -72,6 +72,22 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
     const auto src = input(frames);
     const auto key = std::is_same_v<Engine, cd::Engine> ? input(frames) : Bus{};
     const auto& chords = request.at("chords");
+    struct Change {
+        int sample;
+        rm::ParamId id;
+        float value;
+    };
+    std::vector<Change> changes;
+    if constexpr (std::is_same_v<Engine, rm::Engine>) {
+        for (const auto& event : request.at("automation")) {
+            const int sample = event.at(0);
+            if (sample < 0 || sample >= frames || sample % block ||
+                (!changes.empty() && sample < changes.back().sample))
+                throw std::runtime_error("Order automation at 64-sample block boundaries");
+            changes.push_back({sample, rm::findParam(event.at(1).get<std::string>()).value(), event.at(2)});
+        }
+    }
+    auto next = changes.begin();
     Bus out(2 * frames);
     for (int at = 0; at < frames + latency; at += block) {
         const int count = std::min(block, frames + latency - at);
@@ -102,10 +118,13 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
                 e->setParams(params);
             }
             e->process(l, r, nullptr, nullptr, left, right, count);
+        } else if constexpr (std::is_same_v<Engine, rm::Engine>) {
+            while (next != changes.end() && next->sample == at) {
+                params[next->id] = next->value;
+                ++next;
+            }
+            e->process(params, {bpm / 2, ppq / 2, true}, left, right, count);
         } else {
-            if constexpr (std::is_same_v<Engine, rm::Engine>)
-                if (patch->name == "Motor Dive Echo")
-                    params[rm::ParamId::brake] = ppq >= 12.0 && ppq < 14.0 ? 1.0f : 0.0f;
             e->process(params, {bpm, ppq, true}, left, right, count);
         }
         for (int i = std::max(0, latency - at); i < count; ++i) {
