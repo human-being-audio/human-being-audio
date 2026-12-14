@@ -590,7 +590,7 @@ namespace {
 double freshTail(const pf::PluginProcessor& proc, double rate) {
     pf::Engine engine;
     const auto params = proc.currentParams();
-    engine.prepare(rate, 256, pf::kQualityFactors[static_cast<std::size_t>(params.choice(pf::ParamId::quality))]);
+    engine.prepare(rate, pf::kQualityFactors[static_cast<std::size_t>(params.choice(pf::ParamId::quality))]);
     return engine.tailSeconds(params, proc.routes(), proc.imprint.get());
 }
 
