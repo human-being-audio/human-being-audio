@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Panel.h"
+#include "About.h"
 #include "Activity.h"
 #include "FirstPhrase.h"
 #include "Recording.h"
@@ -202,6 +203,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     TextEditor brief, bars, tempo, meter, length, title;
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tips{this};
+    Wordmark wordmark;
+    hba::host::StudioAboutPage about{aboutConfig()};
+    void showAbout() {
+        about.open();
+        refresh();
+    }
     String status = "Choose a lane, then drop music on A or load the example.", receipt;
     bool problem = false;
     int midiTick = -1;
@@ -970,12 +977,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 lane.channel = 10;
             else if (lane.channel == 10)
                 lane.channel = 1;
+            std::string kitNote;
+            if (auto read = lane.readThroughKit(0); !read.empty())
+                kitNote = " " + read;
             start.clip.reset();
             p.skipWelcome = true;
             bool midi = lane.selected() && !lane.selected()->notes.empty();
-            commit(std::move(s), midi ? "MIDI ready. Drop a WAV below the notes or choose Print sound to add "
-                                        "instrument tone before generating."
-                                      : "Source ready in A. Check the request and estimate before generating.");
+            commit(std::move(s), String(midi ? "MIDI ready. Drop a WAV below the notes or choose Print sound to add "
+                                               "instrument tone before generating."
+                                             : "Source ready in A. Check the request and estimate before generating.") +
+                                     String::fromUTF8(kitNote.c_str()));
             remember(item);
         };
         start.again.onClick = [this] {
@@ -1046,6 +1057,17 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         sheet.analyse = [this] { run(true); };
+        addAndMakeVisible(wordmark);
+        wordmark.onClick = [this] { showAbout(); };
+        start.wordmark.onClick = [this] { showAbout(); };
+        addChildComponent(about);
+        about.onClosed = [this] {
+            refresh();
+            if (sheet.isVisible())
+                sheet.grabKeyboardFocus();
+            else if (auto& mark = start.isVisible() ? start.wordmark : wordmark; mark.isEnabled() && mark.isShowing())
+                mark.grabKeyboardFocus();
+        };
         view = p.book.get();
         receipt = view.receipt;
         p.notifyEditor = [this] { finishRequest(); };
@@ -1085,11 +1107,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!getWidth() || !getHeight())
             return;
         for (auto* child : getChildren())
-            if (child->getComponentID().isNotEmpty())
+            if (child->getComponentID().isNotEmpty() && child != &about)
                 child->setTransform(designScale());
+        about.setBounds(getLocalBounds());
     }
     void paintOverChildren(Graphics& g) override {
-        if (start.isVisible())
+        if (start.isVisible() || about.isVisible())
             return;
         if (recording.active() && !sheet.isVisible() && p.captureLane < view.count()) {
             g.addTransform(designScale());
@@ -1280,7 +1303,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             g.setColour(line);
             g.fillRect(0, y, design.extent.width, 1);
         }
-        masthead(g);
         auto head = [&](String text, int x, int w) { label(g, text, {x, 52, w, 32}, 12, muted, true); };
         auto& focus = view.lane();
         g.setColour(hues[view.focus].withAlpha(.07f));
@@ -1460,6 +1482,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         label(g, status, {40, 783, 1128, 37}, 14, problem ? Colour(0xffffa190) : ink);
     }
     bool keyPressed(const KeyPress& k) override {
+        if (about.isVisible())
+            return about.keyPressed(k);
         if (sheet.isVisible())
             return sheet.keyPressed(k);
         if (!p.standaloneApp() && k.getKeyCode() == KeyPress::spaceKey)
@@ -1502,7 +1526,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         return false;
     }
     bool isInterestedInFileDrag(const StringArray& files) override {
-        return !sheet.isVisible() && !busy() && files.size() >= 1 && files.size() <= maxLanes;
+        return !sheet.isVisible() && !about.isVisible() && !busy() && files.size() >= 1 && files.size() <= maxLanes;
     }
     void fileDragEnter(const StringArray& files, int, int) override {
         if (start.isVisible() && !start.clip && isInterestedInFileDrag(files)) {
@@ -1767,7 +1791,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || untouched(view));
         if (start.isVisible() != onboarding) {
             for (auto* child : getChildren())
-                if (child != &sheet && child != &start)
+                if (child != &sheet && child != &start && child != &about)
                     child->setVisible(!onboarding);
             start.setVisible(onboarding);
         }
@@ -1781,7 +1805,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const bool midi = c && !c->notes.empty(), take = l.pick >= 2;
         const bool fixedLength = view.mode == Mode::transcribe || view.mode == Mode::extract || view.mode == Mode::vary;
         for (auto* child : getChildren())
-            child->setEnabled(free);
+            if (child != &about)
+                child->setEnabled(free);
         arm.setEnabled(!p.running && (l.pick <= 1 || p.capture.state() != State::idle));
         recording.update(p.capture);
         if (recording.active()) {
@@ -2016,7 +2041,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                                  !recording.active() && !sheet.isVisible());
         if (onboarding) {
             for (auto* child : getChildren())
-                if (child != &start && child != &sheet)
+                if (child != &start && child != &sheet && child != &about)
                     child->setVisible(false);
             start.setEnabled(true);
             start.hostIndex = p.guide;
@@ -2044,6 +2069,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (c != &sheet)
                     c->setEnabled(false);
             sheet.toFront(false);
+        } else {
+            wordmark.setEnabled(true);
+            start.wordmark.setEnabled(true);
+        }
+        if (about.isVisible()) {
+            for (auto* c : getChildren())
+                c->setEnabled(c == &about || c->isAlwaysOnTop());
+            about.toFront(false);
+            if (about.isShowing() && !about.hasKeyboardFocus(true))
+                about.grabKeyboardFocus();
         }
         repaint();
     }
@@ -2238,7 +2273,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     name = File(files[int(i)]).getFileNameWithoutExtension().substring(0, 24).toStdString();
                 if (name.empty())
                     name = "Part " + std::to_string(i + 1);
-                s.addPart(name, part.clip->drums ? Voice::drums : Voice::poly);
+                s.addPart(name, Voice::poly);
+                if (part.clip->drums)
+                    becomeDrums(s.lanes.back());
                 s.lanes.back().bendRange = start.bend.getSelectedId();
             }
             s.mode = std::all_of(parts.begin(), parts.end(), [](auto& part) { return !part.clip->audio.empty(); })
@@ -2249,6 +2286,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         while (first + int(parts.size()) > s.count())
             s.addPart("Part " + std::to_string(s.count() + 1), Voice::poly);
         s.focus = first;
+        std::string kitNote;
         for (auto& track : parts) {
             auto& l = s.lanes[first++];
             if (!track.clip->bends.empty() && l.bendRange != track.clip->bendRange) {
@@ -2262,12 +2300,24 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 l.channel = track.channel;
             if (!track.name.empty() && parts.size() > 1)
                 l.name = track.name;
-            l.setVoice(track.clip->drums ? Voice::drums : l.voice);
+            if (track.clip->drums)
+                becomeDrums(l);
+            else
+                l.setVoice(l.voice);
+            if (auto read = l.readThroughKit(slot, parts.size() > 1); !read.empty())
+                kitNote += " " + read;
         }
         s.grid = s.lane().selected()->grid;
         listening = Listen::clip;
         commit(std::move(s), "Imported " + String(parts.size()) + (parts.size() == 1 ? " part. " : " parts. ") +
-                                 "Check the lane names, clock, voices and export channels.");
+                                 "Check the lane names, clock, voices and export channels." +
+                                 String::fromUTF8(kitNote.c_str()));
+    }
+    // A part that music turns into drums plays the kit chosen last, as a new drum part does, and is read through it.
+    void becomeDrums(Lane& lane) {
+        if (lane.voice != Voice::drums)
+            lane.kit.kit = p.lastKit.get();
+        lane.setVoice(Voice::drums);
     }
     void browse(bool project) {
         chooser = std::make_unique<FileChooser>(project ? "Open project" : "Import into selected slot", File{},
@@ -2377,6 +2427,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         Song s = p.book.get();
         const int slot = p.captureSlot;
         int filled = 0;
+        std::string kitNote;
         auto place = [&](int i, Clip clip) {
             auto& lane = s.lanes.at(i);
             if (!filled || i == p.captureLane)
@@ -2384,12 +2435,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             s.grid = clip.grid;
             lane.pick = slot;
             if (clip.drums)
-                lane.setVoice(Voice::drums);
+                becomeDrums(lane);
             if (!clip.notes.empty())
                 clip.drums = lane.voice == Voice::drums;
             if (!clip.bends.empty())
                 clip.bendRange = lane.bendRange;
             (slot ? lane.b : lane.a) = std::make_shared<Clip>(std::move(clip));
+            if (auto read = lane.readThroughKit(slot, p.capture.multichannel()); !read.empty())
+                kitNote += " " + read;
             ++filled;
         };
         bool audio = false;
@@ -2439,7 +2492,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                             : ". Play clip to listen. Choose Transcribe for one part or Split mix for several.";
         else
             message += " across " + String(filled) + (filled == 1 ? " lane." : " lanes.");
-        commit(std::move(s), message, true);
+        commit(std::move(s), message + String::fromUTF8(kitNote.c_str()), true);
     }
     void collect() {
         auto state = p.capture.state();

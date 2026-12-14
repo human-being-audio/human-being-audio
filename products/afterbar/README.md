@@ -86,6 +86,8 @@ A line can also start at B or a standalone take, including a transcription. Repl
 
 Afterbar treats GM 37 as a side stick. Cutline’s third pad plays a ghost note. See the [BFD3 default map](https://internal.bfddrums.com/manuals/BFD30/bfd3_key_map_reference.htm) and [Addictive Drums 2 keymap](https://support.xlnaudio.com/hc/en-us/articles/16925247222045-Addictive-Drums-2-Keymap) for the corresponding articulations.
 
+MIDI that enters a GM drums part through import, recording or the first screen is read through that part’s kit. Choose the kit before you import or record. The clip is stored on GM keys and plays back out on the keys it came in on, so an Addictive Drums 2 groove on an Addictive Drums 2 part shows and is sent for generation as kick, snare and closed hat. Addictive Drums 2 and BFD3 keys are read by the vendors’ maps: each stroke reads as the GM hit of its kit piece, open and closed hats and the ride’s bell apart. The other kits read their eight pads back, and your own assignments read back as the hits you assigned. The message says how the notes were read and names any key the kit’s map does not hold, such as a Flexi piece. Those notes read as the GM hits of their own numbers, so check them in the roll. Live Rack / GM leaves notes unchanged. Changing a part’s kit later does not rewrite its clips.
+
 ## Routing help
 
 Open **Routing** on the welcome screen or **Help** in the editor. Live 12 is the default guide. Afterbar selects REAPER or FL Studio when it recognizes the host. You can also choose **Other VST3 hosts**. Changing the guide updates the on-screen hints. Set up the actual routing in your DAW.
@@ -127,6 +129,8 @@ The API bills separately from ChatGPT. **Analyse audio** and the generation butt
 The solid cell is the clip you are editing. Check marks identify the choices in the other lanes. The white outlines and moving cursors show what is playing. The preview clock reads bar, beat and tick within the beat. The vertical marker and shaded beat follow the rendered sound. The display follows Afterbar’s own audition. Seeking here leaves Live’s transport alone.
 
 Click a bar ruler position to start there. **Rewind** plays from the beginning. **Loop** repeats the whole view. Click the lit Stop button. Space controls preview in standalone and stays with the DAW in the plug-in. The line above the piano roll identifies the editing target separately from the clips sounding now.
+
+Click the **afterbar** wordmark at the top left, on the first screen or in the editor, for the About page every Human Being Audio plug-in shows: the version, the licence and links to what's new, the manual and the source code. Escape or the close button returns to where you were.
 
 ## From a recording to a bass part
 

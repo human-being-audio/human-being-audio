@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "About.h"
 #include "Recording.h"
 
 namespace afterbar {
-
-inline void masthead(juce::Graphics& g) {
-    for (int j = 0; j < 4; ++j)
-        for (int i = 0; i < 4; ++i) {
-            bool on = i + j == 3;
-            g.setColour(on ? ink : quiet.withAlpha(.7f));
-            g.fillEllipse(22.f + i * 6, 15.f + j * 6, on ? 4.6f : 3.6f, on ? 4.6f : 3.6f);
-        }
-    label(g, "afterbar", {56, 0, 98, 51}, 21, ink, true);
-    label(g, JucePlugin_VersionString, {145, 2, 43, 51}, 12, quiet);
-}
 
 enum class InputPath { audio, midi, file };
 
@@ -209,6 +199,7 @@ class FirstPhrase final : public juce::Component {
     bool dropping = false;
     Button use, play, again, identify;
     Button routing;
+    Wordmark wordmark;
     int hostIndex = 0;
     Source clip;
     bool standalone = false, hearClick = false;
@@ -218,6 +209,7 @@ class FirstPhrase final : public juce::Component {
         using namespace juce;
         setOpaque(true);
         setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+        addAndMakeVisible(wordmark);
         button(routing, "Routing", 666, 10, 99);
         button(open, "Open project", 774, 10, 123);
         button(account, "Connect", 907, 10, 108);
@@ -417,7 +409,6 @@ class FirstPhrase final : public juce::Component {
     void paint(juce::Graphics& g) override {
         using namespace juce;
         g.fillAll(ground);
-        masthead(g);
         g.setColour(line);
         g.fillRect(0, 54, 1192, 1);
         g.fillRect(94, 709, 1004, 1);

@@ -78,7 +78,7 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 | When you are working on… | Start here | What belongs there |
 | --- | --- | --- |
 | A product name, publisher, website or plug-in identity | [Studio catalogue](studio.json) and [CMake integration](cmake/StudioProduct.cmake) | The catalogue feeds every product. Bundle and host IDs are permanent once shipped. |
-| Shared About screens and installation artwork | [the About page](modules/plugin-host/include/hba/host/plugin_editor.h) and [design handoff](design/README.md) | Change the masthead, source link and keyboard behavior once. Each product owns the controls that make it an instrument or effect. |
+| Shared About screens and installation artwork | [the About page](modules/plugin-host/include/hba/host/about_page.h) and [design handoff](design/README.md) | Change the masthead, source link and keyboard behavior once. Each product owns the controls that make it an instrument or effect. |
 | A sound or algorithm | [Research](research/README.md), [gain study](research/gain/README.md) and [shared DSP](modules/dsp) | Compare a reference render with the candidate before moving an operation into the shared engines. |
 | A release | [Factory guide](factory/release/README.md) and [Studio release workflow](.github/workflows/release.yml) | Each product has its own version and musician-facing notes. One dispatch builds, signs, validates and publishes the three packages. |
 | The catalogue | [Website source](web) and [live downloads](https://humanbeingaudio.com/#plugins) | Product descriptions and demos live with the site. Published platform links and checksums come from the release records. |

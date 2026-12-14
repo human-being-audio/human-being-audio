@@ -1541,7 +1541,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
                       "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
                       "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
-                      "do (`modules/plugin-host/include/hba/host/plugin_editor.h`):\n" + "\n".join(hits))
+                      "do (`modules/plugin-host/include/hba/host/about_page.h`):\n" + "\n".join(hits))
 
     def test_no_visage_on_resize_overwrite(self):
         hits = repo_rules.visage_on_resize_hits(repo_rules.tracked_files())

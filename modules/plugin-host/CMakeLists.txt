@@ -27,6 +27,7 @@ endif()
 if(NOT TARGET hba_plugin_host)
     add_library(hba_plugin_host INTERFACE)
     target_sources(hba_plugin_host INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/about_page.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/accessible_controls.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/audio_file_loader.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
