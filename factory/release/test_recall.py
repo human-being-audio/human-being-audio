@@ -31,12 +31,12 @@ class RecallFixtures(unittest.TestCase):
                     self.assertLessEqual(value, 1)
 
     def test_sessions_from_before_a_change_of_format_still_open(self):
-        # Livecut Redux 2.1 and Pole Field 1.2 changed their sessions' parameters; each still opens what the release
-        # before saved. A release that changes a product's format adds its predecessor's session to earlier.json.
+        # Livecut Redux 2.1 changed its sessions' parameters and still opens what the release before saved. A release
+        # that changes a product's format adds its predecessor's session to earlier.json.
         fixtures = Path(__file__).with_name("fixtures")
         earlier = json.loads((fixtures / "earlier.json").read_text())
         keys = [plugin["key"] for slug in RELEASABLE for plugin in plugins(product(slug))]
-        self.assertLessEqual({"livecut-redux", "pole-field"}, set(earlier))
+        self.assertLessEqual({"livecut-redux"}, set(earlier))
         self.assertLessEqual(set(earlier), set(keys))
         for key, versions in earlier.items():
             for version, expected in versions.items():
@@ -70,11 +70,12 @@ class RecallFixtures(unittest.TestCase):
                     self.assertEqual(unknown, [], f"{source} for {key} names parameters absent from {reference.name}")
 
 
-NAMES = {"morph_x": "Morph X", "drive": "Drive", "mix": "Mix", "resonance": "Resonance"}
+NAMES = {"gain_high": "Gain High", "gain_low": "Gain Low", "swing": "Swing"}
 
 
-class PoleField:
-    """Pole Field's VST3 as pedalboard hosts it: each session fixture restores what parameters.json expects of it."""
+class LivecutRedux:
+    """Livecut Redux's VST3 as pedalboard hosts it: each session fixture, its earlier one's too, restores what
+    parameters.json and earlier.json expect of it."""
     loaded = []
 
     def __init__(self, path):
@@ -87,23 +88,23 @@ class PoleField:
 
     @raw_state.setter
     def raw_state(self, saved):
-        for session, expected in verify_recall.sessions("pole-field").items():
+        for session, expected in verify_recall.sessions("livecut-redux").items():
             if saved == (verify_recall.FIXTURES / f"{session}.vststate").read_bytes():
                 for key, value in expected.items():
                     self.parameters[key].raw_value = value
 
 
 def audio_unit(deaf=False, forgets=(), also=()):
-    """au-session.swift's answers for Pole Field's Audio Unit, which restores what parameters.json expects of each
+    """au-session.swift's answers for Livecut Redux's Audio Unit, which restores what parameters.json expects of each
     session's plug-in state unless `deaf`, saves every parameter but those named in `forgets`, and has a parameter
     for each name in `also` besides its own."""
     def open_sessions(component, states):
-        PoleField.loaded.append(Path(component).name)
+        LivecutRedux.loaded.append(Path(component).name)
         names = dict(enumerate([*NAMES.values(), "Bypass", *also]))
         answers = []
         for state in states:
             restored = {name: 0.0 for name in names.values()}
-            for session, expected in verify_recall.sessions("pole-field").items():
+            for session, expected in verify_recall.sessions("livecut-redux").items():
                 if not deaf and state == verify_recall.plugin_state(
                         (verify_recall.FIXTURES / f"{session}.vststate").read_bytes()):
                     restored |= {NAMES[key]: value for key, value in expected.items()}
@@ -117,21 +118,22 @@ def audio_unit(deaf=False, forgets=(), also=()):
 
 class AudioUnitRecall(unittest.TestCase):
     def setUp(self):
-        PoleField.loaded = []
+        LivecutRedux.loaded = []
 
     def test_a_mac_release_checks_the_audio_unit_after_the_vst3(self):
         workflow = (Path(__file__).parents[2] / ".github/workflows/release.yml").read_text()
         step = workflow[workflow.index("- name: Validate each installed Mac Audio Unit"):]
         self.assertIn('verify_recall.py "$PRODUCT" "$vst3"', step[:step.index("\n      - ")])
         with redirect_stdout(io.StringIO()) as out:
-            verify_recall.main(["pole-field", "/Library/Audio/Plug-Ins/VST3/Pole Field.vst3"], PoleField,
+            verify_recall.main(["livecut-redux", "/Library/Audio/Plug-Ins/VST3/Livecut Redux.vst3"], LivecutRedux,
                                audio_unit(), "darwin")
-        self.assertEqual(PoleField.loaded, ["Pole Field.vst3", "Pole Field.component"])
-        self.assertIn("Restored previous AU session pole-field-1.1.3 and reopened it", out.getvalue())
-        PoleField.loaded = []
+        self.assertEqual(LivecutRedux.loaded, ["Livecut Redux.vst3", "Livecut Redux.component"])
+        self.assertIn("Restored previous AU session livecut-redux-2.0.4 and reopened it", out.getvalue())
+        LivecutRedux.loaded = []
         with redirect_stdout(io.StringIO()):
-            verify_recall.main(["pole-field", "/usr/lib/vst3/Pole Field.vst3"], PoleField, audio_unit(), "linux")
-        self.assertEqual(PoleField.loaded, ["Pole Field.vst3"])
+            verify_recall.main(["livecut-redux", "/usr/lib/vst3/Livecut Redux.vst3"], LivecutRedux, audio_unit(),
+                               "linux")
+        self.assertEqual(LivecutRedux.loaded, ["Livecut Redux.vst3"])
 
     def test_every_session_carries_the_plug_in_state_a_juce_host_wrote(self):
         self.assertEqual(verify_recall.juce_base64("1.A..."), b"\x01")
@@ -167,14 +169,18 @@ class AudioUnitRecall(unittest.TestCase):
         self.assertIsNone(verify_recall.audio_unit(vst3, None, "linux"))
 
     def test_an_audio_unit_that_ignores_an_old_session_fails(self):
-        with self.assertRaisesRegex(ValueError, r"^pole-field \(AU\): morph_x: restored 0.0, expected 0.71"):
-            verify_recall.verify_audio_unit("pole-field", "Pole Field.component", NAMES, audio_unit(deaf=True))
+        with self.assertRaisesRegex(ValueError, r"^livecut-redux \(AU\): gain_high: restored 0.0, expected 0.89"):
+            verify_recall.verify_audio_unit("livecut-redux", "Livecut Redux.component", NAMES, audio_unit(deaf=True))
 
     def test_an_audio_unit_that_forgets_a_parameter_when_saved_fails(self):
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(
-                ValueError, r"^pole-field-1.1.3 \(AU, saved and reopened\): Mix \(#2\): restored 0.0, expected 0.9"):
-            verify_recall.verify_audio_unit("pole-field", "Pole Field.component", NAMES, audio_unit(forgets=("Mix",)))
+                ValueError, r"^livecut-redux-2.0.4 \(AU, saved and reopened\): Swing \(#2\): restored 0.0, "
+                            r"expected 0.32"):
+            verify_recall.verify_audio_unit("livecut-redux", "Livecut Redux.component", NAMES,
+                                            audio_unit(forgets=("Swing",)))
 
     def test_a_name_two_audio_unit_parameters_share_fails(self):
-        with self.assertRaisesRegex(ValueError, r"^pole-field \(AU\): drive: 2 parameters are called Drive"):
-            verify_recall.verify_audio_unit("pole-field", "Pole Field.component", NAMES, audio_unit(also=("Drive",)))
+        with self.assertRaisesRegex(ValueError,
+                                    r"^livecut-redux \(AU\): gain_high: 2 parameters are called Gain High"):
+            verify_recall.verify_audio_unit("livecut-redux", "Livecut Redux.component", NAMES,
+                                            audio_unit(also=("Gain High",)))

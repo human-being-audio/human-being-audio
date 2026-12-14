@@ -1861,7 +1861,6 @@ RECORDING_NAMES: tuple[str, ...] = ("Amen", '"Think"', "Think Var")
 # (name, glob): a file where a listed name may stand. Every entry must still match something.
 ALLOWED_NAMES: tuple[tuple[str, str], ...] = (
     ("*", "products/*/core/include/*/renamed.h"),  # what a release renamed, so old presets and sessions still load
-    ("Buchla", "products/pole-field/core/src/legacy.cpp"),  # 1.1.3's labels, by which its presets convert
     ("MS-20", "modules/dsp/include/hba/dsp/filter.h"),  # a model's former name, by which saved filters still load
     # A published clip's or picture's file name: its URL, kept so links to it hold.
     ("Amen", "web/public/audio/*/*amen*.mp3"),

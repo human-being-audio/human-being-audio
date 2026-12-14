@@ -1,5 +1,5 @@
 {
-  "tag": "pole-field/v1.2.4",
+  "tag": "pole-field/v1.3.3",
   "choices": {
     "cube": [
       "Neuro Chew",
@@ -35,7 +35,7 @@
       "Tube",
       "Clip",
       "Fold",
-      "Buchla",
+      "West Fold",
       "Sine",
       "Parabolic",
       "Asym 7:1",
@@ -334,7 +334,7 @@
       "category": "Acoustic"
     },
     {
-      "name": "Amen Mangler",
+      "name": "Break Mangler",
       "category": "Breaks"
     },
     {
@@ -374,7 +374,7 @@
       "category": "Env & FM"
     },
     {
-      "name": "Pitch FM Vocaloid",
+      "name": "Pitch FM Vowels",
       "category": "Env & FM"
     },
     {
@@ -426,10 +426,6 @@
       "category": "Neuro"
     },
     {
-      "name": "Buchla Serpent",
-      "category": "Neuro"
-    },
-    {
       "name": "Mid-Only Growl",
       "category": "Neuro"
     },
@@ -447,6 +443,10 @@
     },
     {
       "name": "Subterranean Drift",
+      "category": "Neuro"
+    },
+    {
+      "name": "West Fold Serpent",
       "category": "Neuro"
     },
     {

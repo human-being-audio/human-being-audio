@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
-#include "pf/renamed.h"
-
 #include <hba/core/test_signals.h>
 
 #include <hba/host/audio_file_loader.h>
@@ -21,9 +19,7 @@ bool inHistory(ParamId id) { return id != ParamId::quality; }
 
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
-    refreshVisuals();
-}
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) { refreshVisuals(); }
 
 PluginModel::~PluginModel() { *alive_ = false; }
 

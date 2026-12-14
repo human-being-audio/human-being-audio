@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/core/preset_json.h>
 #include <hba/core/wav.h>
 
 #include <catch2/catch_approx.hpp>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -501,92 +503,61 @@ TEST_CASE("The output meters hold each channel's loudest block and decay by elap
     CHECK(visuals.peakDbRight == Catch::Approx(rightDb - 3.0f).margin(0.01f));
 }
 
-TEST_CASE("A session Pole Field 1.1.3 saved plays its lanes as routes", "[plugin][state][legacy]") {
+TEST_CASE("A session Pole Field 1.1 saved opens as any session: what it shares by id, the rest at its defaults",
+          "[plugin][state]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
-    // tests/fixtures/1.1.3: a session 1.1.3's own code saved, and the user preset it saved from the same settings.
-    const juce::File old(PF_LEGACY_FIXTURE_DIR);
-    juce::MemoryBlock state;
-    REQUIRE(old.getChildFile("session-lanes.bin").loadFileAsData(state));
-    const auto preset = pf::parsePreset(old.getChildFile("user/old-lanes.json").loadFileAsString().toStdString());
-    REQUIRE(preset.has_value());
-
-    pf::PluginProcessor proc;
-    proc.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    const auto plays = [&](pf::PluginProcessor& p) {
-        for (const auto& s : pf::kParams) {
-            INFO(s.key);
-            // As the preset, but for the Quality (8x), which the session keeps and a preset leaves to it.
-            const float expected = s.id == pf::ParamId::quality ? 2.0f : preset->params[s.id];
-            CHECK(p.state.getRawParameterValue(juce::String(std::string(s.key)))->load() ==
-                  Catch::Approx(expected).margin(1e-3));
-        }
-        const auto routes = p.routes();
-        for (std::size_t slot = 0; slot < routes.size(); ++slot) {
-            INFO("route " << slot);
-            CHECK(routes[slot].source == preset->routes[slot].source);
-            CHECK(routes[slot].dest == preset->routes[slot].dest);
-            CHECK(routes[slot].amount == Catch::Approx(preset->routes[slot].amount).margin(1e-5));
-        }
-        CHECK(p.macroNames() == preset->macroNames);
-        CHECK(p.curves.all() == preset->curves);
-        CHECK(p.imprint.slotLabel(0) == "Old Sample");
-        CHECK(p.imprint.get() == preset->imprint);
-        CHECK(p.presets.currentName() == "Old Lanes");
-    };
-    plays(proc);
-
-    // Saved again, it is this version's session and opens as itself.
-    juce::MemoryBlock resaved;
-    proc.getStateInformation(resaved);
-    pf::PluginProcessor reopened;
-    reopened.setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
-    plays(reopened);
-}
-
-TEST_CASE("A 1.1 session 1.2.0 opened and saved again opens as 1.2.0 played it", "[plugin][state][legacy]") {
-    juce::ScopedJuceInitialiser_GUI juceInit;
-    juce::MemoryBlock old;
-    REQUIRE(juce::File(PF_LEGACY_FIXTURE_DIR).getChildFile("session-lanes.bin").loadFileAsData(old));
-    const auto xml = pf::PluginProcessor::getXmlFromBinary(old.getData(), static_cast<int>(old.getSize()));
-    REQUIRE(xml != nullptr);
-    // What 1.2.0 saved from it: the 1.1 lanes kept, each of its own parameters added at its default, no matrix.
-    auto session = juce::ValueTree::fromXml(*xml);
-    for (const auto& s : pf::kParams) {
-        const juce::String id(std::string(s.key));
-        if (!session.getChildWithProperty("id", id).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", id, nullptr);
-            param.setProperty("value", s.def, nullptr);
-            session.appendChild(param, nullptr);
-        }
+    // 1.1 kept its lanes as parameters and corner A's imprint alone, neither of which this version reads.
+    pf::ImprintData four;
+    four.setSlot(0, pf::cubeAt(1).corners[0]);
+    auto alone = hba::core::Json::parse(pf::serialiseImprint(four))["slots"][0];
+    alone["active"] = true;
+    juce::ValueTree old("PoleField");
+    old.setProperty("presetName", "Old Lanes", nullptr);
+    old.setProperty("imprintData", juce::String(alone.dump()), nullptr);
+    old.setProperty("imprintName", "Old Sample", nullptr);
+    const std::pair<const char*, double> carried[] = {
+        {"morphX", 0.71}, {"drive", 0.23}, {"lane1On", 1.0}, {"lane1Target", 3.0}, {"lane1Depth", -0.5}};
+    for (const auto& [id, value] : carried) {
+        juce::ValueTree param("PARAM");
+        param.setProperty("id", juce::String(id), nullptr);
+        param.setProperty("value", value, nullptr);
+        old.appendChild(param, nullptr);
     }
-    REQUIRE(session.getChildWithProperty("id", "lane1On").isValid());
-    REQUIRE_FALSE(session.hasProperty("modMatrix"));
     juce::MemoryBlock saved;
-    pf::PluginProcessor::copyXmlToBinary(*session.createXml(), saved);
+    pf::PluginProcessor::copyXmlToBinary(*old.createXml(), saved);
 
-    const auto playsAs120 = [&](pf::PluginProcessor& p) {
+    const auto playsAsAnySession = [](pf::PluginProcessor& p) {
         for (const auto& s : pf::kParams) {
             INFO(s.key);
             const juce::String id(std::string(s.key));
-            const float value =
-                static_cast<float>(static_cast<double>(session.getChildWithProperty("id", id).getProperty("value")));
+            const float expected = s.id == pf::ParamId::morphX ? 0.71f : s.id == pf::ParamId::drive ? 0.23f : s.def;
             CHECK(p.state.getRawParameterValue(id)->load() ==
-                  Catch::Approx(p.state.getParameter(id)->getNormalisableRange().snapToLegalValue(value))
-                      .epsilon(1e-4)
-                      .margin(1e-4));
+                  Catch::Approx(p.state.getParameter(id)->getNormalisableRange().snapToLegalValue(expected))
+                      .margin(1e-6));
         }
         CHECK(p.routes() == pf::defaultRoutes());
+        CHECK(p.curves.all() == pf::defaultModCurves());
+        CHECK_FALSE(p.imprint.get().hasAny());
+        p.prepareToPlay(48000.0, 256);
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 256; ++i)
+            for (int c = 0; c < 2; ++c)
+                audio.setSample(c, i, 0.3f * std::sin(0.05f * static_cast<float>(i)));
+        p.processBlock(audio, midi);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 256; ++i)
+                REQUIRE(std::isfinite(audio.getSample(c, i)));
     };
-    pf::PluginProcessor proc;
-    proc.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    playsAs120(proc);
+    auto proc = makeProcessor();
+    proc->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    playsAsAnySession(*proc);
 
     juce::MemoryBlock resaved;
-    proc.getStateInformation(resaved);
-    pf::PluginProcessor reopened;
-    reopened.setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
-    playsAs120(reopened);
+    proc->getStateInformation(resaved);
+    auto reopened = makeProcessor();
+    reopened->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    playsAsAnySession(*reopened);
 }
 
 TEST_CASE("Pole Field tells the host the engine's tail at its current settings", "[plugin][tail]") {
@@ -622,38 +593,6 @@ TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidech
         CHECK(take.finite);
         CHECK(take.rmsLeft > 1.0e-3);
         CHECK(take.rmsRight > 1.0e-3);
-    }
-}
-
-TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
-          "[plugin][presets]") {
-    juce::ScopedJuceInitialiser_GUI juceInit;
-    const auto proc = makeProcessor();
-    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
-    const auto shipped = proc->presets.all();
-    for (const auto& renamed : pf::kRenamedFavourites) {
-        INFO(renamed.was);
-        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
-        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
-    }
-    for (const auto& renamed : pf::kRenamedPresets) {
-        INFO(renamed.was);
-        juce::MemoryBlock saved;
-        {
-            const auto saving = makeProcessor();
-            saving->presets.setCurrentName(std::string(renamed.was));
-            saving->getStateInformation(saved);
-        }
-        const auto restored = makeProcessor();
-        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-        CHECK(restored->presets.currentName() == renamed.is);
-        const int index = restored->presets.currentIndex();
-        REQUIRE(index >= 0);
-        const auto& preset = shipped[static_cast<std::size_t>(index)];
-        CHECK(preset.name == renamed.is);
-        const std::string was = preset.category + "/" + std::string(renamed.was);
-        const std::string is = preset.category + "/" + std::string(renamed.is);
-        CHECK(std::ranges::any_of(pf::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
 }
 
