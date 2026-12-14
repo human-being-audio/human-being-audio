@@ -204,3 +204,49 @@ TEST_CASE("A capture of the input leaves its peaks to the meter", "[analysis]") 
     CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
     CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
 }
+
+TEST_CASE("A bypassed effect meters what passes on both sides and its engine at rest", "[analysis][bypass]") {
+    const std::vector<float> left(512, 0.5f), right(512, -0.25f);
+    Report rest;
+    rest.gainReductionDb = 4.0f;
+    {
+        using Channel = hba::host::StereoAnalysisChannel<SpectrumVisuals, hba::host::SpectrumOf::output>;
+        auto channel = std::make_unique<Channel>();
+        Report playing;
+        playing.gainReductionDb = 6.0f;
+        channel->setTelemetry(playing);
+        channel->pushBypassed(left.data(), right.data(), 512, rest);
+        SpectrumVisuals visuals;
+        channel->update(visuals, 0.016f);
+        CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+        CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
+        CHECK(visuals.peakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+        CHECK(visuals.peakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
+        CHECK(visuals.gainReductionDb == 0.0f);
+        CHECK(visuals.engine.gainReductionDb == 0.0f);
+    }
+    {
+        using Channel = hba::host::StereoAnalysisChannel<InputSpectrumVisuals, hba::host::SpectrumOf::input,
+                                                         hba::host::MeterSource::telemetry>;
+        auto channel = std::make_unique<Channel>();
+        channel->pushBypassed(left.data(), right.data(), 512, rest);
+        InputSpectrumVisuals visuals;
+        channel->update(visuals, 0.016f);
+        CHECK(visuals.inPeakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+        CHECK(visuals.inPeakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
+        CHECK(visuals.peakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+        CHECK(*std::ranges::max_element(visuals.inputSpectrumDb) > -100.0f);
+    }
+    {
+        using Channel =
+            hba::host::StereoAnalysisChannel<MeterVisuals, hba::host::SpectrumOf::none, hba::host::MeterSource::none,
+                                             hba::host::MeterSource::telemetry>;
+        Channel channel;
+        channel.pushBypassed(left.data(), right.data(), 512, rest);
+        MeterVisuals visuals;
+        channel.update(visuals, 0.016f);
+        CHECK(visuals.peakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
+        CHECK(visuals.peakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
+        CHECK(visuals.gainReductionDb == 0.0f);
+    }
+}

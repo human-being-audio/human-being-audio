@@ -742,6 +742,52 @@ TEST_CASE("A tail asked for while another thread changes the settings is the tai
     CHECK(proc->getTailLengthSeconds() == tails[160 % 8]);
 }
 
+TEST_CASE("A bypassed Pole Field meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    setPlain(*proc, "inputGain", 12.0f);
+    setPlain(*proc, "outputGain", 24.0f);
+    proc->prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> buffer(2, 512);
+    juce::MidiBuffer midi;
+    int at = 0;
+    const auto sine = [&](float amplitude) {
+        for (int i = 0; i < 512; ++i, ++at)
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.setSample(ch, i,
+                                 amplitude * std::sin(2.0f * 3.14159265f * 220.0f * static_cast<float>(at) / 48000.0f));
+    };
+    for (int b = 0; b < 20; ++b) {
+        sine(0.9f);
+        proc->processBlock(buffer, midi);
+    }
+    pf::ui::Visuals visuals;
+    proc->analysis.update(visuals, 0.016f);
+    REQUIRE(visuals.engine.active);
+    REQUIRE(visuals.gainReductionDb > 1.0f);
+
+    // The first bypassed block still plays the latency's length of what came in before it.
+    sine(0.5f);
+    proc->processBlockBypassed(buffer, midi);
+    proc->analysis.update(visuals, 0.016f);
+    for (int b = 0; b < 20; ++b) {
+        sine(0.5f);
+        proc->processBlockBypassed(buffer, midi);
+    }
+    proc->analysis.update(visuals, 1.0f);
+    const float passing = 20.0f * std::log10(0.5f);
+    CHECK(visuals.inPeakDbLeft == Catch::Approx(passing).margin(0.05f));
+    CHECK(visuals.inPeakDbRight == Catch::Approx(passing).margin(0.05f));
+    CHECK(visuals.peakDbLeft == Catch::Approx(passing).margin(0.05f));
+    CHECK(visuals.peakDbRight == Catch::Approx(passing).margin(0.05f));
+    CHECK(*std::ranges::max_element(visuals.inputSpectrumDb) > passing - 10.0f);
+    CHECK_FALSE(visuals.engine.active);
+    CHECK(visuals.engine.envLevel == 0.0f);
+    CHECK(visuals.gainReductionDb == 0.0f);
+    CHECK(visuals.engine.sampleRate == 48000.0f);
+    CHECK(visuals.engine.oversampling == pf::kQualityFactors[1]);
+}
+
 TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     using Set = juce::AudioChannelSet;

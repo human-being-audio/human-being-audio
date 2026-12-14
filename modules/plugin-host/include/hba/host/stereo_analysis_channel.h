@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <type_traits>
 #include <vector>
@@ -60,6 +61,30 @@ class StereoAnalysisChannel {
             reportedOut_[0].publishPeak(snapshot.outPeakL);
             reportedOut_[1].publishPeak(snapshot.outPeakR);
         }
+    }
+
+    // Audio thread, while the host bypasses the effect: what passes is both what comes in and what goes out, and
+    // `rest`, the engine's report at rest, is published with no gain reduction and, for a meter that reads the
+    // report, the peaks of what passes.
+    void pushBypassed(const float* left, const float* right, int numSamples, Telemetry rest) noexcept {
+        push(left, right, left, right, numSamples);
+        if constexpr (Input == MeterSource::telemetry || Output == MeterSource::telemetry) {
+            float peakLeft = 0.0f, peakRight = 0.0f;
+            for (int i = 0; i < numSamples; ++i) {
+                peakLeft = std::max(peakLeft, std::abs(left[i]));
+                peakRight = std::max(peakRight, std::abs(right[i]));
+            }
+            if constexpr (Input == MeterSource::telemetry) {
+                rest.inPeakL = peakLeft;
+                rest.inPeakR = peakRight;
+            }
+            if constexpr (Output == MeterSource::telemetry) {
+                rest.outPeakL = peakLeft;
+                rest.outPeakR = peakRight;
+            }
+        }
+        rest.gainReductionDb = 0.0f;
+        setTelemetry(rest);
     }
 
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
