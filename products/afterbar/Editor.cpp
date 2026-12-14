@@ -1056,7 +1056,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         addChildComponent(about);
         about.onClosed = [this] {
             refresh();
-            if (auto& mark = start.isVisible() ? start.wordmark : wordmark; mark.isEnabled() && mark.isShowing())
+            if (sheet.isVisible())
+                sheet.grabKeyboardFocus();
+            else if (auto& mark = start.isVisible() ? start.wordmark : wordmark; mark.isEnabled() && mark.isShowing())
                 mark.grabKeyboardFocus();
         };
         view = p.book.get();
@@ -1789,7 +1791,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const bool midi = c && !c->notes.empty(), take = l.pick >= 2;
         const bool fixedLength = view.mode == Mode::transcribe || view.mode == Mode::extract || view.mode == Mode::vary;
         for (auto* child : getChildren())
-            child->setEnabled(free);
+            if (child != &about)
+                child->setEnabled(free);
         arm.setEnabled(!p.running && (l.pick <= 1 || p.capture.state() != State::idle));
         recording.update(p.capture);
         if (recording.active()) {
@@ -2529,8 +2532,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void run(bool analyse = false, bool repeat = false) {
         if (p.running) {
+            const bool sent = p.running->stage != Stage::preparing;
             activity.cancel();
-            tell("Cancelling. Charges may still apply.");
+            tell(sent ? "Cancelling. Charges may still apply." : "Cancelling.");
             refresh();
             return;
         }

@@ -17,7 +17,12 @@ std::string credential(Credential action, const std::string& value) {
     if (action == Credential::load || action == Credential::exists) {
         PCREDENTIALW raw{};
         if (CredReadW(target, CRED_TYPE_GENERIC, 0, &raw)) {
-            std::unique_ptr<CREDENTIALW, decltype(&CredFree)> saved(raw, &CredFree);
+            // Credential Manager cannot read an item without its secret, so its copy is wiped before it is freed.
+            const auto wipe = [](CREDENTIALW* item) {
+                SecureZeroMemory(item->CredentialBlob, item->CredentialBlobSize);
+                CredFree(item);
+            };
+            std::unique_ptr<CREDENTIALW, decltype(wipe)> saved(raw, wipe);
             if (action == Credential::exists)
                 return "saved";
             return {reinterpret_cast<const char*>(saved->CredentialBlob), saved->CredentialBlobSize};

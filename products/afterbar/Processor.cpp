@@ -31,7 +31,7 @@ void Processor::begin(std::shared_ptr<Work> work, bool review) {
             // The first request in the process reads the saved key, so a system prompt follows the player's click.
             const auto secret = [&] {
                 try {
-                    return account->key();
+                    return account->key(work->stop.get_token());
                 } catch (...) {
                     work->keyFailed = true;
                     throw;
@@ -62,8 +62,11 @@ void Processor::handleAsyncUpdate() {
     if (!running)
         return;
     auto work = std::move(running);
-    if (work->stop.stop_requested())
-        work->error = "Cancelled. Charges may still apply.";
+    if (work->stop.stop_requested()) {
+        // Nothing is sent before the stage leaves preparing, the read of the key included.
+        work->error = work->stage == Stage::preparing ? "Cancelled." : "Cancelled. Charges may still apply.";
+        work->keyFailed = false;
+    }
     if (work->error.isEmpty() && !work->analyse) {
         bool changed = false;
         {
