@@ -482,13 +482,14 @@ class Composer final : public Zone {
     void draw(juce::Graphics& g) override {
         auto& lane = view.lane();
         const Take* take = lane.pick >= 2 ? &lane.takes[size_t(lane.pick - 2)] : nullptr;
-        if (lane.arpSource >= 0) {
+        if (take && !take->idea.empty())
+            label(g, juce::String(take->idea), {22, 0, lane.arpSource >= 0 ? 655 : 1035, 37}, 15, ink);
+        else if (lane.arpSource >= 0) {
             // The arp's controls finish the phrase that names the chords they follow.
             const auto& source = view.lanes[size_t(lane.arpSource)];
             label(g, "Arpeggiate " + juce::String(source.name) + " " + slotName(source.pick), {22, 0, 655, 37}, 15,
                   patterns[0].isEnabled() ? ink : muted, false, juce::Justification::centredRight);
-        } else if (take && !take->idea.empty())
-            label(g, juce::String(take->idea), {22, 0, 1035, 37}, 15, ink);
+        }
         for (int i = 0; i < int(std::size(modes)); ++i)
             if (modes[i].hasKeyboardFocus(false) && needs[size_t(i)].isNotEmpty())
                 label(g,
