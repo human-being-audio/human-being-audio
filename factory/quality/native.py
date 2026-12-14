@@ -76,12 +76,13 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS products, longest first (median minutes over recent main CI builds to 9 December 2026; ci_health.py reports
-# drift). Every lane deals its batches in this order, so each batch gets its share of the long builds. A product
-# missing here is dealt first, its cost unknown.
-MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
-                       "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "catenary", "varactor", "sistrum", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+# macOS products, longest first (median minutes of each product's step over the full CI runs of the week to
+# 14 December 2026; ci_health.py reports drift). Every lane deals its batches in this order, so each batch gets its
+# share of the long builds. A product missing here is dealt first, its cost unknown.
+MACOS_LONGEST_FIRST = ("tract-form", "sistrum", "tessera", "crossdrive", "strike-body", "remanence", "coriolis",
+                       "diptych", "cutline", "lineage", "afterbar", "pole-field", "soliton", "strand", "torus-glide",
+                       "valence", "varactor", "datum", "crestline", "aperture", "prism-vein", "conduit", "vernier",
+                       "recoil", "halide", "catenary", "bench", "continuum")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
