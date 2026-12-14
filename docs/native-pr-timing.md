@@ -20,3 +20,18 @@ The format and sanitizer jobs run alongside the platform builds. clang-tidy reus
 Before runs at `c00d33b9b4`. [Actions run 45067344066](https://github.com/human-being-audio/human-being-audio/actions/runs/45067344066) · [Actions run 45067344051](https://github.com/human-being-audio/human-being-audio/actions/runs/45067344051)
 
 After run at `07b302e495`. [Actions run 45072031923](https://github.com/human-being-audio/human-being-audio/actions/runs/45072031923)
+
+## The website check
+
+On December 13, 2026 (Eastern), the website check (`.github/workflows/website.yml`) became a `checks` job (lint, the release-list check, unit tests, typecheck) beside four `browser` jobs, each building the site and running a quarter of the 98 Playwright tests (`--shard`, two workers each). Wall time runs from the first website job's start to the last one's end; browser time is the slowest shard's `npm run test:e2e` step.
+
+| Measurement | Before: one job, 20 green runs | After: five jobs, 10 attempts of one run |
+| --- | ---: | ---: |
+| Wall time, median (range) | 268 s (228–319) | 162 s (136–187) |
+| Browser tests, median (range) | 176 s (152–224) | 78 s (59–86) |
+| Runner time a run costs, median (range) | 268 s (228–319) | 638 s (553–720) |
+| Runners held at once | 1 | 5 |
+
+Three of the ten attempts took 180 s or more. Each browser job spends about 75 s before its tests start: checkout 23 s (18–49), Ubuntu packages 17 s (9–29), build 16 s, `npm ci` 10 s. The shards are uneven: Playwright splits the tests in file order, so the first and third shards, which start with `catalog.spec.ts` on desktop and on the phone, take 49–86 s and the other two 36–70 s.
+
+Before: Studio checks runs [49181937522](https://github.com/human-being-audio/human-being-audio/actions/runs/49181937522) to [49202325159](https://github.com/human-being-audio/human-being-audio/actions/runs/49202325159), job `website / catalogue`. After: [run 49203980678](https://github.com/human-being-audio/human-being-audio/actions/runs/49203980678), attempts 1–10, at `c0c5446cc9`.
