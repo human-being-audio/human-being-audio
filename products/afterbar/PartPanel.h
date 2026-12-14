@@ -81,6 +81,9 @@ class PartPanel final : public juce::Component {
         if (!name.hasKeyboardFocus(false))
             name.setText(named, false);
         setTitle(named + " settings");
+        // What analysis heard in the part, for the name's hover and a screen reader.
+        setDescription(String(lane.character));
+        name.setTooltip(String(lane.character));
         voice.setSelectedId(voiceItem(lane), dontSendNotification);
         channel.setSelectedId(lane.channel, dontSendNotification);
         bend.setSelectedId(lane.bendRange, dontSendNotification);

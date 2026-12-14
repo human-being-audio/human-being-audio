@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The sheets over the editor: the account, the kit, routing help and the part wizard.
+// The sheets over the editor: the account, the kit, routing help and the part wizard, and a part's own settings.
 
 #include "Helpers.h"
 #include <thread>
@@ -308,6 +308,69 @@ TEST_CASE("The wizard lets the musician audition during analysis and confirm one
     CHECK(control(ed, "Generate").getButtonText() == "Transcribe Bass");
     CHECK(calls == 1);
     picture(ed, "solo-ready");
+}
+
+TEST_CASE("A part's name opens its settings beside it, and each one changes the part as one undo step",
+          "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = exampleSong();
+    Session s(song);
+    auto& ed = *s.window;
+    CHECK_FALSE(test::byId(ed, "Part name"));
+    auto& title = control(ed, "2 lane");
+    title.onClick();
+    REQUIRE(s.p.book.get().focus == 1);
+    auto& name = control<juce::TextEditor>(ed, "Part name");
+    auto& settings = *name.getParentComponent();
+    CHECK(settings.getTitle() == juce::String(song.lanes[1].name) + " settings");
+    CHECK(drawn(ed, settings).getX() > drawn(ed, title).getRight() - 12);
+    CHECK(ed.getLocalBounds().contains(drawn(ed, *settings.getParentComponent())));
+    std::vector<Song> steps{s.p.book.get()};
+    auto step = [&](auto&& edit) {
+        edit();
+        steps.push_back(s.p.book.get());
+        CHECK(steps.back() != steps[steps.size() - 2]);
+        return steps.back().lanes[1];
+    };
+    CHECK(step([&] {
+              name.setText("Low end", false);
+              name.onReturnKey();
+          }).name == "Low end");
+    CHECK_FALSE(test::byId(ed, "Part name"));
+    title.onClick();
+    name.setText("Oops", false);
+    name.onEscapeKey();
+    CHECK(s.p.book.get() == steps.back());
+    title.onClick();
+    auto& voice = control<VoiceMenu>(ed, "Voice");
+    const auto other = song.lanes[1].voice == Voice::poly ? Voice::mono : Voice::poly;
+    CHECK(step([&] { voice.setSelectedId(voiceItem(other, {}), juce::sendNotificationSync); }).voice == other);
+    CHECK(step([&] { control<juce::ComboBox>(ed, "Channel").setSelectedId(9, juce::sendNotificationSync); }).channel ==
+          9);
+    CHECK(step([&] {
+              control<juce::ComboBox>(ed, "Bend range").setSelectedId(12, juce::sendNotificationSync);
+          }).bendRange == 12);
+    auto& arp = control<juce::ComboBox>(ed, "Arpeggiate");
+    CHECK(arp.getItemText(1) == juce::String("Follow ") + song.lanes[0].name);
+    voice.setSelectedId(voiceItem(Voice::poly, {}), juce::sendNotificationSync);
+    if (s.p.book.get() != steps.back())
+        steps.push_back(s.p.book.get());
+    auto follows = step([&] { arp.setSelectedId(2, juce::sendNotificationSync); });
+    CHECK(follows.arpSource == 0);
+    CHECK(follows.voice == Voice::mono);
+    auto& remove = control(ed, "Remove part");
+    remove.onClick();
+    CHECK(remove.getButtonText() == "Confirm removal");
+    CHECK(s.p.book.get() == steps.back());
+    remove.onClick();
+    steps.push_back(s.p.book.get());
+    CHECK(steps.back().count() == song.count() - 1);
+    CHECK_FALSE(test::byId(ed, "Part name"));
+    for (size_t i = steps.size() - 1; i > 0; --i) {
+        control(ed, "Undo").onClick();
+        CHECK(s.p.book.get() == steps[i - 1]);
+    }
+    CHECK_FALSE(s.p.book.canUndo());
 }
 
 TEST_CASE("A malformed key never replaces the saved key, and Escape from the field dismisses the modal", "[vault]") {

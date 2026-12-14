@@ -400,7 +400,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
     }
     static Rectangle<int> margin() { return {8, 8, designWidth - 16, designHeight - 16}; }
-    // A part's name opens its settings beside its row, over the clips.
+    // A part's name opens its settings beside its row, over the clips and below the song's row.
     void openPart(int i) {
         if (busy())
             return;
@@ -411,7 +411,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         partPanel.reset();
         partPanel.show(view);
         const auto row = arrangement.partOf(i);
-        popover.open(partPanel, *this, rows[i].title, row, margin().withLeft(row.getRight() - 12), designScale());
+        const auto beside = margin().withLeft(row.getRight() - 12).withTop(arrangement.at({}).getY());
+        popover.open(partPanel, *this, rows[i].title, row, beside, designScale());
     }
     // An empty source or landing cell offers the ways music gets in, and what comes in fills that cell.
     void openWays(int i, int slot) {
@@ -577,7 +578,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         takeLeft.onClick = [this] { choose(view.focus, view.lane().pick - 1); };
         takeRight.onClick = [this] { choose(view.focus, std::max(2, view.lane().pick + 1)); };
         title.onTextChange = [this] { typed(); };
-        tempo.onTextChange = meter.onTextChange = [this] { typed(); };
+        // Each field is its own undo step: a tempo typed and then a meter are two.
+        tempo.onTextChange = [this] { typed(2); };
+        meter.onTextChange = [this] { typed(3); };
         partPanel.renamed = [this](int part, String name) {
             change([&](Song& s) {
                 if (part < s.count())
@@ -1278,7 +1281,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             tell(redoAction ? "Redone." : "Undone.");
         refresh();
     }
-    void typed() {
+    void typed(int field = 1) {
         if (busy())
             return;
         std::unique_lock lock(p.stateLock);
@@ -1311,7 +1314,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         int j = view.lane().pick - page;
         if (view.lane().pick >= 2 && j >= 2 && j < 6)
             row.cells[j].setButtonText(title.getText());
-        p.book.push(s, 1, Time::currentTimeMillis());
+        p.book.push(s, field, Time::currentTimeMillis());
         lock.unlock();
         if (sound.isVisible())
             sound.display(view.lane(), printUse);
