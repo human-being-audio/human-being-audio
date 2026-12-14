@@ -79,7 +79,9 @@ constexpr bool everyLegacyTargetMoves(const std::array<LegacyLaneTarget<Matrix>,
 // not bipolar (`bipolarDepth` false), a lane's negative depth turns its routes over instead. A product whose
 // sends no longer carry the old Motion amount gives it as `depthScale`, which each Depth takes in. Fields the
 // lanes had not (Feel but for triplets, Sustain, Loop, Speed, Swing) open at their defaults, as a session without
-// them does. Any other session is left as it is, and nothing is returned.
+// them does. Any other session is left as it is, and nothing is returned. A session saved since Motion came in
+// (`mod1On`) and still carrying its lanes, which the parameter state keeps, was converted when it was first opened:
+// only the lanes are dropped.
 template <typename Matrix, std::size_t T>
 std::optional<typename Matrix::Routes> migrateLegacyLanes(juce::ValueTree& session, typename Matrix::Routes routes,
                                                           const std::array<LegacyLaneTarget<Matrix>, T>& targets,
@@ -89,6 +91,12 @@ std::optional<typename Matrix::Routes> migrateLegacyLanes(juce::ValueTree& sessi
     const auto row = [&](const juce::String& id) { return session.getChildWithProperty("id", id); };
     if (!row("lane1Target").isValid())
         return std::nullopt;
+    if (row("mod1On").isValid()) {
+        for (int i = session.getNumChildren(); --i >= 0;)
+            if (session.getChild(i).getProperty("id").toString().startsWith("lane"))
+                session.removeChild(i, nullptr);
+        return std::nullopt;
+    }
 
     const int firstMod = static_cast<int>(Source::mod1);
     for (auto& route : routes)

@@ -45,7 +45,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 double PluginProcessor::getTailLengthSeconds() const {

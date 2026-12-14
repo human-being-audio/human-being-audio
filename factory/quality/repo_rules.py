@@ -1251,6 +1251,21 @@ def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 _WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
 
 
+def updater_without_stop_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Processors that are a RealtimeAsyncUpdater and never call stopUpdates()."""
+    tracked = set(files)
+    hits: list[str] = []
+    for header in sorted(f for f in tracked if f.startswith("products/") and f.endswith("/PluginProcessor.h")):
+        if not (root / header).is_file():
+            continue
+        sources = [header, header[: -len(".h")] + ".cpp"]
+        code = "".join(strip_c((root / f).read_text(encoding="utf-8", errors="replace"))
+                       for f in sources if f in tracked and (root / f).is_file())
+        if "RealtimeAsyncUpdater" in code and not re.search(r"\bstopUpdates\s*\(\s*\)", code):
+            hits.append(header)
+    return hits
+
+
 _OWN_MESSAGE_PUMP = re.compile(r"\bdispatchNextMessageOnSystemQueue\b|\bCFRunLoopRunInMode\b")
 
 

@@ -953,6 +953,26 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n"
                       + "\n".join(hits))
 
+    def test_every_realtime_updater_stops_before_its_processor_is_destroyed(self):
+        hits = repo_rules.updater_without_stop_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Call stopUpdates() first in the PluginProcessor destructor: the updater's timer belongs to the "
+                      "base class, so until it stops a tick can run handleAsyncUpdate on members already destroyed:\n"
+                      + "\n".join(hits))
+
+    def test_updater_without_stop_hits_finds_the_processor_that_never_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                "products/a/plugin/src/PluginProcessor.cpp": "P::~P() { cancelPendingUpdate(); } // stopUpdates()\n",
+                "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                "products/b/plugin/src/PluginProcessor.cpp": "P::~P() { stopUpdates(); }\n",
+                "products/c/plugin/src/PluginProcessor.h": "class P {};\n",
+            })
+            self.assertEqual(repo_rules.updater_without_stop_hits(files, root),
+                             ["products/a/plugin/src/PluginProcessor.h"])
+
     def test_no_processor_is_a_juce_async_updater(self):
         hits = repo_rules.processor_async_updater_hits(repo_rules.tracked_files())
         if hits:

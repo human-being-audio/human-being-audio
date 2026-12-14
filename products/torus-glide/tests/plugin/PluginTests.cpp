@@ -605,6 +605,30 @@ TEST_CASE("The macros move the sound through their routes, from the host", "[plu
     CHECK(after.route[static_cast<std::size_t>(slot)] == Approx(routes[static_cast<std::size_t>(slot)].amount));
 }
 
+TEST_CASE("A Torus Glide 1.0 session saved again by 2.1 to 2.2.3, its lanes kept beside Motion, opens as it was saved",
+          "[plugin][recall]") {
+    const auto fixture = hba::host::recallFixture("torus-glide-1.0.0.vststate");
+    auto first = makeProcessor();
+    hba::host::openFixture(*first, fixture);
+    // A route the player added in 2.x, which converting the lanes again would replace.
+    auto routes = first->routes();
+    routes.back() = routes[0];
+    routes.back().source = tg::ModSource::mod2;
+    routes.back().amount = -0.4f;
+    first->setRoutes(routes);
+    const auto session = hba::host::savedWithLegacyLanes(*first, fixture);
+    REQUIRE(session->getChildByAttribute("id", "lane1Target") != nullptr);
+
+    auto reopened = makeProcessor();
+    hba::host::openSession(*reopened, *session);
+    const auto params = reopened->currentParams();
+    // Already in today's units: not divided by 100 or turned into time constants a second time.
+    CHECK(params.real(tg::ParamId::drive) == Approx(0.56f));
+    CHECK(params.real(tg::ParamId::attackMs) == Approx(8.0 * tg::kAttackTimeConstants).epsilon(1e-5));
+    CHECK(reopened->routes() == routes);
+    CHECK(reopened->curves.get(1) == first->curves.get(1));
+}
+
 TEST_CASE("A session starts from the defaults: what it does not carry is not left from before", "[plugin][recall]") {
     auto aOwned = makeProcessor();
     auto& a = *aOwned;

@@ -74,7 +74,7 @@ PluginProcessor::PluginProcessor()
 PluginProcessor::~PluginProcessor() {
     for (const auto& s : kParams)
         state.removeParameterListener(std::string(s.key), this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {

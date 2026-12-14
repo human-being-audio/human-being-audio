@@ -30,6 +30,12 @@ class RealtimeAsyncUpdater : private juce::Timer {
     // Any thread, the audio thread included.
     void triggerAsyncUpdate() noexcept HBA_NONBLOCKING { pending_.store(true, std::memory_order_release); }
     void cancelPendingUpdate() noexcept { pending_.store(false, std::memory_order_release); }
+    // First in the processor's destructor: the timer belongs to this base, which outlives the processor's own
+    // members, so a tick during their destruction would update what is already gone.
+    void stopUpdates() noexcept {
+        stopTimer();
+        cancelPendingUpdate();
+    }
     bool isUpdatePending() const noexcept { return pending_.load(std::memory_order_acquire); }
     // The message thread: a pending update, now.
     void handleUpdateNowIfNeeded() {

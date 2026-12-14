@@ -67,6 +67,20 @@ inline juce::StringArray savedParamsStartingWith(juce::AudioProcessor& processor
     return ids;
 }
 
+// What `processor` saves next, as a release that kept the old lanes beside what it converted them to saved it: the
+// `lane` rows of the session in `file` put back.
+inline std::unique_ptr<juce::XmlElement> savedWithLegacyLanes(juce::AudioProcessor& processor, const juce::File& file) {
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+    REQUIRE(xml != nullptr);
+    const auto old = fixtureXml(file);
+    for (const auto* child : old->getChildIterator())
+        if (child->getStringAttribute("id").startsWith("lane"))
+            xml->addChildElement(new juce::XmlElement(*child));
+    return xml;
+}
+
 // Opens `file` in `processor` as a host would.
 inline void openFixture(juce::AudioProcessor& processor, const juce::File& file) {
     const auto state = fixtureComponentState(file);

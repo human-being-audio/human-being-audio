@@ -55,6 +55,7 @@ function(hba_realtime_probe target source)
         set_source_files_properties("${source}" TARGET_DIRECTORY ${target} PROPERTIES COMPILE_OPTIONS -fsanitize=realtime)
         target_link_options(${target} PRIVATE -fsanitize=realtime)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        unset(HBA_HAS_REALTIME_SANITIZER CACHE) # checked again once the runtime is installed
         message(FATAL_ERROR "${target} plays the plug-in under RealtimeSanitizer on Linux: install the compiler's "
                             "runtime (libclang-rt-<version>-dev, as cmake/ubuntu-26.04-packages.txt does).")
     endif()

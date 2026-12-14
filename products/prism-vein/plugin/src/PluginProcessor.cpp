@@ -130,7 +130,7 @@ PluginProcessor::PluginProcessor()
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
     state.removeParameterListener(kLatencyId, this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }

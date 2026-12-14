@@ -16,13 +16,15 @@ namespace {
 const juce::String kQualityId{"quality"};
 const juce::String kVoicingPackId{"voicingPack"};
 
-// A session from Torus Glide 2.0 or earlier (only they had the drawn lanes, whose Target every session keeps) holds
+// A session from Torus Glide 2.0 or earlier (only they had the drawn lanes, whose Target every session keeps, and none
+// had Motion's `mod1On`, which a session 2.1 or later saved carries beside the lanes it was converted from) holds
 // its values in 2.0's units and its lanes where today has Motion modulators and routes. It is carried over as a 2.0
 // preset is (parsePresetJson), so it plays as it did: the parameters a preset carries in the session's tree, and the
 // curves, routes, macro names and chord scenes returned for the stores. What a preset does not carry (Quality,
 // Bypass, the pad's touch and hold) stays as the session had it.
 std::optional<PresetData> migrateLegacySession(juce::ValueTree& session) {
-    if (!session.getChildWithProperty("id", "lane1Target").isValid())
+    if (!session.getChildWithProperty("id", "lane1Target").isValid() ||
+        session.getChildWithProperty("id", "mod1On").isValid())
         return std::nullopt;
     auto params = hba::core::Json::object();
     for (const auto& child : session) {
@@ -85,7 +87,7 @@ PluginProcessor::PluginProcessor()
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
     state.removeParameterListener(kVoicingPackId, this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 double PluginProcessor::getTailLengthSeconds() const {

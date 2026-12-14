@@ -63,7 +63,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {

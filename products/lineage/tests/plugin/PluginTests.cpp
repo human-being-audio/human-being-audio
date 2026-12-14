@@ -884,6 +884,31 @@ TEST_CASE("A session Lineage 1 saved plays its four lanes as Mod 1-4 with their 
     CHECK(hba::host::savedParamsStartingWith(proc, "lane").isEmpty());
 }
 
+TEST_CASE("A Lineage 1 session saved again by 2.0 to 2.1.3, its lanes kept beside Motion, opens as it was saved",
+          "[plugin][recall]") {
+    using ln::ModField;
+    using ln::modParam;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto fixture = hba::host::recallFixture("lineage.vststate");
+    ln::PluginProcessor first;
+    hba::host::openFixture(first, fixture);
+    // What the player did with it in 2.x: a route of their own, and Mod 1 deeper than its lane was.
+    auto routes = first.routes();
+    routes.back() = routes[0];
+    routes.back().source = ln::modulatorSource(3);
+    routes.back().amount = 0.25f;
+    first.setRoutes(routes);
+    auto session = hba::host::savedWithLegacyLanes(first, fixture);
+    REQUIRE(session->getChildByAttribute("id", "lane1Target") != nullptr);
+    session->getChildByAttribute("id", "mod1Depth")->setAttribute("value", 0.11);
+
+    ln::PluginProcessor reopened;
+    hba::host::openSession(reopened, *session);
+    CHECK(reopened.routes() == routes);
+    CHECK(reopened.currentParams()[modParam(0, ModField::depth)] == Catch::Approx(0.11f));
+    CHECK(hba::host::savedParamsStartingWith(reopened, "lane").isEmpty());
+}
+
 TEST_CASE("A Lineage 1 lane with a negative depth turns its route over, and a triplet rate plays as a triplet feel",
           "[plugin][recall]") {
     using ln::ModField;
