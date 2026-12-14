@@ -13,10 +13,12 @@ import {
   addOptedInBuyers,
   createDraft,
   emailList,
+  isSignupStatus,
   normalizeEmail,
   OPT_IN_FIELD,
   optedInEmails,
   sendConfirmation,
+  SIGNUP_STATUSES,
   signToken,
   signupTags,
   upsertContact,
@@ -743,4 +745,22 @@ void test("only a valid token from the mail joins the list", async () => {
     calls.map((call) => `${call.method} ${new URL(call.url).pathname}`),
     ["GET /contacts/a%40example.test", "POST /contacts"]
   );
+});
+
+void test("the /email page reads only a status the signup and confirm routes send", () => {
+  for (const status of SIGNUP_STATUSES) {
+    assert.ok(isSignupStatus(status), status);
+  }
+  for (const other of [
+    undefined,
+    null,
+    "",
+    "Sent",
+    "ok",
+    "toString",
+    ["sent"],
+    { status: "sent" },
+  ]) {
+    assert.equal(isSignupStatus(other), false, JSON.stringify(other));
+  }
 });

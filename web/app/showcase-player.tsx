@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { ProductSlug } from "../lib/catalog.ts";
+import { dispatchPlay, onPlay as onAnyPlay } from "../lib/play-event.ts";
 import type { ShowcaseTrack } from "./showcase/draw-spectrum.ts";
 import { drawShowcaseFrame } from "./showcase/draw-spectrum.ts";
 
@@ -31,8 +32,6 @@ interface AudioContextWindow {
   webkitAudioContext?: typeof AudioContext;
 }
 
-// Whoever starts playing announces it and every other player (ProductMedia's videos too) pauses.
-export const PLAY_EVENT = "hba:showcase-play";
 const MEDIA_ACTIONS: readonly MediaSessionAction[] = [
   "play",
   "pause",
@@ -94,22 +93,6 @@ const formatTime = (sec: number): string => {
   const mins = Math.floor(whole / 60);
   const secs = whole % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
-};
-
-export const getPlayEventSlug = (event: Event): string | undefined => {
-  if (!(event instanceof CustomEvent)) {
-    return undefined;
-  }
-  const detail: unknown = event.detail;
-  if (
-    typeof detail === "object" &&
-    detail !== null &&
-    "slug" in detail &&
-    typeof detail.slug === "string"
-  ) {
-    return detail.slug;
-  }
-  return undefined;
 };
 
 const isSkippedContentVisibility = (event: Event): boolean =>
@@ -372,28 +355,26 @@ const ShowcasePlayer = ({
   }, [drawFrame, startLoop, stopLoop]);
 
   // Exclusive global playback: starting another product's player pauses this one
-  useEffect(() => {
-    const onOtherPlay = (event: Event) => {
-      if (
-        getPlayEventSlug(event) !== slug &&
-        audioRef.current !== null &&
-        !audioRef.current.paused
-      ) {
-        audioRef.current.pause();
-      }
-    };
-    window.addEventListener(PLAY_EVENT, onOtherPlay);
-    return () => {
-      window.removeEventListener(PLAY_EVENT, onOtherPlay);
-    };
-  }, [slug]);
+  useEffect(
+    () =>
+      onAnyPlay((playing) => {
+        if (
+          playing !== slug &&
+          audioRef.current !== null &&
+          !audioRef.current.paused
+        ) {
+          audioRef.current.pause();
+        }
+      }),
+    [slug]
+  );
 
   const startPlayback = useCallback(() => {
     const audio = audioRef.current;
     if (audio === null) {
       return;
     }
-    window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
+    dispatchPlay(slug);
     ensureAnalyser();
     audio.play().catch(ignoreAudioError);
   }, [ensureAnalyser, slug]);
@@ -529,7 +510,7 @@ const ShowcasePlayer = ({
       playingRef.current = true;
       playingDecks.add(slug);
       setIsPlaying(true);
-      window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: { slug } }));
+      dispatchPlay(slug);
       if (sharedAudioCtx !== null && sharedAudioCtx.state !== "closed") {
         sharedAudioCtx.resume().catch(ignoreAudioError);
       }

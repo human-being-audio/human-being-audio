@@ -25,7 +25,6 @@ import type { ProductPresetBank } from "../../../lib/presets.ts";
 import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
-import { readProductReleaseForPage } from "../../../lib/releases.ts";
 import {
   ALL_FORMATS,
   formatNames,
@@ -48,6 +47,7 @@ import {
   productJsonLd,
 } from "../../../lib/structured-data.ts";
 import { readKnownIssues } from "../../../server/known-issues.ts";
+import { readProductReleaseForPage } from "../../../server/releases.ts";
 import { run } from "../../../server/runtime.ts";
 import manifest from "../../audioManifest.json" with { type: "json" };
 import FaqLink from "../../faq-link.tsx";
@@ -455,7 +455,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
   const product = PRODUCTS_BY_SLUG[slug];
   const [{ release, unavailable: productUnavailable }, knownIssues] =
     await Promise.all([
-      readProductReleaseForPage(slug),
+      run(readProductReleaseForPage(slug)),
       run(readKnownIssues(product)),
     ]);
   const media = PRODUCT_MEDIA[slug];

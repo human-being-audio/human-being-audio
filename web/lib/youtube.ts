@@ -64,43 +64,24 @@ export interface ChannelCopy {
   playlists: readonly Playlist[];
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isTitled = (value: unknown): value is { title: string } =>
-  isRecord(value) && typeof value.title === "string";
-
-// film/series/direction.json's keys are the order; its instruments/ and effects/ chapters.json
-// hold each film's sections. Slugs the catalogue doesn't list are left out.
+// What the site reads of film/series: direction.json's keys are the films' order, and each
+// chapters.json (instruments/, effects/) holds each film's sections. tests/contracts.test.ts holds
+// the files to their shape. Slugs the catalogue doesn't list are left out.
 export const parseSessions = (
-  direction: unknown,
-  ...chapterFiles: unknown[]
+  direction: Readonly<Record<string, unknown>>,
+  ...chapterFiles: readonly Readonly<
+    Record<string, readonly { readonly title: string }[]>
+  >[]
 ): Sessions => {
-  if (!isRecord(direction)) {
-    throw new Error(
-      "film/series/direction.json must map each product's slug to its film"
-    );
-  }
   const titles = new Map<ProductSlug, readonly string[]>();
   for (const file of chapterFiles) {
-    if (!isRecord(file)) {
-      throw new Error(
-        "film/series/*/chapters.json must map each product's slug to its chapters"
-      );
-    }
     for (const [slug, items] of Object.entries(file)) {
-      if (!isProductSlug(slug)) {
-        continue;
-      }
-      if (!Array.isArray(items) || !items.every(isTitled)) {
-        throw new Error(
-          `film/series chapters for ${slug} must each have a title`
+      if (isProductSlug(slug)) {
+        titles.set(
+          slug,
+          items.map(({ title }) => title)
         );
       }
-      titles.set(
-        slug,
-        items.map(({ title }) => title)
-      );
     }
   }
   const order = Object.keys(direction).filter(isProductSlug);

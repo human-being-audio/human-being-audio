@@ -20,7 +20,6 @@ import {
 } from "../lib/legal.ts";
 import { cardPicture } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
-import { readReleasesForPage } from "../lib/releases.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -47,6 +46,8 @@ import {
   organizationJsonLd,
   pluginPath,
 } from "../lib/structured-data.ts";
+import { readReleasesForPage } from "../server/releases.ts";
+import { run } from "../server/runtime.ts";
 import EmailSignup from "./email-signup.tsx";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
@@ -245,7 +246,7 @@ const countIn = (filter: ProductFamily | "free"): number =>
     .length;
 
 const Page = async () => {
-  const { releases, errors, unavailable } = await readReleasesForPage();
+  const { releases, errors, unavailable } = await run(readReleasesForPage);
   const now = new Date();
   const isNew = new Set(newLaunches(releases, now).map((r) => r.product));
   const list = spotlightList(releases, now);

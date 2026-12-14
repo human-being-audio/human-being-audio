@@ -4,9 +4,10 @@ import type { Page } from "@playwright/test";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { UPDATED } from "../../lib/legal.ts";
-import { readReleasesForPage } from "../../lib/releases.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { organizationSameAs } from "../../lib/structured-data.ts";
+import { readReleasesForPage } from "../../server/releases.ts";
+import { run } from "../../server/runtime.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 interface ViolationRecord {
@@ -334,7 +335,7 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
   const slug = "datum";
   const { name, tier } = PRODUCTS_BY_SLUG[slug];
   const versions = readProductChangelog(slug).map((entry) => entry.version);
-  const { releases, unavailable } = await readReleasesForPage();
+  const { releases, unavailable } = await run(readReleasesForPage);
   expect(unavailable, "GitHub's release list could not be read").toBe(false);
   const latest = releases.find((release) => release.product === slug)?.version;
   const oldest = versions.at(-1);

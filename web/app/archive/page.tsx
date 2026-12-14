@@ -4,7 +4,9 @@ import { ARCHIVE, STUDIO } from "../../lib/catalog.ts";
 import type { ArchivedProduct } from "../../lib/catalog.ts";
 import { formatDate } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
-import { readFinalReleasesForPage, RELEASE_TAG } from "../../lib/releases.ts";
+import { RELEASE_TAG } from "../../lib/releases.ts";
+import { readFinalReleasesForPage } from "../../server/releases.ts";
+import { run } from "../../server/runtime.ts";
 import type { UnlistedProduct } from "../unlisted-products.tsx";
 import UnlistedProducts from "../unlisted-products.tsx";
 
@@ -36,7 +38,7 @@ const notes = ({
 };
 
 const ArchivePage = async () => {
-  const releases = await readFinalReleasesForPage(ARCHIVE);
+  const releases = await run(readFinalReleasesForPage(ARCHIVE));
   const products: UnlistedProduct[] = ARCHIVE.map((product, index) => {
     const release = releases[index] ?? null;
     return {

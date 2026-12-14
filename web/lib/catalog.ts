@@ -874,9 +874,52 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   afterbar: "midi",
 };
 
-const FAMILY_OF_SHELF: ReadonlyMap<ShelfId, ProductFamily> = new Map(
-  SHELVES.map(({ family, id }) => [id, family])
-);
+const familyOf = (shelf: ShelfId): ProductFamily => {
+  const found = SHELVES.find(({ id }) => id === shelf);
+  if (found === undefined) {
+    throw new Error(
+      `The shelf ${shelf} is not in SHELVES in web/lib/catalog.ts: add it there`
+    );
+  }
+  return found.family;
+};
+
+export type Terms =
+  | { tier: "free" }
+  | { tier: "paid"; price: number; firstEdition: number };
+
+// How a released plug-in is offered, from its studio.json entry. A tier or a missing price the site
+// would have to guess at throws instead, naming the product and the field, so no page, build or
+// release script gives a paid plug-in away or sells it at $0. tests/contracts.test.ts holds the
+// whole file to its contract.
+export const termsOf = (
+  slug: string,
+  {
+    firstEdition,
+    price,
+    tier,
+  }: Pick<StudioProductMeta, "firstEdition" | "price" | "tier">
+): Terms => {
+  if (tier === "free") {
+    return { tier };
+  }
+  if (tier !== "paid") {
+    throw new Error(
+      `studio.json's products.${slug}.tier is ${JSON.stringify(tier)}: set it to "free" or "paid"`
+    );
+  }
+  if (price === undefined) {
+    throw new Error(
+      `studio.json's products.${slug} is released and paid but has no price, so it would sell for $0: give it a price, or a "stage" until it is sold`
+    );
+  }
+  if (firstEdition === undefined) {
+    throw new Error(
+      `studio.json's products.${slug} is released and paid but has no firstEdition: give it the year of the bundle edition it joins`
+    );
+  }
+  return { firstEdition, price, tier };
+};
 
 const buildProduct = (slug: ProductSlug): Product => {
   const meta: StudioProductMeta = studio.products[slug];
@@ -885,7 +928,7 @@ const buildProduct = (slug: ProductSlug): Product => {
   const base: ProductBase = {
     slug,
     shelf,
-    family: FAMILY_OF_SHELF.get(shelf) ?? "instrument",
+    family: familyOf(shelf),
     name: meta.name,
     artifacts: meta.artifacts,
     bundle: meta.bundle,
@@ -894,15 +937,7 @@ const buildProduct = (slug: ProductSlug): Product => {
     license: meta.license,
     ...detail,
   };
-  if (meta.tier === "paid") {
-    return {
-      ...base,
-      tier: "paid",
-      price: meta.price ?? 0,
-      firstEdition: meta.firstEdition ?? studio.store.bundle.edition,
-    };
-  }
-  return { ...base, tier: "free" };
+  return { ...base, ...termsOf(slug, meta) };
 };
 
 const BUILT: Partial<Record<ProductSlug, Product>> = Object.fromEntries(

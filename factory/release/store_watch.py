@@ -4,7 +4,7 @@
 
 Checks two views of the store against studio.json and POLAR_BENEFITS, the benefit ids releases
 deliver to:
-- The live site's /api/store (web/lib/store-status.ts): Vercel's POLAR_PRODUCT_IDS names a Polar
+- The live site's /api/store (web/server/store-status.ts): Vercel's POLAR_PRODUCT_IDS names a Polar
   product for every paid product and the All Plugins edition on sale, Polar still accepts the site's
   token, and each product is live, sold once at studio.json's price, grants the benefit
   POLAR_BENEFITS names for it and offers the email list's checkbox at checkout, not required.
