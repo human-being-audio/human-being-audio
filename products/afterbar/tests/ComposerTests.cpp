@@ -877,6 +877,8 @@ TEST_CASE("Split mix's parts word runs Identify parts", "[compose-sentence]") {
     mode(ed, Mode::extract).onClick();
     auto& split = control(ed, "Split into");
     CHECK(split.getButtonText() == "4 parts");
+    // The editor asks the vault for a key as it opens, and the answer comes on another thread.
+    untilUI([&] { return !s.p.account->status().canSend(); });
     split.onClick();
     auto& sheet = control<juce::Component>(ed, "Panel");
     auto& account = control<juce::Component>(sheet, "Account");
