@@ -132,11 +132,11 @@ class Card : public Layer, public Sheet::Page {
         }
     }
     // The small card that asks one thing: a part's name and voicing, or whether to analyse a recording.
-    static void paintPrompt(juce::Graphics& g, const juce::String& heading, const juce::String& text) {
+    static void paintPrompt(juce::Graphics& g, const juce::String& title, const juce::String& text) {
         paintCard(g, {304, 226, 584, 354}, 12, .18f);
         g.setColour(accent);
         g.fillRoundedRectangle(335, 249, 34, 3, 1);
-        label(g, heading, {334, 263, 524, 31}, 23, ink, true);
+        headline(g, title, {334, 259, 524, 36});
         g.setFont(font(15));
         g.setColour(muted);
         g.drawFittedText(text, 334, 299, 524, 49, juce::Justification::centredLeft, 3, .94f);

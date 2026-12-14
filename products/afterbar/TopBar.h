@@ -39,9 +39,8 @@ class TopBar final : public Zone {
     // command added to or taken from either list moves only those after it.
     void layout() override {
         int x = 191;
-        for (auto [c, w, gap] :
-             {Slot{&fresh, 55, 0}, Slot{&open, 55, 3}, Slot{&save, 55, 3}, Slot{&allMidi, 118, 3}, Slot{&undo, 53, 14},
-              Slot{&redo, 53, 3}, Slot{&tempo, 60, 14}, Slot{&meter, 46, 36}}) {
+        for (auto [c, w, gap] : {Slot{&fresh, 55, 0}, Slot{&open, 55, 3}, Slot{&save, 55, 3}, Slot{&allMidi, 118, 3},
+                                 Slot{&undo, 53, 14}, Slot{&redo, 53, 3}, Slot{&tempo, 60, 14}, Slot{&meter, 46, 36}}) {
             x += gap;
             place(*c, {x, 0, w, 28});
             x += w;

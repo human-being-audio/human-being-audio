@@ -58,9 +58,7 @@ class Transport final : public Zone {
         playing(false);
     }
     // The bar counter, where the playing position is drawn and, while recording, the time left.
-    juce::Rectangle<int> counter() const {
-        return {588, 7, 281, 32};
-    }
+    juce::Rectangle<int> counter() const { return {588, 7, 281, 32}; }
     // The kit follows the caption it completes, and Check keys follows the kit when a hit has no key.
     void placeKit(bool check) {
         const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;

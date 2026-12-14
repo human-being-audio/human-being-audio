@@ -197,7 +197,9 @@ class Arrangement final : public Zone {
         clips.performLayout(at({226, 32, 6 * 154 + 5 * 4, 5 * h - 4}));
     }
     void draw(juce::Graphics& g) override {
-        auto head = [&](juce::String text, int x, int w) { label(g, text, {x, 0, w, 32}, 12, muted, true); };
+        auto head = [&](juce::String text, int x, int w, juce::Colour colour = muted) {
+            heading(g, text, {x, 0, w, 32}, colour);
+        };
         auto& focus = view.lane();
         g.setColour(hues[view.focus].withAlpha(.07f));
         g.fillRoundedRectangle(21, 31 + rowHeight() * (view.focus % 5), 195, rowHeight() - 2, 4);
@@ -214,30 +216,23 @@ class Arrangement final : public Zone {
             g.setColour(hues[view.focus]);
             g.fillRoundedRectangle(227 + column(focus.pick) * 158, 26, 152, 2, 1);
         }
-        head("PARTS   " + juce::String(first() + 1) + "-" + juce::String(last()) + " / " + juce::String(view.count()),
+        head("Parts   " + juce::String(first() + 1) + "-" + juce::String(last()) + " / " + juce::String(view.count()),
              22, 103);
         for (int slot = 0; slot < 2; ++slot) {
-            const juce::String heading = slot == 0 ? "A    /    SOURCE" : "B    /    LANDING";
-            if (onLine(slot) && slot != focus.pick)
-                label(g, heading, {233 + slot * 158, 0, 143, 32}, 12, hues[view.focus], true);
-            else
-                head(heading, 233 + slot * 158, 143);
+            const juce::String heading = slot == 0 ? "A    /    Source" : "B    /    Landing";
+            head(heading, 233 + slot * 158, 143, onLine(slot) && slot != focus.pick ? hues[view.focus] : muted);
         }
         for (int j = 0; j < 4; ++j) {
             const int slot = page + j + 2;
-            auto heading = "TAKE    " + juce::String(slot - 1).paddedLeft('0', 2);
+            auto title = "Take    " + juce::String(slot - 1).paddedLeft('0', 2);
             const juce::Rectangle<int> box{549 + j * 158, 0, j < 3 ? 143 : 80, 32};
             if (focus.pick == slot && steps.size() > 1) {
                 juce::StringArray names;
                 for (int step : steps)
-                    names.add(stepName(step));
-                label(g, chainText(names, font(11, true), float(box.getWidth())), box, 11, hues[view.focus], true);
-            } else if (focus.pick == slot)
-                label(g, heading + "  /  EDIT", box.withWidth(103), 11, hues[view.focus], true);
-            else if (onLine(slot))
-                label(g, heading, box.withWidth(98), 12, hues[view.focus], true);
-            else
-                head(heading, 549 + j * 158, 98);
+                    names.add(stepName(step).toUpperCase());
+                heading(g, chainText(names, font(12, true), float(box.getWidth())), box, hues[view.focus]);
+            } else
+                head(title, 549 + j * 158, 98, focus.pick == slot || onLine(slot) ? hues[view.focus] : muted);
         }
         for (int i = first(); i < last(); ++i) {
             g.setColour(hues[i].withAlpha(view.focus == i ? 1.f : .3f));

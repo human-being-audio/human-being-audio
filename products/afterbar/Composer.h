@@ -197,9 +197,8 @@ class Composer final : public Zone {
     static juce::String mode(int i) {
         return juce::StringArray{"Continue", "Bridge", "New part", "Transcribe", "Replace", "Split mix", "Vary"}[i];
     }
-    Composer(const Song& song, const Route& route, const bool& everyPart, const std::optional<Song>& recoveredTake,
-             const juce::String& paid)
-        : view(song), plan(route), allParts(everyPart), recovered(recoveredTake), receipt(paid) {
+    Composer(const Song& song, const Route& route, const bool& everyPart, const juce::String& paid)
+        : view(song), plan(route), allParts(everyPart), receipt(paid) {
         menu(division, "Arp rate", {"1/16", "1/8", "1/8 triplet", "1/32"})
             .setTooltip("Note spacing for the next local pattern. A quarter note is 960 ticks.");
         for (int i = 0; i < 3; ++i) {
@@ -240,8 +239,7 @@ class Composer final : public Zone {
         review.setMouseClickGrabsKeyboardFocus(false);
         review.setTooltip("If no take survives the local checks, send the same inputs once more. A second paid call, "
                           "so the prices show both.");
-        field(brief, "Brief", "Describe the groove, harmony or change you want to hear...", 500, {}, 38)
-            .setMultiLine(true, true);
+        field(brief, "Brief", "Describe what you want to hear", 500, {}, 38).setMultiLine(true, true);
         brief.setFont(font(14));
         brief.setIndents(9, 4);
         brief.setSelectAllWhenFocused(false);
@@ -258,7 +256,7 @@ class Composer final : public Zone {
             "Write a new phrase for the part, over the other parts.",
             "Turn the recording in A or B into MIDI.",
             "Write a new take in place of the selected clip. The clip stays.",
-            "Estimate several MIDI parts from one mix. Check them by ear.",
+            "Transcribe several MIDI parts from one mix. Check them by ear.",
             "Three versions of the selected phrase's pitches. Its timing, dynamics and bends stay."};
         for (int i = 0; i < int(std::size(modes)); ++i) {
             auto need = juce::String(plan.need);
@@ -484,50 +482,14 @@ class Composer final : public Zone {
     }
     void draw(juce::Graphics& g) override {
         auto& lane = view.lane();
-        auto c = lane.selected();
         const Take* take = lane.pick >= 2 ? &lane.takes[size_t(lane.pick - 2)] : nullptr;
-        bool hasIdea = take && !take->idea.empty();
-        juce::String hint;
-        switch (view.mode) {
-        case Mode::continuation:
-            if (recovered)
-                hint = "Recover take opens the paid result in its original project.";
-            break;
-        case Mode::bridge:
-            hint = "Supply A and B. Play context auditions the source, the missing bars and the landing.";
-            break;
-        case Mode::part:
-            hint =
-                "Describe a new section or add a line over the selected clips. Mute any parts you want to leave out.";
-            break;
-        case Mode::vary:
-            hint = "Try tapping one key over a chord track. Vary uses your rhythm and the harmony you supply.";
-            break;
-        case Mode::replace:
-            hint = "Replace writes alternatives against the selected clips. Choose a single lane to keep the others "
-                   "intact.";
-            break;
-        case Mode::transcribe:
-            hint = "Convert a single recording per lane to notes. Choose Split mix for a band in one recording.";
-            break;
-        case Mode::extract:
-            hint = "Experimental. Estimate several MIDI parts from one mix. Solo the parts you want and check them by "
-                   "ear.";
-            break;
-        }
-        if (c && singleKey(*c) && !hasIdea && view.mode != Mode::vary)
-            hint = "One key is enough. Choose Vary to turn this rhythm into three lines over the other parts.";
-        if (lane.arpSource >= 0 && !hasIdea) {
+        if (lane.arpSource >= 0) {
+            // The arp's controls finish the phrase that names the chords they follow.
             const auto& source = view.lanes[size_t(lane.arpSource)];
-            hint = patterns[0].isEnabled()
-                       ? "Build an arp locally from " + juce::String(source.name) + " " + slotName(source.pick) +
-                             " or generate below."
-                       : "Select pitched MIDI on " + juce::String(source.name) + " for local patterns.";
-        }
-        if (hasIdea || hint.isNotEmpty())
-            label(g, hasIdea ? "NEXT IDEA" : "WORKFLOW", {22, 0, 94, 37}, 12, quiet, true);
-        label(g, hasIdea ? juce::String(take->idea) : hint, {117, 0, lane.arpSource >= 0 ? 563 : 940, 37}, 15,
-              hasIdea ? ink : muted);
+            label(g, "Arpeggiate " + juce::String(source.name) + " " + slotName(source.pick), {22, 0, 655, 37}, 15,
+                  patterns[0].isEnabled() ? ink : muted, false, juce::Justification::centredRight);
+        } else if (take && !take->idea.empty())
+            label(g, juce::String(take->idea), {22, 0, 1035, 37}, 15, ink);
         for (int i = 0; i < int(std::size(modes)); ++i)
             if (modes[i].hasKeyboardFocus(false) && needs[size_t(i)].isNotEmpty())
                 label(g,
@@ -539,7 +501,6 @@ class Composer final : public Zone {
     const Song& view;
     const Route& plan;
     const bool& allParts;
-    const std::optional<Song>& recovered;
     const juce::String& receipt;
     std::array<juce::String, 7> needs;
 };
