@@ -1445,12 +1445,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail("MSVC treats `getenv` and `sscanf` as errors. Use `juce::SystemStats::getEnvironmentVariable` "
                       "(or guard `_dupenv_s` under `#if defined(_WIN32)`) and `std::from_chars`:\n" + "\n".join(hits))
 
-    def test_no_static_juce_initialiser(self):
-        hits = repo_rules.static_juce_initialiser_hits(repo_rules.tracked_files())
+    def test_juce_starts_only_through_a_local_scoped_initialiser(self):
+        hits = repo_rules.juce_initialiser_hits(repo_rules.tracked_files())
         if hits:
-            self.fail("A static juce::ScopedJuceInitialiser_GUI shuts JUCE down at exit after statics it needs, and "
-                      "aborts the test binary when the tests run in an order that made them first. Declare it "
-                      "without `static`, in the test case that needs the message thread:\n" + "\n".join(hits))
+            self.fail("Start JUCE with `const juce::ScopedJuceInitialiser_GUI gui;` declared without `static`, in the "
+                      "test case that needs the message thread. JUCE counts those, so one ending never shuts JUCE down "
+                      "under another. A static one shuts JUCE down at exit after statics it needs and aborts the "
+                      "test binary; initialiseJuce_GUI and shutdownJuce_GUI are not counted, so a scoped one ending "
+                      "leaves the next test with no message thread:\n" + "\n".join(hits))
 
     def test_nothing_beside_juce_is_named_near_or_far(self):
         hits = repo_rules.windows_macro_name_hits(repo_rules.tracked_files())
@@ -1636,24 +1638,28 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertIn("products/a/bad.cpp:1:", hits[0])
 
-    def test_static_juce_initialiser_is_caught_and_a_local_one_allowed(self):
+    def test_juce_started_by_hand_or_statically_is_caught_and_a_local_initialiser_allowed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = _write_tree(root, {
                 "products/a/tests/ok.cpp": (
                     "TEST_CASE(\"x\") {\n"
-                    "    const juce::ScopedJuceInitialiser_GUI gui; // not a static one\n"
+                    "    const juce::ScopedJuceInitialiser_GUI gui; // not initialiseJuce_GUI() by hand\n"
                     "}\n"
                 ),
                 "products/a/tests/bad.cpp": (
                     "TEST_CASE(\"y\") {\n"
                     "    static const juce::ScopedJuceInitialiser_GUI gui;\n"
                     "}\n"
+                    "struct Guard {\n"
+                    "    Guard() { juce::initialiseJuce_GUI(); }\n"
+                    "    ~Guard() { juce::shutdownJuce_GUI(); }\n"
+                    "};\n"
                 ),
             })
-            hits = repo_rules.static_juce_initialiser_hits(files, root)
-            self.assertEqual(len(hits), 1)
-            self.assertIn("products/a/tests/bad.cpp:2:", hits[0])
+            hits = repo_rules.juce_initialiser_hits(files, root)
+            self.assertEqual([hit.split(": ")[0] for hit in hits],
+                             ["products/a/tests/bad.cpp:2", "products/a/tests/bad.cpp:5", "products/a/tests/bad.cpp:6"])
 
     def test_windows_macro_names_are_caught_beside_juce_only(self):
         with tempfile.TemporaryDirectory() as tmp:
