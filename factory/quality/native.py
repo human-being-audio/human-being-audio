@@ -568,30 +568,36 @@ def editor_commands(root, products, skip_missing=False, *, preset="dev"):
     return list(commands.values()), indexed
 
 
-def names_module_unit(text, path):
-    """Whether CMake text compiles the shared module unit `path` by its own name or a folder below its module's."""
-    parts = Path(path).parts
-    spellings = ["/".join(parts[:end]) for end in range(len(parts), 2, -1)]
-    return any(re.search(rf"(?<![\w.-]){re.escape(s)}(?![\w./-])", text) for s in spellings)
+# The targets the studio's own CMake defines and every product builds from the same files with the same flags
+# (modules/visage-ui/CMakeLists.txt, cmake/StudioProject.cmake's hba_add_clap_host_tests): on 2026-12-14 each of their
+# units compiled with one command in all 21 products built here. A unit a product's own target compiles, its plug-in
+# or a test linked to it, reads that product's JucePlugin_ definitions and generated studio/Product.h, so it differs.
+SHARED_LINT_TARGETS = frozenset({"hba_studio_kit", "hba_visage_ui", "hba_clap_probe"})
 
 
-def checked_elsewhere(product, units, shared, depends=None, root=ROOT):
-    """The shared modules' units of `units` that the run's shared lint product checks instead of `product`: all of them
-    but those `product`'s own CMake compiles by name, those whose last compilation read the identity its build
-    generates for it (cmake/Product.h.in: `studio/Product.h`), and those `depends` (build_depends) has no record of.
-    Every product that builds the plug-in modules compiles the rest from the same files, and on main's build of
-    2026-12-14 (run 49207533346) checking them in each product was most of the 22 to 25 minutes clang-tidy took of
-    each Ubuntu batch's 47 to 50."""
+def compiling_targets(objects):
+    """The CMake targets that compile a unit into `objects`, its compile_commands.json outputs (None for one outside a
+    target's CMakeFiles folder)."""
+    return {match.group(1) if (match := re.search(r"/CMakeFiles/([^/]+)\.dir/", "/" + obj)) else None
+            for obj in objects}
+
+
+def checked_elsewhere(product, units, shared, outputs=None, depends=None):
+    """The units of `units` that the run's shared lint product checks instead of `product`: those every object file of
+    which a SHARED_LINT_TARGETS target compiles, and whose last compilation (`depends`, build_depends) read no identity
+    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s. On main's build of
+    2026-12-14 (run 49207533346) checking the shared ones in each product was most of the 22 to 25 minutes clang-tidy
+    took of each Ubuntu batch's 47 to 50."""
     if not shared or shared == product:
         return set()
-    own = cmake_text(root / "products" / product)
-    depends = depends or {}
+    outputs, depends = outputs or {}, depends or {}
 
-    def product_specific(unit):
-        return unit not in depends or any(path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
-                                          for path in depends[unit])
-    return {unit for unit in units
-            if unit.startswith("modules/") and not names_module_unit(own, unit) and not product_specific(unit)}
+    def shared_compile(unit):
+        targets = compiling_targets(outputs.get(unit, ()))
+        return (bool(targets) and targets <= SHARED_LINT_TARGETS and unit in depends
+                and not any(path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
+                            for path in depends[unit]))
+    return {unit for unit in units if shared_compile(unit)}
 
 
 def lint(product, build, changes, runner, tidy, shared=None):
@@ -604,7 +610,7 @@ def lint(product, build, changes, runner, tidy, shared=None):
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
     depends = build_depends(build, outputs)
-    elsewhere = checked_elsewhere(product, set(paths), shared, depends)
+    elsewhere = checked_elsewhere(product, set(paths), shared, outputs, depends)
     selected = sorted(lint_inputs(product, set(paths) - elsewhere, changes, depends))
     print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
           + ("" if changes is None else " (the change's, and those that read a changed file)")

@@ -210,8 +210,7 @@ class NativeQualityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cmake = {"editor": "hba_product_setup(ED)\nhba_product_plugin(ED ui plugin)\n",
-                     "filter": "hba_product_setup(FL)\nhba_product_plugin(FL ui plugin)\nadd_executable(t\n"
-                               "    ${HBA_STUDIO_ROOT}/modules/dsp/tests/FilterTests.cpp)\n",
+                     "filter": "hba_product_setup(FL)\nhba_product_plugin(FL ui plugin)\n",
                      "tool": "hba_product_setup(TL)\nadd_subdirectory(app)\n"}
             for product, text in cmake.items():
                 (root / "products" / product).mkdir(parents=True)
@@ -221,20 +220,41 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(native.shared_lint_product(["filter", "editor tool"], root), "editor")
             self.assertEqual(native.shared_lint_product(["tool"], root), "")
             self.assertEqual(native.shared_lint_product([], root), "")
-            units = {"products/filter/src/a.cpp", "modules/visage-ui/src/kit/tip.cpp",
-                     "modules/plugin-host/tests/UndoTests.cpp", "modules/dsp/tests/FilterTests.cpp",
-                     "modules/plugin-host/tests/AboutTests.cpp", "modules/plugin-host/src/system_trash.cpp"}
-            depends = {unit: {unit, "products/filter/build/ci/_deps/visage-build/include/visage/ui.h"}
-                       for unit in units if unit != "modules/plugin-host/src/system_trash.cpp"}
-            depends["modules/plugin-host/tests/AboutTests.cpp"].add("products/filter/build/ci/plugin/studio/Product.h")
-            # Each other product checks its own units, the shared tests its own CMake compiles by name, the units that
-            # read the identity its build generates, and any unit Ninja has no record of.
-            self.assertEqual(native.checked_elsewhere("filter", units, "editor", depends, root),
-                             {"modules/visage-ui/src/kit/tip.cpp", "modules/plugin-host/tests/UndoTests.cpp"})
-            self.assertEqual(native.checked_elsewhere("filter", units, "editor", None, root), set())
-            self.assertEqual(native.checked_elsewhere("editor", units, "editor", depends, root), set())
-            self.assertEqual(native.checked_elsewhere("filter", units, "", depends, root), set())
-            self.assertEqual(native.checked_elsewhere("filter", units, None, depends, root), set())
+        build = "/work/products/filter/build/ci"
+        kit = f"{build}/studio-visage-ui/CMakeFiles/hba_studio_kit.dir"
+        ui = f"{build}/studio-visage-ui/CMakeFiles/hba_visage_ui.dir"
+        outputs = {"products/filter/src/a.cpp": {f"{build}/plugin/CMakeFiles/Filter.dir/src/a.cpp.o"},
+                   "modules/visage-ui/src/kit/tip.cpp": {f"{kit}/src/kit/tip.cpp.o"},
+                   "modules/visage-ui/src/movement_edit.cpp": {f"{ui}/src/movement_edit.cpp.o"},
+                   "modules/plugin-host/testing/clap_probe.cpp":
+                       {f"{build}/CMakeFiles/hba_clap_probe.dir/clap_probe.cpp.o"},
+                   # The plug-in's own target compiles the host's sources with the product's JucePlugin_ definitions.
+                   "modules/plugin-host/src/system_trash.cpp":
+                       {f"{build}/plugin/CMakeFiles/Filter.dir/system_trash.cpp.o"},
+                   "modules/plugin-host/tests/UndoTests.cpp":
+                       {f"{build}/tests/CMakeFiles/hba_program_tests.dir/UndoTests.cpp.o"},
+                   "modules/dsp/tests/FilterTests.cpp": {f"{build}/tests/CMakeFiles/filter-tests.dir/FilterTests.cpp.o"},
+                   # One file in two compile contexts: the shared one and the product's.
+                   "modules/visage-ui/src/kit/text.cpp": {f"{kit}/src/kit/text.cpp.o",
+                                                          f"{build}/plugin/CMakeFiles/Filter.dir/text.cpp.o"},
+                   "modules/visage-ui/src/kit/hit.cpp": {f"{kit}/src/kit/hit.cpp.o"},
+                   "modules/visage-ui/src/kit/play.cpp": set()}
+        units = set(outputs) | {"modules/visage-ui/src/kit/shell.cpp"}
+        depends = {unit: {unit, "products/filter/build/ci/_deps/visage-build/include/visage/ui.h"}
+                   for unit in units if unit != "modules/visage-ui/src/kit/tip.cpp"}
+        depends["modules/visage-ui/src/kit/hit.cpp"].add("products/filter/build/ci/plugin/studio/Product.h")
+        depends["modules/visage-ui/src/kit/tip.cpp"] = {"modules/visage-ui/src/kit/tip.cpp"}
+        # The shared product checks only what a studio-wide target compiles the same way in every product. A unit the
+        # product's own targets compile, one read its generated identity, and one with no recorded object or
+        # dependencies stay the product's.
+        shared = {"modules/visage-ui/src/kit/tip.cpp", "modules/visage-ui/src/movement_edit.cpp",
+                  "modules/plugin-host/testing/clap_probe.cpp"}
+        self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, depends), shared)
+        self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, {}), set())
+        self.assertEqual(native.checked_elsewhere("filter", units, "editor", {}, depends), set())
+        self.assertEqual(native.checked_elsewhere("editor", units, "editor", outputs, depends), set())
+        self.assertEqual(native.checked_elsewhere("filter", units, "", outputs, depends), set())
+        self.assertEqual(native.checked_elsewhere("filter", units, None, outputs, depends), set())
         plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event="pull_request")
         self.assertIn(plan["lint_shared"], plan["ubuntu_batches"][-1].split())
         self.assertTrue(native.builds_plugin_modules(plan["lint_shared"]))
@@ -245,21 +265,19 @@ class NativeQualityTests(unittest.TestCase):
                       "Name the plan's lint_shared to every product of the Ubuntu job, or each checks the shared "
                       "modules' units again")
 
-    def test_the_shared_lint_product_compiles_every_shared_module_unit_outside_tests(self):
-        # A product whose own CMake names a module's test checks it itself. Every other shared unit must be compiled
-        # by its module's CMake or the studio's, which every editor product reads, or no product of a run checks it.
-        studio = native.cmake_text(native.ROOT / "cmake")
-        units = [path.relative_to(native.ROOT) for path in (native.ROOT / "modules").rglob("*")
-                 if path.suffix in native.TRANSLATIONS and not native.VENDOR.intersection(path.parts)
-                 and "tests" not in path.parts]
-        self.assertTrue(units)
-        for unit in units:
-            module, rest = unit.parts[1], "/".join(unit.parts[2:])
-            with self.subTest(unit=unit.as_posix()):
-                self.assertTrue(rest in native.cmake_text(native.ROOT / "modules" / module)
-                                or unit.as_posix() in studio,
-                                f"{unit.as_posix()} is compiled by no CMake under modules/{module}/ or cmake/: name it "
-                                "there, so the run's shared lint product (native.py shared_lint_product) checks it")
+    def test_the_shared_lint_product_builds_every_studio_wide_target(self):
+        # A unit leaves a product's clang-tidy check only for a target the run's shared lint product builds too: one
+        # the studio's own CMake defines, and the product's for nothing it links.
+        studio = native.cmake_text(native.ROOT / "modules") + native.cmake_text(native.ROOT / "cmake")
+        for target in sorted(native.SHARED_LINT_TARGETS):
+            with self.subTest(target=target):
+                self.assertRegex(studio, rf"add_(?:library|executable)\(\s*{target}\b",
+                                 f"{target} is in native.SHARED_LINT_TARGETS but no CMake under modules/ or cmake/ defines "
+                                 "it: list only targets every product that builds the plug-in modules compiles alike")
+                links = re.findall(rf"target_link_libraries\(\s*{target}\b([^)]*)\)", studio)
+                self.assertFalse([line for line in links if "hba_studio_ui" in line],
+                                 f"{target} links hba_studio_ui, whose studio/Product.h is each product's own: take it "
+                                 "out of native.SHARED_LINT_TARGETS")
 
     def test_only_pull_requests_limit_clang_tidy_to_changed_units(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
