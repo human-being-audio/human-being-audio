@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -15,25 +16,7 @@
 #include <thread>
 #include <vector>
 
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
-
 namespace {
-void pumpMessageThread() {
-#if JUCE_MAC
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-#else
-    const auto end = juce::Time::currentTimeMillis() + 50;
-    while (juce::Time::currentTimeMillis() < end)
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
-}
-
 struct GuiSession {
     juce::ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<vr::PluginProcessor> proc = std::make_unique<vr::PluginProcessor>();
@@ -264,7 +247,7 @@ TEST_CASE("Varactor handles prime/odd block sizes, mono bus, bypass, and off-thr
     std::thread worker([&] { p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize())); });
     worker.join();
     REQUIRE(p.getLatencySamples() == 0);
-    pumpMessageThread();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return p.getLatencySamples() != 0; }));
     REQUIRE(p.renderQuality.step() == 2);
     REQUIRE(p.getLatencySamples() == vr::Engine::latencyForOversampling(4));
 }

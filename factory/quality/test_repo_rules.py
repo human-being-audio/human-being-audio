@@ -945,6 +945,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "a time taken across the wrap reads as far in the past (an undo burst never coalesces, a "
                       "deadline never comes):\n" + "\n".join(hits))
 
+    def test_product_tests_run_the_message_thread_through_the_shared_helper(self):
+        hits = repo_rules.own_message_pump_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Run the message thread with hba::host::runMessageThread, or wait for what the test needs with "
+                      "runMessageThreadUntil (hba/host/message_thread.h), not a copy of JUCE's or CoreFoundation's "
+                      "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n"
+                      + "\n".join(hits))
+
+    def test_every_realtime_updater_stops_before_its_processor_is_destroyed(self):
+        hits = repo_rules.updater_without_stop_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Call stopUpdates() first in the PluginProcessor destructor: the updater's timer belongs to the "
+                      "base class, so until it stops a tick can run handleAsyncUpdate on members already destroyed:\n"
+                      + "\n".join(hits))
+
+    def test_updater_without_stop_hits_finds_the_processor_that_never_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                "products/a/plugin/src/PluginProcessor.cpp": "P::~P() { cancelPendingUpdate(); } // stopUpdates()\n",
+                "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                "products/b/plugin/src/PluginProcessor.cpp": "P::~P() { stopUpdates(); }\n",
+                "products/c/plugin/src/PluginProcessor.h": "class P {};\n",
+            })
+            self.assertEqual(repo_rules.updater_without_stop_hits(files, root),
+                             ["products/a/plugin/src/PluginProcessor.h"])
+
+    def test_no_processor_is_a_juce_async_updater(self):
+        hits = repo_rules.processor_async_updater_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Derive the processor from `hba::host::RealtimeAsyncUpdater` (hba/host/realtime_updater.h), "
+                      "not `juce::AsyncUpdater`: the same triggerAsyncUpdate and handleAsyncUpdate, but a trigger only "
+                      "sets an atomic. Automation reaches a parameter listener on the audio thread, and JUCE's "
+                      "triggerAsyncUpdate posts to the system queue, which may block there:\n" + "\n".join(hits))
+
     def test_engine_compare_exchange_names_one_memory_order(self):
         hits = repo_rules.two_order_compare_exchange_hits(repo_rules.tracked_files())
         if hits:
@@ -1024,7 +1060,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     {"name": "release", "cacheVariables": {"CMAKE_OSX_ARCHITECTURES": "arm64"}}]}),
                 ".github/workflows/release.yml": "    matrix:\n        os: [macos-26, ubuntu-26.04]\n",
                 "factory/release/release.py": '"-ubuntu-26.04-aarch64.tar.gz"',
-                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.6\n",
+                "cmake/StudioDependencies.cmake": "CPMAddPackage(\n        NAME JUCE\n        VERSION 9.0.7\n",
             })
             gaps = "\n".join(repo_rules.platform_requirement_gaps(files, root))
             (root / "cmake/StudioDependencies.cmake").write_text("NAME JUCE\n        VERSION 10.0.0\n")
@@ -1034,7 +1070,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                          "cmake/ubuntu-26.04-packages.txt is missing", "doesn't name ubuntu:26.04",
                          "not named *-ubuntu-26.04-x86_64.tar.gz", "only platforms.macos can list AU",
                          "builds CLAP, LV2, which no platform", "builds CLAP, which studio.json's formatsNotOffered",
-                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.6 runs on"):
+                         "platforms.windows.minimum is not 10 version 1607, the oldest Windows JUCE 9.0.7 runs on"):
             self.assertIn(expected, gaps)
         self.assertIn("JUCE 10.0.0 has no row in repo_rules.JUCE_WINDOWS_MINIMUM", unknown)
 
@@ -1218,6 +1254,27 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         self.assertEqual(gaps, [
             "a: offers ON RENDER, but no test its tests/CMakeLists.txt builds calls checkRenderQualitySession",
             "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+        ])
+
+    def test_a_spec_that_sets_its_mutate_share_offers_mutate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            built = "add_executable(t plugin/PluginTests.cpp)"
+            files = _write_tree(root, {
+                "products/a/core/include/a/params.h": ("constexpr ParamSpec hit(ParamSpec s, float share) {\n"
+                                                       "    s.mutate = share;\n    return s;\n}"),
+                "products/b/core/include/b/params.h": "ParamInfo info{.mutate = 0.25f};",
+                "products/c/core/include/c/params.h": ("ParamInfo info{.mutate = 0.0f};\nbool kept = p.mutate == x;\n"
+                                                       "float mutate = 0.2f;\nq.mutate = 0;"),
+                "products/d/core/include/d/params.h": "s.mutate = 0.05f;",
+                **{f"products/{slug}/tests/CMakeLists.txt": built for slug in "abcd"},
+                **{f"products/{slug}/tests/plugin/PluginTests.cpp": "TEST_CASE(\"x\") {}" for slug in "abc"},
+                "products/d/tests/plugin/PluginTests.cpp": "probeMutate(model, 6, 1.0f, level);",
+            })
+            gaps = repo_rules.feature_probe_gaps(["a", "b", "c", "d"], set(files), root)
+        self.assertEqual(gaps, [
+            "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+            "b: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
         ])
 
     def test_parameters_are_read_through_their_own_value(self):
@@ -1795,6 +1852,32 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             })
             hits = repo_rules.wrapping_millisecond_counter_hits(files, root)
             self.assertEqual(hits, ["modules/m/tests/Wait.cpp:2", "products/a/plugin/src/PluginModel.cpp:1"])
+
+    def test_own_message_pump_hits_only_products_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/tests/plugin/PluginTests.cpp": ("// not CFRunLoopRunInMode\n"
+                                                            "CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);\n"),
+                "products/b/tests/plugin/PluginTests.cpp": "juce::detail::dispatchNextMessageOnSystemQueue(true);\n",
+                "products/b/plugin/src/Host.cpp": "juce::detail::dispatchNextMessageOnSystemQueue(true);\n",
+                "products/c/tests/plugin/MacAboutTests.mm": "CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.005, true);\n",
+                "modules/plugin-host/testing/include/hba/host/message_thread.h": "CFRunLoopRunInMode(m, 0.01, false);",
+            })
+            self.assertEqual(repo_rules.own_message_pump_hits(files, root),
+                             ["products/a/tests/plugin/PluginTests.cpp:2", "products/b/tests/plugin/PluginTests.cpp:1"])
+
+    def test_processor_async_updater_hits_only_processors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/src/PluginProcessor.h": ("// not juce::AsyncUpdater\n"
+                                                            "class P : private juce::AsyncUpdater {};\n"),
+                "products/a/plugin/src/PluginEditor.h": "class E : private juce::AsyncUpdater {};\n",
+                "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+            })
+            self.assertEqual(repo_rules.processor_async_updater_hits(files, root),
+                             ["products/a/plugin/src/PluginProcessor.h:2"])
 
     def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
         with tempfile.TemporaryDirectory() as tmp:

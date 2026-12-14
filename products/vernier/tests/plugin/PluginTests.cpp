@@ -4,6 +4,8 @@
 #include "PluginProcessor.h"
 
 #include <hba/core/wav.h>
+#include <hba/host/model_edits.h>
+#include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -20,25 +22,7 @@
 #include <thread>
 #include <vector>
 
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
-
 namespace {
-void pumpMessageThread() {
-#if JUCE_MAC
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-#else
-    const auto end = juce::Time::getMillisecondCounterHiRes() + 50;
-    while (juce::Time::getMillisecondCounterHiRes() < end)
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
-}
-
 // A short loop on disk: a decaying 220 Hz saw struck four times, for the import tests.
 juce::File writeTestLoop(const juce::String& name) {
     const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(name);
@@ -126,6 +110,9 @@ TEST_CASE("Vernier state recalls parameters, routes, curves, MPE, and renderQual
     p1.mpe.set(true);
     p1.renderQuality.set(2);
 
+    const auto edits = hba::host::editModel(m1);
+    REQUIRE(hba::host::missingEdits(m1, edits).empty());
+
     juce::MemoryBlock stateBytes;
     p1.getStateInformation(stateBytes);
     REQUIRE(stateBytes.getSize() > 100u);
@@ -133,6 +120,7 @@ TEST_CASE("Vernier state recalls parameters, routes, curves, MPE, and renderQual
     auto p2 = std::make_unique<vn::PluginProcessor>();
     p2->prepareToPlay(48000.0, 256);
     p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    CHECK(hba::host::missingEdits(vn::PluginModel(*p2), edits).empty());
 
     REQUIRE(std::abs(p2->currentParams()[vn::ParamId::dacClock] - 11025.0f) < 15.0f);
     REQUIRE(std::abs(p2->currentParams()[vn::ParamId::zMorph] - 0.54f) < 0.01f);
@@ -280,9 +268,9 @@ TEST_CASE("Vernier handles prime/odd block sizes, mono bus downmix, bypass, and 
 
     std::thread worker([&] { p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize())); });
     worker.join();
-    // Latency must stay deferred off the worker thread and update once the message thread dispatches async updates.
+    // Latency stays deferred off the worker thread and changes on the message thread.
     REQUIRE(p.getLatencySamples() == 0);
-    pumpMessageThread();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return p.getLatencySamples() != 0; }));
     REQUIRE(p.renderQuality.step() == 2);
     REQUIRE(p.getLatencySamples() == vn::Engine::latencyForOversampling(4));
 }

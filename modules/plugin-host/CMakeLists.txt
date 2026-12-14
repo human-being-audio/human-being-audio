@@ -16,6 +16,10 @@ if(NOT TARGET hba_plugin_host_testing)
     add_library(hba_plugin_host_testing INTERFACE)
     target_include_directories(hba_plugin_host_testing INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
     target_link_libraries(hba_plugin_host_testing INTERFACE hba_plugin_host_headers)
+    # The sessions a release must still open (hba/host/recall_fixture.h).
+    get_filename_component(_hba_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../factory/release/fixtures" ABSOLUTE)
+    target_compile_definitions(hba_plugin_host_testing INTERFACE HBA_RECALL_FIXTURES="${_hba_fixtures}")
+    unset(_hba_fixtures)
 endif()
 
 # INTERFACE sources (linked PRIVATE by each plugin's SharedCode static archive)
@@ -32,6 +36,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_programs.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/legacy_lanes.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_transport.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_expression.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_learn.h"
@@ -44,6 +49,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_bank.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_library.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/preset_save_dialog.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/realtime_updater.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_midi_block.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/render_quality.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/route_store.h"

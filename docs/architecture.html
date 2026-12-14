@@ -1526,13 +1526,13 @@
 
             <g class="svg-node" data-node="dep-juce" tabindex="0" role="button" aria-label="Inspect JUCE 9 plugin framework">
               <rect class="node-box" x="486" y="430" width="174" height="50" rx="5" fill="#171b2a" stroke="#3f4766" stroke-width="1.2"/>
-              <text x="498" y="450" fill="#f0f2f8" font-size="11.5" font-weight="650">JUCE 9.0.6 (patched)</text>
+              <text x="498" y="450" fill="#f0f2f8" font-size="11.5" font-weight="650">JUCE 9.0.7 (patched)</text>
               <text x="498" y="467" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">VST3 · AU · Standalone</text>
             </g>
 
             <g class="svg-node" data-node="dep-clap" tabindex="0" role="button" aria-label="Inspect clap-juce-extensions wrapper">
               <rect class="node-box" x="672" y="430" width="246" height="50" rx="5" fill="#171b2a" stroke="#3f4766" stroke-width="1.2"/>
-              <text x="684" y="450" fill="#f0f2f8" font-size="11.5" font-weight="650">clap-juce-extensions + CLAP 1.2.10</text>
+              <text x="684" y="450" fill="#f0f2f8" font-size="11.5" font-weight="650">clap-juce-extensions + CLAP 1.2.11</text>
               <text x="684" y="467" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">UTF-8 patched · deferred CLAP wrap</text>
             </g>
 
@@ -1643,7 +1643,7 @@
               <text x="32" y="215" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">FreeType + SPIRV</text>
 
               <rect x="20" y="271" width="120" height="48" rx="6" fill="#171b2a" stroke="#444d6e"/>
-              <text x="32" y="292" fill="#eef0f6" font-size="11.5" font-weight="700">JUCE 9.0.6</text>
+              <text x="32" y="292" fill="#eef0f6" font-size="11.5" font-weight="700">JUCE 9.0.7</text>
               <text x="32" y="308" fill="#9da4be" font-size="9.5" font-family="ui-monospace,monospace">Audio + GUI + CLAP</text>
             </g>
 
@@ -2596,17 +2596,17 @@
           note: "Studio maintains 3 surgical patches: macOS DAW key pass-through (preventing accent-picker hijack), Windows DXGI monitor enumeration safety, and Windows WIC glyph DLL-unload lifetime fix."
         },
         "dep-juce": {
-          title: "JUCE 9.0.6 — Cross-Platform Audio Plugin Framework",
+          title: "JUCE 9.0.7 — Cross-Platform Audio Plugin Framework",
           badge: "Pinned + VST3 Patch",
           pillClass: "pill-host",
           summary: "Provides the VST3, Audio Unit, and Standalone plugin shells, audio device drivers, MIDI/MPE parsing, ValueTree session serialization, and OS accessibility handlers. Intentionally excluded from engine/ and ui/ targets.",
           thread: "Host audio callbacks + message thread",
-          files: "cmake/patches/juce/juce-9.0.6-vst3-program-not-automatable.cmake, cmake/JuceHelperBuilds.cmake",
+          files: "cmake/patches/juce/juce-9.0.7-vst3-program-not-automatable.cmake, cmake/JuceHelperBuilds.cmake",
           connects: ["mod-host", "mod-studio"],
           note: "Patched so VST3 ProgramChangeParameter is non-automatable (keeping 64-param plugins under Ableton Live's auto-populate limit). JUCE_USE_CURL=0 and JUCE_WEB_BROWSER=0 enforced by test."
         },
         "dep-clap": {
-          title: "clap-juce-extensions + CLAP 1.2.10",
+          title: "clap-juce-extensions + CLAP 1.2.11",
           badge: "Pinned + UTF-8 Patch",
           pillClass: "pill-build",
           summary: "Wraps every JUCE plugin target into a native CLAP bundle via deferred CMake hook hba_clap_plugins. Maps AU/VST3 metadata automatically to CLAP features and URLs.",

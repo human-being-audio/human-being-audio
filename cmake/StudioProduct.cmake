@@ -190,7 +190,7 @@ function(hba_aax_plugins)
             get_target_property(definitions ${target} ${property})
             string(FIND "${definitions}" "${juce}" at)
             if(at EQUAL -1)
-                message(FATAL_ERROR "${target}'s ${property} has no ${juce}, which JUCE 9.0.6 adds: find how this "
+                message(FATAL_ERROR "${target}'s ${property} has no ${juce}, which JUCE 9.0.7 adds: find how this "
                     "JUCE sets the AAX manufacturer code and make hba_aax_plugins (cmake/StudioProduct.cmake) give "
                     "it studio.json's aaxManufacturerCode.")
             endif()

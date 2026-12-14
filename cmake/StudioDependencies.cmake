@@ -104,8 +104,8 @@ function(hba_add_juce)
     # at 64. The script leaves the program list and makes that parameter non-automatable: a program change loads a
     # whole preset, which is never something to automate. It is a CMake script, not a PATCHES file: CPM applies those
     # with whichever `patch` it finds, and the one on Windows runners cannot match a hunk in JUCE's CRLF sources.
-    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.6-vst3-program-not-automatable.cmake")
-    set(juce_sha256 103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424)
+    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.7-vst3-program-not-automatable.cmake")
+    set(juce_sha256 3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9)
     # As for Visage: CPM never patches a cached source directory again, so the directory is keyed on the script.
     file(SHA256 "${juce_patch}" juce_patch_digest)
     string(SHA1 juce_cache_key "${juce_sha256};${juce_patch_digest}")
@@ -114,10 +114,10 @@ function(hba_add_juce)
     set(CMAKE_PROJECT_JUCE_INCLUDE_BEFORE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/JuceHelperBuilds.cmake")
     CPMAddPackage(
         NAME JUCE
-        VERSION 9.0.6
-        CUSTOM_CACHE_KEY "9.0.6-${juce_cache_key}"
+        VERSION 9.0.7
+        CUSTOM_CACHE_KEY "9.0.7-${juce_cache_key}"
         PATCH_COMMAND "${CMAKE_COMMAND}" -P "${juce_patch}"
-        URL "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.6.tar.gz"
+        URL "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.7.tar.gz"
         URL_HASH SHA256=${juce_sha256}
         SYSTEM YES
     )
@@ -139,16 +139,17 @@ function(hba_add_juce)
 endfunction()
 
 # JUCE builds no CLAP of its own: clap-juce-extensions wraps a JUCE plug-in as one (clap_juce_extensions_plugin). Its
-# archive leaves out CLAP and its helpers, git submodules it pins in clap-libs/, so each is pinned at that commit and
-# copied there when CPM unpacks the wrapper.
+# archive leaves out CLAP and its helpers, git submodules it pins in clap-libs/, so each is pinned here (the helpers at
+# the wrapper's commit, CLAP at its newest release, which only adds to the API) and copied there when CPM unpacks the
+# wrapper.
 function(hba_add_clap_juce_extensions)
-    set(clap_sha256 30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca)
+    set(clap_sha256 7e054f79b865752e217165485aa00adfed2b075bb8ec99bac82596d19cf46a3b)
     set(clap_helpers_sha256 e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf)
     set(clap_juce_sha256 f3c333524ef915401876b51aa5161b8f8371cdd7864798a711edb71e38d5c205)
     CPMAddPackage(
         NAME clap_source
-        VERSION 1.2.10
-        URL "https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz"
+        VERSION 1.2.11
+        URL "https://github.com/free-audio/clap/archive/e0657772aac32bb40ab383d9bc2e342ee77aab6a.tar.gz"
         URL_HASH SHA256=${clap_sha256}
         DOWNLOAD_ONLY YES
     )
