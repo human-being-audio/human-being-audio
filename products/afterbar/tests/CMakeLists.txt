@@ -10,7 +10,15 @@ else()
 endif()
 
 if(AB_BUILD_PLUGIN)
-    add_executable(afterbar-tests Tests.cpp StudioTests.cpp Shots.cpp AccountTests.cpp ../studies/Trials.cpp ../studies/Listening.cpp ../studies/Phrases.cpp)
+    add_executable(afterbar-tests
+        Tests.cpp
+        StudioTests.cpp
+        Shots.cpp
+        AccountTests.cpp
+        LineageTests.cpp
+        ../studies/Trials.cpp
+        ../studies/Listening.cpp
+        ../studies/Phrases.cpp)
     target_include_directories(afterbar-tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
     hba_build_for_host_only(afterbar-tests)
     target_link_libraries(afterbar-tests PRIVATE Afterbar hba_core_testing Catch2::Catch2WithMain ab_warnings)

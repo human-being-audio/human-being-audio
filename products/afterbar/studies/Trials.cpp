@@ -558,10 +558,10 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
         REQUIRE(dir.getChildFile(name).replaceWithData(data.data(), data.size()));
     };
     save("Keys and bass.afterbar", saveSong(out));
-    save("Bass.mid", midiFile(joined(*path[0].clip, *path[1].clip, nullptr), 1));
+    save("Bass.mid", midiFile(joined({path[0].clip.get(), path[1].clip.get()}), 1));
     save("Keys and bass.mid", bandMidi(out));
-    REQUIRE(dynamic_cast<juce::Button*>(child("Generate"))->getButtonText() == "Another from Take 01");
-    click("Generate");
+    REQUIRE(dynamic_cast<juce::Button*>(child("Regenerate"))->getTitle().startsWith("Another after Take 01"));
+    click("Regenerate");
     while (!child("OpenAI")->isEnabled())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     auto revised = p.book.get();
