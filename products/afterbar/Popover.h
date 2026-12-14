@@ -61,9 +61,7 @@ class Popover {
         retired.boxes.push_back(std::move(box));
         retired.triggerAsyncUpdate();
         // JUCE has handed the keyboard to the editor's first control.
-        if (held && tabbing)
-            giveBack();
-        else if (held)
+        if (held && !(tabbing && giveBack()))
             juce::Component::unfocusAllComponents();
     }
     void enter() {
@@ -113,9 +111,12 @@ class Popover {
             box->setVisible(false);
         }
     }
-    void giveBack() {
-        if (opener != nullptr && opener->isShowing() && opener->isEnabled())
+    // False when what opened the box is no longer there to take the keyboard, as the name of a part just removed.
+    bool giveBack() {
+        const bool there = opener != nullptr && opener->isShowing() && opener->isEnabled();
+        if (there)
             opener->grabKeyboardFocus();
+        return there;
     }
 };
 } // namespace afterbar
