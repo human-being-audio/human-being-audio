@@ -39,7 +39,7 @@ struct Desk {
         window->setVisible(true);
     }
     ~Desk() { p.services.finish(); }
-    juce::Component* find(const char* id) const { return window->findChildWithID(id); }
+    juce::Component* find(const char* id) const { return test::byId(*window, id); }
     template <class T = juce::Button> T& control(const char* id) {
         INFO(id);
         auto* c = dynamic_cast<T*>(find(id));

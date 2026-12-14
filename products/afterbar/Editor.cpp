@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "Panel.h"
+#include "Account.h"
+#include "AnalysisSheets.h"
+#include "AudioSheet.h"
+#include "KitEditor.h"
+#include "PartSheet.h"
+#include "PickerSheet.h"
+#include "PrintSheet.h"
+#include "RoutingSheet.h"
 #include "About.h"
 #include "Activity.h"
 #include "FirstPhrase.h"
@@ -141,7 +148,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     Style style;
     Song view;
     Row rows[maxLanes];
-    Panel sheet{p};
+    Sheet sheet;
+    AccountPage accountSheet{sheet, *p.account};
+    PickerSheet pickerSheet{sheet, p};
+    AudioSheet audioSheet{sheet, p.services};
+    KeysSheet keysSheet{sheet};
+    PrintSheet printSheet{sheet};
+    RoutingSheet routingSheet{sheet};
+    PartSheet partSheet{sheet};
+    IdentifySheet identifySheet{sheet};
+    ReviewSheet reviewSheet{sheet};
     Recording recording;
     FirstPhrase start{recording, p.monitor, p.lastKit};
     TextButton takeLeft, takeRight, addPart, editPart, earlier, later, account, detect, patterns[3];
@@ -530,15 +546,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         example.setButtonText("Try example");
         button(undo, "Undo", 492, 12, 53, [this] { history(false); });
         button(redo, "Redo", 549, 12, 53, [this] { history(true); });
-        button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(Sheet::account, view); });
+        button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(accountSheet, view); });
         button(detect, "Identify parts", 927, 12, 102, [this] {
             if (!p.account->status().canSend()) {
-                sheet.open(Sheet::account, view);
+                sheet.open(accountSheet, view);
                 return;
             }
             auto clip = view.lane().selected();
             double seconds = clip->audio.size() / clip->sampleRate;
-            sheet.open(Sheet::detect, view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
+            identifySheet.open(view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
         });
         detect.setTooltip(
             "Select an audio cell. Identify possible instruments and their sound before splitting the mix.");
@@ -575,10 +591,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         prev.setButtonText("<");
         next.setButtonText(">");
         setupGrid();
-        button(addPart, "Add part", 624, 12, 85, [this] { sheet.open(Sheet::add, view); });
+        button(addPart, "Add part", 624, 12, 85, [this] { partSheet.add(view); });
         addPart.setButtonText("+  Part");
         addPart.setColour(TextButton::textColourOffId, accent);
-        button(editPart, "Edit part", 713, 12, 78, [this] { sheet.open(Sheet::edit, view); });
+        button(editPart, "Edit part", 713, 12, 78, [this] { partSheet.edit(view); });
         menu(destination, "MIDI out", 797, 12, 125,
              {"MIDI out   /   Off", "MIDI out   /   Focus", "MIDI out   /   All"});
 
@@ -593,13 +609,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         destination.setTooltip("Focus loops one part. All sends every audible MIDI part. Open Help for routing.");
-        button(routing, "Routing", 1117, 12, 53, [this] { sheet.help(p.guide); });
+        button(routing, "Routing", 1117, 12, 53, [this] { routingSheet.help(p.guide); });
         routing.setButtonText("Help");
         routing.setTooltip("Audio and MIDI routing for your DAW.");
         add(kitLink, "Kit", 375, 363, 201);
         kitLink.onClick = [this] { voice.open(kitLink); };
         kitLink.setMouseCursor(MouseCursor::PointingHandCursor);
-        button(checkKeys, "Check keys", 580, 363, 96, [this] { sheet.open(Sheet::kit, view); });
+        button(checkKeys, "Check keys", 580, 363, 96, [this] { sheet.open(keysSheet, view); });
         checkKeys.setColour(TextButton::buttonColourId, Colour(0xffff907c).withAlpha(.14f));
         checkKeys.setColour(TextButton::textColourOffId, Colour(0xffffa190));
         checkKeys.setTooltip("A hit in this clip has no key, or two hits share one. Open Custom keys to fix it.");
@@ -689,7 +705,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         addVoices(voice);
         voice.setTooltip("Polyphonic and Mono guide the voicing. A drum kit sets the keys MIDI out, clip drag and "
                          "export send.");
-        voice.customKeys = [this] { sheet.open(Sheet::kit, view); };
+        voice.customKeys = [this] { sheet.open(keysSheet, view); };
         voice.onChange = [this] {
             const int item = voice.getSelectedId();
             change([&](Song& s) {
@@ -747,21 +763,21 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         sound.record.onClick = [this] {
             stopPreview();
             p.monitor.clear();
-            sheet.preparePrint(view, p.standaloneApp() ? standaloneGuide : p.guide);
+            printSheet.open(view, p.standaloneApp() ? standaloneGuide : p.guide);
         };
-        sheet.dragClip.drag = [this] {
-            if (sheet.printing() && !sheet.stale(p.book.get()))
-                dragMidiFile(&sheet.dragClip, view.focus, view.lane().pick);
+        printSheet.dragClip.drag = [this] {
+            if (sheet.showing(printSheet) && !sheet.stale(p.book.get()))
+                dragMidiFile(&printSheet.dragClip, view.focus, view.lane().pick);
             else
                 refresh();
         };
-        sheet.dragClip.onClick = [this] {
-            if (sheet.printing() && !sheet.stale(p.book.get()))
+        printSheet.dragClip.onClick = [this] {
+            if (sheet.showing(printSheet) && !sheet.stale(p.book.get()))
                 exportFile(false);
             else
                 refresh();
         };
-        sheet.print = [this](const Song& original, int bars) {
+        printSheet.print = [this](const Song& original, int bars) {
             if (original != p.book.get()) {
                 tell("The selection changed. Reopen Print sound for the current clip.", true);
                 return;
@@ -826,7 +842,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             24);
         button(pick, "Pick bars", 609, 629, 145, [this] {
             stopPreview();
-            sheet.pick(view, prints.getToggleState());
+            pickerSheet.open(view, prints.getToggleState());
         });
         pick.setColour(TextButton::buttonColourId, accent.withAlpha(.17f));
         pick.setColour(TextButton::textColourOffId, accent);
@@ -876,7 +892,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         brief.setSelectAllWhenFocused(false);
         brief.onTextChange = [this] { typed(); };
         button(requestAudio, "Request audio", 22, 748, 164,
-               [this] { sheet.audioList(view, requestAudio.getDescription(), plan); });
+               [this] { audioSheet.open(view, requestAudio.getDescription(), plan); });
         requestAudio.setColour(TextButton::textColourOffId, accent);
         button(again, "Regenerate", 972, 629, 198, [this] {
             if (!p.recovered) {
@@ -922,11 +938,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             bandMidiButton.setBounds(1058, 327, 112, 28);
         }
         start.routing.onClick = routing.onClick;
-        sheet.selectHost = [this](int index) {
+        routingSheet.selectHost = [this](int index) {
             p.guide = index;
             tell("Routing hints for " + String(guides[index].host) + ".");
         };
-        sheet.assign = [this](const Song& origin, const drums::Map& map) {
+        keysSheet.assign = [this](const Song& origin, const drums::Map& map) {
             if (origin != p.book.get()) {
                 tell("The project changed. Reopen Custom keys for the current part.", true);
                 return;
@@ -937,7 +953,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      keysName(s.lane()) + ".");
             });
         };
-        sheet.kitChosen = [this](drums::Kit kit) { remember(voiceItem(Voice::drums, kit)); };
+        partSheet.kitChosen = [this](drums::Kit kit) { remember(voiceItem(Voice::drums, kit)); };
         start.changed = [this] {
             problem = false;
             refresh();
@@ -1012,7 +1028,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (start.isVisible())
                 start.sync(p.account->status().connected(), bool(p.running), problem ? status : String{});
         };
-        sheet.saveBars = [this](const Song& original, Clip clip) {
+        pickerSheet.save = [this](const Song& original, Clip clip) {
             guard([&] {
                 auto s = original;
                 auto& l = s.lane();
@@ -1024,7 +1040,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                        &original);
             });
         };
-        sheet.suggest = [this](const Song& original, String direction) {
+        audioSheet.suggest = [this](const Song& original, String direction) {
             guard([&] {
                 auto s = original;
                 s.brief = (String(s.brief).trimEnd() + " " + direction).trimStart().toStdString();
@@ -1032,8 +1048,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                        &original);
             });
         };
-        sheet.account.told = [this](String message) { tell(message); };
-        sheet.commit = [this](Song s) {
+        accountSheet.view.told = [this](String message) { tell(message); };
+        partSheet.commit = [this](Song s) {
             allParts = false;
             listening = Listen::mix;
             if (s.mode == Mode::extract && s.focus == 0)
@@ -1043,7 +1059,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                : "Layout updated. Use All parts to write the ensemble or choose a single part.";
             commit(std::move(s), message);
         };
-        sheet.useAnalysis = [this](Song s) {
+        reviewSheet.use = [this](Song s) {
             guard([&] {
                 allParts = false;
                 listening = Listen::clip;
@@ -1056,7 +1072,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                        false, &submitted);
             });
         };
-        sheet.analyse = [this] { run(true); };
+        identifySheet.analyse = [this] { run(true); };
         addAndMakeVisible(wordmark);
         wordmark.onClick = [this] { showAbout(); };
         start.wordmark.onClick = [this] { showAbout(); };
@@ -2037,8 +2053,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         context.setToggleState(listening == Listen::context && sequence, dontSendNotification);
         mix.setToggleState(listening == Listen::mix, dontSendNotification);
         songPlay.setToggleState(listening == Listen::song, dontSendNotification);
-        p.monitor.enabled = sheet.printing() || (onboarding && !start.clip && start.path != InputPath::file &&
-                                                 !recording.active() && !sheet.isVisible());
+        p.monitor.enabled = sheet.showing(printSheet) || (onboarding && !start.clip && start.path != InputPath::file &&
+                                                          !recording.active() && !sheet.isVisible());
         if (onboarding) {
             for (auto* child : getChildren())
                 if (child != &start && child != &sheet && child != &about)
@@ -2550,7 +2566,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         guard([&] {
             if (!p.account->status().canSend()) {
-                sheet.open(Sheet::account, view);
+                sheet.open(accountSheet, view);
                 return;
             }
             auto work = std::make_shared<Work>();
@@ -2600,7 +2616,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             receipt = work->receipt();
             if (work->error.isNotEmpty()) {
                 if (work->keyFailed)
-                    sheet.open(Sheet::account, view);
+                    sheet.open(accountSheet, view);
                 tell(work->error, true);
                 return;
             }
@@ -2612,8 +2628,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (submitted != p.book.get())
                     throw Error("Project changed before instrument review.");
                 tell("Review the suggested instrumentation before transcribing.");
-                sheet.open(Sheet::review, std::move(result),
-                           bill.metered ? dollars(bill.total()) : String("Cost unavailable"), !start.isVisible());
+                reviewSheet.open(std::move(result), bill.metered ? dollars(bill.total()) : String("Cost unavailable"),
+                                 !start.isVisible());
                 return;
             }
             if (p.book.get() != result) {
@@ -2651,8 +2667,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (p.running)
             activity.tick();
         sheet.collect();
-        if (sheet.printing())
-            sheet.inputLevel(std::max(p.monitor.left.takePeak(), p.monitor.right.takePeak()));
+        if (sheet.showing(printSheet))
+            printSheet.inputLevel(std::max(p.monitor.left.takePeak(), p.monitor.right.takePeak()));
         collect();
         if (recording.active()) {
             recording.update(p.capture);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Roll.h"
+#include "Sheet.h"
 #include <atomic>
 #include <future>
 #include <mutex>
@@ -225,7 +225,7 @@ class Account {
     }
 };
 
-// The account sheet the Panel shows: the key field, Keep in the vault and Connect; once connected, where the key is
+// The account sheet: the key field, Keep in the vault and Connect; once connected, where the key is
 // kept, Replace key and Remove key.
 class AccountSheet final : public juce::Component {
     using String = juce::String;
@@ -458,5 +458,35 @@ class AccountSheet final : public juce::Component {
         g.setFont(font(13));
         g.drawFittedText(message, 30, entry ? 154 : 104, 524, 34, juce::Justification::centredLeft, 2, .95f);
     }
+};
+
+// The account sheet in the editor's sheet frame, which has no Apply or Cancel of its own on this sheet.
+class AccountPage final : public Sheet::Page {
+  public:
+    AccountSheet view;
+    AccountPage(Sheet& frame, Account& account) : Page(frame), view(account) {
+        view.setName("Account");
+        view.setComponentID("Account");
+        view.setBounds(304, 275, 584, 257);
+        view.close = [this] { sheet.close(); };
+        frame.add(*this);
+    }
+    juce::Component& body() override { return view; }
+    void prepare(juce::TextButton& apply, juce::TextButton& cancel) override {
+        apply.setVisible(false);
+        cancel.setVisible(false);
+        view.open();
+    }
+    void accept() override {}
+    void escape() override { view.leave(); }
+    bool focus() override {
+        view.focus();
+        return true;
+    }
+    void collect() override {
+        if (view.collect())
+            sheet.linked();
+    }
+    void closed(bool) override { view.reset(); }
 };
 } // namespace afterbar

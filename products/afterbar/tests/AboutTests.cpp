@@ -28,9 +28,9 @@ TEST_CASE("The wordmark opens the studio's About page over the editor, and Escap
     p.prepareToPlay(48000, 256);
     p.skipWelcome = true;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    click(editor->findChildWithID("Load example"));
+    click(test::byId(*editor, "Load example"));
 
-    auto* wordmark = dynamic_cast<juce::Button*>(editor->findChildWithID("About"));
+    auto* wordmark = dynamic_cast<juce::Button*>(test::byId(*editor, "About"));
     REQUIRE(wordmark);
     CHECK(wordmark->getTitle() == "About Afterbar");
     CHECK(wordmark->isAccessible());
@@ -39,14 +39,14 @@ TEST_CASE("The wordmark opens the studio's About page over the editor, and Escap
     const auto order = editor->createKeyboardFocusTraverser()->getAllComponents(editor.get());
     CHECK(std::find(order.begin(), order.end(), wordmark) != order.end());
 
-    auto* about = editor->findChildWithID("aboutSheet");
+    auto* about = test::byId(*editor, "aboutSheet");
     REQUIRE(about);
     CHECK_FALSE(about->isVisible());
     const auto description = about->getDescription();
     for (const char* fact : {hba::product::publisher, hba::product::name, hba::product::version, hba::product::license})
         CHECK(description.contains(fact));
 
-    auto* example = editor->findChildWithID("Load example");
+    auto* example = test::byId(*editor, "Load example");
     for (int round = 0; round < 2; ++round) {
         click(wordmark);
         REQUIRE(about->isVisible());
@@ -66,7 +66,7 @@ TEST_CASE("The wordmark opens the studio's About page over the editor, and Escap
         if (round == 0)
             escape(*editor);
         else
-            click(about->findChildWithID("closeAbout"));
+            click(test::byId(*about, "closeAbout"));
         CHECK_FALSE(about->isVisible());
         CHECK(example->isEnabled());
         CHECK(wordmark->isEnabled());
@@ -79,13 +79,13 @@ TEST_CASE("A sheet stays modal: the wordmark under it opens nothing until the sh
     p.prepareToPlay(48000, 256);
     p.skipWelcome = true;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    click(editor->findChildWithID("Load example"));
-    click(editor->findChildWithID("Add part"));
-    auto* sheet = editor->findChildWithID("Panel");
+    click(test::byId(*editor, "Load example"));
+    click(test::byId(*editor, "Add part"));
+    auto* sheet = test::byId(*editor, "Panel");
     REQUIRE(sheet->isVisible());
 
-    auto* wordmark = dynamic_cast<juce::Button*>(editor->findChildWithID("About"));
-    auto* about = editor->findChildWithID("aboutSheet");
+    auto* wordmark = dynamic_cast<juce::Button*>(test::byId(*editor, "About"));
+    auto* about = test::byId(*editor, "aboutSheet");
     REQUIRE(wordmark);
     CHECK_FALSE(wordmark->isEnabled());
     CHECK(depth(*editor, wordmark) < depth(*editor, sheet));
@@ -107,18 +107,18 @@ TEST_CASE("The first screen's wordmark opens About and closing it returns to the
     Processor p;
     p.prepareToPlay(48000, 256);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* start = editor->findChildWithID("First phrase");
+    auto* start = test::byId(*editor, "First phrase");
     REQUIRE(start->isVisible());
-    auto* wordmark = dynamic_cast<juce::Button*>(start->findChildWithID("About"));
+    auto* wordmark = dynamic_cast<juce::Button*>(test::byId(*start, "About"));
     REQUIRE(wordmark);
     CHECK(wordmark->getTitle() == "About Afterbar");
-    CHECK_FALSE(editor->findChildWithID("About")->isVisible());
+    CHECK_FALSE(test::byId(*editor, "About")->isVisible());
 
-    auto* about = editor->findChildWithID("aboutSheet");
+    auto* about = test::byId(*editor, "aboutSheet");
     click(wordmark);
     REQUIRE(about->isVisible());
     CHECK(depth(*editor, about) > depth(*editor, start));
-    click(about->findChildWithID("closeAbout"));
+    click(test::byId(*about, "closeAbout"));
     CHECK_FALSE(about->isVisible());
     CHECK(start->isVisible());
     CHECK(start->isEnabled());

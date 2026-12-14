@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "tests/Find.h"
 #include <hba/core/test/environment.h>
 #include "Compose.h"
 #include "Preview.h"
@@ -473,7 +474,7 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
     REQUIRE(hba::core::writeWavFloat(wav.getFullPathName().toStdString(), pcm, 2, 24000));
     std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
     auto child = [&](const char* name) {
-        auto* c = window->findChildWithID(name);
+        auto* c = test::byId(*window, name);
         REQUIRE(c);
         return c;
     };
@@ -491,18 +492,18 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
         REQUIRE(dir.getChildFile(name).replaceWithData(png.getData(), png.getDataSize()));
     };
     auto generate = [&] {
-        auto* sheet = child("Panel")->findChildWithID("Account");
-        auto* secret = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+        auto* sheet = test::byId(*child("Panel"), "Account");
+        auto* secret = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
         REQUIRE(secret);
         const auto n = p.book.get().lane().takes.size();
         click("OpenAI");
         const bool entry = secret->isVisible();
         if (entry) {
             secret->setText(*key, false);
-            dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))
+            dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"))
                 ->setToggleState(false, juce::dontSendNotification);
         }
-        dynamic_cast<juce::Button*>(sheet->findChildWithID(entry ? "Connect" : "Done"))->onClick();
+        dynamic_cast<juce::Button*>(test::byId(*sheet, entry ? "Connect" : "Done"))->onClick();
         click("Generate");
         secret->setText("", false);
         while (!child("OpenAI")->isEnabled())
@@ -789,7 +790,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
         p.book.restore(song);
         std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
         auto click = [&](const char* id) {
-            auto* b = dynamic_cast<juce::Button*>(window->findChildWithID(id));
+            auto* b = dynamic_cast<juce::Button*>(test::byId(*window, id));
             REQUIRE(b);
             REQUIRE(b->isEnabled());
             b->onClick();
@@ -809,7 +810,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
             REQUIRE(hba::core::writeWavFloat(folder.getChildFile("Original stereo.wav").getFullPathName().toStdString(),
                                              pcm, 2, int(mix->sampleRate)));
         } else {
-            auto* range = dynamic_cast<juce::ComboBox*>(window->findChildWithID("Bend range"));
+            auto* range = dynamic_cast<juce::ComboBox*>(test::byId(*window, "Bend range"));
             REQUIRE(range);
             range->setSelectedId(12, juce::sendNotificationSync);
             auto mapped = p.book.get();
@@ -828,7 +829,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
         }
         std::vector<float> demo(24000);
         p.preview.mix(demo.data(), nullptr, int(demo.size()), 48000);
-        auto* roll = dynamic_cast<Roll*>(window->findChildWithID("Piano roll"));
+        auto* roll = dynamic_cast<Roll*>(test::byId(*window, "Piano roll"));
         REQUIRE(roll);
         auto until = juce::Time::getMillisecondCounterHiRes() / 1000. + 1.;
         while (roll->playhead < 0 && juce::Time::getMillisecondCounterHiRes() / 1000. < until)
@@ -858,17 +859,17 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     p.setPlayHead(&head);
     auto mix = stereoQuartet();
     std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
-    auto* guide = window->findChildWithID("First phrase");
-    auto* dialog = window->findChildWithID("Panel");
+    auto* guide = test::byId(*window, "First phrase");
+    auto* dialog = test::byId(*window, "Panel");
     auto click = [](juce::Component* parent, const char* name) {
         INFO(name);
-        auto* b = dynamic_cast<juce::Button*>(parent->findChildWithID(name));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*parent, name));
         REQUIRE(b);
         REQUIRE(b->isVisible());
         REQUIRE(b->isEnabled());
         b->onClick();
     };
-    auto* length = dynamic_cast<juce::ComboBox*>(guide->findChildWithID("Length"));
+    auto* length = dynamic_cast<juce::ComboBox*>(test::byId(*guide, "Length"));
     REQUIRE(length);
     length->setSelectedId(2, juce::sendNotificationSync);
     click(guide, "Arm phrase");
@@ -887,15 +888,15 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     REQUIRE(source);
     REQUIRE((source->audio == mix->audio && source->right == mix->right));
     click(guide, "Connect");
-    auto* sheet = dialog->findChildWithID("Account");
-    auto* field = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+    auto* sheet = test::byId(*dialog, "Account");
+    auto* field = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
     REQUIRE(field);
     field->setText(*key, false);
-    dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))->setToggleState(false, juce::dontSendNotification);
+    dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"))->setToggleState(false, juce::dontSendNotification);
     click(sheet, "Connect");
     click(guide, "Identify parts");
     click(dialog, "Apply");
-    while (window->findChildWithID("Activity")->isVisible())
+    while (test::byId(*window, "Activity")->isVisible())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     REQUIRE(dialog->isVisible());
     CHECK(p.book.get().count() == 1);
@@ -908,7 +909,7 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     REQUIRE(p.book.get().mode == Mode::extract);
     REQUIRE(p.book.get().lanes[0].mute);
     click(window.get(), "Generate");
-    while (!window->findChildWithID("OpenAI")->isEnabled())
+    while (!test::byId(*window, "OpenAI")->isEnabled())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     auto out = p.book.get();
     REQUIRE(out.count() > 1);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "Find.h"
 #include <hba/core/test/environment.h>
 #include <condition_variable>
 #include <thread>
@@ -451,7 +452,7 @@ TEST_CASE("Editor presents source, landing and result, and exposes the active MI
                 .replaceWithData(png.getData(), png.getDataSize()));
     for (const auto* id : {"1 A", "4 B", "2 Take 1", "Export", "Band MIDI", "OpenAI", "Generate", "Piano roll", "Save",
                            "Redo", "Review"})
-        CHECK(editor->findChildWithID(id) != nullptr);
+        CHECK(test::byId(*editor, id) != nullptr);
 }
 
 TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[.editor-live]") {
@@ -462,13 +463,13 @@ TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[
     p.prepareToPlay(48000, 256);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto click = [&](const char* id) {
-        auto* button = dynamic_cast<juce::TextButton*>(editor->findChildWithID(id));
+        auto* button = dynamic_cast<juce::TextButton*>(test::byId(*editor, id));
         REQUIRE(button);
         REQUIRE(button->isEnabled());
         button->onClick();
     };
-    auto* sheet = editor->findChildWithID("Panel")->findChildWithID("Account");
-    auto* secret = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+    auto* sheet = test::byId(*test::byId(*editor, "Panel"), "Account");
+    auto* secret = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
     REQUIRE(secret);
     REQUIRE(secret->getPasswordCharacter() != 0);
     click("Load example");
@@ -478,11 +479,11 @@ TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[
     REQUIRE(demo.lane().selected());
     click("OpenAI");
     secret->setText(*key, false);
-    dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))->setToggleState(false, juce::dontSendNotification);
-    dynamic_cast<juce::Button*>(sheet->findChildWithID("Connect"))->onClick();
+    dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"))->setToggleState(false, juce::dontSendNotification);
+    dynamic_cast<juce::Button*>(test::byId(*sheet, "Connect"))->onClick();
     click("Bridge");
     click("Generate");
-    while (!editor->findChildWithID("OpenAI")->isEnabled())
+    while (!test::byId(*editor, "OpenAI")->isEnabled())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     secret->clear();
     REQUIRE(p.book.get().lane().takes.size() == demo.lane().takes.size() + 1);
@@ -527,13 +528,13 @@ TEST_CASE("An octave correction is one undo step and never mutates the input") {
     s.lane().a = s.lane().selected();
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* roll = dynamic_cast<Roll*>(editor->findChildWithID("Piano roll"));
+    auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
     REQUIRE(roll);
     roll->selected = 0;
     CHECK(roll->keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
     CHECK(p.book.get().lane().selected()->notes.front().pitch == 69);
     CHECK(p.book.get().lane().a->notes.front().pitch == 81);
-    auto* undo = dynamic_cast<juce::TextButton*>(editor->findChildWithID("Undo"));
+    auto* undo = dynamic_cast<juce::TextButton*>(test::byId(*editor, "Undo"));
     REQUIRE(undo);
     REQUIRE(undo->isEnabled());
     undo->onClick();
@@ -547,12 +548,12 @@ TEST_CASE("Changing modes keeps typed output length separate from transcription 
     s.lane().a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, {}, std::vector<float>(96000, 0.5f), 48000});
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* bars = dynamic_cast<juce::TextEditor*>(editor->findChildWithID("Output bars"));
+    auto* bars = dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Output bars"));
     REQUIRE(bars);
     bars->setText("8", false);
-    dynamic_cast<juce::TextButton*>(editor->findChildWithID("Transcribe"))->onClick();
+    dynamic_cast<juce::TextButton*>(test::byId(*editor, "Transcribe"))->onClick();
     CHECK(bars->getText() == "1");
-    dynamic_cast<juce::TextButton*>(editor->findChildWithID("Continue"))->onClick();
+    dynamic_cast<juce::TextButton*>(test::byId(*editor, "Continue"))->onClick();
     CHECK(bars->getText() == "8");
 }
 
@@ -598,7 +599,7 @@ TEST_CASE("Join auditions and exports the bridge with its exact lead-in and land
     s.lane().add({{174, 4, 4}, 4, {{24, 43, 12, 86}, {1488, 40, 48, 102}}}, "Bridge");
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* join = dynamic_cast<juce::TextButton*>(editor->findChildWithID("Join"));
+    auto* join = dynamic_cast<juce::TextButton*>(test::byId(*editor, "Join"));
     REQUIRE(join);
     REQUIRE(join->isEnabled());
     join->onClick();
@@ -607,7 +608,7 @@ TEST_CASE("Join auditions and exports the bridge with its exact lead-in and land
     REQUIRE(full.bars == 7);
     CHECK(full.notes ==
           std::vector<Note>{{0, 36, 48, 110}, {7704, 43, 12, 86}, {9168, 40, 48, 102}, {23040, 41, 72, 105}});
-    dynamic_cast<juce::TextButton*>(editor->findChildWithID("Undo"))->onClick();
+    dynamic_cast<juce::TextButton*>(test::byId(*editor, "Undo"))->onClick();
     CHECK(p.book.get().lane().selected()->bars == 4);
 }
 
@@ -689,9 +690,9 @@ TEST_CASE("Selecting a WAV loads whole bars only, and a rejected import leaves A
     juce::ScopedJuceInitialiser_GUI gui;
     Processor p;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* first = editor->findChildWithID("First phrase");
+    auto* first = test::byId(*editor, "First phrase");
     REQUIRE(first);
-    dynamic_cast<juce::Button*>(first->findChildWithID("Skip to editor"))->onClick();
+    dynamic_cast<juce::Button*>(test::byId(*first, "Skip to editor"))->onClick();
     auto* drop = dynamic_cast<juce::FileDragAndDropTarget*>(editor.get());
     REQUIRE(drop);
     juce::TemporaryFile tmp(".wav");
@@ -705,7 +706,7 @@ TEST_CASE("Selecting a WAV loads whole bars only, and a rejected import leaves A
     auto original = p.book.get().lane().a;
     CHECK(p.book.get().lane().a->bars == 1);
     CHECK(p.book.get().lane().a->audio.size() == 96000);
-    dynamic_cast<juce::TextEditor*>(editor->findChildWithID("Tempo"))->setText("174", false);
+    dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Tempo"))->setText("174", false);
     drop->filesDropped({path}, 0, 0);
     CHECK(p.book.get().lane().a == original);
 }
@@ -745,7 +746,7 @@ TEST_CASE("Fine timing and length edits persist across the editor, including und
     auto n = selected();
     {
         std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-        auto* roll = dynamic_cast<Roll*>(editor->findChildWithID("Piano roll"));
+        auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
         REQUIRE(roll);
         roll->selected = 0;
         REQUIRE(roll->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
@@ -755,7 +756,7 @@ TEST_CASE("Fine timing and length edits persist across the editor, including und
     }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto click = [&](const char* name) {
-        auto* b = dynamic_cast<juce::TextButton*>(editor->findChildWithID(name));
+        auto* b = dynamic_cast<juce::TextButton*>(test::byId(*editor, name));
         REQUIRE(b);
         REQUIRE(b->isEnabled());
         b->onClick();
@@ -810,11 +811,11 @@ TEST_CASE("At laptop scale all editor controls fit and file drops follow the sca
     juce::ScopedJuceInitialiser_GUI gui;
     Processor p;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* first = editor->findChildWithID("First phrase");
+    auto* first = test::byId(*editor, "First phrase");
     REQUIRE(first);
-    dynamic_cast<juce::Button*>(first->findChildWithID("Skip to editor"))->onClick();
+    dynamic_cast<juce::Button*>(test::byId(*first, "Skip to editor"))->onClick();
     editor->setSize(954, 656);
-    auto* cell = editor->findChildWithID("4 B");
+    auto* cell = test::byId(*editor, "4 B");
     REQUIRE(cell);
     for (auto* c : editor->getChildren())
         CHECK(editor->getLocalBounds().expanded(1).contains(c->getBoundsInParent()));
@@ -859,10 +860,10 @@ TEST_CASE("Arming in the editor delivers the host recording to the selected cell
     SECTION("Multichannel MIDI to A") { input = 3; }
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* source = dynamic_cast<juce::ComboBox*>(editor->findChildWithID("Input"));
-    auto* length = dynamic_cast<juce::TextEditor*>(editor->findChildWithID("Capture bars"));
-    auto* arm = dynamic_cast<juce::TextButton*>(editor->findChildWithID("Arm"));
-    auto* roll = dynamic_cast<Roll*>(editor->findChildWithID("Piano roll"));
+    auto* source = dynamic_cast<juce::ComboBox*>(test::byId(*editor, "Input"));
+    auto* length = dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Capture bars"));
+    auto* arm = dynamic_cast<juce::TextButton*>(test::byId(*editor, "Arm"));
+    auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
     REQUIRE(source);
     REQUIRE(length);
     REQUIRE(arm);
@@ -933,7 +934,7 @@ TEST_CASE("Editor guides an empty bass, rejects MIDI transcription locally and t
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto button = [&](const char* id) {
-        auto* b = dynamic_cast<juce::TextButton*>(editor->findChildWithID(id));
+        auto* b = dynamic_cast<juce::TextButton*>(test::byId(*editor, id));
         REQUIRE(b);
         return b;
     };
@@ -953,7 +954,7 @@ TEST_CASE("Editor guides an empty bass, rejects MIDI transcription locally and t
     CHECK(button("Generate")->isEnabled());
     click("Bridge");
     click("Play song");
-    auto* roll = dynamic_cast<Roll*>(editor->findChildWithID("Piano roll"));
+    auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
     REQUIRE(roll);
     std::vector<float> pcm(160000);
     p.preview.mix(pcm.data(), nullptr, int(pcm.size()), 48000);
@@ -984,19 +985,19 @@ TEST_CASE("The Arp row creates free takes from the chosen chord clip, supports u
     p.book.restore(exampleSong());
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto click = [&](const char* name) {
-        auto* b = dynamic_cast<juce::Button*>(editor->findChildWithID(name));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*editor, name));
         REQUIRE(b);
         REQUIRE(b->isEnabled());
         b->onClick();
     };
     click("Add part");
-    auto* dialog = editor->findChildWithID("Panel");
+    auto* dialog = test::byId(*editor, "Panel");
     REQUIRE((dialog && dialog->isVisible()));
-    auto* source = dynamic_cast<juce::ComboBox*>(dialog->findChildWithID("Arpeggiate"));
+    auto* source = dynamic_cast<juce::ComboBox*>(test::byId(*dialog, "Arpeggiate"));
     REQUIRE(source);
     source->setSelectedItemIndex(3, juce::sendNotificationSync);
-    dynamic_cast<juce::TextEditor*>(dialog->findChildWithID("Part name"))->setText("Arp", false);
-    dynamic_cast<juce::Button*>(dialog->findChildWithID("Apply"))->onClick();
+    dynamic_cast<juce::TextEditor*>(test::byId(*dialog, "Part name"))->setText("Arp", false);
+    dynamic_cast<juce::Button*>(test::byId(*dialog, "Apply"))->onClick();
     CHECK(p.book.get().focus == 4);
     click("Bounce");
     CHECK(p.book.get().lane().a);
@@ -1060,10 +1061,10 @@ TEST_CASE("Account sheet is masked, dismissible, explicit and absent from sessio
     p.prepareToPlay(48000, 256);
     p.book.restore(exampleSong());
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* dialog = editor->findChildWithID("Panel");
+    auto* dialog = test::byId(*editor, "Panel");
     REQUIRE(dialog);
     auto click = [&](juce::Component* parent, const char* id) {
-        auto* b = dynamic_cast<juce::Button*>(parent->findChildWithID(id));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*parent, id));
         REQUIRE(b);
         REQUIRE(b->isEnabled());
         b->onClick();
@@ -1072,9 +1073,9 @@ TEST_CASE("Account sheet is masked, dismissible, explicit and absent from sessio
         juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
     click(editor.get(), "Generate");
     REQUIRE(dialog->isVisible());
-    auto* sheet = dialog->findChildWithID("Account");
+    auto* sheet = test::byId(*dialog, "Account");
     REQUIRE(sheet);
-    auto* key = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+    auto* key = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
     REQUIRE(key);
     REQUIRE(key->getPasswordCharacter());
     auto img = editor->createComponentSnapshot(editor->getLocalBounds());
@@ -1083,8 +1084,8 @@ TEST_CASE("Account sheet is masked, dismissible, explicit and absent from sessio
     REQUIRE(juce::File::getCurrentWorkingDirectory()
                 .getChildFile("account.png")
                 .replaceWithData(png.getData(), png.getDataSize()));
-    CHECK_FALSE(dialog->findChildWithID("Apply")->isVisible());
-    auto* keep = dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"));
+    CHECK_FALSE(test::byId(*dialog, "Apply")->isVisible());
+    auto* keep = dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"));
     REQUIRE(keep);
     CHECK(keep->getToggleState());
     key->setText("sk-fake-session-value", false);
@@ -1115,7 +1116,7 @@ TEST_CASE("Compare takes keeps playback position, and the independent output fol
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
     auto click = [&](const char* name) {
-        auto* b = dynamic_cast<juce::Button*>(ed->findChildWithID(name));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*ed, name));
         REQUIRE(b);
         REQUIRE(b->isEnabled());
         b->onClick();
@@ -1131,7 +1132,7 @@ TEST_CASE("Compare takes keeps playback position, and the independent output fol
     CHECK(p.preview.position >= tick);
     click("Previous take");
     CHECK(p.book.get().lane().pick == 3);
-    auto* send = dynamic_cast<juce::ComboBox*>(ed->findChildWithID("MIDI out"));
+    auto* send = dynamic_cast<juce::ComboBox*>(test::byId(*ed, "MIDI out"));
     REQUIRE(send);
     send->setSelectedId(2, juce::sendNotificationSync);
     juce::MemoryBlock bytes;
@@ -1215,7 +1216,7 @@ TEST_CASE("Write all visible and offscreen parts together and offer one multitra
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto button = [&](const char* id) {
         INFO(id);
-        auto* b = dynamic_cast<juce::Button*>(editor->findChildWithID(id));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*editor, id));
         REQUIRE(b);
         REQUIRE(b->isEnabled());
         REQUIRE(b->isVisible());
@@ -1338,7 +1339,7 @@ TEST_CASE("A part's displayed instrument range rescales the same slide in VST an
     p.syncOutput(s);
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* menu = dynamic_cast<juce::ComboBox*>(editor->findChildWithID("Bend range"));
+    auto* menu = dynamic_cast<juce::ComboBox*>(test::byId(*editor, "Bend range"));
     REQUIRE(menu);
     CHECK(menu->getText().contains(juce::String::fromUTF8("±2 st")));
     menu->setSelectedId(12, juce::sendNotificationSync);
@@ -1355,7 +1356,7 @@ TEST_CASE("A part's displayed instrument range rescales the same slide in VST an
     CHECK(p.output.messages[1].velocity == 8875);
     CHECK(p.output.messages[2].velocity == 7509);
     CHECK(p.output.messages[3].velocity == 8192);
-    dynamic_cast<juce::Button*>(editor->findChildWithID("Undo"))->onClick();
+    dynamic_cast<juce::Button*>(test::byId(*editor, "Undo"))->onClick();
     CHECK(menu->getSelectedId() == 2);
 }
 
@@ -1371,7 +1372,7 @@ void picture(juce::Component& window, juce::String name) {
 }
 template <typename T = juce::Button> T& control(juce::Component& root, const char* id) {
     INFO(id);
-    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    auto* c = dynamic_cast<T*>(test::byId(root, id));
     REQUIRE(c);
     REQUIRE(c->isVisible());
     REQUIRE(c->isEnabled());
@@ -1392,9 +1393,9 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     ed->setVisible(true);
     ed->setSize(1192, 820);
     std::cout << "Visible controls on open " << shown(*ed) << ", arm "
-              << ed->findChildWithID("Arm")->getBoundsInParent().toString() << std::endl;
+              << test::byId(*ed, "Arm")->getBoundsInParent().toString() << std::endl;
     auto& guide = control<juce::Component>(*ed, "First phrase");
-    CHECK_FALSE(ed->findChildWithID("Generate")->isVisible());
+    CHECK_FALSE(test::byId(*ed, "Generate")->isVisible());
     for (auto size : {juce::Point<int>{1192, 820}, juce::Point<int>{834, 574}}) {
         ed->setSize(size.x, size.y);
         picture(*ed, size.x == 834 ? "welcome-small" : "welcome");
@@ -1422,7 +1423,7 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     CHECK_FALSE(p.book.canUndo());
     ed.reset();
     ed.reset(p.createEditor());
-    CHECK_FALSE(ed->findChildWithID("First phrase")->isVisible());
+    CHECK_FALSE(test::byId(*ed, "First phrase")->isVisible());
     control(*ed, "New").onClick();
     auto& start = control<juce::Component>(*ed, "First phrase");
     control(start, "Try example").onClick();
@@ -1430,7 +1431,7 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     CHECK_FALSE(start.isVisible());
     ed.reset();
     ed.reset(p.createEditor());
-    CHECK_FALSE(ed->findChildWithID("First phrase")->isVisible());
+    CHECK_FALSE(test::byId(*ed, "First phrase")->isVisible());
 }
 
 namespace {
@@ -1517,7 +1518,7 @@ TEST_CASE("The armed destination pulses, streams only the recorded part and canc
     untilUI([&] { return std::abs(int(shade()) - red) > 15; });
     picture(ed, audio ? "audio-stream" : "midi-stream");
     auto image = ed.createComponentSnapshot(ed.getLocalBounds());
-    auto rect = ed.findChildWithID("3 B")->getBoundsInParent().reduced(7, 3).withTrimmedTop(17);
+    auto rect = test::byId(ed, "3 B")->getBoundsInParent().reduced(7, 3).withTrimmedTop(17);
     auto pixels = [&](int lo, int hi) {
         int count = 0;
         for (int x = lo; x < hi; ++x)
@@ -1684,9 +1685,9 @@ TEST_CASE("An in-progress capture survives editor dismissal and cancelling stays
     s.play(0, 55, false, true);
     s.open();
     auto& again = control<juce::Component>(*s.window, "First phrase");
-    CHECK(dynamic_cast<juce::Button*>(again.findChildWithID("Record MIDI"))->getToggleState());
-    CHECK(dynamic_cast<juce::ComboBox*>(again.findChildWithID("Length"))->getSelectedId() == 1);
-    CHECK(dynamic_cast<juce::ComboBox*>(again.findChildWithID("Source bend"))->getSelectedId() == 12);
+    CHECK(dynamic_cast<juce::Button*>(test::byId(again, "Record MIDI"))->getToggleState());
+    CHECK(dynamic_cast<juce::ComboBox*>(test::byId(again, "Length"))->getSelectedId() == 1);
+    CHECK(dynamic_cast<juce::ComboBox*>(test::byId(again, "Source bend"))->getSelectedId() == 12);
     control(again, "Arm phrase").onClick();
     s.open();
     s.play(55, 200, false, true);
@@ -1855,7 +1856,7 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     s.lane().a = std::make_shared<Clip>(hits);
     Session session(s);
     auto& ed = *session.window;
-    auto& dialog = *ed.findChildWithID("Panel");
+    auto& dialog = *test::byId(ed, "Panel");
     auto& voice = control<VoiceMenu>(ed, "Voice");
     voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
     const auto bfd = session.p.book.get();
@@ -1871,20 +1872,20 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     control(kit, "Reset 1").onClick();
     CHECK(kick.getText() == "24");
     kick.setText("0", true);
-    untilUI([&] { return !kit.findChildWithID("Lower 1")->isEnabled(); });
+    untilUI([&] { return !test::byId(kit, "Lower 1")->isEnabled(); });
     kick.setText("45", true);
-    untilUI([&] { return kit.findChildWithID("Lower 1")->isEnabled(); });
+    untilUI([&] { return test::byId(kit, "Lower 1")->isEnabled(); });
     CHECK_FALSE(ed.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
     control(dialog, "Cancel").onClick();
     CHECK(session.p.book.get() == bfd);
     voice.customKeys();
     kick.setText("128", true);
-    untilUI([&] { return !dialog.findChildWithID("Apply")->isEnabled(); });
+    untilUI([&] { return !test::byId(dialog, "Apply")->isEnabled(); });
     kick.setText("30", true);
     untilUI([&] { return kit.getDescription().contains("Overlapping"); });
     picture(ed, "kit-collision");
     kick.setText("25", true);
-    untilUI([&] { return dialog.findChildWithID("Apply")->isEnabled(); });
+    untilUI([&] { return test::byId(dialog, "Apply")->isEnabled(); });
     ed.setSize(834, 574);
     picture(ed, "kit-small");
     control(dialog, "Apply").onClick();
@@ -1897,7 +1898,7 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     ed.setSize(1192, 820);
     picture(ed, "kit-applied");
     control(ed, "2 A").onClick();
-    CHECK_FALSE(ed.findChildWithID("Kit")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Kit")->isVisible());
 }
 
 TEST_CASE("Routing help is available before and after onboarding and keeps the score untouched", "[routing-ui]") {
@@ -1906,7 +1907,7 @@ TEST_CASE("Routing help is available before and after onboarding and keeps the s
     auto& ed = *s.window;
     auto& start = control<juce::Component>(ed, "First phrase");
     control(start, "Routing").onClick();
-    auto& dialog = *ed.findChildWithID("Panel");
+    auto& dialog = *test::byId(ed, "Panel");
     auto& daw = control<juce::ComboBox>(dialog, "DAW");
     CHECK(daw.getSelectedId() == 1);
     for (int i = 1; i <= 4; ++i) {
@@ -1944,11 +1945,11 @@ TEST_CASE("Changing to an unmapped hit shows the part and reason MIDI stopped", 
     CHECK(ed.getDescription().contains("81"));
     picture(ed, "kit-unmapped");
     control(ed, "Check keys").onClick();
-    auto& dialog = *ed.findChildWithID("Panel");
+    auto& dialog = *test::byId(ed, "Panel");
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
-    CHECK_FALSE(dialog.findChildWithID("Apply")->isEnabled());
+    CHECK_FALSE(test::byId(dialog, "Apply")->isEnabled());
     control<juce::TextEditor>(kit, "Output 2").setText("72", true);
-    untilUI([&] { return dialog.findChildWithID("Apply")->isEnabled(); });
+    untilUI([&] { return test::byId(dialog, "Apply")->isEnabled(); });
     control(dialog, "Apply").onClick();
     auto saved = session.p.book.get();
     CHECK(readMidi(laneMidi(saved.lane(), *saved.lane().selected()), {}).notes.front().pitch == 72);
@@ -1974,7 +1975,7 @@ TEST_CASE("The role follows all edited drum sources, including nonstandard MIDI 
     CHECK(changed.lane().channel == 1);
     auto& map = control(ed, "Kit");
     role.customKeys();
-    auto& dialog = *ed.findChildWithID("Panel");
+    auto& dialog = *test::byId(ed, "Panel");
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
     control<juce::TextEditor>(kit, "Output 1").setText("127", true);
     control(dialog, "Apply").onClick();
@@ -1996,7 +1997,7 @@ TEST_CASE("Additional drum keys stay editable across pages and valid when the ed
     s.lane().a = std::make_shared<Clip>(phrase);
     Session session(s);
     auto& ed = *session.window;
-    auto& dialog = *ed.findChildWithID("Panel");
+    auto& dialog = *test::byId(ed, "Panel");
     auto& voice = control<VoiceMenu>(ed, "Voice");
     voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
     voice.customKeys();
@@ -2005,7 +2006,7 @@ TEST_CASE("Additional drum keys stay editable across pages and valid when the ed
         control(kit, "Next notes").onClick();
     auto& ride = control<juce::TextEditor>(kit, "Output 1");
     CHECK(ride.getText() == "60");
-    CHECK_FALSE(kit.findChildWithID("Output 2")->isVisible());
+    CHECK_FALSE(test::byId(kit, "Output 2")->isVisible());
     ride.setText("65", true);
     control(kit, "Previous notes").onClick();
     control(dialog, "Apply").onClick();
@@ -2045,7 +2046,7 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     juce::ScopedJuceInitialiser_GUI gui;
     Session s(exampleSong());
     auto& ed = *s.window;
-    REQUIRE(ed.findChildWithID("Activity"));
+    REQUIRE(test::byId(ed, "Activity"));
     s.p.account->connect("offline-test", false).get();
     s.p.services.request = [](auto&, auto&, std::stop_token stop) -> std::string {
         std::condition_variable_any gate;
@@ -2059,11 +2060,11 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     auto& activity = control<juce::Component>(ed, "Activity");
     untilUI([&] { return activity.getDescription().contains("OpenAI"); });
     CHECK_FALSE(activity.getBounds().intersects(control(ed, "Generate").getBounds()));
-    CHECK_FALSE(ed.findChildWithID("Undo")->isEnabled());
+    CHECK_FALSE(test::byId(ed, "Undo")->isEnabled());
     // The key sheet and the Sound map in the audio list run on the one worker the request holds.
     for (const auto* id : {"OpenAI", "Request audio"})
-        CHECK_FALSE(ed.findChildWithID(id)->isEnabled());
-    auto& roll = *dynamic_cast<Roll*>(ed.findChildWithID("Piano roll"));
+        CHECK_FALSE(test::byId(ed, id)->isEnabled());
+    auto& roll = *dynamic_cast<Roll*>(test::byId(ed, "Piano roll"));
     roll.selected = 0;
     CHECK_FALSE(roll.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
     CHECK(s.p.book.get() == before);
@@ -2198,7 +2199,7 @@ TEST_CASE("A dropped bounce stays local, survives a bad replacement and appears 
     control(ed, "1 A").onClick();
     send(1, .35f);
     CHECK(s.p.book.get().lane().a->use == SoundUse::local);
-    CHECK_FALSE(strip.findChildWithID("Last bar")->isEnabled());
+    CHECK_FALSE(test::byId(strip, "Last bar")->isEnabled());
     control(strip, "Full print").onClick();
     CHECK(proposal(s.p.book.get(), false).body.find("position unspecified") != std::string::npos);
 }
@@ -2315,8 +2316,8 @@ TEST_CASE("Only the app remembers metronome preferences, independently of music 
           3);
     Session host;
     host.p.setStateInformation(saved.getData(), int(saved.getSize()));
-    CHECK_FALSE(host.window->findChildWithID("Click"));
-    CHECK_FALSE(host.window->findChildWithID("Count-in"));
+    CHECK_FALSE(test::byId(*host.window, "Click"));
+    CHECK_FALSE(test::byId(*host.window, "Count-in"));
     host.p.click.settings = {ClickSettings::on, 2};
     host.p.capture.arm(1, false, 48000);
     host.play(0, 1, false, true);
@@ -2422,8 +2423,8 @@ TEST_CASE("Reopening during count-in shows the armed clock and explains a device
     s.play(0, 2, false, true);
     s.open();
     auto& reopened = control<juce::Component>(*s.window, "First phrase");
-    auto* tempo = dynamic_cast<juce::TextEditor*>(reopened.findChildWithID("File tempo"));
-    auto* meter = dynamic_cast<juce::TextEditor*>(reopened.findChildWithID("File meter"));
+    auto* tempo = dynamic_cast<juce::TextEditor*>(test::byId(reopened, "File tempo"));
+    auto* meter = dynamic_cast<juce::TextEditor*>(test::byId(reopened, "File meter"));
     REQUIRE(tempo);
     REQUIRE(meter);
     CHECK(tempo->getText() == "137.3");
@@ -2788,7 +2789,7 @@ TEST_CASE("The host can recall an entirely different session just before Generat
         s.p.setStateInformation(state.data(), int(state.size()));
         control(ed, "Generate").onClick();
         CHECK(ed.getDescription().contains("Project changed"));
-        CHECK_FALSE(ed.findChildWithID("Activity")->isVisible());
+        CHECK_FALSE(test::byId(ed, "Activity")->isVisible());
         CHECK(s.p.book.get() == Song{});
     }
     SECTION("The modal closes on restore") {
@@ -2855,7 +2856,7 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     CHECK(edited.brief.find("Keys") != std::string::npos);
     CHECK(edited.brief.find("Track 3") != std::string::npos);
     CHECK(edited.lane().takes.empty());
-    CHECK_FALSE(ed.findChildWithID("Activity")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Activity")->isVisible());
     control(ed, "Undo").onClick();
     CHECK(session.p.book.get() == song);
 
@@ -2873,10 +2874,10 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     untilUI([&] { return chooser.getDescription().contains("Bar 1"); });
     CHECK(control(chooser, "Add to brief").isVisible());
     control(chooser, "Next bar").onClick();
-    CHECK_FALSE(chooser.findChildWithID("Add to brief")->isVisible());
+    CHECK_FALSE(test::byId(chooser, "Add to brief")->isVisible());
     combo.setSelectedId(2, juce::sendNotificationSync);
     untilUI([&] { return chooser.getDescription().contains("Bar 2"); });
-    CHECK_FALSE(chooser.findChildWithID("Add to brief")->isVisible());
+    CHECK_FALSE(test::byId(chooser, "Add to brief")->isVisible());
 }
 
 TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI in place", "[space][print]") {
@@ -2943,7 +2944,7 @@ TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI 
     keys.setSound(snippet, SoundUse::full);
     Session shortPrint(song);
     control(*shortPrint.window, "Play mix").onClick();
-    CHECK_FALSE(shortPrint.window->findChildWithID("Use prints")->isVisible());
+    CHECK_FALSE(test::byId(*shortPrint.window, "Use prints")->isVisible());
 }
 
 TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves exactly one local take", "[vary]") {
@@ -2967,7 +2968,7 @@ TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves e
     control(ed, "All parts").onClick();
     control(ed, "Vary").onClick();
     REQUIRE(s.p.book.get().mode == Mode::vary);
-    CHECK_FALSE(ed.findChildWithID("All parts")->isVisible());
+    CHECK_FALSE(test::byId(ed, "All parts")->isVisible());
     CHECK(control(ed, "Generate").getButtonText().contains("3"));
     control(ed, "Generate").onClick();
     untilUI([&] { return s.p.book.get().lane().takes.size() == 3; });
@@ -3098,7 +3099,7 @@ TEST_CASE("Continue writes after the selected clip and Another writes the same s
         REQUIRE(action.getButtonText().startsWith(caption));
         size_t count = s.p.book.get().lane().takes.size();
         action.onClick();
-        untilUI([&] { return !s.window->findChildWithID("Activity")->isVisible(); });
+        untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
         REQUIRE(s.p.book.get().lane().takes.size() == count + 1);
         CHECK(s.p.book.get().lane().predecessor() == from);
     };
@@ -3177,12 +3178,12 @@ TEST_CASE("Continue sends the take's print, and an extra reference never doubles
     CHECK(action.getButtonText().contains("$" + juce::String(forecast(original, false, false), 4)));
     SECTION("Continue sends the take's print plus the explicitly selected original reference") {
         control(ed, "Generate").onClick();
-        untilUI([&] { return !ed.findChildWithID("Activity")->isVisible(); });
+        untilUI([&] { return !test::byId(ed, "Activity")->isVisible(); });
         CHECK((sent == proposal(song, false, l.b).body));
     }
     SECTION("Another sends the original loop once") {
         action.onClick();
-        untilUI([&] { return !ed.findChildWithID("Activity")->isVisible(); });
+        untilUI([&] { return !test::byId(ed, "Activity")->isVisible(); });
         CHECK((sent == proposal(original, false).body));
     }
 }
@@ -3205,7 +3206,7 @@ TEST_CASE("A line can start at a standalone phrase or run through a bridge", "[c
     auto& ed = *s.window;
     CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 03");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after "));
-    CHECK(ed.findChildWithID("Regenerate")->getTitle().startsWith("Another after Take 02"));
+    CHECK(test::byId(ed, "Regenerate")->getTitle().startsWith("Another after Take 02"));
     CHECK(control(ed, "2 Take 1").getDescription().contains("leads to Take 03"));
     CHECK(control(ed, "2 A").getDescription().contains("leads to Take 03") == bridge);
     CHECK(control(ed, "2 Take 1").getDescription().startsWith(bridge ? "to B" : "leads to"));
@@ -3215,10 +3216,10 @@ TEST_CASE("A line can start at a standalone phrase or run through a bridge", "[c
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after Take 01"));
     control(ed, "Previous take").onClick();
     CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 01");
-    CHECK_FALSE(ed.findChildWithID("Regenerate")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Regenerate")->isVisible());
     control(ed, "2 A").onClick();
     CHECK(control(ed, "Generate").getButtonText() == "Continue from A");
-    CHECK_FALSE(ed.findChildWithID("Regenerate")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Regenerate")->isVisible());
     CHECK_FALSE(control(ed, "2 Take 1").getDescription().contains("leads to"));
 }
 
@@ -3234,8 +3235,8 @@ TEST_CASE("Unavailable continuations never offer a second paid action", "[contin
             l.add(*l.a, "Reply", {}, 0, 0);
     }
     Session s(song);
-    CHECK_FALSE(s.window->findChildWithID("Generate")->isEnabled());
-    CHECK_FALSE(s.window->findChildWithID("Regenerate")->isEnabled());
+    CHECK_FALSE(test::byId(*s.window, "Generate")->isEnabled());
+    CHECK_FALSE(test::byId(*s.window, "Regenerate")->isEnabled());
 }
 
 TEST_CASE("A paid request survives editor closure and a reopened window sees it once", "[durable]") {
@@ -3270,7 +3271,7 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
         s.p.setStateInformation(bytes.data(), int(bytes.size()));
         resume.set_value();
         s.open();
-        untilUI([&] { return !s.window->findChildWithID("Activity")->isVisible(); });
+        untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
         CHECK(s.p.book.get().brief == "Host recall");
         REQUIRE(control(*s.window, "Regenerate").getButtonText() == "Recover take");
         control(*s.window, "Regenerate").onClick();
@@ -3283,7 +3284,7 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
     }
     resume.set_value();
     if (reopen)
-        CHECK(s.window->findChildWithID("Activity")->isVisible());
+        CHECK(test::byId(*s.window, "Activity")->isVisible());
     untilUI([&] { return !s.p.book.get().lane().takes.empty(); });
     juce::MemoryBlock state;
     s.p.getStateInformation(state);
@@ -3292,7 +3293,7 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
     CHECK(saved.lane().takes.front().name == "Paid");
     CHECK(saved.receipt.find("Out 44") != std::string::npos);
     s.open();
-    untilUI([&] { return !s.window->findChildWithID("Activity")->isVisible(); });
+    untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
     CHECK(s.p.book.get().lane().takes.size() == 1);
     CHECK(calls == 1);
     control(*s.window, "Undo").onClick();

@@ -109,7 +109,7 @@ template <class Ready> void until(Ready ready) {
 }
 template <class T = juce::Button> T& find(juce::Component& root, const char* id) {
     INFO(id);
-    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    auto* c = dynamic_cast<T*>(test::byId(root, id));
     REQUIRE(c);
     return *c;
 }

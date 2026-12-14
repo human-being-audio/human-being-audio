@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "Find.h"
 #include "Compose.h"
 #include "Processor.h"
 #include "Studio.h"
@@ -16,7 +17,7 @@ using Window = std::unique_ptr<juce::AudioProcessorEditor>;
 
 template <typename T = juce::Button> T& control(juce::Component& root, const char* id) {
     INFO(id);
-    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    auto* c = dynamic_cast<T*>(test::byId(root, id));
     REQUIRE(c);
     REQUIRE(c->isVisible());
     REQUIRE(c->isEnabled());

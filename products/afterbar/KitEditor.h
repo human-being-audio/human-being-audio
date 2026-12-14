@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Roll.h"
+#include "Sheet.h"
 #include <hba/core/note_name.h>
 
 namespace afterbar {
@@ -221,6 +221,36 @@ class KitEditor final : public juce::Component {
                                              "preview keep their original notes."
                                            : warning,
                          28, 608, 508, 62, Justification::centredLeft, 3);
+    }
+};
+
+// Custom keys for the focused drum part.
+class KeysSheet final : public Sheet::Page {
+    KitEditor kit;
+
+  public:
+    std::function<void(const Song&, const drums::Map&)> assign;
+    explicit KeysSheet(Sheet& frame) : Page(frame) {
+        kit.setName("Drum assignments");
+        kit.setComponentID("Drum assignments");
+        kit.setBounds(153, 70, 886, 680);
+        kit.valid = [this](bool ok) { sheet.apply.setEnabled(ok); };
+        frame.add(*this);
+    }
+    juce::Component& body() override { return kit; }
+    void prepare(juce::TextButton& apply, juce::TextButton& cancel) override {
+        kit.open(sheet.song().lane());
+        apply.setBounds(859, 689, 152, 41);
+        cancel.setBounds(740, 689, 108, 41);
+        apply.setButtonText("Apply keys");
+    }
+    void accept() override {
+        if (!kit.ready())
+            return;
+        auto selection = kit.result();
+        auto original = sheet.song();
+        sheet.close();
+        assign(original, selection);
     }
 };
 } // namespace afterbar
