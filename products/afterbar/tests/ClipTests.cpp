@@ -411,8 +411,8 @@ TEST_CASE("Changing the scope while Play plays carries on from the same tick", "
     CHECK(s.p.preview.position >= tick);
     CHECK(s.p.preview.position < tick + 10);
     untilUI([&] { return control(ed, "Play").getButtonText() == "Stop"; });
+    // A scope chosen after Stop, even before the audio thread has heard the stop, starts nothing.
     control(ed, "Play").onClick();
-    s.p.preview.mix(audio.data(), nullptr, 1, 48000);
     control(ed, "Song").onClick();
     s.p.preview.mix(audio.data(), nullptr, 1, 48000);
     CHECK(s.p.preview.position < 0);
@@ -527,6 +527,24 @@ TEST_CASE("The sound strip says what the clip has in one line, and lights while 
     CHECK_FALSE(strip.pairs());
     CHECK(control(strip, "Use prints").isVisible());
     CHECK_FALSE(test::byId(strip, "Print sound")->isVisible());
+}
+
+TEST_CASE("The keyboard reaches Play, its scope and the clip's line in the order they read", "[clip-commands]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(bassChain());
+    auto& ed = *s.window;
+    const auto order = ed.createKeyboardFocusTraverser()->getAllComponents(&ed);
+    auto at = [&](const char* id) {
+        INFO(id);
+        auto found = std::find(order.begin(), order.end(), test::byId(ed, id));
+        REQUIRE(found != order.end());
+        return found - order.begin();
+    };
+    for (auto ids : {std::vector<const char*>{"New", "Open", "Save", "Band MIDI", "Load example"},
+                     {"Play", "Clip", "Chain", "Mix", "Song", "Rewind", "Loop", "Previous take", "Name", "Next take",
+                      "Use as A", "Join", "Clear", "Export", "Piano roll"}})
+        for (size_t i = 1; i < ids.size(); ++i)
+            CHECK(at(ids[i - 1]) + 1 == at(ids[i]));
 }
 
 TEST_CASE("Screenshots: the clip's line, Play's scope and the sound strip", "[.shots]") {

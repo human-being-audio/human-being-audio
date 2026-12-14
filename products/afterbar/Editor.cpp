@@ -1618,7 +1618,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     // Changes what Play plays. While it plays, the new scope carries on from the same position.
     void scope(Listen what) {
-        const int tick = hearingPrint ? -1 : p.preview.position.load();
+        // A stop the audio thread has not yet heard still shows its last position.
+        const int tick = hearingPrint || !p.preview.ready() ? -1 : p.preview.position.load();
         listening = what;
         refresh();
         if (tick >= 0 && !roll.sections().empty())
