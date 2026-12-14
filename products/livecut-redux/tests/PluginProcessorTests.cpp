@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <numbers>
 #include <string_view>
 
 namespace
@@ -110,6 +111,10 @@ TEST_CASE("Processor reports a bar and its rings as the tail, and an infinite on
     CHECK(std::isinf(processor.getTailLengthSeconds()));
     set("freeze", 0.0f);
     CHECK(std::isfinite(processor.getTailLengthSeconds()));
+    set("smear", 2000.0f);
+    INFO("Smear is a time constant: the spectrum falls by e every 2 s, so it reaches -90 dB after 20.7 s");
+    CHECK_THAT(processor.getTailLengthSeconds(),
+               Catch::Matchers::WithinAbs(plain + 4.5 * std::numbers::ln10 * 2.0, 1.0e-3));
 
     set("hold", 1.0f);
     CHECK(std::isinf(processor.getTailLengthSeconds()));

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <thread>
 
 namespace {
@@ -1189,14 +1190,15 @@ double LivecutAudioProcessor::getTailLengthSeconds() const {
     const double bar = bpm > 0.0 && beatsPerBar > 0.0
                            ? std::min(beatsPerBar * 60.0 / bpm, livecut::engine::Cutter::maxBarSeconds)
                            : livecut::engine::Cutter::maxBarSeconds;
-    // Decays are set to -60 dB; half as long again reaches -90 dB.
+    // The resonator's and the Sweep's decays are times to -60 dB; half as long again reaches -90 dB.
     double ring = 0.0;
     if (on(P::resonatorOn))
         ring = std::max(ring, 1.5e-3 * static_cast<double>(most(P::resonatorDecay)));
     if (most(P::tailLevel) > 0.0f)
         ring = std::max(ring, 1.5e-3 * static_cast<double>(most(P::tailDecay)));
+    // Smear is a time constant: each one lets the spectrum fall by e, so -90 dB takes 4.5 ln 10 of them.
     if (on(P::spectral))
-        ring = std::max(ring, 1.5e-3 * static_cast<double>(most(P::smear)));
+        ring = std::max(ring, 4.5 * std::numbers::ln10 * 1.0e-3 * static_cast<double>(most(P::smear)));
     const double rate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
     return static_cast<double>(getLatencySamples()) / rate + bar + ring;
 }
