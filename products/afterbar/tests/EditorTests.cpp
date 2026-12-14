@@ -2,7 +2,9 @@
 // The editor as a whole: the first screen, the arrangement and the controls at every size.
 
 #include "Helpers.h"
+#include <functional>
 #include <iostream>
+#include <map>
 #include "Roll.h"
 
 using namespace afterbar;
@@ -193,4 +195,23 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     ed.reset();
     ed.reset(p.createEditor());
     CHECK_FALSE(test::byId(*ed, "First phrase")->isVisible());
+}
+
+// A test finds a control by its ID, so two controls with one ID leave the second out of reach.
+TEST_CASE("Every control in the editor has an ID no other control has", "[editor]") {
+    Session s(exampleSong());
+    std::map<juce::String, int> count;
+    std::function<void(juce::Component&)> walk = [&](juce::Component& root) {
+        for (auto* child : root.getChildren())
+            if (child->getComponentID().isEmpty())
+                walk(*child);
+            else
+                ++count[child->getComponentID()];
+    };
+    walk(*s.window);
+    CHECK(count.size() > 60);
+    for (const auto& [id, n] : count) {
+        INFO(id);
+        CHECK(n == 1);
+    }
 }
