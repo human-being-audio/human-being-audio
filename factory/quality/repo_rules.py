@@ -2942,18 +2942,15 @@ def licence_map_gaps(root: Path = ROOT) -> list[str]:
     section that says which path is under which, or one copyright holder named the same wherever one is named."""
     gaps: list[str] = []
     for path, title in _LICENCE_TEXTS.items():
-        file = root / path
-        first = file.read_text(encoding="utf-8").strip().splitlines()[:1] if file.is_file() else []
-        if first != [title]:
+        if (tracked_text(path, root) or "").strip().splitlines()[:1] != [title]:
             gaps.append(f"{path}: must be the licence's own text, which begins {title}")
-    readme = (root / "README.md").read_text(encoding="utf-8") if (root / "README.md").is_file() else ""
+    readme = tracked_text("README.md", root) or ""
     for needed in ("](LICENSE)", "](modules/LICENSE)", "](TRADEMARKS.md)", "](THIRD-PARTY-NOTICES.txt)"):
         if needed not in readme:
             gaps.append(f"README.md: its Copyright and licenses section no longer links {needed[2:-1]}")
     holders = {}
     for path, pattern in _COPYRIGHT_LINES.items():
-        file = root / path
-        found = pattern.search(file.read_text(encoding="utf-8")) if file.is_file() else None
+        found = pattern.search(tracked_text(path, root) or "")
         if found is None:
             gaps.append(f"{path}: has no copyright line naming the holder")
         else:
