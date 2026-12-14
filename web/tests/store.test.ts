@@ -33,8 +33,6 @@ import {
   nameOf,
   PAID_SLUGS,
   parseSelection,
-  polarApi,
-  polarProductIds,
   PORTAL,
   priceOf,
   productOffer,
@@ -42,9 +40,11 @@ import {
   storeKey,
   SUPPORT_EMAIL,
 } from "../lib/store.ts";
+import type { Sales } from "../lib/store.ts";
 import { analyticsWith } from "../server/analytics.ts";
 import { completedOrder, startCheckout } from "../server/checkout.ts";
 import { Polar, PolarLive } from "../server/polar.ts";
+import { readSales } from "../server/sales.ts";
 import type { FetchCall, Logged } from "./effect.ts";
 import {
   after,
@@ -56,10 +56,6 @@ import {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-
-const noop = (): void => {
-  // Intentional silence for console mocks.
-};
 
 const readSelectionHref = (href: string) =>
   parseSelection(new URL(href, STUDIO.website).searchParams);
@@ -364,52 +360,22 @@ void test("a Buy link names one paid product or the bundle, and nothing else is 
   assert.equal(readSelectionHref("/api/checkout"), null);
 });
 
-void test("store configuration defaults to the sandbox and logs a bad product map", (t) => {
-  const logged = t.mock.method(console, "error", noop);
-  assert.equal(polarApi({}), "https://sandbox-api.polar.sh/v1");
-  assert.equal(
-    polarApi({ POLAR_SERVER: "production" }),
-    "https://api.polar.sh/v1"
-  );
-  assert.deepEqual(
-    polarProductIds({ POLAR_PRODUCT_IDS: '{"edition-2027":"p1"}' }),
-    { "edition-2027": "p1" }
-  );
-  assert.equal(logged.mock.callCount(), 0);
-  assert.deepEqual(polarProductIds({ POLAR_PRODUCT_IDS: "{not json" }), {});
-  assert.equal(logged.mock.callCount(), 1);
-  assert.match(
-    String(logged.mock.calls[0]?.arguments[0]),
-    /POLAR_PRODUCT_IDS/u
-  );
-});
+const NOTHING_SOLD: Sales = { productIds: {}, token: false };
 
-void test("a deployment sells only what its store has a product and a token for", (t) => {
-  t.mock.method(console, "error", noop);
+void test("a deployment sells only what its store has a product and a token for", () => {
   const [paid, secondPaid] = PAID_SLUGS;
   assert.ok(paid !== undefined && secondPaid !== undefined);
-  const ids = JSON.stringify({ [paid]: "p1", [storeKey(BUNDLE)]: "p2" });
-  assert.equal(sellsHere(paid, {}), false);
-  assert.equal(sellsHere(paid, { POLAR_PRODUCT_IDS: ids }), false);
-  assert.equal(sellsHere(paid, { POLAR_ACCESS_TOKEN: "t" }), false);
+  const productIds = { [paid]: "p1", [storeKey(BUNDLE)]: "p2" };
+  assert.equal(sellsHere(paid, NOTHING_SOLD), false);
+  assert.equal(sellsHere(paid, { productIds, token: false }), false);
+  assert.equal(sellsHere(paid, { productIds: {}, token: true }), false);
+  assert.equal(sellsHere(paid, { productIds, token: true }), true);
+  assert.equal(sellsHere(BUNDLE, { productIds, token: true }), true);
+  assert.equal(sellsHere(secondPaid, { productIds, token: true }), false);
   assert.equal(
-    sellsHere(paid, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }),
-    true
-  );
-  assert.equal(
-    sellsHere(BUNDLE, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }),
-    true
-  );
-  assert.equal(
-    sellsHere(secondPaid, { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_IDS: ids }),
-    false
-  );
-  assert.equal(
-    sellsHere(BUNDLE, {
-      POLAR_ACCESS_TOKEN: "t",
-      POLAR_PRODUCT_IDS: "{not json",
-    }),
-    false
+    sellsHere(paid, { productIds: { [paid]: "" }, token: true }),
+    false,
+    "an empty product id is no product"
   );
 });
 
@@ -418,10 +384,7 @@ void test("a sold product's card offers Buy with or without a GitHub release", (
   const [firstFree] = free;
   assert.ok(firstPaid !== undefined && firstFree !== undefined);
   const product = PRODUCTS_BY_SLUG[firstPaid];
-  const env = {
-    POLAR_ACCESS_TOKEN: "t",
-    POLAR_PRODUCT_IDS: JSON.stringify({ [product.slug]: "p1" }),
-  };
+  const sales: Sales = { productIds: { [product.slug]: "p1" }, token: true };
   const installer = {
     os: "macos" as const,
     store: true,
@@ -432,25 +395,22 @@ void test("a sold product's card offers Buy with or without a GitHub release", (
     store: true,
     url: "https://github.com/a.tar.gz",
   };
-  const sold = productOffer(product, env);
+  const sold = productOffer(product, sales);
   // The offer takes no release: Buy can't depend on GitHub's answer.
   assert.equal(sold.buy, checkoutHref(product.slug));
   assert.equal(sold.linked(installer), false);
   assert.equal(sold.linked(archive), false);
   assert.equal(sold.linked({ store: true }), false);
-  const unsold = productOffer(product, {});
+  const unsold = productOffer(product, NOTHING_SOLD);
   assert.equal(unsold.buy, null);
   assert.equal(unsold.linked(installer), true);
   assert.equal(unsold.linked(archive), true);
   assert.equal(unsold.linked({ store: true }), false);
   const freeProduct = PRODUCTS_BY_SLUG[firstFree];
-  const freeEnv = {
-    POLAR_ACCESS_TOKEN: "t",
-    POLAR_PRODUCT_IDS: JSON.stringify({ [firstFree]: "p2" }),
-  };
-  assert.equal(productOffer(freeProduct, freeEnv).buy, null);
+  const freeSales: Sales = { productIds: { [firstFree]: "p2" }, token: true };
+  assert.equal(productOffer(freeProduct, freeSales).buy, null);
   assert.equal(
-    productOffer(freeProduct, freeEnv).linked({
+    productOffer(freeProduct, freeSales).linked({
       url: "https://github.com/b.tar.gz",
     }),
     true
@@ -461,16 +421,13 @@ void test("a paid product with no published release yet shows no Buy link, while
   const [firstPaid] = PAID_SLUGS;
   assert.ok(firstPaid !== undefined);
   const product = PRODUCTS_BY_SLUG[firstPaid];
-  const env = {
-    POLAR_ACCESS_TOKEN: "t",
-    POLAR_PRODUCT_IDS: JSON.stringify({
-      [product.slug]: "p1",
-      [storeKey(BUNDLE)]: "b1",
-    }),
+  const sales: Sales = {
+    productIds: { [product.slug]: "p1", [storeKey(BUNDLE)]: "b1" },
+    token: true,
   };
 
   // GitHub answered cleanly and found no release for this product: suppress plain Buy links.
-  const unreleased = productOffer(product, env, {
+  const unreleased = productOffer(product, sales, {
     hasRelease: false,
     unavailable: false,
   });
@@ -478,7 +435,7 @@ void test("a paid product with no published release yet shows no Buy link, while
   assert.equal(unreleased.bundle, null);
 
   // Once a public release exists, both single and bundle Buy links are active.
-  const released = productOffer(product, env, {
+  const released = productOffer(product, sales, {
     hasRelease: true,
     unavailable: false,
   });
@@ -486,7 +443,7 @@ void test("a paid product with no published release yet shows no Buy link, while
   assert.equal(released.bundle, checkoutHref(BUNDLE));
 
   // If GitHub is temporarily unreachable, keep Buy active so an API outage doesn't break the store.
-  const outage = productOffer(product, env, {
+  const outage = productOffer(product, sales, {
     hasRelease: false,
     unavailable: true,
   });
@@ -511,14 +468,11 @@ void test("only a plug-in in the edition on sale offers the bundle", () => {
   for (const slug of EDITION_SLUGS) {
     assert.equal(inEdition(slug), true);
   }
-  const env = {
-    POLAR_ACCESS_TOKEN: "t",
-    POLAR_PRODUCT_IDS: JSON.stringify({
-      [outside]: "p1",
-      [storeKey(BUNDLE)]: "b1",
-    }),
+  const sales: Sales = {
+    productIds: { [outside]: "p1", [storeKey(BUNDLE)]: "b1" },
+    token: true,
   };
-  const offer = productOffer({ slug: outside, tier: "paid" }, env);
+  const offer = productOffer({ slug: outside, tier: "paid" }, sales);
   assert.equal(offer.buy, checkoutHref(outside));
   assert.equal(offer.bundle, null);
 
@@ -528,7 +482,7 @@ void test("only a plug-in in the edition on sale offers the bundle", () => {
     .filter((name) => name.endsWith(".tsx"))
     .map((name) => name.split(path.sep).join("/"))) {
     const source = readFileSync(new URL(file, pages), "utf-8");
-    for (const { index } of source.matchAll(/sellsHere\(BUNDLE\)/gu)) {
+    for (const { index } of source.matchAll(/sellsHere\(BUNDLE\b/gu)) {
       assert.match(
         source.slice(Math.max(0, index - 200), index),
         /inEdition\(/u,
@@ -608,6 +562,33 @@ const storeOn = (
   );
   return { calls: fetch.calls, counted, layer, logs: logs.logs };
 };
+
+void test("what a page offers is what the environment sells, read once without asking Polar", async () => {
+  const cases: [Record<string, string>, Sales][] = [
+    [{}, NOTHING_SOLD],
+    [
+      STORE,
+      {
+        productIds: {
+          [firstPaidSlug]: "prod-1",
+          [storeKey(BUNDLE)]: "prod-edition",
+        },
+        token: true,
+      },
+    ],
+    [
+      { ...STORE, POLAR_PRODUCT_IDS: "{not json" },
+      { productIds: {}, token: true },
+    ],
+  ];
+  await Promise.all(
+    cases.map(async ([variables, sales]) => {
+      const store = storeOn(() => Response.error(), variables);
+      assert.deepEqual(await runWith(store.layer, readSales), sales);
+      assert.equal(store.calls.length, 0);
+    })
+  );
+});
 
 const created = (): Response =>
   Response.json(

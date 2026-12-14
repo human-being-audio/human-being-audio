@@ -16,6 +16,7 @@ import {
   sellsHere,
   storeKey,
 } from "../lib/store.ts";
+import type { Sales } from "../lib/store.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
@@ -29,8 +30,8 @@ const free = PRODUCTS.filter((p) => p.tier === "free");
 // A server component: the hero's words, the sculpture's showcase stage and its collapsible console.
 // The sculpture itself lives on the site-wide stage (app/layout.tsx), which finds this page's shots,
 // cycles forms in the hero and binds the expandable console.
-const Hero = () => {
-  const bundle = sellsHere(BUNDLE);
+const Hero = ({ sales }: { sales: Sales }) => {
+  const bundle = sellsHere(BUNDLE, sales);
   const [firstProduct] = PRODUCTS;
   return (
     <section aria-labelledby="hero-title" className="hero wrap">

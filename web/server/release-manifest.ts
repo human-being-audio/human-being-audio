@@ -19,3 +19,4 @@ export const ReleaseManifest = Schema.Struct({
   source: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/u)),
   version: Schema.String,
 });
+export type ReleaseManifest = typeof ReleaseManifest.Type;

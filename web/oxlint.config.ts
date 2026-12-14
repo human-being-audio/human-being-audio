@@ -5,14 +5,28 @@ import next from "ultracite/oxlint/next";
 import playwright from "ultracite/oxlint/playwright";
 import react from "ultracite/oxlint/react";
 
-// Code that is all Effect reaches the outside world only through its services: the HTTP client, the
-// Clock, the logger, Config. A route under app/api joins this list once it is a route(...) handler.
+// Code that is all Effect reads the time, the environment and the network through its services (the
+// Clock, Config, the HTTP client) and writes through the logger. A route joins this list once it
+// is a route(...) handler.
 const EFFECT_ONLY = [
   "server/**",
   "app/api/checkout/route.ts",
   "app/api/email/*/route.ts",
   "app/api/store/route.ts",
+  "app/press/*/*/route.ts",
 ];
+
+// The browser code that fetches with the page's own fetch, which no Effect service stands for. Only
+// a "use client" file belongs here (tests/boundaries.test.ts).
+export const BROWSER_FETCH = ["app/learn/player.tsx"];
+
+const twins = (rules: readonly string[]) =>
+  Object.fromEntries(
+    rules.flatMap((rule) => [
+      [`effecttsgo/${rule}`, "error" as const],
+      [`effecttsgo/${rule}-in-effect`, "error" as const],
+    ])
+  );
 
 export default defineConfig({
   env: core.env,
@@ -49,27 +63,42 @@ export default defineConfig({
       },
     },
     {
+      // Everything the server runs reads the environment through server/config.ts and reaches a
+      // vendor through its service.
+      files: ["lib/**", "app/**"],
+      rules: twins(["global-fetch", "process-env"]),
+    },
+    {
+      files: BROWSER_FETCH,
+      rules: {
+        "effecttsgo/global-fetch": "off",
+        "effecttsgo/global-fetch-in-effect": "off",
+      },
+    },
+    {
       files: EFFECT_ONLY,
       rules: {
-        ...Object.fromEntries(
-          [
-            "crypto-random-uuid",
-            "global-console",
-            "global-date",
-            "global-fetch",
-            "global-json",
-            "global-random",
-            "global-timers",
-            "process-env",
-          ].flatMap((rule) => [
-            [`effecttsgo/${rule}`, "error"],
-            [`effecttsgo/${rule}-in-effect`, "error"],
-          ])
-        ),
+        ...twins([
+          "crypto-random-uuid",
+          "global-console",
+          "global-date",
+          "global-fetch",
+          "global-json",
+          "global-random",
+          "global-timers",
+          "process-env",
+        ]),
         "effecttsgo/async-function": "error",
         "effecttsgo/new-promise": "error",
         // A Promise here is a vendor's, handed to Effect.tryPromise as a plain thunk.
         "typescript/promise-function-async": "off",
+        // It asks for async/await, which Effect code has no use for: Effect.catch((error) => ...).
+        "promise/prefer-await-to-callbacks": "off",
+        // Effect.forEach(items, f) and Option.flatMap(option, f) take their data first, not a thisArg.
+        "unicorn/no-array-method-this-argument": "off",
+        // A Schema and its type share a name (const X = Schema...; type X = typeof X.Type), and
+        // TypeScript itself refuses a real redeclaration.
+        "eslint/no-redeclare": "off",
       },
     },
     {

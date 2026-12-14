@@ -3,7 +3,6 @@ import {
   DateTime,
   Effect,
   Option,
-  pipe,
   Redacted,
   Result,
   Schema,
@@ -153,10 +152,8 @@ export const confirm = Effect.fn("confirm")(function* (request: Request) {
     return notFound();
   }
   const url = new URL(request.url);
-  const sent = (yield* formOf(request)).pipe(
-    Option.flatMap((form) =>
-      Schema.decodeUnknownOption(Confirm)(textOf(form, ["token"]))
-    )
+  const sent = Option.flatMap(yield* formOf(request), (form) =>
+    Schema.decodeUnknownOption(Confirm)(textOf(form, ["token"]))
   );
   if (Option.isNone(sent)) {
     return statusPage(url, "invalid");
@@ -228,15 +225,12 @@ export const addOptedInBuyers = Effect.fn("addOptedInBuyers")(function* (
     })
   ).pipe(
     Effect.flatMap((orders) =>
-      pipe(
-        optedInEmails(orders),
-        Effect.forEach((email) =>
-          resend.upsertContact(email, { resubscribe: false }).pipe(
-            Effect.tapError((error) =>
-              Effect.logError("A buyer isn't on the list", error)
-            ),
-            Effect.result
-          )
+      Effect.forEach(optedInEmails(orders), (email) =>
+        resend.upsertContact(email, { resubscribe: false }).pipe(
+          Effect.tapError((error) =>
+            Effect.logError("A buyer isn't on the list", error)
+          ),
+          Effect.result
         )
       )
     ),
@@ -248,12 +242,7 @@ export const addOptedInBuyers = Effect.fn("addOptedInBuyers")(function* (
         { status: failed > 0 ? 502 : 200 }
       );
     }),
-    Effect.catchTags({
-      PolarRefused: ordersUnavailable,
-      PolarUnconfigured: ordersUnavailable,
-      PolarUndecodable: ordersUnavailable,
-      PolarUnreachable: ordersUnavailable,
-    })
+    Effect.catch(ordersUnavailable)
   );
 });
 
@@ -275,10 +264,8 @@ export const digestDraft = Effect.fn("digestDraft")(function* (
   const noDraft = (failure: GithubError | ResendError | Cause.UnknownError) =>
     Effect.logError(
       `No draft made for ${month}`,
-      // GitHub's error and a release note's keep their reason as the cause.
-      failure._tag === "GithubError" || failure._tag === "UnknownError"
-        ? failure.cause
-        : failure
+      // Effect.try's own message says nothing: why the digest couldn't be composed is its cause.
+      failure._tag === "UnknownError" ? failure.cause : failure
     ).pipe(
       Effect.as(
         Response.json({ error: "No draft made", month }, { status: 502 })
