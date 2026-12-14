@@ -2,6 +2,26 @@
 
 Human Being Audio / Studio credo and design principles / 14 December 2026
 
+## Rule Zero
+
+**Invent first. Engineer meticulously. Make it musical.**
+
+Originality is the reason a product exists. Quality is the standard to which we build it. If an excellent solution already exists, we must show why musicians need ours.
+
+Every new product must make a substantial contribution in at least one dimension.
+
+| Dimension | What the player gains |
+| --- | --- |
+| Sonic | A distinctive sound or family of sounds that is difficult to achieve elsewhere. |
+| Architectural | A new interaction between sources, shapers, filters or modulation that changes what can be played. |
+| Scientific | A musical use for an original study or a creative application of published research. |
+| Interaction | A new way to perform, manipulate sound or compose. |
+| Engineering | A measured advance that makes a previously impractical musical task feasible. |
+
+Look beyond familiar plug-in categories. Revisit overlooked techniques, explore acoustics, physics and mathematics, and prototype unlikely combinations. A longer feature list, a cosmetic redesign or a marginal speedup alone cannot justify a new product.
+
+## Studio credo
+
 > The first sound should make you reach for a knob before you reach for another plug-in.
 
 Human Being Audio grew out of 25 years of making electronic music and writing software. Some of our best ideas start with an irritation halfway through a track. We can hear the part in our heads. We can almost get there with the tools we have. Then we spend the rest of the evening wiring things together.
@@ -32,7 +52,7 @@ Keep the source open and the finished software affordable. Even someone who can 
 
 ### Start with the strongest alternative
 
-Name the musician, the passage and the compromise they face. Try the closest HBA product, the strongest outside alternative and a practical DAW rack. Give each a fair setup. Record what came close, including anything the other tool did better. A gap in our search is never evidence of a world first.
+Name the musician, the passage and the compromise they face. Survey commercial, open-source and experimental work. Try the closest HBA product, the strongest outside alternative and a practical DAW rack. Distinguish what you tested from what you read. Give each a fair setup. Record what came close, including anything the other tool did better. A gap in our search is never evidence of a world first.
 
 ### Two ways to earn a place
 
