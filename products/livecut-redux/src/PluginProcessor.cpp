@@ -6,11 +6,13 @@
 
 #include "lc/legacy.h"
 
+#include <hba/host/effect_buses.h>
 #include <hba/host/parameters.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <thread>
 
 namespace {
@@ -468,11 +470,7 @@ void LivecutAudioProcessor::observeTransport(const juce::Optional<juce::AudioPla
 }
 
 bool LivecutAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    // Supports Stereo->Stereo and Mono->Stereo (input duplicated to stereo before panning/cutting).
-    const auto in = layouts.getMainInputChannelSet();
-    const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() &&
-           (in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
+    return hba::host::isEffectLayoutSupported(layouts);
 }
 
 void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
@@ -853,6 +851,8 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         } else
             heardSlice = packet.slice;
         sliceFrames = heardSlice.frames > 0 && !wetHold.isHeld() ? sliceFrames + 1 : 0;
+        if (ch1 == nullptr)
+            left = 0.5f * (left + right);
         if (!resources.retireBefore(resources.nextRender)) {
             failStream();
             buffer.clear(i, frames - i);
@@ -1174,8 +1174,34 @@ void LivecutAudioProcessor::publishDisplay() {
 
 juce::AudioProcessorEditor* LivecutAudioProcessor::createEditor() { return livecut::createEditor(*this); }
 
-// A requested Hold can play indefinitely; JUCE maps infinity to VST3 kInfiniteTail.
-double LivecutAudioProcessor::getTailLengthSeconds() const { return std::numeric_limits<double>::infinity(); }
+double LivecutAudioProcessor::getTailLengthSeconds() const {
+    // Each control at whichever end of its routes rings longest, as a lane or macro may move it after the host asks.
+    const auto [low, high] = lc::Matrix::ends(currentParams(), routes());
+    const auto most = [&](P id) { return std::max(low.real(id), high.real(id)); };
+    const auto on = [&](P id) { return low.flag(id) || high.flag(id); };
+    // Hold loops a phrase and Freeze holds the spectrum until switched off; JUCE reports infinity as VST3's
+    // kInfiniteTail and CLAP's INT32_MAX.
+    if (on(P::hold) || (on(P::spectral) && on(P::freeze)))
+        return std::numeric_limits<double>::infinity();
+
+    // A cut replays input up to a bar old; slower bars pass through untouched.
+    const double bpm = display.bpm.load(std::memory_order_relaxed);
+    const double beatsPerBar = display.beatsPerBar.load(std::memory_order_relaxed);
+    const double bar = bpm > 0.0 && beatsPerBar > 0.0
+                           ? std::min(beatsPerBar * 60.0 / bpm, livecut::engine::Cutter::maxBarSeconds)
+                           : livecut::engine::Cutter::maxBarSeconds;
+    // The resonator's and the Sweep's decays are times to -60 dB; half as long again reaches -90 dB.
+    double ring = 0.0;
+    if (on(P::resonatorOn))
+        ring = std::max(ring, 1.5e-3 * static_cast<double>(most(P::resonatorDecay)));
+    if (most(P::tailLevel) > 0.0f)
+        ring = std::max(ring, 1.5e-3 * static_cast<double>(most(P::tailDecay)));
+    // Smear is a time constant: each one lets the spectrum fall by e, so -90 dB takes 4.5 ln 10 of them.
+    if (on(P::spectral))
+        ring = std::max(ring, 4.5 * std::numbers::ln10 * 1.0e-3 * static_cast<double>(most(P::smear)));
+    const double rate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+    return static_cast<double>(getLatencySamples()) / rate + bar + ring;
+}
 
 hba::host::HostPrograms::Bank LivecutAudioProcessor::programBank() {
     auto bank = hba::host::HostPrograms::bankOf(presets);

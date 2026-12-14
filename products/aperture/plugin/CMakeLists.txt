@@ -20,6 +20,7 @@ juce_add_plugin(Aperture
     MICROPHONE_PERMISSION_TEXT "Aperture Standalone processes live audio input."
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${AP_INSTALL_PLUGIN})
+set_property(TARGET Aperture PROPERTY HBA_CLAP_PROBE --infinite Freeze=1)
 
 file(GLOB AP_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(AperturePresets HEADER_NAME AperturePresetsData.h NAMESPACE AperturePresetsData SOURCES ${AP_PRESET_FILES})

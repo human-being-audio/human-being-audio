@@ -51,10 +51,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     engine_.reset();
-    dryDelay_.reset();
     notes_.clear();
     midiState_ = {};
-    wasBypassed_ = false;
 }
 
 void PluginProcessor::prepareEngine() {
@@ -70,7 +68,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setModCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
-    dryDelay_.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples(), sr);
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -171,7 +169,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
-    wasBypassed_ = true;
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
@@ -199,11 +196,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (numSamples <= 0)
         return;
 
-    if (wasBypassed_) {
-        engine_.reset();
-        wasBypassed_ = false;
-    }
-
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (matrix.pull(audioRoutes_))
@@ -213,7 +205,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int mainCh = input.channels();
     if (mainCh <= 0)
         return;
-    input.advance(dryDelay_);
+    if (input.advance(dryDelay_))
+        engine_.clearAudio();
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -243,6 +236,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             midiState_.noteOn = false;
 
             engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, count, tr, chunkMidi, scL, scR);
+            dryDelay_.blend(offset, count, leftPtr, rightPtr);
 
             const auto& chunkTel = engine_.telemetry();
             hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);

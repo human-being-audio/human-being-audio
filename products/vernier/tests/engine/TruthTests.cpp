@@ -728,6 +728,26 @@ TEST_CASE("A held chord's tail covers its release, delay and room", "[engine]") 
     CHECK(engine.tailSeconds(p, vn::defaultRoutes()) > dry + 2.0);
 }
 
+TEST_CASE("A route that lengthens the release lengthens the tail, with its source at rest", "[engine][tail]") {
+    vn::Engine engine;
+    engine.prepare(48000.0, 256);
+    vn::Params p;
+    const double plain = engine.tailSeconds(p, vn::defaultRoutes());
+    const auto release = vn::Matrix::destFor(vn::ParamId::ampRelease);
+    REQUIRE(release.has_value());
+    vn::ModRoutes routes = vn::defaultRoutes();
+    routes[0].source = vn::ModSource::mod1;
+    routes[0].dest = *release;
+    routes[0].amount = 0.8f;
+    // The route's top end: the release moved 0.8 of its reach in octaves, as the engine plays it.
+    const double rest = p[vn::ParamId::ampRelease];
+    const double top = rest * std::exp2(0.8 * vn::Matrix::destInfo(*release).reach);
+    INFO("resting, the tail is " << plain << " s; the route takes the release from " << rest << " to " << top << " ms");
+    CHECK(engine.tailSeconds(p, routes) - plain == Catch::Approx((top - rest) * 0.001).epsilon(1.0e-4));
+    routes[0].amount = -0.8f;
+    CHECK(engine.tailSeconds(p, routes) >= plain);
+}
+
 TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {
     vn::Engine engine;
     engine.prepare(48000.0, 256);

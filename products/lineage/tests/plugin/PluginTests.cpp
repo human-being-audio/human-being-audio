@@ -25,16 +25,6 @@
 #include <vector>
 
 namespace {
-struct JuceGuard {
-    JuceGuard() { juce::initialiseJuce_GUI(); }
-    ~JuceGuard() { juce::shutdownJuce_GUI(); }
-};
-
-JuceGuard& ensureJuce() {
-    static JuceGuard guard;
-    return guard;
-}
-
 float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
     float peak = 0.0f;
     for (int ch = 0; ch < buf.getNumChannels(); ++ch) {
@@ -50,7 +40,7 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
 } // namespace
 
 TEST_CASE("Lineage 2.0 exposes 64 automatable parameters in exact banks of 8", "[plugin][host]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
 
     int automatable = 0;
@@ -64,7 +54,7 @@ TEST_CASE("Lineage 2.0 exposes 64 automatable parameters in exact banks of 8", "
 }
 
 TEST_CASE("Lineage JUCE parameter text round-trips for every parameter", "[plugin][host]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     for (std::size_t i = 0; i < ln::kParams.size(); ++i) {
         const auto& s = ln::kParams[i];
@@ -86,7 +76,7 @@ TEST_CASE("Lineage JUCE parameter text round-trips for every parameter", "[plugi
 }
 
 TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bounded audio", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -144,7 +134,7 @@ TEST_CASE("Lineage processor loads all 40 factory presets cleanly with finite bo
 }
 
 TEST_CASE("A fresh Lineage instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     REQUIRE(proc.presets.currentIndex() == 0);
     const auto params = proc.currentParams();
@@ -163,7 +153,7 @@ TEST_CASE("A fresh Lineage instance's engine reads the factory preset the host a
 }
 
 TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -207,7 +197,7 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
 }
 
 TEST_CASE("Lineage state round-trip, matrix routes, MapCurves, Undo/Redo and A/B persist", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -261,7 +251,7 @@ TEST_CASE("Lineage state round-trip, matrix routes, MapCurves, Undo/Redo and A/B
 }
 
 TEST_CASE("Lineage host session retains exact stacked PCM and clears former step-back history", "[plugin][recall]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000, 64);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -295,7 +285,7 @@ TEST_CASE("Lineage host session retains exact stacked PCM and clears former step
 }
 
 TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legacy]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000, 64);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -385,7 +375,7 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
 }
 
 TEST_CASE("Lineage imports a float file whose NaN reads as silence, at the host's rate", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     REQUIRE(proc.printStore.waitForIdle(10000));
     juce::TemporaryFile wav(".wav");
@@ -404,7 +394,7 @@ TEST_CASE("Lineage imports a float file whose NaN reads as silence, at the host'
 }
 
 TEST_CASE("Lineage recalls imported stereo audio without the file and prints four full bars", "[plugin][recall]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor source;
     REQUIRE(source.printStore.waitForIdle(10000));
     juce::TemporaryFile wav(".wav");
@@ -431,7 +421,7 @@ TEST_CASE("Lineage recalls imported stereo audio without the file and prints fou
 }
 
 TEST_CASE("lineage renders a mono host block beyond the prepared size", "[plugin][oversized]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     auto layout = proc.getBusesLayout();
     layout.outputBuses.set(0, juce::AudioChannelSet::mono());
@@ -448,7 +438,7 @@ TEST_CASE("lineage renders a mono host block beyond the prepared size", "[plugin
 }
 
 TEST_CASE("Lineage wheel nudges on one control coalesce into one undo step; drags stay separate", "[plugin][undo]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
@@ -475,7 +465,7 @@ TEST_CASE("Lineage wheel nudges on one control coalesce into one undo step; drag
 }
 
 TEST_CASE("Lineage drawing a mod curve sets Custom shape in one undo step", "[plugin][undo]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     REQUIRE(proc.printStore.waitForIdle(10000));
     ln::PluginModel model(proc);
@@ -501,7 +491,7 @@ TEST_CASE("Lineage drawing a mod curve sets Custom shape in one undo step", "[pl
 }
 
 TEST_CASE("Lineage audio load opens Gen Mix only when a file loads, as one undo step", "[plugin][undo]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -535,7 +525,7 @@ TEST_CASE("Lineage audio load opens Gen Mix only when a file loads, as one undo 
 
 TEST_CASE("Lineage beginPair pushes one undo step, no-op drags drop cleanly, and printRevision updates on import",
           "[plugin][undo]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -574,7 +564,7 @@ TEST_CASE("Lineage beginPair pushes one undo step, no-op drags drop cleanly, and
 
 TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and invalid WAV/preset names fail safely",
           "[plugin][regression]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -620,7 +610,7 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
 // running then is told to stop and waited for: never killed, since a killed thread can hold the allocator's
 // lock.
 TEST_CASE("Destroying a bounce worker waits for its render instead of killing it", "[plugin][export]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     enum class State { idle, rendering, ready, failed };
     std::atomic<bool> started{false}, finished{false};
     {
@@ -717,7 +707,7 @@ ln::ModRoute releaseRoute(float amount) {
 } // namespace
 
 TEST_CASE("Lineage rings out inside the tail it reports", "[plugin][tail]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     constexpr int rate = 22050, block = 256;
     ln::PluginProcessor proc;
     setReal(proc, "quality", 0.0f);
@@ -753,7 +743,7 @@ TEST_CASE("Lineage rings out inside the tail it reports", "[plugin][tail]") {
 }
 
 TEST_CASE("Lineage's reported tail follows Release as far as its routes can move it", "[plugin][tail]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     setReal(proc, "playMode", 0.0f);
@@ -785,7 +775,7 @@ TEST_CASE("Lineage's reported tail follows Release as far as its routes can move
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
           "[plugin][presets]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto proc = std::make_unique<ln::PluginProcessor>();
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
     const auto& shipped = proc->presets.all();
@@ -818,7 +808,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
 }
 
 TEST_CASE("Lineage bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     // One voice on the note, filters open, nothing moving it or spreading it, driven hard: what is off its
     // harmonics is folding.
     hba::host::BounceSetup setup;

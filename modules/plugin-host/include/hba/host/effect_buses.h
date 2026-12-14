@@ -46,13 +46,14 @@ class MonoInputWidener {
 
     int channels() const noexcept { return channels_; }
 
-    // Feed both delay lines from the main input without touching the sidechain.
-    void advance(StereoDryDelay& delay) const noexcept {
+    // Feed both delay lines from the main input without touching the sidechain. True on the first block after a
+    // bypass (StereoDryDelay::advance).
+    [[nodiscard]] bool advance(StereoDryDelay& delay) const noexcept {
         if (channels_ == 0)
-            return;
+            return false;
         auto* const* data = buffer_.getArrayOfWritePointers();
         float* main[]{data[0], mono_ || channels_ == 1 ? data[0] : data[1]};
-        delay.advance(main, channels_, buffer_.getNumSamples());
+        return delay.advance(main, channels_, buffer_.getNumSamples());
     }
 
     // When the output is stereo, the renderer's mono scratch is free for the overlapping input.

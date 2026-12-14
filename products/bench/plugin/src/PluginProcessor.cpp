@@ -46,6 +46,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
+void PluginProcessor::reset() {
+    engine_.reset();
+    midiParser_.reset(2.0f);
+    midiState_ = {};
+    heldNotes_ = 0;
+}
+
 void PluginProcessor::prepareEngine() {
     Params params = values_.snapshot();
     // The engine takes its FFT size and oversampling from the Quality it is prepared with and keeps them until the
@@ -61,7 +68,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setRoutes(audioRoutes_);
     engine_.setLutCurve(audioLutCurve_);
     engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
-    dryDelay_.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples(), sr);
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -157,7 +164,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
-    wasBypassed_ = true;
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
@@ -173,11 +179,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
-
-    if (wasBypassed_) {
-        engine_.reset();
-        wasBypassed_ = false;
-    }
 
     midiState_.noteOn = false;
     for (const auto event : midi)
@@ -196,7 +197,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int mainCh = std::min(hba::host::MonoInputWidener::widenMain(*this, buffer), 2);
     if (mainCh <= 0)
         return;
-    dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples);
+    if (dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples))
+        engine_.clearAudio();
 
     const Params params = values_.snapshot();
     engine_.setParams(params);
@@ -228,6 +230,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             std::memcpy(monoScratchR_.data(), leftPtr, static_cast<std::size_t>(chunk) * sizeof(float));
 
         engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi);
+        dryDelay_.blend(offset, chunk, leftPtr, rightPtr);
 
         const auto& chunkTel = engine_.telemetry();
         hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);
