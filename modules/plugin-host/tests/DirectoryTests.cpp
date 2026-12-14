@@ -29,12 +29,14 @@ TEST_CASE("A folder that threads make at once is made for every one of them") {
         std::atomic<int> waiting{kThreads};
         std::array<bool, kThreads> made{};
         std::vector<std::thread> threads;
+        // Each thread has its own File. On Windows a String asked for its UTF-16 form writes that form into itself, so
+        // one juce::File read by two threads at once corrupts the heap.
         for (int t = 0; t < kThreads; ++t)
-            threads.emplace_back([&, t] {
+            threads.emplace_back([&, t, own = dir] {
                 waiting.fetch_sub(1);
                 while (waiting.load() > 0)
                     std::this_thread::yield();
-                made[static_cast<std::size_t>(t)] = hba::host::ensureDirectory(dir).wasOk();
+                made[static_cast<std::size_t>(t)] = hba::host::ensureDirectory(own).wasOk();
             });
         for (auto& thread : threads)
             thread.join();

@@ -80,7 +80,7 @@ RESEARCH_GAIN_SOURCES = (
 # missing here is dealt first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "catenary", "varactor", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+                       "catenary", "varactor", "sistrum", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
@@ -91,7 +91,7 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 # an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
-BATCH = {"ubuntu": 10, "realtime": 28, "windows": 14, "macos": 9}
+BATCH = {"ubuntu": 10, "realtime": 29, "windows": 15, "macos": 10}
 # The plan's products that each lane's batches are dealt from.
 BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
 # Platform tooling PRs sample Windows. Leave the five macOS runners to the queue and main, which both

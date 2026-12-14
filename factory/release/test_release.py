@@ -182,6 +182,7 @@ class ProductIdentityTests(unittest.TestCase):
             "afterbar": ("ABCDEF019182FAEB48626D7541666272", "ABCDEF011234ABCD48626D7541666272"),
             "catenary": ("ABCDEF019182FAEB48626D7543746E72", "ABCDEF011234ABCD48626D7543746E72"),
             "varactor": ("ABCDEF019182FAEB48626D7556726374", "ABCDEF011234ABCD48626D7556726374"),
+            "sistrum": ("ABCDEF019182FAEB48626D755373746D", "ABCDEF011234ABCD48626D755373746D"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
