@@ -93,6 +93,11 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
 BATCH = {"ubuntu": 10, "realtime": 29, "windows": 15, "macos": 10}
+# A pull request runs no macOS, Windows or RealtimeSanitizer jobs unless it changes their CI, so its Ubuntu batches are
+# its whole wait: on 2026-12-14 a pull request that changed a shared header waited 41 to 61 minutes for three Ubuntu
+# batches of nine or ten products. It deals them into batches of this many. The merge queue keeps BATCH: its macOS
+# batches take longer than its Ubuntu ones.
+PULL_REQUEST_BATCH = {**BATCH, "ubuntu": 5}
 # The plan's products that each lane's batches are dealt from.
 BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
 # Platform tooling PRs sample Windows. Leave the five macOS runners to the queue and main, which both
@@ -169,10 +174,26 @@ def batches(products, size):
     return [" ".join(products[first::count]) for first in range(count)]
 
 
-def with_batches(plan):
-    """`plan` with each lane's products dealt longest first into its batches, `<lane>_batches`."""
-    return {**plan, "macos": longest_first(plan["macos"]),
-            **{f"{lane}_batches": batches(longest_first(plan[key]), BATCH[lane]) for lane, key in BATCHED.items()}}
+def with_batches(plan, sizes=BATCH):
+    """`plan` with each lane's products dealt longest first into batches of at most `sizes[lane]`, `<lane>_batches`, and
+    the product whose clang-tidy check reads the shared modules' units, `lint_shared`."""
+    dealt = {f"{lane}_batches": batches(longest_first(plan[key]), sizes[lane]) for lane, key in BATCHED.items()}
+    return {**plan, "macos": longest_first(plan["macos"]), **dealt,
+            "lint_shared": shared_lint_product(dealt["ubuntu_batches"])}
+
+
+def builds_plugin_modules(product, root=ROOT):
+    """Whether `product`'s build compiles the shared editor and plug-in modules (cmake/StudioProject.cmake)."""
+    path = root / "products" / product / "CMakeLists.txt"
+    return path.is_file() and re.search(r"\bhba_(?:product_plugin|add_plugin_modules)\(", cmake_text(path)) is not None
+
+
+def shared_lint_product(ubuntu_batches, root=ROOT):
+    """The Ubuntu product whose clang-tidy check reads the shared modules' units for the whole run (lint): the last
+    product of the last batch, which has the fewest products, that builds the plug-in modules. Empty when none does:
+    then every product checks every unit it compiles."""
+    dealt = [product for batch in reversed(ubuntu_batches) for product in reversed(batch.split())]
+    return next((product for product in dealt if builds_plugin_modules(product, root)), "")
 
 
 def places(lane, batch):
@@ -404,7 +425,8 @@ def _selected_checks(products, changes, version_only, root, *, pull_request, bas
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
     return with_batches({"products": ubuntu, "macos": macos, "windows": windows,
                          "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
-                         "research_gain": research_gain, "jobs": jobs})
+                         "research_gain": research_gain, "jobs": jobs},
+                        PULL_REQUEST_BATCH if pull_request else BATCH)
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
@@ -637,7 +659,39 @@ def editor_commands(root, products, skip_missing=False, *, preset="dev"):
     return list(commands.values()), indexed
 
 
-def lint(product, build, changes, runner, tidy):
+# The targets the studio's own CMake defines and every product builds from the same files with the same flags
+# (modules/visage-ui/CMakeLists.txt, cmake/StudioProject.cmake's hba_add_clap_host_tests): on 2026-12-14 each of their
+# units compiled with one command in all 21 products built here. A unit a product's own target compiles, its plug-in
+# or a test linked to it, reads that product's JucePlugin_ definitions and generated studio/Product.h, so it differs.
+SHARED_LINT_TARGETS = frozenset({"hba_studio_kit", "hba_visage_ui", "hba_clap_probe"})
+
+
+def compiling_targets(objects):
+    """The CMake targets that compile a unit into `objects`, its compile_commands.json outputs (None for one outside a
+    target's CMakeFiles folder)."""
+    return {match.group(1) if (match := re.search(r"/CMakeFiles/([^/]+)\.dir/", "/" + obj)) else None
+            for obj in objects}
+
+
+def checked_elsewhere(product, units, shared, outputs=None, depends=None):
+    """The units of `units` that the run's shared lint product checks instead of `product`: those every object file of
+    which a SHARED_LINT_TARGETS target compiles, and whose last compilation (`depends`, build_depends) read no identity
+    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s. On main's build of
+    2026-12-14 (run 49207533346) checking the shared ones in each product was most of the 22 to 25 minutes clang-tidy
+    took of each Ubuntu batch's 47 to 50."""
+    if not shared or shared == product:
+        return set()
+    outputs, depends = outputs or {}, depends or {}
+
+    def shared_compile(unit):
+        targets = compiling_targets(outputs.get(unit, ()))
+        return (bool(targets) and targets <= SHARED_LINT_TARGETS and unit in depends
+                and not any(path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
+                            for path in depends[unit]))
+    return {unit for unit in units if shared_compile(unit)}
+
+
+def lint(product, build, changes, runner, tidy, shared=None):
     paths, outputs = {}, {}
     for path, absolute, command in studio_commands(ROOT, product, build):
         paths.setdefault(path, set()).add(absolute)
@@ -646,10 +700,12 @@ def lint(product, build, changes, runner, tidy):
             outputs.setdefault(path, set()).add(os.path.normpath(os.path.join(directory, command["output"])))
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
-    depends = None if changes is None else build_depends(build, outputs)
-    selected = sorted(lint_inputs(product, set(paths), changes, depends))
+    depends = build_depends(build, outputs)
+    elsewhere = checked_elsewhere(product, set(paths), shared, outputs, depends)
+    selected = sorted(lint_inputs(product, set(paths) - elsewhere, changes, depends))
     print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
-          + ("" if changes is None else " (the change's, and those that read a changed file)"), flush=True)
+          + ("" if changes is None else " (the change's, and those that read a changed file)")
+          + (f"; {shared}'s check reads the shared modules' other {len(elsewhere)}" if elsewhere else ""), flush=True)
     if selected:
         pattern = "^(?:" + "|".join(re.escape(alias) for path in selected for alias in sorted(paths[path])) + ")$"
         subprocess.run([sys.executable, runner, "-clang-tidy-binary", tidy, "-p", str(build), "-quiet", "-source-filter", pattern], check=True)
@@ -669,6 +725,8 @@ def main():
     check.add_argument("product")
     check.add_argument("build", type=Path)
     check.add_argument("--base", default=os.environ.get("HBA_QUALITY_BASE"))
+    check.add_argument("--shared", default=os.environ.get("HBA_LINT_SHARED"),
+                       help="the run's product that checks the shared modules' units; unset, every product does")
     check.add_argument("--runner", required=True)
     check.add_argument("--tidy", required=True)
     editor = actions.add_parser("editor", help="index configured builds for clangd")
@@ -691,7 +749,7 @@ def main():
             print(f"::error title={args.lane} batch::{error}")
             sys.exit(1)
     elif args.action == "lint":
-        lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy)
+        lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy, args.shared)
     else:
         selected = args.products or products
         if set(selected) - set(products):

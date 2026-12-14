@@ -1,20 +1,3 @@
-@font-face {
-  font-family: "Anybody";
-  src: url("@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2")
-    format("woff2");
-  font-weight: 100 900;
-  font-stretch: 50% 150%;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Martian Mono";
-  src: url("@fontsource-variable/martian-mono/files/martian-mono-latin-standard-normal.woff2")
-    format("woff2");
-  font-weight: 100 800;
-  font-stretch: 75% 112.5%;
-  font-display: swap;
-}
-
 /* ==========================================================================
    Human Being Audio — studio catalogue
    Cascade layers keep specificity flat: later layers win, :where() keeps
@@ -102,10 +85,14 @@
     );
 
     /* Type */
+    /* The web fonts load from app/fonts.ts; until they arrive, their fallbacks (app/font-fallbacks.css)
+       take the same room, so nothing moves when they swap in. */
     --font-sans:
-      "Anybody", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      "Anybody", "Anybody Fallback", ui-sans-serif, system-ui, -apple-system,
+      "Segoe UI", sans-serif;
     --font-mono:
-      "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      "Martian Mono", "Martian Mono Fallback", ui-monospace, "SF Mono", Menlo,
+      Consolas, monospace;
     --step--2: clamp(0.72rem, 0.7rem + 0.08vw, 0.78rem);
     --step--1: clamp(0.82rem, 0.8rem + 0.12vw, 0.9rem);
     --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.12rem);
@@ -127,7 +114,9 @@
     --radius-2: 8px;
     --radius-3: 14px;
     --header-h: 3.75rem;
-    --ai-note-h: 2.4rem; /* AiNote replaces this with its measured height */
+    /* The note on one line (.ai-note: its padding, line and border), so the hero's height is right
+       before AiNote measures it; AiNote replaces it with its measured height. */
+    --ai-note-h: calc(2 * var(--space-2) + 1.35 * var(--step--2) + 1px);
     @media (width < 42rem) {
       --header-h: 3.25rem;
       --ai-note-h: 0px;
