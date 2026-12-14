@@ -230,7 +230,7 @@ TEST_CASE("New drum parts take the kit chosen last and existing parts keep their
     dropDrumPhrase(ed);
     auto& voicing = control<juce::ComboBox>(guide, "Voicing");
     CHECK(voicing.getText() == "BFD3");
-    CHECK(s.p.book.get().lane().kit.kit == drums::Kit::bfd3);
+    CHECK(s.p.book.get().lane().kit == drums::Map{});
     voicing.setSelectedId(voiceItem(Voice::drums, ad2), juce::sendNotificationSync);
     control(guide, "Use phrase").onClick();
     CHECK_FALSE(guide.isVisible());
@@ -341,6 +341,8 @@ TEST_CASE("The kit chosen last is kept in the file its owner names", "[kit][kit-
         CHECK(KitMemory(file).get() == drums::Kit::liveRack);
     }
 
+#if !JUCE_WINDOWS
+    // Windows lets a file be made in a folder marked read-only, so only the other systems can refuse the write here.
     const auto folder = juce::File::createTempFile("kit-memory");
     REQUIRE(folder.createDirectory().wasOk());
     KitMemory locked(folder.getChildFile("Afterbar.settings"));
@@ -350,6 +352,7 @@ TEST_CASE("The kit chosen last is kept in the file its owner names", "[kit][kit-
     CHECK(locked.get() == ad2);
     folder.setReadOnly(false);
     folder.deleteRecursively();
+#endif
 }
 
 TEST_CASE("A processor made without a settings file keeps its kit to itself", "[kit][kit-memory]") {

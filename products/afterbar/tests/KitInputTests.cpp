@@ -50,7 +50,8 @@ Clip groove() {
     }
     return c;
 }
-// The hits a map plays on a key of their own, so each comes back as itself.
+// The hits a map plays on a key of their own, so each comes back as itself. A wrong entry in a kit's table would leave
+// its hit out here without a failure, so the Addictive Drums 2 case below names the hits its fixture must hold.
 Clip known(Clip c, const drums::Map& map) {
     std::erase_if(c.notes, [&](Note n) {
         const int key = map.output(n.pitch);
@@ -102,6 +103,8 @@ TEST_CASE("An Addictive Drums 2 groove dropped on its part reads as GM, and on a
     auto file = laneMidi(drumPart(addictive), gm);
     const auto played = splitMidi(file, {}).front().clip->notes;
     REQUIRE(played != gm.notes);
+    for (int hit : {36, 37, 38, 39, 42, 46, 49, 51})
+        REQUIRE(std::ranges::any_of(gm.notes, [&](Note n) { return n.pitch == hit; }));
     bool kit = true;
     SECTION("Addictive Drums 2 part") {}
     SECTION("Live Rack / GM part") { kit = false; }
@@ -154,6 +157,24 @@ TEST_CASE("A part a drum file turns into drums takes the kit chosen last and is 
     CHECK(editor->getDescription().endsWith("Read as Addictive Drums 2 keys."));
 }
 
+TEST_CASE("A file on another channel dropped on a drum part becomes a drum clip read through its kit", "[kit-in]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto gm = known(groove(), addictive);
+    auto pitched = drumPart(addictive);
+    pitched.channel = 1;
+    const auto file = laneMidi(pitched, gm);
+    REQUIRE_FALSE(splitMidi(file, {}).front().clip->drums);
+    Processor p;
+    p.prepareToPlay(48000, 256);
+    p.book.restore(songWith(addictive));
+    Window editor(p.createEditor());
+    drop(*editor, file);
+    const auto song = p.book.get();
+    REQUIRE(song.lanes[0].a);
+    CHECK(song.lanes[0].a->drums);
+    CHECK(song.lanes[0].a->notes == gm.notes);
+}
+
 TEST_CASE("A band file reads its drum track through the drum part's kit and names the part", "[kit-in]") {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto gm = known(groove(), addictive);
@@ -175,20 +196,31 @@ TEST_CASE("A band file reads its drum track through the drum part's kit and name
 TEST_CASE("A phrase given a drum voice on the first screen is read through its part's kit", "[kit-in][welcome]") {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto gm = known(groove(), addictive);
+    const auto file = laneMidi(drumPart(addictive), gm);
+    const auto played = splitMidi(file, {}).front().clip->notes;
     Processor p;
     p.prepareToPlay(48000, 256);
+    p.lastKit.set(addictive.kit);
     Window editor(p.createEditor());
-    drop(*editor, laneMidi(drumPart(addictive), gm));
+    drop(*editor, file);
     auto& guide = control<juce::Component>(*editor, "First phrase");
-    REQUIRE(p.book.get().count() == 1);
+    const auto review = p.book.get();
+    REQUIRE(review.count() == 1);
+    // Until the phrase is used the part is a GM one holding the file's own keys, so Undo and a saved session are true.
+    CHECK(review.lane().kit == drums::Map{});
+    CHECK(review.lane().a->notes == played);
+    CHECK(control<juce::ComboBox>(guide, "Voicing").getText() == "Addictive Drums 2");
     control<juce::ComboBox>(guide, "Voicing")
         .setSelectedId(voiceItem(Voice::drums, addictive.kit), juce::sendNotificationSync);
     control(guide, "Use phrase").onClick();
     auto song = p.book.get();
     REQUIRE(song.lane().a);
     CHECK(song.lane().voice == Voice::drums);
+    CHECK(song.lane().kit == addictive);
     CHECK(song.lane().a->notes == gm.notes);
     CHECK(editor->getDescription().endsWith("Read as Addictive Drums 2 keys."));
+    p.book.undo();
+    CHECK(p.book.get() == review);
 }
 
 TEST_CASE("A recording onto a drum part reads through its kit, and a key the kit does not name is kept and named once",
@@ -240,7 +272,7 @@ TEST_CASE("A recording onto a drum part reads through its kit, and a key the kit
     if (kit) {
         CHECK(pitches == std::vector<int>{36, 42, 38, 42, 46, 39, 96, 96});
         CHECK(editor->getDescription().endsWith(
-            "Read as Addictive Drums 2 keys. Key 96 has no GM hit there and stays unchanged."));
+            "Read as Addictive Drums 2 keys. Key 96 is not in this kit's map and reads as GM."));
     } else {
         CHECK(pitches == std::vector<int>(std::begin(played), std::end(played)));
         CHECK_FALSE(editor->getDescription().contains("Read as"));
@@ -284,14 +316,16 @@ TEST_CASE("Kit keys that read as one hit share its notes, so the project still o
     CHECK_NOTHROW(laneMidi(lane, *lane.a));
 }
 
-TEST_CASE("Keys a kit gives no GM hit stay as they came and are named once", "[kit-in]") {
+TEST_CASE("Keys a kit does not name read as GM, are named once and go out as the kit plays those hits", "[kit-in]") {
     auto lane = drumPart(addictive);
     Clip played{{120, 4, 4}, 1, {{0, 36, 60, 100}, {240, 47, 60, 90}, {480, 96, 60, 80}, {720, 47, 60, 70}}};
     played.drums = true;
     lane.a = std::make_shared<Clip>(played);
     CHECK(lane.readThroughKit(0, true) ==
-          "Drums read as Addictive Drums 2 keys. Keys 47 and 96 have no GM hit there and stay unchanged.");
+          "Drums read as Addictive Drums 2 keys. Keys 47 and 96 are not in this kit's map and read as GM.");
     CHECK(lane.a->notes == played.notes);
+    CHECK(lane.kit.output(47) == 69);
+    CHECK(lane.kit.output(96) < 0);
 }
 
 TEST_CASE("A part's own assignments are reversed on the way in", "[kit-in]") {

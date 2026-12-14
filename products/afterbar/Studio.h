@@ -28,7 +28,7 @@ template <class Emit> void outputNotes(const Clip& clip, const drums::Map& map, 
 }
 // MIDI entering a drum part is read through its kit, so the stored clip stays GM and plays back out on the keys it
 // came in on. Two keys read as one hit share a note: a later onset ends the earlier one and a common onset keeps the
-// louder. Returns the keys the kit gives no GM hit, which stay as they came.
+// louder. Returns the keys the kit does not name, which read as the GM hits of their own numbers.
 std::vector<int> inputNotes(Clip& clip, const drums::Map& map);
 using Source = std::shared_ptr<const Clip>;
 enum class Send { off, focus, all };

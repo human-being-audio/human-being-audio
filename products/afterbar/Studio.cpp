@@ -241,8 +241,8 @@ std::string Lane::readThroughKit(int slot, bool named) {
     std::string keys;
     for (size_t i = 0; i < kept.size(); ++i)
         keys += (i == 0 ? "" : i + 1 == kept.size() ? " and " : ", ") + std::to_string(kept[i]);
-    return text + (kept.size() == 1 ? " Key " + keys + " has no GM hit there and stays unchanged."
-                                    : " Keys " + keys + " have no GM hit there and stay unchanged.");
+    return text + (kept.size() == 1 ? " Key " + keys + " is not in this kit's map and reads as GM."
+                                    : " Keys " + keys + " are not in this kit's map and read as GM.");
 }
 
 static Json encode(const Grid& g) { return Json::array({g.bpm, g.numerator, g.denominator}); }

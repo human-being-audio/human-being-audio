@@ -3,6 +3,7 @@
 #include "Studio.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <algorithm>
+#include <atomic>
 #include <optional>
 
 namespace afterbar {
@@ -60,9 +61,10 @@ inline bool untouched(Song song) {
 // The kit chosen last on this computer. Whoever makes it names the file, so only the plug-in reaches the player's
 // settings; without a file it lasts as long as this object.
 class KitMemory {
-    juce::File file;
-    drums::Kit last = drums::Kit::liveRack;
-    bool written = true;
+    const juce::File file;
+    // A host may restore an empty session off the message thread while the player chooses a kit.
+    std::atomic<drums::Kit> last{drums::Kit::liveRack};
+    std::atomic<bool> written{true};
     static constexpr const char* key = "drumKit";
     static juce::PropertiesFile::Options options() {
         juce::PropertiesFile::Options o;
@@ -114,7 +116,11 @@ class VoiceMenu final : public juce::ComboBox {
                 item.isTicked = item.itemID == selected;
         if (customKeys) {
             menu.addSeparator();
-            menu.addItem(juce::String::fromUTF8("Custom keys…"), bool(itemKit(selected)), false, customKeys);
+            menu.addItem(juce::String::fromUTF8("Custom keys…"), bool(itemKit(selected)), false,
+                         [safe = SafePointer<VoiceMenu>(this)] {
+                             if (safe != nullptr && safe->customKeys)
+                                 safe->customKeys();
+                         });
         }
         auto& target = anchor ? *anchor : static_cast<juce::Component&>(*this);
         anchor = nullptr;
