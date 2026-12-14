@@ -16,7 +16,7 @@
   .changelog-hero__lede {
     font-size: var(--step-1);
     line-height: 1.45;
-    max-inline-size: 62ch;
+    max-inline-size: calc(62 * var(--anybody-ch-100-400));
     color: var(--ink-2);
   }
   .changelog-hero__links {
@@ -135,7 +135,7 @@
     }
     & p,
     & li {
-      max-inline-size: 68ch;
+      max-inline-size: calc(68 * var(--anybody-ch-100-400));
       line-height: 1.62;
     }
     & ul,
@@ -151,7 +151,7 @@
     }
     & blockquote {
       margin: 0;
-      max-inline-size: 64ch;
+      max-inline-size: calc(64 * var(--anybody-ch-100-400));
       padding: var(--space-3) var(--space-4);
       border-inline-start: 2px solid var(--accent-line);
       background: var(--accent-wash);

@@ -16,7 +16,7 @@
       font-weight: 620;
     }
     & .bc-note {
-      max-inline-size: 78ch;
+      max-inline-size: calc(78 * var(--anybody-ch-100-400));
       color: var(--ink-2);
       font-size: var(--step--1);
       margin-block-start: 0.65rem;
@@ -254,7 +254,7 @@
       margin-block-end: 0.5rem;
     }
     & li {
-      max-inline-size: 62ch;
+      max-inline-size: calc(62 * var(--anybody-ch-100-400));
     }
   }
   @media (width < 54rem) {
