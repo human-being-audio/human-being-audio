@@ -11,7 +11,12 @@ import { onVercel } from "../server/config.ts";
 import { run } from "../server/runtime.ts";
 import AiNote from "./ai-note.tsx";
 import SiteAnalytics from "./analytics.tsx";
+import { anybody, martianMono } from "./fonts.ts";
 
+// The signup form is on most pages, and its few rules cost less in the site's stylesheet than a
+// stylesheet of their own that holds up the first paint.
+import "./email-signup.css";
+import "./font-fallbacks.css";
 import "./globals.css";
 import SculptureMount from "./sculpture-mount.tsx";
 import StudioChannels from "./studio-channels.ts";
@@ -42,7 +47,7 @@ const VercelAnalytics = async () =>
   (await run(onVercel)) ? <SiteAnalytics /> : null;
 
 const Layout = ({ children }: { children: ReactNode }) => (
-  <html lang="en">
+  <html className={`${anybody.variable} ${martianMono.variable}`} lang="en">
     <body id="top">
       <a className="skip" href="#main">
         Skip to content
