@@ -147,6 +147,12 @@ enum class ParamId : std::uint8_t {
     shellMute,
     wireMute,
     layerSolo,
+    dynamics,
+    attackWidth,
+    widthTime,
+    clapHands,
+    clapGap,
+    clapTexture,
 
     count
 };
@@ -220,6 +226,7 @@ inline constexpr std::array<std::string_view, 3> chokeMode{"Split Sub", "Poly 4"
 inline constexpr std::array<std::string_view, 2> keyTrack{"Kit", "Chromatic"};
 // The oversampling factor the drive stage runs at, at every host rate.
 inline constexpr std::array<std::string_view, 3> quality{"2\xc3\x97", "4\xc3\x97", "8\xc3\x97"};
+inline constexpr std::array<std::string_view, 4> clapHands{"Off", "Two", "Three", "Four"};
 inline constexpr std::array<std::string_view, 4> layerSolo{"Off", "Body", "Shell", "Wire"};
 // The LFO's built-in shapes (hba::dsp::LaneWaveform sine..drift); Custom plays its drawn curve.
 inline constexpr std::array<std::string_view, 8> lfoShape{"Sine",   "Triangle", "Ramp up", "Ramp down",
@@ -416,6 +423,15 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams{{
     detail::flag(ParamId::shellMute, "shellMute", "Shell Mute", false, ParamGroup::setup, false),
     detail::flag(ParamId::wireMute, "wireMute", "Wire Mute", false, ParamGroup::setup, false),
     detail::pick(ParamId::layerSolo, "layerSolo", "Layer Solo", choices::layerSolo, 0, ParamGroup::setup, false),
+
+    detail::amount(ParamId::dynamics, "dynamics", "Dynamics", 0.0f, ModTiming::hit, ParamGroup::performance),
+    detail::amount(ParamId::attackWidth, "attackWidth", "Attack Width", 0.0f, ModTiming::hit, ParamGroup::wire),
+    detail::ranged(ParamId::widthTime, "widthTime", "Width Time", 0.0f, 200.0f, 0.0f, Unit::ms, 1.0f, ModTiming::hit,
+                   ParamGroup::wire),
+    detail::pick(ParamId::clapHands, "clapHands", "Clap Hands", choices::clapHands, 0, ParamGroup::wire, false),
+    detail::ranged(ParamId::clapGap, "clapGap", "Clap Gap", 3.0f, 30.0f, 11.0f, Unit::ms, 1.0f, ModTiming::hit,
+                   ParamGroup::wire),
+    detail::amount(ParamId::clapTexture, "clapTexture", "Clap Texture", 0.4f, ModTiming::hit, ParamGroup::wire),
 }};
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }

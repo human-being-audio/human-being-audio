@@ -61,7 +61,10 @@ std::vector<Named> factoryPresets() {
 
 // A layer solo through a bare bus (no drive, disperser, scoop, room, limiter or mono below), a Main hit at full
 // force, from its first sample: what the formulas describe, nothing after it.
-std::vector<double> renderSolo(sb::Params p, sb::LayerSolo solo, double seconds, double sr = kSr) {
+enum class Readout { mid, stereoRms };
+
+std::vector<double> renderSolo(sb::Params p, sb::LayerSolo solo, double seconds, double sr = kSr,
+                               Readout readout = Readout::mid) {
     for (const auto id : {sb::ParamId::drive, sb::ParamId::disperserAmt, sb::ParamId::scoopAmt, sb::ParamId::roomAmt,
                           sb::ParamId::limiter, sb::ParamId::subMono, sb::ParamId::humanize, sb::ParamId::smack})
         p.set(id, 0.0f);
@@ -76,10 +79,13 @@ std::vector<double> renderSolo(sb::Params p, sb::LayerSolo solo, double seconds,
     engine->trigger(sb::Articulation::main, 1.0f, 1.0f, 60);
     for (int pos = 0; pos < frames; pos += 256)
         engine->process(p, l.data() + pos, r.data() + pos, std::min(256, frames - pos));
-    std::vector<double> mid;
-    for (std::size_t i = static_cast<std::size_t>(latency); i < l.size(); ++i)
-        mid.push_back(0.5 * (static_cast<double>(l[i]) + r[i]));
-    return mid;
+    std::vector<double> signal;
+    for (std::size_t i = static_cast<std::size_t>(latency); i < l.size(); ++i) {
+        const double left = l[i], right = r[i];
+        signal.push_back(readout == Readout::mid ? 0.5 * (left + right)
+                                                 : std::sqrt(0.5 * (left * left + right * right)));
+    }
+    return signal;
 }
 
 // Many hits of one layer solo through the bare bus, each with its own noise: Humanize gives every hit its own seed
@@ -528,7 +534,9 @@ TEST_CASE("Each layer falls 60 dB when the formulas say", "[engine][anatomy]") {
         }
         {
             const double t60 = sb::perf::t60TauSeconds(played[sb::ParamId::wireDecay]) * sb::kLn1000;
-            const auto x = renderSolo(set, sb::LayerSolo::wire, std::min(12.0, t60 * 1.3 + 0.05));
+            // The hit grid averages channel powers. A mono fold changes level as the stereo field opens.
+            const auto x =
+                renderSolo(set, sb::LayerSolo::wire, std::min(12.0, t60 * 1.3 + 0.05), kSr, Readout::stereoRms);
             const auto hop = static_cast<std::size_t>(0.005 * kSr);
             std::vector<double> env;
             for (std::size_t i = 0; i + hop < x.size(); i += hop) {

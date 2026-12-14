@@ -1,0 +1,25 @@
+# Drag the end of the width ramp from 50 ms at 50% to 112.5 ms at 75%.
+focus 4
+param widthTime 50
+param wireWidth 0.5
+param attackWidth 0
+param clapHands 3
+param clapGap 10
+tick 8
+move 628 546
+down 628 546
+drag 675 535
+drag 738 525
+up 738 525
+expect widthTime 112.5 1
+expect wireWidth 0.75 0.02
+# The last of four strikes moves from 30 ms to 60 ms.
+move 540 716
+down 540 716
+drag 600 716
+drag 672 716
+up 672 716
+expect clapGap 20 0.2
+note on
+tick 8
+note off

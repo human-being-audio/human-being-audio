@@ -13,6 +13,7 @@
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/svf_response.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/crossover.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
 
@@ -82,6 +83,56 @@ inline ArtProfile profileFor(Articulation art) noexcept HBA_NONBLOCKING {
 
 // A hit's Force (its velocity, through the default route) as a gain on every layer.
 inline double forceGain(double force) noexcept HBA_NONBLOCKING { return 0.25 + 0.75 * force; }
+
+inline double smoothRise(double u) noexcept HBA_NONBLOCKING {
+    const double t = std::clamp(u, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+struct StrikeWidth {
+    double attack = 0.0, timeMs = 0.0;
+
+    double at(double ms, double tail) const noexcept HBA_NONBLOCKING {
+        if (ms >= timeMs)
+            return tail;
+        return attack + (tail - attack) * smoothRise(ms / timeMs);
+    }
+};
+
+// The early contacts gate fresh wire noise. The last opens into the full wire decay.
+// The middle hands move in opposite directions around the grid, keeping the overall duration fixed.
+struct ClapExciter {
+    int gaps = 0;
+    double gapMs = 11.0, texture = 0.4;
+
+    double onset(int i) const noexcept HBA_NONBLOCKING {
+        if (i == 0 || i == gaps)
+            return gapMs * i;
+        return gapMs * (i + (i == 1 ? -0.17 : 0.12) * texture);
+    }
+
+    double tailMs() const noexcept HBA_NONBLOCKING { return gaps == 0 ? 0.0 : onset(gaps) + 0.2 + 0.65 * texture; }
+
+    double gain(double ms) const noexcept HBA_NONBLOCKING {
+        if (ms >= tailMs())
+            return 1.0;
+        int hand = gaps;
+        while (hand > 0 && ms < onset(hand))
+            --hand;
+        const double start = onset(hand);
+        const double attack = 0.2 + 0.65 * texture;
+        const double rise = smoothRise((ms - start) / attack);
+        if (hand == gaps)
+            return rise;
+        const double span = (onset(hand + 1) - start - attack) * (0.48 + 0.52 * texture);
+        const double fall = 1.0 - smoothRise((ms - start - attack) / span);
+        return (hand == 1 ? 0.78 : 0.96) * rise * fall * fall;
+    }
+};
+
+inline ClapExciter clapOf(const Params& p) noexcept HBA_NONBLOCKING {
+    return {p.choice(ParamId::clapHands), p[ParamId::clapGap], p[ParamId::clapTexture]};
+}
 
 // The body's anti-click attack: a half-cosine over 0.2 ms (at least 6 samples).
 inline constexpr double kBodyAttackSeconds = 0.00020;
@@ -314,17 +365,43 @@ inline double crushIncrement(double toneHz, double sampleRate) noexcept HBA_NONB
     return std::clamp(toneHz * 1.4, 960.0, 0.48 * sampleRate) / sampleRate;
 }
 
+// Keep the same noise bandwidth into the drive and the peak detector at every rate. The wire and click
+// share this fourth-order Butterworth low-pass just before their alignment delay.
+inline constexpr double kWireBandwidthHz = 18000.0;
+
+struct WireLowpass {
+    explicit WireLowpass(double sampleRate) noexcept HBA_NONBLOCKING
+        : coefs(hba::dsp::Bw4Coefs::make(kWireBandwidthHz, sampleRate)) {}
+
+    void reset() noexcept HBA_NONBLOCKING {
+        first.reset();
+        second.reset();
+    }
+    double process(double x) noexcept HBA_NONBLOCKING {
+        return second.lowpass(coefs.second, first.lowpass(coefs.first, x));
+    }
+
+    hba::dsp::Bw4Coefs coefs;
+    hba::dsp::SvfState first{}, second{};
+};
+
+inline std::complex<double> wireLowpassResponse(double hz, double sampleRate) {
+    return hba::dsp::response::svfLp(hz, kWireBandwidthHz, 1.0 / hba::dsp::kButterworth4K1, sampleRate) *
+           hba::dsp::response::svfLp(hz, kWireBandwidthHz, 1.0 / hba::dsp::kButterworth4K2, sampleRate);
+}
+
 // Frequency responses of the click and wire filters, via the shared TPT SVF response helpers.
 inline std::complex<double> clickResponse(double hz, double toneHz, double sampleRate) {
     const double fc = std::min(std::clamp(toneHz, 800.0, 12000.0), 0.45 * sampleRate);
-    return 1.15 * hba::dsp::response::svfBp(hz, fc, kClickQ, sampleRate) + 0.42;
+    return wireLowpassResponse(hz, sampleRate) * (1.15 * hba::dsp::response::svfBp(hz, fc, kClickQ, sampleRate) + 0.42);
 }
 inline std::complex<double> wireResponse(double hz, WireColor color, double toneHz, double sampleRate) {
     const double clampedTone = std::clamp(toneHz, 600.0, 14000.0);
     const double bpFc = std::min(clampedTone, 0.45 * sampleRate);
     const double hpFc = std::min(wireHighpassHz(clampedTone), 0.45 * sampleRate);
-    return wireBandGain(color) * hba::dsp::response::svfBp(hz, bpFc, wireBandQ(color), sampleRate) +
-           wireHighpassGain(color) * hba::dsp::response::svfHp(hz, hpFc, 0.707, sampleRate);
+    return wireLowpassResponse(hz, sampleRate) *
+           (wireBandGain(color) * hba::dsp::response::svfBp(hz, bpFc, wireBandQ(color), sampleRate) +
+            wireHighpassGain(color) * hba::dsp::response::svfHp(hz, hpFc, 0.707, sampleRate));
 }
 
 // White noise of a fixed level per sample spreads its power to Nyquist, so it would get 3 dB quieter in the

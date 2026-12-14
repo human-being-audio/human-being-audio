@@ -16,52 +16,52 @@
     "metal": 0.0,
     "smack": 0.0,
     "force": 1.0,
-    "bodyHz": 235.0,
+    "bodyHz": 254.0,
     "bodyWave": "Tri-Punch",
     "bodyPhase": 90.0,
-    "pitchDrop": 14.0,
+    "pitchDrop": 7.0,
     "pitchCurve": 0.68,
     "pitchTime": 19.683952,
-    "bodyDecay": 538.80493,
-    "bodyFm": 0.14,
+    "bodyDecay": 252.0,
+    "bodyFm": 0.22,
     "bodyFmRatio": 2.35,
-    "bodyLevel": 0.36,
+    "bodyLevel": 0.25,
     "shellModel": "Snare Shell",
     "malletType": "Rim Flam",
-    "shellTune": 7.0,
+    "shellTune": 11.0,
     "shellTension": 0.46,
     "strikePos": 0.68,
     "shellStretch": 0.0,
-    "shellDecay": 884.1927,
-    "shellDamp": 0.34,
+    "shellDecay": 360.0,
+    "shellDamp": 0.44,
     "shellSpread": 0.76,
     "shellOffsetMs": 0.0,
     "shellInvert": false,
-    "shellLevel": 0.68,
-    "wireColor": "Air Sizzle",
-    "wireBuzz": 0.54,
-    "clickAmt": 0.86,
-    "clickTone": 5600.0,
-    "wireDuck": 0.32,
-    "wireDuckMs": 37.992653,
-    "wireTone": 4400.0,
-    "wireDecay": 1347.0123,
-    "wireWidth": 0.9,
+    "shellLevel": 0.72,
+    "wireColor": "Crushed Metal",
+    "wireBuzz": 0.15,
+    "clickAmt": 0.41,
+    "clickTone": 2450.0,
+    "wireDuck": 0.08,
+    "wireDuckMs": 20.0,
+    "wireTone": 2590.0,
+    "wireDecay": 655.0,
+    "wireWidth": 0.82,
     "wireOffsetMs": 0.0,
     "wireInvert": false,
-    "wireLevel": 0.96,
+    "wireLevel": 0.71,
     "humanize": 0.0,
-    "disperserAmt": 0.26,
+    "disperserAmt": 0.09,
     "disperserHz": 640.0,
-    "drive": 0.42,
+    "drive": 0.48,
     "driveModel": "Clip",
-    "scoopAmt": 0.38,
-    "roomAmt": 0.38,
+    "scoopAmt": -0.26,
+    "roomAmt": 0.33,
     "subMono": true,
     "limiter": true,
-    "outputDb": -1.5,
+    "outputDb": -4.6,
     "env1Time": 300.0,
-    "env2Time": 80.0,
+    "env2Time": 58.0,
     "lfoShape": "Sine",
     "lfoMode": "Retrig",
     "lfoRate": "1/16",
@@ -74,9 +74,14 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.78,
+    "widthTime": 54.0,
+    "clapHands": "Four",
+    "clapGap": 11.8,
+    "clapTexture": 0.38,
     "macroNames": [
         "Bright",
-        "Pitch",
+        "Spread",
         "Snap",
         "Body",
         "Smack",
@@ -105,64 +110,59 @@
             ]
         },
         {
+            "source": "Env 2",
+            "dest": "wireTone",
+            "amount": -0.24
+        },
+        {
             "source": "Macro 1",
             "dest": "wireTone",
-            "amount": 0.6
+            "amount": 0.72
         },
         {
             "source": "Macro 2",
-            "dest": "bodyHz",
-            "amount": 0.3
+            "dest": "clapGap",
+            "amount": 0.84
         },
         {
             "source": "Macro 2",
-            "dest": "shellTune",
-            "amount": 0.3
+            "dest": "clapTexture",
+            "amount": 0.74
         },
         {
             "source": "Macro 3",
             "dest": "tight",
-            "amount": 0.4
+            "amount": 0.52
         },
         {
             "source": "Macro 4",
             "dest": "bodyLevel",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 4",
-            "dest": "bodyDecay",
-            "amount": 0.25
+            "amount": 0.92
         },
         {
             "source": "Macro 5",
             "dest": "smack",
-            "amount": 1.0
+            "amount": 0.86
         },
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": 0.5
-        },
-        {
-            "source": "Macro 6",
-            "dest": "outputDb",
-            "amount": -0.05
+            "amount": 0.48
         },
         {
             "source": "Macro 7",
             "dest": "wireDecay",
-            "amount": 0.35
+            "amount": 0.42
         },
         {
             "source": "Macro 8",
             "dest": "roomAmt",
-            "amount": 0.62
+            "amount": 0.67
         },
         {
             "source": "Macro 8",
             "dest": "tight",
-            "amount": -0.15
+            "amount": -0.19
         }
     ],
     "env1Curve": [
@@ -183,14 +183,20 @@
         [
             0.0,
             1.0,
-            -0.8,
-            "line"
+            0.0,
+            "smooth"
+        ],
+        [
+            0.241379,
+            0.91,
+            0.0,
+            "smooth"
         ],
         [
             0.9999,
             0.0,
             0.0,
-            "line"
+            "smooth"
         ]
     ]
 }
