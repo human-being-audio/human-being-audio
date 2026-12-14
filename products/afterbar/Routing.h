@@ -31,8 +31,7 @@ inline constexpr Routing guides[] = {
      "import a MIDI file.",
      "Choose Afterbar as a MIDI source on an instrument track. Enable monitoring and start playback if your host "
      "supports VST3 MIDI output.",
-     "Drag all MIDI for a Type 1 file, or drag a single clip to an instrument. Assign a distinct OUT channel to each "
-     "part."},
+     "Drag all MIDI for a Type 1 file, or drag a single clip to an instrument. Give each part its own Channel."},
     {"Standalone",
      "Choose an input in Audio/MIDI Settings and untick Mute audio input. The mic stays out of the speaker mix.",
      "Enable your controller in Audio/MIDI Settings. Set the tempo and meter. Choose a count-in, then arm.",
