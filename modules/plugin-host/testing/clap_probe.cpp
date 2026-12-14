@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // A CLAP host as small as a test needs: it loads one plug-in, plays it on an audio thread of its own and checks what
 // the host reads back. clap-juce-extensions wraps every studio plug-in, so what it gets wrong every CLAP gets wrong;
 // the studio's patches to it (cmake/patches/juce) are held to account here.
