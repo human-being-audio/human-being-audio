@@ -14,6 +14,8 @@ if(AB_BUILD_PLUGIN)
         Tests.cpp
         StudioTests.cpp
         Shots.cpp
+        AboutTests.cpp
+        "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"
         AccountTests.cpp
         KitTests.cpp
         LineageTests.cpp

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Panel.h"
+#include "About.h"
 #include "Activity.h"
 #include "FirstPhrase.h"
 #include "Recording.h"
@@ -202,6 +203,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     TextEditor brief, bars, tempo, meter, length, title;
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tips{this};
+    Wordmark wordmark;
+    hba::host::StudioAboutPage about{aboutConfig()};
+    void showAbout() {
+        about.open();
+        refresh();
+    }
     String status = "Choose a lane, then drop music on A or load the example.", receipt;
     bool problem = false;
     int midiTick = -1;
@@ -1033,6 +1040,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         sheet.analyse = [this] { run(true); };
+        addAndMakeVisible(wordmark);
+        wordmark.onClick = [this] { showAbout(); };
+        start.wordmark.onClick = [this] { showAbout(); };
+        addChildComponent(about);
+        about.onClosed = [this] {
+            refresh();
+            if (auto& mark = start.isVisible() ? start.wordmark : wordmark; mark.isEnabled() && mark.isShowing())
+                mark.grabKeyboardFocus();
+        };
         view = p.book.get();
         receipt = view.receipt;
         p.notifyEditor = [this] { finishRequest(); };
@@ -1072,11 +1088,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!getWidth() || !getHeight())
             return;
         for (auto* child : getChildren())
-            if (child->getComponentID().isNotEmpty())
+            if (child->getComponentID().isNotEmpty() && child != &about)
                 child->setTransform(designScale());
+        about.setBounds(getLocalBounds());
     }
     void paintOverChildren(Graphics& g) override {
-        if (start.isVisible())
+        if (start.isVisible() || about.isVisible())
             return;
         if (recording.active() && !sheet.isVisible() && p.captureLane < view.count()) {
             g.addTransform(designScale());
@@ -1267,7 +1284,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             g.setColour(line);
             g.fillRect(0, y, design.extent.width, 1);
         }
-        masthead(g);
         auto head = [&](String text, int x, int w) { label(g, text, {x, 52, w, 32}, 12, muted, true); };
         auto& focus = view.lane();
         g.setColour(hues[view.focus].withAlpha(.07f));
@@ -1447,6 +1463,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         label(g, status, {40, 783, 1128, 37}, 14, problem ? Colour(0xffffa190) : ink);
     }
     bool keyPressed(const KeyPress& k) override {
+        if (about.isVisible())
+            return about.keyPressed(k);
         if (sheet.isVisible())
             return sheet.keyPressed(k);
         if (!p.standaloneApp() && k.getKeyCode() == KeyPress::spaceKey)
@@ -1489,7 +1507,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         return false;
     }
     bool isInterestedInFileDrag(const StringArray& files) override {
-        return !sheet.isVisible() && !busy() && files.size() >= 1 && files.size() <= maxLanes;
+        return !sheet.isVisible() && !about.isVisible() && !busy() && files.size() >= 1 && files.size() <= maxLanes;
     }
     void fileDragEnter(const StringArray& files, int, int) override {
         if (start.isVisible() && !start.clip && isInterestedInFileDrag(files)) {
@@ -1747,7 +1765,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || untouched(view));
         if (start.isVisible() != onboarding) {
             for (auto* child : getChildren())
-                if (child != &sheet && child != &start)
+                if (child != &sheet && child != &start && child != &about)
                     child->setVisible(!onboarding);
             start.setVisible(onboarding);
         }
@@ -2000,7 +2018,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                                  !recording.active() && !sheet.isVisible());
         if (onboarding) {
             for (auto* child : getChildren())
-                if (child != &start && child != &sheet)
+                if (child != &start && child != &sheet && child != &about)
                     child->setVisible(false);
             start.setEnabled(true);
             start.hostIndex = p.guide;
@@ -2028,6 +2046,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (c != &sheet)
                     c->setEnabled(false);
             sheet.toFront(false);
+        } else {
+            wordmark.setEnabled(true);
+            start.wordmark.setEnabled(true);
+        }
+        if (about.isVisible()) {
+            for (auto* c : getChildren())
+                c->setEnabled(c == &about || c->isAlwaysOnTop());
+            about.toFront(false);
+            if (about.isShowing() && !about.hasKeyboardFocus(true))
+                about.grabKeyboardFocus();
         }
         repaint();
     }
