@@ -1335,13 +1335,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                            : String("Click the ruler to play from any beat"))),
               {664, 360, prints.isVisible() ? 365 : 506, 34}, 13, playing ? ink : muted, playing);
         bool hasIdea = take && !take->idea.empty();
-        label(g, hasIdea ? "NEXT IDEA" : "WORKFLOW", {22, 582, 94, 37}, 12, quiet, true);
         String hint;
         switch (view.mode) {
         case Mode::continuation:
-            hint = p.recovered ? "Recover take opens the paid result in its original project."
-                   : allParts  ? "Continue extends each selected clip. Regenerate repeats the previous request."
-                               : "Continue writes after the selected clip. Play context plays the line it continues.";
+            if (p.recovered)
+                hint = "Recover take opens the paid result in its original project.";
             break;
         case Mode::bridge:
             hint = "Supply A and B. Play context auditions the source, the missing bars and the landing.";
@@ -1373,6 +1371,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                              slotName(view.lanes[view.lane().arpSource].pick) + " or generate below."
                        : "Select pitched MIDI on " + String(view.lanes[view.lane().arpSource].name) +
                              " for local patterns.";
+        if (hasIdea || hint.isNotEmpty())
+            label(g, hasIdea ? "NEXT IDEA" : "WORKFLOW", {22, 582, 94, 37}, 12, quiet, true);
         label(g, hasIdea ? String(take->idea) : hint, {117, 582, view.lane().arpSource >= 0 ? 563 : 940, 37}, 15,
               hasIdea ? ink : muted);
         if (view.mode == Mode::extract)

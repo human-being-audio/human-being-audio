@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "Account.h"
 #include "Compose.h"
 #include "Lineage.h"
 #include "Shots.h"
@@ -27,7 +28,7 @@ struct Desk {
     explicit Desk(const Song& song) {
         p.prepareToPlay(48000, 480);
         p.book.restore(song);
-        p.sessionKey = "offline";
+        p.account->connect("offline", false).get();
         answering = {song.focus};
         p.services.request = [this](auto&, auto& body, std::stop_token) {
             bodies.push_back(body);
