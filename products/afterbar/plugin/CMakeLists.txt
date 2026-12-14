@@ -48,5 +48,5 @@ target_include_directories(Afterbar PRIVATE "${HBA_STUDIO_ROOT}/modules/visage-u
 target_include_directories(Afterbar SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 target_compile_definitions(Afterbar PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
                                            JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${AB_BUILD_TESTS}>)
-target_link_libraries(Afterbar PRIVATE juce::juce_audio_utils PUBLIC AfterbarArt nlohmann_json::nlohmann_json
+target_link_libraries(Afterbar PRIVATE juce::juce_audio_utils PUBLIC AfterbarArt hba_studio_ui nlohmann_json::nlohmann_json
                                                  juce::juce_recommended_config_flags)
