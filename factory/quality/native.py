@@ -575,15 +575,23 @@ def names_module_unit(text, path):
     return any(re.search(rf"(?<![\w.-]){re.escape(s)}(?![\w./-])", text) for s in spellings)
 
 
-def checked_elsewhere(product, units, shared, root=ROOT):
+def checked_elsewhere(product, units, shared, depends=None, root=ROOT):
     """The shared modules' units of `units` that the run's shared lint product checks instead of `product`: all of them
-    but those `product`'s own CMake compiles by name. Every product that builds the plug-in modules compiles the rest
-    the same way, and on main's build of 2026-12-14 (run 49207533346) checking them in each product was most of the 22
-    to 25 minutes clang-tidy took of each Ubuntu batch's 47 to 50."""
+    but those `product`'s own CMake compiles by name, those whose last compilation read the identity its build
+    generates for it (cmake/Product.h.in: `studio/Product.h`), and those `depends` (build_depends) has no record of.
+    Every product that builds the plug-in modules compiles the rest from the same files, and on main's build of
+    2026-12-14 (run 49207533346) checking them in each product was most of the 22 to 25 minutes clang-tidy took of
+    each Ubuntu batch's 47 to 50."""
     if not shared or shared == product:
         return set()
     own = cmake_text(root / "products" / product)
-    return {unit for unit in units if unit.startswith("modules/") and not names_module_unit(own, unit)}
+    depends = depends or {}
+
+    def product_specific(unit):
+        return unit not in depends or any(path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
+                                          for path in depends[unit])
+    return {unit for unit in units
+            if unit.startswith("modules/") and not names_module_unit(own, unit) and not product_specific(unit)}
 
 
 def lint(product, build, changes, runner, tidy, shared=None):
@@ -595,8 +603,8 @@ def lint(product, build, changes, runner, tidy, shared=None):
             outputs.setdefault(path, set()).add(os.path.normpath(os.path.join(directory, command["output"])))
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
-    depends = None if changes is None else build_depends(build, outputs)
-    elsewhere = checked_elsewhere(product, set(paths), shared)
+    depends = build_depends(build, outputs)
+    elsewhere = checked_elsewhere(product, set(paths), shared, depends)
     selected = sorted(lint_inputs(product, set(paths) - elsewhere, changes, depends))
     print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
           + ("" if changes is None else " (the change's, and those that read a changed file)")

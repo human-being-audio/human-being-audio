@@ -222,13 +222,19 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(native.shared_lint_product(["tool"], root), "")
             self.assertEqual(native.shared_lint_product([], root), "")
             units = {"products/filter/src/a.cpp", "modules/visage-ui/src/kit/tip.cpp",
-                     "modules/plugin-host/tests/UndoTests.cpp", "modules/dsp/tests/FilterTests.cpp"}
-            # Each other product checks its own units and the shared tests its own CMake compiles by name.
-            self.assertEqual(native.checked_elsewhere("filter", units, "editor", root),
+                     "modules/plugin-host/tests/UndoTests.cpp", "modules/dsp/tests/FilterTests.cpp",
+                     "modules/plugin-host/tests/AboutTests.cpp", "modules/plugin-host/src/system_trash.cpp"}
+            depends = {unit: {unit, "products/filter/build/ci/_deps/visage-build/include/visage/ui.h"}
+                       for unit in units if unit != "modules/plugin-host/src/system_trash.cpp"}
+            depends["modules/plugin-host/tests/AboutTests.cpp"].add("products/filter/build/ci/plugin/studio/Product.h")
+            # Each other product checks its own units, the shared tests its own CMake compiles by name, the units that
+            # read the identity its build generates, and any unit Ninja has no record of.
+            self.assertEqual(native.checked_elsewhere("filter", units, "editor", depends, root),
                              {"modules/visage-ui/src/kit/tip.cpp", "modules/plugin-host/tests/UndoTests.cpp"})
-            self.assertEqual(native.checked_elsewhere("editor", units, "editor", root), set())
-            self.assertEqual(native.checked_elsewhere("filter", units, "", root), set())
-            self.assertEqual(native.checked_elsewhere("filter", units, None, root), set())
+            self.assertEqual(native.checked_elsewhere("filter", units, "editor", None, root), set())
+            self.assertEqual(native.checked_elsewhere("editor", units, "editor", depends, root), set())
+            self.assertEqual(native.checked_elsewhere("filter", units, "", depends, root), set())
+            self.assertEqual(native.checked_elsewhere("filter", units, None, depends, root), set())
         plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event="pull_request")
         self.assertIn(plan["lint_shared"], plan["ubuntu_batches"][-1].split())
         self.assertTrue(native.builds_plugin_modules(plan["lint_shared"]))
