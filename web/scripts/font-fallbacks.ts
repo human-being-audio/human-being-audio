@@ -14,7 +14,11 @@ import {
   readStylesheets,
   usedFontValues,
 } from "../lib/font-fallbacks.ts";
-import type { FallbackFace, FontMeasure } from "../lib/font-fallbacks.ts";
+import type {
+  FallbackFace,
+  FontMeasure,
+  VerticalMetrics,
+} from "../lib/font-fallbacks.ts";
 
 // Writes app/font-fallbacks.css: the local fonts that stand in for Anybody and Martian Mono until
 // they arrive, scaled to the widths the web fonts draw at every font-stretch and weight the
@@ -42,15 +46,56 @@ const points = fallbackSlots(used).map((slot) => ({
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
-const measure: FontMeasure = await page.evaluate(
-  async ({ anybody, boldFrom, martian, text, at }) => {
-    const load = async (family: string, data: string, stretch: string) => {
-      const bytes = Uint8Array.from(atob(data), (c) => c.codePointAt(0) ?? 0);
-      const face = new FontFace(family, bytes, { stretch, weight: "100 900" });
+
+const loadFont = async (
+  family: string,
+  data: string,
+  stretch: string
+): Promise<void> => {
+  await page.evaluate(
+    async (font) => {
+      const bytes = Uint8Array.from(
+        atob(font.data),
+        (c) => c.codePointAt(0) ?? 0
+      );
+      const face = new FontFace(font.family, bytes, {
+        stretch: font.stretch,
+        weight: "100 900",
+      });
       document.fonts.add(await face.load());
+    },
+    { data, family, stretch }
+  );
+};
+await loadFont(
+  "Anybody",
+  fontFile("anybody", "anybody-latin-standard-normal.woff2"),
+  "50% 150%"
+);
+await loadFont(
+  "Martian Mono",
+  fontFile("martian-mono", "martian-mono-latin-standard-normal.woff2"),
+  "75% 112.5%"
+);
+
+// A font's ascent and descent, in em.
+const vertical = async (family: string): Promise<VerticalMetrics> =>
+  await page.evaluate((name) => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) {
+      throw new Error("No 2D canvas to measure fonts with");
+    }
+    context.font = `1000px ${name}`;
+    const metrics = context.measureText("Hxg");
+    return {
+      ascent: metrics.fontBoundingBoxAscent / 1000,
+      descent: metrics.fontBoundingBoxDescent / 1000,
     };
-    await load("Anybody", anybody, "50% 150%");
-    await load("Martian Mono", martian, "75% 112.5%");
+  }, family);
+
+// Each point's width in the web font over its width in the local font that stands in for it.
+const ratios = await page.evaluate(
+  ({ at, boldFrom, text }) => {
     const box = document.createElement("span");
     box.style.cssText =
       "position:absolute;white-space:nowrap;font-size:100px;line-height:1";
@@ -62,38 +107,23 @@ const measure: FontMeasure = await page.evaluate(
       box.style.fontWeight = String(weight);
       return box.getBoundingClientRect().width;
     };
-    const vertical = (family: string) => {
-      const context = document.createElement("canvas").getContext("2d");
-      if (context === null) {
-        throw new Error("No 2D canvas to measure fonts with");
-      }
-      context.font = `1000px ${family}`;
-      const metrics = context.measureText("Hxg");
-      return {
-        ascent: metrics.fontBoundingBoxAscent / 1000,
-        descent: metrics.fontBoundingBoxDescent / 1000,
-      };
-    };
-    const ratio = ({ mono, stretch, weight }: (typeof at)[number]) =>
-      mono
-        ? width('"Martian Mono"', stretch, weight) / width("Menlo", 100, 400)
-        : width('"Anybody"', stretch, weight) /
-          width("Arial", 100, weight < boldFrom ? 400 : 700);
-    return {
-      mono: at.filter((p) => p.mono).map((p) => ({ ...p, ratio: ratio(p) })),
-      monoMetrics: vertical('"Martian Mono"'),
-      sans: at.filter((p) => !p.mono).map((p) => ({ ...p, ratio: ratio(p) })),
-      sansMetrics: vertical('"Anybody"'),
-    };
+    return at.map((point) => ({
+      ...point,
+      ratio: point.mono
+        ? width('"Martian Mono"', point.stretch, point.weight) /
+          width("Menlo", 100, 400)
+        : width('"Anybody"', point.stretch, point.weight) /
+          width("Arial", 100, point.weight < boldFrom ? 400 : 700),
+    }));
   },
-  {
-    anybody: fontFile("anybody", "anybody-latin-standard-normal.woff2"),
-    at: points,
-    boldFrom: BOLD_FROM,
-    martian: fontFile("martian-mono", "martian-mono-latin-standard-normal.woff2"),
-    text: sample,
-  }
+  { at: points, boldFrom: BOLD_FROM, text: sample }
 );
+const measure: FontMeasure = {
+  mono: ratios.filter((point) => point.mono),
+  monoMetrics: await vertical('"Martian Mono"'),
+  sans: ratios.filter((point) => !point.mono),
+  sansMetrics: await vertical('"Anybody"'),
+};
 await browser.close();
 
 const percent = (value: number): string => `${(value * 100).toFixed(2)}%`;

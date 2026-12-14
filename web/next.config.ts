@@ -3,6 +3,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 import studio from "../studio.json" with { type: "json" };
+import { mediaCacheRule } from "./lib/media-cache.ts";
 import { unlistedRedirects } from "./lib/redirects.ts";
 import { buildSecurityHeaders } from "./lib/security-headers.ts";
 
@@ -17,6 +18,7 @@ const nextConfig: NextConfig = {
         }),
         source: "/:path*",
       },
+      mediaCacheRule,
     ];
   },
   images: {

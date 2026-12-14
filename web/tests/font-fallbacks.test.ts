@@ -14,7 +14,7 @@ import {
 
 const app = path.resolve(import.meta.dirname, "../app");
 const read = (file: string): string =>
-  readFileSync(path.join(app, file), "utf8");
+  readFileSync(path.join(app, file), "utf-8");
 
 void test("the font fallbacks have a face for every font-stretch and weight the stylesheets use", () => {
   assert.deepEqual(
@@ -30,7 +30,10 @@ void test("each font stack names its fallback right after the web font", () => {
     ["--font-sans", "Anybody"],
     ["--font-mono", "Martian Mono"],
   ]) {
-    const stack = new RegExp(`${variable}:\\s*"${font}",\\s*"${font} Fallback",`, "u");
+    const stack = new RegExp(
+      `${variable}:\\s*"${font}",\\s*"${font} Fallback",`,
+      "u"
+    );
     assert.match(
       globals,
       stack,

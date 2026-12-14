@@ -15,7 +15,9 @@ export const readStylesheets = (app: string): string[] =>
         entry.name.endsWith(".css") &&
         entry.name !== FALLBACK_STYLESHEET
     )
-    .map((entry) => readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+    .map((entry) =>
+      readFileSync(path.join(entry.parentPath, entry.name), "utf-8")
+    );
 
 // Arial's metric twins stand in where Arial isn't installed (Liberation Sans, Arimo); the monospace
 // faces all advance 0.6 em, as Menlo does.
@@ -55,14 +57,16 @@ const sortedUnique = (values: Iterable<number>): number[] =>
 export const usedFontValues = (css: readonly string[]): UsedFontValues => {
   const all = css.join("\n");
   const numbers = (pattern: RegExp): number[] =>
-    [...all.matchAll(pattern)].map((match) => Number(match[1]));
+    [...all.matchAll(pattern)].map((match) => Number(match.groups?.value));
   return {
-    stretches: sortedUnique(numbers(/font-stretch:\s*(\d+(?:\.\d+)?)%/gu)),
+    stretches: sortedUnique(
+      numbers(/font-stretch:\s*(?<value>\d+(?:\.\d+)?)%/gu)
+    ),
     weights: sortedUnique([
       400,
       700,
-      ...numbers(/font-weight:\s*(\d+)\b/gu),
-      ...numbers(/\bfont:\s*(\d+)\s/gu),
+      ...numbers(/font-weight:\s*(?<value>\d+)\b/gu),
+      ...numbers(/\bfont:\s*(?<value>\d+)\s/gu),
     ]),
   };
 };
@@ -135,8 +139,7 @@ export const fallbackSlots = (used: UsedFontValues): FallbackSlot[] => {
       return {
         at: { stretch: bands.sans[i], weight: bands.weights[j] },
         family: sansFamily,
-        sources:
-          bands.weights[j] < BOLD_FROM ? sources.regular : sources.bold,
+        sources: bands.weights[j] < BOLD_FROM ? sources.regular : sources.bold,
         stretch,
         weight,
       };
@@ -188,12 +191,14 @@ export const fallbackFaces = (
 // The stretch and weight ranges a stylesheet of faces declares, in order: what the test compares
 // with the ranges the stylesheets as they are would be given.
 export const declaredRanges = (css: string): string[] =>
-  [...css.matchAll(/font-stretch:\s*([^;]+);\s*font-weight:\s*([^;]+);/gu)].map(
-    (match) => `${match[1]} / ${match[2]}`
-  );
+  [
+    ...css.matchAll(
+      /font-stretch:\s*(?<stretch>[^;]+);\s*font-weight:\s*(?<weight>[^;]+);/gu
+    ),
+  ].map((match) => `${match.groups?.stretch} / ${match.groups?.weight}`);
 
-export const rangeText = (face: FallbackSlot): string => {
-  const range = ([low, high]: Span, unit: string): string =>
-    low === high ? `${low}${unit}` : `${low}${unit} ${high}${unit}`;
-  return `${range(face.stretch, "%")} / ${range(face.weight, "")}`;
-};
+const spanText = ([low, high]: Span, unit: string): string =>
+  low === high ? `${low}${unit}` : `${low}${unit} ${high}${unit}`;
+
+export const rangeText = (face: FallbackSlot): string =>
+  `${spanText(face.stretch, "%")} / ${spanText(face.weight, "")}`;
