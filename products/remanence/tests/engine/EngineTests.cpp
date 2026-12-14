@@ -247,6 +247,51 @@ TEST_CASE("Sidechain Ducking, MIDI Door and Tape Bus mode all work cleanly", "[e
     }
 }
 
+TEST_CASE("A key held in MIDI Mode Freeze plays as the Freeze switch does, so it reports the same infinite tail",
+          "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    rm::Params p = rm::Params::defaults();
+    p[rm::ParamId::mix] = 1.0f;
+    p[rm::ParamId::headSync] = 0.0f;
+    p[rm::ParamId::head1Time] = 120.0f;
+    p[rm::ParamId::feedback] = 0.55f;
+    p[rm::ParamId::wear] = 0.0f;
+    rm::Params byKey = p, bySwitch = p;
+    byKey[rm::ParamId::midiMode] = static_cast<float>(rm::MidiMode::freeze);
+    rm::Engine keyed, switched;
+    keyed.prepare(kSr, 256);
+    switched.prepare(kSr, 256);
+    REQUIRE(std::isfinite(switched.tailSeconds(p, rm::ModRoutes{})));
+    CHECK(std::isinf(keyed.tailSeconds(byKey, rm::ModRoutes{})));
+
+    const rm::Transport tr{120.0, 0.0, true};
+    constexpr int kBurst = 38 * 256; // the key and the switch land on a block
+    std::vector<float> kl(256), kr(256), sl(256), sr(256);
+    double worst = 0.0, frozenPeak = 0.0;
+    for (int pos = 0; pos < static_cast<int>(2.0 * kSr); pos += 256) {
+        if (pos == kBurst) {
+            keyed.noteOn(60);
+            bySwitch[rm::ParamId::freeze] = 1.0f;
+        }
+        for (int i = 0; i < 256; ++i) {
+            const int idx = pos + i;
+            const float x =
+                idx < kBurst ? 0.5f * std::sin(2.0f * 3.14159265f * 330.0f * static_cast<float>(idx) / 48000.0f) : 0.0f;
+            kl[static_cast<std::size_t>(i)] = kr[static_cast<std::size_t>(i)] = x;
+            sl[static_cast<std::size_t>(i)] = sr[static_cast<std::size_t>(i)] = x;
+        }
+        keyed.process(byKey, tr, kl.data(), kr.data(), 256);
+        switched.process(bySwitch, tr, sl.data(), sr.data(), 256);
+        for (std::size_t i = 0; i < 256; ++i) {
+            worst = std::max(worst, static_cast<double>(std::max(std::abs(kl[i] - sl[i]), std::abs(kr[i] - sr[i]))));
+            if (pos >= kBurst)
+                frozenPeak = std::max(frozenPeak, static_cast<double>(std::abs(kl[i])));
+        }
+    }
+    CHECK(frozenPeak > 0.01);
+    CHECK(worst == 0.0);
+}
+
 TEST_CASE("Engine tailSeconds covers real -90 dBFS echo ring and reports infinity on Freeze or >= 95% feedback",
           "[engine][tail]") {
     constexpr double kSr = 48000.0;
@@ -263,6 +308,11 @@ TEST_CASE("Engine tailSeconds covers real -90 dBFS echo ring and reports infinit
     {
         rm::Params p = rm::Params::defaults();
         p[rm::ParamId::feedback] = 0.98f;
+        CHECK(std::isinf(eng.tailSeconds(p, rm::ModRoutes{})));
+    }
+    {
+        rm::Params p = rm::Params::defaults();
+        p[rm::ParamId::midiMode] = static_cast<float>(rm::MidiMode::freeze);
         CHECK(std::isinf(eng.tailSeconds(p, rm::ModRoutes{})));
     }
 

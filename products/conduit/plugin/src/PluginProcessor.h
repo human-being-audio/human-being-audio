@@ -116,7 +116,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<bool> pendingPrepare_{false};
     std::atomic<bool> pendingStateRestore_{false};
     std::atomic<bool> suppressParamPrepare_{false};
-    bool wasBypassed_ = false;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};

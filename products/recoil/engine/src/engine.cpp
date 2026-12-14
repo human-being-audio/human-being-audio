@@ -22,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -339,29 +340,14 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
-        solver.reset();
-        capture.reset();
+    // What sounds now: the hits playing, the space, the filters, saturation and followers. The captured hits stay.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         space.reset();
         for (auto& v : voices)
             v = {};
         nextVoice = 0;
-        midiSustaining = false;
-        sustainPhase = 0.0;
-        sustainLastInt = -1;
-        currentInstHz = 11.6;
-        currentFusion = 0.0;
         smoothDynGain = 1.0;
         ringEnv = 0.0;
-        ringTargetHz = 87.307;
-        snapHoldFrames = 0;
-        auditionHoldFrames = 0;
-        lastLandingErrMs = 0.0;
-        lastSubCorr = 1.0;
-        prevFireParam = false;
-        prevLatchParam = false;
-        prevInAutoWindow = false;
-        freePpq = 0.0;
         phraseGate = 0.0;
         filterGate = 0.0;
         rmsTrack = 0.04;
@@ -380,18 +366,6 @@ struct Engine::Impl {
         satR.reset();
         charDisp.reset();
         charAir.reset();
-        noteStack.clear();
-        noteHeld = false;
-        midiTriggerPending = false;
-        useMidiTarget = false;
-        tickClock = {};
-        freeSec = 0.0;
-        noteAgeSec = 0.0;
-        noteAgePpq = 0.0;
-        releaseNotePpq = -1.0;
-        modSources = {};
-        modSumsState = {};
-        modSends = {};
         controlCounter = 0;
         cachedGlideMs = -1.0;
         cachedGlideAlpha = 1.0;
@@ -409,6 +383,38 @@ struct Engine::Impl {
         cachedTargetNoteForBp = -999.0;
         cachedDynGain = 1.0;
         outPeakL = outPeakR = grDb = 0.0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        solver.reset();
+        capture.reset();
+        midiSustaining = false;
+        sustainPhase = 0.0;
+        sustainLastInt = -1;
+        currentInstHz = 11.6;
+        currentFusion = 0.0;
+        ringTargetHz = 87.307;
+        snapHoldFrames = 0;
+        auditionHoldFrames = 0;
+        lastLandingErrMs = 0.0;
+        lastSubCorr = 1.0;
+        prevFireParam = false;
+        prevLatchParam = false;
+        prevInAutoWindow = false;
+        freePpq = 0.0;
+        noteStack.clear();
+        noteHeld = false;
+        midiTriggerPending = false;
+        useMidiTarget = false;
+        tickClock = {};
+        freeSec = 0.0;
+        noteAgeSec = 0.0;
+        noteAgePpq = 0.0;
+        releaseNotePpq = -1.0;
+        modSources = {};
+        modSumsState = {};
+        modSends = {};
         hasLiveSnapshot.store(false, std::memory_order_release);
         tel = {};
         tel.sampleRate = static_cast<float>(sampleRate);
@@ -1177,6 +1183,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize) { impl_->prepare(sampleRate, maxBlockSize); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
@@ -1293,6 +1300,11 @@ int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return 0; }
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sampleRate; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    // Auto Bar launches a phrase every cycle, and a held Fire or Latch keeps launching them: with no input, the kit or
+    // the player's sample plays on.
+    if (static_cast<TriggerMode>(params.choice(ParamId::trigger)) == TriggerMode::autoBar ||
+        params.flag(ParamId::fire) || params.flag(ParamId::latch))
+        return std::numeric_limits<double>::infinity();
     double maxSpaceMix = static_cast<double>(params[ParamId::spaceMix]);
     double maxDecayMs = static_cast<double>(params[ParamId::spaceDecay]);
     const auto mixDest = modDestFor(ParamId::spaceMix);

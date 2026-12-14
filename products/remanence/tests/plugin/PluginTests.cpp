@@ -35,7 +35,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 
 TEST_CASE("Remanence's factory presets are the host's programs, picked as the library picks them",
           "[plugin][programs]") {
-    static const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
+    const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
     const auto cutoff = rm::ParamId::dubCutoff;
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();

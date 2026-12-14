@@ -39,6 +39,9 @@ class Engine {
     // Allocates the oversamplers' and the limiter's buffers. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
+    // Empties what the effect holds of its input and keeps the notes and controllers: a host's bypass ends
+    // with nothing from before it.
+    void clearAudio() noexcept HBA_NONBLOCKING;
 
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;

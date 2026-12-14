@@ -84,7 +84,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 
 TEST_CASE("Crestline's factory presets are the host's programs, picked as the library picks them",
           "[plugin][programs]") {
-    static const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
+    const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
     const auto focus = cr::ParamId::chirpFocus;
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();

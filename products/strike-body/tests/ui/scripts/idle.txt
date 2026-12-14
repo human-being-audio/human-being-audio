@@ -7,6 +7,9 @@ still 120
 focus 2
 tick 60
 still 120
-focus 7 2
+focus 4
+tick 60
+still 120
+focus 8 2
 tick 60
 still 120

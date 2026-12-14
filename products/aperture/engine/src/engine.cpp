@@ -234,30 +234,13 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the room holds of its input: the delays, rings, diffusers, shimmer, tank, limiter and followers.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         controlCountdown = 0;
-        notes.clear();
-        lastNote = -1;
-        targetNote = kKeyRootMidi;
-        glidedNote = kKeyRootMidi;
-        bendSemitones = 0.0;
-        wheel = 0.0;
-        slide = 0.0;
-        aftertouch = 0.0;
-        noteGate = false;
-        freePpq = 0.0;
-        noteAgeQuarters = 0.0;
-        noteAgeSeconds = 0.0;
-        freeSeconds = 0.0;
-        releaseNotePpq = -1.0;
-        noteSeed = 0;
-        tickClock = {};
-
         for (auto& s : subSplit)
             s.reset();
         transientSplit.reset();
         envFollower = 0.0;
-
         for (auto& d : preDelay)
             d.reset();
         for (auto& b : dvnRing)
@@ -277,12 +260,6 @@ struct Engine::Impl {
             x = 0.0;
         for (auto& x : fdnDcOut)
             x = 0.0;
-        smLineBaseMs = kFdnBaseMs;
-        for (std::size_t i = 0; i < kFdnLines; ++i) {
-            const double angle = hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kFdnLines);
-            lfoCos[i] = std::cos(angle);
-            lfoSin[i] = std::sin(angle);
-        }
         for (auto& sh : shimmerShift)
             sh.reset();
         for (auto& lp : shimmerLp)
@@ -291,8 +268,6 @@ struct Engine::Impl {
         energyTank.reset();
         tone.reset();
         limiter.reset();
-
-        smoothReady = false;
         dvnValid = false;
         subCoefsValid = false;
         toneValid = false;
@@ -309,6 +284,33 @@ struct Engine::Impl {
         dvnRms = 0.0;
         fdnRms = 0.0;
         wallVel = 0.0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        notes.clear();
+        lastNote = -1;
+        targetNote = kKeyRootMidi;
+        glidedNote = kKeyRootMidi;
+        bendSemitones = 0.0;
+        wheel = 0.0;
+        slide = 0.0;
+        aftertouch = 0.0;
+        noteGate = false;
+        freePpq = 0.0;
+        noteAgeQuarters = 0.0;
+        noteAgeSeconds = 0.0;
+        freeSeconds = 0.0;
+        releaseNotePpq = -1.0;
+        noteSeed = 0;
+        tickClock = {};
+        smLineBaseMs = kFdnBaseMs;
+        for (std::size_t i = 0; i < kFdnLines; ++i) {
+            const double angle = hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kFdnLines);
+            lfoCos[i] = std::cos(angle);
+            lfoSin[i] = std::sin(angle);
+        }
+        smoothReady = false;
         for (auto& x : sources)
             x = 0.0;
         for (auto& x : sends)
@@ -608,6 +610,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 

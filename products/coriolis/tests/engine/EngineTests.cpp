@@ -423,6 +423,29 @@ TEST_CASE("tailSeconds accounts for resonant Post Filter Comb+ and modulation ro
     CHECK(combTail > 2.0);
 }
 
+TEST_CASE("A route that raises a node's feedback or the cross feedback lengthens the tail, with its source at rest",
+          "[engine][tail]") {
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::vortex));
+    params.set(co::ParamId::nodeAFeedback, 0.1f);
+    params.set(co::ParamId::fbBtoA, 0.0f);
+    params.set(co::ParamId::fbDtoC, 0.0f);
+    params.set(co::ParamId::fbSpiral, 0.0f);
+    const double plain = engine.tailSeconds(params, {});
+
+    co::ModRoutes feedback{};
+    feedback[0] = co::makeRoute(co::ModSource::mod1, co::ParamId::nodeAFeedback, 0.8f);
+    const double lane = engine.tailSeconds(params, feedback);
+    INFO("Mod 1 moves Node A's Feedback from 0.1 to 0.9 and back; resting, the tail is " << plain << " s");
+    CHECK(lane > plain + 0.5);
+
+    co::ModRoutes cross{};
+    cross[0] = co::makeRoute(co::ModSource::macro3, co::ParamId::fbSpiral, 0.9f);
+    CHECK(engine.tailSeconds(params, cross) > 1.5 * plain);
+}
+
 TEST_CASE("Vortex Echo-to-Resonator morph glides from tempo-synced echo down to metallic resonator", "[engine]") {
     const double echoMs = co::vortexBaseMs(0.65, 0.0, true, 120.0);
     const double resoMs = co::vortexBaseMs(0.65, 1.0, true, 120.0);

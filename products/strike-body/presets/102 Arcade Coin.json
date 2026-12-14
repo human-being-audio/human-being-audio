@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.32,
     "macroNames": [
         "Mellow",
         "Pitch",
@@ -147,7 +148,7 @@
         {
             "source": "Macro 7",
             "dest": "drive",
-            "amount": 0.55
+            "amount": 0.45
         },
         {
             "source": "Macro 8",
