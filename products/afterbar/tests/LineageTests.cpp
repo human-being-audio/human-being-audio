@@ -19,6 +19,8 @@ std::string answer(const std::vector<int>& lanes) {
     return value.dump();
 }
 
+const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
+
 struct Desk {
     juce::ScopedJuceInitialiser_GUI gui;
     Processor p;
@@ -49,6 +51,8 @@ struct Desk {
         return *c;
     }
     juce::String text(const char* id) { return control(id).getButtonText(); }
+    // What a button that sends a request asks for, without its price.
+    juce::String asks(const char* id) { return text(id).upToFirstOccurrenceOf(dot, false, false); }
     juce::String says(const char* id) const {
         INFO(id);
         REQUIRE(find(id));
@@ -158,7 +162,6 @@ TEST_CASE("A long line keeps its source and its last steps when it has to shorte
     CHECK(narrow.startsWith("A" + chevron + ellipsis + chevron));
     CHECK(narrow.endsWith("06" + chevron + "07"));
     CHECK(juce::GlyphArrangement::getStringWidth(type, narrow) <= 80);
-    const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
     juce::StringArray parts{"Drums Take 01", "Bass Take 02", "Chords A", "Lead Take 03", "Pad B"};
     CHECK(listText(parts, type, 1000) == parts.joinIntoString(dot));
     const auto cut = listText(parts, type, 200);
@@ -170,9 +173,9 @@ TEST_CASE("A long line keeps its source and its last steps when it has to shorte
 TEST_CASE("With A selected, Continue writes after A and offers no second request", "[lineage]") {
     auto song = threeSteps();
     Desk d(song);
-    CHECK(d.text("Generate") == "Continue from A");
+    CHECK(d.text("Generate") == "Continue from A" + dot + dollars(forecast(song, false, false)));
     CHECK_FALSE(d.find("Regenerate")->isVisible());
-    CHECK(d.says("Generate") == "Bass   A" + chevron + "new take   1 bar");
+    CHECK(d.says("Generate") == "Continue Bass from A for 1 bar");
     CHECK(d.press("Generate") == proposal(song, false).body);
     CHECK(d.p.book.get().lane().follows(d.p.book.get().lane().pick) == 0);
 }
@@ -196,9 +199,9 @@ TEST_CASE("Continue writes after the selected take and Another writes its step a
         song.lane().pick = 2;
         Desk d(song);
         d.control<juce::ComboBox>("Audio reference").setSelectedId(chordsB, juce::sendNotificationSync);
-        CHECK(d.text("Generate") == "Continue from Take 01");
-        CHECK(d.says("Generate") == "Bass   A" + chevron + "Take 01" + chevron + "new take   1 bar");
-        CHECK(d.text("Regenerate") == "Another after A   " + price(0));
+        CHECK(d.asks("Generate") == "Continue from Take 01");
+        CHECK(d.says("Generate") == "Continue Bass from Take 01 for 1 bar");
+        CHECK(d.text("Regenerate") == "Another after A" + dot + price(0));
         SECTION("Continue") {
             CHECK(d.press("Generate") == body(2));
             CHECK(d.p.book.get().lane().follows(4) == 2);
@@ -215,10 +218,10 @@ TEST_CASE("Continue writes after the selected take and Another writes its step a
         song.lane().pick = 3;
         Desk d(song);
         d.control<juce::ComboBox>("Audio reference").setSelectedId(chordsB, juce::sendNotificationSync);
-        CHECK(d.text("Generate") == "Continue from Take 02");
+        CHECK(d.asks("Generate") == "Continue from Take 02");
         CHECK(d.text("Regenerate").startsWith("Another after "));
         CHECK(d.text("Regenerate").endsWith(price(2)));
-        CHECK(d.find("Regenerate")->getTitle() == "Another after Take 01   " + price(2));
+        CHECK(d.find("Regenerate")->getTitle() == "Another after Take 01" + dot + price(2));
         SECTION("Continue") { CHECK(d.press("Generate") == body(3)); }
         SECTION("Another") {
             CHECK(d.press("Regenerate") == body(2));
@@ -231,7 +234,7 @@ TEST_CASE("Continue writes after the selected take and Another writes its step a
         d.press("Generate");
         const auto after = d.p.book.get();
         CHECK(after.lane().chain(after.lane().pick) == std::vector{0, 2, 3, 4});
-        CHECK(d.text("Generate") == "Continue from Take 03");
+        CHECK(d.asks("Generate") == "Continue from Take 03");
         CHECK(d.find("Regenerate")->getTitle().startsWith("Another after Take 02"));
     }
 }
@@ -241,10 +244,9 @@ TEST_CASE("All parts names each part's selected clip and continues from it", "[l
     song.lane().pick = 3;
     Desk d(song);
     d.answering = {1, 2};
-    d.control("All parts").onClick();
-    const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
-    CHECK(d.says("Generate") == "Bass Take 02" + dot + "Chords A   1 bar each");
-    CHECK(d.text("Generate") == "Continue 2 parts");
+    d.control<juce::ComboBox>("Part").setSelectedId(2, juce::sendNotificationSync);
+    CHECK(d.says("Generate") == "Continue all 2 parts from Bass Take 02" + dot + "Chords A for 1 bar each");
+    CHECK(d.asks("Generate") == "Continue 2 parts");
     auto expected = d.p.book.get();
     CHECK(d.press("Generate") == proposal(expected, true).body);
     auto after = d.p.book.get();
@@ -337,7 +339,7 @@ TEST_CASE("Each take cell says what it follows, and selecting a take lights its 
 
     SECTION("A bridge offers no second request, and a standalone take says nothing and lights nothing") {
         d.control("2 Take 4").onClick();
-        CHECK(d.text("Generate") == "Continue from Take 04");
+        CHECK(d.asks("Generate") == "Continue from Take 04");
         CHECK_FALSE(d.find("Regenerate")->isVisible());
         CHECK(d.says("2 Take 3") == "after 02, leads to Take 04");
         d.control("Next take").onClick();
@@ -357,8 +359,7 @@ TEST_CASE("Each take cell says what it follows, and selecting a take lights its 
         CHECK(late.text("2 Take 4") == "Late");
         CHECK(late.says("2 Take 4") == "after 01");
         CHECK(late.says("2 A") == "leads to Take 09");
-        CHECK(late.says("Generate") ==
-              "Bass   A" + chevron + "Take 01" + chevron + "Take 09" + chevron + "new take   4 bars");
+        CHECK(late.says("Generate") == "Continue Bass from Take 09 for 4 bars");
     }
     SECTION("Deleting the middle take re-points its follower, and Undo brings the line back") {
         d.control("2 Take 2").onClick();
@@ -400,12 +401,12 @@ TEST_CASE("Screenshots: a take's line, A, and All parts in Continue", "[.shots]"
     s.editor->setSize(1192, 820);
     s.click("4 A");
     s.shot("A selected");
-    s.click("All parts");
+    dynamic_cast<juce::ComboBox&>(*s.find("Part")).setSelectedId(2, juce::sendNotificationSync);
     s.shot("all parts");
     s.editor->setSize(834, 574);
     s.shot("all parts small");
     s.editor->setSize(1192, 820);
-    s.click("Focus");
+    dynamic_cast<juce::ComboBox&>(*s.find("Part")).setSelectedId(1, juce::sendNotificationSync);
     for (int i = 0; i < 6; ++i)
         lead.add(*lead.takes[size_t(i % 4)].clip, "Step " + std::to_string(i + 3), {}, .04, lead.pick);
     s.processor.book.restore(song);
