@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
+#include "Account.h"
 
 namespace afterbar {
 Processor::Processor()
@@ -19,11 +20,20 @@ Processor::~Processor() {
     cancelPendingUpdate();
 }
 
-void Processor::begin(std::shared_ptr<Work> work, std::string secret, bool review) {
+void Processor::begin(std::shared_ptr<Work> work, bool review) {
     if (running)
         throw std::runtime_error("A request is already running.");
-    services.run([this, work, secret = std::move(secret), review, send = services.request] {
+    services.run([this, work, review, send = services.request] {
         try {
+            // The first request in the process reads the saved key, so a system prompt follows the player's click.
+            const auto secret = [&] {
+                try {
+                    return account->key();
+                } catch (...) {
+                    work->keyFailed = true;
+                    throw;
+                }
+            }();
             auto submit = [&](const auto& body) {
                 if (work->stop.stop_requested())
                     throw std::runtime_error("Cancelled.");

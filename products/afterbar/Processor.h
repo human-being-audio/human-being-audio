@@ -11,6 +11,7 @@
 #include <hba/host/peak_meter.h>
 
 namespace afterbar {
+class Account;
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
     void handleAsyncUpdate() override;
 
@@ -20,7 +21,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     std::shared_ptr<Work> running, completed;
     std::optional<Song> recovered;
     std::function<void()> notifyEditor;
-    void begin(std::shared_ptr<Work>, std::string secret, bool review);
+    void begin(std::shared_ptr<Work>, bool review);
 
     const juce::String getName() const override { return "Afterbar"; }
     void prepareToPlay(double rate, int) override {
@@ -76,7 +77,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     juce::AudioParameterFloat* auditionLevel;
     std::atomic<double> sampleRate{0};
     Services services;
-    juce::String sessionKey;
+    juce::SharedResourcePointer<Account> account;
     std::atomic<bool> stateError{false}, outputMuted{false};
     int guide = hostGuide();
     bool skipWelcome = false;

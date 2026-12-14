@@ -12,6 +12,7 @@
 #include <iostream>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "Processor.h"
+#include "Account.h"
 #include <hba/host/effect_bus_probe.h>
 #include <juce_events/juce_events.h>
 #include "Roll.h"
@@ -402,14 +403,13 @@ TEST_CASE("Host pass-through and MIDI capture share a clock, and all clips recal
     session.lane().a = std::make_shared<Clip>(clip);
     session.lane().add(clip, "Recorded");
     processor.book.push(session);
-    processor.sessionKey = "private-test-value";
+    processor.account->connect("private-test-value", false).get();
     juce::MemoryBlock saved;
     processor.getStateInformation(saved);
     Processor reopened;
     reopened.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(std::string_view(static_cast<const char*>(saved.getData()), saved.getSize()).find("private-test-value") ==
           std::string_view::npos);
-    CHECK(reopened.sessionKey.isEmpty());
     REQUIRE(reopened.book.get().lane().a);
     REQUIRE(reopened.book.get().lane().selected());
     CHECK(reopened.book.get().lane().selected()->notes == clip.notes);
@@ -467,7 +467,8 @@ TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[
         REQUIRE(button->isEnabled());
         button->onClick();
     };
-    auto* secret = dynamic_cast<juce::TextEditor*>(editor->findChildWithID("Panel")->findChildWithID("API key"));
+    auto* sheet = editor->findChildWithID("Panel")->findChildWithID("Account");
+    auto* secret = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
     REQUIRE(secret);
     REQUIRE(secret->getPasswordCharacter() != 0);
     click("Load example");
@@ -477,7 +478,8 @@ TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[
     REQUIRE(demo.lane().selected());
     click("OpenAI");
     secret->setText(*key, false);
-    dynamic_cast<juce::Button*>(secret->getParentComponent()->findChildWithID("Session only"))->onClick();
+    dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))->setToggleState(false, juce::dontSendNotification);
+    dynamic_cast<juce::Button*>(sheet->findChildWithID("Connect"))->onClick();
     click("Bridge");
     click("Generate");
     while (!editor->findChildWithID("OpenAI")->isEnabled())
@@ -1066,9 +1068,13 @@ TEST_CASE("Account sheet is masked, dismissible, explicit and absent from sessio
         REQUIRE(b->isEnabled());
         b->onClick();
     };
+    for (int i = 0; i < 100 && p.account->status().state == Account::State::unknown; ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
     click(editor.get(), "Generate");
     REQUIRE(dialog->isVisible());
-    auto* key = dynamic_cast<juce::TextEditor*>(dialog->findChildWithID("API key"));
+    auto* sheet = dialog->findChildWithID("Account");
+    REQUIRE(sheet);
+    auto* key = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
     REQUIRE(key);
     REQUIRE(key->getPasswordCharacter());
     auto img = editor->createComponentSnapshot(editor->getLocalBounds());
@@ -1077,18 +1083,21 @@ TEST_CASE("Account sheet is masked, dismissible, explicit and absent from sessio
     REQUIRE(juce::File::getCurrentWorkingDirectory()
                 .getChildFile("account.png")
                 .replaceWithData(png.getData(), png.getDataSize()));
-    auto* primary = dynamic_cast<juce::Button*>(dialog->findChildWithID("Apply"));
-    REQUIRE(primary);
-    REQUIRE(primary->getButtonText().startsWith("Save"));
-    REQUIRE(dialog->findChildWithID("Session only"));
+    CHECK_FALSE(dialog->findChildWithID("Apply")->isVisible());
+    auto* keep = dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"));
+    REQUIRE(keep);
+    CHECK(keep->getToggleState());
     key->setText("sk-fake-session-value", false);
-    click(dialog, "Cancel");
-    CHECK(p.sessionKey.isEmpty());
+    click(sheet, "Cancel");
+    CHECK_FALSE(p.account->status().connected());
     click(editor.get(), "OpenAI");
+    CHECK(key->getText().isEmpty());
     key->setText("sk-fake-session-value", false);
-    click(dialog, "Session only");
+    keep->setToggleState(false, juce::dontSendNotification);
+    click(sheet, "Connect");
     CHECK_FALSE(dialog->isVisible());
-    CHECK(p.sessionKey == "sk-fake-session-value");
+    CHECK(p.account->status().state == Account::State::ready);
+    CHECK(p.account->key() == "sk-fake-session-value");
     juce::MemoryBlock state;
     p.getStateInformation(state);
     CHECK(std::string_view((const char*)state.getData(), state.getSize()).find("sk-fake-session-value") ==
@@ -1549,7 +1558,7 @@ TEST_CASE("Record and review a first phrase before committing to a part or sendi
     picture(ed, audio ? "welcome-recording" : "welcome-notes");
     s.play(110, 200, audio, !audio);
     untilUI([&] { return s.p.capture.state() == State::idle; });
-    REQUIRE(s.p.sessionKey.isEmpty());
+    REQUIRE_FALSE(s.p.account->status().connected());
     REQUIRE(guide.isVisible());
     auto song = s.p.book.get();
     REQUIRE(song.count() == 1);
@@ -1565,7 +1574,7 @@ TEST_CASE("Record and review a first phrase before committing to a part or sendi
         CHECK(song.lane().a->right.size() == 96000);
         control(guide, "Identify parts").onClick();
         auto& dialog = control<juce::Component>(ed, "Panel");
-        control(dialog, "Cancel").onClick();
+        control(control<juce::Component>(dialog, "Account"), "Cancel").onClick();
         CHECK(s.p.book.get() == song);
     } else {
         CHECK(song.lane().voice == Voice::mono);
@@ -1630,6 +1639,11 @@ TEST_CASE("The chooser proves audio and MIDI are reaching this instance before a
     auto& guide = control<juce::Component>(ed, "First phrase");
     // Reading a peak consumes it. Drive one editor frame at a time so a second refresh cannot erase the first.
     auto& refresh = dynamic_cast<juce::Timer&>(ed);
+    untilUI([&] {
+        const auto account = s.p.account->status();
+        return account.state == Account::State::none && !account.busy;
+    });
+    refresh.timerCallback();
     s.play(0, 5, true, false);
     refresh.timerCallback();
     REQUIRE(guide.getDescription().contains("dBFS"));
@@ -2004,24 +2018,26 @@ TEST_CASE("Return saves through the system vault and a failed write never switch
     juce::ScopedJuceInitialiser_GUI gui;
     Session s(exampleSong());
     auto& ed = *s.window;
-    s.p.sessionKey = "old-key";
-    s.p.services.vault = [](Credential, auto&) -> std::string { throw std::runtime_error("Store locked"); };
+    s.p.account->connect("old-key", false).get();
+    s.p.account->setVault([](Credential, auto&) -> std::string { throw std::runtime_error("Store locked"); });
     control(ed, "OpenAI").onClick();
     auto& dialog = control<juce::Component>(ed, "Panel");
-    auto& key = control<juce::TextEditor>(dialog, "API key");
+    auto& sheet = control<juce::Component>(dialog, "Account");
+    control(sheet, "Replace key").onClick();
+    auto& key = control<juce::TextEditor>(sheet, "API key");
     key.setText("new-key", false);
     CHECK(key.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    untilUI([&] { return dialog.getDescription().contains("Store locked"); });
+    untilUI([&] { return sheet.getDescription().contains("Store locked"); });
     CHECK(dialog.isVisible());
-    CHECK(s.p.sessionKey == "old-key");
-    s.p.services.vault = [](Credential op, const std::string& key) {
+    CHECK(s.p.account->key() == "old-key");
+    s.p.account->setVault([](Credential op, const std::string& key) {
         if (juce::MessageManager::getInstance()->isThisTheMessageThread() || op != Credential::save)
             throw std::runtime_error("Use secure storage off the UI thread");
         return key;
-    };
-    control(dialog, "Apply").onClick();
+    });
+    control(sheet, "Connect").onClick();
     untilUI([&] { return !dialog.isVisible(); });
-    CHECK(s.p.sessionKey == "new-key");
+    CHECK(s.p.account->key() == "new-key");
     CHECK(key.getText().isEmpty());
 }
 
@@ -2030,7 +2046,7 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     Session s(exampleSong());
     auto& ed = *s.window;
     REQUIRE(ed.findChildWithID("Activity"));
-    s.p.sessionKey = "offline-test";
+    s.p.account->connect("offline-test", false).get();
     s.p.services.request = [](auto&, auto&, std::stop_token stop) -> std::string {
         std::condition_variable_any gate;
         std::mutex mutex;
@@ -2557,7 +2573,7 @@ TEST_CASE("The wizard lets the musician audition during analysis and confirm one
     std::atomic<int> calls{};
     std::atomic<bool> release{};
     Session s;
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [&](auto&, auto&, std::stop_token stop) -> std::string {
         ++calls;
         while (!release && !stop.stop_requested())
@@ -2607,7 +2623,7 @@ TEST_CASE("Only an actual second call shows review and a failed review preserves
     juce::ScopedJuceInitialiser_GUI gui;
     std::atomic<int> calls{};
     Session s(exampleSong());
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [&](auto&, auto&, std::stop_token stop) -> std::string {
         if (++calls == 1)
             return R"({"status":"completed","usage":{"input_tokens":23,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":11},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[]}"}]}]})";
@@ -2634,21 +2650,23 @@ TEST_CASE("A malformed key never replaces the saved key, and Escape from the fie
     juce::ScopedJuceInitialiser_GUI gui;
     std::atomic<int> attempts{};
     Session s(exampleSong());
-    s.p.services.vault = [&](Credential, const std::string& key) {
+    s.p.account->setVault([&](Credential, const std::string& key) {
         ++attempts;
         return key;
-    };
+    });
     auto& ed = *s.window;
     control(ed, "OpenAI").onClick();
     auto& dialog = control<juce::Component>(ed, "Panel");
-    auto& key = control<juce::TextEditor>(dialog, "API key");
+    auto& sheet = control<juce::Component>(dialog, "Account");
+    auto& key = control<juce::TextEditor>(sheet, "API key");
     key.setText("sk-bad!", false);
-    control(dialog, "Apply").onClick();
+    control(sheet, "Connect").onClick();
     untilUI([&] { return key.isEnabled(); });
     CHECK(attempts == 0);
+    CHECK(sheet.getDescription().contains("Enter an OpenAI API key"));
     CHECK(key.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     untilUI([&] { return !dialog.isVisible(); });
-    CHECK(s.p.sessionKey.isEmpty());
+    untilUI([&] { return s.p.account->status().state == Account::State::none; });
 }
 
 TEST_CASE("A desktop editor routes typed keys, Return and Escape to Connect", "[.desktop-keyboard]") {
@@ -2661,13 +2679,14 @@ TEST_CASE("A desktop editor routes typed keys, Return and Escape to Connect", "[
     REQUIRE(peer);
     control(control<juce::Component>(editor, "First phrase"), "Connect").onClick();
     auto& dialog = control<juce::Component>(editor, "Panel");
-    auto& field = control<juce::TextEditor>(dialog, "API key");
+    auto& sheet = control<juce::Component>(dialog, "Account");
+    auto& field = control<juce::TextEditor>(sheet, "API key");
     untilUI([&] { return field.hasKeyboardFocus(false); });
-    s.p.services.vault = [](Credential, const auto&) -> std::string { throw std::runtime_error("Unexpected write"); };
+    s.p.account->setVault([](Credential, const auto&) -> std::string { throw std::runtime_error("Unexpected write"); });
     REQUIRE(peer->handleKeyPress(juce::KeyPress('!', {}, '!')));
     REQUIRE(field.getText() == "!");
     REQUIRE(peer->handleKeyPress(juce::KeyPress(juce::KeyPress::returnKey)));
-    untilUI([&] { return dialog.getDescription().contains("Enter an OpenAI API key"); });
+    untilUI([&] { return sheet.getDescription().contains("Enter an OpenAI API key"); });
     REQUIRE(peer->handleKeyPress(juce::KeyPress(juce::KeyPress::escapeKey)));
     untilUI([&] { return !dialog.isVisible(); });
     CHECK(field.getText().isEmpty());
@@ -2762,7 +2781,7 @@ TEST_CASE("The host can recall an entirely different session just before Generat
     auto& ed = *s.window;
     auto state = saveSong(Song{});
     SECTION("Generate never uses a restored session that has not appeared on screen") {
-        s.p.sessionKey = "offline";
+        s.p.account->connect("offline", false).get();
         s.p.services.request = [](auto&, auto&, std::stop_token) -> std::string {
             throw std::runtime_error("unexpected provider");
         };
@@ -2939,7 +2958,7 @@ TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves e
     song.lanes[2].a = std::make_shared<Clip>(other);
     Session s(song);
     auto& ed = *s.window;
-    s.p.sessionKey = "sk-valid-session-testing-value-1111111111111111";
+    s.p.account->connect("sk-valid-session-testing-value-1111111111111111", false).get();
     std::atomic<int> requests = 0;
     s.p.services.request = [&](auto&, auto&, std::stop_token) {
         ++requests;
@@ -3069,7 +3088,7 @@ TEST_CASE("Continue labels and sends the loop for another take and the take for 
     song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
     std::vector<std::string> bodies;
     Session s(song);
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [&](auto&, auto& body, std::stop_token) {
         bodies.push_back(body);
         return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
@@ -3143,7 +3162,7 @@ TEST_CASE("Only Extend sends the take's print, and an extra reference never doub
     std::string sent;
     Session s(song);
     auto& ed = *s.window;
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [&](auto&, auto& body, std::stop_token) {
         sent = body;
         return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
@@ -3219,7 +3238,7 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
     std::promise<void> resume;
     auto ready = resume.get_future().share();
     Session s(song);
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [&](auto&, auto&, std::stop_token stop) {
         ++calls;
         ready.wait();
