@@ -1,4 +1,5 @@
-import { emailList } from "../lib/email-list.ts";
+import { emailListOn } from "../server/email-list.ts";
+import { run } from "../server/runtime.ts";
 
 import "./email-signup.css";
 
@@ -12,8 +13,12 @@ interface EmailSignupProps {
 // The list's signup form: a plain POST, so it works without JavaScript. Absent until the list is
 // configured. `invalid` shows it again after an address that wasn't one, focused, with the error.
 // app/track-clicks.tsx fills `source` with the visit's utm_source as the form is sent.
-const EmailSignup = ({ id, invalid = false, product }: EmailSignupProps) => {
-  if (emailList() === null) {
+const EmailSignup = async ({
+  id,
+  invalid = false,
+  product,
+}: EmailSignupProps) => {
+  if (!(await run(emailListOn))) {
     return null;
   }
   const field = `${id}-email`;

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Effect } from "effect";
 import { Layer, Option, Redacted } from "effect";
 
-import { emailList, SIGNING_SECRET_MIN } from "../lib/email-list.ts";
+import { SIGNING_SECRET_MIN } from "../lib/email-list.ts";
 import { polarApi, polarProductIds } from "../lib/store.ts";
 import {
   emailListConfig,
@@ -83,10 +83,44 @@ const LIST: Record<string, string> = {
   RESEND_SEGMENT_ID: "segment",
 };
 
+const listed = (variables: Record<string, string>) => ({
+  apiKey: variables.RESEND_API_KEY,
+  cronSecret: variables.CRON_SECRET,
+  from: variables.EMAIL_FROM,
+  postalAddress: variables.EMAIL_POSTAL_ADDRESS,
+  segmentId: variables.RESEND_SEGMENT_ID,
+  signingSecret: variables.EMAIL_SIGNING_SECRET,
+});
+
 void test("the email list is on only with every variable it needs, trimmed, and a long enough signing secret", async () => {
-  const cases: Record<string, string>[] = [
-    LIST,
-    { ...LIST, RESEND_API_KEY: "  re_key  ", EMAIL_FROM: " a@b.test\n" },
+  const on: [Record<string, string>, Record<string, string>][] = [
+    [LIST, LIST],
+    [
+      { ...LIST, EMAIL_FROM: " a@b.test\n", RESEND_API_KEY: "  re_key  " },
+      { ...LIST, EMAIL_FROM: "a@b.test", RESEND_API_KEY: "re_key" },
+    ],
+  ];
+  const configs = await Promise.all(
+    on.map(async ([variables]) => await read(emailListConfig, variables))
+  );
+  for (const [index, { value }] of configs.entries()) {
+    const [variables, values] = on[index] ?? [{}, {}];
+    assert.ok(Option.isSome(value), JSON.stringify(variables));
+    const list = value.value;
+    assert.deepEqual(
+      {
+        apiKey: Redacted.value(list.apiKey),
+        cronSecret: Redacted.value(list.cronSecret),
+        from: list.from,
+        postalAddress: list.postalAddress,
+        segmentId: list.segmentId,
+        signingSecret: Redacted.value(list.signingSecret),
+      },
+      listed(values),
+      JSON.stringify(variables)
+    );
+  }
+  const off: Record<string, string>[] = [
     { ...LIST, EMAIL_SIGNING_SECRET: "s".repeat(SIGNING_SECRET_MIN - 1) },
     {
       ...LIST,
@@ -98,29 +132,10 @@ void test("the email list is on only with every variable it needs, trimmed, and 
       { ...LIST, [name]: "   " },
     ]),
   ];
-  for (const variables of cases) {
+  for (const variables of off) {
     // oxlint-disable-next-line no-await-in-loop -- one environment at a time
     const { value } = await read(emailListConfig, variables);
-    const legacy = emailList(variables);
-    assert.equal(
-      Option.isSome(value),
-      legacy !== null,
-      JSON.stringify(variables)
-    );
-    if (Option.isSome(value) && legacy !== null) {
-      const list = value.value;
-      assert.deepEqual(
-        {
-          apiKey: Redacted.value(list.apiKey),
-          cronSecret: Redacted.value(list.cronSecret),
-          from: list.from,
-          postalAddress: list.postalAddress,
-          segmentId: list.segmentId,
-          signingSecret: Redacted.value(list.signingSecret),
-        },
-        legacy
-      );
-    }
+    assert.ok(Option.isNone(value), JSON.stringify(variables));
   }
 });
 

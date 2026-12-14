@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { emailList, verifyToken } from "../../../lib/email-list.ts";
 import { pageMeta } from "../../../lib/metadata.ts";
+import { emailListOn, tokenCheck } from "../../../server/email-list.ts";
+import { run } from "../../../server/runtime.ts";
 
 export const metadata: Metadata = {
   ...pageMeta("/email/confirm"),
@@ -27,12 +28,12 @@ interface ConfirmPageProps {
 // The link in the confirmation mail opens this page, and its button joins the list: opening the
 // link alone, as a mail scanner does, adds no one.
 const ConfirmPage = async ({ searchParams }: ConfirmPageProps) => {
-  const config = emailList();
-  if (config === null) {
+  // Before the link's query is read, so a build without the list prerenders the 404.
+  if (!(await run(emailListOn))) {
     notFound();
   }
   const { token } = await searchParams;
-  const check = verifyToken(token, config.signingSecret);
+  const check = await run(tokenCheck(token));
   return (
     <main className="page" id="main">
       <div className="wrap">
