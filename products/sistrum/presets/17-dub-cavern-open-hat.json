@@ -152,6 +152,11 @@
             "amount": -1.0
         },
         {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 2",
             "dest": "metalBpFreq",
             "amount": -0.624
@@ -164,7 +169,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.22
+            "amount": -0.3
         },
         {
             "source": "Macro 3",
@@ -250,6 +255,11 @@
             "source": "Macro 7",
             "dest": "closedDecay",
             "amount": -0.739
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": 0.2
         },
         {
             "source": "Macro 8",

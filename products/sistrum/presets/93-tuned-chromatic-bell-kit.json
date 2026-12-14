@@ -252,6 +252,11 @@
             "amount": -0.739
         },
         {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": 0.12
+        },
+        {
             "source": "Macro 8",
             "dest": "roomMix",
             "amount": 0.444

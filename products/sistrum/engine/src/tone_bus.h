@@ -214,7 +214,8 @@ struct StickExciter {
             const double s = std::sin(law::kPi * contactPhase);
             hertzEnv = contactAmp * s * std::sqrt(std::max(0.0, s)); // Physical Hertzian sin^(3/2) contact law!
         }
-        brushEnv *= std::exp(-invFs / 0.024);
+        const double brushTau = (type == StickType::brushWire) ? 0.072 : 0.020;
+        brushEnv *= std::exp(-invFs / brushTau);
 
         const double w = law::kTwoPi * std::min(clickHz, safeFs * 0.42) * invFs;
         const double r = std::exp(-invFs / std::max(0.0006, ringMs * 0.001));
@@ -229,8 +230,9 @@ struct StickExciter {
         const double lpG = 1.0 - std::exp(-law::kTwoPi * (2600.0 + 10500.0 * h) * invFs);
         lp += lpG * (white - lp);
         const double noiseSnap =
-            (type == StickType::brushWire) ? (white - lp * 0.65) * brushEnv * 0.65 : lp * hertzEnv * 0.72;
-        return ringRe * 0.54 + noiseSnap * 0.78;
+            (type == StickType::brushWire) ? (white - lp * 0.72) * brushEnv * 0.48 : lp * hertzEnv * 0.72;
+        const double ringW = (type == StickType::brushWire) ? 0.16 : 0.54;
+        return ringRe * ringW + noiseSnap * 0.78;
     }
 };
 

@@ -164,7 +164,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.06
+            "amount": 0.08
         },
         {
             "source": "Macro 2",

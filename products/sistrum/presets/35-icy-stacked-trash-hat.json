@@ -19,16 +19,16 @@
         "metalDetune": 0.16,
         "metalBpFreq": 9200.0,
         "metalBpQ": 2.1,
-        "metalLevel": 0.72,
+        "metalLevel": 0.56,
         "plateAlloy": "Trash Plate",
-        "platePitch": 460.0,
-        "plateStrike": 0.74,
-        "plateStretch": 0.8,
-        "plateShimmer": 0.62,
+        "platePitch": 450.0,
+        "plateStrike": 0.76,
+        "plateStretch": 0.62,
+        "plateShimmer": 0.66,
         "plateRivets": 0.0,
         "plateDecay": 480.0,
         "clutchOpen": 0.36,
-        "plateLevel": 0.84,
+        "plateLevel": 0.88,
         "shakerModel": "Egg Shaker",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
@@ -37,11 +37,11 @@
         "shakerDecay": 140.0,
         "shakerLevel": 0.0,
         "stickType": "Rim Clack",
-        "stickLevel": 0.76,
+        "stickLevel": 0.7,
         "stickHardness": 0.62,
-        "airLevel": 0.4,
+        "airLevel": 0.16,
         "airColor": 0.55,
-        "hpCutoff": 520.0,
+        "hpCutoff": 480.0,
         "hpRes": 0.15,
         "toneTilt": 0.0,
         "closedDecay": 92.0,
@@ -59,9 +59,9 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.42,
+        "drive": 0.22,
         "crunch": 0.0,
-        "transPunch": 0.46,
+        "transPunch": 0.38,
         "roomMix": 0.14,
         "roomSize": 0.42,
         "stereoWidth": 0.5,
@@ -144,7 +144,7 @@
         {
             "source": "Macro 1",
             "dest": "plateStrike",
-            "amount": -0.737
+            "amount": -0.758
         },
         {
             "source": "Macro 1",
@@ -164,12 +164,12 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.22
+            "amount": -0.3
         },
         {
             "source": "Macro 3",
             "dest": "plateShimmer",
-            "amount": 0.4
+            "amount": 0.356
         },
         {
             "source": "Macro 3",
@@ -184,7 +184,7 @@
         {
             "source": "Macro 3",
             "dest": "platePitch",
-            "amount": -0.3
+            "amount": 0.3
         },
         {
             "source": "Macro 3",
@@ -229,7 +229,7 @@
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": 0.467
+            "amount": 0.511
         },
         {
             "source": "Macro 6",

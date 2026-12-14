@@ -244,12 +244,10 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         add(1, "plateStrike", linear_amt(cur_sp, 0.96 if cur_sp < 0.50 else 0.42, 0.95))
         cur_ms = float(p.get("metalSpread", 0.50))
         add(1, "metalSpread", linear_amt(cur_ms, 0.96 if cur_ms < 0.55 else 0.08, 0.90))
-        if cur_cl < 0.55 and (cur_sp >= 0.35 or p.get("grooveMode", "Off") != "Off"):
-            add(1, "outputGain", -0.28)
-        elif cur_cl >= 0.55 and cur_sp >= 0.50:
-            add(1, "outputGain", -0.26)
+        if cur_cl < 0.55 and p.get("grooveMode", "Off") != "Off":
+            add(1, "outputGain", -0.22)
         elif cur_cl < 0.55:
-            add(1, "outputGain", -0.06)
+            add(1, "outputGain", 0.08)
     else:
         cur_cl = float(p.get("clutchOpen", 0.18))
         tgt_cl = 0.96 if cur_cl < 0.50 else 0.03
@@ -257,9 +255,11 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         cur_cd = float(p.get("closedDecay", 56.0))
         if cur_cl < 0.50:
             add(1, "closedDecay", octave_amt(cur_cd, min(320.0, cur_cd * 3.8), 2.5))
-            add(1, "outputGain", -0.14)
+            add(1, "outputGain", -0.35 if (cat == "Open & Pedal" and cur_cl >= 0.35) else -0.14)
         else:
             add(1, "openDecay", octave_amt(float(p.get("openDecay", 640.0)), 140.0, 2.5))
+            if cur_cl >= 0.65 and float(p.get("plateLevel", 0.5)) >= 0.72 and float(p.get("metalLevel", 0.7)) <= 0.75:
+                add(1, "outputGain", 0.18)
 
     # ---- Macro 2: Metallic Matrix Filter / Shaker Density ----
     if is_shaker:
@@ -287,7 +287,7 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
             else:
                 add(2, "outputGain", -0.14)
         elif sweep_down:
-            add(2, "outputGain", -0.34 if float(p.get("crunch", 0.0)) >= 0.45 else -0.22)
+            add(2, "outputGain", -0.52 if float(p.get("crunch", 0.0)) >= 0.45 else -0.30)
 
     # ---- Macro 3: Bronze Plate Shimmer / Rivets / Metal Blend ----
     if is_shaker:
@@ -303,6 +303,8 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         if float(p.get("shakerLevel", 0.0)) < 0.70:
             add(3, "plateStretch", linear_amt(cur_st, 0.65 if cur_st < 0.40 else -0.35, 0.80))
         if cat == "Industrial Metal":
+            if p.get("grooveMode", "Off") != "Off" and cur_sh >= 0.68:
+                add(3, "platePitch", -0.48)
             add(3, "outputGain", -0.34 if cur_sh < 0.68 else -0.06)
         elif is_cymbal:
             add(3, "platePitch", -0.30 if cur_sh < 0.65 else 0.30)
@@ -406,8 +408,12 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
             add(7, "closedDecay", octave_amt(cur_cd, 20.0 if cur_pd > 700.0 else 320.0, 2.5))
         if cur_pd <= 700.0:
             add(7, "outputGain", -0.26)
+        elif is_cymbal and cur_pd >= 3000.0:
+            add(7, "outputGain", 0.16)
         elif cat == "Industrial Metal" and cur_pd >= 1800.0:
             add(7, "outputGain", -0.14)
+        elif cat == "Industrial Metal" and cur_pd > 700.0:
+            add(7, "outputGain", 0.12)
     else:
         cur_cd = float(p.get("closedDecay", 60.0))
         cur_od = float(p.get("openDecay", 520.0))
@@ -415,11 +421,13 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
             add(7, "openDecay", octave_amt(cur_od, 145.0, 2.5))
             add(7, "plateDecay", octave_amt(float(p.get("plateDecay", 900.0)), 160.0, 3.0))
             add(7, "closedDecay", octave_amt(cur_cd, 20.0, 2.5))
+            if p.get("grooveMode", "Off") == "Off" and cur_od >= 900.0:
+                add(7, "outputGain", 0.20)
         elif cur_cd < 110.0:
             add(7, "closedDecay", octave_amt(cur_cd, 320.0, 2.5))
             add(7, "openDecay", octave_amt(cur_od, 1850.0, 2.5))
             add(7, "shakerDecay", octave_amt(float(p.get("shakerDecay", 120.0)), 360.0, 2.5))
-            add(7, "outputGain", -0.14)
+            add(7, "outputGain", -0.24)
         else:
             add(7, "closedDecay", octave_amt(cur_cd, 20.0, 2.5))
             add(7, "openDecay", octave_amt(cur_od, 170.0, 2.5))

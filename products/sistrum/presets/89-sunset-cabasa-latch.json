@@ -169,7 +169,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.22
+            "amount": -0.3
         },
         {
             "source": "Macro 3",
@@ -254,7 +254,7 @@
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.24
         },
         {
             "source": "Macro 8",

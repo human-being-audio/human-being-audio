@@ -19,16 +19,16 @@
         "metalDetune": 0.16,
         "metalBpFreq": 8600.0,
         "metalBpQ": 1.6,
-        "metalLevel": 0.42,
+        "metalLevel": 0.18,
         "plateAlloy": "B8 Sheet",
-        "platePitch": 450.0,
+        "platePitch": 430.0,
         "plateStrike": 0.9,
-        "plateStretch": 0.44,
+        "plateStretch": 0.38,
         "plateShimmer": 0.84,
         "plateRivets": 0.0,
-        "plateDecay": 2800.0,
+        "plateDecay": 2700.0,
         "clutchOpen": 1.0,
-        "plateLevel": 0.95,
+        "plateLevel": 0.96,
         "shakerModel": "Egg Shaker",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
@@ -36,16 +36,16 @@
         "shakerFlick": 0.42,
         "shakerDecay": 140.0,
         "shakerLevel": 0.0,
-        "stickType": "Nylon Tip",
-        "stickLevel": 0.66,
-        "stickHardness": 0.8,
-        "airLevel": 0.46,
-        "airColor": 0.74,
-        "hpCutoff": 280.0,
+        "stickType": "Wood Tip",
+        "stickLevel": 0.58,
+        "stickHardness": 0.76,
+        "airLevel": 0.14,
+        "airColor": 0.72,
+        "hpCutoff": 260.0,
         "hpRes": 0.15,
-        "toneTilt": 1.2,
+        "toneTilt": 0.8,
         "closedDecay": 72.0,
-        "openDecay": 2400.0,
+        "openDecay": 2300.0,
         "attackMs": 0.4,
         "chokeMs": 14.0,
         "velToOpen": 0.4,
@@ -59,11 +59,11 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.08,
+        "drive": 0.06,
         "crunch": 0.0,
         "transPunch": 0.12,
-        "roomMix": 0.34,
-        "roomSize": 0.68,
+        "roomMix": 0.32,
+        "roomSize": 0.66,
         "stereoWidth": 0.5,
         "pitchTune": 0.0,
         "motion": 1.0,
@@ -164,7 +164,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.22
+            "amount": -0.3
         },
         {
             "source": "Macro 3",
@@ -179,7 +179,7 @@
         {
             "source": "Macro 3",
             "dest": "plateStretch",
-            "amount": -0.988
+            "amount": 0.338
         },
         {
             "source": "Macro 3",
@@ -254,7 +254,7 @@
         {
             "source": "Macro 8",
             "dest": "roomMix",
-            "amount": 0.444
+            "amount": 0.467
         },
         {
             "source": "Macro 8",

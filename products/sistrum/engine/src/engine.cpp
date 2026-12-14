@@ -51,6 +51,7 @@ struct Voice {
     double chickEnv = 0.0;
     double airLp = 0.0;
     double airPrev = 0.0;
+    bool plateDirty = true;
 
     dsp::MetallicMatrix metal{};
     dsp::CymbalPlate plate{};
@@ -68,6 +69,7 @@ struct Voice {
         chickEnv = 0.0;
         airLp = 0.0;
         airPrev = 0.0;
+        plateDirty = true;
         rng = seed ? seed : 0x4129b7d3u;
         metal.reset(seed ^ 0x1111u);
         plate.reset(seed ^ 0x2222u);
@@ -330,6 +332,7 @@ struct Engine::Impl {
         v.chickEnv = (role == VoiceRole::pedalChick) ? static_cast<double>(v.velocity) : 0.0;
         v.airLp = 0.0;
         v.airPrev = 0.0;
+        v.plateDirty = true;
 
         // Distinct subtle stereo seating per kit voice role (scaled by panSpread)
         switch (role) {
@@ -378,7 +381,7 @@ struct Engine::Impl {
             const double plateVel = (role == VoiceRole::cymbal)
                                         ? std::min(1.0, v.velocity * 1.10)
                                         : (role == VoiceRole::pedalChick ? v.velocity * 0.60 : v.velocity);
-            v.plate.strike(alloy, effStrike, plateVel, effHard, effClutch);
+            v.plate.strike(alloy, effStrike, plateVel, effHard, effClutch, stickT == StickType::brushWire);
         } else {
             v.stick.reset(v.rng ^ 0x4444u);
         }
@@ -548,9 +551,15 @@ void Engine::triggerHit(int lane, float velocity, float openOverride) noexcept H
     const int l = std::clamp(lane, 0, kGrooveLanes - 1);
     if (l == 0) {
         const float op = (openOverride >= 0.0f) ? openOverride : impl_->cachedParams[ParamId::clutchOpen];
-        const VoiceRole role = (op >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
-        impl_->fireVoice(role, role == VoiceRole::openHat ? 46 : 42, velocity, 1, openOverride, -1.0f,
-                         role == VoiceRole::closedHat, 1.0f);
+        const bool isCymbalPreset = (op >= 0.85f && impl_->cachedParams[ParamId::plateLevel] >= 0.82f &&
+                                     impl_->cachedParams[ParamId::metalLevel] < 0.65f);
+        if (isCymbalPreset) {
+            impl_->fireVoice(VoiceRole::cymbal, 51, velocity, 1, openOverride, -1.0f, false, 1.0f);
+        } else {
+            const VoiceRole role = (op >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
+            impl_->fireVoice(role, role == VoiceRole::openHat ? 46 : 42, velocity, 1, openOverride, -1.0f,
+                             role == VoiceRole::closedHat, 1.0f);
+        }
     } else if (l == 1) {
         impl_->fireVoice(VoiceRole::shaker, 70, velocity, 1, openOverride, -1.0f, false, 1.0f);
     } else if (l == 2) {
@@ -756,6 +765,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     float blockRivet = 0.0f;
     float blockShaker = 0.0f;
 
+    for (auto& v : d.voices)
+        v.plateDirty = true;
+
     std::array<float, 4> osBufL{};
     std::array<float, 4> osBufR{};
 
@@ -806,10 +818,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 decayMs = std::max(openDecayMs, plateDecayMs);
                 wPlate = v.fromGroove ? ((plateLevel > 0.005) ? (0.18 + 0.92 * plateLevel) : 0.0)
                                       : std::max(0.76, plateLevel * 1.05);
-                wMetal *= 0.18;
+                wMetal *= 0.14;
                 wShaker = 0.0;
                 wStick *= 0.88;
-                wAir *= 0.45;
+                wAir *= 0.16;
             } else if (v.role == VoiceRole::metalPerc) {
                 decayMs = std::clamp(closedDecayMs * 1.45, 28.0, 300.0);
                 wMetal = v.fromGroove ? ((metalLevel > 0.005) ? (0.18 + 0.92 * metalLevel) : 0.0)
@@ -829,7 +841,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.chickEnv *= std::exp(-invSr / 0.011);
 
             const double amp = v.attackRamp * v.env * v.chokeGain * static_cast<double>(v.velocity);
-            if (v.env * v.chokeGain < 1.0e-5 && v.shaker.activitySmooth < 1.0e-4 && v.plate.shimmerLp < 1.0e-4) {
+            if (v.env * v.chokeGain < 1.0e-5 && v.shaker.activitySmooth < 1.0e-4 && v.plate.shimmerLp < 1.0e-4 &&
+                v.plate.tankEnergy < 1.0e-5) {
                 v.active = false;
                 continue;
             }
@@ -876,14 +889,16 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 }
             }
 
-            // 4. 24-Mode Hammered Bronze Cymbal Plate with flexural dispersion, shimmer & brass sizzle rivets
-            //    (Excited purely by physical Hertzian stick impact — zero metallic square-wave bleed!)
+            // 4. Hand-Hammered Cast-Bronze Cymbal Plate (6 Stereo Chaotic Cross-FM Pairs + 16 Bronze Body Bands)
             double pltL = 0.0;
             double pltR = 0.0;
             if (wPlate > 0.002) {
-                const auto pOut = v.plate.tick(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult),
-                                               plateStretch, plateDecayMs, effClutch, plateShimmer, plateRivets,
-                                               v.chokeGain, stickSig * 0.45, panSpread);
+                if (v.plateDirty) {
+                    v.plate.prepareBlock(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult), plateStretch,
+                                         plateDecayMs, effClutch, plateShimmer, v.chokeGain, panSpread);
+                    v.plateDirty = false;
+                }
+                const auto pOut = v.plate.tick(plateRivets, v.chokeGain, stickSig * 0.45, panSpread);
                 pltL = pOut.l;
                 pltR = pOut.r;
                 blockShimmer = std::max(blockShimmer, static_cast<float>(pOut.shimmer));
@@ -902,12 +917,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             }
 
             // Sum voice layers with natural studio headroom & stereo seating
-            const double vL = metL * wMetal * amp + pltL * wPlate * (0.35 + 0.65 * v.attackRamp) +
-                              shkL * wShaker * v.chokeGain +
+            const double vL = metL * wMetal * amp + pltL * wPlate * v.attackRamp + shkL * wShaker * v.chokeGain +
                               stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
                               (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
-            const double vR = metR * wMetal * amp + pltR * wPlate * (0.35 + 0.65 * v.attackRamp) +
-                              shkR * wShaker * v.chokeGain +
+            const double vR = metR * wMetal * amp + pltR * wPlate * v.attackRamp + shkR * wShaker * v.chokeGain +
                               stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
                               (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
 

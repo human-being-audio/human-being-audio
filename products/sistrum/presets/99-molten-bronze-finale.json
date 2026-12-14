@@ -159,7 +159,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.28
+            "amount": -0.22
         },
         {
             "source": "Macro 2",
@@ -185,6 +185,11 @@
             "source": "Macro 3",
             "dest": "plateRivets",
             "amount": -0.511
+        },
+        {
+            "source": "Macro 3",
+            "dest": "platePitch",
+            "amount": -0.48
         },
         {
             "source": "Macro 3",

@@ -162,11 +162,6 @@
             "amount": 0.511
         },
         {
-            "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.26
-        },
-        {
             "source": "Macro 2",
             "dest": "metalBpFreq",
             "amount": 0.634
