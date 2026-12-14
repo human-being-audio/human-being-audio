@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { UPDATED } from "../../lib/legal.ts";
+import { MEDIA_CACHE_CONTROL } from "../../lib/media-cache.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { organizationSameAs } from "../../lib/structured-data.ts";
 import { readReleasesForPage } from "../../server/releases.ts";
@@ -79,6 +80,33 @@ test("security headers are served on every route and interactive flows produce z
   await page.goto("/learn/pole-field");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await readCspViolations(page)).toEqual([]);
+});
+
+test("browsers keep the posters, videos and sounds an hour, and never keep a page", async ({
+  request,
+}) => {
+  await Promise.all(
+    [
+      "/learn/pole-field/poster.webp",
+      "/learn/pole-field/film.vtt",
+      "/media/livecut-redux/livecut-redux-card.webp",
+      "/media/livecut-redux/livecut-redux-demo.mp4",
+    ].map(async (file) => {
+      const response = await request.head(file);
+      expect(response.ok(), file).toBe(true);
+      expect(response.headers()["cache-control"], file).toBe(
+        MEDIA_CACHE_CONTROL
+      );
+    })
+  );
+  await Promise.all(
+    ["/", "/learn/pole-field"].map(async (page) => {
+      const response = await request.head(page);
+      expect(response.headers()["cache-control"], page).not.toBe(
+        MEDIA_CACHE_CONTROL
+      );
+    })
+  );
 });
 
 test("structured data includes Organization logo, Offer availability and dates, and sitemap exposes lastmod", async ({

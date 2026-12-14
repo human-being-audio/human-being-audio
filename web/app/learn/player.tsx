@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 
 import { stems } from "../../lib/blind-corner.ts";
 import type { Takes } from "../../lib/lessons.ts";
@@ -35,6 +36,9 @@ export const Film = ({
     [source]
   );
   const base = `/learn/${slug}`;
+  // The poster opens the guide and is the page's largest paint; a <video> with preload="none"
+  // asks for it only once the element is parsed, and at low priority.
+  preload(`${base}/poster.webp`, { as: "image", fetchPriority: "high" });
   return (
     <figure className="guide-film">
       <video

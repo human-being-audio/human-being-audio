@@ -1,8 +1,6 @@
 import { emailListOn } from "../server/email-list.ts";
 import { run } from "../server/runtime.ts";
 
-import "./email-signup.css";
-
 interface EmailSignupProps {
   readonly id: string;
   readonly invalid?: boolean;
