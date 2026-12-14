@@ -3,6 +3,7 @@
 
 #include <hba/core/note_name.h>
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 
 #include <algorithm>
 #include <chrono>
@@ -178,7 +179,7 @@ bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) 
 void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onChosen) {
     chooser_ = std::make_unique<juce::FileChooser>("Load Audio into Lineage Strata",
                                                    juce::File::getSpecialLocation(juce::File::userMusicDirectory),
-                                                   "*.wav;*.aif;*.aiff;*.flac");
+                                                   hba::host::audioFileWildcards());
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [alive, onChosen = std::move(onChosen)](const juce::FileChooser& fc) {
