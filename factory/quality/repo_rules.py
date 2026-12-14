@@ -337,7 +337,7 @@ AAX_FORMAT = "${HBA_aax_format}"
 
 # The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
 # (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
-JUCE_WINDOWS_MINIMUM = {"9.0.6": "10 version 1607"}
+JUCE_WINDOWS_MINIMUM = {"9.0.7": "10 version 1607"}
 
 
 def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
@@ -410,7 +410,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     return gaps
 
 
-# The Pro Tools categories an effect can file itself under: JUCE 9.0.6's AAX_CATEGORY names (_juce_aax_categories_to_int
+# The Pro Tools categories an effect can file itself under: JUCE 9.0.7's AAX_CATEGORY names (_juce_aax_categories_to_int
 # in JUCEUtils.cmake) but None, which lists it nowhere, the two generators, which are instruments, WrappedPlugin, and
 # MIDIEffect, which JUCE gives a plug-in with no audio.
 AAX_EFFECT_CATEGORIES = ("EQ", "Dynamics", "PitchShift", "Reverb", "Delay", "Modulation", "Harmonic", "NoiseReduction",
