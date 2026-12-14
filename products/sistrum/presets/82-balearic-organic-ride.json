@@ -19,29 +19,29 @@
         "metalDetune": 0.16,
         "metalBpFreq": 7200.0,
         "metalBpQ": 1.6,
-        "metalLevel": 0.36,
+        "metalLevel": 0.16,
         "plateAlloy": "B20 Bronze",
-        "platePitch": 400.0,
+        "platePitch": 410.0,
         "plateStrike": 0.58,
         "plateStretch": 0.32,
-        "plateShimmer": 0.64,
-        "plateRivets": 0.38,
+        "plateShimmer": 0.62,
+        "plateRivets": 0.36,
         "plateDecay": 620.0,
         "clutchOpen": 0.18,
-        "plateLevel": 0.86,
+        "plateLevel": 0.92,
         "shakerModel": "Maraca",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
         "shakerRes": 0.4,
         "shakerFlick": 0.72,
         "shakerDecay": 140.0,
-        "shakerLevel": 0.8,
+        "shakerLevel": 0.82,
         "stickType": "Wood Tip",
-        "stickLevel": 0.66,
+        "stickLevel": 0.62,
         "stickHardness": 0.62,
-        "airLevel": 0.3,
+        "airLevel": 0.24,
         "airColor": 0.55,
-        "hpCutoff": 380.0,
+        "hpCutoff": 360.0,
         "hpRes": 0.15,
         "toneTilt": 0.0,
         "closedDecay": 64.0,
@@ -59,7 +59,7 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.2,
+        "drive": 0.02,
         "crunch": 0.0,
         "transPunch": 0.12,
         "roomMix": 0.26,
@@ -174,32 +174,27 @@
         {
             "source": "Macro 3",
             "dest": "plateShimmer",
-            "amount": 0.378
+            "amount": 0.4
         },
         {
             "source": "Macro 3",
             "dest": "plateRivets",
-            "amount": 0.644
-        },
-        {
-            "source": "Macro 3",
-            "dest": "plateStretch",
-            "amount": 0.412
+            "amount": 0.667
         },
         {
             "source": "Macro 3",
             "dest": "platePitch",
-            "amount": -0.52
+            "amount": -0.4
         },
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.22
         },
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.828
+            "amount": 0.774
         },
         {
             "source": "Macro 4",
@@ -214,7 +209,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.941
+            "amount": -0.612
         },
         {
             "source": "Macro 5",
@@ -223,8 +218,8 @@
         },
         {
             "source": "Macro 5",
-            "dest": "pitchTune",
-            "amount": 0.271
+            "dest": "outputGain",
+            "amount": 0.14
         },
         {
             "source": "Macro 6",
@@ -234,12 +229,12 @@
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": 0.467
+            "amount": 0.511
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.12
+            "amount": -0.18
         },
         {
             "source": "Macro 7",
@@ -253,8 +248,13 @@
         },
         {
             "source": "Macro 7",
+            "dest": "shakerDecay",
+            "amount": 0.545
+        },
+        {
+            "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.14
         },
         {
             "source": "Macro 8",

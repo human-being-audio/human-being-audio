@@ -25,15 +25,19 @@ int PresetTraits::categoryRank(const std::string& category) {
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
+    const bool keepGroove = stores.grooveLocked.load(std::memory_order_acquire);
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto id = static_cast<ParamId>(i);
         if (!presetCarries(id))
+            continue;
+        if (keepGroove && isGrooveParam(id))
             continue;
         if (auto* p = stores.state.getParameter(std::string(kParams[i].key)))
             p->setValueNotifyingHost(p->convertTo0to1(preset.params[id]));
     }
     stores.curves.setAll(preset.curves);
-    stores.groove.set(preset.groove);
+    if (!keepGroove)
+        stores.groove.set(preset.groove);
     stores.routes.setRoutes(preset.routes);
     stores.routes.setMacroNames(preset.macroNames);
 }

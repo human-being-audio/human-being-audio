@@ -32,6 +32,7 @@ enum class VoiceRole : std::uint8_t {
 struct Voice {
     bool active = false;
     bool choking = false;
+    bool fromGroove = false;
     VoiceRole role = VoiceRole::closedHat;
     int midiNote = 42;
     int channel = 1;
@@ -60,6 +61,7 @@ struct Voice {
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         active = false;
         choking = false;
+        fromGroove = false;
         env = 0.0;
         attackRamp = 0.0;
         chokeGain = 1.0;
@@ -187,9 +189,10 @@ struct Engine::Impl {
     hba::dsp::Decimator dec4L{};
     hba::dsp::Decimator dec4R{};
 
-    // Transient shaper envelopes
+    // Transient shaper & transparent stereo-linked peak limiter envelopes
     double transFast = 0.0;
     double transSlow = 0.0;
+    double limEnv = 0.0;
     // Subtle micro-Haas stereo buffer (up to 64 samples)
     static constexpr int kHaasLen = 64;
     std::array<double, kHaasLen> haasR{};
@@ -252,6 +255,7 @@ struct Engine::Impl {
         dec4R.reset();
         transFast = 0.0;
         transSlow = 0.0;
+        limEnv = 0.0;
         for (int i = 0; i < kHaasLen; ++i)
             haasR[static_cast<std::size_t>(i)] = 0.0;
         haasIdx = 0;
@@ -299,7 +303,7 @@ struct Engine::Impl {
     }
 
     void fireVoice(VoiceRole role, int midiNote, float velocity, int channel, float openOverride, float strikeOverride,
-                   bool doChoke, float pitchRatio = 1.0f) noexcept HBA_NONBLOCKING {
+                   bool doChoke, float pitchRatio = 1.0f, bool fromGroove = false) noexcept HBA_NONBLOCKING {
         if (doChoke)
             chokeOpenHats();
 
@@ -310,6 +314,7 @@ struct Engine::Impl {
 
         v.active = true;
         v.choking = false;
+        v.fromGroove = fromGroove;
         v.role = role;
         v.midiNote = midiNote;
         v.channel = std::clamp(channel, 1, 16);
@@ -367,19 +372,27 @@ struct Engine::Impl {
         lastStrikePos = static_cast<float>(effStrike);
         lastClutchGap = static_cast<float>(effClutch);
 
-        // Excite physical plate, stick, and shaker engines tailored to the triggered role!
-        v.stick.strike(stickT, v.velocity, effHard);
+        // Excite physical plate, stick, and shaker engines cleanly tailored to the triggered role!
         if (role != VoiceRole::shaker) {
+            v.stick.strike(stickT, v.velocity, effHard);
             const double plateVel = (role == VoiceRole::cymbal)
-                                        ? std::min(1.0, v.velocity * 1.15)
-                                        : (role == VoiceRole::pedalChick ? v.velocity * 0.65 : v.velocity);
+                                        ? std::min(1.0, v.velocity * 1.10)
+                                        : (role == VoiceRole::pedalChick ? v.velocity * 0.60 : v.velocity);
             v.plate.strike(alloy, effStrike, plateVel, effHard, effClutch);
+        } else {
+            v.stick.reset(v.rng ^ 0x4444u);
         }
         const float liveShkLvl = liveP(ParamId::shakerLevel);
-        if (role == VoiceRole::shaker || liveShkLvl > 0.02f) {
-            const double shkVel = (role == VoiceRole::shaker) ? v.velocity : (v.velocity * 0.85);
+        // In 4-lane Top-Loops, only the dedicated SHK lane triggers the shaker so hats & rides stay crisp and
+        // un-smeared!
+        if (role == VoiceRole::shaker || (!fromGroove && role != VoiceRole::cymbal && liveShkLvl > 0.02f)) {
+            const double shkVel = (role == VoiceRole::shaker) ? v.velocity : (v.velocity * 0.78);
             v.shaker.trigger(shkVel, static_cast<double>(liveP(ParamId::shakerDecay)),
                              static_cast<double>(liveP(ParamId::shakerFlick)));
+        } else {
+            v.shaker.fwdPhase = 1.0;
+            v.shaker.backPhase = 1.0;
+            v.shaker.flickPendingVel = 0.0;
         }
     }
 
@@ -461,14 +474,15 @@ struct Engine::Impl {
         if (t.lane == 0) {
             const VoiceRole role = (t.open >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
             fireVoice(role, role == VoiceRole::openHat ? 46 : 42, t.vel, 1, t.open, 0.45f + 0.42f * t.open, t.chokeOpen,
-                      1.0f);
+                      1.0f, true);
         } else if (t.lane == 1) {
-            fireVoice(VoiceRole::shaker, 70, t.vel, 1, t.open, 0.50f, false, 0.92f + 0.24f * t.open);
+            fireVoice(VoiceRole::shaker, 70, t.vel, 1, t.open, 0.50f, false, 0.92f + 0.24f * t.open, true);
         } else if (t.lane == 2) {
-            fireVoice(VoiceRole::cymbal, 51, t.vel, 1, std::max(0.62f, t.open), 0.16f + 0.72f * t.open, false, 1.0f);
+            fireVoice(VoiceRole::cymbal, 51, t.vel, 1, std::max(0.62f, t.open), 0.16f + 0.72f * t.open, false, 1.0f,
+                      true);
         } else {
             fireVoice(VoiceRole::metalPerc, 56, t.vel, 1, t.open * 0.65f, 0.22f + 0.40f * t.open, false,
-                      0.82f + 0.42f * t.open);
+                      0.82f + 0.42f * t.open, true);
         }
     }
 };
@@ -583,8 +597,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                              : kQualityFactors[static_cast<std::size_t>(std::clamp(qIdx, 0, 2))];
     const double osSr = sr * static_cast<double>(osFactor);
 
-    // Update Touch Play repeating audition while dragging the 3D cymbal disc
-    if (d.touchActive) {
+    // Update Touch Play repeating audition while dragging/holding the 3D cymbal disc (when not driving a groove loop)
+    const auto gModeEarly = static_cast<GrooveMode>(params.choice(ParamId::grooveMode));
+    if (d.touchActive && gModeEarly == GrooveMode::off) {
         d.touchRetrigTimer -= static_cast<double>(numSamples) * invSr;
         if (d.touchRetrigTimer <= 0.0) {
             const VoiceRole role = (d.touchClutch >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
@@ -678,7 +693,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     const auto shakerModel = static_cast<ShakerModel>(params.choice(ParamId::shakerModel));
     const double shakerDensity = M(ParamId::shakerDensity);
-    const double shakerToneHz = std::clamp(M(ParamId::shakerTone), 800.0, std::min(17000.0, sr * 0.42));
+    const double shakerToneHz =
+        std::clamp(M(ParamId::shakerTone) * std::pow(kitTuneMult, 0.65), 800.0, std::min(17000.0, sr * 0.42));
     const double shakerRes = M(ParamId::shakerRes);
     const double shakerDecayMs = M(ParamId::shakerDecay);
     const double shakerLevel = M(ParamId::shakerLevel);
@@ -722,12 +738,15 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     };
     const bool gChoke = params.on(ParamId::grooveChoke);
     const bool shouldRunGroove =
-        (gMode == GrooveMode::latchLoop) || (gMode == GrooveMode::topLoop && (d.heldKeys > 0 || transport.playing));
+        (gMode == GrooveMode::latchLoop) ||
+        (gMode == GrooveMode::topLoop && (d.heldKeys > 0 || d.touchActive || transport.playing));
 
     const double attackStep = invSr / std::max(0.00015, attackMs * 0.001);
     const double chokeDecayCoeff = std::exp(-invSr / std::max(0.002, chokeMs * 0.001));
     const double transFastA = 1.0 - std::exp(-invSr / 0.0018);
     const double transSlowA = 1.0 - std::exp(-invSr / 0.032);
+    const double limAtkA = 1.0 - std::exp(-invSr / 0.00018);
+    const double limRelA = 1.0 - std::exp(-invSr / 0.048);
     const int haasDelay = std::clamp(static_cast<int>(std::lround(0.00045 * sr * std::max(0.0, stereoWidth - 1.0))), 0,
                                      Impl::kHaasLen - 2);
 
@@ -760,41 +779,45 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                            0.0, 1.0);
             const double velBright = 1.0 + velToBright * (static_cast<double>(v.velocity) - 0.5) * 0.65;
 
-            // Role-dependent decay time & layer weighting (makes Hats, Pedal Chick, Rides, Shakers & Metal Percs
-            // distinct!)
+            // Role-dependent decay time & clean acoustic lane separation!
             double decayMs = closedDecayMs + (openDecayMs - closedDecayMs) * std::pow(effClutch, 1.35);
             double wMetal = metalLevel;
             double wPlate = plateLevel;
-            double wShaker = shakerLevel;
+            double wShaker = v.fromGroove ? 0.0 : shakerLevel;
             double wStick = stickLevel;
             double wAir = airLevel;
 
             if (v.role == VoiceRole::pedalChick) {
-                decayMs = std::min(decayMs, 48.0);
-                wMetal *= 0.85;
-                wPlate *= 0.55;
-                wAir = std::max(wAir, 0.55);
-                wStick *= 0.35;
-                wShaker *= 0.20;
+                decayMs = std::min(decayMs, 45.0);
+                wMetal *= 0.72;
+                wPlate *= 0.58;
+                wAir = std::max(wAir, 0.45);
+                wStick *= 0.30;
+                wShaker = 0.0;
             } else if (v.role == VoiceRole::shaker) {
                 decayMs = std::max(decayMs, shakerDecayMs * 1.45);
-                wMetal *= 0.14;
-                wPlate *= 0.16;
-                wShaker = std::max(0.75, wShaker * 1.35);
-                wStick *= 0.22;
-                wAir *= 0.45;
+                wMetal = 0.0;
+                wPlate = 0.0;
+                wShaker = v.fromGroove ? ((shakerLevel > 0.005) ? (0.14 + 0.96 * shakerLevel) : 0.0)
+                                       : std::max(0.65, shakerLevel * 1.05);
+                wStick = 0.0;
+                wAir *= 0.12;
             } else if (v.role == VoiceRole::cymbal) {
                 decayMs = std::max(openDecayMs, plateDecayMs);
-                wPlate = std::max(0.78, wPlate * 1.25);
-                wMetal *= 0.65;
-                wShaker *= 0.25;
-                wAir *= 0.85;
+                wPlate = v.fromGroove ? ((plateLevel > 0.005) ? (0.18 + 0.92 * plateLevel) : 0.0)
+                                      : std::max(0.76, plateLevel * 1.05);
+                wMetal *= 0.18;
+                wShaker = 0.0;
+                wStick *= 0.88;
+                wAir *= 0.45;
             } else if (v.role == VoiceRole::metalPerc) {
-                decayMs = std::clamp(closedDecayMs * 1.45, 30.0, 320.0);
-                wMetal = std::max(0.82, wMetal * 1.25);
-                wPlate *= 0.68;
-                wShaker *= 0.12;
-                wStick = std::max(0.55, wStick * 1.15);
+                decayMs = std::clamp(closedDecayMs * 1.45, 28.0, 300.0);
+                wMetal = v.fromGroove ? ((metalLevel > 0.005) ? (0.18 + 0.92 * metalLevel) : 0.0)
+                                      : std::max(0.72, metalLevel * 1.05);
+                wPlate *= 0.36;
+                wShaker = 0.0;
+                wStick = std::max(0.42, wStick * 0.92);
+                wAir *= 0.25;
             }
 
             // Advance smooth onset ramp, amplitude decay & physical hi-hat choke!
@@ -853,13 +876,14 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 }
             }
 
-            // 4. 24-Mode Hammered Bronze Cymbal Plate with nonlinear shimmer & brass sizzle rivets
+            // 4. 24-Mode Hammered Bronze Cymbal Plate with flexural dispersion, shimmer & brass sizzle rivets
+            //    (Excited purely by physical Hertzian stick impact — zero metallic square-wave bleed!)
             double pltL = 0.0;
             double pltR = 0.0;
             if (wPlate > 0.002) {
                 const auto pOut = v.plate.tick(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult),
                                                plateStretch, plateDecayMs, effClutch, plateShimmer, plateRivets,
-                                               v.chokeGain, stickSig * 0.55 + metL * 0.14 * amp, panSpread);
+                                               v.chokeGain, stickSig * 0.45, panSpread);
                 pltL = pOut.l;
                 pltR = pOut.r;
                 blockShimmer = std::max(blockShimmer, static_cast<float>(pOut.shimmer));
@@ -877,20 +901,24 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 blockShaker = std::max(blockShaker, static_cast<float>(sOut.activity));
             }
 
-            // Sum voice layers with natural stereo pan seating
+            // Sum voice layers with natural studio headroom & stereo seating
             const double vL = metL * wMetal * amp + pltL * wPlate * (0.35 + 0.65 * v.attackRamp) +
                               shkL * wShaker * v.chokeGain +
-                              stickSig * wStick * 0.65 * static_cast<double>(v.velocity) +
-                              (airShaped * wAir * 0.52 * amp + chickPuff);
+                              stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
+                              (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
             const double vR = metR * wMetal * amp + pltR * wPlate * (0.35 + 0.65 * v.attackRamp) +
                               shkR * wShaker * v.chokeGain +
-                              stickSig * wStick * 0.65 * static_cast<double>(v.velocity) +
-                              (airShaped * wAir * 0.52 * amp + chickPuff);
+                              stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
+                              (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
 
             const double pan = std::clamp(static_cast<double>(v.voicePan) * panSpread, -0.75, 0.75);
             mixL += vL * (1.0 - pan * 0.5);
             mixR += vR * (1.0 + pan * 0.5);
         }
+
+        // Studio bus headroom trim so 4 simultaneous top-loop lanes enter Tone/Drive/Crunch cleanly without overload!
+        mixL *= 0.46;
+        mixR *= 0.46;
 
         // Master Tone Bus: Exact TPT SVF High-Pass + 2.2 kHz Pivot Shelving Tilt EQ
         double yL = d.tiltL.tick(d.hpL.tick(mixL, hpCutoff, hpRes, sr), toneTilt, sr);
@@ -902,12 +930,12 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             d.transFast += transFastA * (envIn - d.transFast);
             d.transSlow += transSlowA * (envIn - d.transSlow);
             const double delta = std::clamp((d.transFast - d.transSlow) * 4.5, 0.0, 1.0);
-            const double tGain = std::clamp(1.0 + transPunch * 0.95 * delta, 0.35, 2.2);
+            const double tGain = std::clamp(1.0 + transPunch * 0.85 * delta, 0.35, 2.0);
             yL *= tGain;
             yR *= tGain;
         }
 
-        // ADAA1 Analog Console Drive & Vintage 12-Bit Drum-Sampler Clock Crunch
+        // ADAA1 Console Drive & Vintage 12-Bit Filtered DAC Crunch
         yL = d.driveL.tick(yL, driveAmt);
         yR = d.driveR.tick(yR, driveAmt);
         d.crunch.process(yL, yR, crunchAmt, sr);
@@ -927,17 +955,23 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
         const double mid = 0.5 * (yL + yR);
         const double side = 0.5 * (yL - yR) * stereoWidth;
-        yL = (mid + side) * outLinear * 0.72;
-        yR = (mid - side) * outLinear * 0.72;
+        yL = (mid + side) * outLinear * 1.42;
+        yR = (mid - side) * outLinear * 1.42;
 
-        // Transparent soft safety limiter
+        // Transparent stereo-linked envelope peak limiter (zero high-frequency memoryless waveshaper IMD!)
         if (limitOn) {
             const double pk = std::max(std::abs(yL), std::abs(yR));
-            if (pk > ceilLin * 0.85) {
-                const double excess = pk / std::max(1.0e-5, ceilLin);
-                const double soft = std::tanh(excess) / excess;
-                yL *= soft;
-                yR *= soft;
+            d.limEnv += (pk > d.limEnv ? limAtkA : limRelA) * (pk - d.limEnv);
+            if (d.limEnv > ceilLin) {
+                const double gr = ceilLin / std::max(d.limEnv, 1.0e-6);
+                yL *= gr;
+                yR *= gr;
+            }
+            const double postPk = std::max(std::abs(yL), std::abs(yR));
+            if (postPk > ceilLin) {
+                const double s = ceilLin / postPk;
+                yL *= s;
+                yR *= s;
             }
         }
 

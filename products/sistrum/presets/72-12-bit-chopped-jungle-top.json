@@ -19,29 +19,29 @@
         "metalDetune": 0.16,
         "metalBpFreq": 7800.0,
         "metalBpQ": 1.6,
-        "metalLevel": 0.78,
+        "metalLevel": 0.62,
         "plateAlloy": "B20 Bronze",
         "platePitch": 440.0,
         "plateStrike": 0.58,
         "plateStretch": 0.32,
-        "plateShimmer": 0.64,
+        "plateShimmer": 0.62,
         "plateRivets": 0.0,
         "plateDecay": 620.0,
         "clutchOpen": 0.18,
-        "plateLevel": 0.76,
+        "plateLevel": 0.8,
         "shakerModel": "Tambourine",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
-        "shakerRes": 0.62,
+        "shakerRes": 0.56,
         "shakerFlick": 0.42,
         "shakerDecay": 120.0,
         "shakerLevel": 0.78,
         "stickType": "Wood Tip",
-        "stickLevel": 0.68,
+        "stickLevel": 0.64,
         "stickHardness": 0.62,
-        "airLevel": 0.36,
+        "airLevel": 0.32,
         "airColor": 0.55,
-        "hpCutoff": 520.0,
+        "hpCutoff": 500.0,
         "hpRes": 0.15,
         "toneTilt": 0.0,
         "closedDecay": 48.0,
@@ -59,8 +59,8 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.46,
-        "crunch": 0.68,
+        "drive": 0.26,
+        "crunch": 0.5,
         "transPunch": 0.12,
         "roomMix": 0.2,
         "roomSize": 0.42,
@@ -169,12 +169,12 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.3
+            "amount": -0.34
         },
         {
             "source": "Macro 3",
             "dest": "plateShimmer",
-            "amount": 0.378
+            "amount": 0.4
         },
         {
             "source": "Macro 3",
@@ -183,33 +183,23 @@
         },
         {
             "source": "Macro 3",
-            "dest": "plateStretch",
-            "amount": 0.412
-        },
-        {
-            "source": "Macro 3",
-            "dest": "plateLevel",
-            "amount": 0.141
-        },
-        {
-            "source": "Macro 3",
             "dest": "platePitch",
-            "amount": -0.52
+            "amount": -0.4
         },
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.22
         },
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.969
+            "amount": 0.936
         },
         {
             "source": "Macro 4",
             "dest": "hpRes",
-            "amount": 0.76
+            "amount": 0.707
         },
         {
             "source": "Macro 4",
@@ -217,9 +207,14 @@
             "amount": -0.65
         },
         {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.28
+        },
+        {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.918
+            "amount": -0.565
         },
         {
             "source": "Macro 5",
@@ -228,23 +223,23 @@
         },
         {
             "source": "Macro 5",
-            "dest": "pitchTune",
-            "amount": 0.271
+            "dest": "outputGain",
+            "amount": 0.14
         },
         {
             "source": "Macro 6",
             "dest": "crunch",
-            "amount": -0.756
+            "amount": -0.556
         },
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": -0.444
+            "amount": -0.244
         },
         {
             "source": "Macro 6",
-            "dest": "airLevel",
-            "amount": 0.447
+            "dest": "outputGain",
+            "amount": -0.26
         },
         {
             "source": "Macro 7",
@@ -258,8 +253,13 @@
         },
         {
             "source": "Macro 7",
+            "dest": "shakerDecay",
+            "amount": 0.634
+        },
+        {
+            "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.14
         },
         {
             "source": "Macro 8",

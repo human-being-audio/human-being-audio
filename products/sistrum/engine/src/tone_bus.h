@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sistrum Master Tone Bus, Stick Exciter, Air Sizzle, ADAA1 Console Drive, 12-Bit Clock Crunch & Studio Overhead Room.
+// Sistrum Master Tone Bus, Hertzian Stick Exciter, ADAA1 Console Drive,
+// Authentic Vintage 12-Bit Filtered DAC Crunch & Studio Overhead Room.
 #pragma once
 
 #include "ss/dsp_law.h"
@@ -41,6 +42,33 @@ struct TptHighpass {
     }
 };
 
+// Clean 2-pole TPT Low-Pass Filter for vintage 12-bit DAC anti-imaging reconstruction.
+struct TptLowpass {
+    double ic1eq = 0.0;
+    double ic2eq = 0.0;
+
+    void reset() noexcept HBA_NONBLOCKING {
+        ic1eq = 0.0;
+        ic2eq = 0.0;
+    }
+
+    double tick(double x, double cutoffHz, double q, double fs) noexcept HBA_NONBLOCKING {
+        const double fc = std::clamp(cutoffHz, 800.0, fs * 0.44);
+        const double qSafe = std::clamp(q, 0.5, 2.5);
+        const double g = std::tan(law::kPi * fc / fs);
+        const double k = 1.0 / qSafe;
+        const double a1 = 1.0 / (1.0 + g * (g + k));
+        const double a2 = g * a1;
+        const double a3 = g * a2;
+        const double v3 = x - ic2eq;
+        const double v1 = a1 * ic1eq + a2 * v3;
+        const double v2 = ic2eq + a2 * ic1eq + a3 * v3;
+        ic1eq = 2.0 * v1 - ic1eq;
+        ic2eq = 2.0 * v2 - ic2eq;
+        return v2;
+    }
+};
+
 // Exact 1-Pole Bilinear Shelving Tilt EQ pivoted at 2.2 kHz (matches ss::law::tiltResponse to <= 0.01 dB!).
 struct ShelvingTilt {
     double s = 0.0;
@@ -64,7 +92,7 @@ struct ShelvingTilt {
     }
 };
 
-// ADAA1 Analog Console / Tape Drive (matches ss::law::consoleTransfer / consoleAntiderivative1!).
+// ADAA1 Console / Tape Drive (matches ss::law::consoleTransfer / consoleAntiderivative1!).
 struct AdaaConsoleDrive {
     double xPrev = 0.0;
     double f1Prev = 0.0;
@@ -82,6 +110,7 @@ struct AdaaConsoleDrive {
             primed = false;
             return in;
         }
+        // Musical headroom-preserving curve: 0..35% gives silky studio warmth, 65..100% saturates boldly!
         const double g = law::consoleDriveGain(d);
         const double x = std::clamp(in * g, -18.0, 18.0);
         const double f1 = law::consoleAntiderivative1(x);
@@ -98,15 +127,17 @@ struct AdaaConsoleDrive {
         }
         xPrev = x;
         f1Prev = f1;
-        // Smooth loudness compensation so turning Drive up adds analog glue & crispness without blowing up RMS!
-        const double comp = 1.0 / (1.0 + 0.52 * d);
-        return in * (1.0 - d * 0.35) + y * comp * (0.35 * d + 0.65);
+        // Compensate drive gain smoothly so Drive adds harmonic polish without jumping RMS
+        const double comp = 1.0 / (1.0 + 0.72 * d);
+        const double wet = d * d * 0.55 + d * 0.45;
+        return in * (1.0 - wet) + y * comp * wet;
     }
 };
 
-// Physical Stick Tip Impact Exciter (Wood Tip, Nylon Tip, Brush Wire, Rod Click, Rim Clack)
+// Physical Hertzian Stick Tip Impact Exciter (Wood Tip, Nylon Tip, Brush Wire, Rod Click, Rim Clack)
 struct StickExciter {
-    double env = 0.0;
+    double contactPhase = 1.0;
+    double contactAmp = 0.0;
     double lp = 0.0;
     double ringRe = 0.0;
     double ringIm = 0.0;
@@ -114,7 +145,8 @@ struct StickExciter {
     std::uint32_t rng = 0x19a5e3c1u;
 
     void reset(std::uint32_t seed = 0x19a5e3c1u) noexcept HBA_NONBLOCKING {
-        env = 0.0;
+        contactPhase = 1.0;
+        contactAmp = 0.0;
         lp = 0.0;
         ringRe = 0.0;
         ringIm = 0.0;
@@ -129,54 +161,60 @@ struct StickExciter {
 
     void strike(StickType type, double vel, double hardness) noexcept HBA_NONBLOCKING {
         const double v = std::clamp(vel, 0.05, 1.0);
-        env = v;
-        ringRe = v * (type == StickType::nylonTip ? 1.15 : (type == StickType::rimClack ? 1.35 : 0.85));
+        contactPhase = 0.0;
+        contactAmp = v;
+        ringRe = v * (type == StickType::nylonTip ? 0.88 : (type == StickType::rimClack ? 1.05 : 0.68));
         ringIm = 0.0;
-        brushEnv = (type == StickType::brushWire) ? v : (v * 0.15 * hardness);
+        brushEnv = (type == StickType::brushWire) ? v : (v * 0.12 * hardness);
     }
 
     double tick(double fs, StickType type, double hardness) noexcept HBA_NONBLOCKING {
-        if (env < 1.0e-5 && brushEnv < 1.0e-5 && (ringRe * ringRe + ringIm * ringIm) < 1.0e-10)
+        if (contactPhase >= 1.0 && brushEnv < 1.0e-5 && (ringRe * ringRe + ringIm * ringIm) < 1.0e-10)
             return 0.0;
         const double safeFs = std::max(fs, 8000.0);
         const double invFs = 1.0 / safeFs;
         const double h = std::clamp(hardness, 0.0, 1.0);
 
-        // Contact duration & resonant stick click pitch per tip material
-        double clickHz = 3600.0;
-        double envMs = 2.4;
-        double ringMs = 3.2;
+        // Realistic Hertzian stick-on-bronze contact duration & natural tip ping frequency
+        double clickHz = 3400.0;
+        double contactMs = 1.1;
+        double ringMs = 2.6;
         switch (type) {
         case StickType::woodTip:
-            clickHz = 2800.0 + 3600.0 * h;
-            envMs = 2.8 - 1.4 * h;
-            ringMs = 3.5;
+            clickHz = 2600.0 + 3200.0 * h;
+            contactMs = 1.35 - 0.55 * h;
+            ringMs = 2.8;
             break;
         case StickType::nylonTip:
-            clickHz = 5200.0 + 5400.0 * h;
-            envMs = 1.5 - 0.6 * h;
-            ringMs = 2.4;
+            clickHz = 4800.0 + 4800.0 * h;
+            contactMs = 0.72 - 0.28 * h;
+            ringMs = 2.1;
             break;
         case StickType::brushWire:
-            clickHz = 6200.0 + 4800.0 * h;
-            envMs = 12.0 - 5.0 * h;
-            ringMs = 4.5;
+            clickHz = 6000.0 + 4200.0 * h;
+            contactMs = 6.5 - 2.5 * h;
+            ringMs = 3.2;
             break;
         case StickType::rodClick:
-            clickHz = 4100.0 + 4200.0 * h;
-            envMs = 2.0;
-            ringMs = 5.5;
+            clickHz = 3800.0 + 3600.0 * h;
+            contactMs = 1.15;
+            ringMs = 4.2;
             break;
         case StickType::rimClack:
         default:
-            clickHz = 1850.0 + 2600.0 * h;
-            envMs = 3.2;
-            ringMs = 7.5;
+            clickHz = 1900.0 + 2400.0 * h;
+            contactMs = 1.6;
+            ringMs = 6.0;
             break;
         }
 
-        env *= std::exp(-invFs / std::max(0.0004, envMs * 0.001));
-        brushEnv *= std::exp(-invFs / 0.028);
+        double hertzEnv = 0.0;
+        if (contactPhase < 1.0) {
+            contactPhase = std::min(1.0, contactPhase + invFs / std::max(0.00025, contactMs * 0.001));
+            const double s = std::sin(law::kPi * contactPhase);
+            hertzEnv = contactAmp * s * std::sqrt(std::max(0.0, s)); // Physical Hertzian sin^(3/2) contact law!
+        }
+        brushEnv *= std::exp(-invFs / 0.024);
 
         const double w = law::kTwoPi * std::min(clickHz, safeFs * 0.42) * invFs;
         const double r = std::exp(-invFs / std::max(0.0006, ringMs * 0.001));
@@ -188,11 +226,11 @@ struct StickExciter {
         ringIm = nIm;
 
         const double white = nextWhite();
-        const double lpG = 1.0 - std::exp(-law::kTwoPi * (2200.0 + 11500.0 * h) * invFs);
+        const double lpG = 1.0 - std::exp(-law::kTwoPi * (2600.0 + 10500.0 * h) * invFs);
         lp += lpG * (white - lp);
         const double noiseSnap =
-            (type == StickType::brushWire) ? (white - lp * 0.65) * brushEnv * 0.72 : lp * env * 0.85;
-        return std::tanh((ringRe * 0.68 + noiseSnap) * 1.15);
+            (type == StickType::brushWire) ? (white - lp * 0.65) * brushEnv * 0.65 : lp * hertzEnv * 0.72;
+        return ringRe * 0.54 + noiseSnap * 0.78;
     }
 };
 
@@ -338,37 +376,58 @@ struct OverheadRoom {
     }
 };
 
-// Vintage 12-Bit Drum-Sampler Clock Reduction & Soft Quantizer
+// Authentic Vintage 12-Bit Drum-Sampler DAC: TPDF Dithered Quantizer + Variable Clock + 2-Pole Reconstruction LPF!
 struct VintageClockCrunch {
     double holdL = 0.0;
     double holdR = 0.0;
     double phase = 0.0;
+    TptLowpass reconL{};
+    TptLowpass reconR{};
+    std::uint32_t rng = 0x91e10da5u;
 
     void reset() noexcept HBA_NONBLOCKING {
         holdL = 0.0;
         holdR = 0.0;
         phase = 0.0;
+        reconL.reset();
+        reconR.reset();
+        rng = 0x91e10da5u;
+    }
+
+    double nextTri() noexcept HBA_NONBLOCKING {
+        rng = rng * 1664525u + 1013904223u;
+        const double u1 = static_cast<double>(rng >> 8) * (1.0 / 16777216.0);
+        rng = rng * 1664525u + 1013904223u;
+        const double u2 = static_cast<double>(rng >> 8) * (1.0 / 16777216.0);
+        return u1 - u2; // Triangular PDF dither in [-1, 1]
     }
 
     void process(double& ioL, double& ioR, double crunch01, double fs) noexcept HBA_NONBLOCKING {
         const double c = std::clamp(crunch01, 0.0, 1.0);
         if (c < 1.0e-4)
             return;
-        // Clock sweeps smoothly from 42 kHz down to 8.5 kHz (classic gritty 90s house/jungle cymbal crunch!)
-        const double targetClock = 42000.0 * std::pow(8500.0 / 42000.0, c);
-        const double inc = std::clamp(targetClock / std::max(fs, 8000.0), 0.04, 1.0);
+        const double safeFs = std::max(fs, 8000.0);
+        // Classic vintage sampler clock 44.1 kHz -> 10.5 kHz with 2-pole anti-imaging DAC reconstruction LPF!
+        const double targetClock = 44100.0 * std::pow(10500.0 / 44100.0, c);
+        const double inc = std::clamp(targetClock / safeFs, 0.05, 1.0);
         phase += inc;
         if (phase >= 1.0) {
             phase -= std::floor(phase);
-            // Smooth bit depth 16-bit -> 7.5-bit
-            const double bits = 15.0 - 7.5 * c;
+            // Smooth 15.5-bit -> 9.0-bit with TPDF dither so cymbal tails never crackle or gate!
+            const double bits = 15.5 - 6.5 * c;
             const double levels = std::exp2(bits);
-            holdL = std::round(ioL * levels) / levels;
-            holdR = std::round(ioR * levels) / levels;
+            const double dither = nextTri() * (0.45 / levels);
+            holdL = std::round((ioL + dither) * levels) / levels;
+            holdR = std::round((ioR - dither) * levels) / levels;
         }
-        const double wet = std::min(1.0, c * 1.45);
-        ioL = ioL * (1.0 - wet) + holdL * wet;
-        ioR = ioR * (1.0 - wet) + holdR * wet;
+        // Warm analog DAC output reconstruction filter tracks sample-clock Nyquist smoothly
+        const double reconHz = std::clamp(targetClock * 0.45, 3200.0, safeFs * 0.43);
+        const double filtL = reconL.tick(holdL, reconHz, 0.72, safeFs);
+        const double filtR = reconR.tick(holdR, reconHz, 0.72, safeFs);
+
+        const double wet = std::min(1.0, c * 1.15);
+        ioL = ioL * (1.0 - wet) + filtL * wet;
+        ioR = ioR * (1.0 - wet) + filtR * wet;
     }
 };
 

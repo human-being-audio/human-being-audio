@@ -31,7 +31,7 @@ PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Sistrum", parameterLayout()), values_(state, kParams),
       curves(state, defaultModCurves(), "SistrumCurves", false), groove(state), modulation(state),
-      presets(state, curves, groove, modulation) {
+      presets(state, curves, groove, modulation, grooveLocked_) {
     renderQuality.onChange = [this] {
         triggerAsyncUpdate();
         bouncer.invalidate();
@@ -63,6 +63,8 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
 void PluginProcessor::handleAsyncUpdate() {
     if (pendingStateReload_.exchange(false, std::memory_order_acq_rel)) {
         learn_.restore(state.state);
+        grooveLocked_.store(static_cast<bool>(state.state.getProperty(kGrooveLockProp, false)),
+                            std::memory_order_release);
         presets.reloadFromState();
         history = {};
     }
@@ -274,6 +276,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
     if (mm == nullptr || mm->isThisTheMessageThread()) {
         learn_.restore(state.state);
+        grooveLocked_.store(static_cast<bool>(state.state.getProperty(kGrooveLockProp, false)),
+                            std::memory_order_release);
         presets.reloadFromState();
         history = {};
         syncQualityLatency();

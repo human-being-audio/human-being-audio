@@ -8,6 +8,7 @@
 #include <hba/host/curve_store.h>
 #include <hba/host/studio_preset_bank.h>
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,6 +24,7 @@ struct PresetTraits {
         CurveStore& curves;
         GrooveStore& groove;
         RouteStore& routes;
+        const std::atomic<bool>& grooveLocked;
     };
     static constexpr const char* nameProperty = "SistrumPresetName";
     static constexpr std::string_view opening = "";

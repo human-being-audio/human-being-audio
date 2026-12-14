@@ -149,7 +149,12 @@
         {
             "source": "Macro 1",
             "dest": "shakerRes",
-            "amount": -0.962
+            "amount": -0.925
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.36
         },
         {
             "source": "Macro 2",
@@ -164,27 +169,27 @@
         {
             "source": "Macro 3",
             "dest": "plateLevel",
-            "amount": 0.659
+            "amount": 0.635
         },
         {
             "source": "Macro 3",
             "dest": "metalLevel",
-            "amount": 0.376
+            "amount": 0.353
         },
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.18
         },
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.969
+            "amount": 0.936
         },
         {
             "source": "Macro 4",
             "dest": "hpRes",
-            "amount": 0.453
+            "amount": 0.4
         },
         {
             "source": "Macro 4",
@@ -192,14 +197,29 @@
             "amount": -0.65
         },
         {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.28
+        },
+        {
             "source": "Macro 5",
             "dest": "pitchTune",
-            "amount": 0.396
+            "amount": -0.417
         },
         {
             "source": "Macro 5",
             "dest": "shakerFlick",
             "amount": 0.622
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shakerTone",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.24
         },
         {
             "source": "Macro 6",
@@ -209,12 +229,12 @@
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": -0.578
+            "amount": -0.6
         },
         {
             "source": "Macro 6",
-            "dest": "airLevel",
-            "amount": 0.471
+            "dest": "outputGain",
+            "amount": -0.26
         },
         {
             "source": "Macro 7",
@@ -225,6 +245,11 @@
             "source": "Macro 7",
             "dest": "attackMs",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.26
         },
         {
             "source": "Macro 8",

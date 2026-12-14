@@ -41,12 +41,14 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual hba::dsp::Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
-    // 4-lane 32-step polymetric micro-groove pattern access + undo gesture brackets.
+    // 4-lane 32-step polymetric micro-groove pattern access + undo gesture brackets + Sequence Hold across presets.
     virtual GroovePattern groove() const = 0;
     virtual std::uint64_t grooveRevision() const { return 0; }
     virtual void setGroove(const GroovePattern& pattern) = 0;
     virtual void beginGrooveEdit() { beginMatrixEdit(); }
     virtual void endGrooveEdit() { endMatrixEdit(); }
+    virtual bool grooveLocked() const { return false; }
+    virtual void setGrooveLocked(bool /*locked*/) {}
 
     // Real-time audio-thread telemetry snapshot (read on UI thread).
     virtual const Telemetry& visuals() const = 0;

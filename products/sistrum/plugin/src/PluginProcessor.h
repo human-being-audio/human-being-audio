@@ -64,6 +64,14 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         touchCmd_.store(packTouchCmd(active, strikePos, clutchOpen), std::memory_order_release);
     }
 
+    // Session-persistent Sequence Hold: keeps the 4-lane pattern & groove mode running across preset changes.
+    static constexpr const char* kGrooveLockProp = "grooveLock";
+    bool isGrooveLocked() const noexcept { return grooveLocked_.load(std::memory_order_acquire); }
+    void setGrooveLocked(bool locked) {
+        grooveLocked_.store(locked, std::memory_order_release);
+        state.state.setProperty(kGrooveLockProp, locked, nullptr);
+    }
+
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
         ModCurves curves = defaultModCurves();
@@ -88,6 +96,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     GrooveStore groove;
     RouteStore modulation;
     Bouncer bouncer;
+    std::atomic<bool> grooveLocked_{false};
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { bouncer.invalidate(); }};
     TelemetryChannel telemetry;

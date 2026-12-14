@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Stochastic PhISEM Granular Shaker & Micro-Particle Engine:
-// 6 physical shaker/rattle bodies, raised-sine wrist-throw acceleration envelope with natural back-flick,
-// 3 resonant shell/grain modes, stereo bead scatter, and live 24-particle telemetry for the GPU Particle Chamber!
+// 6 physical shaker/rattle bodies, raised-sine wrist-throw acceleration with natural back-flick,
+// unity-gain shell formants, authentic dual-physics Tambourine brass jingles + hoop thump,
+// damped micro-grain bead collisions, stereo scatter, and live 24-particle telemetry!
 #pragma once
 
 #include "ss/dsp_law.h"
@@ -19,26 +20,28 @@ namespace ss::dsp {
 struct ShakerBodySpec {
     std::array<double, 3> ratios{}; // 3 resonant shell/grain formant ratios relative to shakerTone
     std::array<double, 3> gains{};  // relative formant balance
-    double baseQ = 2.4;             // base resonator Q
+    double baseQ = 2.0;             // base resonator Q
     double rateScale = 1.0;         // collision probability density multiplier
     double decayScale = 1.0;        // gesture duration multiplier
+    double silkBed = 0.24;          // continuous micro-friction bed ratio
 };
 
 inline constexpr std::array<ShakerBodySpec, static_cast<std::size_t>(ShakerModel::count)> kShakerSpecs{{
-    // 0. Egg Shaker: crisp fine plastic beads in tight oval shell
-    {{0.82, 1.24, 1.85}, {0.72, 1.00, 0.78}, 2.1, 1.45, 0.90},
-    // 1. Cabasa: dense steel-bead chain scraping corrugated aluminum cylinder
-    {{0.74, 1.16, 1.72}, {0.82, 1.00, 0.90}, 2.7, 2.05, 1.05},
-    // 2. Tambourine: shimmering twin-brass jingles with ringing chime Q!
-    {{0.68, 1.18, 1.76}, {0.78, 1.00, 0.95}, 6.2, 0.95, 1.35},
-    // 3. Maraca: warm hollow gourd housing + dry wooden seeds
-    {{0.54, 0.96, 1.56}, {1.00, 0.92, 0.58}, 2.4, 1.20, 1.10},
-    // 4. Rainstick: slow cascading multi-grain interior trickle
-    {{0.62, 1.08, 1.82}, {0.86, 1.00, 0.68}, 3.1, 0.85, 2.20},
-    // 5. Glass Grit: crystalline micro-shard high-Q sparkle & IDM grain dust
-    {{0.92, 1.52, 2.34}, {0.72, 1.00, 0.96}, 7.6, 1.25, 0.95},
+    // 0. Egg Shaker: fine silky plastic beads inside oval shell (4.4 / 7.8 / 11.8 kHz around 5.8 kHz)
+    {{0.78, 1.32, 1.98}, {0.62, 1.00, 0.72}, 1.75, 1.65, 0.88, 0.30},
+    // 1. Cabasa: high-density steel-bead chain scraping corrugated aluminum cylinder
+    {{0.70, 1.24, 1.92}, {0.72, 1.00, 0.84}, 2.10, 1.95, 1.02, 0.28},
+    // 2. Tambourine: wooden frame + paired twin brass jingles (coupled jingle bank added below!)
+    {{0.86, 1.38, 1.96}, {0.65, 1.00, 0.88}, 3.60, 1.15, 1.28, 0.20},
+    // 3. Maraca: warm hollow wooden gourd housing + dry wooden seeds
+    {{0.44, 0.88, 1.54}, {1.00, 0.92, 0.56}, 2.15, 1.30, 1.08, 0.22},
+    // 4. Rainstick: slow cascading multi-grain bamboo tube trickle
+    {{0.56, 1.12, 1.88}, {0.78, 1.00, 0.64}, 2.40, 0.95, 2.10, 0.26},
+    // 5. Glass Grit: crystalline high-Q micro-shard sparkle & organic grain dust
+    {{0.88, 1.48, 2.24}, {0.68, 1.00, 0.86}, 5.20, 1.35, 0.94, 0.16},
 }};
 
+// Unity-gain TPT SVF bandpass (0 dB peak gain at any Q — eliminates high-Q resonance overload!)
 struct BiquadBand {
     double s1 = 0.0;
     double s2 = 0.0;
@@ -49,8 +52,8 @@ struct BiquadBand {
     }
 
     double tick(double x, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
-        const double fc = std::clamp(fcHz, 80.0, fs * 0.44);
-        const double qSafe = std::clamp(q, 0.6, 20.0);
+        const double fc = std::clamp(fcHz, 120.0, fs * 0.44);
+        const double qSafe = std::clamp(q, 0.6, 18.0);
         const double g = std::tan(law::kPi * fc / fs);
         const double k = 1.0 / qSafe;
         const double a1 = 1.0 / (1.0 + g * (g + k));
@@ -61,11 +64,13 @@ struct BiquadBand {
         const double v2 = s2 + a2 * s1 + a3 * v3;
         s1 = 2.0 * v1 - s1;
         s2 = 2.0 * v2 - s2;
-        return v1 * std::sqrt(k);
+        return k * v1; // Exact 0 dB peak gain regardless of Q!
     }
 };
 
 struct ShakerEngine {
+    static constexpr int kJingleModes = 6;
+
     double fwdPhase = 1.0; // 0..1 raised-sine wrist throw gesture
     double fwdAmp = 0.0;
     double flickPendingVel = 0.0;
@@ -73,8 +78,19 @@ struct ShakerEngine {
     double backPhase = 1.0;
     double backAmp = 0.0;
     double activitySmooth = 0.0;
+
+    // Damped micro-grain impulse envelopes (eliminates harsh 1-sample clickiness)
+    double grainEnvL = 0.0;
+    double grainEnvR = 0.0;
     double grainLpL = 0.0;
     double grainLpR = 0.0;
+
+    // Authentic Tambourine wooden frame thump + 6 shimmering stereo brass jingle modes
+    double hoopRe = 0.0;
+    double hoopIm = 0.0;
+    std::array<double, kJingleModes> jRe{};
+    std::array<double, kJingleModes> jIm{};
+
     std::array<BiquadBand, 3> resL{};
     std::array<BiquadBand, 3> resR{};
     std::uint32_t rng = 0x3c91a72du;
@@ -95,8 +111,16 @@ struct ShakerEngine {
         backPhase = 1.0;
         backAmp = 0.0;
         activitySmooth = 0.0;
+        grainEnvL = 0.0;
+        grainEnvR = 0.0;
         grainLpL = 0.0;
         grainLpR = 0.0;
+        hoopRe = 0.0;
+        hoopIm = 0.0;
+        for (int i = 0; i < kJingleModes; ++i) {
+            jRe[static_cast<std::size_t>(i)] = 0.0;
+            jIm[static_cast<std::size_t>(i)] = 0.0;
+        }
         for (int i = 0; i < 3; ++i) {
             resL[static_cast<std::size_t>(i)].reset();
             resR[static_cast<std::size_t>(i)].reset();
@@ -123,10 +147,11 @@ struct ShakerEngine {
     void trigger(double velocity, double decayMs, double flickAmt) noexcept HBA_NONBLOCKING {
         const double v = std::clamp(velocity, 0.05, 1.0);
         fwdPhase = 0.0;
-        fwdAmp = std::min(1.3, v);
+        fwdAmp = std::min(1.15, v);
+        hoopRe += v * 0.32;
         if (flickAmt > 0.04) {
             // Natural wrist rebound back-flick following forward throw!
-            flickPendingVel = v * (0.38 + 0.52 * std::clamp(flickAmt, 0.0, 1.0));
+            flickPendingVel = v * (0.34 + 0.48 * std::clamp(flickAmt, 0.0, 1.0));
             flickDelaySec = std::clamp(decayMs * 0.00055, 0.026, 0.095);
         } else {
             flickPendingVel = 0.0;
@@ -151,44 +176,50 @@ struct ShakerEngine {
             flickDelaySec -= invFs;
             if (flickDelaySec <= 0.0) {
                 backPhase = 0.0;
-                backAmp = std::min(1.15, flickPendingVel);
+                backAmp = std::min(1.0, flickPendingVel);
                 flickPendingVel = 0.0;
             }
         }
 
-        // Smooth human wrist-throw arc (skewed raised sine: crisp swell, smooth natural decay!)
+        // Smooth human wrist-throw arc (skewed raised sine: natural swell & smooth decay!)
         const double durSec = std::max(0.022, decayMs * 0.001 * sp.decayScale);
         double fwdEnv = 0.0;
         if (fwdPhase < 1.0) {
             fwdPhase = std::min(1.0, fwdPhase + invFs / durSec);
-            // Skew peak to ~24% of throw duration for authentic "shh-k!" forward wrist accent
-            const double warped = std::pow(fwdPhase, 0.58);
+            // Maracas peak slightly later as seeds collect and strike the far gourd wall
+            const double skew = (model == ShakerModel::maraca) ? 0.72 : 0.56;
+            const double warped = std::pow(fwdPhase, skew);
             fwdEnv = fwdAmp * std::sin(law::kPi * warped);
         }
         double backEnv = 0.0;
         if (backPhase < 1.0) {
-            backPhase = std::min(1.0, backPhase + invFs / (durSec * 0.78));
+            backPhase = std::min(1.0, backPhase + invFs / (durSec * 0.76));
             const double warped = std::pow(backPhase, 0.65);
             backEnv = backAmp * std::sin(law::kPi * warped);
         }
 
-        const double totalShake = std::min(1.4, fwdEnv + backEnv * 0.88);
-        if (totalShake < 1.0e-5 && activitySmooth < 1.0e-5) {
+        const double totalShake = std::min(1.25, fwdEnv + backEnv * 0.82);
+        const bool isTamb = (model == ShakerModel::tambourine);
+        if (totalShake < 1.0e-5 && activitySmooth < 1.0e-5 && !isTamb) {
             return {0.0, 0.0, 0.0};
         }
 
-        // PhISEM stochastic Poisson particle collision arrival rate + fine continuous silk bed!
-        const double effDensity = (0.18 + 0.82 * std::clamp(density01, 0.0, 1.0)) * sp.rateScale;
-        const double ratePerSec = 1400.0 + 16500.0 * effDensity * effDensity;
-        const double pCollide = std::clamp(ratePerSec * invFs * (0.24 + 0.76 * totalShake), 0.0, 0.90);
+        // PhISEM stochastic Poisson particle collision stream with damped micro-grain envelopes
+        const double effDensity = (0.20 + 0.80 * std::clamp(density01, 0.0, 1.0)) * sp.rateScale;
+        const double ratePerSec = 1800.0 + 18500.0 * effDensity * effDensity;
+        const double pCollide = std::clamp(ratePerSec * invFs * (0.20 + 0.80 * totalShake), 0.0, 0.92);
 
-        double impL = nextWhite() * totalShake * 0.14 * effDensity; // fine continuous sand-silk friction bed
-        double impR = nextWhite() * totalShake * 0.14 * effDensity;
+        const double grainDamp = std::exp(-invFs / 0.00038);
+        grainEnvL *= grainDamp;
+        grainEnvR *= grainDamp;
+
+        double jingleExcite = 0.0;
         if (nextUniform() < pCollide) {
-            const double amp = nextWhite() * totalShake * (0.58 + 0.58 / std::sqrt(0.45 + effDensity));
-            const double pan = nextWhite() * 0.62 * std::clamp(panSpread, 0.0, 1.0);
-            impL += amp * (1.0 - pan);
-            impR += amp * (1.0 + pan);
+            const double amp = totalShake * (0.48 + 0.42 / std::sqrt(0.55 + effDensity));
+            const double pan = nextWhite() * 0.56 * std::clamp(panSpread, 0.0, 1.0);
+            grainEnvL = std::min(1.6, grainEnvL + amp * (1.0 - pan));
+            grainEnvR = std::min(1.6, grainEnvR + amp * (1.0 + pan));
+            jingleExcite = amp * nextWhite();
 
             // Spawn visual bead spark for GPU Particle Chamber!
             const auto pi = static_cast<std::size_t>(nextParticle);
@@ -197,15 +228,22 @@ struct ShakerEngine {
             py[pi] = 0.14f + 0.72f * static_cast<float>(nextUniform());
             pvx[pi] = static_cast<float>((fwdEnv >= backEnv ? 1.0 : -1.0) * (0.8 + 1.4 * totalShake));
             pvy[pi] = static_cast<float>(nextWhite() * 1.4);
-            pAmp[pi] = std::clamp(static_cast<float>(std::abs(amp) * 0.85), 0.25f, 1.0f);
+            pAmp[pi] = std::clamp(static_cast<float>(amp * 0.85), 0.22f, 1.0f);
         }
 
-        // Soften individual bead impulses slightly (14 kHz acoustic grain roll-off -> silky, zero harsh click!)
-        const double lpA = 1.0 - std::exp(-law::kTwoPi * 13500.0 * invFs);
-        grainLpL += lpA * (impL - grainLpL);
-        grainLpR += lpA * (impR - grainLpR);
+        // Silky continuous sand-friction bed + micro-grain burst carrier (clean tactile texture, zero crackle!)
+        const double nL = nextWhite();
+        const double nR = nextWhite();
+        const double silk = totalShake * sp.silkBed * (0.65 + 0.35 * effDensity);
+        const double rawL = nL * (silk + grainEnvL * 0.62);
+        const double rawR = nR * (silk + grainEnvR * 0.62);
 
-        // Pass particle impulse stream through the 3 physical housing/grain formants
+        // Acoustic grain softening roll-off (14.5 kHz) so beads sound silky and natural
+        const double lpA = 1.0 - std::exp(-law::kTwoPi * 14500.0 * invFs);
+        grainLpL += lpA * (rawL - grainLpL);
+        grainLpR += lpA * (rawR - grainLpR);
+
+        // Pass grain stream through the 3 unity-gain physical shell/cavity formants
         const double baseQ = sp.baseQ * (0.55 + 1.55 * std::clamp(res01, 0.0, 1.0));
         double sumL = 0.0;
         double sumR = 0.0;
@@ -213,12 +251,51 @@ struct ShakerEngine {
             const auto ub = static_cast<std::size_t>(b);
             const double fc = toneHz * sp.ratios[ub];
             sumL += resL[ub].tick(grainLpL, fc, baseQ, safeFs) * sp.gains[ub];
-            sumR += resR[ub].tick(grainLpR, fc * 1.015, baseQ, safeFs) * sp.gains[ub];
+            sumR += resR[ub].tick(grainLpR, fc * 1.016, baseQ, safeFs) * sp.gains[ub];
+        }
+
+        // Dual-Physics Tambourine: subtle wooden hoop resonance + short, crisp colliding brass jingle pairs!
+        if (isTamb) {
+            // Subtle warm wooden frame thump (340 Hz, 11 ms decay)
+            const double hw = law::kTwoPi * 340.0 * invFs;
+            const double hr = std::exp(-invFs / 0.011);
+            const double hc = std::cos(hw) * hr;
+            const double hs = std::sin(hw) * hr;
+            const double nhRe = hc * hoopRe - hs * hoopIm;
+            const double nhIm = hs * hoopRe + hc * hoopIm;
+            hoopRe = nhRe;
+            hoopIm = nhIm;
+
+            // 6 short colliding brass jingle modes (6.2..14.4 kHz, 18..48 ms physical pair-damped decay — zero
+            // whistle!)
+            constexpr std::array<double, kJingleModes> kJingleHz{6240.0, 7490.0, 8860.0, 10320.0, 12180.0, 14250.0};
+            const double jScale = std::clamp(toneHz / 5200.0, 0.72, 1.35);
+            const double jTau = std::clamp(0.018 + 0.032 * std::clamp(res01, 0.0, 1.0), 0.016, 0.052);
+            double jL = 0.0;
+            double jR = 0.0;
+            for (int m = 0; m < kJingleModes; ++m) {
+                const auto um = static_cast<std::size_t>(m);
+                const double fJ = std::min(kJingleHz[um] * jScale, safeFs * 0.43);
+                const double wJ = law::kTwoPi * fJ * invFs;
+                const double rJ = std::exp(-invFs / (jTau / (1.0 + 0.16 * static_cast<double>(m))));
+                const double cJ = std::cos(wJ) * rJ;
+                const double sJ = std::sin(wJ) * rJ;
+                const double ex = (jingleExcite * 0.022 + ((m & 1) ? nR : nL) * totalShake * 0.0032);
+                const double nr = cJ * jRe[um] - sJ * jIm[um] + ex;
+                const double ni = sJ * jRe[um] + cJ * jIm[um];
+                jRe[um] = nr;
+                jIm[um] = ni;
+                const double pJ = ((m & 1) ? 0.38 : -0.38) * panSpread;
+                jL += nr * (1.0 - pJ);
+                jR += nr * (1.0 + pJ);
+            }
+            sumL = sumL * 0.86 + jL * 0.22 + hoopRe * 0.11;
+            sumR = sumR * 0.86 + jR * 0.22 + hoopRe * 0.11;
         }
 
         const double smoothA = 1.0 - std::exp(-invFs / 0.018);
         activitySmooth += smoothA * (std::clamp(totalShake, 0.0, 1.0) - activitySmooth);
-        return {sumL * 0.68, sumR * 0.68, activitySmooth};
+        return {sumL * 0.85, sumR * 0.85, activitySmooth};
     }
 
     // Advance 24 particle visual coordinates once per audio block (zero overhead at audio rate!)

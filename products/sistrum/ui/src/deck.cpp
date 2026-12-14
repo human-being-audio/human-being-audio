@@ -706,7 +706,7 @@ class GrooveEditorCanvas final : public visage::Frame, public Live {
         canvas.roundedRectangle(rc.x, rc.y, rc.w, rc.h, ctx_.px(3.5f));
         canvas.setColor(active ? hba::ui::colour::withAlpha(col, 0.72f) : t.inkA(0.14f));
         canvas.roundedRectangleBorder(rc.x, rc.y, rc.w, rc.h, ctx_.px(3.5f), ctx_.px(1.0f));
-        caps(canvas, ctx_, lbl, rc.x, rc.y, rc.h, active ? 1.0f : 0.76f, 7.6f, visage::Font::kCenter, rc.w,
+        caps(canvas, ctx_, lbl, rc.x, rc.y, rc.h, active ? 1.0f : 0.76f, 7.0f, visage::Font::kCenter, rc.w,
              active ? col : hba::kit::kInk);
     }
 
@@ -728,7 +728,7 @@ class GrooveEditorCanvas final : public visage::Frame, public Live {
         float rx = width() - ctx_.px(8.0f);
         pageBtn_ = {rx - ctx_.px(34.0f), y, ctx_.px(34.0f), bh};
         rx = pageBtn_.x - gap;
-        clrBtn_ = {rx - ctx_.px(24.0f), y, ctx_.px(24.0f), bh};
+        clrBtn_ = {rx - ctx_.px(25.0f), y, ctx_.px(25.0f), bh};
         rx = clrBtn_.x - gap;
         rotRightBtn_ = {rx - ctx_.px(16.0f), y, ctx_.px(16.0f), bh};
         rx = rotRightBtn_.x - gap;
@@ -781,6 +781,9 @@ std::unique_ptr<Page> grooveStationPage(Context& ctx) {
     Page& p = *page;
     p.setRole("Four polymetric percussion lanes with velocity, clutch openness, micro-timing, ratchets & probability.");
     p.tokens(ParamId::grooveMode, "LOOP MODE", 11.0f, 11.0f);
+    p.choices([] { return std::vector<std::string>{"Follow Preset", "Hold Sequence"}; },
+              [&ctx] { return ctx.model.grooveLocked() ? 1 : 0; },
+              [&ctx](int choice) { ctx.model.setGrooveLocked(choice == 1); }, "ON PRESET CHANGE", 11.0f, 11.0f);
     p.chooser(ParamId::grooveRate, "STEP RATE");
     p.toggle(ParamId::grooveChoke, "Auto-Choke Open Hats");
 

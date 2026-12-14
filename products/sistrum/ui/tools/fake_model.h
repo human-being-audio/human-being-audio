@@ -68,6 +68,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         ++grooveRev_;
         engine_.setGroove(groove_);
     }
+    bool grooveLocked() const override { return grooveLocked_; }
+    void setGrooveLocked(bool locked) override { grooveLocked_ = locked; }
 
     int openGestures() const noexcept {
         return hba::kit::SnapshotGestures<Model>::openGestures() + (grooveOpen_ ? 1 : 0);
@@ -173,11 +175,19 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   private:
     void applyPreset(const Preset& p) {
         presetName_ = p.name;
-        params_ = p.params;
+        if (grooveLocked_) {
+            for (std::size_t i = 0; i < kParamCount; ++i) {
+                const auto id = static_cast<ParamId>(i);
+                if (!isGrooveParam(id))
+                    params_[id] = p.params[id];
+            }
+        } else {
+            params_ = p.params;
+            groove_ = p.groove;
+            ++grooveRev_;
+        }
         routes_ = p.routes;
         curves_ = p.curves;
-        groove_ = p.groove;
-        ++grooveRev_;
         macroNames_ = p.macroNames;
         engine_.setModRoutes(routes_);
         engine_.setModCurves(curves_);
@@ -193,6 +203,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     GroovePattern groove_{};
     std::uint64_t grooveRev_ = 0;
     bool grooveOpen_ = false;
+    bool grooveLocked_ = false;
     std::array<std::string, kMacroCount> macroNames_{"Clutch", "Shimmer", "Metal", "Crunch",
                                                      "Shaker", "Punch",   "Room",  "Swing"};
     std::string presetName_ = "Init";

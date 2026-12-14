@@ -204,3 +204,63 @@ TEST_CASE("Sistrum RenderQuality switches cleanly between live and offline bounc
     REQUIRE(session.restored == 2);
     REQUIRE(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("Sistrum Sequence Hold preserves groove pattern, mode, and continuous playback across preset changes",
+          "[plugin]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    ss::PluginModel model(proc);
+
+    // Load a Top-Loop preset, customize groove + set Latch mode, and enable Sequence Hold
+    const auto all = model.presets();
+    REQUIRE(all.size() >= 60u);
+    model.loadPreset(48);
+    model.begin(ss::ParamId::grooveMode);
+    model.set(ss::ParamId::grooveMode, 2.0f); // Latch
+    model.end(ss::ParamId::grooveMode);
+    model.begin(ss::ParamId::grooveSwing);
+    model.set(ss::ParamId::grooveSwing, 0.44f);
+    model.end(ss::ParamId::grooveSwing);
+
+    auto heldPat = ss::makeTechnoGroovePattern();
+    heldPat.lanes[0][2].active = true;
+    heldPat.lanes[0][2].ratchet = 3;
+    model.beginGrooveEdit();
+    model.setGroove(heldPat);
+    model.endGrooveEdit();
+
+    model.setGrooveLocked(true);
+    REQUIRE(model.grooveLocked());
+
+    // Switch to a single-shot preset (normally grooveMode=Off) and a cymbal preset — sequence must hold!
+    model.loadPreset(1);
+    REQUIRE(proc.currentParams().choice(ss::ParamId::grooveMode) == 2);
+    REQUIRE(std::abs(proc.currentParams()[ss::ParamId::grooveSwing] - 0.44f) < 0.01f);
+    REQUIRE(proc.groove.get() == heldPat);
+
+    // Verify continuous latched groove playback keeps firing audio right after changing presets!
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    float peakAfterSwitch = 0.0f;
+    for (int b = 0; b < 48; ++b) {
+        buf.clear();
+        midi.clear();
+        proc.processBlock(buf, midi);
+        for (int ch = 0; ch < 2; ++ch) {
+            const float* d = buf.getReadPointer(ch);
+            for (int i = 0; i < 256; ++i) {
+                REQUIRE(std::isfinite(d[i]));
+                peakAfterSwitch = std::max(peakAfterSwitch, std::abs(d[i]));
+            }
+        }
+    }
+    REQUIRE(peakAfterSwitch > 0.02f);
+
+    // Session state round-trip preserves grooveLocked
+    juce::MemoryBlock stateBytes;
+    proc.getStateInformation(stateBytes);
+    auto p2 = std::make_unique<ss::PluginProcessor>();
+    p2->prepareToPlay(48000.0, 256);
+    p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    REQUIRE(p2->isGrooveLocked());
+}

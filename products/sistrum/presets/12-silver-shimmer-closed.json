@@ -188,13 +188,18 @@
         },
         {
             "source": "Macro 3",
+            "dest": "platePitch",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.16
         },
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.828
+            "amount": 0.774
         },
         {
             "source": "Macro 4",
@@ -202,19 +207,24 @@
             "amount": -1.0
         },
         {
-            "source": "Macro 5",
-            "dest": "shakerLevel",
-            "amount": 0.871
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": 0.14
         },
         {
             "source": "Macro 5",
-            "dest": "shakerDensity",
-            "amount": 0.367
+            "dest": "shakerLevel",
+            "amount": 0.541
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shakerDecay",
+            "amount": -0.35
         },
         {
             "source": "Macro 5",
             "dest": "outputGain",
-            "amount": -0.24
+            "amount": -0.32
         },
         {
             "source": "Macro 6",
@@ -224,12 +234,12 @@
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": 0.467
+            "amount": 0.511
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.12
+            "amount": -0.18
         },
         {
             "source": "Macro 7",
@@ -243,8 +253,13 @@
         },
         {
             "source": "Macro 7",
+            "dest": "shakerDecay",
+            "amount": 0.545
+        },
+        {
+            "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.14
         },
         {
             "source": "Macro 8",

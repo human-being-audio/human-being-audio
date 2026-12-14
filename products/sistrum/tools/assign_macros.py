@@ -224,7 +224,9 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         crunch_val = float(p.get("crunch", 0.0))
         tgt_tone = 1800.0 if (cur_tone > 4800.0 or crunch_val > 0.40) else 10800.0
         add(1, "shakerTone", octave_amt(cur_tone, tgt_tone, 2.5))
-        add(1, "shakerRes", linear_amt(float(p.get("shakerRes", 0.4)), 0.88 if float(p.get("shakerRes", 0.4)) < 0.55 else 0.05, 0.80))
+        cur_res = float(p.get("shakerRes", 0.4))
+        add(1, "shakerRes", linear_amt(cur_res, 0.85 if cur_res < 0.55 else 0.08, 0.80))
+        add(1, "outputGain", -0.36 if cur_res >= 0.55 else -0.10)
     elif is_cymbal:
         cur_sp = float(p.get("plateStrike", 0.55))
         tgt_sp = 0.04 if cur_sp > 0.45 else 0.98
@@ -236,14 +238,18 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
             add(1, "outputGain", -0.22)
     elif cat == "Industrial Metal":
         cur_cl = float(p.get("clutchOpen", 0.45))
-        tgt_cl = 0.96 if cur_cl < 0.55 else 0.03
+        tgt_cl = 0.96 if cur_cl < 0.55 else 0.06
         add(1, "clutchOpen", linear_amt(cur_cl, tgt_cl, 1.0))
         cur_sp = float(p.get("plateStrike", 0.55))
-        add(1, "plateStrike", linear_amt(cur_sp, 0.96 if cur_sp < 0.50 else 0.05, 0.95))
+        add(1, "plateStrike", linear_amt(cur_sp, 0.96 if cur_sp < 0.50 else 0.42, 0.95))
         cur_ms = float(p.get("metalSpread", 0.50))
         add(1, "metalSpread", linear_amt(cur_ms, 0.96 if cur_ms < 0.55 else 0.08, 0.90))
-        if cur_cl < 0.55:
-            add(1, "outputGain", -0.20)
+        if cur_cl < 0.55 and (cur_sp >= 0.35 or p.get("grooveMode", "Off") != "Off"):
+            add(1, "outputGain", -0.28)
+        elif cur_cl >= 0.55 and cur_sp >= 0.50:
+            add(1, "outputGain", -0.26)
+        elif cur_cl < 0.55:
+            add(1, "outputGain", -0.06)
     else:
         cur_cl = float(p.get("clutchOpen", 0.18))
         tgt_cl = 0.96 if cur_cl < 0.50 else 0.03
@@ -268,52 +274,64 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         add(2, "metalBpFreq", octave_amt(cur_bp, tgt_bp, 3.0))
         cur_mf = float(p.get("metalFreq", 360.0))
         tgt_mf = cur_mf * (0.52 if sweep_down else 1.85)
-        add(2, "metalFreq", octave_amt(cur_mf, tgt_mf, 2.5))
-        if sweep_down:
-            add(2, "outputGain", -0.30 if float(p.get("crunch", 0.0)) >= 0.45 else -0.22)
+        if not (cat == "Industrial Metal" and float(p.get("crunch", 0.0)) >= 0.55):
+            add(2, "metalFreq", octave_amt(cur_mf, tgt_mf, 2.5))
+        if cat == "Industrial Metal":
+            cur_ml = float(p.get("metalLevel", 0.70))
+            if cur_ml < 0.70:
+                add(2, "metalLevel", linear_amt(cur_ml, 0.94, 0.85))
+            if sweep_down:
+                add(2, "outputGain", -0.52 if float(p.get("crunch", 0.0)) >= 0.55 else -0.44)
+                if float(p.get("crunch", 0.0)) >= 0.55:
+                    add(2, "transPunch", -0.40)
+            else:
+                add(2, "outputGain", -0.14)
+        elif sweep_down:
+            add(2, "outputGain", -0.34 if float(p.get("crunch", 0.0)) >= 0.45 else -0.22)
 
     # ---- Macro 3: Bronze Plate Shimmer / Rivets / Metal Blend ----
     if is_shaker:
-        add(3, "plateLevel", linear_amt(float(p.get("plateLevel", 0.12)), 0.80, 0.85))
-        add(3, "metalLevel", linear_amt(float(p.get("metalLevel", 0.10)), 0.66, 0.85))
-        add(3, "outputGain", -0.16)
+        add(3, "plateLevel", linear_amt(float(p.get("plateLevel", 0.12)), 0.78, 0.85))
+        add(3, "metalLevel", linear_amt(float(p.get("metalLevel", 0.10)), 0.64, 0.85))
+        add(3, "outputGain", -0.18)
     else:
         cur_sh = float(p.get("plateShimmer", 0.45))
         cur_rv = float(p.get("plateRivets", 0.0))
         add(3, "plateShimmer", linear_amt(cur_sh, 0.98 if cur_sh < 0.68 else 0.04, 0.90))
         add(3, "plateRivets", linear_amt(cur_rv, 0.96 if cur_rv < 0.45 else 0.02, 0.90))
         cur_st = float(p.get("plateStretch", 0.32))
-        add(3, "plateStretch", linear_amt(cur_st, 0.65 if cur_st < 0.40 else -0.35, 0.80))
-        if is_cymbal and cur_sh < 0.58:
-            add(3, "outputGain", -0.32)
+        if float(p.get("shakerLevel", 0.0)) < 0.70:
+            add(3, "plateStretch", linear_amt(cur_st, 0.65 if cur_st < 0.40 else -0.35, 0.80))
+        if cat == "Industrial Metal":
+            add(3, "outputGain", -0.34 if cur_sh < 0.68 else -0.06)
+        elif is_cymbal:
+            add(3, "platePitch", -0.30 if cur_sh < 0.65 else 0.30)
+            is_bright_alloy = p.get("plateAlloy") in ("Titanium", "Bell Dome")
+            add(3, "outputGain", -0.40 if (is_bright_alloy and cur_sh < 0.45) else (-0.24 if cur_sh < 0.58 else -0.10))
         elif cur_sh < 0.68 or cur_rv < 0.45:
-            if float(p.get("shakerLevel", 0.0)) >= 0.70:
-                cur_pl = float(p.get("plateLevel", 0.55))
-                add(3, "plateLevel", linear_amt(cur_pl, min(0.88, cur_pl + 0.24), 0.85))
-                add(3, "platePitch", -0.52)
-                add(3, "outputGain", -0.22 if cur_pl < 0.55 else -0.14)
-            else:
-                add(3, "outputGain", -0.14)
+            is_ti = (p.get("plateAlloy") == "Titanium")
+            add(3, "platePitch", -0.48 if float(p.get("plateLevel", 0.65)) < 0.60 else -0.40)
+            add(3, "outputGain", -0.34 if is_ti else (-0.22 if float(p.get("shakerLevel", 0.0)) >= 0.70 else -0.16))
         else:
-            add(3, "platePitch", -0.22)
+            add(3, "platePitch", -0.34)
 
     # ---- Macro 4: Spectral Tone / High-Pass & Air Tilt ----
     cur_hp = float(p.get("hpCutoff", 460.0))
     cur_tl = float(p.get("toneTilt", 0.0))
     crunch_val = float(p.get("crunch", 0.0))
-    if crunch_val >= 0.55:
-        # On heavily 12-bit crunched patches, sweep resonant HPF boldly so Tone cuts straight through clock aliasing!
-        add(4, "hpCutoff", octave_amt(cur_hp, min(7200.0, cur_hp * 7.5), 3.0))
-        add(4, "hpRes", linear_amt(float(p.get("hpRes", 0.15)), 0.72, 0.75))
+    if crunch_val >= 0.45:
+        add(4, "hpCutoff", octave_amt(cur_hp, min(6800.0, cur_hp * 7.0), 3.0))
+        add(4, "hpRes", linear_amt(float(p.get("hpRes", 0.15)), 0.68, 0.75))
         add(4, "toneTilt", linear_amt(cur_tl, -0.78 if cur_tl >= -0.2 else 0.72, 1.2))
-        if cur_tl < -0.2:
-            add(4, "outputGain", -0.20)
+        add(4, "outputGain", -0.28)
     elif cur_hp < 1400.0:
-        add(4, "hpCutoff", octave_amt(cur_hp, min(5800.0, cur_hp * 5.6), 3.0))
+        add(4, "hpCutoff", octave_amt(cur_hp, min(5200.0, cur_hp * 5.0), 3.0))
         tilt_up = (cur_tl < 0.15)
         add(4, "toneTilt", linear_amt(cur_tl, 0.68 if tilt_up else -0.68, 1.2))
         if tilt_up:
             add(4, "outputGain", -0.26)
+        else:
+            add(4, "outputGain", 0.14)
     else:
         add(4, "hpCutoff", octave_amt(cur_hp, 220.0, 3.0))
         add(4, "toneTilt", linear_amt(cur_tl, -0.72, 1.2))
@@ -322,37 +340,52 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
     # ---- Macro 5: Shaker Blend OR Pitch / Tuning Shift ----
     if is_cymbal or cat == "Industrial Metal":
         cur_pt = float(p.get("pitchTune", 0.0))
-        add(5, "pitchTune", linear_amt(cur_pt, -11.0 if cur_pt >= 0.0 else 11.0, 24.0))
-        cur_pp = float(p.get("platePitch", 420.0))
-        add(5, "platePitch", octave_amt(cur_pp, cur_pp * (0.58 if cur_pt >= 0.0 else 1.65), 2.5))
+        crunch_cym = is_cymbal and float(p.get("crunch", 0.0)) >= 0.45
+        if crunch_cym:
+            add(5, "pitchTune", linear_amt(cur_pt, -10.0, 24.0))
+            add(5, "plateStretch", -0.58)
+            add(5, "platePitch", -0.34)
+        else:
+            go_up = cur_pt < 0.0
+            add(5, "pitchTune", linear_amt(cur_pt, 12.0 if go_up else -12.0, 24.0))
+            cur_pp = float(p.get("platePitch", 420.0))
+            add(5, "platePitch", octave_amt(cur_pp, cur_pp * (1.75 if go_up else 0.55), 2.5))
+            if not go_up:
+                add(5, "outputGain", -0.18)
     elif is_shaker:
         cur_pt = float(p.get("pitchTune", 0.0))
-        add(5, "pitchTune", linear_amt(cur_pt, 9.5, 24.0))
+        go_down = float(p.get("crunch", 0.0)) >= 0.45
+        add(5, "pitchTune", linear_amt(cur_pt, -10.0 if go_down else 12.0, 24.0))
         cur_fl = float(p.get("shakerFlick", 0.45))
         add(5, "shakerFlick", linear_amt(cur_fl, 0.04 if cur_fl > 0.45 else 0.96, 0.90))
+        add(5, "shakerTone", -0.28 if go_down else 0.28)
+        add(5, "outputGain", -0.24 if go_down else -0.14)
     else:
         cur_sl = float(p.get("shakerLevel", 0.0))
         if cur_sl < 0.45:
-            add(5, "shakerLevel", linear_amt(cur_sl, 0.74, 0.85))
-            add(5, "shakerDensity", linear_amt(float(p.get("shakerDensity", 0.55)), 0.88, 0.90))
-            add(5, "outputGain", -0.24)
+            # Crisp tactile grain blend on hats without jumping RMS over the tight decay
+            add(5, "shakerLevel", linear_amt(cur_sl, 0.46, 0.85))
+            add(5, "shakerDecay", -0.35)
+            add(5, "outputGain", -0.32)
         else:
-            add(5, "shakerLevel", linear_amt(cur_sl, 0.0, 0.85))
+            # On Top-Loops, pull shaker down gently to 0.30 + retune its shell without dropping overall bus level!
+            add(5, "shakerLevel", linear_amt(cur_sl, 0.30, 0.85))
             cur_st = float(p.get("shakerTone", 5200.0))
             add(5, "shakerTone", octave_amt(cur_st, 2200.0 if cur_st > 4800.0 else 11800.0, 2.5))
-            add(5, "pitchTune", linear_amt(float(p.get("pitchTune", 0.0)), 6.5, 24.0))
+            add(5, "outputGain", 0.14)
 
     # ---- Macro 6: 12-Bit Clock Crunch & Console Drive ----
     cur_cr = float(p.get("crunch", 0.0))
-    cur_dr = float(p.get("drive", 0.22))
-    if cur_cr < 0.42:
+    cur_dr = float(p.get("drive", 0.08))
+    if cur_cr < 0.38:
         add(6, "crunch", linear_amt(cur_cr, 0.88, 0.90))
-        add(6, "drive", linear_amt(cur_dr, min(0.84, cur_dr + 0.42), 0.90))
-        add(6, "outputGain", -0.12)
+        add(6, "drive", linear_amt(cur_dr, min(0.84, cur_dr + 0.46), 0.90))
+        add(6, "outputGain", -0.18)
     else:
+        # Removing 12-bit DAC LPF restores full top-end brightness -> trim outputGain smoothly!
         add(6, "crunch", linear_amt(cur_cr, 0.0, 0.90))
-        add(6, "drive", linear_amt(cur_dr, 0.06, 0.90))
-        add(6, "airLevel", linear_amt(float(p.get("airLevel", 0.34)), 0.74, 0.85))
+        add(6, "drive", linear_amt(cur_dr, 0.04, 0.90))
+        add(6, "outputGain", -0.26)
 
     # ---- Macro 7: Decay / Length / Tight-to-Wash Envelope ----
     if is_shaker:
@@ -360,6 +393,8 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         tgt_sd = 480.0 if cur_sd < 210.0 else 34.0
         add(7, "shakerDecay", octave_amt(cur_sd, tgt_sd, 2.5))
         add(7, "attackMs", octave_amt(float(p.get("attackMs", 0.4)), 24.0, 2.5))
+        if tgt_sd > cur_sd:
+            add(7, "outputGain", -0.26)
     elif is_cymbal or cat == "Industrial Metal":
         cur_pd = float(p.get("plateDecay", 1400.0))
         tgt_pd = 140.0 if cur_pd > 700.0 else 3600.0
@@ -367,7 +402,12 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         cur_od = float(p.get("openDecay", 1200.0))
         add(7, "openDecay", octave_amt(cur_od, 150.0 if cur_pd > 700.0 else 3100.0, 2.5))
         cur_cd = float(p.get("closedDecay", 65.0))
-        add(7, "closedDecay", octave_amt(cur_cd, 20.0 if cur_pd > 700.0 else 320.0, 2.5))
+        if not (cat == "Industrial Metal" and cur_pd >= 1800.0):
+            add(7, "closedDecay", octave_amt(cur_cd, 20.0 if cur_pd > 700.0 else 320.0, 2.5))
+        if cur_pd <= 700.0:
+            add(7, "outputGain", -0.26)
+        elif cat == "Industrial Metal" and cur_pd >= 1800.0:
+            add(7, "outputGain", -0.14)
     else:
         cur_cd = float(p.get("closedDecay", 60.0))
         cur_od = float(p.get("openDecay", 520.0))
@@ -378,7 +418,8 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         elif cur_cd < 110.0:
             add(7, "closedDecay", octave_amt(cur_cd, 320.0, 2.5))
             add(7, "openDecay", octave_amt(cur_od, 1850.0, 2.5))
-            add(7, "outputGain", -0.10)
+            add(7, "shakerDecay", octave_amt(float(p.get("shakerDecay", 120.0)), 360.0, 2.5))
+            add(7, "outputGain", -0.14)
         else:
             add(7, "closedDecay", octave_amt(cur_cd, 20.0, 2.5))
             add(7, "openDecay", octave_amt(cur_od, 170.0, 2.5))

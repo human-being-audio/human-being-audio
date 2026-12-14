@@ -642,6 +642,23 @@ inline bool isIntegerParam(const ParamSpec& s) noexcept HBA_NONBLOCKING {
            s.id == ParamId::grooveCymLen || s.id == ParamId::grooveMetLen;
 }
 
+inline constexpr bool isGrooveParam(ParamId id) noexcept {
+    switch (id) {
+    case ParamId::grooveMode:
+    case ParamId::grooveRate:
+    case ParamId::grooveSwing:
+    case ParamId::grooveHuman:
+    case ParamId::grooveHatLen:
+    case ParamId::grooveShkLen:
+    case ParamId::grooveCymLen:
+    case ParamId::grooveMetLen:
+    case ParamId::grooveChoke:
+        return true;
+    default:
+        return false;
+    }
+}
+
 inline float toNormalized(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, !isIntegerParam(s));
 }

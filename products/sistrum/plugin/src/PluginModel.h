@@ -28,6 +28,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void beginGrooveEdit() override;
     void endGrooveEdit() override;
     void setGroove(const GroovePattern& pattern) override;
+    bool grooveLocked() const override { return processor_.isGrooveLocked(); }
+    void setGrooveLocked(bool locked) override { processor_.setGrooveLocked(locked); }
 
     void refreshVisuals() override;
     const Telemetry& visuals() const override { return visuals_; }

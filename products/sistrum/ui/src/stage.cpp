@@ -1280,6 +1280,16 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
   public:
     explicit StageGrooveRibbon(Context& ctx) : ctx_(ctx) {
         ctx_.live.push_back(this);
+        lockSpot_ = std::make_unique<hba::kit::Hotspot>(
+            ctx_,
+            [this]() {
+                return std::string("Hold sequence on preset change, ") + (ctx_.model.grooveLocked() ? "on" : "off");
+            },
+            [this]() {
+                ctx_.model.setGrooveLocked(!ctx_.model.grooveLocked());
+                redraw();
+            });
+        addChild(lockSpot_.get());
         editSpot_ = std::make_unique<hba::kit::Hotspot>(
             ctx_, []() { return std::string("Open Micro-Groove full sequencer editor"); },
             [this]() { ctx_.setFocus(Focus::groove); });
@@ -1297,6 +1307,7 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
         k.add(static_cast<float>(ctx_.model.grooveRevision()));
         k.add(static_cast<float>(ctx_.groovePage));
         k.add(ctx_.model.get(ParamId::grooveMode));
+        k.add(ctx_.model.grooveLocked() ? 1.0f : 0.0f);
         k.add(ctx_.model.get(ParamId::grooveHatLen));
         k.add(ctx_.model.get(ParamId::grooveShkLen));
         k.add(ctx_.model.get(ParamId::grooveCymLen));
@@ -1313,9 +1324,11 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
     void resized() override {
         const float y = ctx_.px(7.0f);
         const float h = ctx_.px(18.0f);
-        editRect_ = {width() - ctx_.px(52.0f), y, ctx_.px(42.0f), h};
-        pageRect_ = {editRect_.x - ctx_.px(56.0f), y, ctx_.px(50.0f), h};
-        modeRect_ = {pageRect_.x - ctx_.px(74.0f), y, ctx_.px(68.0f), h};
+        editRect_ = {width() - ctx_.px(50.0f), y, ctx_.px(40.0f), h};
+        pageRect_ = {editRect_.x - ctx_.px(54.0f), y, ctx_.px(50.0f), h};
+        lockRect_ = {pageRect_.x - ctx_.px(52.0f), y, ctx_.px(48.0f), h};
+        modeRect_ = {lockRect_.x - ctx_.px(82.0f), y, ctx_.px(78.0f), h};
+        lockSpot_->setBounds(lockRect_.x, lockRect_.y, lockRect_.w, lockRect_.h);
         editSpot_->setBounds(editRect_.x, editRect_.y, editRect_.w, editRect_.h);
     }
 
@@ -1333,18 +1346,20 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, r, ctx_.px(1.0f));
 
         caps(canvas, ctx_, "MICRO-GROOVE  ·  4-LANE POLYMETRY", ctx_.px(12.0f), ctx_.px(8.0f), ctx_.px(16.0f), 0.72f,
-             8.8f, visage::Font::kLeft, ctx_.px(260.0f));
+             8.6f, visage::Font::kLeft, std::max(ctx_.px(120.0f), modeRect_.x - ctx_.px(18.0f)));
 
         const int gMode = choiceOf(ctx_, ParamId::grooveMode);
+        const bool locked = ctx_.model.grooveLocked();
         auto drawPill = [&](const Rect& rc, const std::string& label, bool lit, unsigned col) {
             canvas.setColor(lit ? hba::ui::colour::withAlpha(col, 0.22f) : t.inkA(0.06f));
             canvas.roundedRectangle(rc.x, rc.y, rc.w, rc.h, ctx_.px(4.0f));
             canvas.setColor(lit ? hba::ui::colour::withAlpha(col, 0.72f) : t.inkA(0.15f));
             canvas.roundedRectangleBorder(rc.x, rc.y, rc.w, rc.h, ctx_.px(4.0f), ctx_.px(1.0f));
-            caps(canvas, ctx_, label, rc.x, rc.y, rc.h, lit ? 1.0f : 0.76f, 7.8f, visage::Font::kCenter, rc.w,
+            caps(canvas, ctx_, label, rc.x, rc.y, rc.h, lit ? 1.0f : 0.76f, 7.6f, visage::Font::kCenter, rc.w,
                  lit ? col : hba::kit::kInk);
         };
         drawPill(modeRect_, gMode == 0 ? "OFF" : (gMode == 1 ? "TOP-LOOP" : "LATCH"), gMode > 0, brassLight());
+        drawPill(lockRect_, "LOCK", locked, bronzeLight());
         drawPill(pageRect_, ctx_.groovePage == 0 ? "1–16" : "17–32", ctx_.groovePage == 1, titaniumLight());
         drawPill(editRect_, "EDIT", ctx_.focus == Focus::groove, bronzeLight());
 
@@ -1420,6 +1435,11 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
         }
         if (inRect(e.position.x, e.position.y, pageRect_)) {
             ctx_.groovePage = 1 - ctx_.groovePage;
+            redraw();
+            return;
+        }
+        if (inRect(e.position.x, e.position.y, lockRect_)) {
+            ctx_.model.setGrooveLocked(!ctx_.model.grooveLocked());
             redraw();
             return;
         }
@@ -1529,8 +1549,10 @@ class StageGrooveRibbon final : public visage::Frame, public Live {
 
     Context& ctx_;
     Rect modeRect_{};
+    Rect lockRect_{};
     Rect pageRect_{};
     Rect editRect_{};
+    std::unique_ptr<hba::kit::Hotspot> lockSpot_;
     std::unique_ptr<hba::kit::Hotspot> editSpot_;
     float drawnKey_ = -1.0f;
     int dragLane_ = -1;

@@ -149,7 +149,7 @@
         {
             "source": "Macro 1",
             "dest": "plateStrike",
-            "amount": -0.558
+            "amount": -0.168
         },
         {
             "source": "Macro 1",
@@ -159,7 +159,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.2
+            "amount": -0.28
         },
         {
             "source": "Macro 2",
@@ -168,13 +168,13 @@
         },
         {
             "source": "Macro 2",
-            "dest": "metalFreq",
-            "amount": -0.377
+            "dest": "outputGain",
+            "amount": -0.52
         },
         {
             "source": "Macro 2",
-            "dest": "outputGain",
-            "amount": -0.3
+            "dest": "transPunch",
+            "amount": -0.4
         },
         {
             "source": "Macro 3",
@@ -194,17 +194,17 @@
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.34
         },
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.969
+            "amount": 0.936
         },
         {
             "source": "Macro 4",
             "dest": "hpRes",
-            "amount": 0.76
+            "amount": 0.707
         },
         {
             "source": "Macro 4",
@@ -212,14 +212,24 @@
             "amount": -0.65
         },
         {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.28
+        },
+        {
             "source": "Macro 5",
             "dest": "pitchTune",
-            "amount": -0.458
+            "amount": -0.5
         },
         {
             "source": "Macro 5",
             "dest": "platePitch",
-            "amount": -0.314
+            "amount": -0.345
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.18
         },
         {
             "source": "Macro 6",
@@ -229,12 +239,12 @@
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": -0.644
+            "amount": -0.667
         },
         {
             "source": "Macro 6",
-            "dest": "airLevel",
-            "amount": 0.447
+            "dest": "outputGain",
+            "amount": -0.26
         },
         {
             "source": "Macro 7",
@@ -250,6 +260,11 @@
             "source": "Macro 7",
             "dest": "closedDecay",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.26
         },
         {
             "source": "Macro 8",
