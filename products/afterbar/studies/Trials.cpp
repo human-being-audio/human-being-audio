@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "tests/Find.h"
+#include "tests/Paid.h"
 #include <hba/core/test/environment.h>
 #include "Compose.h"
 #include "Preview.h"
@@ -110,7 +112,7 @@ void report(const Clip& truth, const Clip& data) {
 }
 
 TEST_CASE("Measure four aligned stems, per-track substitution and transcription against an authored score", "[.band]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto folder =
         std::filesystem::path("trial-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
@@ -219,7 +221,7 @@ TEST_CASE("Polyphonic analysis resolves simultaneous peaks without adding the ha
 }
 
 TEST_CASE("Compare identical drum MIDI with no sound, a dry kit and a ringing kit", "[.print-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     const int condition = GENERATE(0, 1, 2);
     Song s;
@@ -265,7 +267,7 @@ TEST_CASE("Compare identical drum MIDI with no sound, a dry kit and a ringing ki
 }
 
 TEST_CASE("Test exact microtiming transfer on a fast asymmetric two-bar riff", "[.riff]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.bars = 2;
@@ -335,7 +337,7 @@ TEST_CASE("Reopen a packaged collection, round-trip all sessions and read every 
 }
 
 TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band", "[.complex]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto dir = std::filesystem::path("ensemble-" +
                                      std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
@@ -452,7 +454,7 @@ TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band"
 TEST_CASE("Native editor writes a bass from stereo keys with a recording reference, continues and recalls it",
           "[.studio-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Processor p;
     p.prepareToPlay(48000, 256);
@@ -473,7 +475,7 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
     REQUIRE(hba::core::writeWavFloat(wav.getFullPathName().toStdString(), pcm, 2, 24000));
     std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
     auto child = [&](const char* name) {
-        auto* c = window->findChildWithID(name);
+        auto* c = test::byId(*window, name);
         REQUIRE(c);
         return c;
     };
@@ -491,18 +493,18 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
         REQUIRE(dir.getChildFile(name).replaceWithData(png.getData(), png.getDataSize()));
     };
     auto generate = [&] {
-        auto* sheet = child("Panel")->findChildWithID("Account");
-        auto* secret = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+        auto* sheet = test::byId(*child("Panel"), "Account");
+        auto* secret = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
         REQUIRE(secret);
         const auto n = p.book.get().lane().takes.size();
         click("OpenAI");
         const bool entry = secret->isVisible();
         if (entry) {
             secret->setText(*key, false);
-            dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))
+            dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"))
                 ->setToggleState(false, juce::dontSendNotification);
         }
-        dynamic_cast<juce::Button*>(sheet->findChildWithID(entry ? "Connect" : "Done"))->onClick();
+        dynamic_cast<juce::Button*>(test::byId(*sheet, entry ? "Connect" : "Done"))->onClick();
         click("Generate");
         secret->setText("", false);
         while (!child("OpenAI")->isEnabled())
@@ -541,7 +543,8 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
     CHECK(p.book.get().lane().takes.size() == 1);
     click("Redo");
     CHECK(p.book.get() == out);
-    click("Play context");
+    click("Chain");
+    click("Play");
     std::vector<float> demo(384000);
     p.preview.mix(demo.data(), nullptr, 229000, 48000);
     auto* roll = dynamic_cast<Roll*>(child("Piano roll"));
@@ -578,7 +581,7 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
 }
 
 TEST_CASE("Measure an independent arpeggio against four other parts", "[.arp-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto s = exampleSong();
     s.addPart("Arp", Voice::mono, 2);
@@ -636,7 +639,7 @@ TEST_CASE("Measure an independent arpeggio against four other parts", "[.arp-liv
 }
 
 TEST_CASE("A single ten-part generation round-trips through separate SMF tracks", "[.ten-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.lanes.clear();
@@ -694,7 +697,7 @@ static std::shared_ptr<Clip> stereoQuartet() {
 }
 
 TEST_CASE("Discover roles from a single mixed recording then split the proposed parts", "[.discover-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto mix = stereoQuartet();
     auto request = [&](const auto& body) { return post(*key, body, {}); };
@@ -723,7 +726,7 @@ TEST_CASE("Discover roles from a single mixed recording then split the proposed 
 }
 
 TEST_CASE("Measure a semitone slide and a steady control through the provider and exported wheel", "[.bend-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.mode = Mode::transcribe;
@@ -789,17 +792,21 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
         p.book.restore(song);
         std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
         auto click = [&](const char* id) {
-            auto* b = dynamic_cast<juce::Button*>(window->findChildWithID(id));
+            auto* b = dynamic_cast<juce::Button*>(test::byId(*window, id));
             REQUIRE(b);
             REQUIRE(b->isEnabled());
             b->onClick();
         };
         if (song.count() == 10) {
-            click("All parts");
+            auto* part = dynamic_cast<juce::ComboBox*>(test::byId(*window, "Request part"));
+            REQUIRE(part);
+            part->setSelectedId(2, juce::sendNotificationSync);
             click("Next parts");
-            click("Play mix");
+            click("Mix");
+            click("Play");
         } else if (song.mode == Mode::extract) {
-            click("Play mix");
+            click("Mix");
+            click("Play");
             auto mix = song.lanes[0].a;
             std::vector<float> pcm;
             for (size_t i = 0; i < mix->audio.size(); ++i) {
@@ -809,7 +816,8 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
             REQUIRE(hba::core::writeWavFloat(folder.getChildFile("Original stereo.wav").getFullPathName().toStdString(),
                                              pcm, 2, int(mix->sampleRate)));
         } else {
-            auto* range = dynamic_cast<juce::ComboBox*>(window->findChildWithID("Bend range"));
+            click((std::to_string(song.focus + 1) + " lane").c_str());
+            auto* range = dynamic_cast<juce::ComboBox*>(test::byId(*window, "Bend range"));
             REQUIRE(range);
             range->setSelectedId(12, juce::sendNotificationSync);
             auto mapped = p.book.get();
@@ -824,11 +832,12 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
                 CHECK(wheel[i].tick == original.tick);
                 CHECK(std::abs(6 * (wheel[i].value - 8192) - (original.value - 8192)) <= 3);
             }
-            click("Play clip");
+            click("Clip");
+            click("Play");
         }
         std::vector<float> demo(24000);
         p.preview.mix(demo.data(), nullptr, int(demo.size()), 48000);
-        auto* roll = dynamic_cast<Roll*>(window->findChildWithID("Piano roll"));
+        auto* roll = dynamic_cast<Roll*>(test::byId(*window, "Piano roll"));
         REQUIRE(roll);
         auto until = juce::Time::getMillisecondCounterHiRes() / 1000. + 1.;
         while (roll->playhead < 0 && juce::Time::getMillisecondCounterHiRes() / 1000. < until)
@@ -844,7 +853,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
 
 TEST_CASE("Capture a stereo quartet from the host, review the suggested players, then export MIDI", "[.welcome-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Processor p;
     p.prepareToPlay(24000, 480);
@@ -858,17 +867,17 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     p.setPlayHead(&head);
     auto mix = stereoQuartet();
     std::unique_ptr<juce::AudioProcessorEditor> window(p.createEditor());
-    auto* guide = window->findChildWithID("First phrase");
-    auto* dialog = window->findChildWithID("Panel");
+    auto* guide = test::byId(*window, "First phrase");
+    auto* dialog = test::byId(*window, "Panel");
     auto click = [](juce::Component* parent, const char* name) {
         INFO(name);
-        auto* b = dynamic_cast<juce::Button*>(parent->findChildWithID(name));
+        auto* b = dynamic_cast<juce::Button*>(test::byId(*parent, name));
         REQUIRE(b);
         REQUIRE(b->isVisible());
         REQUIRE(b->isEnabled());
         b->onClick();
     };
-    auto* length = dynamic_cast<juce::ComboBox*>(guide->findChildWithID("Length"));
+    auto* length = dynamic_cast<juce::ComboBox*>(test::byId(*guide, "Length"));
     REQUIRE(length);
     length->setSelectedId(2, juce::sendNotificationSync);
     click(guide, "Arm phrase");
@@ -887,15 +896,15 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     REQUIRE(source);
     REQUIRE((source->audio == mix->audio && source->right == mix->right));
     click(guide, "Connect");
-    auto* sheet = dialog->findChildWithID("Account");
-    auto* field = dynamic_cast<juce::TextEditor*>(sheet->findChildWithID("API key"));
+    auto* sheet = test::byId(*dialog, "Account");
+    auto* field = dynamic_cast<juce::TextEditor*>(test::byId(*sheet, "API key"));
     REQUIRE(field);
     field->setText(*key, false);
-    dynamic_cast<juce::Button*>(sheet->findChildWithID("Keep key"))->setToggleState(false, juce::dontSendNotification);
+    dynamic_cast<juce::Button*>(test::byId(*sheet, "Keep key"))->setToggleState(false, juce::dontSendNotification);
     click(sheet, "Connect");
     click(guide, "Identify parts");
     click(dialog, "Apply");
-    while (window->findChildWithID("Activity")->isVisible())
+    while (test::byId(*window, "Activity")->isVisible())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     REQUIRE(dialog->isVisible());
     CHECK(p.book.get().count() == 1);
@@ -908,7 +917,7 @@ TEST_CASE("Capture a stereo quartet from the host, review the suggested players,
     REQUIRE(p.book.get().mode == Mode::extract);
     REQUIRE(p.book.get().lanes[0].mute);
     click(window.get(), "Generate");
-    while (!window->findChildWithID("OpenAI")->isEnabled())
+    while (!test::byId(*window, "OpenAI")->isEnabled())
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     auto out = p.book.get();
     REQUIRE(out.count() > 1);

@@ -12,6 +12,14 @@ endif()
 if(AB_BUILD_PLUGIN)
     add_executable(afterbar-tests
         Tests.cpp
+        CaptureTests.cpp
+        ScoreTests.cpp
+        ProviderTests.cpp
+        ProjectTests.cpp
+        EditorTests.cpp
+        ComposerTests.cpp
+        ClipTests.cpp
+        SheetTests.cpp
         StudioTests.cpp
         Shots.cpp
         AboutTests.cpp
@@ -20,10 +28,13 @@ if(AB_BUILD_PLUGIN)
         KitInputTests.cpp
         KitTests.cpp
         LineageTests.cpp
+        WordsTests.cpp
         ../studies/Trials.cpp
         ../studies/Listening.cpp
         ../studies/Phrases.cpp)
     target_include_directories(afterbar-tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
+    # The retired-names case reads the sources and the manual, where a message only an event shows is written.
+    target_compile_definitions(afterbar-tests PRIVATE AB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     hba_build_for_host_only(afterbar-tests)
     target_link_libraries(afterbar-tests PRIVATE Afterbar hba_core_testing Catch2::Catch2WithMain ab_warnings)
     catch_discover_tests(afterbar-tests DISCOVERY_MODE PRE_TEST)

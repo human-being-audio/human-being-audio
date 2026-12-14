@@ -11,7 +11,7 @@ namespace {
 using Window = std::unique_ptr<juce::AudioProcessorEditor>;
 template <typename T = juce::Button> T& control(juce::Component& root, const char* id) {
     INFO(id);
-    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    auto* c = dynamic_cast<T*>(test::byId(root, id));
     REQUIRE(c);
     REQUIRE(c->isVisible());
     REQUIRE(c->isEnabled());
@@ -42,8 +42,13 @@ struct Session {
         window->setSize(1192, 820);
         window->setVisible(true);
     }
-    VoiceMenu& voice() { return control<VoiceMenu>(*window, "Voice"); }
-    juce::Component& sheet() { return *window->findChildWithID("Panel"); }
+    // The focused part's voice, in the panel its name opens.
+    VoiceMenu& voice() {
+        if (!test::byId(*window, "Voice"))
+            control(*window, (juce::String(p.book.get().focus + 1) + " lane").toRawUTF8()).onClick();
+        return control<VoiceMenu>(*window, "Voice");
+    }
+    juce::Component& sheet() { return *test::byId(*window, "Panel"); }
     void record() {
         auto& guide = control<juce::Component>(*window, "First phrase");
         control(guide, "Record audio").onClick();
@@ -141,16 +146,14 @@ TEST_CASE("One voice menu lists every kit, and choosing one is one undo step", "
     CHECK(s.p.book.get().lane().voice == Voice::mono);
     CHECK(s.p.book.get().lane().kit == drums::Map{});
     CHECK(s.p.book.get() == song);
-    CHECK_FALSE(ed.findChildWithID("Kit")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Kit")->isVisible());
     control(ed, "Redo").onClick();
     CHECK(s.p.book.get().lane() == chosen);
 
-    control(ed, "Edit part").onClick();
-    auto& role = control<juce::ComboBox>(s.sheet(), "Part voice");
+    auto& role = s.voice();
     lists(role);
     CHECK(role.getSelectedId() == voiceItem(Voice::drums, ad2));
-    CHECK(s.sheet().findChildWithID("Destination kit") == nullptr);
-    control(s.sheet(), "Cancel").onClick();
+    CHECK(test::byId(ed, "Destination kit") == nullptr);
 }
 
 TEST_CASE("A drum part on Addictive Drums 2 sends its keys on MIDI out, clip drag and export", "[kit][drum-map]") {
@@ -178,7 +181,7 @@ TEST_CASE("A drum part on Addictive Drums 2 sends its keys on MIDI out, clip dra
     CHECK(s.p.book.get().lane().a->notes == groove().notes);
 
     CHECK(control(ed, "Export").getTooltip().contains("with Addictive Drums 2 keys"));
-    CHECK(dynamic_cast<juce::TextButton&>(*ed.findChildWithID("Band MIDI"))
+    CHECK(dynamic_cast<juce::TextButton&>(*test::byId(ed, "Band MIDI"))
               .getTooltip()
               .contains("Drums on Addictive Drums 2 keys"));
 }
@@ -213,10 +216,10 @@ TEST_CASE("New drum parts take the kit chosen last and existing parts keep their
     REQUIRE(s.p.lastKit.get() == ad2);
 
     control(ed, "Add part").onClick();
-    control<juce::TextEditor>(s.sheet(), "Part name").setText("Perc", false);
-    control<juce::ComboBox>(s.sheet(), "Part voice")
-        .setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
-    control(s.sheet(), "Apply").onClick();
+    auto& name = control<juce::TextEditor>(ed, "Part name");
+    name.setText("Perc", false);
+    name.onReturnKey();
+    s.voice().setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
     auto song = s.p.book.get();
     CHECK(song.lane().name == "Perc");
     CHECK(song.lane().voice == Voice::drums);
@@ -294,7 +297,7 @@ TEST_CASE("Custom keys opens the key table, its overrides survive a kit change a
     auto& kick = control<juce::TextEditor>(keys, "Output 1");
     CHECK(kick.getText() == "36");
     kick.setText("35", true);
-    untilUI([&] { return s.sheet().findChildWithID("Apply")->isEnabled(); });
+    untilUI([&] { return test::byId(s.sheet(), "Apply")->isEnabled(); });
     control(s.sheet(), "Apply").onClick();
     CHECK_FALSE(s.sheet().isVisible());
     CHECK(s.p.book.get().lane().kit.output(36) == 35);
@@ -303,14 +306,14 @@ TEST_CASE("Custom keys opens the key table, its overrides survive a kit change a
     CHECK(s.p.book.get().lane().kit.kit == drums::Kit::bfd3);
     CHECK(s.p.book.get().lane().kit.output(36) == 35);
     CHECK(s.p.book.get().lane().kit.output(38) == drums::destination(drums::Kit::bfd3, 38));
-    CHECK_FALSE(ed.findChildWithID("Check keys")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Check keys")->isVisible());
 
     auto unmapped = drumSong();
     unmapped.lane().kit = drums::Map{drums::Kit::chromatic};
     unmapped.lane().add(Clip{{120, 4, 4}, 1, {{0, 81, 110, 92}}}, "Triangle");
     unmapped.lane().pick = 0;
     Session t(unmapped);
-    CHECK_FALSE(t.window->findChildWithID("Check keys")->isVisible());
+    CHECK_FALSE(test::byId(*t.window, "Check keys")->isVisible());
     control(*t.window, "1 Take 1").onClick();
     auto& check = control(*t.window, "Check keys");
     CHECK(check.getX() > control(*t.window, "Kit").getRight());
@@ -370,15 +373,15 @@ TEST_CASE("Screenshots: a drum part's kit", "[.shots]") {
     s.click("Load example");
     s.click("1 Take 1");
     s.shot("drums on live rack");
+    s.click("1 lane");
     auto& voice = dynamic_cast<VoiceMenu&>(*s.find("Voice"));
     voice.setSelectedId(voiceItem(Voice::drums, ad2), juce::sendNotificationSync);
     s.shot("drums on addictive drums 2");
     voice.customKeys();
     s.shot("custom keys");
     s.click("Cancel", s.find("Panel"));
-    s.click("Edit part");
-    s.shot("edit part");
-    s.click("Cancel", s.find("Panel"));
+    s.click("1 lane");
+    s.shot("part panel");
     s.click("New");
     dropDrumPhrase(*s.editor);
     s.shot("first screen drum phrase");

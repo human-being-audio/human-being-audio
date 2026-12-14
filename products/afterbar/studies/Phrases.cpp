@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "tests/Paid.h"
 #include <hba/core/test/environment.h>
 #include "Compose.h"
 #include "Provider.h"
@@ -95,7 +96,7 @@ void fullRequest(Proposal& p) {
 }
 
 TEST_CASE("Compare rewriting events to regenerating only pitches against a fixed performance", "[.phrases]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     const auto group = hba::core::test::environment("AFTERBAR_PHRASES");
     REQUIRE(key);
     REQUIRE(group);
@@ -170,7 +171,7 @@ Note pianoNote(int bar, int root, int interval) {
 }
 
 TEST_CASE("Can a one-key performance follow the chords in a stereo recording?", "[.tap]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     const auto arm = hba::core::test::environment("AFTERBAR_TAP");
     REQUIRE(arm);

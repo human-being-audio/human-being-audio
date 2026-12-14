@@ -88,6 +88,10 @@ pwsh -NoProfile -File cmake\windows-release.ps1 -Product <product> -Preset ci *>
 - **`python3`** is a copy of `python.exe` in `C:\Program Files\Python313`. The installer doesn't make one, and tests
   call `python3`. Without it, Windows' Store alias answers and the test fails.
 - Run `git config core.longpaths true` in a new clone.
+- **Afterbar needs vcpkg named.** Its `CMakeLists.txt` reads `VCPKG_INSTALLATION_ROOT`, which CI's runners set and an
+  SSH session does not. Before `windows-release.ps1`:
+  `$env:VCPKG_INSTALLATION_ROOT = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\vcpkg'`.
+  Without it, configure fails with "Could not find toolchain file: /scripts/buildsystems/vcpkg.cmake".
 - **Long runs**: put the loop in one script that writes a `PASS`/`FAIL` line per product to `C:\w\<run>.log`. Start it
   from a background Bash task, and keep that SSH session attached: what it started can end with it. Read the log with
   a second, short SSH. To stop a run, `Stop-Process` the processes whose command line names your script or
@@ -111,6 +115,11 @@ bash .claude/skills/hba-side-machines/scripts/side.sh ubuntu 'cd <worktree>/prod
 ```
 
 RealtimeSanitizer, which can't run on the Mac: `cmake --workflow --preset rtsan` in the same folder.
+
+Afterbar finds libsecret through pkg-config, whose paths start at `/usr`, not at the user-space root. For Afterbar
+alone, `export PKG_CONFIG_SYSROOT_DIR=~/.cache/hba-sysroot/root` before `cmake --preset ci`. Without it, configure fails
+with "Imported target PkgConfig::SECRET includes non-existent path". Don't put it in `env.sh`: it would also move the
+paths of packages the machine really has.
 
 A package the sysroot lacks (CI's list is `cmake/ubuntu-26.04-packages.txt`) goes in the same way, without root:
 

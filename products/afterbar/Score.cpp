@@ -404,14 +404,14 @@ Clip joined(const std::vector<const Clip*>& sections) {
 
 Json output(const Json& body) {
     if (!body.is_object() || body.value("status", "") != "completed")
-        throw Error("OpenAI returned an incomplete response. No notes imported.");
+        throw Error("OpenAI returned an incomplete response. Generate again.");
     std::string text;
     for (auto& item : body.at("output")) {
         if (item.at("type") != "message")
             continue;
         for (auto& part : item.at("content")) {
             if (part.at("type") == "refusal")
-                throw Error("OpenAI declined this request.");
+                throw Error("OpenAI declined this request. Change the brief and generate again.");
             if (part.at("type") == "output_text")
                 text += part.at("text").get<std::string>();
         }

@@ -107,7 +107,7 @@ struct Lane {
             path.insert(path.begin(), step);
         return path;
     }
-    // What Play context and Join run through: the chain, then its landing.
+    // What Play plays with the Chain scope, and what Join runs through: the chain, then its landing.
     std::vector<int> context(int slot) const {
         auto path = chain(slot);
         if (!path.empty() && lands(slot) && b)
@@ -129,7 +129,7 @@ struct Lane {
     void add(Clip clip, std::string title, std::string idea = {}, double dollars = 0, int from = legacy,
              bool landing = false) {
         if (takes.size() >= takeLimit)
-            throw std::runtime_error("This lane has 32 takes. Save and clear one first.");
+            throw std::runtime_error("This part has 32 takes. Save and clear one first.");
         if (title.size() > takeNameBytes || idea.size() > takeIdeaBytes)
             throw std::runtime_error("This take's name or idea is too long.");
         takes.push_back(
@@ -153,19 +153,26 @@ struct Song {
     std::vector<Lane> lanes{
         {"Drums", 10, Voice::drums}, {"Bass", 1, Voice::mono}, {"Chords", 2, Voice::poly}, {"Lead", 3, Voice::mono}};
     int count() const { return int(lanes.size()); }
+    // The channel a part of this voice takes when it is new: drums the drum channel while it is free, any other voice
+    // the first free channel that is not. skip: a part whose own channel does not count as taken.
+    int channelFor(Voice voice, int skip = -1) const {
+        auto free = [&](int id) {
+            for (int i = 0; i < count(); ++i)
+                if (i != skip && lanes[size_t(i)].channel == id)
+                    return false;
+            return true;
+        };
+        int channel = 1;
+        while (channel <= 16 && (channel == 10 || !free(channel)))
+            ++channel;
+        return channel > 16 || (voice == Voice::drums && free(10)) ? 10 : channel;
+    }
     void addPart(std::string name, Voice voice, int arp = -1) {
         if (count() >= maxLanes)
             throw std::runtime_error("All 16 MIDI channels are in use.");
         if (arp >= count() || arp < -1 || name.empty() || name.size() > 100)
             throw std::runtime_error("Check the part name and chord source.");
-        auto free = [&](int id) {
-            return std::none_of(lanes.begin(), lanes.end(), [&](const Lane& l) { return l.channel == id; });
-        };
-        int channel = 1;
-        while (channel <= 16 && (channel == 10 || !free(channel)))
-            ++channel;
-        if (channel > 16 || (voice == Voice::drums && free(10)))
-            channel = 10;
+        const int channel = channelFor(voice);
         auto& l = lanes.emplace_back(Lane{std::move(name), channel, voice});
         l.arpSource = arp;
     }

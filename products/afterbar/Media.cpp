@@ -141,7 +141,7 @@ Bytes bandMidi(const Song& song, bool full) {
         dest.grid = src.grid;
         dest.bars = part.offset / src.grid.ticks() + src.bars;
         if (dest.bars > 128 || dest.notes.size() + src.notes.size() > maxNotes)
-            throw Error("Export up to 128 bars and 16384 notes per lane.");
+            throw Error("Export up to 128 bars and 16384 notes per part.");
         dest.bendRange = song.lanes[part.lane].bendRange;
         appendBends(dest, src, part.offset);
         for (auto n : src.notes) {
@@ -160,7 +160,7 @@ Bytes bandMidi(const Song& song, bool full) {
         if (!c->bars)
             continue;
         if (used.at(l.channel))
-            throw Error("Give each audible lane a different MIDI channel.");
+            throw Error("Give each audible part a different MIDI channel.");
         used[l.channel] = true;
         if (!length)
             grid = c->grid;
@@ -230,7 +230,7 @@ std::vector<TrackFile> splitMidi(std::span<const std::uint8_t> bytes, Grid grid)
             int end = int(std::round(e->noteOffObject->message.getTimeStamp() * scale));
             auto& notes = groups.at(m.getChannel() - 1);
             if (end <= begin || notes.size() >= maxNotes)
-                throw Error("Notes exceed 960 PPQ or 16384 notes per lane.");
+                throw Error("Notes exceed 960 PPQ or 16384 notes per part.");
             notes.push_back({begin, m.getNoteNumber(), end - begin, m.getVelocity()});
         }
         for (int ch = 1; ch <= 16; ++ch) {

@@ -177,7 +177,7 @@ class Capture {
             for (int i = 0; i < size; ++i) {
                 auto ch = channels[size_t(i)];
                 if (audio || ch < 1 || ch > 16 || routes[size_t(ch)] != -1)
-                    throw std::runtime_error("Set distinct MIDI channels in OUT before capture.");
+                    throw std::runtime_error("Give each part its own Channel before recording.");
                 routes[size_t(ch)] = i;
             }
             assignments.resize(maxNotes);
