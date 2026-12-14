@@ -7,7 +7,7 @@ import path from "node:path";
 export const FALLBACK_STYLESHEET = "font-fallbacks.css";
 
 // Every stylesheet under app/ but the fallbacks themselves.
-export const readStylesheets = (app: string): string[] =>
+export const stylesheetFiles = (app: string): string[] =>
   readdirSync(app, { recursive: true, withFileTypes: true })
     .filter(
       (entry) =>
@@ -15,15 +15,17 @@ export const readStylesheets = (app: string): string[] =>
         entry.name.endsWith(".css") &&
         entry.name !== FALLBACK_STYLESHEET
     )
-    .map((entry) =>
-      readFileSync(path.join(entry.parentPath, entry.name), "utf-8")
-    );
+    .map((entry) => path.join(entry.parentPath, entry.name));
+
+export const readStylesheets = (app: string): string[] =>
+  stylesheetFiles(app).map((file) => readFileSync(file, "utf-8"));
 
 export type WebFont = "Anybody" | "Martian Mono";
 
-// Local fonts that stand in for a web font, sized to it. Chrome finds a local() font by its own full
-// or PostScript name only, never by an alias such as Android's "arial" for Roboto, so each lists its
-// names on every system it is meant for.
+// Local fonts that stand in for a web font, sized to it. Chrome finds a local() font by its full or
+// PostScript name only: on Android it never reads the system's aliases (Arial is Roboto there), and
+// the full name "Roboto" is both the variable Roboto and its static copy, so the Roboto faces name the
+// PostScript name only the variable one has.
 export interface FallbackFamily {
   readonly font: WebFont;
   readonly regular: readonly string[];
@@ -32,8 +34,10 @@ export interface FallbackFamily {
 }
 
 // In the order each web font's stack names them. macOS, Windows and Linux find Arial or one of its
-// metric twins (Liberation Sans, Arimo); Android has none of them, and finds Roboto. The monospace
-// faces all advance 0.6 em, as Menlo does.
+// metric twins (Liberation Sans, Arimo); Android has none of them and finds Roboto, whose weight and
+// width axes Chrome sets as it does a web font's (Roboto-Bold is Android 11's own bold). Menlo and
+// DejaVu Sans Mono advance 1233/2048 em; Droid Sans Mono (Android's monospace), Courier New and
+// Liberation Mono advance 1229/2048.
 export const FALLBACKS = {
   "Anybody Fallback": {
     bold: ["Arial Bold", "Arial-BoldMT", "Liberation Sans Bold", "Arimo Bold"],
@@ -41,18 +45,68 @@ export const FALLBACKS = {
     regular: ["Arial", "ArialMT", "Liberation Sans", "Arimo"],
   },
   "Anybody Roboto Fallback": {
+    bold: ["Roboto-Bold", "Roboto-Regular"],
     font: "Anybody",
-    regular: ["Roboto", "Roboto-Regular"],
+    regular: ["Roboto-Regular"],
   },
   "Martian Mono Fallback": {
     font: "Martian Mono",
-    regular: ["Menlo", "Courier New", "Liberation Mono", "DejaVu Sans Mono"],
+    regular: ["Menlo", "DejaVu Sans Mono"],
+  },
+  "Martian Mono Droid Fallback": {
+    font: "Martian Mono",
+    regular: [
+      "DroidSansMono",
+      "Droid Sans Mono",
+      "Courier New",
+      "Liberation Mono",
+    ],
   },
 } as const satisfies Record<string, FallbackFamily>;
 
 export type FallbackName = keyof typeof FALLBACKS;
 
-const FALLBACK_NAMES = Object.keys(FALLBACKS) as FallbackName[];
+// A width in ch is the "0" of whichever font draws first, so a box sized in ch narrows or widens when
+// the web font swaps in for its fallback. The stylesheets size in a web font's own "0" instead, at the
+// element's font-stretch and weight: calc(36 * var(--anybody-ch-100-400)), which app/font-fallbacks.css
+// defines in em (87_5 for a stretch of 87.5%).
+export const CH_LENGTH = /(?<![\w.-])\d*\.?\d+ch\b/gu;
+
+export interface ZeroWidth {
+  readonly property: string;
+  readonly font: WebFont;
+  readonly stretch: number;
+  readonly weight: number;
+}
+
+const ZERO_PROPERTY =
+  /--(?<font>anybody|martian-mono)-ch-(?<stretch>\d+(?:_\d+)?)-(?<weight>\d+)\b/gu;
+
+const zeroWidths = (css: string): ZeroWidth[] =>
+  [...css.matchAll(ZERO_PROPERTY)].map((match) => ({
+    font: match.groups?.font === "anybody" ? "Anybody" : "Martian Mono",
+    property: match[0],
+    stretch: Number(match.groups?.stretch.replace("_", ".")),
+    weight: Number(match.groups?.weight),
+  }));
+
+// Each web font "0" the stylesheets size with, once, in order of its property's name.
+export const usedZeroWidths = (css: readonly string[]): ZeroWidth[] =>
+  [
+    ...new Map(
+      zeroWidths(css.join("\n")).map((zero) => [zero.property, zero])
+    ).values(),
+  ].toSorted((a, b) => a.property.localeCompare(b.property));
+
+// The "0" widths a stylesheet of faces defines, in order.
+export const declaredZeroWidths = (css: string): string[] =>
+  [...css.matchAll(/(?<property>--[\w-]+-ch-[\w-]+):\s*[\d.]+em;/gu)].map(
+    (match) => match.groups?.property ?? ""
+  );
+
+const FALLBACK_NAMES = Object.keys(FALLBACKS).filter(
+  (name): name is FallbackName => name in FALLBACKS
+);
 
 // Each web font's fallbacks, in the order its font stack names them.
 export const fallbacksOf = (font: WebFont): FallbackName[] =>

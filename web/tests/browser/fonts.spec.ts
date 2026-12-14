@@ -28,6 +28,9 @@ const PAGES = [
 
 const web = path.resolve(import.meta.dirname, "../..");
 const ANDROID_SANS = "Anybody Roboto Fallback";
+// Android's own Droid Sans Mono isn't here, but Courier New (macOS) and Liberation Mono (Ubuntu) are,
+// with its advance.
+const ON_ANDROID = new Set([ANDROID_SANS, "Martian Mono Droid Fallback"]);
 
 // Android has none of the local fonts the other fallbacks name, so there Chrome draws the Roboto
 // faces. This browser has no Roboto either: it gets the file they were measured on, drawn as
@@ -36,7 +39,7 @@ const asOnAndroid = async (page: Page): Promise<void> => {
   const roboto = readFileSync(
     path.join(
       web,
-      "node_modules/@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2"
+      "node_modules/@fontsource-variable/roboto/files/roboto-latin-standard-normal.woff2"
     )
   ).toString("base64");
   const faces = fontFaceRules(
@@ -65,12 +68,13 @@ const asOnAndroid = async (page: Page): Promise<void> => {
     { data: roboto, faces, family: ANDROID_SANS }
   );
   const elsewhere = [
-    ...fallbacksOf("Anybody").filter((name) => name !== ANDROID_SANS),
+    ...fallbacksOf("Anybody"),
     ...fallbacksOf("Martian Mono"),
-  ];
+  ].filter((name) => !ON_ANDROID.has(name));
   await page.route(/\/_next\/static\/.+\.css$/u, async (route) => {
     const response = await route.fetch();
-    const css = (await response.text()).replaceAll(
+    const served = await response.text();
+    const css = served.replaceAll(
       new RegExp(
         `(font-family:\\s*"?(?:${elsewhere.join("|")})"?;\\s*src:)[^;]+`,
         "gu"

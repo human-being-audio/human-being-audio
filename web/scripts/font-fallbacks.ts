@@ -13,6 +13,7 @@ import {
   rangeText,
   readStylesheets,
   usedFontValues,
+  usedZeroWidths,
 } from "../lib/font-fallbacks.ts";
 import type {
   FallbackFace,
@@ -24,14 +25,16 @@ import type {
 // Writes app/font-fallbacks.css: the local fonts that stand in for Anybody and Martian Mono until
 // they arrive, scaled to the widths the web fonts draw at every font-stretch and weight the
 // stylesheets use, so text that paints first wraps where it will wrap in the web font and nothing
-// moves when the font swaps in. It measures in Chromium against the system's own Arial and Menlo,
-// so run it on macOS after a stylesheet takes a new font-stretch or weight:
+// moves when the font swaps in. It measures in Chromium against the system's own Arial, Menlo and
+// Courier New, so run it on macOS after a stylesheet takes a new font-stretch or weight:
 //
 //   npm run fonts:fallbacks
 
 const web = path.resolve(import.meta.dirname, "..");
 const out = path.join(web, "app", FALLBACK_STYLESHEET);
-const used = usedFontValues(readStylesheets(path.join(web, "app")));
+const stylesheets = readStylesheets(path.join(web, "app"));
+const used = usedFontValues(stylesheets);
+const zeros = usedZeroWidths(stylesheets);
 const fontFile = (pkg: string, file: string): string =>
   readFileSync(
     path.join(web, "node_modules/@fontsource-variable", pkg, "files", file)
@@ -46,9 +49,10 @@ interface Drawn {
   readonly weight: number;
 }
 
-// Each family's local font as it is drawn where it stands in, which its faces are measured against:
-// Arial and Menlo as macOS has them, and Roboto from @fontsource-variable/roboto, as Android's
-// Chrome draws its own: ROBOTO_DRAWN.
+// Each family's local font as it is drawn where it stands in, which its faces are measured against.
+// Arial, Menlo and Courier New (Droid Sans Mono's advance, which macOS lacks) as macOS has them;
+// Roboto from @fontsource-variable/roboto, at the weight and width asked for, as Chrome sets a local()
+// variable font's axes on Android.
 const drawn: Record<
   FallbackName,
   (at: { stretch: number; weight: number }) => Drawn
@@ -60,8 +64,13 @@ const drawn: Record<
   }),
   "Anybody Roboto Fallback": (at) => ({
     family: '"Roboto"',
-    stretch: 100,
+    stretch: at.stretch,
     weight: at.weight,
+  }),
+  "Martian Mono Droid Fallback": () => ({
+    family: '"Courier New"',
+    stretch: 100,
+    weight: 400,
   }),
   "Martian Mono Fallback": () => ({
     family: "Menlo",
@@ -153,6 +162,22 @@ const ratios = await page.evaluate(
   },
   { at: points, text: sample }
 );
+// Each "0" the stylesheets size with, as the browser takes ch at that stretch and weight, in em.
+const zeroWidths = await page.evaluate(
+  (at) => {
+    const box = document.createElement("span");
+    box.style.cssText =
+      "position:absolute;display:block;font-size:100px;inline-size:100ch";
+    document.body.append(box);
+    return at.map((zero) => {
+      box.style.fontFamily = `"${zero.font}"`;
+      box.style.fontStretch = `${zero.stretch}%`;
+      box.style.fontWeight = String(zero.weight);
+      return box.getBoundingClientRect().width / 100 / 100;
+    });
+  },
+  [...zeros]
+);
 const measure: FontMeasure = {
   metrics: {
     Anybody: await vertical('"Anybody"'),
@@ -180,8 +205,17 @@ const rule = (face: FallbackFace): string => {
 };
 
 const faces = fallbackFaces(measure, used);
+const root = [
+  ":root {",
+  ...zeros.map(
+    (zero, i) => `  ${zero.property}: ${zeroWidths[i].toFixed(4)}em;`
+  ),
+  "}",
+];
 writeFileSync(
   out,
-  `/* Written by scripts/font-fallbacks.ts (npm run fonts:fallbacks): ${new Intl.ListFormat("en").format(Object.keys(FALLBACKS))} sized to the web fonts, so nothing moves when they swap in. */\n${faces.map(rule).join("\n")}\n`
+  `/* Written by scripts/font-fallbacks.ts (npm run fonts:fallbacks): ${new Intl.ListFormat("en").format(Object.keys(FALLBACKS))} sized to the web fonts, so nothing moves when they swap in, and the web fonts' own "0" (ch) at each stretch and weight the stylesheets size with. */\n${[...root, ...faces.map(rule)].join("\n")}\n`
 );
-console.log(`${faces.length} faces → ${path.relative(web, out)}`);
+console.log(
+  `${faces.length} faces and ${zeros.length} "0" widths → ${path.relative(web, out)}`
+);
