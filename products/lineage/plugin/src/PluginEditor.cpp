@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 
 #include <embedded/ln_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace ln {
 
@@ -25,21 +26,16 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, makeAboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac")
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
-    }
     return false;
 }
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    for (const auto& path : files) {
-        const juce::File f(path);
-        const auto ext = f.getFileExtension().toLowerCase();
-        if ((ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") && model_.loadAudioFile(f))
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.loadAudioFile(juce::File(path)))
             break;
-    }
 }
 
 } // namespace ln

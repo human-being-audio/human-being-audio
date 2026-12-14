@@ -7,12 +7,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <cstdint>
 #include <string>
 
 namespace pf {
 
 class ImprintStore {
-public:
+  public:
     explicit ImprintStore(juce::AudioProcessorValueTreeState& state);
 
     ImprintData get() const;
@@ -25,6 +26,8 @@ public:
     void clear();
     void reloadFromState();
     bool pull(ImprintData& destination) noexcept { return mailbox_.pull(destination); }
+    // Counts every change to the corners: get() after reading it returns corners at least that new.
+    std::uint64_t revision() const noexcept { return mailbox_.revision(); }
 
   private:
     void writeToState(const ImprintData& imprint, const std::array<std::string, kNumImprintSlots>& labels);
@@ -35,4 +38,4 @@ public:
     std::array<std::string, kNumImprintSlots> slotLabels_{};
 };
 
-}
+} // namespace pf

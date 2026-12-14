@@ -2831,7 +2831,7 @@
           pill: "Landed",
           pillClass: "pill-ok",
           title: "JUCE-free host headers build as hba_host_core; History lives in hba_core",
-          body: "cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h and preset_save.h form hba_host_core, a target of their own that the modules suite tests without JUCE; Undo/Redo + A/B History is hba::core::History.",
+          body: "audio_files.h, cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h, preset_save.h and tail_memo.h form hba_host_core, a target of their own that the modules suite tests without JUCE; Undo/Redo + A/B History is hba::core::History.",
           files: "modules/plugin-host/core/include/hba/host/*.h, modules/core/include/hba/core/history.h",
           count: null, total: null, color: "var(--ok)"
         },
@@ -3027,7 +3027,7 @@
           pill: "pill-ok",
           title: "History in hba_core; JUCE-free host headers in hba_host_core",
           saving: "Clean DAG · no include reach-through",
-          summary: "History is hba::core::History; cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h and preset_save.h build as hba_host_core; the About masthead is StudioAboutPage alone; hba_studio_ui is the generated Product.h and studio mark.",
+          summary: "History is hba::core::History; audio_files.h, cpu_load.h, dry_delay.h, latest_render.h, peak_meter.h, preset_files.h, preset_save.h and tail_memo.h build as hba_host_core; the About masthead is StudioAboutPage alone; hba_studio_ui is the generated Product.h and studio mark.",
           seam: "modules/core vs modules/plugin-host vs cmake/StudioProduct.cmake",
           fixes: "The modules suite links hba_host_core and tests the JUCE-free host headers without JUCE, instead of reaching into plugin-host's include directory."
         },

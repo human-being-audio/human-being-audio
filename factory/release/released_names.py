@@ -13,6 +13,9 @@ Tract Form deliberately replaced its bank and engine after v3.0.3. previous/trac
 final old names. The active fixture starts with the 4.1.0 prototype bank and uses v3.0.3 as the last processed
 public tag. Every subsequent release is checked against the new bank.
 
+Pole Field no longer opens what its releases before 1.3.0 saved, so it keeps no renames: its fixture holds the names
+1.3.0 to 1.3.3 shipped, folded from those tags alone.
+
 A retired product (studio.json's archive) keeps its tags but no fixture: nothing loads its sessions any more.
 """
 from __future__ import annotations
