@@ -49,20 +49,14 @@ class FirstPhrase final : public juce::Component {
     void inputPage(juce::Graphics& g) {
         using namespace juce;
         bool midi = path == InputPath::midi;
-        label(g, midi ? "Capture the performance" : "Record what you hear", {126, 358, 492, 45}, 30, ink, true);
+        headline(g, midi ? "Capture the performance" : "Record what you hear", {126, 358, 492, 45});
         g.setColour(muted);
         g.setFont(font(18));
         auto guide = midi ? guides[hostIndex].midi : guides[hostIndex].audio;
         g.drawFittedText(guide, 127, 410, 466, 62, Justification::centredLeft, 3, .98f);
-        auto detail =
-            midi ? "Notes keep their timing, velocity and pitch bends. Match Bend to your instrument."
-                 : "Astra can use timing, dynamics and tone. A clear solo line can also reveal bends and intonation.";
-        g.setColour(ink);
-        g.setFont(font(17));
-        g.drawFittedText(detail, 127, 483, 475, 68, Justification::centredLeft, 3, .98f);
         g.setColour(line);
         g.fillRect(620, 360, 1, 191);
-        label(g, midi ? "MIDI  IN" : "STEREO  IN", {654, 365, 184, 28}, 14, muted, true);
+        heading(g, midi ? "MIDI in" : "Stereo in", {654, 365, 184, 28});
         bool signal = midi ? note > 0 : std::max(left, right) > silenceThreshold;
         g.setColour(signal ? accent : quiet);
         g.fillEllipse(1050, 375, 8, 8);
@@ -344,15 +338,12 @@ class FirstPhrase final : public juce::Component {
             g.fillRect(115 + int(962LL * position / clip->ticks()), 315, 2, 148);
         }
         label(g, info, {116, 474, 960, 43}, 17, accent, true);
-        label(g, audio ? "ONE INSTRUMENT" : "PART NAME", {94, 567, 228, 32}, 14, muted, true);
-        label(g, "VOICING", {334, 567, 178, 32}, 14, muted, true);
+        heading(g, audio ? "One instrument" : "Part name", {94, 567, 228, 32});
+        heading(g, "Voicing", {334, 567, 178, 32});
         if (audio)
-            label(g, "FULL MIX", {831, 567, 267, 32}, 14, accent, true);
-        label(g,
-              analysing ? "Listening with Astra. Review the suggested parts before applying them."
-              : audio ? "For one voice with slides, choose Mono. For a mix, identify the parts before transcribing."
-                      : "Check the name and voicing. The editor will use this phrase as the source for your next bars.",
-              {258, 733, 840, 48}, 16, muted);
+            heading(g, "Full mix", {831, 567, 267, 32}, accent);
+        if (analysing)
+            label(g, "Analysing with OpenAI.", {258, 733, 840, 48}, 16, muted);
     }
     void paint(juce::Graphics& g) override {
         using namespace juce;
@@ -362,9 +353,9 @@ class FirstPhrase final : public juce::Component {
         g.fillRect(94, 709, 1004, 1);
         if (warning.isNotEmpty())
             label(g, warning, {94, 669, 1004, 34}, 15, hues[0], true);
-        label(g, "01    SOURCE", {94, 96, 120, 22}, 14, clip ? muted : accent, true);
-        label(g, "02    REVIEW", {234, 96, 120, 22}, 14, clip ? accent : quiet, true);
-        label(g, "03    COMPOSE", {374, 96, 132, 22}, 14, quiet, true);
+        heading(g, "01    Source", {94, 96, 120, 22}, clip ? muted : accent);
+        heading(g, "02    Review", {234, 96, 120, 22}, clip ? accent : quiet);
+        heading(g, "03    Compose", {374, 96, 132, 22}, quiet);
         if (clip) {
             reviewPage(g);
             return;
@@ -387,25 +378,21 @@ class FirstPhrase final : public juce::Component {
         } else if (path == InputPath::file) {
             g.setColour(dropping ? accent : line);
             g.drawRoundedRectangle(95, 330, 1002, 251, 8, 1.5f);
-            label(g, dropping ? "Drop to review" : "Drop WAV or MIDI here", {122, 369, 948, 54}, 32, accent, true,
+            label(g, dropping ? "Drop to review" : "Drop WAV or MIDI here", {122, 369, 948, 120}, 32, accent, true,
                   Justification::centred);
-            label(g, "Set the tempo and meter for a whole-bar WAV. MIDI files can supply their own clock.",
-                  {114, 437, 964, 38}, 18, ink, false, Justification::centred);
-            label(g, "One phrase opens in review. Multiple parts open together in the editor.", {114, 479, 964, 38}, 16,
-                  muted, false, Justification::centred);
             label(g, "BPM", {204, 611, 46, 50}, 15, muted, true);
         } else
             inputPage(g);
         if (standalone && path != InputPath::file) {
             label(g, "BPM", {310, 611, 39, 50}, 15, muted);
-            auto heading = [&](String text, int x) { label(g, text, {x, 583, 135, 25}, 12, muted, true); };
-            heading("LENGTH", 94);
-            heading("TEMPO", 216);
-            heading("METER", 353);
+            auto field = [&](String text, int x) { heading(g, text, {x, 583, 135, 25}); };
+            field("Length", 94);
+            field("Tempo", 216);
+            field("Meter", 353);
             if (path == InputPath::midi)
-                heading("BEND RANGE", 441);
-            heading("METRONOME", 585);
-            heading("COUNT-IN", 721);
+                field("Bend range", 441);
+            field("Metronome", 585);
+            field("Count-in", 721);
             if (path == InputPath::audio && hearClick)
                 label(g, "Use headphones", {441, 609, 135, 54}, 15, muted, false, Justification::centred);
         } else if (path != InputPath::file) {
@@ -413,8 +400,7 @@ class FirstPhrase final : public juce::Component {
             label(g, recording.active() ? recording.guidance() : "Choose a length, arm, then start your DAW.",
                   {x, 611, 817 - x, 50}, 16, recording.silent() ? recording.colour() : muted);
         }
-        label(g, "Capture and playback stay local. Connect to OpenAI when you want to analyse or generate.",
-              {263, 737, 835, 42}, 15, muted);
+        label(g, "Capture and playback stay local.", {263, 737, 835, 42}, 15, muted);
     }
 };
 } // namespace afterbar

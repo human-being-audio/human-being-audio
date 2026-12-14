@@ -51,21 +51,17 @@ class AudioSheet final : public Card {
         using namespace juce;
         if (mapped) {
             paintCard(g, {217, 66, 758, 663}, 13);
-            label(g, "OPENAI    /    REQUEST AUDIO", {255, 87, 677, 25}, 14, accent, true);
-            label(g, "What the model will hear", {254, 114, 678, 46}, 33, ink, true);
-            label(g, "SOUND MAP    /    GENERATE", {255, 292, 280, 32}, 13, accent, true);
+            heading(g, "Request audio", {255, 87, 677, 25}, accent);
+            headline(g, "What the model will hear", {254, 114, 678, 46});
+            heading(g, "Sound map", {255, 292, 280, 32}, accent);
             label(g, "Aligned recordings only", {537, 292, 395, 32}, 14, muted, false, Justification::centredRight);
-            label(g, "Choose Local only on a clip to exclude its print. No extra recording clears the A/B reference.",
-                  {255, 601, 680, 32}, 14, muted);
-            label(g, "Audio is sent only when you submit a request.", {255, 653, 500, 42}, 16, ink);
+            label(g, "Sent only with a request.", {255, 653, 500, 42}, 16, ink);
             return;
         }
         paintCard(g, {217, 180, 758, 460}, 13);
-        label(g, "OPENAI    /    REQUEST AUDIO", {255, 203, 677, 26}, 14, accent, true);
-        label(g, "What the model will hear", {254, 236, 678, 49}, 35, ink, true);
-        label(g, "Use Local only to exclude a print. Clear extra recordings in the audio reference menu.",
-              {255, 529, 678, 30}, 15, muted);
-        label(g, "No audio leaves Afterbar until you submit a request.", {255, 570, 510, 40}, 16, ink);
+        heading(g, "Request audio", {255, 203, 677, 26}, accent);
+        headline(g, "What the model will hear", {254, 236, 678, 49});
+        label(g, "Sent only with a request.", {255, 570, 510, 40}, 16, ink);
     }
 };
 } // namespace afterbar

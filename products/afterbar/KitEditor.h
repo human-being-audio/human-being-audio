@@ -170,12 +170,12 @@ class KitEditor final : public juce::Component {
         g.fillRoundedRectangle(getLocalBounds().toFloat(), 12);
         g.setColour(line.brighter(.16f));
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 12, 1);
-        label(g, "CUSTOM KEYS     /     CHANNEL " + String(lane.channel), {28, 19, 430, 24}, 14, accent, true);
-        label(g, String(lane.name) + "   /   " + kitName(draft.kit), {27, 47, 720, 50}, 32, ink, true);
-        label(g, "SOURCE", {28, 108, 188, 30}, 13, muted, true);
-        label(g, "HITS", {242, 108, 100, 30}, 13, muted, true);
-        label(g, "MIDI KEY", {403, 108, 140, 30}, 13, muted, true, Justification::centred);
-        label(g, "DESTINATION", {567, 108, 200, 30}, 13, muted, true);
+        heading(g, "Custom keys     /     Channel " + String(lane.channel), {28, 19, 430, 24}, accent);
+        headline(g, String(lane.name) + "   /   " + kitName(draft.kit), {27, 47, 720, 50});
+        heading(g, "Source", {28, 108, 188, 30});
+        heading(g, "Hits", {242, 108, 100, 30});
+        heading(g, "MIDI key", {403, 108, 140, 30}, muted, Justification::centred);
+        heading(g, "Destination", {567, 108, 200, 30});
         int max = *std::max_element(hits.begin(), hits.end());
         for (int i = 0; i < visible && first + i < int(keys.size()); ++i) {
             const int key = source(i), out = draft.output(key), y = 151 + i * 48;
@@ -211,16 +211,12 @@ class KitEditor final : public juce::Component {
         }
         label(g, String(1 + first / visible) + " / " + String((keys.size() + visible - 1) / visible), {67, 550, 85, 32},
               15, ink, true, Justification::centred);
-        label(g, "Custom keys stay when you switch kits. Middle C is MIDI 60 (C4).", {206, 550, 652, 32}, 15, muted,
-              false, Justification::centredRight);
+        label(g, "Middle C is MIDI 60 (C4).", {206, 550, 652, 32}, 15, muted, false, Justification::centredRight);
         g.setColour(line);
         g.fillRect(28, 597, 830, 1);
         g.setColour(warning.isEmpty() ? muted : hues[0]);
         g.setFont(font(15));
-        g.drawFittedText(warning.isEmpty() ? "Maps all takes, A and B for MIDI out and export. The score and local "
-                                             "preview keep their original notes."
-                                           : warning,
-                         28, 608, 508, 62, Justification::centredLeft, 3);
+        g.drawFittedText(warning, 28, 608, 508, 62, Justification::centredLeft, 3);
     }
 };
 

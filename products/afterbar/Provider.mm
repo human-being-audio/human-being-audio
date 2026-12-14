@@ -112,7 +112,7 @@ std::string afterbar::keychainItem(const std::string& service, Credential action
         if (status == errSecItemNotFound) {
             if (action == Credential::exists || action == Credential::forget)
                 return {};
-            throw std::runtime_error("No saved Afterbar key found.");
+            throw std::runtime_error("No key saved. Connect to OpenAI.");
         }
         throw std::runtime_error("Could not reach " + std::string(vaultName) + " (" + std::to_string(status) +
                                  "). Allow access when asked, or untick Keep in " + vaultName + ".");

@@ -422,10 +422,10 @@ class AccountSheet final : public juce::Component {
         g.setColour(accent);
         g.fillRoundedRectangle(31, 23, 34, 3, 1);
         if (entry) {
-            label(g, replacing ? "Replace key" : "Connect to OpenAI", {30, 37, 524, 31}, 23, ink, true);
-            label(g, "OPENAI API KEY", {30, 82, 490, 20}, 12, accent, true);
+            headline(g, replacing ? "Replace key" : "Connect to OpenAI", {30, 33, 524, 36});
+            heading(g, "OpenAI API key", {30, 82, 490, 20}, accent);
         } else {
-            label(g, "Connected to OpenAI", {30, 37, 524, 31}, 23, ink, true);
+            headline(g, "Connected to OpenAI", {30, 33, 524, 36});
             label(g, s.kept ? "Key kept in " + String(vaultName) + "." : String("Key kept for this session."),
                   {30, 72, 524, 24}, 15, muted);
         }

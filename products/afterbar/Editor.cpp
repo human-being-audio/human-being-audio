@@ -311,7 +311,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (expected && *expected != p.book.get())
                 throw Error("The project changed meanwhile. Kept the newer one.");
             if (captured && p.captureRevision != p.stateRevision)
-                throw Error("Project changed during recording. Kept the restored project.");
+                throw Error("The project changed while recording. Kept the restored one.");
             sent = syncOutput(song);
             p.book.push(std::move(song));
         }
@@ -1223,7 +1223,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     int barCount() const {
         int n = bars.getText().getIntValue();
         if (n < 1 || n > 64)
-            throw Error("Set output length to 1 to 64 bars.");
+            throw Error("Write 1 to 64 bars.");
         return n;
     }
     void history(bool redoAction) {
@@ -1445,6 +1445,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         for (auto& b : patterns) {
             b.setVisible(view.lane().arpSource >= 0);
             b.setEnabled(arpReady);
+            b.setTooltip(arpReady || l.arpSource < 0
+                             ? String("Write a new take from the selected chord notes, locally. No API call.")
+                             : "Select pitched MIDI on " + String(view.lanes[l.arpSource].name) + " first.");
         }
         auto options = route(view, bandRequest()).recordings;
         reference.clear(dontSendNotification);
@@ -1875,7 +1878,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void loadFiles(const StringArray& files, int first, int slot) {
         if (busy())
-            throw Error("Finish capture or generation before importing.");
+            throw Error("Finish the recording or request before importing.");
         if (files.size() == 1 && File(files[0]).hasFileExtension(".afterbar")) {
             auto bytes = read(File(files[0]), projectMiB);
             auto loaded = readSong({static_cast<const std::uint8_t*>(bytes.getData()), bytes.getSize()});
@@ -2066,7 +2069,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             p.captureSlot = view.lane().pick;
             std::lock_guard lock(p.stateLock);
             if (p.book.get() != view)
-                throw Error("Project changed. Check the destination before recording.");
+                throw Error("The project changed. Arm again.");
             p.captureRevision = p.stateRevision;
             p.cancelCapture = false;
             p.firstBend = start.isVisible() ? start.bend.getSelectedId() : 0;
@@ -2220,11 +2223,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 submitted.bars = barCount();
             auto actions = requests(submitted);
             if (repeat && !actions.other)
-                throw Error("Inputs changed. Make a new request.");
+                throw Error("The request changed. Generate again.");
             {
                 std::lock_guard lock(p.stateLock);
                 if (p.book.get() != view)
-                    throw Error("Project changed. Check the audio selection before generating.");
+                    throw Error("The project changed. Check its audio, then generate again.");
                 p.book.push(submitted);
             }
             work->job = repeat ? std::move(*actions.other) : std::move(actions.main);
@@ -2264,7 +2267,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             stopPreview();
             if (work->analyse) {
                 if (submitted != p.book.get())
-                    throw Error("Project changed before instrument review.");
+                    throw Error("The project changed during the analysis. Analyse again.");
                 tell("Analysis done, " + price(bill) + ".");
                 reviewSheet.open(std::move(result), price(bill), !start.isVisible());
                 return;

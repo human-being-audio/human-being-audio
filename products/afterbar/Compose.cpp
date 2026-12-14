@@ -84,7 +84,7 @@ Route route(const Song& s, bool band, const Source& extra) {
                 else if (l.b && !l.b->audio.empty())
                     slot = 1;
                 else if (extract)
-                    return fail("Select a lane with a mix in A or B. Mute or solo lanes to choose outputs.",
+                    return fail("Select a part with a mix in A or B. Mute or solo parts to choose outputs.",
                                 "Needs a mix in A or B");
                 else if (!band)
                     return fail(l.selected()
@@ -242,7 +242,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             anchored = true;
         }
         if (clip.grid != p.grid)
-            throw Error("The band needs one tempo and meter. Mute incompatible tracks.");
+            throw Error("The band needs one tempo and meter. Mute the parts that differ.");
         auto addSpace = [&] {
             if (!mapsSpace(clip, s.mode, supplemental))
                 return;

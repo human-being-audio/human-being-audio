@@ -79,7 +79,7 @@ struct Machine {
             if (action == Credential::save)
                 return *(vault->saved = value);
             if (!vault->saved)
-                throw std::runtime_error("No saved Afterbar key found.");
+                throw std::runtime_error("No key saved. Connect to OpenAI.");
             return *vault->saved;
         });
     }

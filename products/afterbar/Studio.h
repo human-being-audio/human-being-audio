@@ -107,7 +107,7 @@ struct Lane {
             path.insert(path.begin(), step);
         return path;
     }
-    // What Play context and Join run through: the chain, then its landing.
+    // What Play plays with the Chain scope, and what Join runs through: the chain, then its landing.
     std::vector<int> context(int slot) const {
         auto path = chain(slot);
         if (!path.empty() && lands(slot) && b)
@@ -129,7 +129,7 @@ struct Lane {
     void add(Clip clip, std::string title, std::string idea = {}, double dollars = 0, int from = legacy,
              bool landing = false) {
         if (takes.size() >= takeLimit)
-            throw std::runtime_error("This lane has 32 takes. Save and clear one first.");
+            throw std::runtime_error("This part has 32 takes. Save and clear one first.");
         if (title.size() > takeNameBytes || idea.size() > takeIdeaBytes)
             throw std::runtime_error("This take's name or idea is too long.");
         takes.push_back(

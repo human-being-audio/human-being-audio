@@ -21,7 +21,7 @@ TEST_CASE("The host can recall an entirely different session just before Generat
         };
         s.p.setStateInformation(state.data(), int(state.size()));
         control(ed, "Generate").onClick();
-        CHECK(ed.getDescription().contains("Project changed"));
+        CHECK(ed.getDescription().contains("The project changed"));
         CHECK_FALSE(test::byId(ed, "Activity")->isVisible());
         CHECK(s.p.book.get() == Song{});
     }

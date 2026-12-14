@@ -204,7 +204,6 @@ class Composer final : public Zone {
         for (int i = 0; i < 3; ++i) {
             button(patterns[i], juce::StringArray{"Up", "Down", "Bounce"}[i]);
             patterns[i].setColour(juce::TextButton::textColourOffId, hues[4]);
-            patterns[i].setTooltip("Create a new MIDI take locally with the selected chord notes. No API call.");
         }
         button(idea, "Use idea");
         button(pick, "Pick bars").setColour(juce::TextButton::buttonColourId, accent.withAlpha(.17f));

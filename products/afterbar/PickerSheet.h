@@ -38,9 +38,6 @@ class PickerSheet final : public Card {
         if (shown)
             picker.reset();
     }
-    void paint(juce::Graphics& g) override {
-        paintCard(g, {122, 61, 948, 690}, 14);
-        label(g, "The notes keep their timing, length, velocity and bends.", {162, 681, 570, 42}, 15, muted);
-    }
+    void paint(juce::Graphics& g) override { paintCard(g, {122, 61, 948, 690}, 14); }
 };
 } // namespace afterbar

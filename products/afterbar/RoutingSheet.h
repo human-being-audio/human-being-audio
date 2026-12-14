@@ -42,14 +42,14 @@ class RoutingSheet final : public Card {
         using namespace juce;
         const auto& guide = guides[host.getSelectedId() - 1];
         paintCard(g, {207, 147, 778, 525}, 12, .16f);
-        label(g, host.getSelectedId() == standaloneGuide + 1 ? "SETUP    /    APP" : "SETUP    /    VST3",
-              {247, 172, 364, 20}, 14, accent, true);
-        label(g, "Routing", {246, 193, 371, 47}, 33, ink, true);
+        heading(g, host.getSelectedId() == standaloneGuide + 1 ? "Setup    /    App" : "Setup    /    VST3",
+                {247, 172, 364, 20}, accent);
+        headline(g, "Routing", {246, 193, 371, 47});
         int y = 257;
         auto section = [&](String title, String text) {
             g.setColour(line);
             g.fillRect(247, y, 698, 1);
-            label(g, title, {247, y, 145, 77}, 16, accent, true);
+            heading(g, title, {247, y, 145, 77}, accent);
             g.setFont(font(17));
             g.setColour(ink);
             g.drawFittedText(text, 395, y + 2, 550, 74, Justification::centredLeft, 3, .97f);
@@ -59,7 +59,6 @@ class RoutingSheet final : public Card {
         section("Record MIDI", guide.midi);
         section("MIDI out", guide.output);
         section("Separate parts", guide.tracks);
-        label(g, "This guide only changes the routing hints in Afterbar.", {400, 589, 400, 41}, 15, muted);
     }
 };
 } // namespace afterbar

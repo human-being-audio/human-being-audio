@@ -16,7 +16,7 @@ class PrintSheet final : public Card {
     explicit PrintSheet(Sheet& frame) : Card(frame) {
         place(length, "Print length", 255, 555, 207, 45);
         place(dragClip, "Drag print MIDI", 741, 299, 191, 40);
-        dragClip.setButtonText("Drag clip MIDI");
+        dragClip.setButtonText("Drag MIDI");
         dragClip.setColour(juce::TextButton::textColourOffId, accent);
         dragClip.setTooltip("Drag this clip to your instrument. Click to save a MIDI file.");
     }
@@ -43,9 +43,7 @@ class PrintSheet final : public Card {
         cancel.setBounds(638, 555, 99, 45);
         apply.setBounds(747, 555, 185, 45);
         apply.setButtonText("Arm audio print");
-        sheet.setDescription(
-            "Record the instrument playing this MIDI. Captured sound stays local until you select Last "
-            "bar or Full print.");
+        sheet.setDescription("Record the instrument playing this MIDI. The print stays local.");
     }
     void accept() override {
         const int bars = length.getSelectedId();
@@ -59,11 +57,8 @@ class PrintSheet final : public Card {
         auto c = lane.selected();
         bool device = guide == standaloneGuide;
         paintCard(g, {217, 165, 758, 486}, 13, .15f);
-        label(g, "INSTRUMENT SOUND    /    " + String(guides[guide].host).toUpperCase(), {255, 187, 665, 25}, 14,
-              accent, true);
-        label(g, "Print " + String(lane.name) + "   /   " + slotName(lane.pick), {254, 217, 682, 51}, 35, ink, true);
-        label(g, "MIDI keeps notes and velocity. The recording adds tone, attack and decay.", {255, 260, 692, 28}, 17,
-              muted);
+        heading(g, "Print sound    /    " + String(guides[guide].host), {255, 187, 665, 25}, accent);
+        headline(g, "Print " + String(lane.name) + "   /   " + slotName(lane.pick), {254, 217, 682, 51});
         g.setColour(paper);
         g.fillRoundedRectangle(255, 299, 477, 40, 5);
         label(g,
@@ -87,7 +82,7 @@ class PrintSheet final : public Card {
              device ? "Arm here and play the clip into that input after the count-in. The internal preview is excluded."
                     : "Stop playback. Line up the clip on a downbeat, match the tempo and meter, then arm here and "
                       "play from that bar.");
-        label(g, "AUDIO IN", {255, 456, 92, 37}, 13, muted, true);
+        heading(g, "Audio in", {255, 456, 92, 37});
         g.setColour(line);
         g.fillRoundedRectangle(350, 472, 359, 6, 3);
         float fraction = jlimit(0.f, 1.f, (Decibels::gainToDecibels(level) + 60.f) / 60.f);
@@ -95,9 +90,7 @@ class PrintSheet final : public Card {
         g.fillRoundedRectangle(350, 472, 359 * fraction, 6, 3);
         label(g, level > silenceThreshold ? String(Decibels::gainToDecibels(level), 1) + " dBFS" : "Waiting for signal",
               {720, 456, 212, 37}, 15, muted, true, Justification::centredRight);
-        label(g, "The print stays local until you choose Last bar or Full print. MIDI and takes stay intact.",
-              {255, 501, 680, 30}, 16, ink);
-        label(g, "Capture incoming audio only. Escape cancels.", {255, 605, 676, 26}, 14, muted);
+        label(g, "Esc cancels.", {255, 605, 676, 26}, 14, muted);
     }
 };
 } // namespace afterbar
