@@ -4,6 +4,7 @@ import { FetchHttpClient } from "effect/http";
 import { AnalyticsLive } from "./analytics.ts";
 import { siteConfig } from "./config.ts";
 import { GithubLive } from "./github.ts";
+import { PolarLive } from "./polar.ts";
 
 // A JSON line a log entry in production, at its level, for the deployment's log; readable lines
 // everywhere else.
@@ -21,10 +22,11 @@ const LoggerLive = Layer.unwrap(
 
 // Every service a server program can use. Building it never fails: what it reads from the
 // environment has a meaning for every value (config.ts).
-export const AppLayer = Layer.mergeAll(GithubLive, AnalyticsLive).pipe(
-  Layer.provide(FetchHttpClient.layer),
-  Layer.provideMerge(LoggerLive)
-);
+export const AppLayer = Layer.mergeAll(
+  GithubLive,
+  AnalyticsLive,
+  PolarLive
+).pipe(Layer.provide(FetchHttpClient.layer), Layer.provideMerge(LoggerLive));
 
 export type AppServices = Layer.Success<typeof AppLayer>;
 

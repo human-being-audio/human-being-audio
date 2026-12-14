@@ -4,9 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+
 import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
-import { createCheckout } from "../lib/checkout.ts";
+import { checkoutCreate } from "../lib/checkout.ts";
 import { BUNDLE, checkoutHref, PAID_SLUGS } from "../lib/store.ts";
 import {
   CREATOR_PREFIX,
@@ -22,6 +25,10 @@ import {
   UTM_STORAGE_KEY,
   withUtm,
 } from "../lib/utm.ts";
+import { analyticsWith } from "../server/analytics.ts";
+import { startCheckout } from "../server/checkout.ts";
+import { PolarLive } from "../server/polar.ts";
+import { environment, fakeFetch, runWith } from "./effect.ts";
 
 const ORIGIN = "https://humanbeingaudio.com";
 
@@ -189,25 +196,14 @@ void test("every Buy and download link carries what the analytics count it by", 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-void test("a checkout puts the visit's utm_* in the metadata Polar copies to the order", async () => {
-  let body: unknown = null;
-  await createCheckout(
-    {
-      item: BUNDLE,
-      nonce: "n1",
-      origin: ORIGIN,
-      productId: "prod-1",
-      utm: { utm_campaign: "y", utm_medium: "x", utm_source: "test" },
-    },
-    { POLAR_ACCESS_TOKEN: "polar_oat_test" },
-    async (_url, init) => {
-      body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-      return await Promise.resolve(
-        Response.json({ url: "https://polar.sh/checkout/c1" }, { status: 201 })
-      );
-    }
-  );
-  assert.ok(isRecord(body));
+void test("a checkout puts the visit's utm_* in the metadata Polar copies to the order", () => {
+  const body = checkoutCreate({
+    item: BUNDLE,
+    nonce: "n1",
+    origin: ORIGIN,
+    productId: "prod-1",
+    utm: { utm_campaign: "y", utm_medium: "x", utm_source: "test" },
+  });
   assert.deepEqual(body.metadata, {
     buyer: "n1",
     item: BUNDLE,
@@ -217,57 +213,49 @@ void test("a checkout puts the visit's utm_* in the metadata Polar copies to the
   });
 });
 
-void test("/api/checkout takes a link's utm_* to Polar and counts the checkout by its source", async (t) => {
+void test("/api/checkout takes a link's utm_* to Polar and counts the checkout by its source", async () => {
   const [slug] = PAID_SLUGS;
   assert.ok(slug !== undefined);
-  const env = {
-    POLAR_ACCESS_TOKEN: "polar_oat_test",
-    NODE_ENV: "test",
-    POLAR_PRODUCT_IDS: JSON.stringify({ [slug]: "prod-1" }),
-  };
-  const saved = Object.fromEntries(
-    [...Object.keys(env), "VERCEL_WEB_ANALYTICS_DISABLE_LOGS"].map((key) => [
-      key,
-      process.env[key],
-    ])
+  const counted: unknown[] = [];
+  const polar = fakeFetch(() =>
+    Response.json(
+      { id: "c1", url: "https://sandbox.polar.sh/checkout/c1" },
+      { status: 201 }
+    )
   );
-  t.after(() => {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) {
-        Reflect.deleteProperty(process.env, key);
-      } else {
-        process.env[key] = value;
-      }
-    }
-  });
-  Object.assign(process.env, env);
-  Reflect.deleteProperty(process.env, "VERCEL_WEB_ANALYTICS_DISABLE_LOGS");
-  // Outside production and away from Vercel, the server's track() logs the event it would send.
-  const logged: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => {
-    logged.push(args.map(String).join(" "));
-  });
-  const bodies: unknown[] = [];
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async (_url: string | URL | Request, init?: RequestInit) => {
-      bodies.push(
-        typeof init?.body === "string" ? JSON.parse(init.body) : null
-      );
-      return await Promise.resolve(
-        Response.json(
-          { id: "c1", url: "https://sandbox.polar.sh/checkout/c1" },
-          { status: 201 }
-        )
-      );
-    }
+  const layer = Layer.mergeAll(
+    PolarLive,
+    analyticsWith(async (event, properties) => {
+      counted.push([event, properties]);
+      await Promise.resolve();
+    })
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FetchHttpClient.layer,
+        polar.layer,
+        environment({
+          POLAR_ACCESS_TOKEN: "polar_oat_test",
+          POLAR_PRODUCT_IDS: JSON.stringify({ [slug]: "prod-1" }),
+        })
+      )
+    )
   );
-  const { GET } = await import("../app/api/checkout/route.ts");
   const tracked = `${checkoutHref(slug)}&utm_source=test&utm_medium=x&utm_campaign=y&utm_term=${"x".repeat(UTM_MAX_LENGTH + 1)}`;
-  const response = await GET(new Request(`${ORIGIN}${tracked}`));
+  const response = await runWith(
+    layer,
+    startCheckout(new Request(`${ORIGIN}${tracked}`))
+  );
   assert.equal(response.status, 303);
-  const [first] = bodies;
+  await runWith(
+    layer,
+    startCheckout(new Request(`${ORIGIN}${checkoutHref(slug)}`))
+  );
+  const [first, bare] = await Promise.all(
+    polar.calls.map(
+      async ({ request }) => (await request.clone().json()) as unknown
+    )
+  );
   assert.ok(isRecord(first) && isRecord(first.metadata));
   const sent: Record<string, string> = {
     utm_campaign: "y",
@@ -277,17 +265,10 @@ void test("/api/checkout takes a link's utm_* to Polar and counts the checkout b
   for (const key of UTM_KEYS) {
     assert.equal(first.metadata[key], sent[key], key);
   }
-  await GET(new Request(`${ORIGIN}${checkoutHref(slug)}`));
-  assert.deepEqual(
-    logged
-      .filter((line) => line.includes("checkout_started"))
-      .map((line) => line.replace(/^.*with data /u, "")),
-    [
-      JSON.stringify({ product: slug, source: "test" }),
-      JSON.stringify({ product: slug }),
-    ]
-  );
-  const [, bare] = bodies;
+  assert.deepEqual(counted, [
+    ["checkout_started", { product: slug, source: "test" }],
+    ["checkout_started", { product: slug }],
+  ]);
   assert.ok(isRecord(bare) && isRecord(bare.metadata));
   assert.deepEqual(
     Object.keys(bare.metadata).filter((key) => key.startsWith("utm_")),
