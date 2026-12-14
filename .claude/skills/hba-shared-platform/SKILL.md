@@ -101,12 +101,12 @@ Each step ends when its condition holds.
    Done when every product touched has a proof, or a stated reason why none applies. A difference you cannot
    explain is a behaviour change. Either keep that product's copy, or list it in the PR as a visible change and
    say so first.
-6. **Register it.** Name the header in `AGENTS.md`'s modules list in the same sentence style, list it in its
-   module's `CMakeLists.txt` where that file names its headers (a repo rule checks that list), and start the file
-   with the SPDX line. Put its tests in the modules suite (`modules/CMakeLists.txt`), or in a product's plug-in
-   tests when they need JUCE (Recoil builds `modules/plugin-host/tests/AudioFileLoaderTests.cpp`). Test-only
-   helpers go in `hba_core_testing` or `hba_plugin_host_testing`, which no plug-in ships. Delete each product's
-   copy and the tests the shared suite now runs; keep the product's own expectations.
+6. **Register it.** Name the header on its own sub-bullet under its module in `AGENTS.md`, in the same style, list it
+   in its module's `CMakeLists.txt` where that file names its headers (a repo rule checks that list), and start the
+   file with the SPDX line. Put its tests in the modules suite (`modules/CMakeLists.txt`), or in a product's plug-in
+   tests when they need JUCE (Recoil builds `modules/plugin-host/tests/AudioFileLoaderTests.cpp`). Test-only helpers
+   go in `hba_core_testing` or `hba_plugin_host_testing`, which no plug-in ships. Delete each product's copy and the
+   tests the shared suite now runs; keep the product's own expectations.
 7. **Build everything it reaches** (next section).
 8. **Measure after** with the same commands, and put the numbers on the ticket and in the PR. When a project
    closes, refresh `docs/architecture.html` with the method in its header: it reproduces the old figures before

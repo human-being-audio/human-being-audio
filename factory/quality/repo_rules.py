@@ -234,6 +234,19 @@ def product_list_gaps(root: Path = ROOT) -> list[str]:
             + [f"not in studio.json: {slug}" for slug in listed if slug not in products])
 
 
+# Git merges line by line: two pull requests that touch one line conflict even when their words don't overlap, so a
+# line naming a whole module's headers conflicts whenever two pull requests each add a header to it. One header's
+# sub-bullet, or one rule, fits well under the cap.
+GUIDE_LINE_CAP = 600
+
+
+def long_guide_lines(root: Path = ROOT) -> list[str]:
+    """AGENTS.md's lines longer than GUIDE_LINE_CAP characters, each with its number, length and opening words."""
+    lines = (root / AGENTS_GUIDE).read_text(encoding="utf-8").split("\n")
+    return [f"{AGENTS_GUIDE}:{number}: {len(line)} characters: {line.strip()[:60]}"
+            for number, line in enumerate(lines, 1) if len(line) > GUIDE_LINE_CAP]
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 
