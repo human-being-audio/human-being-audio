@@ -26,7 +26,8 @@ TIDY_SETTINGS = {".clang-tidy"}
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
                    "factory/quality/test_ci_summary.py",
                    "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py",
-                   "factory/quality/test_catalog.py"}
+                   "factory/quality/test_catalog.py", "factory/quality/test_native.py",
+                   "factory/quality/test_performance.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -79,7 +80,7 @@ RESEARCH_GAIN_SOURCES = (
 # missing here is dealt first, its cost unknown.
 MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-field", "bench", "diptych", "crestline",
                        "strike-body", "torus-glide", "cutline", "prism-vein", "aperture", "halide",
-                       "catenary", "varactor", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
+                       "catenary", "varactor", "sistrum", "coriolis", "remanence", "valence", "recoil", "conduit", "datum")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
@@ -90,7 +91,7 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 # an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
-BATCH = {"ubuntu": 10, "realtime": 28, "windows": 14, "macos": 9}
+BATCH = {"ubuntu": 10, "realtime": 29, "windows": 15, "macos": 10}
 # A pull request runs no macOS, Windows or RealtimeSanitizer jobs unless it changes their CI, so its Ubuntu batches are
 # its whole wait: on 2026-12-14 a pull request that changed a shared header waited 41 to 61 minutes for three Ubuntu
 # batches of nine or ten products. It deals them into batches of this many. The merge queue keeps BATCH: its macOS

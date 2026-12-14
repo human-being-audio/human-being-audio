@@ -28,6 +28,15 @@ inline void label(juce::Graphics& g, const juce::String& text, juce::Rectangle<i
     g.setColour(colour);
     g.drawText(text, bounds, align);
 }
+// The two voices every label above a section and every sheet's title use, so one level reads the same everywhere.
+inline void heading(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+                    juce::Colour colour = muted, juce::Justification align = juce::Justification::centredLeft) {
+    label(g, text.toUpperCase(), bounds, 12, colour, true, align);
+}
+inline void headline(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+                     juce::Colour colour = ink) {
+    label(g, text, bounds, 28, colour, true);
+}
 inline juce::String noteCount(size_t count) { return juce::String(count) + (count == 1 ? " note" : " notes"); }
 inline juce::String slotName(int slot) {
     if (slot < 0)
@@ -35,6 +44,7 @@ inline juce::String slotName(int slot) {
     return slot == 0 ? "A" : slot == 1 ? "B" : "Take " + juce::String(slot - 1).paddedLeft('0', 2);
 }
 // A, B, 01: a slot where its full name would not fit.
+inline juce::String dollars(double amount) { return "$" + juce::String(amount, 4); }
 inline juce::String stepName(int slot) { return slot < 2 ? slotName(slot) : juce::String(slot - 1).paddedLeft('0', 2); }
 inline void waveform(juce::Graphics& g, const std::vector<float>& data, juce::Rectangle<int> box) {
     for (int x = 0; x < box.getWidth(); ++x) {
@@ -222,14 +232,9 @@ class Roll final : public juce::Component {
                 g.drawVerticalLine(x + int(measure * float(j) / float(count)), j == 0 ? 0 : top, float(getHeight()));
             }
         }
-        if (path.empty()) {
-            g.setColour(ground.withAlpha(.89f));
-            g.fillRect(getLocalBounds().reduced(232, 44));
-            label(g, "Drop MIDI, a stereo mix or aligned WAV stems", getLocalBounds().translated(0, -11), 19, ink, true,
+        if (path.empty())
+            label(g, "Drop MIDI or WAV files here", getLocalBounds().withTrimmedTop(top), 15, muted, false,
                   Justification::centred);
-            label(g, "Choose Try example to hear a four-part bridge, or start a New part from a description.",
-                  getLocalBounds().translated(0, 14), 14, muted, false, Justification::centred);
-        }
         int lastOffset = -1;
         auto name = names.begin();
         for (auto& part : path) {
@@ -341,9 +346,7 @@ class Roll final : public juce::Component {
                 (hit.empty() ? name : String(hit.data())) + (out < 0 ? String(", no key") : ", sent on " + String(out));
         }
         describe(name + "    /    Tick " + String(n.tick) + "    /    Length " + String(n.length) +
-                 "    /    Velocity " + String(n.velocity) +
-                 "       Drag to move or stretch the right edge. Arrows edit pitch and timing. Option edits velocity "
-                 "and length.");
+                 "    /    Velocity " + String(n.velocity));
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (!isEnabled() || selected < 0)

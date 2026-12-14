@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What the studio kit reads of Sistrum beyond its tables: engraved ticks, matrix destination groups,
+// resting modulation sources, engine telemetry, and analytical Metal BP / Master Tone Bode curves.
+#include "ss/ui/model.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
+namespace ss::ui {
+
+namespace {
+
+ModSourceValues restingSources(const Params& set, const Telemetry& snap) {
+    ModSourceValues s{};
+    for (int m = 0; m < kMacroCount; ++m)
+        s[static_cast<std::size_t>(ss::macroSource(m))] = static_cast<double>(set[ss::macroParam(m)]);
+    s[static_cast<std::size_t>(ModSource::clutch)] = snap.clutchGap;
+    s[static_cast<std::size_t>(ModSource::plateEnv)] = snap.shimmerGlow;
+    s[static_cast<std::size_t>(ModSource::shaker)] = snap.shakerEnergy;
+    s[static_cast<std::size_t>(ModSource::hitEnv)] = snap.source[static_cast<std::size_t>(ModSource::hitEnv)];
+    s[static_cast<std::size_t>(ModSource::key)] = snap.source[static_cast<std::size_t>(ModSource::key)];
+    s[static_cast<std::size_t>(ModSource::bend)] = snap.source[static_cast<std::size_t>(ModSource::bend)];
+    s[static_cast<std::size_t>(ModSource::wheel)] = snap.source[static_cast<std::size_t>(ModSource::wheel)];
+    s[static_cast<std::size_t>(ModSource::slide)] = snap.source[static_cast<std::size_t>(ModSource::slide)];
+    s[static_cast<std::size_t>(ModSource::pressure)] = snap.source[static_cast<std::size_t>(ModSource::pressure)];
+    return s;
+}
+
+} // namespace
+
+void Kit::engrave(const hba::kit::Engrave<ParamId>& engrave) {
+    engrave(ParamId::outputGain, 6.0f, 1.0f);
+    engrave(ParamId::ceiling, 3.0f, 0.5f);
+    engrave(ParamId::toneTilt, 4.0f, 1.0f);
+    engrave(ParamId::pitchTune, 12.0f, 2.0f);
+    engrave(ParamId::grooveHatLen, 8.0f, 1.0f);
+    engrave(ParamId::grooveShkLen, 8.0f, 1.0f);
+    engrave(ParamId::grooveCymLen, 8.0f, 1.0f);
+    engrave(ParamId::grooveMetLen, 8.0f, 1.0f);
+    for (int m = 0; m < kModCount; ++m)
+        engrave(modParam(m, ModField::phase), 90.0f, 15.0f, 1.2f);
+}
+
+Params Kit::rest(const Params& set, const ModRoutes& routes, const ModSourceValues& sources) {
+    return Matrix::apply(set, Matrix::sums(routes, sources));
+}
+
+ModSourceValues Model::sourcesAtRest(const Params& set) const { return restingSources(set, visuals()); }
+
+float Model::reportedSource(int s) const {
+    if (s < 0 || s >= kModSourceCount)
+        return 0.0f;
+    return visuals().source[static_cast<std::size_t>(s)];
+}
+
+hba::kit::LaneReport Model::reportedLane(int m) const {
+    const auto& v = visuals();
+    const auto i = static_cast<std::size_t>(std::clamp(m, 0, kModCount - 1));
+    return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
+}
+
+double Model::probeMetalBpDb(const Params& p, double hz) const {
+    const auto& v = visuals();
+    const double fc = v.active ? std::clamp(static_cast<double>(v.effectiveBpHz), 600.0, 18000.0)
+                               : static_cast<double>(p[ParamId::metalBpFreq]);
+    const double q = static_cast<double>(p[ParamId::metalBpQ]);
+    const auto h = law::svfBandpassResponse(fc, q, hz, engineRate());
+    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-5));
+}
+
+double Model::probeMasterToneDb(const Params& p, double hz) const {
+    const auto& v = visuals();
+    const double hp = v.active ? std::clamp(static_cast<double>(v.effectiveHpHz), 20.0, 14000.0)
+                               : static_cast<double>(p[ParamId::hpCutoff]);
+    const double res = static_cast<double>(p[ParamId::hpRes]);
+    const double tilt = static_cast<double>(p[ParamId::toneTilt]);
+    const auto h = law::masterToneResponse(hp, res, tilt, hz, sampleRate());
+    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-5));
+}
+
+std::string_view Model::destGroup(int param) const {
+    switch (specOf(static_cast<ParamId>(param)).section) {
+    case Section::matrix:
+        return "Metallic Matrix";
+    case Section::cymbal:
+        return "Bronze Plate";
+    case Section::shaker:
+        return "PhISEM Shaker";
+    case Section::tone:
+        return "Stick & Tone";
+    case Section::envelopes:
+        return "Envelopes";
+    case Section::groove:
+        return "Micro-Groove";
+    case Section::space:
+        return "Drive & Room";
+    case Section::voicing:
+        return "Voicing";
+    case Section::motion:
+        return "Motion";
+    case Section::setup:
+    case Section::macro:
+        return "Output";
+    }
+    return "Metallic Matrix";
+}
+
+std::vector<std::string> Model::destGroupOrder() const {
+    return {"Metallic Matrix", "Bronze Plate", "PhISEM Shaker", "Stick & Tone", "Envelopes",
+            "Micro-Groove",    "Drive & Room", "Voicing",       "Motion"};
+}
+
+} // namespace ss::ui

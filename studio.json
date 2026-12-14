@@ -294,9 +294,7 @@
       "manufacturerCode": "Hbmu",
       "pluginCode": "Rmnn",
       "license": "AGPL-3.0-or-later",
-      "tier": "paid",
-      "price": 19,
-      "firstEdition": 2027
+      "tier": "free"
     },
     "crestline": {
       "name": "Crestline",
@@ -401,6 +399,16 @@
       "bundle": "com.humanbeingmusic.varactor",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vrct",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
+    "sistrum": {
+      "name": "Sistrum",
+      "artifacts": "plugin/Sistrum_artefacts/Release",
+      "bundle": "com.humanbeingmusic.sistrum",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Sstm",
       "license": "AGPL-3.0-or-later",
       "tier": "paid",
       "stage": "development"

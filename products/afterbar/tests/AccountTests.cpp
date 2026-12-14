@@ -79,7 +79,7 @@ struct Machine {
             if (action == Credential::save)
                 return *(vault->saved = value);
             if (!vault->saved)
-                throw std::runtime_error("No saved Afterbar key found.");
+                throw std::runtime_error("No key saved. Connect to OpenAI.");
             return *vault->saved;
         });
     }
@@ -109,7 +109,7 @@ template <class Ready> void until(Ready ready) {
 }
 template <class T = juce::Button> T& find(juce::Component& root, const char* id) {
     INFO(id);
-    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    auto* c = dynamic_cast<T*>(test::byId(root, id));
     REQUIRE(c);
     return *c;
 }
@@ -158,6 +158,23 @@ struct Instance {
     }
 };
 } // namespace
+
+TEST_CASE("Only the paid-key helper reads the OpenAI key, so no case spends on a name pattern alone", "[account]") {
+    const auto needle = juce::String("OPENAI_API") + "_KEY";
+    int read = 0;
+    for (auto* folder : {"tests", "studies"})
+        for (const auto& entry :
+             juce::RangedDirectoryIterator(juce::File(AB_SOURCE_DIR).getChildFile(folder), false, "*.cpp;*.h")) {
+            const auto file = entry.getFile();
+            ++read;
+            if (file.getFileName() == "Paid.h")
+                continue;
+            INFO(file.getFileName() << " reads the OpenAI key from the environment itself. Call test::paidKey() in "
+                                       "tests/Paid.h, which also asks for AFTERBAR_PAID=1.");
+            CHECK_FALSE(file.loadFileAsString().contains(needle));
+        }
+    CHECK(read > 20);
+}
 
 TEST_CASE("Every account in the test binary starts with a vault that is not the system's", "[account]") {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -507,6 +524,82 @@ TEST_CASE("Asking Keychain whether a key is saved reads attributes only and rais
     CHECK(keychainItem(service, Credential::forget, {}).empty());
 }
 #endif
+
+// What the status line says when a request ends: what happened and, after a failure, the one thing to do next.
+static void oneVoice(const juce::String& said) {
+    INFO(said);
+    CHECK(said.isNotEmpty());
+    CHECK_FALSE(said.startsWith("Afterbar"));
+    CHECK_FALSE(said.containsChar('!'));
+    CHECK(said.endsWithChar('.'));
+}
+
+TEST_CASE("Every way a request ends reads in one voice, and a failure names the one thing to do next",
+          "[account][voice]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    SECTION("A take written names the take, its length and its price") {
+        Machine machine("sk-saved-test-key");
+        Instance a{song};
+        a.p.services.request = [](auto&, auto&, std::stop_token) -> std::string {
+            return R"({"status":"completed","usage":{"input_tokens":580,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":96},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"track\":2,\"title\":\"Answer\",\"idea\":\"Carry\",\"bars\":[[4,53,480,96]]}]}"}]}]})";
+        };
+        a.generate();
+        oneVoice(a.editor->getDescription());
+        CHECK(a.editor->getDescription().startsWith("Take 01 written, 1 bar, $0."));
+    }
+    SECTION("No key opens the account sheet") {
+        Instance a{song};
+        until([&] { return a.p.account->status().state == Account::State::none; });
+        press(*a.editor, "Generate");
+        CHECK(a.editor->getDescription() == "No key saved. Connect to OpenAI.");
+        CHECK(a.sheet().isVisible());
+    }
+    SECTION("A vault that cannot be read") {
+        Machine machine("sk-saved-test-key");
+        Instance a{song};
+        until([&] { return a.linked() && !machine.account->status().busy; });
+        machine.fail("Could not reach Keychain (-128). Allow access when asked, or untick Keep in Keychain.");
+        a.generate();
+        oneVoice(a.editor->getDescription());
+    }
+    SECTION("A failed request, a refusal and an incomplete answer") {
+        Machine machine("sk-saved-test-key");
+        Instance a{song};
+        for (const char* answer :
+             {"", R"({"status":"completed","output":[{"type":"message","content":[{"type":"refusal"}]}]})",
+              R"({"status":"incomplete","output":[]})"}) {
+            a.p.services.request = [answer](auto&, auto&, std::stop_token) -> std::string {
+                if (!*answer)
+                    checkResponse(500, 0);
+                return answer;
+            };
+            a.generate();
+            const auto said = a.editor->getDescription();
+            oneVoice(said);
+            CHECK(said.endsWith("enerate again."));
+        }
+    }
+    SECTION("A cancelled request") {
+        Machine machine("sk-saved-test-key");
+        Instance a{song};
+        a.p.services.request = [](auto&, auto&, std::stop_token stop) -> std::string {
+            std::condition_variable_any gate;
+            std::mutex mutex;
+            std::unique_lock lock(mutex);
+            gate.wait(lock, stop, [] { return false; });
+            throw std::runtime_error("Stopped");
+        };
+        press(*a.editor, "Generate");
+        until([&] { return a.p.running && a.p.running->stage != Stage::preparing; });
+        press(*a.editor, "Generate");
+        oneVoice(a.editor->getDescription());
+        until([&] { return !a.p.running && !a.p.completed; });
+        CHECK(a.editor->getDescription() == "Cancelled. Charges may still apply.");
+    }
+}
 
 TEST_CASE("Screenshots: the account sheet", "[.shots]") {
     Machine machine;

@@ -36,10 +36,10 @@ inline void checkResponse(long status, size_t bytes) {
         const char* detail = status == 401                    ? "Check the API key."
                              : status == 429                  ? "Check rate limits and billing."
                              : status == 403 || status == 404 ? "Check project access to GPT-6.3 Astra."
-                                                              : "Request failed. No notes imported.";
+                                                              : "Request failed. Generate again.";
         throw std::runtime_error("OpenAI HTTP " + std::to_string(status) + ". " + detail);
     }
     if (!bytes)
-        throw std::runtime_error("Empty response from OpenAI.");
+        throw std::runtime_error("Empty response from OpenAI. Generate again.");
 }
 } // namespace afterbar

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "Find.h"
 #include "Processor.h"
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/test/environment.h>
@@ -29,7 +30,7 @@ class Shots {
         editor.reset(processor.createEditor());
     }
     juce::Component* find(const juce::String& id, juce::Component* in = nullptr) const {
-        return (in ? in : editor.get())->findChildWithID(id);
+        return test::byId(*(in ? in : editor.get()), id);
     }
     void settle(int ms = 80) const { juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); }
     // The editor has no window here, so isShowing() is false for everything in it.

@@ -25,7 +25,8 @@ struct Route {
     bool sends(int lane, const Source& source) const {
         return std::any_of(audio.begin(), audio.end(), [&](auto& a) { return a.lane == lane && a.source == source; });
     }
-    std::string issue;
+    // Why the request cannot be sent, and the one thing it needs, short enough for a button.
+    std::string issue, need;
     std::vector<std::pair<int, int>> recordings;
     int extraLane = -1, mixLane = -1;
     int bars{};
