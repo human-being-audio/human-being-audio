@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Shots.h"
+#include "Account.h"
 #include "Roll.h"
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -242,7 +243,7 @@ TEST_CASE("The parts Identify parts proposes take the kit chosen last", "[kit][k
     juce::ScopedJuceInitialiser_GUI gui;
     Session s;
     s.p.lastKit.set(drums::Kit::ssd5);
-    s.p.sessionKey = "offline";
+    s.p.account->connect("offline", false).get();
     s.p.services.request = [](auto&, auto&, std::stop_token) -> std::string {
         return R"({"status":"completed","usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":15},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"name\":\"Kit\",\"voice\":\"drums\",\"character\":\"Tight break.\"},{\"name\":\"Bass\",\"voice\":\"mono\",\"character\":\"Round sub.\"}]}"}]}]})";
     };
