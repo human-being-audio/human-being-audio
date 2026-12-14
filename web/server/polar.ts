@@ -286,11 +286,11 @@ export const PolarLive = Layer.effect(
               Effect.catchTag(["HttpClientError", "SchemaError"], failure(what))
             );
 
-    const orderPage = (
+    const orderPage = Effect.fn("Polar.orderPage")(function* (
       page: number,
       { createdAfter, pages = Number.POSITIVE_INFINITY, status }: OrdersQuery
-    ) =>
-      ask(
+    ) {
+      const { items, pagination } = yield* ask(
         "orders",
         reporting,
         HttpClientRequest.get("/orders/", {
@@ -302,57 +302,64 @@ export const PolarLive = Layer.effect(
           },
         }),
         OrderPage
-      ).pipe(
-        Effect.map(
-          ({ items, pagination }) =>
-            [
-              items,
-              page < pagination.max_page && page < pages
-                ? Option.some(page + 1)
-                : Option.none(),
-            ] as const
-        )
       );
+      return [
+        items,
+        page < pagination.max_page && page < pages
+          ? Option.some(page + 1)
+          : Option.none(),
+      ] as const;
+    });
 
     return Polar.of({
-      checkout: (id) =>
-        ask(
+      checkout: Effect.fn("Polar.checkout")(function* (id: string) {
+        return yield* ask(
           "checkout",
           thanking,
           HttpClientRequest.get(`/checkouts/${id}`),
           Checkout
-        ),
-      createCheckout: (checkout) =>
-        ask(
+        );
+      }),
+      createCheckout: Effect.fn("Polar.createCheckout")(function* (
+        checkout: CheckoutCreate
+      ) {
+        return yield* ask(
           "new checkout",
           buying,
           HttpClientRequest.post("/checkouts/", {
             body: HttpBody.jsonUnsafe(checkout),
           }),
           CreatedCheckout
-        ),
-      customerOrders: (customerId) =>
-        ask(
+        );
+      }),
+      customerOrders: Effect.fn("Polar.customerOrders")(function* (
+        customerId: string
+      ) {
+        return yield* ask(
           "customer's orders",
           thanking,
           HttpClientRequest.get("/orders/", {
             urlParams: { customer_id: customerId, limit: 2 },
           }),
           OrderPage
-        ),
-      customerSession: (customerId) =>
-        ask(
+        );
+      }),
+      customerSession: Effect.fn("Polar.customerSession")(function* (
+        customerId: string
+      ) {
+        return yield* ask(
           "customer session",
           thanking,
           HttpClientRequest.post("/customer-sessions/", {
             body: HttpBody.jsonUnsafe({ customer_id: customerId }),
           }),
           CustomerSession
-        ),
+        );
+      }),
       orders: (query) =>
         Stream.paginate(1, (page: number) => orderPage(page, query)),
-      products: (ids) =>
-        ask(
+      products: Effect.fn("Polar.products")(function* (ids: readonly string[]) {
+        const { items } = yield* ask(
           "products",
           watching,
           HttpClientRequest.get("/products/", {
@@ -362,7 +369,9 @@ export const PolarLive = Layer.effect(
             ],
           }),
           ProductPage
-        ).pipe(Effect.map(({ items }) => items)),
+        );
+        return items;
+      }),
       store: { productIds, server, token: Option.isSome(token) },
     });
   })
