@@ -4,6 +4,9 @@
 #include "PluginProcessor.h"
 
 #include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
+#include <hba/host/model_edits.h>
+#include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -18,15 +21,6 @@
 #include <memory>
 #include <thread>
 #include <vector>
-
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-// As in ProgramListTests, JUCE's dispatch step with modal loops disabled.
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
 
 namespace {
 struct GuiSession {
@@ -90,6 +84,9 @@ TEST_CASE("Tessera state recalls parameters, routes, curves, MPE, renderQuality,
     REQUIRE(p1.samples.hasSample());
     REQUIRE(p1.samples.name() == "TestTone");
 
+    const auto edits = hba::host::editModel(m1);
+    REQUIRE(hba::host::missingEdits(m1, edits).empty());
+
     juce::MemoryBlock stateBytes;
     p1.getStateInformation(stateBytes);
     REQUIRE(stateBytes.getSize() > 100u);
@@ -97,6 +94,7 @@ TEST_CASE("Tessera state recalls parameters, routes, curves, MPE, renderQuality,
     auto p2 = std::make_unique<ts::PluginProcessor>();
     p2->prepareToPlay(48000.0, 256);
     p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    CHECK(hba::host::missingEdits(ts::PluginModel(*p2), edits).empty());
 
     REQUIRE(std::abs(p2->currentParams()[ts::ParamId::filterCutoff] - 940.0f) < 2.0f);
     REQUIRE(p2->mpe.on());
@@ -310,17 +308,7 @@ std::unique_ptr<ts::PluginProcessor> prepared() {
     return proc;
 }
 
-juce::MemoryBlock savedInit() {
-    juce::MemoryBlock file;
-    REQUIRE(juce::File(TS_RECALL_FIXTURES).getChildFile("tessera.vststate").loadFileAsData(file));
-    const auto xml = juce::AudioProcessor::getXmlFromBinary(file.getData(), static_cast<int>(file.getSize()));
-    REQUIRE(xml != nullptr);
-    const auto* encoded = xml->getChildByName("IComponent");
-    REQUIRE(encoded != nullptr);
-    juce::MemoryBlock component;
-    REQUIRE(component.fromBase64Encoding(encoded->getAllSubText()));
-    return component;
-}
+juce::MemoryBlock savedInit() { return hba::host::fixtureComponentState(hba::host::recallFixture("tessera.vststate")); }
 
 void repeatProgramZero(ts::PluginProcessor& proc) {
     struct Listener final : juce::AudioProcessorListener {
@@ -338,16 +326,9 @@ void repeatProgramZero(ts::PluginProcessor& proc) {
     // A refused program can be reported asynchronously, after the host's own call returns.
     const auto drained = std::make_shared<bool>(false);
     juce::MessageManager::callAsync([drained] { *drained = true; });
-    const auto end = juce::Time::getMillisecondCounterHiRes() + 1000.0;
-    while (!*drained && juce::Time::getMillisecondCounterHiRes() < end) {
-#if JUCE_MAC
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, true);
-#else
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
-    }
+    const bool ran = hba::host::runMessageThreadUntil([&] { return *drained; }, 1.0);
     proc.removeListener(&host);
-    REQUIRE(*drained);
+    REQUIRE(ran);
     CHECK(host.gestures == 0);
     CHECK(host.edits == 0);
     CHECK(host.reports == 0);

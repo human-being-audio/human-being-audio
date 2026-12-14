@@ -42,7 +42,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener("quality", this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 void PluginProcessor::syncQualityLatency() {

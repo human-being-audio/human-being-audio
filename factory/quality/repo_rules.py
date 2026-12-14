@@ -337,7 +337,7 @@ AAX_FORMAT = "${HBA_aax_format}"
 
 # The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
 # (WINVER 0x0A00), and the linker's subsystem version (6.00) asks for less, so JUCE's is the one that binds.
-JUCE_WINDOWS_MINIMUM = {"9.0.6": "10 version 1607"}
+JUCE_WINDOWS_MINIMUM = {"9.0.7": "10 version 1607"}
 
 
 def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
@@ -410,7 +410,7 @@ def platform_requirement_gaps(files: Collection[str], root: Path = ROOT) -> list
     return gaps
 
 
-# The Pro Tools categories an effect can file itself under: JUCE 9.0.6's AAX_CATEGORY names (_juce_aax_categories_to_int
+# The Pro Tools categories an effect can file itself under: JUCE 9.0.7's AAX_CATEGORY names (_juce_aax_categories_to_int
 # in JUCEUtils.cmake) but None, which lists it nowhere, the two generators, which are instruments, WrappedPlugin, and
 # MIDIEffect, which JUCE gives a plug-in with no audio.
 AAX_EFFECT_CATEGORIES = ("EQ", "Dynamics", "PitchShift", "Reverb", "Delay", "Modulation", "Harmonic", "NoiseReduction",
@@ -724,7 +724,9 @@ def redundant_link_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 # sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
 # product's tests call the feature's probes instead.
 _OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality\s*\{")
-_MARKS_MUTATE = re.compile(r"\bmutates\s*\(")
+# A parameter's Mutate share: mutates(share), or a spec's .mutate set to anything but a literal zero (a helper such as
+# Cutline's hit(spec, share) passes it through a variable).
+_MARKS_MUTATE = re.compile(r"\bmutates\s*\(|\.\s*mutate\s*=(?!=)(?!\s*0(?:\.0*)?[fF]?(?![\w.]))")
 FEATURE_PROBES: dict[str, tuple[str, ...]] = {
     "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
     "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
@@ -1247,6 +1249,55 @@ def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 
 
 _WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
+
+
+def updater_without_stop_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Processors that are a RealtimeAsyncUpdater and never call stopUpdates()."""
+    tracked = set(files)
+    hits: list[str] = []
+    for header in sorted(f for f in tracked if f.startswith("products/") and f.endswith("/PluginProcessor.h")):
+        if not (root / header).is_file():
+            continue
+        sources = [header, header[: -len(".h")] + ".cpp"]
+        code = "".join(strip_c((root / f).read_text(encoding="utf-8", errors="replace"))
+                       for f in sources if f in tracked and (root / f).is_file())
+        if "RealtimeAsyncUpdater" in code and not re.search(r"\bstopUpdates\s*\(\s*\)", code):
+            hits.append(header)
+    return hits
+
+
+_OWN_MESSAGE_PUMP = re.compile(r"\bdispatchNextMessageOnSystemQueue\b|\bCFRunLoopRunInMode\b")
+
+
+def own_message_pump_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products' C++ tests that run the message thread with their own copy of JUCE's or CoreFoundation's pump. A Mac
+    host's test in Objective-C++ (.mm) pumps Cocoa's events, which the shared helper does not."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/",)):
+        if "/tests/" not in path or path.endswith(".mm") or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _OWN_MESSAGE_PUMP.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
+_PROCESSOR_ASYNC_UPDATER = re.compile(r"\bjuce\s*::\s*AsyncUpdater\b")
+
+
+def processor_async_updater_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A plug-in processor that is a juce::AsyncUpdater: its parameter listener and session load run on the audio
+    thread too, where triggerAsyncUpdate posts to the system queue and may block."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name in ("PluginProcessor.h", "PluginProcessor.cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _PROCESSOR_ASYNC_UPDATER.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
 
 
 def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:

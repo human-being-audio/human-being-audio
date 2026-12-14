@@ -531,7 +531,7 @@ TEST_CASE("The model serves a sanitised bank with the engine's density maps", "[
     CHECK(groove.bank == proc.patterns.bank());
 }
 
-TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI through", "[plugin]") {
+TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI through, SysEx aside", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     for (const bool slicer : {false, true}) {
         INFO((slicer ? "MIDI Slicer with a held chord" : "drums"));
@@ -562,9 +562,12 @@ TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI thr
         REQUIRE_FALSE(sounding.empty());
 
         // Bypassed, with a control change and a new note arriving: the note-offs come first, then the input as it was.
+        // A SysEx dump, longer than Cutline sets aside for the input, is left out, as it is when Cutline plays.
         head.ppq += 120.0 / 60.0 / 48000.0 * 256;
         midi.clear();
         midi.addEvent(juce::MidiMessage::controllerEvent(1, 7, 90), 0);
+        const std::vector<juce::uint8> dump(8190, 0x11);
+        midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), static_cast<int>(dump.size())), 9);
         midi.addEvent(juce::MidiMessage::noteOn(1, 72, static_cast<juce::uint8>(80)), 17);
         proc.processBlockBypassed(buf, midi);
         std::multiset<int> released;

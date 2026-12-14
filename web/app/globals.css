@@ -88,11 +88,11 @@
     /* The web fonts load from app/fonts.ts; until they arrive, their fallbacks (app/font-fallbacks.css)
        take the same room, so nothing moves when they swap in. */
     --font-sans:
-      "Anybody", "Anybody Fallback", ui-sans-serif, system-ui, -apple-system,
-      "Segoe UI", sans-serif;
+      "Anybody", "Anybody Fallback", "Anybody Roboto Fallback", ui-sans-serif,
+      system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono:
-      "Martian Mono", "Martian Mono Fallback", ui-monospace, "SF Mono", Menlo,
-      Consolas, monospace;
+      "Martian Mono", "Martian Mono Fallback", "Martian Mono Droid Fallback",
+      ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --step--2: clamp(0.72rem, 0.7rem + 0.08vw, 0.78rem);
     --step--1: clamp(0.82rem, 0.8rem + 0.12vw, 0.9rem);
     --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.12rem);
@@ -569,7 +569,7 @@
   }
   .hero__lede {
     font-size: var(--step-1);
-    max-inline-size: 36ch;
+    max-inline-size: calc(36 * var(--anybody-ch-100-400));
     color: var(--ink);
     line-height: 1.45;
   }
@@ -767,7 +767,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-inline-size: 24ch;
+    max-inline-size: calc(24 * var(--martian-mono-ch-87_5-420));
     @media (width >= 48rem) {
       max-inline-size: none;
     }
@@ -1177,7 +1177,7 @@
   }
   .vowel__ipa {
     display: inline-block;
-    min-inline-size: 4.5ch;
+    min-inline-size: calc(4.5 * var(--anybody-ch-120-760));
     font-size: var(--step-1);
     font-weight: 760;
     font-stretch: 120%;
@@ -1334,7 +1334,7 @@
     padding-block-end: var(--space-5);
     display: grid;
     gap: var(--space-3);
-    max-inline-size: 65ch;
+    max-inline-size: calc(65 * var(--anybody-ch-100-400));
     color: var(--ink);
     & pre {
       padding: var(--space-3);
@@ -1360,7 +1360,7 @@
     }
     & > p,
     & > ol {
-      max-inline-size: 72ch;
+      max-inline-size: calc(72 * var(--anybody-ch-100-400));
     }
   }
   .bundle__saving {
@@ -1523,7 +1523,7 @@
   .bundle-banner__meta {
     font-size: var(--step--1);
     color: var(--ink-2);
-    max-inline-size: 62ch;
+    max-inline-size: calc(62 * var(--anybody-ch-100-400));
   }
   .bundle-banner__actions {
     display: flex;
@@ -2978,7 +2978,7 @@
   .product-hero__lede {
     font-size: var(--step-1);
     line-height: 1.4;
-    max-inline-size: 34ch;
+    max-inline-size: calc(34 * var(--anybody-ch-100-400));
   }
 
   .offer {
@@ -3005,7 +3005,7 @@
   }
   .offer__note {
     font-size: var(--step--1);
-    max-inline-size: 60ch;
+    max-inline-size: calc(60 * var(--anybody-ch-100-400));
   }
 
   .facts {
@@ -3075,7 +3075,7 @@
   .product-intro__body {
     font-size: var(--step-1);
     line-height: 1.5;
-    max-inline-size: 60ch;
+    max-inline-size: calc(60 * var(--anybody-ch-100-400));
   }
 
   .features {
