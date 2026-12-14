@@ -185,7 +185,7 @@ class Account {
                     if (current.state == State::ready)
                         return secret;
                     if (!current.canSend())
-                        throw std::runtime_error("Connect to OpenAI first.");
+                        throw std::runtime_error("No key saved. Connect to OpenAI.");
                     was = current.state;
                 }
                 std::string value, why;
@@ -206,7 +206,7 @@ class Account {
                 if (!saved) {
                     if (current.state == State::unknown)
                         current = Status::of(State::none);
-                    throw std::runtime_error("Connect to OpenAI first.");
+                    throw std::runtime_error("No key saved. Connect to OpenAI.");
                 }
                 if (!why.empty()) {
                     current = Status::of(State::failed, true, juce::String::fromUTF8(why.c_str()));

@@ -376,6 +376,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void identify() {
         if (!p.account->status().canSend()) {
+            tell("No key saved. Connect to OpenAI.");
             sheet.open(accountSheet, view);
             return;
         }
@@ -2209,6 +2210,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         guard([&] {
             if (!p.account->status().canSend()) {
+                tell("No key saved. Connect to OpenAI.");
                 sheet.open(accountSheet, view);
                 return;
             }

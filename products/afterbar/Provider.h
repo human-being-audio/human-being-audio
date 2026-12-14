@@ -40,6 +40,6 @@ inline void checkResponse(long status, size_t bytes) {
         throw std::runtime_error("OpenAI HTTP " + std::to_string(status) + ". " + detail);
     }
     if (!bytes)
-        throw std::runtime_error("Empty response from OpenAI.");
+        throw std::runtime_error("Empty response from OpenAI. Generate again.");
 }
 } // namespace afterbar
