@@ -254,10 +254,10 @@ int main(int argc, char** argv) {
         writeWavFloat32(out / "stem-fifths.wav", fifths, 48000);
     }
     if (want("reese")) {
-        auto reese = renderTractSequence(repo / "products/tract-form/presets/coupled-reese.json", bpm, 16, line,
+        auto reese = renderTractSequence(repo / "products/tract-form/presets/24-night-bus.json", bpm, 16, line,
                                          [](tf::Params& p, tf::Engine&, double) {
-                                             p[tf::ParamId::tract] = 0.0f;
-                                             p[tf::ParamId::drive] = 0.18f;
+                                             p[tf::ParamId::sequence] = 0.0f;
+                                             p[tf::ParamId::driveAmt] = 0.18f;
                                          });
         masterClip(reese, -16.0, -3.0);
         writeWavFloat32(out / "stem-reese.wav", reese, 48000);

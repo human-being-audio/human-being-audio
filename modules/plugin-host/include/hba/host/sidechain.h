@@ -11,7 +11,7 @@ namespace hba::host {
 
 // JUCE 9's VST3 wrapper inspects VST3ClientExtensions::getPluginHasMainInput()
 // to classify input bus 0 as Vst::kAux (sidechain) instead of Vst::kMain on synths.
-struct AuxSidechainExtension final : juce::VST3ClientExtensions {
+struct AuxSidechainExtension : juce::VST3ClientExtensions {
     bool getPluginHasMainInput() const override { return false; }
 };
 

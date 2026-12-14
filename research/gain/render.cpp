@@ -33,10 +33,11 @@ static void render(const fs::path& output, int rate, int block)
     cutter.setSeed(808);
     cutter.setParameters(rush);
     tf::Engine synth;
-    synth.prepare(rate, block, 4);
-    synth.noteOn(29);
-    auto params = tf::Params::defaults();
-    params[tf::ParamId::midGain] = -3.0f;
+    synth.prepare(rate, block);
+    synth.setOversamplingOverride(4);
+    synth.noteOn(29, 1.0f);
+    tf::Params params;
+    params[tf::ParamId::outputGain] = -3.0f;
     const auto suffix = "-" + std::to_string(rate) + "-" + std::to_string(block) + ".f32";
     std::ofstream cut(output / ("livecut-redux" + suffix), std::ios::binary);
     std::ofstream tract(output / ("tract-form" + suffix), std::ios::binary);
@@ -60,7 +61,7 @@ static void render(const fs::path& output, int rate, int block)
         cutter.process(left.data(), right.data(), count, {120.0, 4.0}, {bar, beats - 4.0 * bar});
         if (cutter.error() != Cutter::Error::none) throw std::runtime_error("Livecut render failed");
         write(cut, count);
-        synth.process(params, {120.0, beats, true}, left.data(), right.data(), count);
+        synth.process(params, {120.0, beats, true}, {}, left.data(), right.data(), count);
         write(tract, count);
     }
 }

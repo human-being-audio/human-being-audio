@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Cut the original Live recordings into three silent editor studies per product."""
+"""Prepare live captures and frame-synchronous native renders into three silent editor studies per product."""
 
 import argparse
 import hashlib
@@ -62,14 +62,18 @@ def validate(path):
     )
 
 
-def conform(work, output, xy, shot):
+def conform(work, output, edit, shot):
     src = work / shot["file"]
     with src.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != shot["sha256"]:
             raise ValueError(
                 f"{src}: verify the editor bounds and first downbeat before replacing this take"
             )
-    x, y = xy
+    if edit.get("native"):
+        validate(src)
+        shutil.copyfile(src, output)
+        return
+    x, y = edit["xy"]
     # The title bar sits above the crop. Round window corners can still expose Live.
     filters = (
         f"crop=2560:1600:{x}:{y},setpts=PTS*{STRETCH},fps={FPS},"
@@ -154,7 +158,7 @@ def main():
                 if args.check:
                     jobs.append(pool.submit(validate, path))
                 else:
-                    jobs.append(pool.submit(conform, args.work, path, edit["xy"], shot))
+                    jobs.append(pool.submit(conform, args.work, path, edit, shot))
             for job in jobs:
                 job.result()
             print(slug, flush=True)

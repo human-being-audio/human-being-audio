@@ -1,0 +1,407 @@
+{
+    "format": "tract-form-4-preset",
+    "version": 1,
+    "name": "Paper Birds",
+    "category": "Choirs",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "voiceMode": "Poly",
+        "ampAttack": 74,
+        "ampSustain": 0.81,
+        "ampRelease": 830,
+        "sequence": 0.7,
+        "seqLength": "1 bar",
+        "subLevel": 0.028,
+        "attackNoise": 0.06,
+        "chorusMix": 0.38,
+        "echoMix": 0.19,
+        "echoDiffusion": 0.83,
+        "vibrato": 0.23,
+        "outputGain": -7,
+        "throat": 0.61,
+        "breath": 0.6,
+        "friction": 0.68,
+        "air": 0.69,
+        "buzz": 0.17,
+        "echoDiv": "1/8",
+        "mod1On": true
+    },
+    "fseq": [
+        [
+            [
+                0,
+                0.4,
+                0,
+                "smooth"
+            ],
+            [
+                0.07,
+                0.04,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                -0.58,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                -0.52,
+                0,
+                "smooth"
+            ],
+            [
+                0.49,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.63,
+                0.4,
+                0,
+                "smooth"
+            ],
+            [
+                0.77,
+                -0.84,
+                0,
+                "smooth"
+            ],
+            [
+                0.84,
+                -0.84,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.24,
+                0,
+                "smooth"
+            ],
+            [
+                0.07,
+                0.46,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                -0.18,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                0.72,
+                0,
+                "smooth"
+            ],
+            [
+                0.49,
+                -0.52,
+                0,
+                "smooth"
+            ],
+            [
+                0.63,
+                -0.24,
+                0,
+                "smooth"
+            ],
+            [
+                0.77,
+                -0.83,
+                0,
+                "smooth"
+            ],
+            [
+                0.84,
+                0.92,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.36,
+                0,
+                "smooth"
+            ],
+            [
+                0.07,
+                -0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                0.66,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                -0.88,
+                0,
+                "smooth"
+            ],
+            [
+                0.49,
+                -0.96,
+                0,
+                "smooth"
+            ],
+            [
+                0.63,
+                0.36,
+                0,
+                "smooth"
+            ],
+            [
+                0.77,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.84,
+                -0.92,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.3,
+                0,
+                "smooth"
+            ],
+            [
+                0.07,
+                1.0,
+                0,
+                "smooth"
+            ],
+            [
+                0.29,
+                0.12,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                0.9,
+                0,
+                "smooth"
+            ],
+            [
+                0.49,
+                1.0,
+                0,
+                "smooth"
+            ],
+            [
+                0.63,
+                0.3,
+                0,
+                "smooth"
+            ],
+            [
+                0.77,
+                0.64,
+                0,
+                "smooth"
+            ],
+            [
+                0.84,
+                0.74,
+                0,
+                "smooth"
+            ]
+        ]
+    ],
+    "macroNames": [
+        "Giant",
+        "Smile",
+        "Shift",
+        "Hush",
+        "Nasal",
+        "Jaw",
+        "Sweep",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Wheel",
+            "dest": "throat",
+            "amount": 0.27
+        },
+        {
+            "source": "Pressure",
+            "dest": "vibrato",
+            "amount": 0.46
+        },
+        {
+            "source": "Slide",
+            "dest": "tongue",
+            "amount": 0.48
+        },
+        {
+            "source": "Voice Rnd",
+            "dest": "throat",
+            "amount": 0.063
+        },
+        {
+            "source": "Mod 1",
+            "dest": "focus",
+            "amount": 0.13
+        },
+        {
+            "source": "Macro 1",
+            "dest": "throat",
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op2Center",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 1",
+            "dest": "buzz",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sequence",
+            "amount": -0.49
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tongue",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jaw",
+            "amount": -0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "op2Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 3",
+            "dest": "seqPhase",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 3",
+            "dest": "throat",
+            "amount": 0.13
+        },
+        {
+            "source": "Macro 4",
+            "dest": "filt1Cutoff",
+            "amount": -0.55
+        },
+        {
+            "source": "Macro 4",
+            "dest": "air",
+            "amount": -0.33
+        },
+        {
+            "source": "Macro 4",
+            "dest": "throat",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op1Center",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op2Center",
+            "amount": -0.29
+        },
+        {
+            "source": "Macro 5",
+            "dest": "focus",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sequence",
+            "amount": -0.63
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jaw",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tongue",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 6",
+            "dest": "op1Center",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserRate",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 7",
+            "dest": "throat",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": 0.49
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.42
+        }
+    ],
+    "genre": "Dream Pop",
+    "bpm": 118
+}

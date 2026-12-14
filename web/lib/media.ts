@@ -19,7 +19,7 @@ export interface ProductVideoMedia {
   poster: string;
   posterAlt: string;
   captions: string;
-  editorHost: string;
+  editorHost?: string;
   sources: readonly VideoSource[];
   caption: string;
 }
@@ -42,11 +42,11 @@ const session = (
   slug: ProductSlug,
   badge: string,
   artwork: string,
-  description: string
+  description: string,
+  editorHost: string | null = "Ableton Live 12"
 ): ProductVideoMedia => {
   const { name } = PRODUCTS_BY_SLUG[slug];
   const base = `/media/${slug}/${slug}-demo`;
-  const editorHost = "Ableton Live 12";
   return {
     title: `${name} · Product Sessions`,
     badge,
@@ -55,9 +55,12 @@ const session = (
     height: 1080,
     poster: `${base}-poster.webp`,
     posterAlt: `${name} ${artwork} above a waveform`,
-    editorHost,
+    ...(editorHost === null ? {} : { editorHost }),
     captions: `${base}.vtt`,
-    caption: `${description} The editor footage comes from a separate ${editorHost} session.`,
+    caption:
+      editorHost === null
+        ? description
+        : `${description} The editor footage comes from a separate ${editorHost} session.`,
     sources: [
       { src: `${base}.webm`, type: 'video/webm; codecs="vp9, opus"' },
       {
@@ -485,69 +488,68 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
   "tract-form": {
     video: session(
       "tract-form",
-      "Watch it roll",
-      "neuro bass synth with a twisting band of turquoise fins",
-      "Follow the vowel change on a held bass note. A pulsing Reese and a rolling notch sweep join the phrase, then the vowels and growls trade places over the break."
+      "Hear it speak",
+      "formant synthesizer with a twisting band of turquoise fins",
+      "Hear a bass sing, a single key play a jungle riff and a chord turn into an arpeggio. The instrument’s own editor follows the notes and automation in each solo.",
+      null
     ),
     gallery: [
       {
-        src: "/media/tract-form/gallery/01-live-session-tract.webp",
+        src: "/media/tract-form/gallery/01-mouthprint.webp",
         width: 2560,
-        height: 1440,
-        label: "In Live · Tract",
-        alt: "Tract Form in Ableton Live 12 on the Throat Formant track: the bass line in the MIDI clip, with the automation lanes for Morph X and Morph Y drawn across it, and the editor on the Tract page",
+        height: 1600,
+        label: "Mouthprint · Fseq",
+        alt: "Four curves for jaw, tongue, breath and level shape the vowel beneath the moving formant ribbon.",
       },
       {
-        src: "/media/tract-form/gallery/02-tract-throat-formant.webp",
+        src: "/media/tract-form/gallery/02-jungle-telegraph.webp",
         width: 2560,
-        height: 1598,
-        label: "Tract · Throat Formant",
-        alt: "Throat Formant on the Tract page: the stage waveform with the ten-section tube outline behind it and the puck near the AH · Open corner, and below it the Tube model's physical tube response, the vocal field and its values: Tract 80 %, Morph X 90 %, Morph Y 85 %",
+        height: 1600,
+        label: "Jungle Telegraph · Pattern",
+        alt: "Jungle Telegraph with the current step highlighted across the pitch and velocity lanes of its 16-step riff.",
       },
       {
-        src: "/media/tract-form/gallery/03-sub-soft-bounce-reese.webp",
+        src: "/media/tract-form/gallery/03-prism-runner.webp",
         width: 2560,
-        height: 1598,
-        label: "Sub · Soft Bounce Reese",
-        alt: "Soft Bounce Reese on the Sub page: Sub bypass at 100 %, the split curves of the sub and the body at ×2.5, the Fit cycle, and the Sub, Body, Split, Fit and Warmth values, under the stage waveform. The heading reads Split at 130 Hz for the G#1 held in the frame, and the macro bar shows Bounce at 86 and Motion at 67",
+        height: 1600,
+        label: "Prism Runner · Pairs",
+        alt: "Prism Runner with the first of eight peaks selected and controls for its bandwidth, skirt and noise partner.",
       },
       {
-        src: "/media/tract-form/gallery/04-matrix-dark-techstep-roller.webp",
+        src: "/media/tract-form/gallery/04-mouth.webp",
         width: 2560,
-        height: 1598,
-        label: "Matrix · Dark Techstep Roller",
-        alt: "Dark Techstep Roller on the Motion Matrix page: 48 route slots, the first sixteen shown with source, destination, depth and response curve, including Mod 1 to Filter 2 cutoff and the Open and Notch macros' routes, under the stage waveform, with Open at 77 and Notch at 73 in the macro bar",
+        height: 1600,
+        label: "Crooner · Mouth",
+        alt: "Crooner’s vowel path crosses a map of five mouth positions. Jaw and Tongue move the point on the map.",
       },
       {
-        src: "/media/tract-form/gallery/05-vocal-field.webp",
-        detail: true,
+        src: "/media/tract-form/gallery/05-formant-ribbon.webp",
         width: 1920,
         height: 1080,
-        label: "Vocal field",
-        alt: "The Tract page up close for Throat Formant: the physical tube response, the vocal field with its puck near the AH corner, and Tract 80 %, Size −3.0 st, Focus 58 %, Morph X 90 %, Morph Y 85 % and Breath 6 %",
-      },
-      {
-        src: "/media/tract-form/gallery/06-sub-split.webp",
         detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Sub split",
-        alt: "The Sub page up close for Soft Bounce Reese: the sub and body curves crossing at the ×2.5 split, the Fit cycle of the sub against the master, and Sub 52 %, Body 86 %, Split ×2.5, Fit 0° and Warmth 28 %",
+        label: "Formant ribbon",
+        alt: "Close view of the teal and blue peaks rising along successive slices of the formant ribbon.",
       },
       {
-        src: "/media/tract-form/gallery/07-matrix-routes.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Sixteen routes",
-        alt: "Routes 1 to 16 of the Dark Techstep Roller matrix up close, each with its depth bar and response curve: Mod 1 to Filter 2 cutoff +52 %, Mod 2 to Sculpt +42 % scaled by Pad Y, Macro 1 to Cutoff +74 % and Air +55 %, Macro 2 to Filter 2 cutoff −84 % and Filter 2 res +70 %",
-      },
-      {
-        src: "/media/tract-form/gallery/08-live-session-matrix.webp",
+        src: "/media/tract-form/gallery/06-filter.webp",
         width: 2560,
-        height: 1440,
-        label: "In Live · Matrix",
-        alt: "Tract Form in Ableton Live 12 on the Dark Techstep Roller track: the roller line in the MIDI clip, with the automation lanes for its Open and Notch macros drawn across it, and the editor on the Motion Matrix page",
+        height: 1600,
+        label: "Circuit Breaker · Filter 1",
+        alt: "A deep notch in the Morph 12 filter response over the spectrum of Circuit Breaker, with Sub Anchor at the right.",
+      },
+      {
+        src: "/media/tract-form/gallery/07-space.webp",
+        width: 2560,
+        height: 1600,
+        label: "Snow Choir · Space",
+        alt: "Snow Choir’s Crystal Space page shows the timing of the echoes alongside ensemble, phaser and output controls.",
+      },
+      {
+        src: "/media/tract-form/gallery/08-library.webp",
+        width: 2560,
+        height: 1600,
+        label: "Factory library",
+        alt: "Mirage FM selected in the library of 100 sounds, with tabs for bass, riffs, arpeggios, melodies and more.",
       },
     ],
   },

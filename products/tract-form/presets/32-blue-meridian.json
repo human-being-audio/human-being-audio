@@ -1,0 +1,405 @@
+{
+    "format": "tract-form-4-preset",
+    "version": 1,
+    "name": "Blue Meridian",
+    "category": "Leads",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "voiceMode": "Legato",
+        "ampAttack": 2,
+        "ampRelease": 240,
+        "glideMs": 33,
+        "subLevel": 0.12,
+        "chorusMix": 0.45,
+        "echoMix": 0.35,
+        "vibrato": 0.25,
+        "outputGain": -0.6,
+        "sequence": 0.57,
+        "seqLength": "1/2",
+        "seqMode": "Retrig",
+        "filt1Model": "Comp LP 24",
+        "filt1Cutoff": 1520,
+        "filt1Res": 0.23,
+        "ceiling": -1.3,
+        "filt2Model": "Phase Warp",
+        "filt2Cutoff": 2430,
+        "filt2Res": 0.17,
+        "filtRouting": "Parallel",
+        "filtBalance": -0.52,
+        "mod1On": true,
+        "mod1Shape": "Ramp Down",
+        "mod1Rate": "1/8",
+        "throat": 0.52,
+        "metal": 0.12,
+        "focus": 0.78,
+        "op1Skirt": 0.17,
+        "op3Voiced": 0.95,
+        "op4Center": -4,
+        "ampDecay": 381,
+        "ampSustain": 0.57,
+        "filt1EnvAmt": 0.77,
+        "fltDecay": 340,
+        "fltSustain": 0.12,
+        "echoFeedback": 0.52,
+        "chorusDepth": 0.69
+    },
+    "fseq": [
+        [
+            [
+                0.0,
+                0.26,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.027,
+                0.9,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.15,
+                0.04,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.277,
+                -0.24,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.449,
+                -0.86,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.627,
+                0.04,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.825,
+                -0.26,
+                0.0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0.0,
+                -0.72,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.027,
+                -0.52,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.15,
+                0.46,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.277,
+                0.16,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.449,
+                0.9,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.627,
+                0.46,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.825,
+                -0.38,
+                0.0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0.0,
+                0.66,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.027,
+                -0.98,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.15,
+                -0.92,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.277,
+                -0.84,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.449,
+                -0.92,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.627,
+                -0.92,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.825,
+                -0.8,
+                0.0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0.0,
+                0.54,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.027,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.15,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.277,
+                0.72,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.449,
+                0.82,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.627,
+                1.0,
+                0.0,
+                "smooth"
+            ],
+            [
+                0.825,
+                0.7,
+                0.0,
+                "smooth"
+            ]
+        ]
+    ],
+    "macroNames": [
+        "Lift",
+        "Jaw",
+        "Felt",
+        "Shift",
+        "Vitreous",
+        "Quiver",
+        "Sweep",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "filt1Cutoff",
+            "amount": 0.19
+        },
+        {
+            "source": "Wheel",
+            "dest": "filt1Cutoff",
+            "amount": 0.46
+        },
+        {
+            "source": "Flt Env",
+            "dest": "op3Center",
+            "amount": 0.29
+        },
+        {
+            "source": "Slide",
+            "dest": "op2Center",
+            "amount": 0.24
+        },
+        {
+            "source": "Pressure",
+            "dest": "focus",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "throat",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op3Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op2Center",
+            "amount": 0.12
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sequence",
+            "amount": -0.63
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jaw",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tongue",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 2",
+            "dest": "op1Center",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 3",
+            "dest": "attackNoise",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filt1Cutoff",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 3",
+            "dest": "throat",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 3",
+            "dest": "buzz",
+            "amount": 0.15
+        },
+        {
+            "source": "Macro 4",
+            "dest": "seqPhase",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 4",
+            "dest": "throat",
+            "amount": 0.13
+        },
+        {
+            "source": "Macro 5",
+            "dest": "metal",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op3Center",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op1Center",
+            "amount": 0.18
+        },
+        {
+            "source": "Macro 5",
+            "dest": "focus",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 6",
+            "dest": "vibrato",
+            "amount": 0.63
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserMix",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 6",
+            "dest": "op2Center",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserMix",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 7",
+            "dest": "phaserRate",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 7",
+            "dest": "throat",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "op2Center",
+            "amount": 0.13
+        }
+    ],
+    "genre": "Trance",
+    "bpm": 140
+}

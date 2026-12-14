@@ -304,7 +304,7 @@ def render(slug):
     c = []
     peers = (None,) * 3
     if slug == 'conduit':
-        sub = play('tract-form', 'warm-analog-sub', [(4 * i, 3.8, s.root + step, .93) for i, step in enumerate(s.scale)])
+        sub = play('tract-form', '05-black-satin', [(4 * i, 3.8, s.root + step, .93) for i, step in enumerate(s.scale)])
         sources[slug] = (peak(clip(sub), -6), bass, held)
         peers = (kick, drums, mono)
     mix = np.zeros((BAR * 40, 2))

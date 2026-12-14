@@ -67,95 +67,156 @@
   "tract-form": {
     "categories": [
       {
-        "category": "Classic",
+        "category": "Arps",
         "presets": [
-          "Acid Line 303",
-          "Deep Techno Rumble",
-          "Dreamwave Chorus",
-          "Dub Comb Bass",
-          "Hip-Hop Warm Mono",
-          "IDM Hollow Tri",
-          "Jungle Sub Saw",
-          "Phonk Drift Bass",
-          "Rubber 101 Bass",
-          "Synthwave Octave",
-          "Tech House Punch",
-          "UKG Organ Sub",
-          "Warm Ladder Bass"
+          "Back Room",
+          "Blue Strobe",
+          "Cirrus",
+          "Datastream",
+          "Ghost Train",
+          "Glass Elevator",
+          "Hot Wax",
+          "Ice Pick",
+          "Memory Foam",
+          "Moon Pool",
+          "Prism Runner",
+          "Sleeper Car",
+          "Vapor Lock",
+          "Wireframe"
         ]
       },
       {
-        "category": "Pluck & Stab",
+        "category": "Bass",
         "presets": [
-          "808 Hammer",
-          "Acid Snap",
-          "Comb Chisel",
-          "Donk Punch",
-          "Reese Stab",
-          "Snap Whip",
-          "Vowel Slap"
+          "Backchat",
+          "Black Satin",
+          "Cellar Door",
+          "Check One",
+          "Cold Read",
+          "Crooner",
+          "Dub Plate",
+          "Glass Jaw",
+          "Kerbside",
+          "Low Answer",
+          "Mouthprint",
+          "Night Bus",
+          "Slip Joint",
+          "Tunnel Vision"
         ]
       },
       {
-        "category": "Reese",
+        "category": "Choirs",
+        "presets": ["Glass Saints", "Paper Birds", "Snow Choir", "Stone Chapel"]
+      },
+      {
+        "category": "FX",
         "presets": [
-          "Braided Cable",
-          "Bristol Chest Reese",
-          "Cellar Draft",
-          "Coupled Reese",
-          "Estuary",
-          "Hollow Ladder",
-          "Phase Comb Reese",
-          "Resonant PD Reese",
-          "Seven Saw Wall",
-          "Soft Bounce Reese",
-          "Speaker Ready Reese",
-          "Twin Filament",
-          "Warm Tape Reese"
+          "Cracked Mirror",
+          "Depth Finder",
+          "Hot Mic",
+          "Polar Wind",
+          "Updraft",
+          "Vacuum Seal"
         ]
       },
       {
-        "category": "Rollers",
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys",
         "presets": [
-          "Analog Glide Roller",
-          "Broken Beat Roller",
-          "Dark Techstep Roller",
-          "Deep Pulse Roller",
-          "Liquid Phaser Roller",
-          "Liquid Velvet Roller",
-          "Midnight Drift Roller",
-          "Retrig Phaser",
-          "Triplet Dub Roller",
-          "Two Saw Roller"
+          "Dew Chimes",
+          "Grid Current",
+          "Ivory Steps",
+          "Riot Chord",
+          "Vox Piano",
+          "Warm Circuit"
         ]
       },
       {
-        "category": "Sub",
+        "category": "Leads",
         "presets": [
-          "Ballast",
-          "Floor Weight",
-          "Long Slide",
-          "Low Drift",
-          "Warm Analog Sub"
+          "After Midnight",
+          "Blue Meridian",
+          "Fever Dream",
+          "Laser Hymn",
+          "Night Whistle",
+          "Panorama",
+          "Talking Wire",
+          "Tin Halo"
         ]
       },
       {
-        "category": "Vocal",
+        "category": "Melodies",
         "presets": [
-          "Breath Reed Bass",
-          "Dark Chest Vowel",
-          "Formant Chord Swell",
-          "Glass Formant Bass",
-          "Liquid Vowel Tide",
-          "Silky Vocal Glide",
-          "Singing Cellar",
-          "Speaking Pipe",
-          "Throat Formant",
-          "Velvet Choir Bass"
+          "Angel Station",
+          "Blue Hour",
+          "Broken Clock",
+          "Ember Choir",
+          "Folding Map",
+          "Goodnight Earth",
+          "Hyperlink",
+          "Last Ferry",
+          "Mirage FM",
+          "Neon Overdrive",
+          "Night School",
+          "Northern Line",
+          "Pirate Radio",
+          "Submerged"
         ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Cloud Arcade",
+          "Foam Memory",
+          "Long Eclipse",
+          "Lunar Pool",
+          "Night Swim",
+          "Pale Orbit"
+        ]
+      },
+      {
+        "category": "Percussion",
+        "presets": [
+          "Palm Skin",
+          "Pop Socket",
+          "Porcelain",
+          "Rail Bell",
+          "Silk Shaker",
+          "Spit Kit",
+          "Tongue Drum",
+          "Vinyl Clack"
+        ]
+      },
+      {
+        "category": "Riffs",
+        "presets": [
+          "Battery Acid",
+          "Bleep District",
+          "Circuit Breaker",
+          "Drift Highway",
+          "Fire Exit",
+          "Freewheel",
+          "Half Light",
+          "Heat Signature",
+          "Jungle Telegraph",
+          "Mercury Switch",
+          "Midtown Bounce",
+          "Piston Dub",
+          "Pressure Drop",
+          "Ragga Dial",
+          "Underpass",
+          "Wrong Number"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": ["Ghost Signal", "Ribbon Rain", "Ventriloquist"]
       }
     ],
-    "total": 58
+    "total": 100
   },
   "pole-field": {
     "categories": [

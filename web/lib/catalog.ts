@@ -154,30 +154,29 @@ const PRODUCT_DETAILS = {
   },
   "tract-form": {
     learnHref: "/learn/tract-form",
-    kind: "Bass synthesizer",
+    kind: "Formant synthesizer",
     hue: 194,
     bpm: 172,
     form: "prisms",
-    tagline:
-      "Rolling bass and physical vocal tract over a phase-locked mono sub.",
-    alt: "Tract Form 3.0’s Hero 2D Vocal Field over a live 10-section physical vocal-tract silhouette, station strip, dual ADSR playability and eight macros",
-    body: "Deep, playable bass voices — Saw, Glottal, Tri, Pulse, Sine, Soft PD, seven-saw Hyper and Formant with organic drift — shaped by snappy Amp and Filter/Tract ADSR envelopes, a zero-hollowing 10-section physical vocal tract with an expressive 2D X/Y field, warm anti-aliased saturation, keytracked Hz dual filters and a Dimension stereo chorus over a phase-locked mono sub.",
+    tagline: "Make a bass sound like a voice.",
+    alt: "Tract Form showing the formant ribbon and eight pairs of pitched and noise operators.",
+    body: "Hold a low note and draw the vowels it sings. Send a voice into the sidechain and capture the movement of a phrase. Play it back as a bass line, a chord or a choir.",
     features: [
       [
-        "Physical vocal tract & Hero X/Y field",
-        "Three zero-hollowing acoustic modes — 10-section Kelly-Lochbaum Tube, cascaded all-pole Formant, and polar Cavity — locked strictly flat at sub bass and swept expressively from the 2D stage pad.",
+        "Eight formants and eight noise sources",
+        "Move the peaks on the ribbon, then blend in breath, hiss or a short metallic attack. Keep a steady sub underneath.",
       ],
       [
-        "Playable dual envelopes, Dual Hz Filter & Dimension chorus",
-        "Dedicated Amp ADSR and Env 2 Filter/Tract ADSR, sixteen-model keytracked Hz dual filters in Serial, Parallel, Inter-Fold or Split, Dimension stereo chorus strictly above the Mono Below crossover, and a 48-slot Via-scaled modulation matrix.",
+        "Draw or capture a phrase",
+        "Shape jaw, tongue, breath and level over time. Follow a vocal or drum loop and save its movement as editable curves.",
       ],
       [
-        "Fused or split sub & 16× WAV bounce",
-        "Blend smoothly from cohesive fused basslines to isolated split-sub Reeses, render four bars offline at 16× oversampling to WAV, with 64-step Undo/Redo and A/B compare.",
+        "Patterns for keys and chords",
+        "Play a riff with one finger or turn a chord into an arpeggio. Draw pitch, accents and rests across 16 steps.",
       ],
     ],
     credits:
-      "Includes 58 factory presets across Rollers, Classic, Vocal, Reese, Sub and Pluck & Stab, eight macros, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets across Bass, Riffs, Arps, Melodies, Leads, Keys, Pads, Choirs, Percussion, Textures, FX and Init. Eight macros per sound, Undo/Redo and A/B compare.",
   },
   "pole-field": {
     kind: "Morphing filterbank",

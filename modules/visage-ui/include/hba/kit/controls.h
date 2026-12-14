@@ -320,6 +320,10 @@ class TabRow final : public visage::Frame, public Live {
            std::function<void(int)> onSelect, float designSize = 11.5f, float designGap = 18.0f);
     ~TabRow() override;
 
+    float widthWithTrailingGap() {
+        strip_.layout(context_, 4096.0f);
+        return strip_.after(context_).x();
+    }
     void setItems(std::vector<std::string> items) {
         strip_.setItems(std::move(items));
         redraw();

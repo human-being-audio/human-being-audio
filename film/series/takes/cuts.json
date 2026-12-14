@@ -20,13 +20,13 @@
     ]
   },
   "tract-form": {
-    "xy": [2480, 1118],
-    "focus": [246, 200, 2068, 484],
-    "detail": "05-vocal-field.webp",
+    "native": true,
+    "focus": [54, 140, 1750, 682],
+    "detail": "05-formant-ribbon.webp",
     "shots": [
-      {"file": "tract-form/v2/takes/tract.mov", "onset": 1.296011, "sha256": "496735b62c722a5df80175371100f651a60d2f6a2b831d2a15f17ef775ff0889", "bar": 5},
-      {"file": "tract-form/v2/takes/sub.mov", "onset": 1.476725, "sha256": "4171b0f121246dbc8ece0d3745ca720027db92774d64956e6e1620ba1f129778", "bar": 5},
-      {"file": "tract-form/v2/takes/matrix.mov", "onset": 1.323277, "sha256": "463951e29085b33960465480f409d5ee62a5ffa9543739ddbca9a19918125dd4", "bar": 5}
+      {"file": "tract-form/4.1.1/1.mp4", "sha256": "9c70d5c0122322d259389e010fcdee6a8c44a0d1d9877dfb6484a8a5c6960f21"},
+      {"file": "tract-form/4.1.1/2.mp4", "sha256": "1601bad99c0c784100a70270712dc9ecc8d1c159d668d1722db45506d0957de4", "focus": [72, 944, 2416, 545]},
+      {"file": "tract-form/4.1.1/3.mp4", "sha256": "f4ff1a6ce672abc4cba3b33c6acc211c54894b5911758cf9b686e9600e80f550", "focus": [1770, 136, 741, 688]}
     ]
   },
   "bench": {

@@ -51,7 +51,7 @@ template <class Engine, class Patch> Audio play(const Json& request, const Patch
     auto ptr = std::make_unique<Engine>();
     auto& engine = *ptr;
     auto params = patch->params;
-    if constexpr (std::is_same_v<Engine, ap::Engine>)
+    if constexpr (std::is_same_v<Engine, ap::Engine> || std::is_same_v<Engine, tf::Engine>)
         engine.prepare(rate, block);
     else
         engine.prepare(rate, block, 4);
@@ -73,7 +73,15 @@ template <class Engine, class Patch> Audio play(const Json& request, const Patch
         events.push_back({item.at(0), item.at(1), item.at(2)});
     auto next = events.begin();
     const int frames = request.at("frames");
-    const int latency = engine.latencySamples();
+    int latency;
+    if constexpr (std::is_same_v<Engine, tf::Engine>) {
+        engine.setFseq(patch->sequence);
+        engine.setOversamplingOverride(4);
+        engine.prepareInput(params, {bpm, 0., true});
+        latency = Engine::latencyForOversampling(4);
+    } else {
+        latency = engine.latencySamples();
+    }
     Audio out(2 * frames);
     for (int at = 0; at < frames + latency;) {
         while (next != events.end() && next->frame == at) {
@@ -92,7 +100,7 @@ template <class Engine, class Patch> Audio play(const Json& request, const Patch
         const double ppq = at / beat;
         const auto wave = static_cast<float>(0.5 - 0.5 * std::cos(ppq * 3.141592653589793));
         if constexpr (std::is_same_v<Engine, tf::Engine>)
-            params[tf::ParamId::morphX] = 0.07f + 0.88f * wave;
+            params[tf::ParamId::throat] = 0.07f + 0.88f * wave;
         if constexpr (std::is_same_v<Engine, ln::Engine>)
             params[ln::ParamId::filt2Hz] = 430.0f + 2500.0f * wave;
         const int count = std::min({block, frames + latency - at, next == events.end() ? block : next->frame - at});
@@ -103,7 +111,10 @@ template <class Engine, class Patch> Audio play(const Json& request, const Patch
             left[i] = src[2 * (at + i)];
             right[i] = src[2 * (at + i) + 1];
         }
-        engine.process(params, {bpm, ppq, true}, left, right, count);
+        if constexpr (std::is_same_v<Engine, tf::Engine>)
+            engine.process(params, {bpm, ppq, true}, {}, left, right, count);
+        else
+            engine.process(params, {bpm, ppq, true}, left, right, count);
         for (int i = std::max(0, latency - at); i < count; ++i) {
             out[2 * (at + i - latency)] = left[i];
             out[2 * (at + i - latency) + 1] = right[i];

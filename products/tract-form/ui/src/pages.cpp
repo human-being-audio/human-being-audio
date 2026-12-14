@@ -1,16 +1,14 @@
-// Tract Form's part of the kit's shared pieces: the top bar's mark and meter, the macro bar's line, and
-// the library.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "tf/ui/editor.h"
 #include "panels.h"
 
 #include <visage/widgets.h>
 
-#include <hba/core/note_name.h>
 #include <hba/kit/macros.h>
-#include <hba/kit/page.h>
-
-#include "tf/ui/editor.h"
+#include <hba/ui/controls.h>
 
 #include <cmath>
+#include <cstdint>
 
 namespace tf::ui {
 
@@ -18,34 +16,36 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     hba::kit::MacroBarStatus status;
     status.key = [&context] {
         const auto& v = context.model.visuals();
-        return static_cast<float>(v.note) * 31.0f + (v.gate ? 0.5f : 0.0f) +
-               context.model.get(ParamId::playMode) * 7.0f + context.model.get(ParamId::quality) * 3.0f +
-               context.model.get(ParamId::glide) * 0.11f + context.model.get(ParamId::bendRange) * 5.0f;
+        Key k;
+        k.add(static_cast<float>(v.activeVoices));
+        k.add(context.model.get(ParamId::voiceMode));
+        k.add(context.model.get(ParamId::glideMs));
+        k.add(context.model.get(ParamId::bendRange));
+        k.add(context.model.get(ParamId::quality));
+        k.add(context.model.mpe && context.model.mpe() ? 1.0f : 0.0f);
+        return k.asFloat();
     };
-    // The held note, then the voicing summed up as every HBA instrument does it.
     status.text = [&context] {
         const auto& v = context.model.visuals();
         std::string line;
-        if (v.note >= 0)
-            line = hba::core::midiNoteName(v.note, false) + "     ";
+        if (v.activeVoices > 0)
+            line = std::to_string(v.activeVoices) + "V     ";
         return line + hba::kit::voicingSummary(context, voicing());
     };
     return hba::kit::makeMacroBar(context, std::move(status));
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
-    // Tract Form's light, from its deepest to its brightest as the bands rise.
     return context.library(
-        [](float t) { return hba::kit::oklchArgb(kHue - 12.0f + 24.0f * t, 0.55f + 0.3f * t, 0.15f); });
+        [](float t) { return hba::kit::oklchArgb(lerp(kHue, kCyanHue, t), 0.56f + 0.28f * t, 0.13f); });
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
     auto config = context.topBar("tract form", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
-        return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};
+        return hba::kit::TopBarConfig::Meter{hba::ui::linearToDb(v.peakL), hba::ui::linearToDb(v.peakR), v.limiterGrDb};
     };
-    // The mark: the two voices' strokes crossed by the tract, in ink (brand/logo/tract-form-mark-on-dark.svg).
     config.drawMark = [&context](visage::Canvas& canvas, float cx, float cy, float scale) {
         const float k = 20.0f * scale / 334.0f; // the mark's 334-unit square, 20 design px across
         const float ox = cx - 167.0f * k + 23.0f * k, oy = cy - 167.0f * k + 307.0f * k;

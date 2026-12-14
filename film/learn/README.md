@@ -2,6 +2,10 @@
 
 [Blind Corner · chapters 05–08](track/README.md) follows one drum and bass track from a blank Live Set to the master.
 
+## Reprinting the original audio
+
+The published listening studies and Blind Corner use the earlier Tract Form engine, including its Warm Analog Sub and Throat Formant Post presets. To reproduce those recordings, run the audio and Live Set recipes from the complete studio checkout at `de890abb7`, including that revision’s preset converter. Build the converter in a separate `HBA_MEDIA_HOME` to keep the current one available. The Tract Form product film has its own score and editor recordings in [Product Sessions](../series/README.md).
+
 ## Foundations · chapters 01–04
 
 Each guide connects one change you can hear, a small exercise in a track and one line from the plug-in’s engine. The website serves the finished films, English captions, posters, a MIDI part and seven synchronised audio files per chapter directly from `web/public/learn`. Viewing the guides and rebuilding the website need no film tools or speech account.

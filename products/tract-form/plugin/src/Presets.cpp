@@ -1,34 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Presets.h"
 
-#include <BinaryData.h>
+#include "TractFormPresetsData.h"
+
 #include <hba/host/parameters.h>
 
 namespace tf {
 
 hba::host::FactoryPresets PresetTraits::factory() {
-    return {BinaryData::namedResourceList, nullptr, BinaryData::namedResourceListSize, BinaryData::getNamedResource};
+    return {TractFormPresetsData::namedResourceList, TractFormPresetsData::originalFilenames,
+            TractFormPresetsData::namedResourceListSize, TractFormPresetsData::getNamedResource};
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
-    for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (static_cast<ParamId>(i) == ParamId::quality)
+    for (std::size_t i = 0; i < kParamCount; ++i) {
+        if (!presetCarries(static_cast<ParamId>(i)))
             continue;
-        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
-            parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
+        if (auto* p = stores.state.getParameter(std::string(kParams[i].key)))
+            p->setValueNotifyingHost(p->convertTo0to1(preset.params[static_cast<ParamId>(i)]));
     }
     stores.curves.setAll(preset.curves);
-    stores.matrix.setRoutes(preset.routes);
-    stores.matrix.setMacroNames(preset.macroNames);
+    stores.fseq.setAll(preset.sequence);
+    stores.routes.setRoutes(preset.routes);
+    stores.routes.setMacroNames(preset.macroNames);
 }
 
 Preset PresetTraits::capture(const Stores& stores) {
     Preset preset;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
-            preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        if (const hba::host::ParameterReadout read(stores.state, std::string(kParams[i].key)); read.valid())
+            preset.params[static_cast<ParamId>(i)] = read.value(kParams[i].def);
     preset.curves = stores.curves.all();
-    preset.routes = stores.matrix.routes();
-    preset.macroNames = stores.matrix.macroNames();
+    preset.sequence = stores.fseq.all();
+    preset.routes = stores.routes.routes();
+    preset.macroNames = stores.routes.macroNames();
     return preset;
 }
 
