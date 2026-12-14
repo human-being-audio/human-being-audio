@@ -89,6 +89,7 @@ struct RouteView {
 struct PresetInfo {
     std::string name;
     std::string category;
+    std::string searchTerms{};
 };
 
 // A drawn modulation shape the user saved (the same type the user library reads and writes).

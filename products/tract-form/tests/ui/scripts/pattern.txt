@@ -1,0 +1,18 @@
+focus 8
+tick 10
+param patternMode 1
+param patternLength 16
+down 387 536
+drag 481 610
+up 481 610
+expect step1Pitch 12 2
+expect step4Pitch -12 2
+expect step5Pitch 0
+down 418 724
+up 418 724
+expect step2Velocity 0 .01
+note on
+tick 12
+note off
+tick 240
+still 120

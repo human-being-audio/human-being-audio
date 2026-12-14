@@ -1,0 +1,25 @@
+tick 10
+note on
+down 347 208
+drag 484 172
+up 484 172
+expect throat .9 .02
+expect focus .828 .025
+down 968 193
+drag 1105 134
+up 1105 134
+expect algorithm .5 .02
+expect index .35 .02
+focus 1
+tick 10
+down 443 569
+drag 665 630
+up 665 630
+expect tongue .61 .03
+expect jaw .39 .03
+focus 2
+tick 8
+down 640 538
+drag 610 570
+up 610 570
+note off

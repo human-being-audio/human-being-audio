@@ -1,12 +1,18 @@
-// A model with no engine behind it: canned visuals, real parameters, routes and curves, for the
-// off-screen harness and the UI tests. It counts host gestures, so a script can check none is left open.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Off-screen test & screenshot harness model backed by the real Tract Form DSP engine.
 #pragma once
 
+#include "tf/engine.h"
 #include "tf/preset.h"
 #include "tf/ui/model.h"
 
 #include <hba/kit/snapshot_gestures.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -14,74 +20,167 @@ namespace tf::ui {
 
 class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
-    explicit FakeModel(double time = 1.25);
+    FakeModel() {
+        engine_.prepare(48000.0, 256);
+        Preset init;
+        bank_.push_back(init);
+        applyPreset(init);
+        mpe = [this] { return mpeOn_; };
+        setMpe = [this](bool on) { mpeOn_ = on; };
+        renderQuality = [this] { return renderQ_; };
+        setRenderQuality = [this](int step) { renderQ_ = step; };
+    }
 
     float get(ParamId id) const override { return params_[id]; }
-    void set(ParamId id, float real) override { params_[id] = clampValue(spec(id), real); }
-
-    ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
-    void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
-    Curve modCurve(int mod) const override { return curves_[static_cast<std::size_t>(mod)]; }
-    void setModCurve(int mod, const Curve& curve) override { curves_[static_cast<std::size_t>(mod)] = curve; }
-
-    std::string macroName(int k) const override { return macroNames_[static_cast<std::size_t>(k)]; }
-    void setMacroName(int k, const std::string& name) override { macroNames_[static_cast<std::size_t>(k)] = name; }
-    std::vector<std::string> favourites() const override { return favourites_; }
-    bool setFavourites(const std::vector<std::string>& keys) override {
-        favourites_ = keys;
-        return true;
-    }
-    std::vector<hba::kit::Shape> userShapes() const override { return shapes_.shapes; }
-    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override {
-        shapes_.shapes = shapes;
-        return true;
-    }
-    hba::kit::ShapeLibrary shapeLibrary() const override { return shapes_; }
-    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override {
-        shapes_ = library;
-        return true;
+    void set(ParamId id, float real) override {
+        params_[id] = clampValue(spec(id), real);
+        invalidateRest();
     }
 
-    // Computed once a frame, as the plugin's analysis is: every control reads the same picture.
-    const Visuals& visuals() override { return visuals_; }
+    void setParamLive(ParamId id, float real) {
+        params_[id] = clampValue(spec(id), real);
+        invalidateRest();
+    }
+
+    ModRoute modRoute(int slot) const override {
+        return (slot >= 0 && slot < kModSlotCount) ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
+    }
+    void setModRoute(int slot, const ModRoute& route) override {
+        if (slot >= 0 && slot < kModSlotCount) {
+            routes_[static_cast<std::size_t>(slot)] = route;
+            engine_.setRoutes(routes_);
+            invalidateRest();
+        }
+    }
+
+    hba::dsp::Curve modCurve(int mod) const override {
+        return (mod >= 0 && mod < kModCount) ? curves_[static_cast<std::size_t>(mod)] : hba::dsp::Curve{};
+    }
+    void setModCurve(int mod, const hba::dsp::Curve& curve) override {
+        if (mod >= 0 && mod < kModCount) {
+            curves_[static_cast<std::size_t>(mod)] = curve;
+            engine_.setModCurves(curves_);
+        }
+    }
+
+    std::string macroName(int k) const override {
+        return (k >= 0 && k < kMacroCount) ? macroNames_[static_cast<std::size_t>(k)] : std::string();
+    }
+    void setMacroName(int k, const std::string& name) override {
+        if (k >= 0 && k < kMacroCount)
+            macroNames_[static_cast<std::size_t>(k)] = name;
+    }
+
+    Fseq sequence() const override { return sequence_; }
+    void setSequence(const Fseq& value) override {
+        sequence_ = value;
+        engine_.setFseq(value);
+    }
+    void play(bool on) {
+        playing_ = on;
+        if (on) {
+            engine_.setVoicing(static_cast<VoiceMode>(params_.choice(ParamId::voiceMode)),
+                               static_cast<GlideMode>(params_.choice(ParamId::glideMode)));
+            engine_.prepareInput(params_, {120., ppq_, true});
+            engine_.noteOn(48, 0.86f);
+            if (params_.choice(ParamId::voiceMode) != static_cast<int>(VoiceMode::poly))
+                return;
+            engine_.noteOn(55, 0.80f);
+            engine_.noteOn(59, 0.78f);
+            engine_.noteOn(62, 0.76f);
+        } else {
+            engine_.allNotesOff();
+        }
+    }
+
     void refreshVisuals() override {
-        time_ += 1.0 / 60.0;
-        compute();
+        // The engine runs while the script's chord or the stage's own touch sounds, and on through the release.
+        if (!playing_ && !touching_ && !visuals_.active)
+            return;
+        std::array<float, 256> bL{}, bR{};
+        const Expression expr{};
+        for (int b = 0; b < 3; ++b) {
+            engine_.process(params_, {120.0, ppq_, true}, expr, bL.data(), bR.data(), 256);
+            ppq_ += (120.0 / 60.0 / 48000.0) * 256.0;
+        }
+        visuals_ = engine_.telemetry();
+        invalidateRest();
     }
 
-    std::string presetName() const override { return name_; }
-    std::vector<PresetInfo> presets() const override;
-    bool presetParams(int index, Params& out) const override;
-    void loadPreset(int index) override;
-    void stepPreset(int delta) override;
+    const TelemetrySnapshot& visuals() const override { return visuals_; }
+
+    Audition audition{};
+    void selectAudition(Audition next) override { audition = next; }
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override {
+        touching_ = active;
+        engine_.setTouchPlayState(active, midiNote, chordMode);
+    }
+
+    std::string presetName() const override { return presetName_; }
+    std::vector<PresetInfo> presets() const override {
+        std::vector<PresetInfo> out;
+        for (const auto& p : bank_)
+            out.push_back({p.name, p.category, p.searchTerms()});
+        return out;
+    }
+    void loadPreset(int index) override {
+        if (index >= 0 && index < static_cast<int>(bank_.size())) {
+            currentIdx_ = index;
+            applyPreset(bank_[static_cast<std::size_t>(index)]);
+        }
+    }
+    void stepPreset(int delta) override {
+        loadPreset(hba::core::wrappedStepIndex(currentIdx_, delta, static_cast<int>(bank_.size())));
+    }
     void savePreset() override {}
 
-    // Harness controls.
-    void load(const Preset& preset);
-    bool loadFile(const std::string& path);
-    void loadBank(const std::string& presetPath); // every preset in the same folder
-    void note(bool on) { gate_ = on; }
-    void setParamLive(ParamId id, float real) { params_[id] = clampValue(spec(id), real); }
-    // A held audition note counts as an open gesture: letting go must release it.
-    void setAudition(bool down) override { gesture(auditioning_, down); }
-    int openGestures() const { return SnapshotGestures::openGestures() + auditioning_; }
+    bool loadFile(const std::string& path) {
+        std::ifstream in(path);
+        if (!in)
+            return false;
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        auto parsed = parsePreset(ss.str());
+        if (!parsed)
+            return false;
+        applyPreset(*parsed);
+        currentIdx_ = hba::core::stepPresetIndex(bank_, presetName_, 0);
+        return true;
+    }
+
+    void loadBank(const std::string& anyPresetPath) {
+        bank_ = hba::core::snapshotBank<FactoryOrder>(anyPresetPath, parsePreset);
+        currentIdx_ = hba::core::stepPresetIndex(bank_, presetName_, 0);
+    }
 
   private:
-    void compute();
+    void applyPreset(const Preset& p) {
+        params_ = p.params;
+        setSequence(p.sequence);
+        routes_ = p.routes;
+        curves_ = p.curves;
+        macroNames_ = p.macroNames;
+        presetName_ = p.name;
+        engine_.setRoutes(routes_);
+        engine_.setModCurves(curves_);
+        invalidateRest();
+    }
 
-    Params params_ = Params::defaults();
-    ModRoutes routes_ = defaultRoutes();
+    Fseq sequence_{};
+    Engine engine_;
+    Params params_{};
+    ModRoutes routes_{};
     ModCurves curves_ = defaultModCurves();
     MacroNames macroNames_ = defaultMacroNames();
-    std::vector<std::string> favourites_;
-    hba::kit::ShapeLibrary shapes_;
+    TelemetrySnapshot visuals_{};
+    std::string presetName_{"Init"};
     std::vector<Preset> bank_;
-    std::string name_ = "Coupled Reese";
-    Visuals visuals_{};
-    double time_ = 0.0;
-    bool gate_ = true;
-    bool auditioning_ = false;
-    int renderStep_ = -1;
+    int currentIdx_ = 0;
+    bool playing_ = false;
+    bool touching_ = false;
+    bool mpeOn_ = false;
+    int renderQ_ = 0;
+    double ppq_ = 0.0;
 };
 
 } // namespace tf::ui

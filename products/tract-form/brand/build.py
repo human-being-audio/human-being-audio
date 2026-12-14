@@ -13,7 +13,7 @@ logotype is the mark beside "tract form" set in Inter Medium, exactly as the
 editor's top bar shows it; all text is converted to outlines, so no file depends
 on a font being installed. Needs `resvg` (brew install resvg)
 to rasterise and macOS `iconutil` for the .icns. `--screenshots` needs a built
-`tf-plugin-snapshot` (cmake --build --preset dev).
+`tf-ui-snapshot` (cmake --build --preset dev).
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ SECOND = 0.55        # the second voice's stroke steps back, as in the editor's 
 PAPER = "#f3f5f7"
 
 NAME = "Tract Form"
-DESCRIPTOR = "Rolling vocal-tract bass synthesizer"
+DESCRIPTOR = "Polyphonic formant synthesizer"
 
 
 def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: float = 0.0) -> tuple[str, float]:
@@ -350,7 +350,7 @@ def build_press_images() -> None:
     href = screenshot_href("tract-form-interface.png", images)
     if href:
         shot_width = 2100
-        shot_height = shot_width * 9 / 16
+        shot_height = shot_width * 10 / 16
         x, y = (width - shot_width) / 2, 470
         defs += (f'<clipPath id="shot"><rect x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" rx="28"/></clipPath>'
                  f'<filter id="lift" x="-10%" y="-10%" width="120%" height="130%"><feGaussianBlur stdDeviation="40"/></filter>')
@@ -377,24 +377,24 @@ def build_press_images() -> None:
 
 
 SCREENSHOTS = [
-    # file, preset, seconds of audio before the picture
-    ("tract-form-interface.png", "Coupled Reese", 1.9),
-    ("tract-form-neuro.png", "Phonk Drift Bass", 2.3),
-    ("tract-form-talk.png", "Speaking Pipe", 1.6),
-    ("tract-form-reese.png", "Twin Filament", 2.1),
+    ("tract-form-interface.png", "00-mouthprint", 0),
+    ("tract-form-pattern.png", "56-jungle-telegraph", 8),
+    ("tract-form-pairs.png", "72-prism-runner", 2),
+    ("tract-form-choir.png", "12-snow-choir", 7),
 ]
 
 
 def build_screenshots() -> None:
-    tool = ROOT / "build" / "dev" / "plugin" / "tf-plugin-snapshot"
+    tool = ROOT / "build" / "dev" / "ui" / "tf-ui-snapshot"
     if not tool.exists():
         sys.exit(f"{tool} is not built: run cmake --build --preset dev first")
-    for name, preset, seconds in SCREENSHOTS:
+    for name, preset, page in SCREENSHOTS:
         target = PRESS / "screenshots" / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run([str(tool), str(target), "2560", "1440", "29", str(seconds), preset], check=True, stdout=subprocess.DEVNULL)
-        # The tool writes uncompressed pixels (about 15 MB); re-encode in place.
-        subprocess.run(["sips", "-s", "format", "png", str(target), "--out", str(target)], check=True, stdout=subprocess.DEVNULL)
+        patch = ROOT / "presets" / f"{preset}.json"
+        subprocess.run([tool, target, patch, str(page), "0", "1280", "800", "--play"], check=True)
+        subprocess.run(["sips", "-s", "format", "png", target, "--out", target],
+                       check=True, stdout=subprocess.DEVNULL)
 
 
 def main() -> None:

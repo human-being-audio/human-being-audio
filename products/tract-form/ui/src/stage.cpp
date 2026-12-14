@@ -1,651 +1,903 @@
-// The stage: Tract Form's picture of its sound. The voice is phase-locked to the note, so its waveform
-// stands still and can be drawn large: two periods of the output in Tract Form's light, the growl
-// behind it, the locked sub sine beneath. Grab it to play it: sideways moves Morph (the talk), up and
-// down moves Drive (the growl). Underneath, the signal path as stations, each with a small live
-// picture of what it is doing; each opens its page.
-#include "graph_curves.h"
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "panels.h"
 
-#include "tf/feel.h"
-#include "tf/vocal_tract_law.h"
+#include "tf/filter_law.h"
+#include "tf/shaper_law.h"
+#include "tf/spectrum.h"
 
-#include <hba/core/note_name.h>
+#include <hba/kit/controls.h>
+#include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
-#include <hba/kit/page.h>
-#include <hba/kit/pads.h>
+#include <hba/kit/touch.h>
+#include <hba/ui/controls.h>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace tf::ui {
 
 namespace {
 
-// The waveform window and the station line, in design pixels within the stage.
-constexpr float kWaveX = 150.0f, kWaveY = 58.0f, kWaveW = 980.0f, kWaveH = 206.0f;
-constexpr float kBandsY = 274.0f, kMiniY = 292.0f, kMiniH = 40.0f, kStationLine = 346.0f;
+using TouchChip = hba::kit::TouchAudition::Chip;
 
-std::string choiceOf(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
+using hba::ui::colour::lerpArgb;
+using hba::ui::colour::withAlpha;
+using Id = ParamId;
 
-std::string percentOf(const Context& ctx, ParamId id) {
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(ctx.model.get(id) * 100.0f)));
-    return buf;
-}
-
-struct Station {
-    const char* name;
-    Focus focus;
-};
-constexpr std::array<Station, kStationCount> kStations{{{"Play", Focus::play},
-                                                        {"Voices", Focus::voices},
-                                                        {"Tract", Focus::tract},
-                                                        {"Fold", Focus::fold},
-                                                        {"Filter", Focus::filter},
-                                                        {"Sculpt", Focus::sculpt},
-                                                        {"Sub", Focus::sub},
-                                                        {"Output", Focus::output}}};
-
-// What each station is doing, in a few words.
-std::string stationValue(Context& ctx, Focus f) {
-    switch (f) {
-    case Focus::play:
-        return choiceOf(ctx, ParamId::playMode) + "  " +
-               ctx.model.format(ParamId::glide, ctx.model.get(ParamId::glide));
-    case Focus::voices: {
-        const std::string a = choiceOf(ctx, ParamId::aModel), b = choiceOf(ctx, ParamId::bModel);
-        const std::string stack = choiceOf(ctx, ParamId::stack);
-        return (a == b ? a : a + " + " + b) + (stack == "1" ? std::string() : "  \xc3\x97" + stack);
-    }
-    case Focus::tract: {
-        char buf[32];
-        std::snprintf(buf, sizeof buf, "%s  %d/%d", choiceOf(ctx, ParamId::tractMode).c_str(),
-                      static_cast<int>(std::lround(ctx.model.get(ParamId::morphX) * 100.0f)),
-                      static_cast<int>(std::lround(ctx.model.get(ParamId::morphY) * 100.0f)));
-        return buf;
-    }
-    case Focus::fold:
-        return choiceOf(ctx, ParamId::foldType) + "  " + percentOf(ctx, ParamId::drive);
-    case Focus::filter: {
-        const int f2 = static_cast<int>(std::lround(ctx.model.get(ParamId::filter2Type)));
-        const std::string f1 = choiceOf(ctx, ParamId::filterType);
-        if (f2 > 0)
-            return f1 + " + " + choiceOf(ctx, ParamId::filter2Type);
-        return f1 + "  " + ctx.model.format(ParamId::cutoff, ctx.model.get(ParamId::cutoff));
-    }
-    case Focus::sculpt: {
-        const float ch = ctx.model.get(ParamId::chorus);
-        if (ch > 0.02f && std::abs(ctx.model.get(ParamId::sculptDepth)) < 0.02f)
-            return "Dim  " + percentOf(ctx, ParamId::chorus);
-        return choiceOf(ctx, ParamId::sculptMode) + "  \xc3\x97" + choiceOf(ctx, ParamId::sculptCount);
-    }
-    case Focus::sub:
-        return percentOf(ctx, ParamId::subLevel) + (ctx.model.get(ParamId::subFuse) > 0.02f ? "  Split" : "  Fused");
-    case Focus::output:
-        return ctx.model.format(ParamId::ceiling, ctx.model.get(ParamId::ceiling));
-    default:
-        return {};
-    }
-}
-
-class Stage final : public Panel {
+class FormantField final : public visage::Frame, public Live {
   public:
-    explicit Stage(Context& ctx)
-        : Panel(ctx),
-          sources_(add<hba::kit::SourceStrip>(
-              ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
-                                    static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
-                                    static_cast<int>(ModSource::mod5), static_cast<int>(ModSource::mod6),
-                                    static_cast<int>(ModSource::filterEnv), static_cast<int>(ModSource::padX),
-                                    static_cast<int>(ModSource::padY), static_cast<int>(ModSource::velocity),
-                                    static_cast<int>(ModSource::note), static_cast<int>(ModSource::wheel),
-                                    static_cast<int>(ModSource::pressure), static_cast<int>(ModSource::slide),
-                                    static_cast<int>(ModSource::random), hba::kit::kNoSource})),
-          pad_(add<hba::kit::DragPad>(
-              ctx, [] { return std::optional<int>(static_cast<int>(ParamId::morphX)); },
-              [] { return std::optional<int>(static_cast<int>(ParamId::morphY)); }, 1.0f, 1.0f)) {
-        setName("Stage");
-        stations_.fill(Smooth{});
+    explicit FormantField(Context& ctx)
+        : ctx_(ctx), touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay), .chords = 4, .chord = 0},
+                            [this](bool on, int chord) { ctx_.model.setTouchPlay(on, root_, chord); }) {
+        ctx_.live.push_back(this);
+        for (int ci = 0; ci < static_cast<int>(chips_.size()); ++ci) {
+            auto spot = std::make_unique<hba::kit::Hotspot>(
+                ctx_,
+                [this, ci]() -> std::string {
+                    if (ci == 0)
+                        return std::string("Touch Play, ") + (touch_.enabled() ? "on, " : "off, ") +
+                               chordNames[static_cast<std::size_t>(touch_.chord())];
+                    if (ci == 1)
+                        return touch_.held() ? "Hold audition chord, on" : "Hold audition chord, off";
+                    if (ci == pitchChip)
+                        return "Audition root " + hba::core::midiNoteName(root_);
+                    if (ci == chordChip)
+                        return std::string("Audition chord, ") + chordNames[static_cast<std::size_t>(touch_.chord())];
+                    if (ci == barsChip)
+                        return "Export length, " + lengthLabel();
+                    return ctx_.model.bounceState() == BounceState::needsCapture ? "Open Fseq to capture for WAV export"
+                                                                                 : "Bounce and drag WAV stem";
+                },
+                [this, ci]() { activateChip(ci); });
+            spot->setRow(&chipRow_);
+            chipRow_.push_back(spot.get());
+            addChild(spot.get());
+            chipSpots_[static_cast<std::size_t>(ci)] = std::move(spot);
+        }
+    }
+
+    ~FormantField() override {
+        endDrag();
+        ctx_.leaveTip(*this);
+        std::erase(ctx_.live, static_cast<Live*>(this));
     }
 
     void resized() override {
-        sources_.setBounds(px(396.0f), px(14.0f), px(844.0f), px(26.0f));
-        pad_.setBounds(px(kWaveX), px(kWaveY), px(kWaveW), px(kWaveH));
+        layoutChips();
+        for (std::size_t i = 0; i < chipSpots_.size(); ++i) {
+            const auto& c = chips_[i];
+            if (chipSpots_[i])
+                chipSpots_[i]->setBounds(c.x, c.y, c.w, c.h);
+        }
     }
 
     void tick() override {
-        const auto& v = context_.model.visuals();
-        bool moving = false;
-        for (std::size_t i = 0; i < stations_.size(); ++i) {
-            stations_[i].target = static_cast<int>(i) == hover_ ? 1.0f : 0.0f;
-            moving = stations_[i].step(context_.dt, 0.05f) || moving;
-        }
-        // Repaint while it sounds (the picture moves), once more as it stops, and when anything it
-        // shows has changed.
-        float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.note) * 3.1f +
-                    (context_.dragSource != hba::kit::kNoSource ? 0.5f : 0.0f);
-        for (ParamId id : {ParamId::playMode,      ParamId::glide,       ParamId::aModel,         ParamId::bModel,
-                           ParamId::stack,         ParamId::morphX,      ParamId::morphY,         ParamId::oscBalance,
-                           ParamId::foldType,      ParamId::drive,       ParamId::filterType,     ParamId::sculptMode,
-                           ParamId::sculptCount,   ParamId::subLevel,    ParamId::subFuse,        ParamId::subOctave,
-                           ParamId::ceiling,       ParamId::ampAttack,   ParamId::ampDecay,       ParamId::ampSustain,
-                           ParamId::ampRelease,    ParamId::fEnvAttack,  ParamId::fEnvDecay,      ParamId::fEnvSustain,
-                           ParamId::fEnvRelease,   ParamId::fEnvCutoff,  ParamId::fEnvTract,      ParamId::aShape,
-                           ParamId::aPhase,        ParamId::bShape,      ParamId::bPhase,         ParamId::aPm,
-                           ParamId::bPm,           ParamId::coupling,    ParamId::tractShift,     ParamId::tractQ,
-                           ParamId::asym,          ParamId::cutoff,      ParamId::filterKeytrack, ParamId::filterRes,
-                           ParamId::sculpt,        ParamId::sculptDepth, ParamId::sculptSpread,   ParamId::sculptRes,
-                           ParamId::chorus,        ParamId::chorusRate,  ParamId::subWarmth,      ParamId::fit,
-                           ParamId::growlLevel,    ParamId::subSplit,    ParamId::xover,          ParamId::sideGain,
-                           ParamId::midGain,       ParamId::aRatio,      ParamId::bRatio,         ParamId::tract,
-                           ParamId::filterDrive,   ParamId::width,       ParamId::quality,        ParamId::reeseCross,
-                           ParamId::crossFm,       ParamId::drift,       ParamId::unvoiced,       ParamId::tractMode,
-                           ParamId::vowelA,        ParamId::vowelB,      ParamId::filterRouting,  ParamId::filter2Type,
-                           ParamId::filter2Cutoff, ParamId::filter2Res,  ParamId::filterMix,      ParamId::air,
-                           ParamId::glideCurve})
-            key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
-        // The filter, the bank and the tract are drawn at the rate the engine runs, for the note it plays.
-        key += v.hz * 0.017f + static_cast<float>(v.sampleRate) * 1.0e-4f + static_cast<float>(v.oversampling) * 0.37f;
-        if (moving || v.gate || wasSounding_ || key != key_)
+        touch_.sync();
+        updateSelection();
+        const auto& snap = ctx_.model.visuals();
+        Key k;
+        k.add(ctx_.model.wiredKey());
+        for (const auto value : ctx_.model.restParams().values)
+            k.add(value);
+        const auto seq = ctx_.model.sequence();
+        if (seq != drawnSequence_) {
+            drawnSequence_ = seq;
             redraw();
-        wasSounding_ = v.gate;
-        key_ = key;
+        }
+        if (ctx_.model.get(Id::follow) > 0.f) {
+            k.add(snap.live.jaw);
+            k.add(snap.live.tongue);
+            k.add(snap.live.level);
+            k.add(snap.live.breath);
+        }
+        k.add(ctx_.model.get(Id::focus));
+        k.add(ctx_.model.get(Id::voiceMode));
+        k.add(static_cast<float>(hover_));
+        k.add(static_cast<float>(drag_));
+        k.add(snap.active ? 1.f : 0.f);
+        k.add(ctx_.model.get(ParamId::touchPlay));
+        k.add(static_cast<float>(ctx_.model.bounceState()));
+        k.add(static_cast<float>(hoverChip_));
+        k.add(touch_.held() ? 1.0f : 0.0f);
+        k.add(static_cast<float>(touch_.chord()));
+        k.add(static_cast<float>(root_));
+        k.add(static_cast<float>(bars_));
+        const float keyNow = k.asFloat();
+        if (keyNow != drawnKey_ || snap.active) {
+            drawnKey_ = keyNow;
+            for (auto& spot : chipSpots_)
+                if (spot)
+                    spot->sync();
+            redraw();
+        }
     }
 
+    float px(float size) const { return ctx_.px(size); }
+    int at(float x, float y) const {
+        if (y < px(36) || y > height() - px(15))
+            return -1;
+        if (x < px(882))
+            return 0;
+        return y < px(218) ? 1 : -1;
+    }
+    static Id horizontal(int part) { return part ? Id::algorithm : Id::throat; }
+    static Id vertical(int part) { return part ? Id::index : Id::focus; }
+
+    // The depth axis samples one Fseq, back to front. The last row is the
+    // sounding voice, including the onset, at the current clock position.
+    static constexpr int slices = 43, bins = 385;
+    std::array<visage::GraphData, slices> ribbons_{};
+    static double hzAt(double u) { return 87.5 * std::exp2(u * 7.); }
+    static float unitAt(double hz) { return static_cast<float>(std::log2(hz / 87.5) / 7.); }
+    void ribbon(visage::Canvas& c, const Params& p, const Fseq& seq, const TelemetrySnapshot& v, float phase) {
+        const float left = px(30), base = px(302), span = px(716), dx = px(111), dy = px(131), rise = px(114);
+        const auto& theme = ctx_.theme;
+        constexpr std::array freqs{125, 250, 500, 1000, 2000, 4000, 8000};
+        constexpr std::array labels{"125", "250", "500", "1k", "2k", "4k", "8k"};
+        for (std::size_t i = 0; i < freqs.size(); ++i) {
+            const float x = left + span * unitAt(freqs[i]);
+            c.setColor(theme.inkA(.105f));
+            c.segment(x, base, x + dx, base - dy, px(1), false);
+            tabular(c, ctx_, labels[i], x - px(18), px(312), px(15), 10, .54f, Weight::regular, visage::Font::kCenter,
+                    px(36));
+        }
+        caps(c, ctx_, "HZ", left + span + px(5), px(312), px(15), .46f, 9);
+        const bool once = p.choice(Id::seqMode) == static_cast<int>(SequenceMode::once);
+        const auto now = v.active ? v.played : articulate(p, seq, phase, v.live);
+        const auto peaks = formants(p, now, v.active ? v.ageSeconds : 60.);
+        static const auto hz = [] {
+            std::array<double, bins> result{};
+            for (int i = 0; i < bins; ++i)
+                result[static_cast<std::size_t>(i)] = hzAt(static_cast<double>(i) / (bins - 1));
+            return result;
+        }();
+        for (int row = slices - 1; row >= 0; --row) {
+            const auto d = static_cast<float>(row) / (slices - 1);
+            const float x = left + d * dx, y = base - d * dy;
+            const auto atPhase = once ? std::min(1.f, phase + d) : phase - d;
+            const auto articulation = row == 0 ? now : articulate(p, seq, atPhase, v.live);
+            const auto bands = row == 0 ? peaks : formants(p, articulation);
+            auto& line = ribbons_[static_cast<std::size_t>(row)];
+            if (line.numPoints() != bins)
+                line.setNumPoints(bins);
+            std::array<double, bins> power{};
+            for (const auto& band : bands) {
+                const Skirt shape(band.skirt);
+                for (std::size_t i = 0; i < power.size(); ++i) {
+                    const auto a = band.voiced * profile(band, shape, hz[i]);
+                    power[i] += a * a;
+                }
+            }
+            for (int bin = 0; bin < bins; ++bin) {
+                const auto sum = power[static_cast<std::size_t>(bin)];
+                line[bin] = 1.f - static_cast<float>(std::min(
+                                      1., .99 * std::pow(sum * articulation.level * articulation.level, .245)));
+            }
+            const auto colour = lerpArgb(0xff54fddau, 0xff8475fdu, d);
+            c.setColor(0x7c060f16u);
+            c.graphFill(line, x, y - rise, span, rise, 1.f);
+            c.setColor(withAlpha(colour, row == 0 ? .2f : .043f));
+            c.graphFill(line, x, y - rise, span, rise, 1.f);
+            c.graphLine(line, x, y - rise, span, rise, px(row == 0 ? 7.f : 3.6f));
+            c.setColor(row == 0 ? 0xffbbfff5u : withAlpha(colour, .77f - .43f * d));
+            c.graphLine(line, x, y - rise, span, rise, px(row == 0 ? 2.f : 1.1f));
+            if (articulation.breath > .045f || (row == 0 && v.active)) {
+                for (std::size_t j = 0; j < 8; ++j) {
+                    const auto& band = bands[j];
+                    const auto density = static_cast<float>(band.noise) * articulation.level;
+                    if (density < .01f)
+                        continue;
+                    const auto f = noiseCenter(band, frictionScale(p[Id::friction]), v.sampleRate);
+                    const auto amplitude = std::min(1.f, density * 2.8f);
+                    for (int n = 0; n < 5; ++n) {
+                        const float seed = static_cast<float>(j * 313 + static_cast<std::size_t>(row * 47 + n * 17));
+                        const float u = unitAt(f) + .04f * std::sin(seed * 1.831f);
+                        if (u < 0 || u > 1)
+                            continue;
+                        const float lift = amplitude * (.64f + .35f * std::cos(seed * 2.345f));
+                        c.setColor(withAlpha(0xffd5b9ffu, .22f + amplitude * .68f));
+                        c.circle(x + span * u, y - lift * rise, px(.85f + 1.2f * amplitude));
+                    }
+                }
+            }
+        }
+        if (!v.active || v.fundamentalHz <= 0.)
+            return;
+        // At the bottom of a bend several harmonics can land on one pixel.
+        // Limit the number of projected partials per operator to the design width.
+        const auto stride = std::max(1., std::ceil(11200. / v.fundamentalHz / 716.));
+        for (std::size_t i = 0; i < peaks.size(); ++i) {
+            const Skirt shape(peaks[i].skirt);
+            const auto offset = p[Id::metal] * kMetalShifts[i] * v.fundamentalHz;
+            for (int j = 0; j < 716; ++j) {
+                const double f = (1. + j * stride) * v.fundamentalHz;
+                if (f + offset > 11200. || f >= .45 * v.sampleRate)
+                    break;
+                if (f + offset < 87.5)
+                    continue;
+                const auto weight = peaks[i].voiced * profile(peaks[i], shape, f);
+                if (weight < .008)
+                    continue;
+                const float magnitude = static_cast<float>(std::min(1., std::sqrt(weight * now.level)));
+                vline(c, left + span * unitAt(f + offset), base - rise * magnitude, rise * magnitude, px(1.25f),
+                      withAlpha(0xffbafff8u, .35f * magnitude));
+            }
+        }
+    }
+
+    // Two projected rows of nodes. Each connection uses the actual interpolation
+    // weight of the noise source feeding that carrier.
+    void constellation(visage::Canvas& c, const Params& p, const Peaks& peaks) {
+        const auto& t = ctx_.theme;
+        auto node = [this](int i, bool noise) {
+            const float u = static_cast<float>(i) / 7.f;
+            const float bend = std::sin(u * static_cast<float>(hba::dsp::kPi));
+            return visage::Point{px(921 + u * 274), px(noise ? 162.f + 31 * bend : 102.f - 31 * bend)};
+        };
+        caps(c, ctx_, "VOICED", px(905), px(45), px(12), .82f, 8.5f, visage::Font::kLeft, 0, ember());
+        caps(c, ctx_, "NOISE", px(905), px(201), px(12), .82f, 8.5f, visage::Font::kLeft, 0, ice());
+        constexpr std::array names{"PAIRED", "NEIGHBOUR", "MIRROR", "SHARED"};
+        const float alg = p[Id::algorithm];
+        const int step = std::min(2, static_cast<int>(alg * 3.f));
+        const auto a = static_cast<std::size_t>(step);
+        const float mix = alg * 3.f - static_cast<float>(step);
+        const auto label =
+            mix < .015f ? std::string(names[a])
+                        : (mix > .985f ? std::string(names[a + 1]) : std::string(names[a]) + "  /  " + names[a + 1]);
+        caps(c, ctx_, label, px(1211), px(45), px(12), .66f, 8.5f, visage::Font::kRight, 0);
+        for (int i = 0; i < 8; ++i) {
+            const auto r = routing(i, alg);
+            const auto point = node(i, false);
+            const auto connect = [&](int source, float amount) {
+                if (amount <= 0.f)
+                    return;
+                const auto from = node(source, true);
+                const float strength = amount * (.3f + .68f * p[Id::index]);
+                c.setColor(withAlpha(ice(), strength * .23f));
+                c.segment(from.x, from.y, point.x, point.y, px(5.f), true);
+                c.setColor(visage::Brush::vertical(
+                    visage::Gradient(withAlpha(ember(), strength), withAlpha(ice(), strength))));
+                c.segment(from.x, from.y, point.x, point.y, px(1.45f), true);
+            };
+            connect(r.from, 1.f - static_cast<float>(r.mix));
+            connect(r.to, static_cast<float>(r.mix));
+        }
+        for (int i = 0; i < 8; ++i) {
+            const auto& peak = peaks[static_cast<std::size_t>(i)];
+            for (bool noise : {false, true}) {
+                const auto pt = node(i, noise);
+                const float amount = static_cast<float>(std::min(1., std::sqrt(noise ? peak.noise : peak.voiced)));
+                const float size = px(3.f + 7.f * amount);
+                const auto color = noise ? ice() : ember();
+                for (int n = 3; n > 0; --n) {
+                    c.setColor(withAlpha(color, .037f + .065f * amount));
+                    const float radius = size + px(3.f * static_cast<float>(n));
+                    c.circle(pt.x - radius, pt.y - radius, 2.f * radius);
+                }
+                c.setColor(withAlpha(color, .52f + .47f * amount));
+                c.circle(pt.x - size, pt.y - size, 2.f * size);
+                c.setColor(t.inkA(.89f));
+                c.circle(pt.x - .44f * size, pt.y - .44f * size, .88f * size);
+            }
+            const auto v = node(i, false);
+            tabular(c, ctx_, std::to_string(i + 1), v.x - px(9), v.y - px(28), px(13), 9.5f, .66f, Weight::regular,
+                    visage::Font::kCenter, px(18));
+        }
+    }
     void draw(visage::Canvas& canvas) override {
-        const auto& t = context_.theme;
-        auto& v = context_.model.visuals();
+        const auto& t = ctx_.theme;
+        const float w = width(), h = height();
+        const auto& snap = ctx_.model.visuals();
+        const auto& p = ctx_.model.playedParams();
+        const auto seq = ctx_.model.sequence();
+        const float phase = snap.active ? snap.seqPhase : p[Id::seqPhase];
+        const auto art = snap.active ? snap.played : articulate(p, seq, phase, snap.live);
+        const auto peaks = formants(p, art, snap.active ? snap.ageSeconds : 60.);
+        canvas.setColor(visage::Brush::vertical(visage::Gradient(0xff10161bu, 0xff080c10u)));
+        canvas.roundedRectangle(0, 0, w, h, px(8));
+        caps(canvas, ctx_, "FORMANT RIBBON", px(16), px(10), px(14), .8f, 9.3f);
+        for (int i = 0; i < 3; i++) {
+            const float x = px(158.f + 91.f * static_cast<float>(i));
+            caps(canvas, ctx_, "F" + std::to_string(i + 1), x, px(10), px(14), .65f, 9.f, visage::Font::kLeft, 0,
+                 ember());
+            tabular(canvas, ctx_,
+                    std::to_string(static_cast<int>(std::round(peaks[static_cast<std::size_t>(i)].hz))) + " Hz",
+                    x + px(21), px(10), px(14), 11, .91f);
+        }
+        caps(canvas, ctx_, hover_ == 0 ? "THROAT   /   FOCUS" : (hover_ == 1 ? "ALGORITHM   /   FM INDEX" : "FSEQ"),
+             px(470), px(10), px(14), .64f, 9.f);
+        if (hover_ < 0) {
+            hline(canvas, px(521), px(17), px(189), px(1), t.inkA(.22f));
+            hline(canvas, px(521), px(17), px(189 * phase), px(1.4f), ember());
+            canvas.setColor(ember());
+            canvas.circle(px(518 + 189 * phase), px(14), px(6));
+        }
+        hline(canvas, 0, px(34), w, px(1), t.inkA(.1f));
+        vline(canvas, px(882), px(45), px(286), px(1), t.inkA(.09f));
+        ribbon(canvas, p, seq, snap, phase);
+        constellation(canvas, p, peaks);
+        canvas.setColor(t.inkA(.08f));
+        canvas.roundedRectangleBorder(0, 0, w, h, px(8), px(1));
+        layoutChips();
+        const bool touchOn = touch_.enabled();
+        const auto bState = ctx_.model.bounceState();
 
-        // Ambient stage light centered softly behind the Hero X/Y Vocal Field.
-        canvas.setColor(visage::Brush::radial(visage::Gradient(t.accentA(0.08f), t.accentA(0.0f)),
-                                              {px(kWaveX + kWaveW * 0.5f), px(kWaveY + kWaveH * 0.5f)},
-                                              px(kWaveW * 0.62f), px(kWaveH * 1.15f)));
-        canvas.rectangle(0.0f, 0.0f, width(), height());
-
-        drawReadout(canvas, v);
-        caps(canvas, context_, "Motion", px(330.0f), px(21.0f), px(12.0f), 0.42f);
-        drawTractSilhouette(canvas, v);
-        drawWave(canvas, v);
-        drawBands(canvas, v);
-        drawPuck(canvas);
-        drawMinis(canvas);
-        drawStations(canvas);
+        for (int ci = 0; ci < static_cast<int>(chips_.size()); ++ci) {
+            const auto& c = chips_[static_cast<std::size_t>(ci)];
+            bool active = false;
+            unsigned activeCol = t.accent;
+            std::string label = c.label;
+            if (ci == 0) {
+                active = touchOn;
+                label = touchOn ? "TOUCH ON" : "TOUCH OFF";
+            } else if (ci == 1) {
+                active = touch_.held();
+                activeCol = ice();
+            } else if (ci == 2) {
+                if (bState == BounceState::needsCapture) {
+                    label = "CAPTURE";
+                } else if (bState == BounceState::rendering) {
+                    label = "BOUNCING…";
+                    active = true;
+                } else if (bState == BounceState::failed) {
+                    label = "RETRY WAV";
+                } else if (bState == BounceState::ready) {
+                    label = "DRAG WAV ↗";
+                    active = true;
+                    activeCol = ember();
+                }
+            }
+            if (ci == pitchChip)
+                label = hba::core::midiNoteName(root_);
+            if (ci == chordChip)
+                label = chordLabels[static_cast<std::size_t>(touch_.chord())];
+            if (ci == barsChip)
+                label = lengthLabel();
+            const bool selector = ci >= pitchChip;
+            const bool hov = (hoverChip_ == ci);
+            const unsigned bg =
+                active ? hba::ui::colour::withAlpha(activeCol, 0.22f) : (hov ? t.inkA(0.11f) : t.inkA(0.045f));
+            const unsigned bd = active ? hba::ui::colour::withAlpha(activeCol, 0.60f) : t.inkA(hov ? 0.22f : 0.10f);
+            canvas.setColor(bg);
+            canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));
+            canvas.setColor(bd);
+            canvas.roundedRectangleBorder(c.x, c.y, c.w, c.h, ctx_.px(4.0f), ctx_.px(1.0f));
+            if (selector) {
+                const float cx = c.x + c.w - px(10), cy = c.y + c.h * .5f;
+                canvas.setColor(t.inkA(hov ? .96f : .6f));
+                canvas.segment(cx - px(3), cy - px(1), cx, cy + px(2), px(1.f), true);
+                canvas.segment(cx, cy + px(2), cx + px(3), cy - px(1), px(1.f), true);
+                tabular(canvas, ctx_, label, c.x, c.y, c.h, 10.f, .92f, Weight::medium, visage::Font::kCenter,
+                        c.w - px(13));
+                continue;
+            }
+            caps(canvas, ctx_, label, c.x, c.y + ctx_.px(5.0f), ctx_.px(10.0f), active ? 0.98f : (hov ? 0.88f : 0.62f),
+                 8.0f, visage::Font::kCenter, c.w, active ? activeCol : t.ink);
+        }
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
-        const bool readout = onReadout(e.position.x, e.position.y);
-        const int at = stationAt(e.position.x, e.position.y);
-        const bool pointing = readout || at >= 0;
-        if (pointing != (overReadout_ || hover_ >= 0))
-            setCursorStyle(pointing ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
-        overReadout_ = readout;
-        if (at != hover_) {
-            hover_ = at;
-            redraw();
-        }
+        hoverChip_ = chipAt(e.position.x, e.position.y);
+        hover_ = at(e.position.x, e.position.y);
+        if (hoverChip_ == 0) {
+            ctx_.hoverTip(
+                *this, static_cast<int>(ParamId::touchPlay),
+                "A press on the ribbon plays the chord when Touch Play is on. Shift-click or the wheel picks it "
+                "(Note / m7 / M7 / 9th).");
+        } else if (hoverChip_ == 1) {
+            ctx_.hoverTip(*this, -1,
+                          "Click to hold or release the audition chord hands-free while sculpting, whatever Touch "
+                          "Play says. Shift-click or the wheel picks the chord.");
+        } else if (hoverChip_ == pitchChip) {
+            ctx_.hoverTip(*this, -1,
+                          "Set the root for Touch, Hold and WAV. Scroll by semitones or Shift-scroll by octaves. "
+                          "Middle C is C4.");
+        } else if (hoverChip_ == chordChip) {
+            ctx_.hoverTip(*this, -1,
+                          "Pick the notes for Hold, Touch and WAV. Poly plays the chord together. An arp plays it one "
+                          "note at a time.");
+        } else if (hoverChip_ == barsChip) {
+            ctx_.hoverTip(*this, -1,
+                          "Choose how many bars WAV plays before release, using the host tempo and meter. Up to 120 "
+                          "seconds before release.");
+        } else if (hoverChip_ == 2 && ctx_.model.bounceState() == BounceState::needsCapture) {
+            ctx_.hoverTip(
+                *this, -1,
+                "Open Fseq to capture a cycle. For offline WAV, Follow and any modulation to it must be off.");
+        } else if (hoverChip_ == 2) {
+            if (ctx_.model.bounceState() == BounceState::idle)
+                ctx_.model.prepareWavBounce(false);
+            ctx_.hoverTip(*this, -1,
+                          "Drag the selected phrase as a stereo WAV, including its release. Click to render again.");
+        } else if (hover_ >= 0) {
+            ctx_.hoverTip(
+                *this, static_cast<int>(horizontal(hover_)),
+                hover_ == 1 ? "Drag across to change the noise routing and up for stronger FM."
+                            : "Drag across to shift the throat and up to focus the peaks. Double-click to reset both.");
+        } else
+            ctx_.leaveTip(*this);
     }
 
     void mouseExit(const visage::MouseEvent&) override {
+        hoverChip_ = -1;
         hover_ = -1;
-        overReadout_ = false;
-        setCursorStyle(visage::MouseCursor::Arrow);
-        redraw();
+        ctx_.leaveTip(*this);
     }
-
-    ~Stage() override { stopAudition(); }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (onReadout(e.position.x, e.position.y) && !e.shouldTriggerPopup()) {
-            auditioning_ = true; // held, the note readout plays the patch
-            context_.model.setAudition(true);
+        if (drag_ >= 0 || wavPressed_)
+            return;
+        ctx_.hideTip();
+        const int chip = chipAt(e.position.x, e.position.y);
+        if (chip >= 0) {
+            if (chip == 0 || chip == 1) {
+                touch_.chipDown(chip == 0 ? TouchChip::play : TouchChip::hold, e, ctx_, *this);
+                return;
+            }
+            if (!e.isLeftButton())
+                return;
+            if (chip == 2) {
+                if (ctx_.model.bounceState() == BounceState::needsCapture) {
+                    ctx_.setFocus(Focus::sequence);
+                    return;
+                }
+                wavPressed_ = true;
+                wavDragged_ = false;
+                wavPressAt_ = e.position;
+                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                    ctx_.model.prepareWavBounce(false);
+                redraw();
+                return;
+            }
+            activateChip(chip);
             return;
         }
-        const int at = stationAt(e.position.x, e.position.y);
-        if (at >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(at)].focus);
+
+        const int zone = at(e.position.x, e.position.y);
+        if (zone < 0)
+            return;
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(
+                ctx_, *this, static_cast<int>(e.isShiftDown() ? vertical(zone) : horizontal(zone)), e.position);
+            return;
+        }
+        if (!e.isLeftButton())
+            return;
+        drag_ = zone;
+        const auto a = horizontal(zone), b = vertical(zone);
+        ctx_.settle(a);
+        ctx_.settle(b);
+        if (e.repeat_click_count >= 2) {
+            ctx_.model.beginPair(a, b);
+            ctx_.model.set(a, spec(a).def);
+            ctx_.model.set(b, spec(b).def);
+            ctx_.model.endPair(a, b);
+            drag_ = -1;
+            return;
+        }
+        start_ = e.position;
+        startX_ = ctx_.model.get(a);
+        startY_ = ctx_.model.get(b);
+        fine_ = e.isShiftDown();
+        touch_.press();
     }
 
-    void mouseUp(const visage::MouseEvent&) override { stopAudition(); }
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (wavPressed_) {
+            if (!wavDragged_ && ctx_.model.bounceState() == BounceState::ready &&
+                std::hypot(e.position.x - wavPressAt_.x, e.position.y - wavPressAt_.y) >= ctx_.px(5.0f)) {
+                wavDragged_ = true;
+                wavPressed_ = false;
+                redraw();
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
+                ctx_.model.startWavDrag();
+            }
+            return;
+        }
+        if (drag_ < 0)
+            return;
+        const float scale = px(fine_ ? 5.f : 1.f);
+        const float dx = (e.position.x - start_.x) / scale;
+        const float dy = (start_.y - e.position.y) / scale;
+        const auto a = horizontal(drag_), b = vertical(drag_);
+        const auto change = [this](Id id, float value, bool& open) {
+            const float next = clampValue(spec(id), value);
+            if (!open) {
+                if (next == ctx_.model.get(id))
+                    return;
+                if (xOpen_ || yOpen_)
+                    ctx_.model.beginJoined(id);
+                else
+                    ctx_.model.begin(id);
+                open = true;
+            }
+            ctx_.model.set(id, next);
+        };
+        if (xOpen_ || std::abs(dx) > 2.f)
+            change(a, startX_ + dx / 274.f, xOpen_);
+        if (yOpen_ || std::abs(dy) > 2.f)
+            change(b, startY_ + dy / 182.f, yOpen_);
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        touch_.mouseUp(e);
+        if (!e.isLeftButton() && !e.isCancelled())
+            return;
+        if (wavPressed_) {
+            const bool click = !wavDragged_ && !e.isCancelled() && chipAt(e.position.x, e.position.y) == 2;
+            wavPressed_ = false;
+            wavDragged_ = false;
+            if (click)
+                ctx_.model.prepareWavBounce(true);
+            redraw();
+            return;
+        }
+        endDrag();
+    }
+
+    void endDrag() {
+        if (drag_ < 0)
+            return;
+        if (xOpen_)
+            ctx_.model.end(horizontal(drag_));
+        if (yOpen_)
+            ctx_.model.end(vertical(drag_));
+        xOpen_ = yOpen_ = false;
+        drag_ = -1;
+    }
+
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        if (drag_ >= 0 || wavPressed_)
+            return true;
+        if (std::abs(e.wheel_delta_y) < 1.e-5f)
+            return false;
+        const int chip = chipAt(e.position.x, e.position.y);
+        if (chip == pitchChip) {
+            pitchWheel_ += e.wheel_delta_y;
+            const int steps = static_cast<int>(std::trunc(pitchWheel_));
+            pitchWheel_ -= static_cast<float>(steps);
+            if (steps)
+                setRoot(e.isShiftDown() ? 12 * std::clamp(root_ / 12 + steps, 2, 5) + root_ % 12 : root_ + steps);
+            return true;
+        }
+        if (chip == 0 || chip == 1 || chip == chordChip) {
+            if (touch_.wheel(e.wheel_delta_y))
+                redraw();
+            return true;
+        }
+        const int part = at(e.position.x, e.position.y);
+        if (part < 0)
+            return false;
+        const auto id = e.isShiftDown() ? vertical(part) : horizontal(part);
+        const float delta = (e.wheel_delta_y > 0 ? 1.f : -1.f) * .05f;
+        ctx_.settle(id);
+        ctx_.model.beginNudge(id);
+        ctx_.model.set(id, clampValue(spec(id), ctx_.model.get(id) + delta));
+        ctx_.model.end(id);
+        return true;
+    }
 
   private:
-    bool onReadout(float x, float y) const { return x >= px(56.0f) && x < px(300.0f) && y < px(46.0f); }
-    void stopAudition() {
-        if (!auditioning_)
+    struct Chip {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        const char* label = "";
+    };
+
+    void layoutChips() {
+        const float ch = ctx_.px(20.0f);
+        const float cy = ctx_.px(7.0f);
+        const float gap = ctx_.px(5.0f);
+        float rx = width() - ctx_.px(10.0f);
+        const float wWav = ctx_.px(68.0f);
+        const float wHold = ctx_.px(44.0f);
+        const float wPlay = ctx_.px(80.0f);
+        rx -= wWav;
+        chips_[2] = {rx, cy, wWav, ch, "WAV"};
+        rx -= (gap + wHold);
+        chips_[1] = {rx, cy, wHold, ch, "HOLD"};
+        rx -= (gap + wPlay);
+        chips_[0] = {rx, cy, wPlay, ch, "PLAY"};
+        for (int i = barsChip; i >= pitchChip; --i) {
+            const float w = px(i == chordChip ? 62.f : (i == barsChip ? 57.f : 47.f));
+            rx -= gap + w;
+            chips_[static_cast<std::size_t>(i)] = {rx, cy, w, ch};
+        }
+    }
+
+    static constexpr int pitchChip = 3, chordChip = 4, barsChip = 5;
+    static constexpr std::array chordNames{"Single note", "Minor 7", "Major 7", "Open 9"};
+    static constexpr std::array chordLabels{"Note", "Min 7", "Maj 7", "Open 9"};
+    std::string lengthLabel() const { return std::to_string(bars_) + (bars_ == 1 ? " bar" : " bars"); }
+    void updateSelection() { ctx_.model.selectAudition({root_, touch_.chord(), bars_}); }
+    void setRoot(int note) {
+        // All four notes of the open ninth must fit the audition engine's 24…96 range.
+        const auto next = std::clamp(note, 24, 71);
+        if (next == root_)
             return;
-        auditioning_ = false;
-        context_.model.setAudition(false);
+        root_ = next;
+        if (touch_.sounding())
+            ctx_.model.setTouchPlay(true, root_, touch_.chord());
+        updateSelection();
+        redraw();
+    }
+    void auditionMenu(int chip) {
+        visage::PopupMenu menu;
+        if (chip == pitchChip) {
+            pitchWheel_ = 0;
+            for (int i = 0; i < 12; ++i) {
+                const int note = (root_ / 12) * 12 + i;
+                menu.addOption(note, hba::core::midiNoteName(note)).select(root_ == note);
+            }
+            menu.addBreak();
+            for (int i = 1; i <= 4; ++i)
+                menu.addOption(100 + i, "Octave " + std::to_string(i)).select(i == root_ / 12 - 1);
+        } else if (chip == chordChip) {
+            for (int i = 0; i < touch_.chords(); ++i)
+                menu.addOption(i, chordNames[static_cast<std::size_t>(i)]).select(i == touch_.chord());
+        } else {
+            for (int bars : {1, 2, 4})
+                menu.addOption(bars, std::to_string(bars) + (bars == 1 ? " bar" : " bars")).select(bars == bars_);
+        }
+        menu.onSelection() = [this, chip](int index) {
+            if (chip == pitchChip)
+                setRoot(index >= 100 ? 12 * (index - 99) + root_ % 12 : index);
+            else if (chip == chordChip)
+                touch_.stepChord(index - touch_.chord());
+            else
+                bars_ = index;
+            updateSelection();
+            redraw();
+        };
+        ctx_.showMenu(menu, *chipSpots_[static_cast<std::size_t>(chip)]);
+    }
+    void activateChip(int chip) {
+        if (chip == 0) {
+            touch_.togglePlay();
+            redraw();
+        } else if (chip == 1) {
+            touch_.toggleHold();
+            redraw();
+        } else if (chip >= pitchChip) {
+            auditionMenu(chip);
+        } else if (chip == 2) {
+            if (ctx_.model.bounceState() == BounceState::needsCapture)
+                ctx_.setFocus(Focus::sequence);
+            else
+                ctx_.model.prepareWavBounce(true);
+        }
     }
 
-    float stationX(int i) const {
-        return px(kWaveX + kWaveW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
-    }
-
-    int stationAt(float x, float y) const {
-        if (y < px(kMiniY - 4.0f)) // a station's picture opens it too
-            return -1;
-        const float half = px(kWaveW / static_cast<float>(kStationCount) * 0.5f);
-        for (int i = 0; i < kStationCount; ++i) {
-            if (std::abs(x - stationX(i)) < half)
+    int chipAt(float x, float y) {
+        layoutChips();
+        for (int i = 0; i < static_cast<int>(chips_.size()); ++i) {
+            const auto& c = chips_[static_cast<std::size_t>(i)];
+            if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)
                 return i;
         }
         return -1;
     }
 
-    void drawReadout(visage::Canvas& canvas, const Visuals& v) {
-        caps(canvas, context_, "Note", px(60.0f), px(21.0f), px(12.0f), 0.42f);
-        if (v.note < 0 || v.hz <= 0.0f) {
-            text(canvas, context_, "\xe2\x80\x94", px(104.0f), px(15.0f), px(36.0f), px(24.0f), 15.0f, 0.4f);
-        } else {
-            const std::string note = hba::core::midiNoteName(v.note, false);
-            const float w =
-                tabular(canvas, context_, note, px(104.0f), px(15.0f), px(24.0f), 15.0f, 0.95f, Weight::medium);
-            char hz[24];
-            std::snprintf(hz, sizeof hz, "%.1f Hz", static_cast<double>(v.hz));
-            tabular(canvas, context_, hz, px(104.0f) + w + px(8.0f), px(17.0f), px(22.0f), 11.0f, 0.5f);
-        }
-        // Subtle live X/Y coordinate readout beside Note.
-        auto& m = context_.model;
-        const float mx = m.sounding() ? m.effective(ParamId::morphX) : m.get(ParamId::morphX);
-        const float my = m.sounding() ? m.effective(ParamId::morphY) : m.get(ParamId::morphY);
-        char xy[32];
-        std::snprintf(xy, sizeof xy, "X %d  Y %d", static_cast<int>(std::lround(std::clamp(mx, 0.0f, 1.0f) * 100.0f)),
-                      static_cast<int>(std::lround(std::clamp(my, 0.0f, 1.0f) * 100.0f)));
-        tabular(canvas, context_, xy, px(228.0f), px(17.0f), px(22.0f), 10.5f, 0.46f);
-    }
+    Fseq drawnSequence_{};
+    visage::Point start_{};
+    int drag_ = -1, hover_ = -1;
+    float startX_ = 0, startY_ = 0;
+    bool fine_ = false, xOpen_ = false, yOpen_ = false;
+    Context& ctx_;
+    int root_ = Audition{}.note, bars_ = 1;
+    float pitchWheel_ = 0;
+    hba::kit::TouchAudition touch_;
+    std::array<Chip, 6> chips_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, 6> chipSpots_{};
+    std::vector<hba::kit::Hotspot*> chipRow_{};
+    int hoverChip_ = -1;
+    bool wavPressed_ = false;
+    bool wavDragged_ = false;
+    visage::Point wavPressAt_{};
+    float drawnKey_ = -1.0f;
+};
 
-    // Live 10-section physical vocal-tract tube silhouette + four vowel-field corner anchors behind the wave.
-    void drawTractSilhouette(visage::Canvas& canvas, const Visuals& v) {
-        const auto& t = context_.theme;
-        auto& m = context_.model;
-        const float x0 = px(kWaveX), y0 = px(kWaveY), w = px(kWaveW), h = px(kWaveH);
-        const float mid = y0 + h * 0.5f;
-        const float mx = std::clamp(v.gate ? m.effective(ParamId::morphX) : m.get(ParamId::morphX), 0.0f, 1.0f);
-        const float my = std::clamp(v.gate ? m.effective(ParamId::morphY) : m.get(ParamId::morphY), 0.0f, 1.0f);
-        const float tractAmt = std::clamp(v.gate ? m.effective(ParamId::tract) : m.get(ParamId::tract), 0.0f, 1.0f);
-        const float presence = (0.30f + 0.70f * tractAmt) * (v.gate ? 1.0f : 0.62f);
-
-        const int va = std::clamp(static_cast<int>(std::lround(m.get(ParamId::vowelA))), 0, 5);
-        const int vb = std::clamp(static_cast<int>(std::lround(m.get(ParamId::vowelB))), 0, 5);
-        const auto areas = tubeAreasAt(static_cast<double>(mx), static_cast<double>(my), va, vb);
-        constexpr int kSamples = 72;
-        const auto radiusAt = [&](float u) {
-            const float pos = std::clamp(u, 0.0f, 1.0f) * static_cast<float>(kTubeSections - 1);
-            const int i0 = std::min(static_cast<int>(std::floor(pos)), static_cast<int>(kTubeSections) - 2);
-            const float f = pos - static_cast<float>(i0);
-            const float sf = 0.5f - 0.5f * std::cos(3.14159265f * f); // smooth cosine profile between sections
-            const float a = static_cast<float>(areas[static_cast<std::size_t>(i0)] * (1.0 - sf) +
-                                               areas[static_cast<std::size_t>(i0 + 1)] * sf);
-            // sqrt(area) maps physical cross-section area to anatomical tube half-width.
-            return std::clamp(std::sqrt(std::max(a, 0.25f)) / 3.45f, 0.12f, 0.92f) * (h * 0.44f);
-        };
-
-        visage::Path topWall, botWall, body;
-        for (int i = 0; i < kSamples; ++i) {
-            const float u = static_cast<float>(i) / static_cast<float>(kSamples - 1);
-            const float x = x0 + w * u;
-            const float r = radiusAt(u);
-            if (i == 0) {
-                topWall.moveTo(x, mid - r);
-                botWall.moveTo(x, mid + r);
-                body.moveTo(x, mid - r);
-            } else {
-                topWall.lineTo(x, mid - r);
-                botWall.lineTo(x, mid + r);
-                body.lineTo(x, mid - r);
-            }
-        }
-        for (int i = kSamples - 1; i >= 0; --i) {
-            const float u = static_cast<float>(i) / static_cast<float>(kSamples - 1);
-            body.lineTo(x0 + w * u, mid + radiusAt(u));
-        }
-        body.close();
-
-        // Translucent cavity fill + delicate upper/lower acoustic wall contours.
-        canvas.setColor(visage::Brush::linear(
-            visage::Gradient(t.accentA(0.065f * presence), t.accentA(0.015f * presence)), {0.0f, y0}, {0.0f, y0 + h}));
-        canvas.fill(body, 0.0f, 0.0f, width(), height());
-        canvas.setColor(t.accentA(0.18f * presence));
-        canvas.stroke(topWall, 0.0f, 0.0f, width(), height(), px(1.1f));
-        canvas.stroke(botWall, 0.0f, 0.0f, width(), height(), px(1.1f));
-
-        // Four subtle vowel-field corner anchors that gently brighten as the puck approaches them.
-        const auto cornerAlpha = [&](float cx, float cy) {
-            const float d = std::hypot(mx - cx, my - cy);
-            return 0.22f + 0.36f * std::clamp(1.0f - d * 1.15f, 0.0f, 1.0f);
-        };
-        constexpr std::array<const char*, 6> kVowelTags{"AH", "AE", "EH", "EE", "OH", "OO"};
-        const std::string tagA = kVowelTags[static_cast<std::size_t>(va)];
-        const std::string tagB = kVowelTags[static_cast<std::size_t>(vb)];
-        const float padIn = px(12.0f), labelW = px(108.0f), labelH = px(12.0f);
-        caps(canvas, context_, tagA + " \xc2\xb7 OPEN", x0 + padIn, y0 + px(8.0f), labelH, cornerAlpha(0.0f, 1.0f),
-             8.5f, visage::Font::kLeft, labelW);
-        caps(canvas, context_, tagB + " \xc2\xb7 OPEN", x0 + w - padIn - labelW, y0 + px(8.0f), labelH,
-             cornerAlpha(1.0f, 1.0f), 8.5f, visage::Font::kRight, labelW);
-        caps(canvas, context_, tagA + " \xc2\xb7 CLOSED", x0 + padIn, y0 + h - px(18.0f), labelH,
-             cornerAlpha(0.0f, 0.0f), 8.5f, visage::Font::kLeft, labelW);
-        caps(canvas, context_, tagB + " \xc2\xb7 CLOSED", x0 + w - padIn - labelW, y0 + h - px(18.0f), labelH,
-             cornerAlpha(1.0f, 0.0f), 8.5f, visage::Font::kRight, labelW);
-    }
-
-    // Two periods of the voice, phase-locked to the note.
-    void drawWave(visage::Canvas& canvas, const Visuals& v) {
-        const auto& t = context_.theme;
-        const float x0 = px(kWaveX), y0 = px(kWaveY), w = px(kWaveW), h = px(kWaveH);
-        const float mid = y0 + h * 0.5f, amp = h * 0.46f;
-        const float line = std::max(1.0f, px(0.8f));
-        hline(canvas, x0, mid, w, line, t.inkA(0.1f));
-        for (float level : {-1.0f, 1.0f})
-            hline(canvas, x0, mid - level * amp, w, line, t.inkA(0.04f));
-        for (int k = 1; k < 8; ++k)
-            vline(canvas, x0 + w * static_cast<float>(k) / 8.0f, y0, h, line, t.inkA(k == 4 ? 0.09f : 0.035f));
-
-        const float presence = v.gate ? 1.0f : 0.38f; // the last note, held, when nothing plays
-        const auto path = [&](const auto& points) {
-            visage::Path p;
-            const auto n = points.size();
-            for (std::size_t i = 0; i < n; ++i) {
-                const float x = x0 + w * static_cast<float>(i) / static_cast<float>(n - 1);
-                const float y = mid - std::clamp(points[i], -1.1f, 1.1f) * amp;
-                if (i == 0)
-                    p.moveTo(x, y);
-                else
-                    p.lineTo(x, y);
-            }
-            return p;
-        };
-        const visage::Path sub = path(v.scopeSub), growl = path(v.scopeGrowl), out = path(v.scopeOut);
-        canvas.setColor(t.inkA(0.3f * presence));
-        canvas.stroke(sub, 0.0f, 0.0f, width(), height(), px(1.0f));
-        canvas.setColor(t.accentA(0.28f * presence));
-        canvas.stroke(growl, 0.0f, 0.0f, width(), height(), px(1.1f));
-
-        // The output, lit: a fill down to the centre line, a wide soft glow, and a hot core.
-        visage::Path fill = out;
-        fill.lineTo(x0 + w, mid);
-        fill.lineTo(x0, mid);
-        fill.close();
-        canvas.setColor(visage::Brush::linear(visage::Gradient(t.accentA(0.12f * presence), t.accentA(0.0f)),
-                                              {0.0f, y0}, {0.0f, mid}));
-        canvas.fill(fill, 0.0f, 0.0f, width(), height());
-        canvas.setColor(t.accentA(0.07f * presence));
-        canvas.stroke(out, 0.0f, 0.0f, width(), height(), px(9.0f));
-        canvas.setColor(t.accentA(0.2f * presence));
-        canvas.stroke(out, 0.0f, 0.0f, width(), height(), px(3.6f));
-        canvas.setColor(hba::ui::colour::withAlpha(hba::ui::colour::lerpArgb(t.accent, t.ink, 0.45f), presence));
-        canvas.stroke(out, 0.0f, 0.0f, width(), height(), px(1.6f));
-    }
-
-    // The output's spectrum as a line of light under the waveform.
-    void drawBands(visage::Canvas& canvas, const Visuals& v) {
-        const auto& t = context_.theme;
-        const float x0 = px(kWaveX), w = px(kWaveW), y = px(kBandsY), bh = px(8.0f);
-        const auto n = v.spectrumDb.size();
-        const float bw = w / static_cast<float>(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            const float level = std::clamp((v.spectrumDb[i] + 72.0f) / 72.0f, 0.0f, 1.0f);
-            if (level <= 0.02f)
-                continue;
-            canvas.setColor(t.accentA(0.85f * level * level * (v.gate ? 1.0f : 0.4f)));
-            canvas.rectangle(x0 + bw * static_cast<float>(i), y, std::max(1.0f, bw - px(0.6f)), bh);
-        }
-    }
-
-    // Hero X/Y Vocal-Tone Field cursor: glowing spotlight halo, crisp set ring + crosshairs,
-    // and live modulated cursor dot + tether when LFOs, Env 2, or Macros sweep X/Y.
-    void drawPuck(visage::Canvas& canvas) {
-        const auto& t = context_.theme;
-        auto& m = context_.model;
-        const auto place = [&](float mx, float my) {
-            return std::pair{px(kWaveX) + px(kWaveW) * std::clamp(mx, 0.0f, 1.0f),
-                             px(kWaveY + kWaveH) - px(kWaveH) * std::clamp(my, 0.0f, 1.0f)};
-        };
-        const auto [sx, sy] = place(m.get(ParamId::morphX), m.get(ParamId::morphY));
-        const auto [lx, ly] = place(m.effective(ParamId::morphX), m.effective(ParamId::morphY));
-        const float haloR = px(26.0f);
-        const float cx = m.visuals().gate ? lx : sx;
-        const float cy = m.visuals().gate ? ly : sy;
-        canvas.setColor(
-            visage::Brush::radial(visage::Gradient(t.accentA(0.24f), t.accentA(0.0f)), {cx, cy}, haloR, haloR));
-        canvas.circle(cx - haloR, cy - haloR, 2.0f * haloR);
-
-        const float r = px(7.0f);
-        const float arm = px(13.0f);
-        const float thin = std::max(1.0f, px(0.9f));
-        hline(canvas, sx - arm, sy, arm - r - px(1.5f), thin, t.inkA(0.25f));
-        hline(canvas, sx + r + px(1.5f), sy, arm - r - px(1.5f), thin, t.inkA(0.25f));
-        vline(canvas, sx, sy - arm, arm - r - px(1.5f), thin, t.inkA(0.25f));
-        vline(canvas, sx, sy + r + px(1.5f), arm - r - px(1.5f), thin, t.inkA(0.25f));
-
-        if (std::hypot(lx - sx, ly - sy) > px(1.5f) && m.visuals().gate) {
-            canvas.setColor(t.accentA(0.65f));
-            canvas.segment(sx, sy, lx, ly, px(1.2f), true);
-            canvas.setColor(t.accent);
-            canvas.circle(lx - px(3.0f), ly - px(3.0f), px(6.0f));
-        }
-        canvas.setColor(t.accentA(0.25f));
-        canvas.circle(sx - r, sy - r, 2.0f * r);
-        canvas.setColor(t.inkA(0.88f));
-        canvas.ring(sx - r, sy - r, 2.0f * r, px(1.5f));
-        canvas.setColor(t.accent);
-        canvas.circle(sx - px(2.0f), sy - px(2.0f), px(4.0f));
-    }
-
-    // One small picture per station, as played: the envelope, the two voices, the formants, the
-    // shaper, the filter, the bank, the sub against the growl, the stereo field. GPU graph lines, so
-    // eight live curves cost eight draws.
-    void drawMinis(visage::Canvas& canvas) {
-        const auto& t = context_.theme;
-        auto& m = context_.model;
-        const bool played = m.sounding();
-        const auto at = [&](ParamId id) { return played ? m.effective(id) : m.get(id); };
-        const auto pick = [&](ParamId id) { return static_cast<int>(std::lround(m.get(id))); };
-        const auto rate = engineRate(m.visuals().hz, m.visuals().sampleRate, m.visuals().oversampling);
+class StationStrip final : public visage::Frame, public Live {
+  public:
+    explicit StationStrip(Context& ctx) : ctx_(ctx) {
+        ctx_.live.push_back(this);
+        static constexpr const char* kNames[kStationCount] = {"Fseq",     "Mouth", "Pairs", "Filter 1", "Shaper",
+                                                              "Filter 2", "Play",  "Space", "Pattern"};
         for (int i = 0; i < kStationCount; ++i) {
-            const auto& st = kStations[static_cast<std::size_t>(i)];
-            const bool on = context_.focus == st.focus;
-            const float glow = stations_[static_cast<std::size_t>(i)].value;
-            const float w = px(kWaveW / static_cast<float>(kStationCount)) - px(26.0f), h = px(kMiniH);
-            const float x = stationX(i) - w * 0.5f, y = px(kMiniY);
-            auto& data = minis_[static_cast<std::size_t>(i)];
-            auto& ghost = ghosts_[static_cast<std::size_t>(i)];
-            bool withGhost = false;
-            // Fills `d` from values mapped lo..hi to bottom..top.
-            const auto fill = [](visage::GraphData& d, const float* values, std::size_t n, float lo, float hi) {
-                if (d.numPoints() != static_cast<int>(n))
-                    d.setNumPoints(static_cast<int>(n));
-                for (std::size_t k = 0; k < n; ++k)
-                    d[static_cast<int>(k)] = std::clamp(1.0f - (values[k] - lo) / (hi - lo), 0.02f, 0.98f);
-            };
-            switch (st.focus) {
-            case Focus::play: {
-                // Amp ADSR (bright) + Env 2 Filter/Tract ADSR (ghost).
-                const auto makeEnv = [&](ParamId pa, ParamId pd, ParamId ps, ParamId pr) {
-                    std::array<float, 96> env{};
-                    const float a = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pa) / 2000.0f, 0.0f, 1.0f));
-                    const float d = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pd) / 4000.0f, 0.0f, 1.0f));
-                    const float r = 0.04f + 0.22f * std::sqrt(std::clamp(m.get(pr) / 4000.0f, 0.0f, 1.0f));
-                    const float s = std::clamp(m.get(ps), 0.0f, 1.0f);
-                    for (std::size_t k = 0; k < env.size(); ++k) {
-                        const float u = static_cast<float>(k) / static_cast<float>(env.size() - 1);
-                        if (u < a)
-                            env[k] = u / a;
-                        else if (u < a + d)
-                            env[k] = 1.0f - (1.0f - s) * (u - a) / d;
-                        else if (u < 1.0f - r)
-                            env[k] = s;
-                        else
-                            env[k] = s * (1.0f - (u - (1.0f - r)) / r);
-                    }
-                    return env;
-                };
-                const auto amp =
-                    makeEnv(ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease);
-                const auto fenv =
-                    makeEnv(ParamId::fEnvAttack, ParamId::fEnvDecay, ParamId::fEnvSustain, ParamId::fEnvRelease);
-                fill(data, amp.data(), amp.size(), -0.05f, 1.1f);
-                fill(ghost, fenv.data(), fenv.size(), -0.05f, 1.1f);
-                withGhost = true;
-                break;
-            }
-            case Focus::voices: {
-                const auto model = static_cast<VoiceModel>(
-                    std::clamp(pick(ParamId::aModel), 0, static_cast<int>(choices::voiceModel.size()) - 1));
-                const auto wave =
-                    voicePeriod(model, at(ParamId::aRatio), at(ParamId::aPhase),
-                                feel::pmIndex(at(ParamId::aPm), at(ParamId::coupling)), at(ParamId::aShape));
-                fill(data, wave.data(), wave.size(), -1.2f, 1.2f);
-                const auto bModel = static_cast<VoiceModel>(
-                    std::clamp(pick(ParamId::bModel), 0, static_cast<int>(choices::voiceModel.size()) - 1));
-                const auto b = voicePeriod(bModel, at(ParamId::bRatio), at(ParamId::bPhase),
-                                           feel::pmIndex(at(ParamId::bPm), at(ParamId::coupling)), at(ParamId::bShape));
-                fill(ghost, b.data(), b.size(), -1.2f, 1.2f);
-                withGhost = true;
-                break;
-            }
-            case Focus::tract: {
-                TractSettings tract;
-                tract.mode = static_cast<VocalTractMode>(
-                    std::clamp(pick(ParamId::tractMode), 0, static_cast<int>(choices::tractMode.size()) - 1));
-                tract.vowelA = std::clamp(pick(ParamId::vowelA), 0, 5);
-                tract.vowelB = std::clamp(pick(ParamId::vowelB), 0, 5);
-                tract.x = at(ParamId::morphX);
-                tract.y = at(ParamId::morphY);
-                tract.shift = at(ParamId::tractShift);
-                tract.q = at(ParamId::tractQ);
-                tract.amount = at(ParamId::tract);
-                const auto curve = formantResponse(tract, rate);
-                fill(data, curve.data(), curve.size(), kTractFloorDb, kTractCeilingDb);
-                break;
-            }
-            case Focus::fold: {
-                const auto type = static_cast<FoldType>(std::clamp(pick(ParamId::foldType), 0, 10));
-                const auto curve = foldTransfer(type, at(ParamId::drive), at(ParamId::asym), 1.08f);
-                fill(data, curve.data(), curve.size(), -1.2f, 1.2f);
-                break;
-            }
-            case Focus::filter: {
-                FilterSettings filter;
-                filter.type = static_cast<FilterType>(
-                    std::clamp(pick(ParamId::filterType), 0, static_cast<int>(choices::filterType.size()) - 1));
-                filter.cutoff = at(ParamId::cutoff);
-                filter.keytrack = at(ParamId::filterKeytrack);
-                filter.resonance = at(ParamId::filterRes);
-                filter.drive = at(ParamId::filterDrive);
-                filter.routing = static_cast<FilterRouting>(
-                    std::clamp(pick(ParamId::filterRouting), 0, static_cast<int>(choices::filterRouting.size()) - 1));
-                filter.type2 = static_cast<Filter2Type>(
-                    std::clamp(pick(ParamId::filter2Type), 0, static_cast<int>(choices::filter2Type.size()) - 1));
-                filter.cutoff2 = at(ParamId::filter2Cutoff);
-                filter.res2 = at(ParamId::filter2Res);
-                filter.mix = at(ParamId::filterMix);
-                const auto curve = filter.type2 != Filter2Type::off ? filterCompositeResponse(filter, rate)
-                                                                    : filterResponse(filter, rate);
-                fill(data, curve.data(), curve.size(), kFilterFloorDb, kFilterCeilingDb);
-                break;
-            }
-            case Focus::sculpt: {
-                SculptSettings sculpt;
-                sculpt.mode = static_cast<SculptMode>(
-                    std::clamp(pick(ParamId::sculptMode), 0, static_cast<int>(choices::sculptMode.size()) - 1));
-                sculpt.first = at(ParamId::sculpt);
-                sculpt.count = std::clamp(pick(ParamId::sculptCount), 0, 5) + 1;
-                sculpt.spread = at(ParamId::sculptSpread);
-                sculpt.depth = at(ParamId::sculptDepth);
-                sculpt.resonance = at(ParamId::sculptRes);
-                sculpt.width = at(ParamId::width);
-                if (sculpt.mode == SculptMode::disperse) {
-                    const auto curve = sculptDisperseMs(sculpt, rate);
-                    fill(data, curve.data(), curve.size(), 0.0f, kDisperseTopMs);
-                } else {
-                    const auto curve = sculptResponse(sculpt, rate);
-                    fill(data, curve.data(), curve.size(), -kSculptRangeDb, kSculptRangeDb);
-                }
-                break;
-            }
-            case Focus::sub: {
-                // Full-range fused body (subFuse = 0) smoothly morphing into the split crossover (subFuse = 1).
-                std::array<float, 96> low{}, high{};
-                const float split = splitHarmonic(at(ParamId::subSplit), m.visuals().hz);
-                const float sub = at(ParamId::subLevel), growl = at(ParamId::growlLevel);
-                const float fuse = std::clamp(at(ParamId::subFuse), 0.0f, 1.0f);
-                const bool downOct = pick(ParamId::subOctave) == static_cast<int>(SubOctave::downOct);
-                for (std::size_t k = 0; k < low.size(); ++k) {
-                    const float hmn =
-                        0.5f * std::pow(32.0f, static_cast<float>(k) / static_cast<float>(low.size() - 1));
-                    low[k] = sub * lerp(subGainAt(downOct ? hmn * 2.0f : hmn, 1.8f), subGainAt(hmn, split), fuse);
-                    high[k] = growl * lerp(1.0f, growlGainAt(hmn, split), fuse);
-                }
-                fill(data, high.data(), high.size(), -0.05f, 1.15f);
-                fill(ghost, low.data(), low.size(), -0.05f, 1.15f);
-                withGhost = true;
-                break;
-            }
-            case Focus::output: {
-                // The side's level over frequency: nothing below the crossover, then up to its gain.
-                std::array<float, 96> side{}, mid{};
-                const float xover = at(ParamId::xover), sideGain = at(ParamId::sideGain);
-                for (std::size_t k = 0; k < side.size(); ++k) {
-                    const float f =
-                        20.0f * std::pow(1000.0f, static_cast<float>(k) / static_cast<float>(side.size() - 1));
-                    side[k] = sideGain + 20.0f * std::log10(std::max(sideGainAt(f, xover), 1.0e-6f));
-                    mid[k] = at(ParamId::midGain);
-                }
-                fill(data, side.data(), side.size(), -24.0f, 12.0f);
-                fill(ghost, mid.data(), mid.size(), -24.0f, 12.0f);
-                withGhost = true;
-                break;
-            }
-            default:
-                continue;
-            }
-            const float bright = on ? 1.0f : lerp(0.55f, 0.85f, glow);
-            if (withGhost) {
-                canvas.setColor(t.inkA(0.32f * bright));
-                canvas.graphLine(ghost, x, y, w, h, px(1.0f));
-            }
-            canvas.setColor(t.accentA(0.12f * bright));
-            canvas.graphLine(data, x, y, w, h, px(4.0f));
-            canvas.setColor(on ? hba::ui::colour::lerpArgb(t.accent, t.ink, 0.35f) : t.accentA(0.8f * bright));
-            canvas.graphLine(data, x, y, w, h, px(on ? 1.5f : 1.2f));
+            auto spot = std::make_unique<hba::kit::Hotspot>(
+                ctx_,
+                [this, i]() -> std::string {
+                    const bool active = (static_cast<int>(ctx_.focus) == i);
+                    return std::string(kNames[i]) + " deck" + (active ? ", open" : "");
+                },
+                [this, i]() {
+                    ctx_.setFocus(static_cast<Focus>(i));
+                    redraw();
+                });
+            spot->setRow(&tabRow_);
+            tabRow_.push_back(spot.get());
+            addChild(spot.get());
+            tabSpots_[static_cast<std::size_t>(i)] = std::move(spot);
+        }
+    }
+    ~StationStrip() override {
+        ctx_.leaveTip(*this);
+        std::erase(ctx_.live, static_cast<Live*>(this));
+    }
+
+    void resized() override {
+        layoutTabs();
+        const float h = height();
+        for (std::size_t i = 0; i < tabSpots_.size(); ++i) {
+            const auto& tab = tabs_[i];
+            if (tabSpots_[i])
+                tabSpots_[i]->setBounds(tab.x, ctx_.px(2.0f), tab.w, h - ctx_.px(4.0f));
         }
     }
 
-    void drawStations(visage::Canvas& canvas) {
-        const auto& t = context_.theme;
-        const float line = std::max(1.0f, px(0.8f));
-        hline(canvas, px(kWaveX), px(kStationLine), px(kWaveW), line, t.inkA(0.14f));
+    void tick() override {
+        Key k;
+        k.add(static_cast<float>(ctx_.focus));
+        k.add(static_cast<float>(hovered_));
+        for (auto id : summaryIds)
+            k.add(ctx_.model.get(id));
+        k.add(static_cast<float>(ctx_.pair));
+        const float now = k.asFloat();
+        if (now != drawnKey_) {
+            drawnKey_ = now;
+            for (auto& spot : tabSpots_)
+                if (spot)
+                    spot->sync();
+            redraw();
+        }
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = ctx_.theme;
+        const float h = height();
+        layoutTabs();
         for (int i = 0; i < kStationCount; ++i) {
-            const auto& st = kStations[static_cast<std::size_t>(i)];
-            const bool on = context_.focus == st.focus;
-            const float glow = stations_[static_cast<std::size_t>(i)].value;
-            const float x = stationX(i), cw = px(kWaveW / static_cast<float>(kStationCount));
-            if (on) {
-                canvas.setColor(t.ink);
-                canvas.rectangle(x - px(14.0f), px(kStationLine) - px(2.0f), px(28.0f), px(4.0f));
-            } else {
-                vline(canvas, x, px(kStationLine) - px(4.0f), px(8.0f), line, t.inkA(0.35f + 0.4f * glow));
+            const auto& tab = tabs_[static_cast<std::size_t>(i)];
+            const bool active = (static_cast<int>(ctx_.focus) == i);
+            const bool hov = (hovered_ == i);
+            const std::string sub = summaryFor(i);
+            const unsigned accent = (i == 1 || i == 4) ? ice() : t.accent;
+
+            if (active || hov) {
+                canvas.setColor(active ? hba::ui::colour::withAlpha(accent, 0.12f) : t.inkA(0.05f));
+                canvas.roundedRectangle(tab.x, ctx_.px(2.0f), tab.w, h - ctx_.px(4.0f), ctx_.px(5.0f));
             }
-            caps(canvas, context_, st.name, x - cw * 0.5f, px(kStationLine + 10.0f), px(12.0f),
-                 on ? 0.95f : lerp(0.5f, 0.85f, glow), 9.5f, visage::Font::kCenter, cw);
-            text(canvas, context_, stationValue(context_, st.focus), x - cw * 0.5f, px(kStationLine + 25.0f), cw,
-                 px(16.0f), 11.0f, on ? 0.75f : lerp(0.42f, 0.7f, glow), Weight::regular, visage::Font::kCenter);
+            caps(canvas, ctx_, tab.title, tab.x + ctx_.px(8.0f), ctx_.px(7.5f), ctx_.px(10.0f),
+                 active ? 0.98f : (hov ? 0.85f : 0.60f), 8.6f, visage::Font::kLeft, 0.0f, active ? accent : t.ink);
+            text(canvas, ctx_, sub, tab.x + ctx_.px(8.0f), ctx_.px(19.0f), tab.w - ctx_.px(12.0f), ctx_.px(13.0f), 9.5f,
+                 active ? 0.78f : 0.42f);
+            if (active) {
+                canvas.setColor(accent);
+                canvas.rectangle(tab.x + ctx_.px(6.0f), h - ctx_.px(2.5f), tab.w - ctx_.px(12.0f), ctx_.px(2.0f));
+            }
         }
     }
 
+    void mouseMove(const visage::MouseEvent& e) override {
+        hovered_ = tabAt(e.position.x);
+        if (hovered_ >= 0)
+            ctx_.hoverTip(*this, -1,
+                          "Click to open the " + std::string(tabs_[static_cast<std::size_t>(hovered_)].title) +
+                              " deck page.");
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        hovered_ = -1;
+        ctx_.leaveTip(*this);
+    }
+    void mouseDown(const visage::MouseEvent& e) override {
+        ctx_.hideTip();
+        const int idx = tabAt(e.position.x);
+        if (e.isLeftButton() && idx >= 0 && idx < kStationCount) {
+            ctx_.setFocus(static_cast<Focus>(idx));
+            redraw();
+        }
+    }
+
+  private:
+    struct Tab {
+        float x = 0.0f, w = 0.0f;
+        const char* title = "";
+    };
+
+    void layoutTabs() {
+        const float w = width();
+        const float gap = ctx_.px(5.0f);
+        const float tabW = (w - static_cast<float>(kStationCount - 1) * gap) / static_cast<float>(kStationCount);
+        static constexpr const char* kTitles[kStationCount] = {"FSEQ",     "MOUTH", "PAIRS", "FILTER 1", "SHAPER",
+                                                               "FILTER 2", "PLAY",  "SPACE", "PATTERN"};
+        float x = 0.0f;
+        for (int i = 0; i < kStationCount; ++i) {
+            tabs_[static_cast<std::size_t>(i)] = {x, tabW, kTitles[i]};
+            x += tabW + gap;
+        }
+    }
+
+    int tabAt(float px) {
+        layoutTabs();
+        for (int i = 0; i < kStationCount; ++i)
+            if (px >= tabs_[static_cast<std::size_t>(i)].x &&
+                px <= tabs_[static_cast<std::size_t>(i)].x + tabs_[static_cast<std::size_t>(i)].w)
+                return i;
+        return -1;
+    }
+
+    static constexpr std::array summaryIds{Id::seqLength,  Id::throat,    Id::index,   Id::filt1Model, Id::driveMode,
+                                           Id::filt2Model, Id::voiceMode, Id::echoMix, Id::patternMode};
+    std::string summaryFor(int i) const {
+        if (i == 2)
+            return "Pair " + std::to_string(ctx_.pair + 1);
+        const auto id = summaryIds[static_cast<std::size_t>(i)];
+        return ctx_.model.format(id, ctx_.model.get(id));
+    }
+    Context& ctx_;
+    std::array<Tab, kStationCount> tabs_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, kStationCount> tabSpots_{};
+    std::vector<hba::kit::Hotspot*> tabRow_{};
+    int hovered_ = -1;
+    float drawnKey_ = -1.0f;
+};
+
+// ============================================================================
+// STAGE CONTAINER PANEL
+// ============================================================================
+class StagePanel final : public Panel {
+  public:
+    explicit StagePanel(Context& ctx)
+        : Panel(ctx), field_(add<FormantField>(ctx)), strip_(add<StationStrip>(ctx)),
+          sources_(add<hba::kit::SourceStrip>(
+              ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
+                                    static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
+                                    static_cast<int>(ModSource::fltEnv), static_cast<int>(ModSource::modEnv),
+                                    static_cast<int>(ModSource::vel), static_cast<int>(ModSource::key),
+                                    static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::pressure),
+                                    static_cast<int>(ModSource::slide), hba::kit::kNoSource})) {
+        constexpr std::array ids{Id::algorithm, Id::index, Id::throat, Id::focus};
+        constexpr std::array names{"ALGORITHM", "FM INDEX", "THROAT", "FOCUS"};
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            const auto id = static_cast<int>(ids[i]);
+            auto& tape = add<hba::kit::Tape>(ctx, id, names[i]);
+            tape.setCompact(true);
+            tape.setLive([&model = ctx.model, id] { return model.played(id); });
+            tone_[i] = &tape;
+        }
+    }
+
+    void resized() override {
+        field_.setBounds(px(24), px(12), px(1232), px(346));
+        for (std::size_t i = 0; i < tone_.size(); ++i)
+            tone_[i]->setBounds(px(i % 2 == 0 ? 928 : 1096), px(i < 2 ? 242 : 297), px(142), px(46));
+        const float sw = std::min(px(590.0f), sources_.contentWidth());
+        strip_.setBounds(px(24.0f), px(366.0f), std::min(px(707.f), px(1218.f) - sw), px(38.0f));
+        sources_.setBounds(px(1256.0f) - sw, px(373.0f), sw, px(26.0f));
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        canvas.setColor(context_.theme.bg);
+        canvas.rectangle(0.0f, 0.0f, width(), height());
+    }
+
+  private:
+    std::array<hba::kit::Tape*, 4> tone_{};
+    FormantField& field_;
+    StationStrip& strip_;
     hba::kit::SourceStrip& sources_;
-    hba::kit::DragPad& pad_;
-    std::array<Smooth, kStationCount> stations_{};
-    std::array<visage::GraphData, kStationCount> minis_{}, ghosts_{};
-    int hover_ = -1;
-    float key_ = -1.0f;
-    bool wasSounding_ = false, auditioning_ = false, overReadout_ = false;
 };
 
 } // namespace
 
-std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<Stage>(context); }
+std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<StagePanel>(context); }
 
 } // namespace tf::ui

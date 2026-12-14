@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 
 #include "PluginEditor.h"
@@ -11,55 +12,60 @@
 namespace tf {
 
 namespace {
-const juce::String kQualityId { "quality" };
 
-int noteForHz(float hz) {
-    return hz > 0.0f ? static_cast<int>(std::lround(69.0 + 12.0 * std::log2(static_cast<double>(hz) / 440.0))) : -1;
+// The table's own 0..1, text and typed values, as the editor has them, under the names the table gives them.
+juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
+    return hba::host::makeParameterLayout(
+        kParams,
+        [](const ParamSpec& spec) {
+            return juce::NormalisableRange<float>(
+                spec.min, spec.max, [spec](float, float, float norm) { return fromNormalized(spec, norm); },
+                [spec](float, float, float real) { return toNormalized(spec, real); });
+        },
+        [](const ParamSpec& spec, float real) { return formatValue(spec, real); },
+        [](const ParamSpec& spec, std::string_view text) { return parseValue(spec, text); });
 }
+
+} // namespace
+
+std::map<uint32_t, juce::String>
+PluginProcessor::Extensions::getCompatibleParameterIds(const juce::VST3Interface::Id& id) const {
+    using juce::VST3Interface;
+    if (id != JUCE_VST3_COMPATIBLE_CLASSES)
+        return {};
+
+    // Hosts ask for an explicit mapping even when the previous class used the same parameter IDs.
+    std::map<uint32_t, juce::String> ids;
+    for (const auto& param : kParams) {
+        const auto key = hba::host::toJuce(param.key);
+        ids.emplace(convertJuceParameterId(key), key);
+    }
+    return ids;
 }
 
 PluginProcessor::PluginProcessor()
-    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "TractForm", hba::host::makeParameterLayout(kParams)), curves(state, defaultModCurves()),
-      matrix(state), presets(state, curves, matrix), values_(state, kParams) {
-    state.addParameterListener(kQualityId, this);
+    : StudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
+      state(*this, nullptr, "TractForm4", parameterLayout()), values_(state, kParams),
+      fseq(state, defaultFseq(), "Articulation", false), curves(state, defaultModCurves(), "TractForm4Curves", false),
+      modulation(state), presets(state, curves, modulation, fseq) {
+    renderQuality.onChange = [this] {
+        triggerAsyncUpdate();
+        bouncer.invalidate();
+    };
+    state.addParameterListener("quality", this);
 }
 
 PluginProcessor::~PluginProcessor() {
-    state.removeParameterListener(kQualityId, this);
+    state.removeParameterListener("quality", this);
     cancelPendingUpdate();
 }
 
-double PluginProcessor::getTailLengthSeconds() const {
-    // The Tract Form gate reaches exactly zero at the selected release time.
-    return currentParams()[ParamId::ampRelease] * 0.001 + pipelineTailSeconds_.load(std::memory_order_relaxed);
+void PluginProcessor::syncQualityLatency() {
+    const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
+    const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
+    setLatencySamples(Engine::latencyForOversampling(factor));
 }
 
-void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
-    blockSize_ = std::max(1, samplesPerBlock);
-    const auto tapSize = static_cast<std::size_t>(std::max(4096, blockSize_));
-    masterTap_.assign(tapSize, 0.0f);
-    subTap_.assign(tapSize, 0.0f);
-    growlTap_.assign(tapSize, 0.0f);
-    analysis.setSampleRate(sampleRate_);
-    cpuLoad.prepare(sampleRate_);
-    prepareEngine();
-}
-
-void PluginProcessor::prepareEngine() {
-    const auto quality =
-        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
-    engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
-    engine_.setPitchBendRange(midiParser_.pitchBendRangeSt());
-    pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
-    setLatencySamples(engine_.latencySamples());
-}
-
-// Quality changes the oversampling factor, which reallocates. It is not
-// automatable, so this arrives from the interface or a restored session, and a
-// session may be restored on any thread. The update is cancelled with the
-// processor, so one still queued when the host unloads it never runs.
 void PluginProcessor::parameterChanged(const juce::String&, float) {
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
         mm != nullptr && mm->isThisTheMessageThread())
@@ -68,192 +74,194 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
         triggerAsyncUpdate();
 }
 
-void PluginProcessor::handleAsyncUpdate() {
-    suspendProcessing(true);
-    prepareEngine();
-    suspendProcessing(false);
+void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
+
+void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
+    expression_ = {};
+    blockSize_ = std::max(1, samplesPerBlock);
+    standalonePpq_ = 0.0;
+    cpuLoad.prepare(sampleRate_);
+    engine_.prepare(sampleRate_, blockSize_);
+    engine_.setRoutes(modulation.routes());
+    engine_.setModCurves(curves.all());
+    engine_.setFseq(fseq.all());
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+    const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
+    engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
+    syncQualityLatency();
+}
+
+void PluginProcessor::reset() {
+    expression_ = {};
+    midiParser_.reset();
+    lastBendChoice_ = -1;
+    engine_.reset();
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    return hba::host::isSynthWithSidechainLayoutSupported(layouts);
 }
 
-Transport PluginProcessor::readTransport() const {
-    Transport transport;
-    hba::host::readHostTransport(getPlayHead(), transport);
-    return transport;
-}
-
-// MPE through MIDI 1.0: bend, pressure and slide (CC74) arrive per channel, one note per channel. The
-// engine is mono, so the sounding note's channel supplies them: each channel's latest values are kept,
-// the sounding note's channel (and channel 1, MPE's master channel and plain MIDI's usual one) plays,
-// and a note that starts sounding brings its channel's values with it. Plain MIDI on one channel is
-// unaffected.
-void PluginProcessor::applyChannelExpression(int channel) noexcept {
-    if (channel < 1 || channel > 16)
-        return;
-    const auto& e = channelExpression_[static_cast<std::size_t>(channel)];
-    engine_.pitchBend(e.bend);
-    engine_.setPressure(e.pressure);
-    engine_.setSlide(e.slide);
+Transport PluginProcessor::readTransport(int numSamples) {
+    Transport tr{};
+    if (hba::host::readClockTransport(getPlayHead(), tr)) {
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+        lastBar_.store(tr.barQuarters, std::memory_order_relaxed);
+        return tr;
+    }
+    if (wrapperType == wrapperType_Standalone) {
+        tr.bpm = 120.0;
+        tr.ppq = standalonePpq_;
+        tr.playing = true;
+        standalonePpq_ += (tr.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
+    }
+    return tr;
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
+    const float bendDiv = std::max(1.0f, midiParser_.pitchBendRangeSt());
+
     struct Sink {
-        PluginProcessor& p;
-        int channel;
-        // Whether per-note expression from this channel reaches the engine.
-        bool plays() const noexcept {
-            const int active = p.engine_.activeNote();
-            const int owner = active >= 0 ? p.noteChannel_[static_cast<std::size_t>(active)] : 0;
-            return owner == 0 || channel == owner || channel == 1;
-        }
-        ChannelExpression& expression() noexcept {
-            return p.channelExpression_[static_cast<std::size_t>(std::clamp(channel, 0, 16))];
-        }
-        void onNoteOn(int note, float velocity) noexcept {
-            const int before = p.engine_.activeNote();
-            p.noteChannel_[static_cast<std::size_t>(note)] = channel;
-            p.engine_.noteOn(note, velocity);
-            p.lastNote_.store(note, std::memory_order_relaxed);
-            if (p.engine_.activeNote() != before)
-                p.applyChannelExpression(channel);
-        }
-        void onNoteOff(int note) noexcept {
-            const int before = p.engine_.activeNote();
-            p.engine_.noteOff(note);
-            const int now = p.engine_.activeNote();
-            if (now >= 0 && now != before)
-                p.applyChannelExpression(p.noteChannel_[static_cast<std::size_t>(now)]);
-        }
+        Engine& engine;
+        Expression& expr;
+        int member;
+        float bendDiv;
+
+        void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, member > 0 ? member : 1); }
+        void onNoteOff(int note) noexcept { engine.noteOff(note, member > 0 ? member : 1); }
         void onPitchBend(float semitones) noexcept {
-            expression().bend = semitones;
-            if (plays())
-                p.engine_.pitchBend(semitones);
+            if (member > 0) {
+                engine.setChannelPitchBend(member, semitones);
+            } else {
+                expr.pitchBend = std::clamp(semitones / bendDiv, -1.0f, 1.0f);
+                expr.masterBendSt = semitones;
+                expr.hasMasterBendSt = true;
+            }
         }
-        void onPitchBendRange(float semitones) noexcept { p.engine_.setPitchBendRange(semitones); }
-        void onModWheel(float norm01) noexcept { p.engine_.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { p.engine_.sustain(down); }
+        void onPitchBendRange(float semitones) noexcept {
+            if (member > 0)
+                engine.setMemberBendRange(semitones);
+        }
+        void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
+        void onSustain(bool down) noexcept {
+            expr.sustain = down;
+            engine.setSustain(down);
+        }
         void onTimbre(float norm01) noexcept {
-            expression().slide = norm01;
-            if (plays())
-                p.engine_.setSlide(norm01);
+            const float bipolar = std::clamp(2.0f * norm01 - 1.0f, -1.0f, 1.0f);
+            if (member > 0)
+                engine.setChannelSlide(member, bipolar);
+            else
+                expr.slide = bipolar;
         }
         void onChannelPressure(float norm01) noexcept {
-            expression().pressure = norm01;
-            if (plays())
-                p.engine_.setPressure(norm01);
+            const float p = std::clamp(norm01, 0.0f, 1.0f);
+            if (member > 0)
+                engine.setChannelPressure(member, p);
+            else
+                expr.pressure = p;
         }
         void onPolyAftertouch(int note, float norm01) noexcept {
-            const int active = p.engine_.activeNote();
-            if (active < 0 || note == active)
-                p.engine_.setPressure(norm01);
+            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f), member);
         }
         void onResetControllers() noexcept {
-            p.engine_.sustain(false);
-            p.engine_.setModWheel(0.0f);
-            expression() = {};
-            if (plays())
-                p.applyChannelExpression(channel);
+            if (member > 0) {
+                engine.setChannelPitchBend(member, 0.0f);
+                engine.setChannelSlide(member, 0.0f);
+                engine.setChannelPressure(member, 0.0f);
+            } else {
+                expr = {};
+                engine.setSustain(false);
+            }
+            engine.clearNotePressures(member);
         }
-        void onAllNotesOff() noexcept { p.engine_.allNotesOff(); }
+        void onAllNotesOff() noexcept { engine.allNotesOff(member); }
     };
-    midiParser_.process(message, Sink{*this, message.getChannel()});
+
+    const int ch = message.getChannel();
+    const int member = midiParser_.isMemberChannel(ch) ? ch : 0;
+    midiParser_.process(message, Sink{engine_, expression_, member, bendDiv});
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
+    // Keep MIDI releases, controller state and the phrase clock moving while the bus is silent.
+    renderBlock(buffer, midi, true);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    renderBlock(buffer, midi, false);
+}
+
+void PluginProcessor::renderBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
-    if (buffer.getNumChannels() < 2 || numSamples <= 0) {
-        buffer.clear();
-        return;
-    }
+    const int numChannels = std::min(buffer.getNumChannels(), getTotalNumOutputChannels());
 
     const Params params = values_.snapshot();
+    if (fseq.pull(audioFseq_))
+        engine_.setFseq(audioFseq_);
+    if (curves.pull(audioCurves_))
+        engine_.setModCurves(audioCurves_);
+    if (modulation.pull(audioRoutes_))
+        engine_.setRoutes(audioRoutes_);
+
+    const int qStep = renderQuality.played(params.choice(ParamId::quality), isNonRealtime());
+    engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
+
     const int bendChoice =
         std::clamp(params.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     if (bendChoice != lastBendChoice_) {
         lastBendChoice_ = bendChoice;
-        const float st = static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]);
-        midiParser_.setPitchBendRange(st);
-        engine_.setPitchBendRange(st);
+        midiParser_.setPitchBendRange(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
     }
-    if (curves.pull(audioCurves_))
-        engine_.setModCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
-        engine_.setRoutes(audioRoutes_);
-    const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
-    if (wantAudition != auditionPlaying_) {
-        auditionPlaying_ = wantAudition;
-        if (auditionPlaying_) {
-            engine_.noteOn(29, 0.95f); // F1
-            lastNote_.store(29, std::memory_order_relaxed);
-        } else {
-            engine_.noteOff(29);
-        }
-    }
-    const Transport blockStart = readTransport();
-    lastBpm_.store(blockStart.bpm, std::memory_order_relaxed);
-    const double safeSr = sampleRate_ > 0.0 ? sampleRate_ : 48000.0;
-    const double quartersPerSample = blockStart.bpm / 60.0 / safeSr;
-    const int tapCap = static_cast<int>(masterTap_.size());
 
-    // Render up to each MIDI event, then apply it, so notes land on their sample. Spans are at most
-    // the preallocated taps long, so oversized host blocks never drop audio or MIDI; messages longer
-    // than three bytes (SysEx, which would allocate when copied) are skipped unread.
+    if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
+        lastMpe_ = mpeOn;
+        midiParser_.setMpe(mpeOn);
+        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+        engine_.allNotesOff();
+        engine_.clearMemberExpression();
+    }
+
+    const Transport transportStart = readTransport(numSamples);
+    engine_.prepareInput(params, transportStart);
+    if (numSamples <= 0 || numChannels < 1) {
+        for (const auto event : midi)
+            if (event.numBytes <= 3)
+                handleMidi(event.getMessage());
+        buffer.clear();
+        midi.clear();
+        return;
+    }
+    const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;
+    bool processed = false;
+
+    const float* scL = nullptr;
+    const float* scR = nullptr;
+    hba::host::getSidechainPointers(*this, buffer, scL, scR);
+    juce::AudioBuffer<float> output(buffer.getArrayOfWritePointers(), numChannels, numSamples);
     hba::host::renderMidiBlock(
-        buffer, midi, {}, tapCap > 0 ? tapCap : numSamples,
+        output, midi, monoScratchR_, numSamples,
         [&](int offset, int count, float* left, float* right) {
-            Transport transport = blockStart;
-            transport.ppq += quartersPerSample * offset;
-            Taps taps{};
-            if (tapCap > 0) {
-                taps.master = masterTap_.data();
-                taps.sub = subTap_.data();
-                taps.growl = growlTap_.data();
-            }
-            engine_.process(params, transport, left, right, count, taps);
-            if (tapCap > 0)
-                analysis.push(masterTap_.data(), subTap_.data(), growlTap_.data(), left, right, count);
+            Transport seg = transportStart;
+            if (seg.playing)
+                seg.ppq += static_cast<double>(offset) * beatsPerSample;
+            engine_.process(
+                params, seg, expression_, left, right, count,
+                {offset, numChannels == 1, bypassed, scL ? scL + offset : nullptr, scR ? scR + offset : nullptr});
+            processed = true;
         },
         [&](const juce::MidiMessage& message) { handleMidi(message); });
+
     midi.clear();
-
-    Analysis::Status status;
-    status.gate = engine_.gateOpen();
-    status.hz = engine_.currentHz();
-    status.note = status.gate ? noteForHz(status.hz) : -1;
-    status.gainReductionDb = engine_.gainReductionDb();
-    status.growlClipDb = engine_.growlClipMeanDb();
-    status.squashMakeupDb = engine_.squashMakeupDb();
-    status.bpm = blockStart.bpm;
-    status.oversampling = engine_.oversamplingFactor();
-    status.ppq = engine_.modPpq();
-    status.notePpq = engine_.notePpq();
-    status.freeSec = engine_.freeSeconds();
-    status.noteSec = engine_.noteSeconds();
-    status.modulation = engine_.modulation();
-    status.live = true;
-    analysis.setStatus(status);
-}
-
-void PluginProcessor::setRoutes(const ModRoutes& routes) {
-    matrix.setRoutes(routes);
-    resampler.invalidate();
-}
-
-PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
-    return { lastNote_.load(std::memory_order_relaxed), lastBpm_.load(std::memory_order_relaxed) };
+    if (processed)
+        telemetry.publish(engine_.telemetry());
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
@@ -262,51 +270,49 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-namespace {
-// Tract Form 2.1.4 sessions carry `reach` (retired in 3.0) and lack `cutoff`, and saved VoiceModel in
-// {Sine, Saw, Pulse, PD} order rather than 3.0's {Saw, Glottal, Tri, Pulse, Hyper, Sine, Soft PD, Formant}.
-void migrateLegacy214Session(juce::ValueTree& session) {
-    const auto findParamNode = [&](const char* id) { return session.getChildWithProperty("id", id); };
-    if (!findParamNode("reach").isValid() || findParamNode("cutoff").isValid())
-        return;
-
-    static constexpr std::array<int, 4> kModel214To300{
-        static_cast<int>(VoiceModel::sine),
-        static_cast<int>(VoiceModel::saw),
-        static_cast<int>(VoiceModel::pulse),
-        static_cast<int>(VoiceModel::pd),
-    };
-    for (const char* key : {"aModel", "bModel"}) {
-        if (auto node = findParamNode(key); node.isValid() && node.hasProperty("value")) {
-            const int oldIdx = static_cast<int>(std::lround(static_cast<double>(node.getProperty("value"))));
-            if (oldIdx >= 0 && oldIdx < static_cast<int>(kModel214To300.size()))
-                node.setProperty("value", static_cast<float>(kModel214To300[static_cast<std::size_t>(oldIdx)]),
-                                 nullptr);
-        }
-    }
-    if (auto morph = findParamNode("morph");
-        morph.isValid() && morph.hasProperty("value") && !findParamNode("morphX").isValid()) {
-        juce::ValueTree morphX("PARAM");
-        morphX.setProperty("id", "morphX", nullptr);
-        morphX.setProperty("value", morph.getProperty("value"), nullptr);
-        session.addChild(morphX, -1, nullptr);
-    }
-}
-} // namespace
-
 void PluginProcessor::setStateInformation(const void* data, int size) {
-    auto session = readSession(data, size);
-    if (!session.isValid())
+    if (!data || size <= 0)
         return;
-    migrateLegacy214Session(session);
-    state.replaceState(session);
-    learn_.restore(session);
+    const auto xml = getXmlFromBinary(data, size);
+    if (!xml)
+        return;
+    juce::ValueTree tree;
+    if (xml->hasTagName(state.state.getType())) {
+        tree = juce::ValueTree::fromXml(*xml);
+    } else if (xml->hasTagName("TractForm")) {
+        // Pre-4 programs, routes and oscillator choices mean different things. Only carry
+        // performance settings with the same units, and make the change clear in the library.
+        tree = juce::ValueTree(state.state.getType());
+        for (const auto* id : {"width", "motion", "subLevel", "ampAttack", "ampDecay", "ampSustain", "ampRelease"}) {
+            const auto* param = xml->getChildByAttribute("id", id);
+            if (!param || !param->hasTagName("PARAM") || !param->hasAttribute("value"))
+                continue;
+            const auto& spec = tf::spec(*findParam(id));
+            const auto value = static_cast<float>(param->getDoubleAttribute("value"));
+            if (!std::isfinite(value))
+                return;
+            tree.appendChild(juce::ValueTree("PARAM", {{"id", id}, {"value", clampValue(spec, value)}}), nullptr);
+        }
+        if (!tree.getNumChildren())
+            return;
+        tree.setProperty(PresetTraits::nameProperty, "Legacy settings", nullptr);
+    }
+    if (!tree.isValid())
+        return;
+    state.replaceState(tree);
+    learn_.restore(state.state);
     curves.reloadFromState();
-    matrix.reloadFromState();
-    resampler.invalidate();
-    history = {}; // undo and A/B belong to the session that was replaced
+    fseq.reloadFromState();
+    modulation.reloadFromState();
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm != nullptr && mm->isThisTheMessageThread())
+        syncQualityLatency();
+    else
+        triggerAsyncUpdate();
+    bouncer.invalidate();
+    history = {};
 }
 
-}
+} // namespace tf
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tf::PluginProcessor(); }

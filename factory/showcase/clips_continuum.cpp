@@ -149,9 +149,9 @@ void renderContinuumClips(const fs::path& repoRoot, const fs::path& outDir) {
             {24.0, 7.8, 48, 0.95f, 0.0f},
         };
         auto reese =
-            renderTractSequence(tfDir / "coupled-reese.json", 172.0, 8, walk, [](tf::Params& p, tf::Engine&, double) {
-                p[tf::ParamId::tract] = 0.0f;
-                p[tf::ParamId::drive] = 0.2f;
+            renderTractSequence(tfDir / "24-night-bus.json", 172.0, 8, walk, [](tf::Params& p, tf::Engine&, double) {
+                p[tf::ParamId::sequence] = 0.0f;
+                p[tf::ParamId::driveAmt] = 0.2f;
             });
         auto wet =
             processWithContinuum(cnDir / "tune-chord-snap.json", 172.0, std::move(reese), [](cn::Params& p, double t) {

@@ -19,6 +19,19 @@
       "morph": 0.73
     }
   },
+  "tract-form": {
+    "3.0.3": {
+      "width": 0.34,
+      "motion": 0.72,
+      "sub_anchor": 0.38
+    },
+    "4.1.0": {
+      "width": 0.34,
+      "motion": 0.72,
+      "jaw": 0.39,
+      "step_1_pitch": 0.625
+    }
+  },
   "torus-glide": {
     "1.0.0": {
       "adaa_drive": 0.56,

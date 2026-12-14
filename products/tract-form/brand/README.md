@@ -9,7 +9,7 @@ brand/build.py --screenshots   # also re-render the interface screenshots first
 ```
 
 It needs [uv](https://docs.astral.sh/uv/), `resvg` (`brew install resvg`) and macOS `iconutil` for the
-`.icns`; `--screenshots` also needs a built `tf-plugin-snapshot` (`cmake --build --preset dev`).
+`.icns`; `--screenshots` also needs a built `tf-ui-snapshot` (`cmake --build --preset dev`).
 
 ![The identity on one page](brand-sheet.png)
 

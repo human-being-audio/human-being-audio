@@ -12,7 +12,10 @@ class Sessions(unittest.TestCase):
     def test_released_catalog(self):
         releases = json.loads(Path("../studio.json").read_text())["products"]
         edits = s.scripts()
-        self.assertEqual(set(edits), {k for k, v in releases.items() if not v.get("stage")})
+        # Afterbar has a separately produced 58-second film, outside the 40-bar edit.
+        self.assertTrue(Path("../web/public/media/afterbar/afterbar-demo.mp4").is_file())
+        self.assertEqual(set(edits) | {"afterbar"}, {k for k, v in releases.items() if not v.get("stage")})
+        self.assertEqual(set(edits), set(s.chapters()))
         self.assertEqual(len({e["say"] for e in edits.values()}), len(edits))
         for slug, e in edits.items():
             self.assertEqual(e["name"], releases[slug]["name"])

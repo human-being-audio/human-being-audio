@@ -39,16 +39,10 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
     ],
     "tract-form": [
       {
-        by: "Kelly and Lochbaum",
-        cites: "Kelly-Lochbaum `Tube`",
+        by: "Yamaha",
+        cites: "inspired the voiced and unvoiced pairing",
         source: "products/tract-form/README.md",
-        work: "The tube model of the vocal tract",
-      },
-      {
-        by: "Adam Szabo",
-        cites: "Asymmetric detune ratios for the six side saws (Szabo)",
-        source: "products/tract-form/core/include/tf/voice_law.h",
-        work: "Super saw detune spacing",
+        work: "FS1R voiced and unvoiced operators",
       },
     ],
     "pole-field": [

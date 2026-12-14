@@ -1,54 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tf/param_help.h"
 #include "tf/params.h"
 
 #include <hba/core/test/parameter_reference.h>
 
-#include <array>
-#include <initializer_list>
 #include <string>
-#include <string_view>
 
 namespace {
 
-struct Section {
-    std::string_view name;
-    std::initializer_list<std::string_view> keys;
-};
-
-// The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp); the voicing is the kit's
-// section on the Play page, and the modulators each have a page of their own.
-const std::array<Section, 10> kSections{{
-    {"Macros", {"macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8"}},
-    {"Play",
-     {"beat",       "beatLock",   "glide",       "glideCurve", "punchAmt",  "punchMs",     "ampAttack",   "ampDecay",
-      "ampSustain", "ampRelease", "ampVelocity", "fEnvAttack", "fEnvDecay", "fEnvSustain", "fEnvRelease", "fEnvCutoff",
-      "fEnvTract",  "fEnvVel",    "playMode",    "glideMode",  "bendRange", "octave",      "quality"}},
-    {"Voices", {"coupling",   "phaseReset", "aDetune", "bDetune",    "aRatio",  "bRatio", "aPhase",
-                "bPhase",     "aPm",        "bPm",     "aModel",     "bModel",  "aShape", "bShape",
-                "oscBalance", "stack",      "spread",  "reeseCross", "crossFm", "drift"}},
-    {"Tract",
-     {"tract", "tractMode", "vowelA", "vowelB", "morphX", "morphY", "tractShift", "tractQ", "unvoiced", "tractPos"}},
-    {"Fold", {"warp", "fbTime", "fbAmount", "foldType", "drive", "asym", "weight"}},
-    {"Filter",
-     {"cutoff", "filterKeytrack", "filterType", "filterRes", "filterDrive", "filterPos", "filterRouting", "filter2Type",
-      "filter2Cutoff", "filter2Res", "filterMix"}},
-    {"Sculpt",
-     {"sculpt", "sculptDepth", "sculptCount", "sculptSpread", "sculptRes", "sculptMode", "chorus", "chorusRate",
-      "air"}},
-    {"Sub", {"subSplit", "fit", "subWarmth", "subLevel", "subOctave", "subFuse", "growlLevel"}},
-    {"Output", {"width", "midGain", "sideGain", "xover", "squash", "limit", "ceiling"}},
-    {"Matrix", {"motion"}},
-}};
-
 std::string sectionOf(const tf::ParamSpec& spec, std::size_t index) {
     const auto first = static_cast<std::size_t>(tf::ParamId::mod1On);
-    if (index >= first && index < first + static_cast<std::size_t>(tf::kModCount * tf::kModFieldCount))
-        return "Mod " + std::to_string(1 + (index - first) / static_cast<std::size_t>(tf::kModFieldCount));
-    for (const auto& section : kSections)
-        for (const auto key : section.keys)
-            if (key == spec.key)
-                return std::string(section.name);
-    return {};
+    if (index >= first && index < first + static_cast<std::size_t>(tf::kModCount * tf::kModParamStride))
+        return "Mod " + std::to_string(1 + (index - first) / static_cast<std::size_t>(tf::kModParamStride));
+    switch (spec.section) {
+    case tf::Section::macro:
+        return "Macros";
+    case tf::Section::osc:
+        return "Voice";
+    case tf::Section::filter:
+        return "Filters";
+    case tf::Section::envelopes:
+        return "Envelopes";
+    case tf::Section::space:
+        return "Space";
+    case tf::Section::voicing:
+        return "Voicing";
+    case tf::Section::motion:
+        return "Motion";
+    case tf::Section::operators:
+        return "Operators";
+    case tf::Section::sequence:
+        return "Fseq";
+    case tf::Section::pattern:
+        return "Pattern";
+    case tf::Section::setup:
+        return "Setup";
+    }
+    return "Voice";
 }
 
 const hba::core::test::ParameterTable<tf::ParamSpec> kTable{
@@ -57,9 +45,9 @@ const hba::core::test::ParameterTable<tf::ParamSpec> kTable{
     .specs = tf::kParams,
     .help = tf::kParamHelp,
     .format = tf::formatValue,
-    .parse = tf::parseValueText,
-    .toNormalised = tf::toNormalised,
-    .fromNormalised = tf::fromNormalised,
+    .parse = tf::parseValue,
+    .toNormalised = tf::toNormalized,
+    .fromNormalised = tf::fromNormalized,
     .section = sectionOf,
 };
 

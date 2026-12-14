@@ -1,0 +1,370 @@
+{
+    "format": "tract-form-4-preset",
+    "version": 1,
+    "name": "Black Satin",
+    "category": "Bass",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "voiceMode": "Mono",
+        "subLevel": 0.4,
+        "sequence": 0.47,
+        "seqLength": "1 bar",
+        "seqMode": "Sync",
+        "ampRelease": 155,
+        "ampSustain": 0.88,
+        "glideMs": 38,
+        "modDecay": 127,
+        "chorusMix": 0.045,
+        "outputGain": -7.4,
+        "jaw": 0.14,
+        "tongue": 0.16,
+        "throat": 0.23,
+        "buzz": 0.89,
+        "air": 0.06,
+        "attackNoise": 0.01,
+        "filt1Cutoff": 1400,
+        "op3Voiced": 0.2,
+        "focus": 0.29,
+        "ampAttack": 13
+    },
+    "fseq": [
+        [
+            [
+                0,
+                -0.84,
+                0,
+                "smooth"
+            ],
+            [
+                0.19,
+                -0.84,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                -0.26,
+                0,
+                "smooth"
+            ],
+            [
+                0.61,
+                -0.26,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                0.06,
+                0,
+                "smooth"
+            ],
+            [
+                0.89,
+                0.92,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.83,
+                0,
+                "smooth"
+            ],
+            [
+                0.19,
+                -0.83,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                -0.38,
+                0,
+                "smooth"
+            ],
+            [
+                0.61,
+                -0.38,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.89,
+                -0.52,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.19,
+                -0.93,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                -0.8,
+                0,
+                "smooth"
+            ],
+            [
+                0.61,
+                -0.8,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                -0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.89,
+                -0.96,
+                0,
+                "smooth"
+            ]
+        ],
+        [
+            [
+                0,
+                0.64,
+                0,
+                "smooth"
+            ],
+            [
+                0.19,
+                0.64,
+                0,
+                "smooth"
+            ],
+            [
+                0.4,
+                0.7,
+                0,
+                "smooth"
+            ],
+            [
+                0.61,
+                0.7,
+                0,
+                "smooth"
+            ],
+            [
+                0.73,
+                0.92,
+                0,
+                "smooth"
+            ],
+            [
+                0.89,
+                1.0,
+                0,
+                "smooth"
+            ]
+        ]
+    ],
+    "macroNames": [
+        "Small",
+        "Smile",
+        "Nasal",
+        "Reed",
+        "Chrome",
+        "Sweep",
+        "Jaw",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Wheel",
+            "dest": "throat",
+            "amount": 0.27
+        },
+        {
+            "source": "Pressure",
+            "dest": "vibrato",
+            "amount": 0.46
+        },
+        {
+            "source": "Slide",
+            "dest": "tongue",
+            "amount": 0.48
+        },
+        {
+            "source": "Mod Env",
+            "dest": "focus",
+            "amount": -0.21
+        },
+        {
+            "source": "Macro 1",
+            "dest": "throat",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "op1Center",
+            "amount": 0.14
+        },
+        {
+            "source": "Macro 1",
+            "dest": "air",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 2",
+            "dest": "sequence",
+            "amount": -0.49
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tongue",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jaw",
+            "amount": -0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "op2Center",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 3",
+            "dest": "op1Center",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 3",
+            "dest": "op2Center",
+            "amount": -0.29
+        },
+        {
+            "source": "Macro 3",
+            "dest": "focus",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 4",
+            "dest": "focus",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 4",
+            "dest": "op1Skirt",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "op2Skirt",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 4",
+            "dest": "op1Center",
+            "amount": 0.18
+        },
+        {
+            "source": "Macro 5",
+            "dest": "metal",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 5",
+            "dest": "algorithm",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 5",
+            "dest": "index",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 5",
+            "dest": "op2Center",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserMix",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 6",
+            "dest": "phaserRate",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 6",
+            "dest": "throat",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 7",
+            "dest": "sequence",
+            "amount": -0.63
+        },
+        {
+            "source": "Macro 7",
+            "dest": "jaw",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tongue",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 7",
+            "dest": "op1Center",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": 0.49
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.42
+        }
+    ],
+    "genre": "Deep House",
+    "bpm": 128
+}
