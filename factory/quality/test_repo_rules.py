@@ -393,6 +393,24 @@ class CatalogueNameTests(unittest.TestCase):
             (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
             self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
 
+    def test_agents_guide_keeps_each_line_short(self):
+        long_lines = repo_rules.long_guide_lines()
+        if long_lines:
+            self.fail(f"{repo_rules.AGENTS_GUIDE} keeps every line to {repo_rules.GUIDE_LINE_CAP} characters: git "
+                      "merges line by line, so two pull requests that each add to one long line conflict. Put each "
+                      "header or helper on its own sub-bullet under its module, as the `modules/` list does, and "
+                      "break any other long bullet into sub-bullets, one header, helper or rule each:\n"
+                      + "\n".join(long_lines))
+
+    def test_long_guide_lines_name_each_line_over_the_cap(self):
+        cap = repo_rules.GUIDE_LINE_CAP
+        guide = "# Guide\n" + "a" * cap + "\n  - `x.h` " + "b" * cap + "\n- ok\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {repo_rules.AGENTS_GUIDE: guide})
+            self.assertEqual(repo_rules.long_guide_lines(root),
+                             [f"AGENTS.md:3: {cap + 10} characters: - `x.h` " + "b" * 52])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}},
                              "archive": {"ab": {"name": "Ab", "companions": {"AbLink": {"name": "Ab Link"},
