@@ -12,11 +12,17 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -928,6 +934,156 @@ TEST_CASE("Diptych tells the host the engine's tail at its current settings", "[
     CHECK(std::isinf(proc->getTailLengthSeconds()));
     set("f1On", 0.0f);
     CHECK(std::isfinite(proc->getTailLengthSeconds()));
+}
+
+namespace {
+// The tail an engine prepared as `proc`'s is (live, at its Quality) works out at its settings now.
+double freshTail(const dp::PluginProcessor& proc, double rate) {
+    dp::Engine engine;
+    const auto params = proc.currentParams();
+    engine.prepare(rate, 256, dp::kQualityFactors[static_cast<std::size_t>(params.choice(dp::ParamId::quality))]);
+    return engine.tailSeconds(params, proc.routes());
+}
+
+void setPlain(dp::PluginProcessor& proc, std::string_view key, float value) {
+    auto* param = proc.state.getParameter(dp::toJuce(key));
+    REQUIRE(param != nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+dp::ModRoutes withRoute(dp::ModRoutes routes, dp::ParamId id, float amount) {
+    routes[routes.size() - 1] = dp::makeRoute(dp::ModSource::macro1, id, amount);
+    return routes;
+}
+
+float randUnit(std::uint32_t& s) {
+    s = s * 1664525u + 1013904223u;
+    return static_cast<float>(s >> 8) * (1.0f / 16777216.0f);
+}
+} // namespace
+
+TEST_CASE("Diptych's tail is the engine's at every factory preset and any setting, asked once or again",
+          "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    for (std::size_t i = 0; i < proc->presets.all().size(); ++i) {
+        proc->presets.load(static_cast<int>(i));
+        INFO(proc->presets.all()[i].name);
+        const double tail = proc->getTailLengthSeconds();
+        CHECK(tail == freshTail(*proc, 48000.0));
+        CHECK(proc->getTailLengthSeconds() == tail);
+    }
+
+    // Every parameter the tail reads anywhere in its range, with routes on a few of them.
+    std::uint32_t seed = 0xd1b7u;
+    for (int trial = 0; trial < 24; ++trial) {
+        for (const dp::ParamId id : dp::Engine::kTailParams) {
+            const auto& spec = dp::spec(id);
+            const float at = spec.min + randUnit(seed) * (spec.max - spec.min);
+            setPlain(*proc, spec.key, spec.kind == dp::ParamKind::continuous ? at : std::round(at));
+        }
+        dp::ModRoutes routes{};
+        std::size_t slot = 0;
+        for (const dp::ParamId id : {dp::ParamId::f1Cutoff, dp::ParamId::f2Res, dp::ParamId::f1Spread,
+                                     dp::ParamId::f2Shape, dp::ParamId::mix}) {
+            if (randUnit(seed) < 0.5f)
+                routes[slot++] = dp::makeRoute(dp::ModSource::macro1, id, 2.0f * randUnit(seed) - 1.0f);
+        }
+        proc->setRoutes(routes);
+        INFO("trial " << trial);
+        const double tail = proc->getTailLengthSeconds();
+        CHECK(tail == freshTail(*proc, 48000.0));
+        CHECK(proc->getTailLengthSeconds() == tail);
+    }
+}
+
+TEST_CASE("The call after any change to what Diptych's tail is worked out from reports the new tail",
+          "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    double rate = 48000.0;
+    proc->prepareToPlay(rate, 256);
+    setPlain(*proc, "f1Res", 0.3f);
+    proc->setRoutes(dp::ModRoutes{});
+    const auto changes = [&](const char* what, auto&& change) {
+        const double before = proc->getTailLengthSeconds();
+        change();
+        const double after = proc->getTailLengthSeconds();
+        INFO(what << " changed the tail from " << before << " s to " << freshTail(*proc, rate)
+                  << " s: the key Diptych keeps its tail under must count it");
+        CHECK(after == freshTail(*proc, rate));
+        CHECK(after != before);
+    };
+    changes("a parameter", [&] { setPlain(*proc, "f1Res", 0.8f); });
+    changes("a route", [&] { proc->setRoutes(withRoute(proc->routes(), dp::ParamId::f1Cutoff, -0.6f)); });
+    // Filter 2's cutoff follows the route on Filter 1's.
+    changes("Link", [&] { setPlain(*proc, "link", 1.0f); });
+    changes("the sample rate", [&] {
+        rate = 96000.0;
+        proc->prepareToPlay(rate, 256);
+    });
+    changes("the Quality", [&] { setPlain(*proc, "quality", 2.0f); });
+}
+
+TEST_CASE("A tail Diptych is asked for while another thread changes the settings is the tail of settings it had",
+          "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    constexpr double kRate = 48000.0;
+    proc->prepareToPlay(kRate, 256);
+    const dp::ModRoutes still{}, lower = withRoute(still, dp::ParamId::f1Cutoff, -0.6f);
+    // Three settings, one bit each of a state: the routes, Filter 1's resonance and the output gain. Only what
+    // differs is set.
+    int current = -1;
+    const auto apply = [&](int state) {
+        const int differs = current < 0 ? 7 : state ^ current;
+        current = state;
+        if ((differs & 1) != 0)
+            proc->setRoutes((state & 1) != 0 ? lower : still);
+        if ((differs & 2) != 0)
+            setPlain(*proc, "f1Res", (state & 2) != 0 ? 0.8f : 0.3f);
+        if ((differs & 4) != 0)
+            setPlain(*proc, "outputGain", (state & 4) != 0 ? 12.0f : 0.0f);
+    };
+    std::array<double, 8> tails{};
+    for (int state = 0; state < 8; ++state) {
+        apply(state);
+        tails[static_cast<std::size_t>(state)] = freshTail(*proc, kRate);
+    }
+    REQUIRE(std::set<double>(tails.begin(), tails.end()).size() == tails.size());
+
+    // Even while no change is under way, and then the state is (changes / 2) % 8.
+    std::atomic<std::uint64_t> changes{0};
+    std::atomic<bool> done{false};
+    std::atomic<int> foreign{0}, stale{0}, settled{0};
+    apply(0);
+    std::thread host([&] {
+        while (!done.load(std::memory_order_acquire)) {
+            const std::uint64_t before = changes.load(std::memory_order_acquire);
+            const double tail = proc->getTailLengthSeconds();
+            const std::uint64_t after = changes.load(std::memory_order_acquire);
+            if (std::ranges::find(tails, tail) == tails.end())
+                foreign.fetch_add(1);
+            if (before == after && before % 2 == 0) {
+                settled.fetch_add(1);
+                if (tail != tails[static_cast<std::size_t>((before / 2) % 8)])
+                    stale.fetch_add(1);
+            }
+        }
+    });
+    for (int step = 1; step <= 160; ++step) {
+        changes.fetch_add(1, std::memory_order_acq_rel);
+        apply(step % 8);
+        changes.fetch_add(1, std::memory_order_acq_rel);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    done.store(true, std::memory_order_release);
+    host.join();
+    CHECK(foreign.load() == 0);
+    CHECK(stale.load() == 0);
+    CHECK(settled.load() > 0);
+    CHECK(proc->getTailLengthSeconds() == tails[160 % 8]);
 }
 
 TEST_CASE("Diptych bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
