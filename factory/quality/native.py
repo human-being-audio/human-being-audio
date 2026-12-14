@@ -196,7 +196,7 @@ def diptych_filter_header(path):
     return path.startswith("products/vernier/core/include/") and Path(path).suffix in HEADERS
 
 
-def affected(products, changes, root=ROOT):
+def affected(products, changes, root=ROOT, direct=()):
     if changes is None or any(p.startswith(SHARED) or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
         return products
@@ -214,7 +214,7 @@ def affected(products, changes, root=ROOT):
         return (p.startswith(f"products/{name}/") and not p.endswith(".md")
                 and not p.startswith(f"products/{name}/press/") and p != f"products/{name}/LICENSE")
 
-    return [name for name in products if any(touches(name, p) for p in changes)]
+    return [name for name in products if name in direct or any(touches(name, p) for p in changes)]
 
 
 def modules_job_source(path):
@@ -225,18 +225,80 @@ def modules_job_source(path):
             and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True):
+def base_json(root, base, path):
+    return json.loads(subprocess.check_output(["git", "cat-file", "blob", f"{base}:{path}"], cwd=root,
+                                              stderr=subprocess.PIPE))
+
+
+def catalogue_products(studio):
+    fields = {"publisher", "website", "repository", "formerRepository", "store", "platforms",
+              "formatsNotOffered", "aaxManufacturerCode", "products", "archive"}
+    if not isinstance(studio, dict) or studio.keys() - fields:
+        raise ValueError("unrecognised studio.json structure")
+    items = studio["products"]
+    archive = studio.get("archive", {})
+    if not isinstance(items, dict) or not items or not isinstance(archive, dict):
+        raise ValueError("studio.json needs product and archive records keyed by slug")
+    if items.keys() & archive.keys():
+        raise ValueError("a retired product cannot be active")
+
+    def has_strings(record, keys):
+        return isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in keys)
+
+    companion = {"name", "bundle", "pluginCode"}
+    identity = companion | {"manufacturerCode", "license"}
+    known = identity | {"artifacts", "tier", "kind", "stage", "price", "firstEdition", "companions"}
+    for slug, item in (items | archive).items():
+        required = identity | ({"artifacts", "tier"} if slug in items else {"finalRelease", "retired"})
+        if not has_strings(item, required):
+            raise ValueError(f"studio.json has an incomplete product record for {slug}")
+        catalog.stage(item)
+        companions = item.get("companions", {})
+        if (item.keys() - known - required or not isinstance(companions, dict)
+                or any(not has_strings(c, companion) or c.keys() != companion for c in companions.values())):
+            raise ValueError(f"unrecognised product fields in studio.json for {slug}")
+    return items
+
+
+def changed_catalogue(root, base, products):
+    previous = base_json(root, base, "studio.json")
+    old = catalogue_products(previous)
+    current = catalog.studio(root)
+    new = catalogue_products(current)
+    if list(new) != products:
+        raise ValueError("product list differs from studio.json")
+
+    # Only active records build. The website and factory still check retirement and store contracts.
+    if old.keys() - new.keys() - current.get("archive", {}).keys():
+        raise ValueError("removed products must appear in the archive")
+
+    def global_settings(studio):
+        return {k: v for k, v in studio.items() if k not in ("products", "archive")}
+
+    if global_settings(previous) != global_settings(current):
+        return set(products)
+    return {name for name in new if old.get(name) != new[name]}
+
+
+def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True, base=None):
     """Only pull requests can shorten the checks. A merge group must pass main's plan before landing."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     if event == "pull_request":
-        return _selected_checks(products, changes, version_only, root, pull_request=True)
-    return main_checks(products, changes, version_only, root, keys_changed)
+        return _selected_checks(products, changes, version_only, root, pull_request=True, base=base)
+    return main_checks(products, changes, version_only, root, keys_changed, base=base)
 
 
-def _selected_checks(products, changes, version_only, root, *, pull_request):
+def _selected_checks(products, changes, version_only, root, *, pull_request, base):
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
+    scoped = {}
+    if base and "studio.json" in (changes or ()):
+        try:
+            scoped["studio.json"] = changed_catalogue(root, base, products)
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+            print(f"Checking all inputs because studio.json cannot be compared: {error}", file=sys.stderr)
+            changes = None
     paths = set(changes or [])
     full = changes is None or any(p.startswith((*NATIVE_WORKFLOW, "factory/quality/")) for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
@@ -248,14 +310,16 @@ def _selected_checks(products, changes, version_only, root, *, pull_request):
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
                                       linux_apt, macos_toolchain, format_settings, tidy_settings)
-    native = affected(products, None if changes is None else cross_platform, root)
+    cross_platform.difference_update(scoped)
+    direct = set().union(*scoped.values())
+    native = affected(products, None if changes is None else cross_platform, root, direct)
     macos = [p for p in native if p != "livecut-redux"]
     if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
     windows_products = set(products if windows_toolchain else native)
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
     if pull_request and not windows_toolchain:
-        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
+        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root, direct)
         windows = pr_products(windows, own)
     # A full Torus Glide build already includes the shared target.
     windows_editor_only = bool(windows_editor_tests or "torus-glide" in windows_products) and "torus-glide" not in windows
@@ -391,10 +455,10 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
                          "research_gain": False, "jobs": [job for job in order if job in stale]})
 
 
-def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
+def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True, *, base=None):
     """Plan main's build: every product the change selects, on every platform and with its tests, and every job whose
     saved cache it made stale."""
-    built = _selected_checks(products, changes, version_only, root, pull_request=False)
+    built = _selected_checks(products, changes, version_only, root, pull_request=False, base=base)
     fresh = refresh_checks(products, changes, keys_changed)
 
     def union(key):
@@ -590,7 +654,7 @@ def main():
     if args.action == "plan":
         changes = changed_files(args.base)
         version_only = version_only_projects(products, changes, args.base)
-        result = plan_checks(products, changes, version_only, event=args.event,
+        result = plan_checks(products, changes, version_only, event=args.event, base=args.base,
                              keys_changed=lambda path: cache_keys_changed(args.base, path))
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")

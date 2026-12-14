@@ -260,6 +260,79 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
         self.assertEqual(native.plan_checks(CATALOGUE, ["products/datum/README.md"])["jobs"], ["website"])
 
+    def record_fixture(self, path, before, after):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        file = root / path
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_text(json.dumps(before))
+        for args in (["init", "-q"], ["add", path], ["-c", "user.name=test", "-c", "user.email=test@example.com",
+                                                    "commit", "-qm", "base"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        file.write_text(json.dumps(after))
+        return root
+
+    def test_catalogue_records_select_the_active_owners_alongside_other_changes(self):
+        studio = native.catalog.studio()
+        previous = native.catalog.studio()
+        previous["products"]["afterbar"]["stage"] = "experiment"
+        identity = native.catalog.studio()
+        identity["products"]["datum"]["bundle"] += ".new"
+        added = native.catalog.studio()
+        added["products"]["new-synth"] = dict(studio["products"]["datum"], name="New Synth",
+                                               bundle="studio.new", pluginCode="Nsyn")
+        retired = native.catalog.studio()
+        retired["archive"]["datum"] = dict(retired["products"].pop("datum"), finalRelease="datum/v1.0.0",
+                                            retired="2026-12-14")
+        pair = native.catalog.studio()
+        pair["products"]["datum"]["name"] = "New Datum"
+        pair["products"]["afterbar"]["companions"] = {"Link": {"name": "Link", "bundle": "a.link", "pluginCode": "Link"}}
+        for before, after, more, selected in (
+                (previous, studio, [], ["afterbar"]), (studio, identity, [], ["datum"]),
+                (studio, added, [], ["new-synth"]), (studio, retired, [], []),
+                (studio, pair, [], ["datum", "afterbar"]),
+                (previous, studio, ["products/datum/tests/test.cpp"], ["datum", "afterbar"]),
+                (previous, studio, ["products/vernier/core/include/vn/filter.h"], ["diptych", "vernier", "afterbar"])):
+            root = self.record_fixture("studio.json", before, after)
+            plans = {}
+            for event in native.EVENTS:
+                with self.subTest(event=event, selected=selected):
+                    plan = native.plan_checks(list(native.catalog.products(root)), ["studio.json", *more],
+                                              root=root, event=event, base="HEAD")
+                    plans[event] = plan
+                    self.assertCountEqual(plan["products"], selected)
+                    platforms = event != "pull_request" and selected
+                    for lane in ("windows", "macos"):
+                        self.assertCountEqual(plan[lane], selected if platforms else [])
+                    jobs = ["ubuntu", "format"] if selected else []
+                    if platforms:
+                        jobs += ["realtime", "windows", "macos"]
+                    self.assertEqual(plan["jobs"], jobs + ["website", "factory"])
+            self.assertEqual(plans["merge_group"], plans["main"])
+
+    def test_catalogue_needs_complete_comparable_records(self):
+        studio = native.catalog.studio()
+        for old in (dict(studio, publisher="Other"), dict(studio, unknown=True), dict(studio, products=[]),
+                    dict(studio, products={"afterbar": {}}), dict(studio, archive={"ligature": None}), None):
+            root = self.record_fixture("studio.json", old, studio)
+            plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")
+            self.assertEqual(plan["products"], CATALOGUE)
+        broken = native.catalog.studio()
+        broken["products"]["datum"]["companions"] = {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}}
+        root = self.record_fixture("studio.json", studio, broken)
+        self.assertEqual(native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")["products"], CATALOGUE)
+        plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="missing")
+        self.assertEqual(plan["products"], CATALOGUE)
+        root = self.record_fixture("studio.json", studio, studio)
+        (root / "studio.json").write_text("{")
+        with unittest.mock.patch("sys.stderr") as warning:
+            plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")
+        self.assertEqual(plan, native.plan_checks(CATALOGUE, None))
+        warning.write.assert_called()
+        with self.assertRaises(ValueError):
+            native.catalog.products(root)
+
     def test_version_only_changes_keep_release_checks_and_real_native_changes(self):
         product = "products/tract-form/CMakeLists.txt"
         paths = [product, "products/tract-form/docs/releases/1.1.2.md"]
