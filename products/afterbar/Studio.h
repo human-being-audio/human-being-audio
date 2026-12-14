@@ -15,7 +15,7 @@ template <class Emit> void outputNotes(const Clip& clip, const drums::Map& map, 
     for (auto n : clip.notes) {
         int out = map.output(n.pitch);
         if (out < 0)
-            throw std::runtime_error("Open Kit map and assign note " + std::to_string(n.pitch) + ".");
+            throw std::runtime_error("Open Custom keys and assign note " + std::to_string(n.pitch) + ".");
         if (end.at(size_t(out)) > n.tick)
             throw std::runtime_error("Overlapping hits " + std::to_string(source[size_t(out)]) + " and " +
                                      std::to_string(n.pitch) + " on output " + std::to_string(out) +

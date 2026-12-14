@@ -6,6 +6,7 @@
 #include "Services.h"
 #include "Preview.h"
 #include "MidiOut.h"
+#include "Kit.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <mutex>
 #include <hba/host/peak_meter.h>
@@ -15,7 +16,8 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void handleAsyncUpdate() override;
 
   public:
-    Processor();
+    // Only createPluginFilter names the player's settings file, so no test reads or writes it.
+    explicit Processor(juce::File settings = {});
     ~Processor() override;
     std::shared_ptr<Work> running, completed;
     std::optional<Song> recovered;
@@ -46,6 +48,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
+    KitMemory lastKit;
     Book book;
     Capture capture;
     struct InputMonitor {

@@ -33,7 +33,7 @@ A new, empty session opens on the source chooser. You can record, import and lis
 
 Choose a bar count and click **Arm**. Amber pulses while waiting. In the [standalone app](#standalone), the count-in starts automatically. In the plug-in, start the DAW transport. If it is already running, the countdown shows the beats to the next downbeat. Coral **REC** means recording. Follow the waveform or the notes, bar, beat and time left. Check the routing if you see **No audio yet** or **No notes yet**. In the editor the same display fills A or B in the destination row. Click the lit button or press Escape with the editor focused to cancel. The previous clip stays intact until a successful recording finishes.
 
-**Play phrase** auditions the recording. **Start over** removes it. For MIDI, check pitch and velocity ranges, name the part and choose the voicing. Afterbar suggests Polyphonic for overlapping notes and GM drums on channel 10. Correct the suggestion before **Continue in editor**.
+**Play phrase** auditions the recording. **Start over** removes it. For MIDI, check pitch and velocity ranges, name the part and choose the voicing. Afterbar suggests Polyphonic for overlapping notes and, on channel 10, the drum kit you chose last. Correct the suggestion before **Continue in editor**.
 
 For audio, **Set up transcription** prepares one part in A. For a band, **Identify parts → Analyse audio** sends the recording for a paid analysis. Inspect the proposed players and timbres. When analysis finds one instrument, **Use this part** puts the original recording in A and selects **Transcribe**. Review the name, character and voicing, then click **Transcribe** to create a MIDI take. For multiple instruments, **Use layout** sets up their lanes and keeps the original mix muted. Applying a suggestion in an existing arrangement replaces the layout. Undo restores it. Edit or mute suggestions, then check the estimate before starting the separate paid transcription.
 
@@ -41,7 +41,7 @@ For audio, **Set up transcription** prepares one part in A. For a band, **Identi
 
 MIDI describes the hits. The same hits can come from a tight kit or a kit ringing out in a big room. A short recording gives the model evidence for choices like how much space to leave before the next snare. Afterbar calls that recording a **print**. Try it on the first MIDI phrase or on any generated take.
 
-1. Select a MIDI cell. For Addictive Drums 2, pick **GM drums → Kit map → Addictive Drums 2** and check the keys. **Print sound** below the roll opens the routing guide. **Drag clip MIDI** uses the current output map.
+1. Select a MIDI cell. For Addictive Drums 2, choose **Addictive Drums 2** in the part's voice menu. The line above the roll then reads **plays Addictive Drums 2**. **Print sound** below the roll opens the routing guide. **Drag clip MIDI** sends that kit's keys.
 2. In Live, put that MIDI on the instrument track. Place Afterbar after the instrument and any effects you want to capture. Alternatively, on a separate audio track use [Audio From, Post FX and Monitor In](https://www.ableton.com/en/live-manual/12/routing-and-i-o/) from the instrument track. Avoid monitoring the same return twice. Check the input level in the guide. Afterbar records what reaches its audio input, including other sounds on that path.
 3. Stop the transport. Match tempo and meter, choose **Full clip** or **One bar of sound**, then click **Arm audio print** and play from the downbeat. Use **Escape** to cancel. In standalone, select the input device, turn MIDI out off and play the instrument into that input after the count-in. A bounced WAV is usually easier if the instrument is in a DAW.
 4. Already bounced it? Drop one WAV on the MIDI cell or the sound strip, or choose **Load WAV**. Include the exact clip length or one whole bar at the clip tempo. Trim any extra effect tail. A one-bar recording on a longer phrase is treated as an example of the sound, with its position unspecified.
@@ -78,9 +78,9 @@ The first loop can also be B or a standalone take, including a transcription. Th
 
 ## Drum kit output
 
-1. Select a **GM drums** part. Open **Kit map** above the piano roll and choose a destination kit. **Live Rack / GM** passes pitches through unchanged. The ten layouts share Cutline’s pad assignments. Use them as starting points and check your instrument’s active key map. Some pads represent a different articulation, such as a rimshot for a clap.
-2. Hits from A, B and all takes come first. Check the destination numbers against your kit. Type a MIDI key from 0 to 127 or use the minus and plus buttons. Custom assignments stay in place when switching kits. **Reset** restores one assignment and **Reset all** clears every override for this part.
-3. Choose **Apply map** to save the mapping as one undoable edit. The part uses it for live MIDI output, clip drag, band export and full song export. The piano roll, local preview and material sent for generation keep the original notes. If **Check keys** appears, assign missing keys or resolve overlapping hits on the same destination before sending MIDI.
+1. Choose the kit in the voice menu on the clip bar, or click the kit named in the line above the piano roll. The part becomes a drum part on that kit, as one undoable edit, for live MIDI output, clip drag, band export and full song export. **Live Rack / GM** passes pitches through unchanged. The ten layouts share Cutline’s pad assignments. Use them as starting points and check your instrument’s active key map. Some pads represent a different articulation, such as a rimshot for a clap. Select a hit in the roll to see the key it is sent on. The next drum part you make on this computer starts on the kit you chose last.
+2. To change single keys, choose **Custom keys…** at the end of the same menu. Hits from A, B and all takes come first. Check the destination numbers against your kit. Type a MIDI key from 0 to 127 or use the minus and plus buttons. Custom keys stay in place when switching kits. **Reset** restores one key and **Reset all** clears every override for this part.
+3. Choose **Apply keys** to save the mapping as one undoable edit. The part uses it for live MIDI output, clip drag, band export and full song export. The piano roll, local preview and material sent for generation keep the original notes. If **Check keys** appears, assign missing keys or resolve overlapping hits on the same destination before sending MIDI.
 
 Afterbar treats GM 37 as a side stick. Cutline’s third pad plays a ghost note. See the [BFD3 default map](https://internal.bfddrums.com/manuals/BFD30/bfd3_key_map_reference.htm) and [Addictive Drums 2 keymap](https://support.xlnaudio.com/hc/en-us/articles/16925247222045-Addictive-Drums-2-Keymap) for the corresponding articulations.
 
@@ -145,7 +145,7 @@ For a known lineup, select the recording on A or B, choose **Split mix** directl
 
 ## Write and revise
 
-Choose **Mono**, **Polyphonic** or **GM drums** to guide voicing. Check the request strip and click the large action button. Vary requests three takes for the selected part. The other modes request one take per target.
+Choose **Mono**, **Polyphonic** or a drum kit to guide voicing. Check the request strip and click the large action button. Vary requests three takes for the selected part. The other modes request one take per target.
 
 | Mode | Context sent from audible lanes | Result |
 | --- | --- | --- |

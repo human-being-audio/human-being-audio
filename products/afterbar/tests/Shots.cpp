@@ -43,7 +43,7 @@ TEST_CASE("Screenshots: every sheet", "[.shots]") {
     s.shot("routing");
     close("Apply");
     s.click("1 Take 1");
-    s.click("Kit map");
-    s.shot("kit map");
+    dynamic_cast<VoiceMenu&>(*s.find("Voice")).customKeys();
+    s.shot("custom keys");
     close("Cancel");
 }
