@@ -29,6 +29,12 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 - [motion.py](motion.py) defines six new camera paths, ring positions and beat responses. [forms.py](forms.py) uses the mesh, studio and materials in `public/metal/hook.blend` from [Signal Matter](../blender/README.md). Run `./series/forms.sh pulse` on the production Mac to replace one 168-frame plate and scene, or omit the argument for all six. The renderer uses Blender 5.2.2 LTS on Metal. Keep hand-edited scenes separately. The return and tunnel use the original flagship plates.
 - The opening speech uses Lily and Eleven v4. The closing line is the approved Signal Matter recording. After changing a line, move that product’s `prompt.mp3` aside and explicitly run `zsh -lic '.venv/bin/python series/sessions.py record datum'` from `film/` with the shell key available. This uses credits. Keep the selected take because new readings can vary.
 
+### Tract Form
+
+The Tract Form replacement uses the native editor at 30 fps. Its three performances use the score’s MIDI and automation at 48 kHz, with 1,600 samples per frame. The native takes go straight through the format and hash checks in `takes.py`. Each shot can override the shared focus rectangle to frame the ribbon, pattern or operator pairs.
+
+For this episode use the 4.1.1 production archive in `~/Movies/HBA - Tract Form - 4.1.1/Source`. Copy its `film/public/sessions/tract-form` over the original session assets before rendering. To reprint the takes on the capture Mac, see the archive’s `Capture` directory.
+
 ## Render review copies
 
 Choose a new destination for a new pass. These commands replace files with matching names. The first step writes the mix, measured waveform, captions and 1080p MP4, decodes the AAC and video, and checks stream timing, levels and fast start. For a new screening, seed `Current/` once from the original delivery archive. Omit `--originals` on subsequent refreshes to preserve the comparison set. The chaptered reel uses the finished pictures and the corresponding PCM mixes. Its continuous AAC encode has an additional 0.7 dB of headroom for peaks that differ from the individual encodes.

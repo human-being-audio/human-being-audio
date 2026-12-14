@@ -75,7 +75,7 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
     auto& engine = *ptr;
     auto params = patch->params;
     if constexpr (std::is_same_v<Engine, dt::Engine> || std::is_same_v<Engine, sb::Engine> ||
-                  std::is_same_v<Engine, tf::Engine> || std::is_same_v<Engine, ln::Engine> ||
+                  std::is_same_v<Engine, ln::Engine> ||
                   std::is_same_v<Engine, tg::Engine> || std::is_same_v<Engine, vl::Engine>)
         engine.prepare(rate, block, 4);
     else
@@ -124,6 +124,10 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
         engine.setVoicing(static_cast<hl::VoiceMode>(params.choice(hl::ParamId::voiceMode)),
                           static_cast<hl::GlideMode>(params.choice(hl::ParamId::glideMode)));
 
+    if constexpr (std::is_same_v<Engine, tf::Engine>) {
+        engine.setFseq(patch->sequence);
+        engine.prepareInput(params, {bpm, 0., true});
+    }
     int latency = 0;
     if constexpr (requires { engine.setOversamplingOverride(2); }) {
         engine.setOversamplingOverride(2);

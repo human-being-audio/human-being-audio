@@ -90,7 +90,7 @@ export const practice = {
     principle:
       "At this tempo a beat lasts 350 ms. Starting a note one sixteenth later costs 87.5 ms of sustain when you keep the end fixed. Moving the whole note also moves its tail, which can put the clash right back under the next kick.",
     moves: [
-      "Drop the bass MIDI and backing on separate tracks at bar one. Load Warm Analog Sub. On Play, set AMP Release to 40 ms. On Voices, enable Phase reset. Set Body to 56% and Warmth to 70%.",
+      "Drop the bass MIDI and backing on separate tracks at bar one. Load Black Satin. On Play, set Amp Release to 40 ms. Play the notes in Mono.",
       "Duplicate the clip. On a sixteenth-note grid, drag only the left edges of the bass notes one division to the right. Keep the ends fixed. Compare both clips in mono at the same volume.",
       "In bar two the kicks on steps 8 and 11 are close together. Try delaying only the first note of the bar. If the next attack still blurs, shorten the preceding note or its release. Change one at a time.",
     ],
@@ -103,16 +103,16 @@ export const practice = {
       "Ask an agent for two renders of the same phrase with the sustain pedal up. Overlap the notes in one and separate them in the other. Lengthen Attack to 100 ms to make a restart obvious. Compare Legato with Mono and listen at the second note.",
     sources: [
       [
-        "products/tract-form/engine/src/engine_control.cpp",
-        332,
-        "if (notes.empty())",
-        "Last key released",
+        "products/tract-form/engine/src/engine.cpp",
+        401,
+        "vMode == VoiceMode::legato",
+        "Legato skips a new attack when notes overlap",
       ],
       [
-        "products/tract-form/tests/engine/EngineTests.cpp",
-        942,
-        "Mono retriggers an overlapping note",
-        "Mono and Legato test",
+        "products/tract-form/tests/engine/TruthTests.cpp",
+        679,
+        "Mono and legato restore the previous held member",
+        "Returning to the held note",
       ],
     ],
   },

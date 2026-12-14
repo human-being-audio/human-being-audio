@@ -25,7 +25,7 @@ PALETTE = {
     "metal": ("strike-body", "45 Neuro Metal Stab"),
     "open": ("strike-body", "51 Open Trash Hat"),
     "rim": ("strike-body", "35 Side Stick Click"),
-    "voice": ("tract-form", "throat-formant-post"),
+    "voice": ("tract-form", "00-mouthprint"),
     "reese": ("lineage", "14-bristol-chest-roller"),
     "saw": ("valence", "43-saw-stack-cathedral"),
     "vault": ("aperture", "breathing-vault"),

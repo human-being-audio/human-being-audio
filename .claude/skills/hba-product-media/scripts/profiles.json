@@ -23,11 +23,13 @@
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-44707479"
     },
     "tract-form": {
-      "vst3": "Tract Form", "qa": "tract-form", "root": "TractForm", "nameAttr": "presetName", "laneOffset": 1,
-      "dropUnknownParams": true,
-      "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
-                    "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
-      "metaLinesAttrs": {"macroNames": "macroNames"}
+      "vst3": "Tract Form", "root": "TractForm4", "nameAttr": "TractForm4PresetName", "laneOffset": 4,
+      "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
+      "metaChildAttrs": [["TractForm4Curves", "lane1Curve", "lane1Curve"], ["TractForm4Curves", "lane2Curve", "lane2Curve"],
+                         ["TractForm4Curves", "lane3Curve", "lane3Curve"], ["TractForm4Curves", "lane4Curve", "lane4Curve"],
+                         ["Articulation", "lane1Curve", "fseq1"], ["Articulation", "lane2Curve", "fseq2"],
+                         ["Articulation", "lane3Curve", "fseq3"], ["Articulation", "lane4Curve", "fseq4"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-5472666D"
     },
     "bench": {
       "vst3": "Bench", "root": "Bench", "nameAttr": "BenchPresetName", "laneOffset": 1,

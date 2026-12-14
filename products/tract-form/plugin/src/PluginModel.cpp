@@ -1,187 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
 #include <hba/host/external_file_drag.h>
-#include <hba/kit/library.h>
 
-#include "tf/render.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace tf {
 
-namespace {
-// Quality is a session setting the history leaves out.
-bool inHistory(ParamId id) { return id != ParamId::quality; }
-} // namespace
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, presetCarries) {}
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
-    readMatrix();
-}
-
-PluginModel::~PluginModel() = default;
+PluginModel::~PluginModel() { processor_.engine().setTouchPlayState(false, 60); }
 
 void PluginModel::set(ParamId id, float real) {
     StudioPluginModel::set(id, real);
-    processor_.resampler.invalidate();
-}
-
-void PluginModel::readMatrix() {
-    routes_ = processor_.routes();
-    names_ = processor_.macroNames();
-}
-
-void PluginModel::refreshVisuals() {
-    readMatrix(); // a preset, an undo or the host may have changed them since the last frame
-    const auto now = juce::Time::getHighResolutionTicks();
-    const double seconds = lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
-    lastUpdateTicks_ = now;
-    processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
-    if (!processor_.modulation()) { // the engine has not run: everything plays where it is set
-        for (std::size_t i = 0; i < kParams.size(); ++i)
-            visuals_.mod.effective[i] = params_[i]->convertFrom0to1(params_[i]->getValue());
-    }
-}
-
-const ui::Visuals& PluginModel::visuals() { return visuals_; }
-
-void PluginModel::setModCurve(int mod, const Curve& curve) {
-    StudioPluginModel::setModCurve(mod, curve);
-    processor_.resampler.invalidate();
-}
-
-ModRoute PluginModel::modRoute(int slot) const {
-    return slot >= 0 && slot < kModSlotCount ? routes_[static_cast<std::size_t>(slot)] : ModRoute{};
+    processor_.bouncer.invalidate();
+    invalidateRest();
 }
 
 void PluginModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot < 0 || slot >= kModSlotCount)
-        return;
-    routes_ = processor_.routes();
-    if (routes_[static_cast<std::size_t>(slot)] == route)
-        return;
-    routes_[static_cast<std::size_t>(slot)] = route;
-    processor_.setRoutes(routes_);
-    processor_.resampler.invalidate();
+    StudioPluginModel::setModRoute(slot, route);
+    processor_.bouncer.invalidate();
+    invalidateRest();
 }
 
-std::string PluginModel::macroName(int k) const {
-    return k >= 0 && k < kMacroCount ? names_[static_cast<std::size_t>(k)] : std::string{};
+void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
+    StudioPluginModel::setModCurve(mod, curve);
+    processor_.bouncer.invalidate();
 }
 
-// Renaming a macro is one undo step; an unchanged name records none.
-void PluginModel::setMacroName(int k, const std::string& name) {
-    if (k < 0 || k >= kMacroCount)
+void PluginModel::refreshVisuals() {
+    visuals_ = processor_.telemetry.read();
+    invalidateRest();
+}
+
+void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
+    processor_.engine().setTouchPlayState(active, midiNote, chordMode);
+}
+
+void PluginModel::selectAudition(ui::Audition next) {
+    if (next == audition_)
         return;
-    auto names = processor_.macroNames();
-    if (names[static_cast<std::size_t>(k)] == name)
+    audition_ = next;
+    processor_.bouncer.invalidate();
+}
+
+BounceRequest PluginModel::bounceRequest() const {
+    BounceRequest req;
+    req.params = processor_.currentParams();
+    req.routes = processor_.modulation.routes();
+    req.sequence = sequence();
+    req.curves = processor_.curves.all();
+    req.sampleRate = processor_.sampleRate();
+    req.bpm = processor_.lastBpm();
+    req.barQuarters = processor_.lastBar();
+    const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
+    req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
+    req.audition = audition_;
+    return req;
+}
+
+ui::BounceState PluginModel::bounceState() const {
+    if (get(ParamId::follow) > 0.f || followRouted())
+        return ui::BounceState::needsCapture;
+    const auto state = processor_.bouncer.state();
+    if (state != ui::BounceState::ready)
+        return state;
+    // The host can edit parameters and tempo without passing through the editor.
+    return prepared_ && *prepared_ == bounceRequest() ? state : ui::BounceState::idle;
+}
+
+void PluginModel::prepareWavBounce(bool force) {
+    const auto state = bounceState();
+    if (state == ui::BounceState::rendering || state == ui::BounceState::needsCapture)
         return;
-    recordUndoBoundary();
-    names[static_cast<std::size_t>(k)] = name;
-    processor_.setMacroNames(names);
-    names_ = names;
+    if (!force && state == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
+        return;
+    const auto req = bounceRequest();
+    if (processor_.bouncer.start(req, processor_.presets.currentName()))
+        prepared_ = req;
 }
 
-bool PluginModel::presetParams(int index, Params& out) const {
-    const auto& all = processor_.presets.all();
-    if (index < 0 || index >= static_cast<int>(all.size()))
-        return false;
-    out = all[static_cast<std::size_t>(index)].params;
-    return true;
+void PluginModel::startWavDrag() {
+    if (bounceState() != ui::BounceState::ready)
+        return;
+    const auto wav = processor_.bouncer.file();
+    if (wav.existsAsFile())
+        hba::host::dragExternalFile(wav, dragSource_);
 }
 
-// One bar of C2 through a private engine, measured: bright and dark patches tell apart before loading.
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
     const auto& all = processor_.presets.all();
-    if (index < 0 || index >= static_cast<int>(all.size()))
+    if (index < 0 || index >= std::ssize(all))
         return false;
-    const Preset& preset = all[static_cast<std::size_t>(index)];
+    const Preset preset = all[static_cast<std::size_t>(index)];
     hba::core::Fnv1a h;
-    const auto mix = [&h](const void* data, std::size_t size) { h.bytes(data, size); };
-    mix(preset.params.values.data(), sizeof(float) * preset.params.values.size());
-    for (const auto& curve : preset.curves) { // presets can differ only in their drawn curves
-        mix(&curve.count, sizeof curve.count);
-        for (int i = 0; i < std::clamp(curve.count, 0, kMaxCurvePoints); ++i) {
-            const auto& pt = curve.points[static_cast<std::size_t>(i)];
-            const int segment = static_cast<int>(pt.segment);
-            mix(&pt.x, sizeof pt.x);
-            mix(&pt.y, sizeof pt.y);
-            mix(&pt.tension, sizeof pt.tension);
-            mix(&segment, sizeof segment);
-        }
-    }
+    for (char ch : preset.name)
+        h.add(static_cast<float>(static_cast<unsigned char>(ch)));
+    for (float v : preset.params.values)
+        h.add(v);
     for (const auto& r : preset.routes) {
-        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
-        mix(&src, sizeof src);
-        mix(&dest, sizeof dest);
-        mix(&via, sizeof via);
-        mix(&r.amount, sizeof r.amount);
-        mix(&r.map.count, sizeof r.map.count); // a response changes the sound, so the print too
-        for (int i = 0; i < std::clamp(r.map.count, 0, kMaxMapPoints); ++i) {
-            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
-            const int segment = static_cast<int>(pt.segment);
-            mix(&pt.x, sizeof pt.x);
-            mix(&pt.y, sizeof pt.y);
-            mix(&pt.tension, sizeof pt.tension);
-            mix(&segment, sizeof segment);
+        h.add(static_cast<float>(r.source));
+        h.add(static_cast<float>(r.dest));
+        h.add(r.amount);
+        h.add(static_cast<float>(r.via));
+        h.add(static_cast<float>(r.map.count));
+        for (int i = 0; i < r.map.count; ++i) {
+            h.add(r.map.points[static_cast<std::size_t>(i)].x);
+            h.add(r.map.points[static_cast<std::size_t>(i)].y);
+            h.add(r.map.points[static_cast<std::size_t>(i)].tension);
+            h.add(static_cast<float>(r.map.points[static_cast<std::size_t>(i)].segment));
         }
     }
-    key = h.value();
-    RenderRequest request;
-    request.params = preset.params;
-    request.routes = preset.routes;
-    request.curves = preset.curves;
-    request.note = 36;
-    request.bars = 1.0;
-    request.oversampling = 2;
-    request.tailSeconds = 0.0;
-    job = [request] {
-        const auto interleaved = renderOffline(request);
-        std::vector<float> left(interleaved.size() / 2), right(interleaved.size() / 2);
-        for (std::size_t i = 0; i < left.size(); ++i) {
-            left[i] = interleaved[2 * i];
-            right[i] = interleaved[2 * i + 1];
+    for (const auto* curves : {&preset.curves, &preset.sequence})
+        for (const auto& c : *curves) {
+            h.add(static_cast<float>(c.count));
+            for (int i = 0; i < c.count; ++i) {
+                h.add(c.points[static_cast<std::size_t>(i)].x);
+                h.add(c.points[static_cast<std::size_t>(i)].y);
+                h.add(c.points[static_cast<std::size_t>(i)].tension);
+                h.add(static_cast<float>(c.points[static_cast<std::size_t>(i)].segment));
+            }
         }
-        return hba::kit::measurePrint(left, right, request.sampleRate);
+    key = h.value();
+
+    job = [preset]() -> std::array<float, 24> {
+        constexpr double kSr = 24000.0;
+        constexpr int kFrames = 14400; // 0.6 s fast acoustic fingerprint
+        Engine eng;
+        eng.prepare(kSr, 256);
+        eng.setRoutes(preset.routes);
+        eng.setModCurves(preset.curves);
+        eng.setFseq(preset.sequence);
+        eng.setOversamplingOverride(1);
+        eng.setVoicing(static_cast<VoiceMode>(preset.params.choice(ParamId::voiceMode)),
+                       static_cast<GlideMode>(preset.params.choice(ParamId::glideMode)));
+        eng.prepareInput(preset.params, {120., 0., true});
+        eng.noteOn(48, 0.85f);
+        eng.noteOn(55, 0.78f);
+        eng.noteOn(60, 0.76f);
+
+        std::array<float, 24> bars{};
+        std::array<float, 256> bL{}, bR{};
+        const Expression expr{};
+        int count = 0;
+        for (int pos = 0; pos < kFrames; pos += 256) {
+            const int n = std::min(256, kFrames - pos);
+            eng.process(preset.params, {120.0, pos / 12000.0, true}, expr, bL.data(), bR.data(), n);
+            if (pos >= 3200) {
+                const auto& snap = eng.telemetry();
+                for (int b = 0; b < 24; ++b) {
+                    const int sIdx = (b * kTelemetrySpecBins) / 24;
+                    bars[static_cast<std::size_t>(b)] += snap.spectrum[static_cast<std::size_t>(sIdx)];
+                }
+                ++count;
+            }
+        }
+        float peak = 0.05f;
+        for (float& v : bars) {
+            v = (count > 0) ? (v / static_cast<float>(count)) : 0.0f;
+            peak = std::max(peak, v);
+        }
+        for (float& v : bars)
+            v = std::clamp(v / peak, 0.04f, 1.0f);
+        return bars;
     };
     return true;
 }
 
-ui::ResampleState PluginModel::resampleState() const { return processor_.resampler.state(); }
-
-void PluginModel::resample() {
-    const auto performance = processor_.lastPerformance();
-    RenderRequest request;
-    request.params = processor_.currentParams();
-    request.curves = processor_.curves.all();
-    request.routes = processor_.routes();
-    request.note = performance.note;
-    request.bpm = performance.bpm;
-    request.sampleRate = processor_.getSampleRate() > 0.0 ? processor_.getSampleRate() : 48000.0;
-    processor_.resampler.start(request, hba::host::toJuce(processor_.presets.currentName()));
-}
-
-// A real file URL on the pasteboard, which is what hosts accept as a sample.
-void PluginModel::dragResampledFile() {
-    const auto file = processor_.resampler.file();
-    if (dragSource_ == nullptr || !file.existsAsFile()) return;
-    hba::host::dragExternalFile(file, dragSource_);
+hba::core::Level PluginModel::noteLevel(const Params& params) const {
+    constexpr int kNote = 48;
+    constexpr double kSeconds = 0.60;
+    constexpr int kBlock = 256;
+    const double rate = processor_.sampleRate() > 8000.0 ? processor_.sampleRate() : 48000.0;
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(rate, kBlock);
+    engine->setRoutes(processor_.modulation.routes());
+    engine->setModCurves(processor_.curves.all());
+    engine->setFseq(sequence());
+    engine->setOversamplingOverride(1);
+    engine->setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),
+                       static_cast<GlideMode>(params.choice(ParamId::glideMode)));
+    engine->prepareInput(params, {120., 0., true});
+    engine->noteOn(kNote, 0.88f);
+    const auto frames = static_cast<std::size_t>(std::lround(kSeconds * rate));
+    std::vector<float> left(frames), right(frames);
+    Transport tr{120.0, 0.0, true};
+    const Expression expr{};
+    for (std::size_t at = 0; at < frames; at += kBlock) {
+        const int n = static_cast<int>(std::min<std::size_t>(kBlock, frames - at));
+        engine->process(params, tr, expr, left.data() + at, right.data() + at, n);
+        tr.ppq += (tr.bpm / 60.0 / rate) * static_cast<double>(n);
+    }
+    return hba::core::measureLevel(left, right, rate);
 }
 
 std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
     Params p = processor_.currentParams();
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
-        p[static_cast<ParamId>(i)] = values[i];
+        p[static_cast<ParamId>(i)] = clampValue(kParams[i], values[i]);
     return noteLevel(p);
 }
 
-hba::core::Level PluginModel::noteLevel(const Params& params) const {
-    RenderRequest request;
-    request.params = params;
-    request.routes = processor_.routes();
-    request.curves = processor_.curves.all();
-    request.bars = 0.5;
-    request.tailSeconds = 0.0;
-    request.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    request.oversampling = 2;
-    return hba::core::measureLevel(renderOffline(request), request.sampleRate);
-}
-}
+} // namespace tf

@@ -1,123 +1,114 @@
-// Everything the interface knows about the outside world. The plugin implements it over JUCE; the
-// off-screen harness implements it with canned data. It is the studio kit's model over Tract Form's
-// tables (hba/kit/typed_model.h).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Everything the Tract Form UI reads and writes across the plugin boundary (JUCE host or off-screen harness).
 #pragma once
+
+#include "tf/filter_law.h"
+#include "tf/fseq.h"
+#include "tf/modulation.h"
+#include "tf/param_help.h"
+#include "tf/params.h"
+#include "tf/telemetry.h"
 
 #include <hba/kit/typed_model.h>
 
-#include "tf/modulation.h"
-#include "tf/modulators.h"
-#include "tf/param_help.h"
-#include "tf/params.h"
-
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace tf::ui {
 
-// Display-ready data, refreshed by the model once per frame.
-struct Visuals {
-    static constexpr int kScopePoints = 512;
-    static constexpr int kGonioPoints = 256;
-    static constexpr int kSpectrumBands = 160;
+using PresetInfo = hba::kit::PresetInfo;
 
-    // Two periods of the master sine (the lock), the sub and the growl as they are summed into the
-    // output (before the amp gate), and the output, phase-locked to the master. -1..1.
-    std::array<float, kScopePoints> scopeMaster{};
-    std::array<float, kScopePoints> scopeSub{};
-    std::array<float, kScopePoints> scopeGrowl{};
-    std::array<float, kScopePoints> scopeOut{};
-
-    // Recent output sample pairs for the phase scope. -1..1.
-    std::array<float, kGonioPoints> gonioLeft{};
-    std::array<float, kGonioPoints> gonioRight{};
-    float correlation = 0.0f;
-
-    // Output spectrum in dBFS, log-spaced from 20 Hz to 20 kHz.
-    std::array<float, kSpectrumBands> spectrumDb{};
-
-    float peakDbLeft = -100.0f;
-    float peakDbRight = -100.0f;
-    float gainReductionDb = 0.0f; // the limiters', now
-    float growlClipDb = 0.0f;     // the growl clipper's, mean over the last block
-    float squashMakeupDb = 0.0f;  // Squash's make-up gain now
-
-    // What the modulation is doing: each modulator's send and phase, every source, every route's
-    // contribution, and every parameter as played.
-    ModulationState mod{};
-
-    float hz = 0.0f;
-    int note = -1; // MIDI note, -1 when silent
-    bool gate = false;
-
-    // Where the engine runs: the host's tempo and sample rate, and Quality's oversampling factor.
-    double bpm = 174.0;
-    double sampleRate = 48000.0;
-    int oversampling = 4;
+struct Audition {
+    int note = 41;
+    int chord = 0;
+    int bars = 1;
+    bool operator==(const Audition&) const = default;
 };
 
-enum class ResampleState { idle, rendering, ready, failed };
-
-using PresetInfo = hba::kit::PresetInfo;
+enum class BounceState : std::uint8_t { idle, rendering, ready, failed, needsCapture };
 
 // What the studio kit reads of Tract Form beyond its tables (hba/kit/typed_model.h).
 struct Kit {
-    using Matrix = tf::ModMatrix;
+    using Matrix = tf::Matrix;
     using Params = tf::Params;
-    using Motion = tf::Motion;
+    using Motion = MotionTraits;
     static constexpr auto& help = kParamHelp;
     static constexpr int macros = kMacroCount;
     static constexpr bool via = true;
-    static constexpr std::array<std::string_view, kModSourceCount> tags{
-        "Off",   "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Env 2", "Pad X", "Pad Y", "Vel", "Note",
-        "Wheel", "Press", "Slide", "Rand",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",    "M7",  "M8"};
-    static std::string_view unit(Unit unit);
     static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+    static Params rest(const Params& set, const ModRoutes& routes, const ModSourceValues& sources);
 };
 
 class Model : public hba::kit::TypedModel<Model, Kit> {
   public:
     ~Model() override = default;
 
-    virtual Curve modCurve(int mod) const = 0;
-    virtual void setModCurve(int mod, const Curve& curve) = 0;
+    virtual Fseq sequence() const = 0;
+    virtual void setSequence(const Fseq& value) = 0;
+    bool routesToFollow(int slot) const {
+        const auto route = modRoute(slot);
+        return route.active() && route.dest == Matrix::destFor(ParamId::follow);
+    }
+    bool followRouted() const {
+        for (int slot = 0; slot < kModSlotCount; ++slot)
+            if (routesToFollow(slot))
+                return true;
+        return false;
+    }
+    bool commitCapture() {
+        const auto& take = visuals().capture;
+        if (!visuals().sidechain || !take.ready() || !take.audible())
+            return false;
+        beginPair(ParamId::sequence, ParamId::follow);
+        setSequence(take.curves());
+        for (int slot = 0; slot < kModSlotCount; ++slot)
+            if (routesToFollow(slot))
+                setModRoute(slot, {});
+        set(ParamId::sequence, 1.f);
+        set(ParamId::follow, 0.f);
+        endPair(ParamId::sequence, ParamId::follow);
+        return true;
+    }
+    virtual hba::dsp::Curve modCurve(int mod) const = 0;
+    virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
-    virtual const Visuals& visuals() = 0;
-    // The parameter values a preset would load. False if unavailable.
-    virtual bool presetParams(int /*index*/, Params& /*out*/) const { return false; }
-    // A library fingerprint for preset `index`: a key for its content, and a job (run on a worker thread)
-    // that renders it through the engine and measures it. False when it cannot be measured.
+    // Real-time audio-thread telemetry snapshot (read on UI thread).
+    virtual const TelemetrySnapshot& visuals() const = 0;
+
+    // Mouse-playable chord audition and stereo WAV drag-out.
+    virtual void setTouchPlay(bool /*active*/, int /*midiNote*/, int /*chordMode*/ = 0) {}
+    virtual void selectAudition(Audition) = 0;
+    virtual BounceState bounceState() const { return BounceState::idle; }
+    virtual void prepareWavBounce(bool /*force*/ = false) {}
+    virtual void startWavDrag() {}
+
+    // Exact analytical filter frequency responses matching tf/filter_law.h.
+    double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }
+    int oversampling() const { return std::max(1, visuals().oversampling); }
+    double filterRate() const { return sampleRate() * static_cast<double>(oversampling()); }
+
+    double probeFilter1Db(const Params& p, double hz) const;
+    double probeFilter2Db(const Params& p, double hz) const;
+    double probeDualFilterDb(const Params& p, double hz) const;
+
+    // Library acoustic fingerprint job (run on background worker by kit::Library).
     virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
                              std::function<std::array<float, 24>()>& /*job*/) const {
         return false;
     }
 
-    virtual ResampleState resampleState() const { return ResampleState::idle; }
-    virtual void resample() {}
-    // Starts a drag of the rendered file into the host, from a mouse drag once a render is ready.
-    virtual void dragResampledFile() {}
-    // Press-and-hold audition note from the interface.
-    virtual void setAudition(bool /*down*/) {}
-
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
-    bool sounding() const final { return seen().gate; }
-    // An off modulator's page still draws its depth on the OUT rail, so the depth being set reads while it is off.
-    float curveDepth(int index) const final;
+    bool sounding() const final { return visuals().active; }
 
-    float reportedSource(int s) const { return seen().mod.source[static_cast<std::size_t>(s)]; }
-    float reportedPlayed(ParamId id) const { return seen().mod.effective[static_cast<std::size_t>(id)]; }
+    float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const { return visuals().modulated[id]; }
     hba::kit::LaneReport reportedLane(int m) const;
-
-  private:
-    // The engine's report is read through a non-const call (it may refresh); reading it changes nothing here.
-    const Visuals& seen() const { return const_cast<Model&>(*this).visuals(); }
+    // The macros where they are set, the MIDI sources where the engine holds them.
+    ModSourceValues sourcesAtRest(const Params& set) const;
 };
 
 } // namespace tf::ui

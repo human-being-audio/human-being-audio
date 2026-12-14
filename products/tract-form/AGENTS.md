@@ -1,6 +1,6 @@
 # Tract Form agent guide
 
-A monophonic neuro bass synth: VST3 and standalone on macOS, Windows x64 and Ubuntu 26.04 x86_64. Audio Unit on macOS. `CLAUDE.md` imports this file.
+A twelve-voice formant synthesizer with VST3, CLAP and standalone on macOS, Windows x64 and Ubuntu 26.04 x86_64. Audio Unit on macOS. `CLAUDE.md` imports this file.
 
 ## Layout
 
@@ -27,18 +27,17 @@ cmake --preset engine && cmake --build --preset engine && ctest --preset engine 
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev             # everything
 ```
 
-Plugins land in `build/dev/plugin/TractForm_artefacts/RelWithDebInfo/{VST3,AU,Standalone}`.
+Plugins land in `build/dev/plugin/TractForm_artefacts/RelWithDebInfo/{VST3,AU,CLAP,Standalone}`.
 Builds do not install themselves. To put a build in `~/Library/Audio/Plug-Ins`, run
 `tools/scripts/install.sh`, which copies, re-signs and tells you how to validate. Only install a
 build whose tests and pluginval pass: someone may be listening to what is in that folder.
 
 ## Checking work without ears or eyes
 
-- **Sound**: `build/engine/tools/tf-render --preset presets/<name>.json --out x.wav --metrics`
-  prints peak, RMS, sub stability, stereo correlation and spectral movement as JSON.
-- **Interface**: `build/dev/ui/tf-ui-snapshot out.png presets/chrome-rasp.json [focus] [tab]` renders
-  the editor headlessly (focus 0..7 the stations, 8 a modulator page with tab 0..5, 6 the matrix or 7 the responses,
-  9 the library). `--script FILE presets/x.json` drives it (clicks, drags, typing, Alt- and right-clicks,
+- **Sound**: `build/dev/tools/tf-render --preset presets/00-mouthprint.json --phrase held --out x.wav`.
+- **Interface**: `build/dev/ui/tf-ui-snapshot out.png presets/00-mouthprint.json [focus] [tab]` renders
+  the editor headlessly (focus 0..8 the stations, 9 a modulator page with tab 0..5, 6 the matrix or 7 the responses,
+  10 the library). `--script FILE presets/x.json` drives it (clicks, drags, typing, Alt- and right-clicks,
   sound; the studio kit's script language, `modules/visage-ui/include/hba/kit/script.h`). The scripts in
   `tests/ui/scripts/` run as ctest cases and fail if a host gesture is left open.
 - **Host conformance**: `/Applications/pluginval.app/Contents/MacOS/pluginval --strictness-level 10
@@ -56,13 +55,7 @@ studio kit's shared layout (`hba::host::kitAboutConfig`); the top bar draws the 
 
 ## Adding a parameter
 
-Add it to the table in `core/include/tf/params.h` (the compile-time checks will tell you if the
-order or ranges are wrong), then bring the presets up to date, since they write every key out:
-
-```sh
-build/engine/tools/tf-render --dump-defaults > defaults.json
-tools/scripts/fill_preset_keys.py defaults.json presets/*.json
-```
+Add it to the table in `core/include/tf/params.h`, then update the factory presets and parameter reference.
 
 A continuous parameter is a modulation destination by default; its reach comes from the table
 (`ParamSpec::mod`, `modReach`; see `core/include/tf/modulation.h`), so the engine and the table-driven
@@ -87,7 +80,7 @@ preset's sound, revise its row and run `tools/assign_macros.py --rewrite`, and `
 - The interface is built on the studio kit (`modules/visage-ui`, `hba_studio_kit`): its controls, menus,
   macro bar, matrix, curve editor, library and top bar, in the studio's ink on near-black with one light,
   Tract Form's hue (OKLCH 194, `ui/src/theme.h`). Tract Form's own parts are the stage (`ui/src/stage.cpp`:
-  the held waveform and the stations) and the deck pages (`ui/src/deck.cpp`). See the
+  the formant ribbon and operator constellation) and the deck pages (`ui/src/deck.cpp`). See the
   `hba-plugin-editor` skill before changing either.
 - No taglines, legends or helper text in the interface beyond each page's role line (`Page::setRole`, one
   sentence under the title). If a screen needs more than that, fix the layout.

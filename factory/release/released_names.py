@@ -9,6 +9,10 @@ for good, and the fixture's tag becomes the newest release folded in.
 
     python3 factory/release/released_names.py [slug ...]
 
+Tract Form deliberately replaced its bank and engine after v3.0.3. previous/tract-form-v3.json holds the
+final old names. The active fixture starts with the 4.1.0 prototype bank and uses v3.0.3 as the last processed
+public tag. Every subsequent release is checked against the new bank.
+
 A retired product (studio.json's archive) keeps its tags but no fixture: nothing loads its sessions any more.
 """
 from __future__ import annotations

@@ -174,10 +174,10 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
             {10.50, 0.70, 40, 0.92f, 0.0f}, {11.25, 0.65, 36, 0.88f, 0.0f},
             {12.00, 1.40, 35, 0.95f, 0.0f}, {13.50, 2.30, 33, 1.00f, 0.0f},
         };
-        auto raw = renderTractSequence(tfDir / "coupled-reese.json", 170.0, 4, roller,
-            [](tf::Params& p, tf::Engine&, double) {
-                p[tf::ParamId::tract] = 0.0f;
-                p[tf::ParamId::drive] = 0.22f;
+        auto raw =
+            renderTractSequence(tfDir / "24-night-bus.json", 170.0, 4, roller, [](tf::Params& p, tf::Engine&, double) {
+                p[tf::ParamId::sequence] = 0.0f;
+                p[tf::ParamId::driveAmt] = 0.22f;
             });
         auto wet = processWithPoleField(pfDir / "razor-comb.json", 170.0, std::move(raw),
             [](pf::Params& p, double t) {
@@ -206,8 +206,8 @@ void renderPoleFieldClips(const fs::path& repoRoot, const fs::path& outDir) {
             {13.50, 0.45, 41, 0.92f, 0.0f}, {14.25, 0.45, 39, 0.90f, 0.0f},
             {15.00, 0.80, 36, 1.00f, 0.0f},
         };
-        auto raw = renderTractSequence(tfDir / "acid-snap.json", 132.0, 4, funk,
-            [](tf::Params& p, tf::Engine&, double) { p[tf::ParamId::drive] = 0.25f; });
+        auto raw = renderTractSequence(tfDir / "25-kerbside.json", 132.0, 4, funk,
+                                       [](tf::Params& p, tf::Engine&, double) { p[tf::ParamId::driveAmt] = 0.25f; });
         auto wet = processWithPoleField(pfDir / "env-chew-wah.json", 132.0, std::move(raw),
             [](pf::Params& p, double t) {
                 p[pf::ParamId::res] = lerpF(0.45f, 0.74f, t);

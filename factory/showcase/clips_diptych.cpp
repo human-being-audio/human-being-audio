@@ -112,9 +112,9 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
             {13.50, 2.30, 33, 1.00f, 0.0f},
         };
         auto raw =
-            renderTractSequence(tfDir / "coupled-reese.json", 170.0, 4, roller, [](tf::Params& p, tf::Engine&, double) {
-                p[tf::ParamId::tract] = 0.0f;
-                p[tf::ParamId::drive] = 0.22f;
+            renderTractSequence(tfDir / "24-night-bus.json", 170.0, 4, roller, [](tf::Params& p, tf::Engine&, double) {
+                p[tf::ParamId::sequence] = 0.0f;
+                p[tf::ParamId::driveAmt] = 0.22f;
             });
         auto wet = processWithDiptych(dpDir / "jaw-talk.json", 170.0, std::move(raw), [](dp::Params& p, double t) {
             setMacro(p, 1, static_cast<float>(0.5 + 0.45 * std::sin(kTwoPi * t * 2.0))); // Vowel
@@ -174,8 +174,8 @@ void renderDiptychClips(const fs::path& repoRoot, const fs::path& outDir) {
             {11.00, 0.75, 39, 0.95f, 0.0f}, {12.00, 0.40, 36, 1.00f, 0.0f}, {12.75, 0.35, 43, 0.94f, 0.0f},
             {13.50, 0.45, 41, 0.92f, 0.0f}, {14.25, 0.45, 39, 0.90f, 0.0f}, {15.00, 0.80, 36, 1.00f, 0.0f},
         };
-        auto raw = renderTractSequence(tfDir / "acid-snap.json", 132.0, 4, funk,
-                                       [](tf::Params& p, tf::Engine&, double) { p[tf::ParamId::drive] = 0.25f; });
+        auto raw = renderTractSequence(tfDir / "25-kerbside.json", 132.0, 4, funk,
+                                       [](tf::Params& p, tf::Engine&, double) { p[tf::ParamId::driveAmt] = 0.25f; });
         auto wet = processWithDiptych(dpDir / "touch-acid.json", 132.0, std::move(raw), [](dp::Params& p, double t) {
             setMacro(p, 3, lerpF(0.2f, 1.0f, t));  // Touch
             setMacro(p, 2, lerpF(0.0f, 0.6f, t));  // Squelch

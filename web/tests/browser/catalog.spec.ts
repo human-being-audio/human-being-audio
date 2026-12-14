@@ -398,11 +398,11 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
 
   await deck.locator(".showcase__track").nth(1).click();
   await expect(deck.locator(".showcase__title:visible")).toHaveText(
-    "Throat Wobble"
+    "Jungle Telegraph"
   );
   await expect(example).toHaveAttribute(
     "src",
-    "/audio/tract-form/02-throat-wobble.mp3"
+    "/audio/tract-form/02-jungle-telegraph.mp3"
   );
   await expect(deck).toHaveAttribute("data-playing", "true");
   const play = deck.locator(".showcase__play");
