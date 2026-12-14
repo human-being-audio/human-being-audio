@@ -1,0 +1,19 @@
+tick 10
+param seqMode 2
+param sequence 0
+expect jaw.last -.84 .01
+down 424 496
+drag 699 542
+up 699 542
+expect jaw.first .9 .11
+expect jaw.mid -.41 .14
+expect jaw.last -.84 .01
+expect sequence 1
+focus 9 0
+tick 8
+focus 9 4
+tick 8
+focus 10
+tick 12
+focus 0
+tick 12

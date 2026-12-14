@@ -4,8 +4,9 @@
     "gain_low": 0.74
   },
   "tract-form": {
-    "coupling": 0.42,
-    "warp": 0.83
+    "width": 0.64,
+    "motion": 0.78,
+    "sub_anchor": 0.5
   },
   "pole-field": {
     "morph_x": 0.71,

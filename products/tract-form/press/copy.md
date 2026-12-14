@@ -1,62 +1,23 @@
 # Tract Form in words
 
-Copy at four lengths. Use it as it is or as a starting point.
-
 ## One line
 
-Tract Form is a bass synthesizer whose growl can be as violent as you like
-while its sub never moves.
+Give a bass line a voice by drawing the vowels or borrowing the movement of a recorded phrase.
 
-## Short (about 50 words)
+## Short
 
-Tract Form is a monophonic rolling bass and vocal-tract synthesizer for drum & bass.
-Two full-range voices, a physical vocal tract with an interactive 2D X/Y field,
-keytracked dual filters and Dimension stereo chorus sit over a phase-locked mono
-sub — fused for warm rollers or split so distortion never moves the low end.
+Hold a low F and make it sing. In Tract Form, pitch comes from your keys while four curves shape the vowels, breath and rhythm. Draw a phrase, capture the movement of a voice through the sidechain or start with one of 100 presets.
 
-## Medium (about 100 words)
+## The sound
 
-Tract Form is a monophonic rolling bass and vocal-tract synthesizer built for deep,
-musical low end. Two seven-voice unison oscillators run through a zero-hollowing
-physical vocal tract (10-section Kelly-Lochbaum Tube, Formant cascade or polar-morphed
-Cavity), eleven anti-aliased wave shapers, two sixteen-model keytracked Hz filters,
-six harmonic Sculpt bands and a four-phase Dimension stereo chorus above the mono
-crossover.
+Tract Form gives each of its twelve voices eight pitched peaks and eight noise sources. One group shapes the vowel. The other can put a hiss at the start of a note or a breath at the end. A sub oscillator follows the keys underneath.
 
-Blend continuously from a cohesive fused sub to a clean bypassed sub with its own
-growl ceiling underneath, plus `-1 oct` Sub Octave and phase Fit. Playable Amp and
-Filter/Tract ADSR envelopes, six drawable Motion modulators and a 48-slot Via-scaled
-matrix animate every move.
+Drag the ribbon to reshape the voice. A second gesture changes which noise sources feed which peaks. The same phrase can move from a low, rounded bass to a bright metallic lead.
 
-## Long (about 200 words)
+## Playing it
 
-Tract Form is a monophonic rolling bass and vocal-tract synthesizer for drum & bass.
-It pairs cohesive, playable low end with a physical acoustic vocal tract and deep
-modulation — sweeping cleanly from warm rollers to snarling split-sub basses without
-ever letting the sub collapse.
+Start with Mouthprint and hold a single low note. Follow the bright line at the front of the ribbon as the peaks change shape. Draw across the Jaw lane to change how far the mouth opens, then try Tongue to move the vowel forward.
 
-Two oscillators each offer eight models (`Saw`, `Glottal`, `Tri`, `Pulse`, seven-saw
-`Hyper`, `Sine`, `Soft PD` and `Formant`), stacked up to seven voices with pitch drift,
-Reese Cross-Mix, Cross-FM / Ring-Mod and an optional pitch-tracked feedback loop.
-Playable Amp and Env 2 Filter/Tract ADSR envelopes plus curved Legato portamento make
-basslines speak naturally on the keys.
+To borrow a rhythm, send a voice or drum loop into the sidechain. Tract Form estimates jaw, tongue, breath and level and turns a cycle into editable curves. The original recording stays on the source track.
 
-At the centre sits a zero-hollowing physical vocal tract in three modes (`Tube`,
-`Formant` and `Cavity`), steered by customizable Vowel A and Vowel B endpoints on a
-2D X/Y Vocal Field (`Morph X` / `Morph Y`, also available as loop-free `Pad X` and
-`Pad Y` matrix sources). Eleven anti-aliased shapers, dual sixteen-model keytracked
-Hz filters (`Serial`, `Parallel`, `Inter-Fold` or `Split`), six pitch-tracked Sculpt
-bands (`Bell`, `Phaser`, `Comb` or 12-stage `Disperse`), `Air` presence and a
-four-phase `Dimension` stereo chorus shape the body strictly above the mono crossover,
-while `Sub bypass` blends continuously from fused bass to an isolated phase-locked sub.
-
-Six drawable modulators, Env 2, `Pad X`, `Pad Y`, eight macros and your MIDI
-controllers route to 101 destinations across 48 Via-scaled slots with per-route
-response curves, backed by 58 factory presets, Mutate and 16× WAV bounce.
-
-Tract Form is open source and runs as VST3, CLAP and standalone on macOS, Windows and Ubuntu, with Audio Unit on macOS.
-
-## Naming
-
-Write the name as two words with capitals: **Tract Form**. The logotype sets it
-as one word in lower case; running text does not.
+The Pattern page separates what the keys play from how the voice moves. Hold one key for Jungle Telegraph’s broken riff. Hold a minor seventh chord for Prism Runner and listen as the instrument climbs through its notes. For the same chord in slow motion, switch to Snow Choir and let all four notes ring together.

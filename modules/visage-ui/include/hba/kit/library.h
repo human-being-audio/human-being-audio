@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The preset library: tabs for everything, favourites and each category; a search where every word
-// must match the name or category; a star on each preset; arrow keys move through what is shown.
+// must match the name, category or extra search terms; a star on each preset; arrow keys move through what is shown.
 // Each preset can carry a fingerprint: a strip of band levels measured from the product's own engine.
 #pragma once
 

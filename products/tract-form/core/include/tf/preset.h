@@ -1,16 +1,8 @@
-// A preset is one flat JSON object: parameter key to value in real units, plus "name" and "category".
-// Choices are stored by label, toggles as booleans. Missing keys take the default.
-// A modulator whose shape is Custom also carries its drawn curve as "mod1Curve" (and so on): a list of
-// [x, y, tension, "line" | "smooth" | "hold"] points.
-// "macroNames" lists the eight macros' names, and "modMatrix" the routes, each
-// {"source": "Mod 1", "dest": "reach", "amount": 0.5} (a source's name and a parameter's key), with a
-// "map" of [x, y, tension, segment] points when the route bends its source (none reads it straight). A preset
-// without "modMatrix" plays the default patch's routes; one with it and without "macroNames" leaves the
-// macros unnamed.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
 #include "tf/modulation.h"
-#include "tf/modulators.h"
+#include "tf/fseq.h"
 #include "tf/params.h"
 
 #include <hba/core/preset_order.h>
@@ -22,30 +14,40 @@
 
 namespace tf {
 
-inline constexpr std::array<std::string_view, 6> kPresetCategories{"Rollers", "Classic", "Vocal",
-                                                                   "Reese",   "Sub",     "Pluck & Stab"};
-struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
-    // The factory preset the parameters' defaults already are.
-    static constexpr std::string_view opening = "Coupled Reese";
-    static constexpr bool loadsOpening = false;
+inline constexpr std::array<std::string_view, 12> kPresetCategories{
+    "Bass", "Riffs", "Arps", "Melodies", "Leads", "Keys", "Pads", "Choirs", "Percussion", "Textures", "FX", "Init",
+};
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile> {
+    static constexpr std::string_view opening = "Mouthprint";
 };
 
+inline constexpr int kPresetSchemaVersion = 1;
+
 struct Preset {
-    std::string name;
-    std::string category;
-    Params params = Params::defaults();
-    ModRoutes routes = defaultRoutes();
+    std::string name{"Init"};
+    std::string category{"Init"};
+    std::string genre;
+    int bpm = 0;
+    std::string searchTerms() const;
+    Params params{};
+    ModRoutes routes{};
+    Fseq sequence = defaultFseq();
     ModCurves curves = defaultModCurves();
     MacroNames macroNames = defaultMacroNames();
 };
 
-std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
-std::string serialisePreset(const Preset& preset);
+// Session-level workflow & CPU preferences stay outside preset recall.
+constexpr bool presetCarries(ParamId id) noexcept { return id != ParamId::quality && id != ParamId::touchPlay; }
 
-// The routes on their own, every slot in place, for session state. An unreadable entry is an empty slot.
-ModRoutes parseRoutes(std::string_view json);
+inline ModRoutes defaultRoutes() noexcept { return ModRoutes{}; }
+
+std::string serializePreset(const Preset& preset);
+std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error = nullptr);
+
+// Session-state helpers for hba::host::RouteStore.
 std::string serialiseRoutes(const ModRoutes& routes);
+ModRoutes parseRoutes(std::string_view jsonText);
+std::string serialiseMacroNames(const MacroNames& names);
+std::optional<MacroNames> parseMacroNames(std::string_view jsonText);
 
-// "mod1Curve".."mod6Curve"
-std::string modCurveKey(int mod);
-}
+} // namespace tf
