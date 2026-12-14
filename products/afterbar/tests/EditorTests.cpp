@@ -87,7 +87,8 @@ TEST_CASE("Editor guides an empty bass, rejects MIDI transcription locally and t
     click("Continue");
     CHECK(button("Generate")->isEnabled());
     click("Bridge");
-    click("Play song");
+    click("Song");
+    click("Play");
     auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
     REQUIRE(roll);
     std::vector<float> pcm(160000);
@@ -96,7 +97,7 @@ TEST_CASE("Editor guides an empty bass, rejects MIDI transcription locally and t
     while (roll->playhead < 0 && juce::Time::getMillisecondCounterHiRes() / 1000. < until)
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     REQUIRE(roll->playhead == p.preview.position);
-    CHECK(button("Play song")->getButtonText().contains("Stop"));
+    CHECK(button("Play")->getButtonText() == "Stop");
     auto snap = [&](const char* file) {
         auto img = editor->createComponentSnapshot(editor->getLocalBounds());
         juce::MemoryOutputStream png;

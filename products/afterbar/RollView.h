@@ -4,7 +4,7 @@
 #include "Zone.h"
 
 namespace afterbar {
-// The piano roll, with the instrument sound strip along its foot when the clip has notes to print.
+// The piano roll, with the sound strip along its foot when the clip has notes to print or the preview has prints.
 class RollView final : public Zone {
   public:
     InstrumentSound sound;
@@ -18,7 +18,7 @@ class RollView final : public Zone {
     // The roll gives the strip its foot only while the strip shows, so it is laid out again when that changes.
     void layout() override {
         auto strip = area().reduced(22, 0);
-        place(sound, strip.removeFromBottom(46));
+        place(sound, strip.removeFromBottom(36));
         place(roll, sound.isVisible() ? strip.withTrimmedBottom(3) : area().reduced(22, 0));
     }
 };

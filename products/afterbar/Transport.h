@@ -5,46 +5,59 @@
 #include "Zone.h"
 
 namespace afterbar {
-// What plays and where it is: the listening buttons, the bar counter and the MIDI drags, and under them the line
-// that names the clip being edited and what is playing now.
+// One of the selected clip's own commands. Its line and its cell's menu are built from the same list.
+struct ClipCommand {
+    juce::String menuText;
+    bool enabled = false;
+    std::function<void()> run;
+};
+
+// What plays and where it is: Play with what it plays, the bar counter, and under them the selected clip's line: its
+// name, what it is, the kit it plays and its commands.
 class Transport final : public Zone {
   public:
     KitLink kitLink;
-    juce::TextButton checkKeys, rewind, loop, play, context, mix, songPlay, prints;
-    ExportButton exportMidi, bandMidiButton;
+    juce::TextButton checkKeys, play, scopes[4], rewind, loop;
+    juce::TextButton takeLeft, takeRight, promote, join, clear;
+    juce::TextEditor title;
+    ExportButton exportMidi;
     // Only the standalone app has its own click: in a DAW the host's metronome counts.
     juce::ComboBox click, lead;
 
-    Transport(const Song& song, const Roll& pianoRoll, const Listen& heard, bool app)
-        : view(song), roll(pianoRoll), listening(heard), standalone(app) {
+    Transport(const Song& song, const Roll& pianoRoll, bool app) : view(song), roll(pianoRoll), standalone(app) {
+        button(play, "Play").setTooltip("Play or stop what the scope beside it names.");
+        int i = 0;
+        for (auto [name, tip] : {std::pair{"Clip", "The selected clip, with a guide sound or its own recording."},
+                                 {"Chain", "The selected take with the clips it follows and its landing."},
+                                 {"Mix", "The selected clips of every audible part together."},
+                                 {"Song", "Every audible part's chain, in order, with the landings."}}) {
+            auto& b = button(scopes[i++], name);
+            b.setTooltip(juce::String(tip) + " Changing it while playing keeps the position.");
+            b.setDescription("What Play plays and Loop repeats");
+            b.setRadioGroupId(1);
+            b.setToggleable(true);
+            b.setColour(juce::TextButton::buttonOnColourId, panel);
+            b.setColour(juce::TextButton::textColourOnId, accent);
+        }
+        button(rewind, "Rewind").setTooltip("Play from the start. Click the bar ruler to start anywhere.");
+        button(loop, "Loop").setClickingTogglesState(true);
+        loop.setTooltip("Repeat what the scope plays.");
+        button(takeLeft, "Previous take").setButtonText("<");
+        takeLeft.setTooltip("Previous take   [     Keeps the current playback position.");
+        field(title, "Name", "Name", 30);
+        button(takeRight, "Next take").setButtonText(">");
+        takeRight.setTooltip("Next take   ]     Keeps the current playback position.");
         add(kitLink, "Kit").setMouseCursor(juce::MouseCursor::PointingHandCursor);
         button(checkKeys, "Check keys");
         checkKeys.setColour(juce::TextButton::buttonColourId, juce::Colour(0xffff907c).withAlpha(.14f));
         checkKeys.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffffa190));
         checkKeys.setTooltip("A hit in this clip has no key, or two hits share one. Open Custom keys to fix it.");
-        button(rewind, "Rewind").setTooltip("Play from the start of this view. Click the bar ruler to start anywhere.");
-        button(loop, "Loop").setClickingTogglesState(true);
-        loop.setTooltip("Repeat this whole preview, including any source and landing.");
-        button(play, "Play clip").setTooltip("Hear the MIDI with a guide sound, or listen to a selected recording.");
-        button(context, "Play context");
-        button(mix, "Play mix")
-            .setTooltip(
-                "Hear the selected clips together. Switch between full-length prints and guide sounds above the roll.");
-        button(songPlay, "Play song")
-            .setTooltip(
-                "Play A, the selected takes and the bridge landing for all audible lanes. Short parts leave space.");
-        button(prints, "Use prints").setToggleState(true, juce::dontSendNotification);
-        prints.setToggleable(true);
-        button(exportMidi, "Export").setButtonText("Drag clip MIDI");
-        button(bandMidiButton, "Band MIDI").setButtonText("Drag all MIDI");
-        for (auto* b : {&exportMidi, &bandMidiButton}) {
-            b->setTooltip("Drag into a DAW or click to save a MIDI file.");
-            b->setColour(juce::TextButton::textColourOffId, accent);
-        }
-        for (auto* b : {&play, &mix, &context, &songPlay}) {
-            b->setColour(juce::TextButton::buttonOnColourId, panel);
-            b->setColour(juce::TextButton::textColourOnId, accent);
-        }
+        button(promote, "Use as A").setTooltip("Copy this clip into A, the source Continue and Bridge start from.");
+        button(join, "Join").setTooltip("Write the chain this take ends, and its landing, as one take.");
+        button(clear, "Clear").setTooltip("Remove this clip. Undo restores it.");
+        button(exportMidi, "Export").setButtonText("Drag MIDI");
+        exportMidi.setColour(juce::TextButton::textColourOffId, accent);
+        playing(false);
         if (!standalone)
             return;
         menu(click, "Click", {"Click off", "Count only", "Soft click", "Click on"})
@@ -64,9 +77,9 @@ class Transport final : public Zone {
     // The kit follows the caption it completes, and Check keys follows the kit when a hit has no key.
     void placeKit(bool check) {
         const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;
-        const int x = 87 +
+        const int x = captionX +
                       std::min(juce::GlyphArrangement::getStringWidthInt(font(14, true), caption()),
-                               589 - 87 - separator() - link - more) +
+                               commandsX - 12 - captionX - separator() - link - more) +
                       separator();
         kitArea = {x, 45, link, 28};
         keysArea.setPosition(x + link + 6, 45);
@@ -74,32 +87,45 @@ class Transport final : public Zone {
         place(checkKeys, keysArea);
         checkKeys.setVisible(check);
     }
+    // The clip's commands as its line shows them: Use as A, Join, Clear, then the MIDI drag that saves when clicked.
+    void offer(const std::vector<ClipCommand>& commands) {
+        auto buttons = std::array<juce::Button*, 4>{&promote, &join, &clear, &exportMidi};
+        for (size_t i = 0; i < buttons.size(); ++i)
+            buttons[i]->setEnabled(commands.at(i).enabled);
+    }
+    // The same commands as the menu a filled cell opens.
+    static juce::PopupMenu commandMenu(const std::vector<ClipCommand>& commands) {
+        juce::PopupMenu m;
+        for (const auto& command : commands)
+            m.addItem(command.menuText, command.enabled, false, command.run);
+        return m;
+    }
+    // What Play plays now, and whether it is playing, so its colours follow.
+    void playing(bool on) {
+        play.setButtonText(on ? "Stop" : "Play");
+        play.setColour(juce::TextButton::buttonColourId, on ? accent : paper);
+        play.setColour(juce::TextButton::textColourOffId, on ? ground : accent);
+    }
 
   private:
+    static constexpr int captionX = 246, commandsX = 868;
     void layout() override {
-        // The listening buttons run from the left edge to the counter, with the rewind and loop pair set apart.
-        juce::FlexBox listen;
-        listen.alignItems = juce::FlexBox::AlignItems::flexStart;
-        for (auto [c, w, gap] : {std::tuple<juce::Component*, int, int>{&play, standalone ? 72 : 90, 0},
-                                 {&context, standalone ? 99 : 119, 4},
-                                 {&mix, standalone ? 70 : 85, 4},
-                                 {&songPlay, standalone ? 80 : 92, 4},
-                                 {&rewind, standalone ? 65 : 78, standalone ? 8 : 10},
-                                 {&loop, standalone ? 52 : 61, 4}})
-            listen.items.add(juce::FlexItem(*c).withWidth(float(w)).withHeight(28).withMargin({0, 0, 0, float(gap)}));
-        listen.performLayout(at({22, 9, counter().getX() - 22, 28}));
-        juce::FlexBox drags;
-        drags.justifyContent = juce::FlexBox::JustifyContent::flexEnd;
-        drags.alignItems = juce::FlexBox::AlignItems::flexStart;
-        drags.items.add(juce::FlexItem(exportMidi).withWidth(standalone ? 112.f : 139.f).withHeight(28));
-        drags.items.add(juce::FlexItem(bandMidiButton)
-                            .withWidth(standalone ? 112.f : 143.f)
-                            .withHeight(28)
-                            .withMargin({0, 0, 0, 5}));
-        drags.performLayout(at({counter().getRight(), 9, 1170 - counter().getRight(), 28}));
+        place(play, {22, 9, 76, 28});
+        for (int i = 0; i < 4; ++i)
+            place(scopes[i], {104 + i * 60, 9, 58, 28});
+        place(rewind, {352, 9, 70, 28});
+        place(loop, {426, 9, 56, 28});
+        place(takeLeft, {22, 45, 26, 28});
+        place(title, {52, 45, 160, 28});
+        place(takeRight, {216, 45, 26, 28});
         place(kitLink, kitArea);
         place(checkKeys, keysArea);
-        place(prints, {1037, 45, 133, 28});
+        juce::FlexBox commands;
+        commands.justifyContent = juce::FlexBox::JustifyContent::flexEnd;
+        for (auto [c, w] :
+             {std::pair<juce::Component*, int>{&promote, 80}, {&join, 52}, {&clear, 56}, {&exportMidi, 88}})
+            commands.items.add(juce::FlexItem(*c).withWidth(float(w)).withHeight(28).withMargin({0, 0, 0, 6}));
+        commands.performLayout(at({commandsX, 45, 1170 - commandsX, 28}));
     }
     void draw(juce::Graphics& g) override {
         const bool playing = roll.playhead >= 0;
@@ -127,46 +153,35 @@ class Transport final : public Zone {
                   ? "NO CLIP"
                   : juce::String(roll.ticks() / grid.ticks()) + (roll.ticks() == grid.ticks() ? " BAR" : " BARS"),
               timeBox.withTrimmedRight(10).removeFromRight(65), 12, muted, true, juce::Justification::centredRight);
-        const auto& lane = view.lane();
-        const auto hue = hues[view.focus];
-        label(g, "EDITING", {22, 42, 62, 34}, 11, muted, true);
-        const int captionEnd = kitLink.isVisible() ? kitLink.getX() - separator() : 589;
-        label(g, caption(), {87, 42, captionEnd - 87, 34}, 14, hue, true);
+        if (playing) {
+            juce::StringArray now;
+            for (int i = 0; i < view.count(); ++i)
+                if (auto* seg = roll.playing(i))
+                    now.add(juce::String(view.lanes[size_t(i)].name) + " " + slotName(seg->slot));
+            const int left = (standalone ? leadArea().getRight() : timeBox.getRight()) + 14;
+            label(g,
+                  now.isEmpty()    ? juce::String("Rest")
+                  : now.size() > 3 ? juce::String(now.size()) + " parts"
+                                   : now.joinIntoString("  +  "),
+                  {left, 9, 1170 - left, 28}, 13, ink, true, juce::Justification::centredRight);
+        }
+        const int captionEnd = kitLink.isVisible() ? kitLink.getX() - separator() : commandsX - 12;
+        label(g, caption(), {captionX, 42, captionEnd - captionX, 34}, 14, hues[view.focus], true);
         if (kitLink.isVisible())
-            label(g, "/", {captionEnd, 42, separator(), 34}, 14, hue, true, juce::Justification::centred);
-        auto scope = juce::StringArray{"Clip", "Context", "Mix", "Song"}[int(listening)];
-        juce::StringArray now;
-        for (int i = 0; i < view.count(); ++i)
-            if (auto* seg = roll.playing(i))
-                now.add(juce::String(view.lanes[i].name) + " " + slotName(seg->slot));
-        label(g, playing ? "PLAYING" : "PREVIEW", {597, 42, 65, 34}, 11, playing ? accent : muted, true);
-        label(g,
-              scope + "   /   " +
-                  (playing ? (now.isEmpty() ? "Rest"
-                              : now.size() > 4
-                                  ? juce::String(now.size()) + " parts   /   " +
-                                        (roll.playing(view.focus)
-                                             ? juce::String(lane.name) + " " + slotName(roll.playing(view.focus)->slot)
-                                             : "Focused part resting")
-                                  : now.joinIntoString("   +   "))
-                           : (path.empty() ? juce::String("Choose a clip to listen")
-                                           : juce::String("Click the ruler to play from any beat"))),
-              {664, 42, prints.isVisible() ? 365 : 506, 34}, 13, playing ? ink : muted, playing);
+            label(g, "/", {captionEnd, 42, separator(), 34}, 14, hues[view.focus], true, juce::Justification::centred);
     }
     const Song& view;
     const Roll& roll;
-    const Listen& listening;
     const bool standalone;
     juce::Rectangle<int> kitArea{375, 45, 201, 28}, keysArea{580, 45, 96, 28};
 
     static int separator() { return juce::GlyphArrangement::getStringWidthInt(font(14, true), "   /   "); }
+    // The part and slot the name field's clip sits in, and what it holds. The take's own name is in the field.
     juce::String caption() const {
         auto& lane = view.lane();
         auto c = lane.selected();
-        const Take* take = lane.pick >= 2 ? &lane.takes[lane.pick - 2] : nullptr;
+        const Take* take = lane.pick >= 2 ? &lane.takes[size_t(lane.pick - 2)] : nullptr;
         juce::String text = juce::String(lane.name) + "   /   " + slotName(lane.pick);
-        if (take)
-            text += "   /   " + juce::String(take->name);
         if (c)
             text += "   /   " + (c->notes.empty() ? juce::String(c->right.empty() ? "Mono audio" : "Stereo audio")
                                                   : noteCount(c->notes.size()));

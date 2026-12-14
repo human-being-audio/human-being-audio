@@ -2,6 +2,14 @@
 // The selected clip: its takes, its roll, its sound and how it plays.
 
 #include "Helpers.h"
+#include "InstrumentSound.h"
+#include "Shots.h"
+// The editor's sources build without the tests' conversion warnings.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wimplicit-int-float-conversion"
+#pragma clang diagnostic ignored "-Wsign-conversion"
+#include "Arrangement.h"
+#pragma clang diagnostic pop
 #include <hba/core/wav.h>
 #include "Roll.h"
 
@@ -79,7 +87,8 @@ TEST_CASE("Compare takes keeps playback position, and the independent output fol
         REQUIRE(b->isEnabled());
         b->onClick();
     };
-    click("Play mix");
+    click("Mix");
+    click("Play");
     std::vector<float> audio(24000);
     p.preview.mix(audio.data(), nullptr, 24000, 48000);
     auto tick = p.preview.position.load();
@@ -241,7 +250,7 @@ TEST_CASE("A dropped bounce stays local, survives a bad replacement and appears 
     CHECK(proposal(s.p.book.get(), false).body.find("position unspecified") != std::string::npos);
 }
 
-TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI in place", "[space][print]") {
+TEST_CASE("The Mix follows aligned instrument prints and switches back to MIDI in place", "[space][print]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Song song;
     song.mode = Mode::part;
@@ -256,13 +265,15 @@ TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI 
     auto bytes = bandMidi(song, false);
     Session s(song);
     auto& ed = *s.window;
-    control(ed, "Play mix").onClick();
+    control(ed, "Mix").onClick();
+    control(ed, "Play").onClick();
     s.play(0, 3, false, false);
     auto left = [&] { return s.buffer.getSample(0, 211); };
     auto right = [&] { return s.buffer.getSample(1, 211); };
     CHECK(left() > .12f);
     CHECK(left() == -right());
-    auto& prints = control(ed, "Use prints");
+    auto& strip = control<juce::Component>(ed, "Instrument sound");
+    auto& prints = control(strip, "Use prints");
     CHECK(prints.getToggleState());
     CHECK(prints.getTooltip().contains("Keys"));
     auto position = s.p.preview.position.load();
@@ -280,11 +291,12 @@ TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI 
     CHECK(s.p.book.get() == song);
     CHECK(proposal(song, false).seconds == 0.);
     CHECK(bandMidi(s.p.book.get(), false) == bytes);
-    control(ed, "Play mix").onClick();
+    control(ed, "Play").onClick();
     s.play(0, 1, false, false);
     picture(ed, "play-prints");
     control(ed, "3 A").onClick();
-    control(ed, "Play clip").onClick();
+    control(ed, "Clip").onClick();
+    control(ed, "Play").onClick();
     s.play(0, 1, false, false);
     CHECK(left() == right());
     CHECK_FALSE(prints.isVisible());
@@ -293,8 +305,10 @@ TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI 
     keys.add(Clip{song.grid, 2, {{0, 64, 110, 94}}}, "Next");
     song.focus = 2;
     Session continuation(song);
-    for (auto* mode : {"Play context", "Play song"}) {
-        control(*continuation.window, mode).onClick();
+    for (auto* scope : {"Chain", "Song"}) {
+        control(*continuation.window, scope).onClick();
+        if (continuation.p.preview.position < 0)
+            control(*continuation.window, "Play").onClick();
         continuation.play(0, 1, false, false);
         CHECK(continuation.buffer.getSample(0, 211) > .12f);
         CHECK(continuation.buffer.getSample(1, 211) < -.12f);
@@ -304,8 +318,8 @@ TEST_CASE("Play mix follows aligned instrument prints and switches back to MIDI 
     auto snippet = std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(16000, .25f), 8000});
     keys.setSound(snippet, SoundUse::full);
     Session shortPrint(song);
-    control(*shortPrint.window, "Play mix").onClick();
-    CHECK_FALSE(test::byId(*shortPrint.window, "Use prints")->isVisible());
+    control(*shortPrint.window, "Mix").onClick();
+    CHECK_FALSE(test::byId(*test::byId(*shortPrint.window, "Instrument sound"), "Use prints")->isVisible());
 }
 
 TEST_CASE("Comparing takes does not displace a musical edit or spend redo", "[browse]") {
@@ -328,4 +342,230 @@ TEST_CASE("Comparing takes does not displace a musical edit or spend redo", "[br
     REQUIRE(control(ed, "Redo").isEnabled());
     control(ed, "Redo").onClick();
     CHECK(s.p.book.get().lane().selected()->notes.front().pitch == 47);
+}
+
+namespace {
+// The example with the bass on its second take, which follows A and lands on B, and a keys print on the chords.
+Song bassChain() {
+    auto song = exampleSong();
+    song.focus = 1;
+    song.lane().pick = 3;
+    return song;
+}
+// The audio a preview of this timeline plays from its first tick, as Play heard it before it had a scope.
+std::vector<float> heard(Preview& preview, const Timeline* path = nullptr) {
+    if (path)
+        preview.start(*path, 48000);
+    std::vector<float> left(9600), right(9600);
+    preview.mix(left.data(), right.data(), int(left.size()), 48000);
+    left.insert(left.end(), right.begin(), right.end());
+    return left;
+}
+const juce::PopupMenu::Item* item(const juce::PopupMenu& menu, const juce::String& text) {
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == text)
+            return &it.getItem();
+    return nullptr;
+}
+} // namespace
+
+TEST_CASE("Play plays what its scope names, each scope the timeline it played before", "[scope]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = bassChain();
+    int i = 0;
+    for (auto* scope : {"Clip", "Chain", "Mix", "Song"}) {
+        INFO(scope);
+        // A fresh session for each, as the guide drums' noise runs on from one preview to the next.
+        Session s(song);
+        auto& ed = *s.window;
+        const auto path = timeline(song, Listen(i++));
+        control(ed, scope).onClick();
+        CHECK(control(ed, scope).getToggleState());
+        CHECK(s.p.preview.position < 0);
+        REQUIRE(control<Roll>(ed, "Piano roll").sections().size() == path.size());
+        control(ed, "Play").onClick();
+        Preview reference;
+        CHECK(heard(s.p.preview) == heard(reference, &path));
+        CHECK(s.p.preview.position >= 0);
+        control(ed, "Play").onClick();
+        s.p.preview.mix(nullptr, nullptr, 0, 48000);
+        CHECK(s.p.preview.position < 0);
+        CHECK(s.p.book.get() == song);
+    }
+}
+
+TEST_CASE("Changing the scope while Play plays carries on from the same tick", "[scope]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(bassChain());
+    auto& ed = *s.window;
+    control(ed, "Mix").onClick();
+    control(ed, "Play").onClick();
+    std::vector<float> audio(48000);
+    s.p.preview.mix(audio.data(), nullptr, int(audio.size()), 48000);
+    const int tick = s.p.preview.position;
+    REQUIRE(tick > 0);
+    control(ed, "Chain").onClick();
+    CHECK(control(ed, "Chain").getToggleState());
+    CHECK_FALSE(control(ed, "Mix").getToggleState());
+    s.p.preview.mix(audio.data(), nullptr, 1, 48000);
+    CHECK(s.p.preview.position >= tick);
+    CHECK(s.p.preview.position < tick + 10);
+    untilUI([&] { return control(ed, "Play").getButtonText() == "Stop"; });
+    control(ed, "Play").onClick();
+    s.p.preview.mix(audio.data(), nullptr, 1, 48000);
+    control(ed, "Song").onClick();
+    s.p.preview.mix(audio.data(), nullptr, 1, 48000);
+    CHECK(s.p.preview.position < 0);
+}
+
+TEST_CASE("A filled cell's menu and the clip's line run the same commands, one undo step each", "[clip-commands]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = bassChain();
+    Session s(song);
+    auto& ed = *s.window;
+    auto& cell = control<Cell>(ed, "2 Take 2");
+    REQUIRE(cell.menu);
+    auto menu = cell.menu();
+    CHECK(menu.getNumItems() == 4);
+    for (auto [id, text] :
+         {std::pair{"Use as A", "Use as A"}, {"Join", "Join"}, {"Clear", "Clear"}, {"Export", "Save MIDI\u2026"}}) {
+        INFO(id);
+        auto* entry = item(menu, juce::String::fromUTF8(text));
+        REQUIRE(entry);
+        CHECK(entry->isEnabled == test::byId(ed, id)->isEnabled());
+        if (juce::String(id) == "Export")
+            continue;
+        control(ed, id).onClick();
+        const auto byLine = s.p.book.get();
+        CHECK(byLine != song);
+        control(ed, "Undo").onClick();
+        REQUIRE(s.p.book.get() == song);
+        auto fresh = cell.menu();
+        item(fresh, text)->action();
+        // A join writes a new clip, so the two are compared as the project they save.
+        CHECK(saveSong(s.p.book.get()) == saveSong(byLine));
+        control(ed, "Undo").onClick();
+        REQUIRE(s.p.book.get() == song);
+    }
+    // A right-click selects the cell it is on, so its commands act on that clip.
+    auto& other = control<Cell>(ed, "3 Take 4");
+    item(other.menu(), "Clear")->action();
+    const auto cleared = s.p.book.get();
+    CHECK(cleared.focus == 2);
+    CHECK(cleared.lanes[2].takes.size() == song.lanes[2].takes.size() - 1);
+    control(ed, "Undo").onClick();
+    auto selected = song;
+    selected.focus = 2;
+    selected.lanes[2].pick = 5;
+    CHECK(s.p.book.get() == selected);
+}
+
+TEST_CASE("The name field renames a take and never the part", "[clip-commands]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = bassChain();
+    song.lane().pick = 0;
+    Session s(song);
+    auto& ed = *s.window;
+    auto& name = control<juce::TextEditor>(ed, "Name");
+    CHECK(name.isReadOnly());
+    CHECK(name.getText() == "Source");
+    auto type = [&](const char* text) {
+        name.setText(text, true);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    };
+    type("Renamed");
+    CHECK(s.p.book.get().lane().name == "Bass");
+    control(ed, "2 B").onClick();
+    CHECK(name.getText() == "Landing");
+    control(ed, "2 Take 2").onClick();
+    CHECK_FALSE(name.isReadOnly());
+    CHECK(name.getText() == "Counterpulse");
+    type("Undertone");
+    const auto renamed = s.p.book.get();
+    CHECK(renamed.lane().takes[1].name == "Undertone");
+    CHECK(renamed.lane().name == "Bass");
+    CHECK(control(ed, "2 Take 2").getButtonText() == "Undertone");
+    control(ed, "Undo").onClick();
+    CHECK(s.p.book.get().lane().takes[1].name == "Counterpulse");
+}
+
+TEST_CASE("The sound strip says what the clip has in one line, and lights while a WAV is dragged over it",
+          "[clip-commands][print]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = bassChain();
+    Session s(song);
+    auto& ed = *s.window;
+    auto& strip = control<InstrumentSound>(ed, "Instrument sound");
+    CHECK(strip.state() == "No sound");
+    CHECK_FALSE(test::byId(strip, "Use prints")->isVisible());
+    juce::TemporaryFile wav(".wav");
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(),
+                                     std::vector<float>(size_t(4 * 4 * 60 * 48000 / 174), .2f), 1, 48000));
+    auto& target = dynamic_cast<juce::FileDragAndDropTarget&>(ed);
+    const auto at = strip.getBoundsInParent().getCentre();
+    target.fileDragMove({wav.getFile().getFullPathName()}, at.x, at.y);
+    CHECK(strip.dropping);
+    CHECK(strip.state() == "Drop to pair");
+    target.fileDragExit({wav.getFile().getFullPathName()});
+    CHECK_FALSE(strip.dropping);
+    target.filesDropped({wav.getFile().getFullPathName()}, at.x, at.y);
+    REQUIRE(s.p.book.get().lane().selected()->sound);
+    CHECK(strip.state() == "Local only");
+    control(strip, "Full print").onClick();
+    CHECK(strip.state() == juce::String::fromUTF8("Print \u00b7 full"));
+    control(strip, "Last bar").onClick();
+    CHECK(strip.state() == juce::String::fromUTF8("Print \u00b7 last bar"));
+    // An audio clip has nothing to pair, so the strip shows only while the preview has prints to switch.
+    control(ed, "1 A").onClick();
+    auto audio = s.p.book.get();
+    audio.lanes[0].a = std::make_shared<Clip>(Clip{audio.grid, 1, {}, std::vector<float>(16552, .1f), 48000});
+    s.p.book.restore(audio);
+    untilUI([&] { return !strip.isVisible(); });
+    control(ed, "Mix").onClick();
+    CHECK(strip.isVisible());
+    CHECK(strip.state().isEmpty());
+    CHECK_FALSE(strip.pairs());
+    CHECK(control(strip, "Use prints").isVisible());
+    CHECK_FALSE(test::byId(strip, "Print sound")->isVisible());
+}
+
+TEST_CASE("Screenshots: the clip's line, Play's scope and the sound strip", "[.shots]") {
+    test::Shots s("clip");
+    s.click("Skip to editor", s.find("First phrase"));
+    auto song = bassChain();
+    auto& keys = song.lanes[2];
+    keys.pick = 4;
+    keys.setSound(
+        std::make_shared<Clip>(Clip{song.grid, 4, {}, std::vector<float>(4 * 4 * 60 * 48000 / 174, .3f), 48000}),
+        SoundUse::last);
+    auto& kit = song.lanes[0];
+    kit.b = std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(16552, .2f), 48000});
+    s.processor.book.restore(song);
+    s.editor.reset(s.processor.createEditor());
+    auto both = [&](const juce::String& name) {
+        s.shot(name);
+        s.editor->setSize(834, 574);
+        s.shot(name + " small");
+        s.editor->setSize(1192, 820);
+    };
+    both("midi clip");
+    s.click("Play");
+    std::vector<float> audio(96000);
+    s.processor.preview.mix(audio.data(), nullptr, int(audio.size()), 48000);
+    both("playing the chain");
+    s.click("Play");
+    s.processor.preview.mix(nullptr, nullptr, 0, 48000);
+    s.click("3 Take 3");
+    both("printed clip");
+    s.click("Mix");
+    both("printed clip in the mix");
+    s.click("1 B");
+    both("audio clip in the mix");
+    s.click("Clip");
+    both("audio clip");
+    s.click("2 Take 2");
+    auto& sound = *s.find("Instrument sound", s.find("Piano roll")->getParentComponent());
+    const auto at = sound.getBoundsInParent().getCentre();
+    dynamic_cast<juce::FileDragAndDropTarget&>(*s.editor).fileDragMove({"/tmp/bass.wav"}, at.x, at.y);
+    both("a wav over the strip");
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "InstrumentSound.h"
 #include "Zone.h"
 
 namespace afterbar {
@@ -8,11 +9,13 @@ class TopBar final : public Zone {
   public:
     juce::TextButton fresh, open, save, example, undo, redo, account, detect, addPart, editPart, routing;
     juce::ComboBox destination;
+    ExportButton allMidi;
 
     TopBar() {
         button(fresh, "New");
         button(open, "Open");
         button(save, "Save");
+        button(allMidi, "Band MIDI").setButtonText("Drag all MIDI");
         button(example, "Load example").setButtonText("Try example");
         button(undo, "Undo");
         button(redo, "Redo");
@@ -32,12 +35,13 @@ class TopBar final : public Zone {
   private:
     // The commands are grouped by what they do, so the gaps between groups differ.
     void layout() override {
-        for (auto [c, x, w] : {std::tuple<juce::Component*, int, int>{&fresh, 191, 55},
-                               {&open, 249, 55},
-                               {&save, 307, 55},
-                               {&example, 370, 103},
-                               {&undo, 492, 53},
-                               {&redo, 549, 53},
+        for (auto [c, x, w] : {std::tuple<juce::Component*, int, int>{&fresh, 191, 42},
+                               {&open, 236, 46},
+                               {&save, 285, 44},
+                               {&allMidi, 333, 96},
+                               {&example, 434, 86},
+                               {&undo, 526, 46},
+                               {&redo, 575, 46},
                                {&addPart, 624, 85},
                                {&editPart, 713, 78},
                                {&destination, 797, 125},

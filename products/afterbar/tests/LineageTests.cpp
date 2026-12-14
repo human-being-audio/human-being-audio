@@ -268,7 +268,8 @@ TEST_CASE("Play context, Join and the song run each selected take's whole chain 
 
     SECTION("The roll names every section of the line") {
         Desk d(song);
-        d.control("Play context").onClick();
+        d.control("Chain").onClick();
+        d.control("Play").onClick();
         d.settle();
         auto& roll = d.control<Roll>("Piano roll");
         CHECK(roll.sections().size() == 6);

@@ -121,7 +121,8 @@ TEST_CASE("The Arp row creates free takes from the chosen chord clip, supports u
     CHECK(p.book.get().lane().takes.size() == 1);
     click("Redo");
     CHECK(p.book.get().lane().takes.size() == 2);
-    click("Play mix");
+    click("Mix");
+    click("Play");
     CHECK(splitMidi(bandMidi(p.book.get()), {}).size() == 5);
     auto img = editor->createComponentSnapshot(editor->getLocalBounds());
     juce::MemoryOutputStream png;
@@ -156,7 +157,8 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     roll.selected = 0;
     CHECK_FALSE(roll.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
     CHECK(s.p.book.get() == before);
-    control(ed, "Play clip").onClick();
+    control(ed, "Clip").onClick();
+    control(ed, "Play").onClick();
     picture(ed, "pending");
     REQUIRE(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     untilUI([&] { return !activity.isVisible(); });
@@ -280,7 +282,7 @@ TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves e
     auto generated = s.p.book.get();
     CHECK(generated.lane().pick == 2);
     CHECK(generated.bars == 6);
-    CHECK(control(ed, "Play mix").getToggleState());
+    CHECK(control(ed, "Mix").getToggleState());
     CHECK(requests == 1);
     control(ed, "Undo").onClick();
     CHECK(s.p.book.get().lane().takes.empty());
@@ -335,7 +337,7 @@ TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves e
         lane.takes.push_back(Take{lane.takes[size_t(i)].clip, "Later " + std::to_string(i)});
     lane.pick = 5;
     Session reopened(paged);
-    CHECK(control(*reopened.window, "Play mix").getToggleState());
+    CHECK(control(*reopened.window, "Mix").getToggleState());
     CHECK(control(*reopened.window, "2 Take 4").getButtonText().contains("Later 2"));
 }
 

@@ -12,6 +12,19 @@ class Cell final : public ExportButton {
     juce::Colour hue;
     bool chosen = false, focused = false, audible = true, pairing = false, onLine = false;
     juce::String origin;
+    // The clip's commands, which a right-click on a filled cell offers.
+    std::function<juce::PopupMenu()> menu;
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (!e.mods.isPopupMenu())
+            ExportButton::mouseDown(e);
+        else if (menu && data)
+            if (auto commands = menu(); commands.getNumItems() > 0)
+                commands.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (!e.mods.isPopupMenu())
+            ExportButton::mouseDrag(e);
+    }
     void paintButton(juce::Graphics& g, bool over, bool down) override {
         auto area = getLocalBounds().toFloat();
         const bool lit = chosen && data;
