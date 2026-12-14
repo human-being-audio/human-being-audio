@@ -2,6 +2,7 @@
 #include "SampleStore.h"
 
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 
 #include <algorithm>
 #include <cmath>
@@ -41,15 +42,8 @@ bool decodeSafeBase64(const juce::String& encoded, juce::MemoryBlock& out) {
 
 SampleStore::SampleStore(juce::AudioProcessorValueTreeState& state, Engine& engine) : state_(state), engine_(engine) {}
 
-bool SampleStore::isSupportedFile(const juce::File& file) {
-    if (!file.existsAsFile())
-        return false;
-    const auto ext = file.getFileExtension().toLowerCase();
-    return ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac" || ext == ".ogg" || ext == ".mp3";
-}
-
 bool SampleStore::importFile(const juce::File& file) {
-    if (!isSupportedFile(file))
+    if (!hba::host::isAudioFile(file.getFileName().toStdString()))
         return false;
     const auto loaded = hba::host::loadAudioFile(
         file, {.maxSeconds = kMaxImportSeconds, .maxFrames = static_cast<std::int64_t>(kMaxStoredFrames)});
