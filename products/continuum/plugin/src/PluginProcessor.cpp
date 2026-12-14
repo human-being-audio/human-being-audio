@@ -39,7 +39,7 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
-    dryDelay_.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
 }
@@ -76,14 +76,9 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::reset() {
-    engine_.reset();
-    dryDelay_.reset();
-    wasBypassed_ = false;
-}
+void PluginProcessor::reset() { engine_.reset(); }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    wasBypassed_ = true;
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
@@ -97,10 +92,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    if (wasBypassed_) {
-        engine_.clearAudio();
-        wasBypassed_ = false;
-    }
     if (letGoOfHeld_.exchange(false, std::memory_order_relaxed))
         engine_.letGoOfHeld();
     learn_.process(midi);
@@ -112,7 +103,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const hba::host::MonoInputWidener input(*this, buffer);
     const int mainCh = input.channels();
-    input.advance(dryDelay_);
+    if (input.advance(dryDelay_))
+        engine_.clearAudio();
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
@@ -141,6 +133,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, scL, scR);
+            dryDelay_.blend(offset, count, left, right);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
             inL = std::max(inL, sliceMeters.inPeakL);

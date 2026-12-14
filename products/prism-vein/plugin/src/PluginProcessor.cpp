@@ -46,10 +46,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
-void PluginProcessor::reset() {
-    engine_.reset();
-    dryDelay_.reset();
-}
+void PluginProcessor::reset() { engine_.reset(); }
 
 void PluginProcessor::prepareEngine() {
     const Params params = values_.snapshot();
@@ -63,7 +60,7 @@ void PluginProcessor::prepareEngine() {
     engine_.setCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.setChords(audioChords_);
-    dryDelay_.prepare(engine_.latencySamples());
+    dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -132,7 +129,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    bypassed_ = true;
     for (const auto event : midi)
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
@@ -151,11 +147,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     const hba::host::MonoInputWidener input(*this, buffer);
     const int mainCh = input.channels();
-    input.advance(dryDelay_);
-    if (bypassed_) { // back from bypass: what the engine held (rings, delays, the STFT) is from before it
-        engine_.reset();
-        bypassed_ = false;
-    }
+    if (input.advance(dryDelay_))
+        engine_.clearAudio();
 
     const bool isMono = mainCh == 1;
 
@@ -186,6 +179,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 seg.ppq += static_cast<double>(pos) * beatsPerSample;
             engine_.setTransport(seg);
             engine_.process(left, right, scL, scR, left, right, chunk);
+            dryDelay_.blend(pos, chunk, left, right);
             if (isMono)
                 for (int i = 0; i < chunk; ++i)
                     left[i] = 0.5f * (left[i] + right[i]);

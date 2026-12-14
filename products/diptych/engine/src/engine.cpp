@@ -250,7 +250,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the filters hold of their input: their paths, oversamplers, limiter and follower.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         for (auto& os : wetOs)
             os.reset();
         for (auto& os : dryOs)
@@ -261,13 +262,17 @@ struct Engine::Impl {
         switchMix = 1.0;
         wired = false;
         limiter.reset();
+        envState = 0.0;
+        activeHold = 0;
+        sampleIndex = 0;
+    }
 
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         for (auto& s : smooth)
             s.reset();
         for (auto* s : {&leanFirst, &leanSecond, &mix, &inputGain, &outputGain, &limitAmt, &ceiling, &envSensGain})
             s->reset();
-
-        envState = 0.0;
         noteCount = 0;
         activeNote = -1;
         glideSt = 0.0;
@@ -282,8 +287,6 @@ struct Engine::Impl {
         noteSeed = 0;
         sources = {};
         sends = {};
-        sampleIndex = 0;
-        activeHold = 0;
         telemetry = {};
     }
 
@@ -580,6 +583,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }

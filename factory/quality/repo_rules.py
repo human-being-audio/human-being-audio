@@ -1472,6 +1472,46 @@ def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_STATIC_JUCE_INITIALISER = re.compile(r"\bstatic\b[^;{}]*\bScopedJuceInitialiser_GUI\b")
+_UNCOUNTED_JUCE_START = re.compile(r"\b(?:initialiseJuce_GUI|shutdownJuce_GUI)\s*\(")
+
+
+_ENABLE_TESTING = re.compile(r"^[ \t]*enable_testing[ \t]*\(", re.MULTILINE | re.IGNORECASE)
+
+
+def product_enable_testing_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products whose CMake starts testing without hba_enable_catch2_tests (cmake/StudioProject.cmake), which is
+    what registers the CLAP host test for each CLAP the product builds."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith("products/") or not (path.endswith("CMakeLists.txt") or path.endswith(".cmake")):
+            continue
+        if not (root / path).is_file():
+            continue
+        text = "\n".join(line.split("#", 1)[0] for line in (root / path).read_text(encoding="utf-8").split("\n"))
+        for match in _ENABLE_TESTING.finditer(text):
+            hits.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
+def juce_initialiser_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Flag JUCE started any way but a local ScopedJuceInitialiser_GUI. A static one shuts JUCE down at exit, in
+    whatever order statics die, freeing JUCE's DeletedAtShutdown list after that list is gone when a test made it
+    first. initialiseJuce_GUI and shutdownJuce_GUI are not counted, so a scoped initialiser ending shuts JUCE down
+    under them, and a test after it runs with no message thread."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "ScopedJuceInitialiser_GUI" not in raw and "Juce_GUI" not in raw:
+            continue
+        for line_no, line in enumerate(strip_c(raw).split("\n"), 1):
+            if _STATIC_JUCE_INITIALISER.search(line) or _UNCOUNTED_JUCE_START.search(line):
+                hits.append(f"{path}:{line_no}: {line.strip()}")
+    return hits
+
+
 # <windows.h>, which JUCE includes, defines `near` and `far` as empty macros.
 _WINDOWS_MACRO_NAME = re.compile(r"\b(?:near|far)\b")
 _JUCE_SIDE = re.compile(

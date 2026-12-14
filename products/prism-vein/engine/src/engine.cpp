@@ -146,12 +146,12 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     reset();
 }
 
-void Engine::reset() noexcept HBA_NONBLOCKING {
+// What the effect holds of its input: the banks, the STFT and its frames, the delays, splits, oversamplers, shaper
+// and followers. The chord, the notes and the clocks stay.
+void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     b.lattice.reset();
     b.combs.reset();
-    b.modes = {};
-    b.combTable = {};
     for (auto& x : b.modeTame)
         x = 1.0;
     for (auto& x : b.latticeTameDb)
@@ -170,10 +170,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     for (auto* a : {&b.prevCarrReL, &b.prevCarrImL, &b.prevCarrReR, &b.prevCarrImR})
         for (auto& x : *a)
             x = 0.0f;
-    for (std::size_t m = 0; m < b.partialPhase.size(); ++m) {
-        b.partialPhase[m] = 2.399963229728653 * static_cast<double>(m); // golden-angle starts: no partials in phase
-        b.octavePhase[m] = 1.1 * static_cast<double>(m);
-    }
     for (auto& x : b.ringIn)
         x = 0.0f;
     for (auto& x : b.ringOut)
@@ -221,6 +217,18 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     dcL_.reset();
     dcR_.reset();
     grEnv_ = 1.0;
+    controlCountdown_ = 0;
+}
+
+void Engine::reset() noexcept HBA_NONBLOCKING {
+    clearAudio();
+    auto& b = *buf_;
+    b.modes = {};
+    b.combTable = {};
+    for (std::size_t m = 0; m < b.partialPhase.size(); ++m) {
+        b.partialPhase[m] = 2.399963229728653 * static_cast<double>(m); // golden-angle starts: no partials in phase
+        b.octavePhase[m] = 1.1 * static_cast<double>(m);
+    }
     for (auto* s : {&smInput_, &smOutput_, &smSub_, &smColor_, &smShield_, &smGrit_, &smSplit_, &smTalk_, &smMidiGate_,
                     &smMatch_})
         s->reset();
@@ -237,7 +245,6 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
 
     control_ = {};
     control_.played = params_;
-    controlCountdown_ = 0;
     voices_ = {};
     for (auto& x : voiceLog2_)
         x = 0.0;

@@ -19,11 +19,6 @@ using namespace pv;
 using Catch::Approx;
 
 namespace {
-struct ScopedJuceGui {
-    ScopedJuceGui() { juce::initialiseJuce_GUI(); }
-    ~ScopedJuceGui() { juce::shutdownJuce_GUI(); }
-};
-
 juce::RangedAudioParameter& parameter(PluginProcessor& proc, ParamId id) {
     auto* p = proc.state.getParameter(juce::String(std::string(spec(id).key)));
     REQUIRE(p != nullptr);
@@ -55,7 +50,7 @@ ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(
 
 TEST_CASE("The 50 factory presets load in six categories and every one plays finite audio with MIDI",
           "[plugin][presets]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     REQUIRE(proc->presets.all().size() == 50);
     std::set<std::string> categories;
@@ -88,7 +83,7 @@ TEST_CASE("The 50 factory presets load in six categories and every one plays fin
 
 TEST_CASE("Prism Vein takes mono or stereo in to the same out, or mono to stereo, with an optional sidechain",
           "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     juce::AudioProcessor::BusesLayout stereo;
     stereo.inputBuses.add(juce::AudioChannelSet::stereo());
@@ -107,7 +102,7 @@ TEST_CASE("Prism Vein takes mono or stereo in to the same out, or mono to stereo
 }
 
 TEST_CASE("Prism Vein reports the spectral latency, or the grit's alone at zero latency", "[plugin]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
     CHECK(proc->getLatencySamples() == Engine::kFftSize + Engine::gritLatencySamples(2));
@@ -120,7 +115,7 @@ TEST_CASE("Prism Vein reports the spectral latency, or the grit's alone at zero 
 }
 
 TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reported latency", "[plugin][bypass]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     auto& latencyMode = parameter(*proc, ParamId::latencyMode);
     for (double rate : {44100.0, 96000.0}) {
@@ -151,7 +146,7 @@ TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reporte
 }
 
 TEST_CASE("Prism Vein renders a host block beyond the prepared size, mono and stereo", "[plugin][oversized]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
     juce::MidiBuffer midi;
@@ -174,7 +169,7 @@ TEST_CASE("Prism Vein renders a host block beyond the prepared size, mono and st
 
 TEST_CASE("A fresh Prism Vein instance's engine reads the factory preset the host and editor show",
           "[plugin][presets]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     REQUIRE(proc->presets.currentIndex() == 0);
     const auto params = proc->currentParams();
@@ -190,7 +185,7 @@ TEST_CASE("A fresh Prism Vein instance's engine reads the factory preset the hos
 }
 
 TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typed values", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     const auto& parameters = proc->getParameters();
     REQUIRE(parameters.size() == kParamCount);
@@ -215,7 +210,7 @@ TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typ
 }
 
 TEST_CASE("State round-trips parameters, chords, routes, macro names and curves", "[plugin][state]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     model.set(ParamId::color, 0.41f);
@@ -245,7 +240,7 @@ TEST_CASE("State round-trips parameters, chords, routes, macro names and curves"
 
 TEST_CASE("A session starts from the defaults: what it does not carry reads as a new instance has it",
           "[plugin][state]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     model.set(ParamId::tame, 0.9f);
@@ -312,7 +307,7 @@ juce::MemoryBlock fixtureComponentState() {
 } // namespace
 
 TEST_CASE("The release recall fixture restores the values factory/release expects", "[plugin][state]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     const auto state = fixtureComponentState();
     proc->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
@@ -324,7 +319,7 @@ TEST_CASE("The release recall fixture restores the values factory/release expect
 // Writes the plug-in's blob for a new fixture (run by hand: pv_plugin_tests "[.fixture]"); the release fixture wraps
 // it in the VST3 component-state XML.
 TEST_CASE("Write the recall fixture's component state", "[.fixture]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->presets.load(static_cast<int>(proc->presets.all().size()) - 1);
     parameter(*proc, ParamId::color).setValueNotifyingHost(0.77f);
@@ -338,7 +333,7 @@ TEST_CASE("Write the recall fixture's component state", "[.fixture]") {
 #endif
 
 TEST_CASE("Undo: nudges coalesce, a drag is a step, a session load clears history", "[plugin][history]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     const float color0 = model.get(ParamId::color);
@@ -365,7 +360,7 @@ TEST_CASE("Undo: nudges coalesce, a drag is a step, a session load clears histor
 }
 
 TEST_CASE("A matrix edit, a rename, a chord and a curve stroke are each one undo step", "[plugin][history]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     hba::kit::Model& kit = model;
@@ -405,7 +400,7 @@ TEST_CASE("A matrix edit, a rename, a chord and a curve stroke are each one undo
 }
 
 TEST_CASE("A and B each hold their own chords and routes", "[plugin][history]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     const Chords a = model.chords();
@@ -423,7 +418,7 @@ TEST_CASE("A and B each hold their own chords and routes", "[plugin][history]") 
 }
 
 TEST_CASE("A macro routed to Color plays, and the engine reports it played", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 512);
     PluginModel model(*proc);
@@ -448,7 +443,7 @@ TEST_CASE("A macro routed to Color plays, and the engine reports it played", "[p
 }
 
 TEST_CASE("A held MIDI chord is captured into a slot as one undo step", "[plugin][history]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
     PluginModel model(*proc);
@@ -469,7 +464,7 @@ TEST_CASE("A held MIDI chord is captured into a slot as one undo step", "[plugin
 }
 
 TEST_CASE("A handle's value stored through the routes plays at the target, with a macro on it", "[plugin][host]") {
-    ScopedJuceGui gui;
+    const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     PluginModel model(*proc);
     proc->setRoutes(ModRoutes{});

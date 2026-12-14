@@ -144,7 +144,7 @@ endfunction()
 function(hba_add_clap_juce_extensions)
     set(clap_sha256 30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca)
     set(clap_helpers_sha256 e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf)
-    set(clap_juce_sha256 6a3c515103f4f09355fbccd26d72c16b5c6149897c5348c5fd867a99d419a7aa)
+    set(clap_juce_sha256 f3c333524ef915401876b51aa5161b8f8371cdd7864798a711edb71e38d5c205)
     CPMAddPackage(
         NAME clap_source
         VERSION 1.2.10
@@ -158,22 +158,28 @@ function(hba_add_clap_juce_extensions)
         URL_HASH SHA256=${clap_helpers_sha256}
         DOWNLOAD_ONLY YES
     )
-    set(clap_juce_patch
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/clap-juce-extensions-text-to-value-utf8.cmake")
+    set(clap_juce_patches
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/clap-juce-extensions-text-to-value-utf8.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/clap-juce-extensions-callback-lock-and-tail.cmake")
     # CPM never fills or patches a cached source directory again, so the wrapper's is keyed on all three archives and
-    # the patch.
-    file(SHA256 "${clap_juce_patch}" clap_juce_patch_digest)
-    string(SHA1 clap_juce_cache_key
-        "${clap_juce_sha256};${clap_sha256};${clap_helpers_sha256};${clap_juce_patch_digest}")
+    # the patches.
+    set(clap_juce_cache_key "${clap_juce_sha256};${clap_sha256};${clap_helpers_sha256}")
+    set(clap_juce_patch_steps "")
+    foreach(patch IN LISTS clap_juce_patches)
+        file(SHA256 "${patch}" digest)
+        string(APPEND clap_juce_cache_key ";${digest}")
+        list(APPEND clap_juce_patch_steps COMMAND "${CMAKE_COMMAND}" -P "${patch}")
+    endforeach()
+    string(SHA1 clap_juce_cache_key "${clap_juce_cache_key}")
     string(SUBSTRING "${clap_juce_cache_key}" 0 12 clap_juce_cache_key)
     CPMAddPackage(
         NAME clap-juce-extensions
         CUSTOM_CACHE_KEY "${clap_juce_cache_key}"
-        URL "https://github.com/free-audio/clap-juce-extensions/archive/1a1f724153f7fe9960804b045d8d708f3eb29ac3.tar.gz"
+        URL "https://github.com/free-audio/clap-juce-extensions/archive/6da5b6dc5b3c342c99409410c2251c3f95a0b761.tar.gz"
         URL_HASH SHA256=${clap_juce_sha256}
         PATCH_COMMAND "${CMAKE_COMMAND}" -E copy_directory "${clap_source_SOURCE_DIR}" clap-libs/clap
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${clap_helpers_source_SOURCE_DIR}" clap-libs/clap-helpers
-            COMMAND "${CMAKE_COMMAND}" -P "${clap_juce_patch}"
+            ${clap_juce_patch_steps}
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
     )

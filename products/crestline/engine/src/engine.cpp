@@ -106,7 +106,8 @@ struct Engine::Impl {
         reset();
     }
 
-    void reset() noexcept HBA_NONBLOCKING {
+    // What the chain holds of its input: the chirp, compressor, clipper, limiter, delays, meters and follower.
+    void clearAudio() noexcept HBA_NONBLOCKING {
         chirp.reset();
         ott.reset();
         clip.reset();
@@ -116,14 +117,21 @@ struct Engine::Impl {
         inLoudness.reset();
         wetLoudness.reset();
         outLoudness.reset();
+        envFollower = 0.0;
+        horizonCounter = 0;
+        horizonSilentCols = kHorizonHistory;
+        horInPeak = horChirpPeak = horOutPeak = 0.0f;
+        chirpInPeakSmooth = chirpOutPeakSmooth = 0.0;
+    }
 
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
         inputGainSmooth.reset();
         outputGainSmooth.reset();
         mixSmooth.reset();
         autoGainSmooth.snap(1.0);
         keyGlideValue = keyGlideTarget;
         keyGlidePrimed = false;
-        envFollower = 0.0;
         lastEnvSensLin = 1.0;
         envSensPrimed = false;
         freePpq = 0.0;
@@ -133,12 +141,6 @@ struct Engine::Impl {
         releaseNotePpq = -1.0;
         noteSeed = 0;
         tickClock = {};
-
-        horizonCounter = 0;
-        horizonSilentCols = kHorizonHistory;
-        horInPeak = horChirpPeak = horOutPeak = 0.0f;
-        chirpInPeakSmooth = chirpOutPeakSmooth = 0.0;
-
         telemetry = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.latencySamples = latencySamples;
@@ -545,6 +547,7 @@ Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int maxBlockSize) { impl_->prepare(sampleRate, maxBlockSize); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
+void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 

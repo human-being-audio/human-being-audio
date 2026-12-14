@@ -23,6 +23,7 @@ std::string sectionOf(const sb::ParamSpec& spec, std::size_t) {
     case ParamGroup::shell:
         return "Shell";
     case ParamGroup::wire:
+        return spec.id >= ParamId::attackWidth ? "Strike" : "Wire";
     case ParamGroup::click:
         return "Wire";
     case ParamGroup::punch:

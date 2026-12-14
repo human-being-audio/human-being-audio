@@ -22,16 +22,6 @@
 #include <vector>
 
 namespace {
-struct JuceGuard {
-    JuceGuard() { juce::initialiseJuce_GUI(); }
-    ~JuceGuard() { juce::shutdownJuce_GUI(); }
-};
-
-JuceGuard& ensureJuce() {
-    static JuceGuard guard;
-    return guard;
-}
-
 float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
     float peak = 0.0f;
     for (int ch = 0; ch < buf.getNumChannels(); ++ch) {
@@ -136,7 +126,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 } // namespace
 
 TEST_CASE("Valence processor loads all 72 factory presets with finite bounded stereo audio", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -175,7 +165,7 @@ TEST_CASE("Valence processor loads all 72 factory presets with finite bounded st
 }
 
 TEST_CASE("Valence state round-trip, Undo/Redo, and A/B history persist", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     vl::PluginModel model(proc);
@@ -239,7 +229,7 @@ TEST_CASE("Valence state round-trip, Undo/Redo, and A/B history persist", "[plug
 }
 
 TEST_CASE("Valence: a Quality change records no undo step and keeps redo", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     vl::PluginModel model(proc);
@@ -267,7 +257,7 @@ TEST_CASE("Valence: a Quality change records no undo step and keeps redo", "[plu
 }
 
 TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     vl::PluginModel model(proc);
@@ -295,7 +285,7 @@ TEST_CASE("Valence takes back a drawn LFO shape and its switch-on in one Undo", 
 }
 
 TEST_CASE("Valence renders a mono host block beyond prepared size", "[plugin][oversized]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     auto layout = proc.getBusesLayout();
     layout.outputBuses.set(0, juce::AudioChannelSet::mono());
@@ -312,7 +302,7 @@ TEST_CASE("Valence renders a mono host block beyond prepared size", "[plugin][ov
 }
 
 TEST_CASE("Valence imports a normal WAV and restores it from session state", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -334,7 +324,7 @@ TEST_CASE("Valence imports a normal WAV and restores it from session state", "[p
 }
 
 TEST_CASE("Valence: a dropped WAV switches to its bank inside host gestures, as one undo step", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -376,7 +366,7 @@ TEST_CASE("Valence: a dropped WAV switches to its bank inside host gestures, as 
 }
 
 TEST_CASE("Valence saves no preset under an empty name and keeps the current one", "[plugin][presets]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     const auto name = proc.presets.currentName();
     const auto count = proc.presets.all().size();
@@ -386,7 +376,7 @@ TEST_CASE("Valence saves no preset under an empty name and keeps the current one
 }
 
 TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -425,7 +415,7 @@ TEST_CASE("Valence rejects WAV headers with absurd sample rates", "[plugin][impo
 }
 
 TEST_CASE("Valence rejects WAV files with more channels than the studio's loader reads", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -449,7 +439,7 @@ TEST_CASE("Valence rejects WAV files with more channels than the studio's loader
 }
 
 TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][import]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     TempDir tmp;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -484,7 +474,7 @@ TEST_CASE("Valence scrubs NaN and Inf from imported float WAVs", "[plugin][impor
 }
 
 TEST_CASE("Valence ignores user WAV state with a forged length prefix", "[plugin][state]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     // JUCE allocates whatever byte count precedes the '.', so none of these may reach the decoder
     for (const char* forged :
          {"-1.AAAA", "2000000000.AAAA", "99999999999.AAAA", "32770.AAAA", "30.AAAA", "x1.AAAA", "AAAA", ".AAAA"}) {
@@ -571,7 +561,7 @@ TEST_CASE("Valence keeps sixteen matrix slots and loads eight-slot sessions", "[
 }
 
 TEST_CASE("Valence host parameters read typed values and factory presets carry named macros", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     // A host's own value entry goes through the parameter: it reads what the editor shows.
@@ -795,7 +785,7 @@ void prepareForTail(vl::PluginProcessor& proc, int rate, int block) {
 } // namespace
 
 TEST_CASE("Valence rings out inside the tail it reports", "[plugin][tail]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     constexpr int rate = 22050, block = 256;
 
     SECTION("longest release, delay and reverb, loudest output") {
@@ -827,7 +817,7 @@ TEST_CASE("Valence rings out inside the tail it reports", "[plugin][tail]") {
 }
 
 TEST_CASE("Valence's reported tail covers the longest release a route can reach", "[plugin][tail]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     setReal(proc, "ampRelease", 0.1f);
@@ -850,7 +840,7 @@ TEST_CASE("Valence's reported tail covers the longest release a route can reach"
 }
 
 TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one", "[plugin]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
     vl::PluginProcessor shipping;
     const auto& shipped = shipping.presets.all();
@@ -912,7 +902,7 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
 }
 
 TEST_CASE("Valence's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     const auto cutoff = vl::ParamId::cutoff1;
     const auto factoryCutoff = [](const vl::PluginProcessor& p, int index) {
         REQUIRE(index < static_cast<int>(p.presets.all().size()));
@@ -1023,7 +1013,7 @@ TEST_CASE("Valence's factory presets are the host's programs, picked as the libr
 }
 
 TEST_CASE("Valence bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     // One plain saw, driven hard, with nothing after it that moves: what is off its harmonics is folding.
     hba::host::BounceSetup setup;
     setup.patch = [](juce::AudioProcessor& p) {
@@ -1144,7 +1134,7 @@ double peakHzIn(const std::vector<float>& x, double lo, double hi) {
 
 TEST_CASE("Valence plays an MPE controller: each member channel's note bends and is pressed on its own",
           "[plugin][mpe]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     using M = juce::MidiMessage;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
@@ -1181,7 +1171,7 @@ TEST_CASE("Valence plays an MPE controller: each member channel's note bends and
 }
 
 TEST_CASE("Valence without MPE plays every channel as one, as it always did", "[plugin][mpe]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     using M = juce::MidiMessage;
     // Two notes, then the wheel, pressure (channel and polyphonic), slide and the mod wheel, on the channels given.
     const auto render = [](bool probe, bool mpe, int a, int b) {
@@ -1221,7 +1211,7 @@ TEST_CASE("Valence without MPE plays every channel as one, as it always did", "[
 
 TEST_CASE("Valence keeps MPE in the session; presets, A/B and Undo leave it, and older sessions play without it",
           "[plugin][mpe][state]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     vl::PluginModel model(proc);
@@ -1251,7 +1241,7 @@ TEST_CASE("Valence keeps MPE in the session; presets, A/B and Undo leave it, and
 
 TEST_CASE("Valence with MPE: a member channel's pedal, All Notes Off and polyphonic pressure reach its own notes alone",
           "[plugin][mpe]") {
-    ensureJuce();
+    const juce::ScopedJuceInitialiser_GUI gui;
     using M = juce::MidiMessage;
     vl::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);

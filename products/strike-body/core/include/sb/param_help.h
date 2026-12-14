@@ -11,7 +11,7 @@
 
 namespace sb {
 
-inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 71> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"punch",
      "Deepens and quickens the pitch drop and adds body FM, tension, click, wire duck, scoop and drive together."},
@@ -107,6 +107,14 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"shellMute", "Silences the shell layer, unless Layer Solo picks a layer."},
     {"wireMute", "Silences the wire and the click, unless Layer Solo picks a layer."},
     {"layerSolo", "Plays only the body, the shell, or the wire and click, whatever the mutes say."},
+    {"dynamics",
+     "Scales the hit after Drive and Limiter independently of Force, with 6 dB per velocity halving at 100%."},
+    {"attackWidth",
+     "Starts the wire at this width and the shell at this fraction of Spread when Width Time is above zero."},
+    {"widthTime", "Sets the time to reach Wire Width and shell Spread, with zero applying both from the start."},
+    {"clapHands", "Excites the wire with two to four strikes, starting Wire Decay on the last one."},
+    {"clapGap", "Sets the average time between strikes of the clap."},
+    {"clapTexture", "Moves from short, evenly spaced contacts to softer, longer bursts with looser timing."},
 }};
 
 } // namespace sb

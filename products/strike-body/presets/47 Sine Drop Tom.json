@@ -59,7 +59,7 @@
     "roomAmt": 0.2,
     "subMono": true,
     "limiter": true,
-    "outputDb": -1.5,
+    "outputDb": -5.8,
     "env1Time": 300.0,
     "env2Time": 80.0,
     "lfoShape": "Sine",
@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.59,
     "macroNames": [
         "Bright",
         "Pitch",
