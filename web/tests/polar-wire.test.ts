@@ -4,12 +4,17 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { test } from "node:test";
 
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+
 import { STUDIO } from "../lib/catalog.ts";
-import { completedOrder, createCheckout } from "../lib/checkout.ts";
-import type { FetchLike } from "../lib/checkout.ts";
 import { paidOrdersSince } from "../lib/email-list.ts";
-import { storeStatus } from "../lib/store-status.ts";
-import { BUNDLE, storeKey } from "../lib/store.ts";
+import { BUNDLE, checkoutHref, storeKey } from "../lib/store.ts";
+import { analyticsWith } from "../server/analytics.ts";
+import { completedOrder, startCheckout } from "../server/checkout.ts";
+import { PolarLive } from "../server/polar.ts";
+import { storeStatus } from "../server/store-status.ts";
+import { environment, runWith } from "./effect.ts";
 
 // Polar answers a request without Polar-Version at its Current version, which moves on Polar's
 // schedule. This Polar is a local server: each request the site makes reaches it through the
@@ -46,6 +51,7 @@ const answerFor = (
         metadata: { buyer: NONCE, item: BUNDLE },
         product: { name: "All Plugins" },
         status: "succeeded",
+        url: `https://sandbox.polar.sh/checkout/${CHECKOUT}`,
       },
       status: 200,
     };
@@ -56,7 +62,12 @@ const answerFor = (
         items: [
           {
             checkout_id: CHECKOUT,
+            currency: "usd",
             customer: { created_at: new Date(now).toISOString() },
+            metadata: { buyer: NONCE, item: BUNDLE },
+            net_amount: 19_900,
+            refunded_amount: 0,
+            status: "paid",
           },
         ],
         pagination: { max_page: 1, total_count: 1 },
@@ -112,8 +123,11 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
   const polar = await listen(arrivals);
   t.after(polar.close);
   const aimedAt = new Set<string>();
-  const wire: FetchLike = async (input, init) => {
-    const url = new URL(String(input));
+  const wire = async (
+    input: string | URL | Request,
+    init?: RequestInit
+  ): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : input);
     aimedAt.add(url.origin);
     return await fetch(`${polar.origin}${url.pathname}${url.search}`, init);
   };
@@ -121,16 +135,33 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
     POLAR_ACCESS_TOKEN: "polar_oat_test",
     POLAR_PRODUCT_IDS: JSON.stringify({ [storeKey(BUNDLE)]: "prod-1" }),
   };
-
-  const checkout = await createCheckout(
-    { item: BUNDLE, origin: "https://example.test", productId: "prod-1" },
-    env,
-    wire
+  // The server's own fetch, aimed at the local Polar.
+  const layer = Layer.mergeAll(
+    PolarLive,
+    analyticsWith(async () => {
+      await Promise.resolve();
+    })
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FetchHttpClient.layer,
+        Layer.succeed(FetchHttpClient.Fetch, wire),
+        environment(env)
+      )
+    )
   );
-  assert.equal(checkout.url, "https://sandbox.polar.sh/checkout/c1");
-  const order = await completedOrder(CHECKOUT, NONCE, env, wire);
+
+  const checkout = await runWith(
+    layer,
+    startCheckout(new Request(`https://example.test${checkoutHref(BUNDLE)}`))
+  );
+  assert.equal(
+    checkout.headers.get("Location"),
+    "https://sandbox.polar.sh/checkout/c1"
+  );
+  const order = await runWith(layer, completedOrder(CHECKOUT, NONCE));
   assert.equal(order.portal, PORTAL);
-  const report = await storeStatus(env, wire, [storeKey(BUNDLE)]);
+  const report = await runWith(layer, storeStatus([storeKey(BUNDLE)]));
   assert.equal(report.polar, 200);
   assert.deepEqual(await paidOrdersSince(new Date(0), env, wire), []);
 
@@ -150,7 +181,7 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
     assert.equal(
       arrival.version,
       STUDIO.store.polarVersion,
-      `${arrival.method} ${arrival.path} reached Polar without Polar-Version ${STUDIO.store.polarVersion}: send polarHeaders(env) from lib/checkout.ts`
+      `${arrival.method} ${arrival.path} reached Polar without Polar-Version ${STUDIO.store.polarVersion}: send the Polar service's requests (server/polar.ts), or polarHeaders(env) from lib/store.ts`
     );
   }
 });

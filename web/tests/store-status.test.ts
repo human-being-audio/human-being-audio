@@ -3,12 +3,17 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+
 import { STUDIO } from "../lib/catalog.ts";
-import type { FetchLike } from "../lib/checkout.ts";
 import { OPT_IN_FIELD } from "../lib/email-list.ts";
 import type { StoreStatusReport } from "../lib/store-status.ts";
-import { OFFERED, storeStatus } from "../lib/store-status.ts";
+import { OFFERED } from "../lib/store-status.ts";
 import { BUNDLE, PAID_SLUGS, storeKey } from "../lib/store.ts";
+import { PolarLive } from "../server/polar.ts";
+import { storeStatus, storeStatusResponse } from "../server/store-status.ts";
+import { capturedLogs, environment, fakeFetch, runWith } from "./effect.ts";
 
 interface PolarFixtureProduct {
   id: string;
@@ -22,10 +27,6 @@ interface PolarFixtureAnswer {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-
-const noop = (): void => {
-  // Intentional silence for console mocks.
-};
 
 // Polar's answer to the site's product read, and what /api/store makes of it, which
 // factory/release/test_store_watch.py judges.
@@ -84,21 +85,36 @@ const ENV = {
   POLAR_SERVER: "production",
 } as const;
 
-interface RecordedCall {
-  url: URL;
-  init: RequestInit | undefined;
-}
-
-const polar = (
-  response: Response | (() => Promise<Response>)
-): { calls: RecordedCall[]; send: FetchLike } => {
-  const calls: RecordedCall[] = [];
-  const send: FetchLike = async (url, init) => {
-    calls.push({ init, url: new URL(url) });
-    return typeof response === "function" ? await response() : response.clone();
-  };
-  return { calls, send };
+const services = (
+  respond: Parameters<typeof fakeFetch>[0],
+  variables: Record<string, string>
+) => {
+  const fetch = fakeFetch(respond);
+  const logs = capturedLogs();
+  const layer = PolarLive.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FetchHttpClient.layer,
+        fetch.layer,
+        environment(variables),
+        logs.layer
+      )
+    )
+  );
+  return { calls: fetch.calls, layer, logs: logs.logs };
 };
+
+// The store status of a deployment with these variables, from a Polar that answers `respond`.
+const statusOf = async (
+  respond: Parameters<typeof fakeFetch>[0],
+  variables: Record<string, string> = ENV
+) => {
+  const { calls, layer, logs } = services(respond, variables);
+  const report = await runWith(layer, storeStatus(KEYS));
+  return { calls, logs, report };
+};
+
+const products = (): Response => Response.json(rawAnswer);
 
 void test("the store status covers every item the site offers", () => {
   assert.deepEqual(OFFERED, [...PAID_SLUGS, BUNDLE].map(storeKey));
@@ -109,16 +125,14 @@ void test("the store status covers every item the site offers", () => {
 });
 
 void test("the store status reports Polar's answer for each configured product", async () => {
-  const { send } = polar(Response.json(rawAnswer));
-  assert.deepEqual(
-    await storeStatus(ENV, send, KEYS),
-    readFixtureJson("site.json")
-  );
+  const { logs, report } = await statusOf(products);
+  assert.deepEqual(report, readFixtureJson("site.json"));
+  assert.deepEqual(logs, []);
 });
 
 void test("the store status names no token, product id, benefit id or custom field id", async () => {
-  const { send } = polar(Response.json(rawAnswer));
-  const text = JSON.stringify(await storeStatus(ENV, send, KEYS));
+  const { report } = await statusOf(products);
+  const text = JSON.stringify(report);
   const ids = answer.items.flatMap((product) => [
     product.id,
     ...product.benefits.map(({ id }) => id),
@@ -154,65 +168,60 @@ void test("the store watch looks for the checkbox the site reads from each order
 });
 
 void test("the site reads every configured product from Polar in one versioned request", async () => {
-  const { calls, send } = polar(Response.json(rawAnswer));
-  await storeStatus(ENV, send, KEYS);
+  const { calls } = await statusOf(products);
   assert.equal(calls.length, 1);
   const [firstCall] = calls;
   assert.ok(firstCall !== undefined);
-  const { url, init } = firstCall;
+  const url = new URL(firstCall.request.url);
   assert.equal(
     `${url.origin}${url.pathname}`,
     "https://api.polar.sh/v1/products/"
   );
   assert.deepEqual(url.searchParams.getAll("id"), [cutline, lineage, edition]);
   assert.equal(url.searchParams.get("limit"), "100");
-  const headers = new Headers(init?.headers);
+  const { headers } = firstCall.request;
   assert.equal(headers.get("Authorization"), "Bearer polar_oat_test");
   assert.equal(headers.get("Polar-Version"), STUDIO.store.polarVersion);
 });
 
-void test("a refused token or a silent Polar leaves every product unread", async (t) => {
-  const refused = await storeStatus(
-    ENV,
-    polar(new Response("expired", { status: 401 })).send,
-    KEYS
+void test("a refused token or a silent Polar leaves every product unread", async () => {
+  const refused = await statusOf(
+    () => new Response("expired", { status: 401 })
   );
-  assert.equal(refused.polar, 401);
-  assert.equal(refused.token, true);
+  assert.equal(refused.report.polar, 401);
+  assert.equal(refused.report.token, true);
   for (const key of KEYS) {
-    assert.equal(refused.items[key]?.product, null, key);
+    assert.equal(refused.report.items[key]?.product, null, key);
   }
-  assert.equal(refused.items.cutline?.configured, true);
-  const logged = t.mock.method(console, "error", noop);
-  const silent = await storeStatus(
-    ENV,
-    polar(async () => await Promise.reject(new Error("timeout"))).send,
-    KEYS
-  );
-  assert.equal(silent.polar, 0);
-  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(refused.report.items.cutline?.configured, true);
+  assert.deepEqual(refused.logs, [], "the watch says what a refusal means");
+  for (const respond of [
+    async () => await Promise.reject(new Error("timeout")),
+    () => new Response("<html>"),
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop -- one Polar at a time
+    const silent = await statusOf(respond);
+    assert.equal(silent.report.polar, 0);
+    assert.equal(silent.calls.length, 1, "the store watch asks again itself");
+    assert.equal(silent.logs.length, 1);
+    assert.equal(silent.logs[0]?.level, "Error");
+  }
 });
 
 void test("without a token or a product id the site asks Polar nothing", async () => {
-  await Promise.all(
-    [
-      { ...ENV, POLAR_ACCESS_TOKEN: "" },
-      { ...ENV, POLAR_PRODUCT_IDS: "{}" },
-    ].map(async (env) => {
-      const { calls, send } = polar(Response.json(rawAnswer));
-      const status = await storeStatus(env, send, KEYS);
-      assert.equal(calls.length, 0);
-      assert.equal(status.polar, null);
-      assert.equal(status.token, env.POLAR_ACCESS_TOKEN.length > 0);
-    })
-  );
-  const sandbox = await storeStatus(
-    {},
-    polar(Response.json(rawAnswer)).send,
-    KEYS
-  );
-  assert.equal(sandbox.server, "sandbox");
-  assert.deepEqual(sandbox.items["tract-form"], {
+  for (const variables of [
+    { ...ENV, POLAR_ACCESS_TOKEN: "" },
+    { ...ENV, POLAR_PRODUCT_IDS: "{}" },
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop -- one deployment at a time
+    const { calls, report } = await statusOf(products, variables);
+    assert.equal(calls.length, 0);
+    assert.equal(report.polar, null);
+    assert.equal(report.token, variables.POLAR_ACCESS_TOKEN.length > 0);
+  }
+  const sandbox = await statusOf(products, {});
+  assert.equal(sandbox.report.server, "sandbox");
+  assert.deepEqual(sandbox.report.items["tract-form"], {
     configured: false,
     product: null,
   });
@@ -282,28 +291,13 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
   };
 };
 
-void test("GET /api/store answers fresh JSON", async (t) => {
-  const saved = Object.fromEntries(
-    Object.keys(ENV).map((key) => [key, process.env[key]])
-  );
-  t.after(() => {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) {
-        Reflect.deleteProperty(process.env, key);
-      } else {
-        process.env[key] = value;
-      }
-    }
-  });
-  Object.assign(process.env, ENV);
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async () => await Promise.resolve(Response.json(rawAnswer))
-  );
-  const { GET, dynamic } = await import("../app/api/store/route.ts");
+void test("GET /api/store answers fresh JSON", async () => {
+  const { dynamic } = await import("../app/api/store/route.ts");
   assert.equal(dynamic, "force-dynamic");
-  const response = await GET();
+  const response = await runWith(
+    services(products, ENV).layer,
+    storeStatusResponse()
+  );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   const status = parseStoreStatus(await response.json());

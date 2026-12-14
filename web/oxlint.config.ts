@@ -7,7 +7,11 @@ import react from "ultracite/oxlint/react";
 
 // Code that is all Effect reaches the outside world only through its services: the HTTP client, the
 // Clock, the logger, Config. A route under app/api joins this list once it is a route(...) handler.
-const EFFECT_ONLY = ["server/**"];
+const EFFECT_ONLY = [
+  "server/**",
+  "app/api/checkout/route.ts",
+  "app/api/store/route.ts",
+];
 
 export default defineConfig({
   env: core.env,

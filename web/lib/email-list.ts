@@ -2,11 +2,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { EXPERIMENTS, isProductSlug } from "./catalog.ts";
-import type { FetchLike } from "./checkout.ts";
-import { polarHeaders } from "./checkout.ts";
 import { escapeHtml } from "./digest.ts";
-import type { StoreEnv } from "./store.ts";
-import { polarApi, SUPPORT_EMAIL } from "./store.ts";
+import type { FetchLike, StoreEnv } from "./store.ts";
+import { polarApi, polarHeaders, SUPPORT_EMAIL } from "./store.ts";
 import { isName } from "./utm.ts";
 
 // The email list lives in Resend: the site stores nothing. Resend sends the one mail the site

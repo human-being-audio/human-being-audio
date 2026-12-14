@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
-import { BUYER_COOKIE, completedOrder } from "../../lib/checkout.ts";
+import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import { REFUND_DAYS } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { BUNDLE, nameOf, PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
+import { completedOrder } from "../../server/checkout.ts";
+import { run } from "../../server/runtime.ts";
 import TrackOnce from "./track-once.tsx";
 
 export const metadata: Metadata = {
@@ -31,9 +33,8 @@ interface ThanksPageProps {
 const ThanksPage = async ({ searchParams }: ThanksPageProps) => {
   const { checkout_id: checkoutId } = await searchParams;
   const cookieStore = await cookies();
-  const order = await completedOrder(
-    checkoutId,
-    cookieStore.get(BUYER_COOKIE)?.value
+  const order = await run(
+    completedOrder(checkoutId, cookieStore.get(BUYER_COOKIE)?.value)
   );
   return (
     <main className="page" id="main">
