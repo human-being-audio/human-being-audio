@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 
 #include <algorithm>
@@ -73,7 +74,7 @@ bool PluginModel::importSampleFile(const juce::File& file) {
 void PluginModel::openSampleBrowser() {
     fileChooser_ = std::make_unique<juce::FileChooser>("Load Audio Sample into Tessera",
                                                        juce::File::getSpecialLocation(juce::File::userMusicDirectory),
-                                                       "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+                                                       hba::host::audioFileWildcards());
     constexpr auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     fileChooser_->launchAsync(flags, [this](const juce::FileChooser& chooser) {
         const auto file = chooser.getResult();

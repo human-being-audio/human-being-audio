@@ -36,12 +36,12 @@ double rotatorCoef(double poleHz, double rate) noexcept {
     return (g - 1.0) / (g + 1.0);
 }
 
-// An SVF section's low, band and all-pass outputs from its g and k at `hz`.
+// An SVF section's low, band and all-pass outputs from its g and k.
 struct SvfOut {
     Complex low, band, high, all;
 };
-SvfOut svfAt(double g, double k, double hz, double rate) noexcept {
-    const Complex s = bilinearS(hz, rate, g);
+SvfOut svfAt(double g, double k, double w) noexcept {
+    const Complex s = kJ * (w / std::max(g, 1.0e-12));
     const Complex d = s * s + k * s + 1.0;
     return {1.0 / d, s / d, s * s / d, (s * s - k * s + 1.0) / d};
 }
@@ -69,18 +69,24 @@ SectionCoefs sectionCoefs(const SectionSpec& s, double rate) noexcept HBA_NONBLO
     return c;
 }
 
-Complex bilinearS(double hz, double rate, double g) noexcept {
-    const double w = std::tan(kPi * std::clamp(hz, 0.0, 0.4999999 * rate) / rate);
-    return kJ * (w / std::max(g, 1.0e-12));
+namespace {
+// tan(pi hz / rate): every section's S at `hz` is j times it over the section's g.
+double warped(double hz, double rate) noexcept { return std::tan(kPi * std::clamp(hz, 0.0, 0.4999999 * rate) / rate); }
+Complex sectionAt(const SectionCoefs& c, double w) noexcept {
+    const auto o = svfAt(c.g, c.k, w);
+    return c.m0 + c.m1 * o.band + c.m2 * o.low;
 }
+Complex sectionBandAt(const SectionCoefs& c, double w) noexcept { return c.bpGain * svfAt(c.g, c.k, w).band; }
+} // namespace
+
+Complex bilinearS(double hz, double rate, double g) noexcept { return kJ * (warped(hz, rate) / std::max(g, 1.0e-12)); }
 
 Complex sectionResponse(const SectionCoefs& c, double hz, double rate) noexcept {
-    const auto o = svfAt(c.g, c.k, hz, rate);
-    return c.m0 + c.m1 * o.band + c.m2 * o.low;
+    return sectionAt(c, warped(hz, rate));
 }
 
 Complex sectionBandResponse(const SectionCoefs& c, double hz, double rate) noexcept {
-    return c.bpGain * svfAt(c.g, c.k, hz, rate).band;
+    return sectionBandAt(c, warped(hz, rate));
 }
 
 DriveStage driveStage(double drive01, double asym01) noexcept HBA_NONBLOCKING {
@@ -126,13 +132,14 @@ Complex latticeResponseWithCoefs(const std::array<SectionCoefs, kNumStages>& coe
     const double shaper = shaperDrive(setting.drive, setting.topology, setting.drivePos);
     const Complex sat = driveResponse(setting.foldType, shaper, setting.asym, hz, osRate);
     const Complex z1 = zInv(hz, osRate);
+    const double w = warped(hz, osRate);
     Complex out{};
     switch (setting.topology) {
     case Topology::serial: {
         const double scale = std::pow(makeup, 1.0 / static_cast<double>(n));
         out = 1.0;
         for (int i = 0; i < n; ++i)
-            out *= scale * sectionResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+            out *= scale * sectionAt(coefs[static_cast<std::size_t>(i)], w);
         break;
     }
     case Topology::hybrid: {
@@ -143,7 +150,7 @@ Complex latticeResponseWithCoefs(const std::array<SectionCoefs, kNumStages>& coe
         const double oddScale = std::pow(makeup, 1.0 / static_cast<double>(std::max(odds, 1)));
         Complex a = 1.0, b = 1.0;
         for (int i = 0; i < n; ++i) {
-            const Complex h = sectionResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+            const Complex h = sectionAt(coefs[static_cast<std::size_t>(i)], w);
             if ((i & 1) == 0)
                 a *= evenScale * h;
             else
@@ -157,7 +164,7 @@ Complex latticeResponseWithCoefs(const std::array<SectionCoefs, kNumStages>& coe
     case Topology::parallel: {
         const double invSqrtN = 1.0 / std::sqrt(static_cast<double>(n));
         for (int i = 0; i < n; ++i) {
-            const Complex band = sectionBandResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+            const Complex band = sectionBandAt(coefs[static_cast<std::size_t>(i)], w);
             out += ((i & 1) == 0 ? invSqrtN : -invSqrtN) * band;
         }
         out *= makeup;
@@ -183,6 +190,16 @@ Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& se
     for (int i = 0; i < n; ++i)
         coefs[static_cast<std::size_t>(i)] = sectionCoefs(lattice.stages[static_cast<std::size_t>(i)], osRate);
     return latticeResponseWithCoefs(coefs, static_cast<double>(lattice.makeupLinear), setting, hz, osRate);
+}
+
+LatticeResponse::LatticeResponse(const ResolvedLattice& lattice, double osRate) noexcept
+    : makeup_(static_cast<double>(lattice.makeupLinear)), osRate_(osRate) {
+    for (std::size_t i = 0; i < coefs_.size(); ++i)
+        coefs_[i] = sectionCoefs(lattice.stages[i], osRate);
+}
+
+Complex LatticeResponse::at(const LatticeSetting& setting, double hz) const noexcept {
+    return latticeResponseWithCoefs(coefs_, makeup_, setting, hz, osRate_);
 }
 
 Complex lr4Low(double hz, double split, double rate) noexcept { return hba::dsp::response::lr4Lp(hz, split, rate); }

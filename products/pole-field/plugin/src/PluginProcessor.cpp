@@ -3,44 +3,16 @@
 
 #include "PluginEditor.h"
 
-#include "pf/legacy.h"
-
-#include <hba/core/preset_json.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
-#include <optional>
+#include <bit>
 
 namespace pf {
 
 namespace {
 const juce::String kQualityId{"quality"};
-
-// Pole Field 1.1 saved its lanes as parameters. 1.2.0, saving such a session again, kept them beside a parameter
-// for each of its own (the macros among them), with or without a matrix: that session opens as 1.2.0 played it.
-bool savedBy11(const juce::ValueTree& session) {
-    return session.getChildWithProperty("id", "lane1On").isValid() &&
-           !session.getChildWithProperty("id", "macro1").isValid();
-}
-
-// What a 1.1 session plays with, from its parameters and its drawn curves.
-Preset convertedSession(const juce::ValueTree& old) {
-    LegacyValues values;
-    for (const auto& child : old) {
-        if (child.hasType("PARAM"))
-            values[child.getProperty("id").toString().toStdString()] =
-                static_cast<float>(static_cast<double>(child.getProperty("value")));
-    }
-    auto curves = defaultModCurves();
-    for (int n = 0; n < kModCount; ++n) {
-        const juce::Identifier key(hba::core::curveKey(n));
-        if (old.hasProperty(key))
-            if (const auto curve = hba::core::parseCurveJson(old.getProperty(key).toString().toStdString()))
-                curves[static_cast<std::size_t>(n)] = *curve;
-    }
-    return convertLegacySession(values, curves);
-}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -60,7 +32,14 @@ PluginProcessor::~PluginProcessor() {
 }
 
 double PluginProcessor::getTailLengthSeconds() const {
-    return engine_.tailSeconds(values_.snapshot(), modulation.routes(), imprint.get());
+    TailKey key;
+    key.prepared = prepared_.load(std::memory_order_acquire);
+    key.routes = modulation.revision();
+    key.imprint = imprint.revision();
+    const Params params = values_.snapshot();
+    for (std::size_t i = 0; i < key.params.size(); ++i)
+        key.params[i] = std::bit_cast<std::uint32_t>(params[Engine::kTailParams[i]]);
+    return tail_.get(key, [&] { return engine_.tailSeconds(params, modulation.routes(), imprint.get()); });
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -78,13 +57,14 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void PluginProcessor::prepareEngine() {
     const auto quality =
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
-    engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
+    engine_.prepare(sampleRate_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     engine_.setImprint(imprint.get());
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
+    prepared_.fetch_add(1, std::memory_order_release);
 }
 
 void PluginProcessor::parameterChanged(const juce::String&, float) {
@@ -147,6 +127,12 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    TelemetrySnapshot rest{};
+    rest.sampleRate = static_cast<float>(sampleRate_);
+    rest.oversampling = engine_.oversamplingFactor();
+    analysis.pushBypassed(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples(), rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -231,36 +217,14 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, an imprint) reads as its default, not as this instance last held it (nor as the preset a new instance
     // opens on).
-    auto session = readSession(data, size);
+    const auto session = readSession(data, size);
     if (!session.isValid())
         return;
-    std::optional<Preset> converted;
-    if (savedBy11(session)) {
-        converted = convertedSession(session);
-        juce::ValueTree now(session.getType());
-        for (int i = 0; i < session.getNumProperties(); ++i) {
-            const auto name = session.getPropertyName(i);
-            if (hba::core::laneOfCurveKey(name.toString().toStdString(), kModCount) < 0)
-                now.setProperty(name, session.getProperty(name), nullptr); // its name and imprint
-        }
-        for (const auto& s : kParams) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", juce::String(std::string(s.key)), nullptr);
-            param.setProperty("value", converted->params[s.id], nullptr);
-            now.appendChild(param, nullptr);
-        }
-        session = now;
-    }
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     imprint.reloadFromState();
     modulation.reloadFromState();
-    if (converted) {
-        curves.setAll(converted->curves);
-        modulation.setRoutes(converted->routes);
-        modulation.setMacroNames(converted->macroNames);
-    }
     history = {}; // undo and A/B belong to the session that was replaced
 }
 

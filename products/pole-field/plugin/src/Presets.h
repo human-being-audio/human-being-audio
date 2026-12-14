@@ -5,7 +5,6 @@
 #include "RouteStore.h"
 #include "pf/modulators.h"
 #include "pf/preset.h"
-#include "pf/renamed.h"
 
 #include <hba/host/curve_store.h>
 #include <hba/host/studio_preset_bank.h>
@@ -29,8 +28,6 @@ struct PresetTraits : FactoryOrder {
         RouteStore& routes;
     };
     static constexpr const char* nameProperty = "presetName";
-    static constexpr auto& renamed = kRenamedPresets;
-    static constexpr bool earlierFolder = true;
 
     static hba::host::FactoryPresets factory();
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }

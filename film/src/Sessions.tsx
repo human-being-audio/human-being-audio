@@ -374,6 +374,38 @@ const Take = ({ slug, i, trace }: Props & Wave & { i: number }) => {
   );
 };
 
+const Detail = ({ slug }: Props) => {
+  const f = useCurrentFrame();
+  const { detail, shots, focus } = cuts[slug];
+  if (typeof detail === "string") {
+    return (
+      <Img
+        src={path(slug, "detail.webp")}
+        style={{
+          ...full,
+          transform: "scale(" + (1.14 - 0.14 * ramp(f, 0, 84)) + ")",
+        }}
+      />
+    );
+  }
+  const shot = shots[detail.shot - 1];
+  const [x, y, w, h] = "focus" in shot && shot.focus ? shot.focus : focus;
+  const zoom = Math.max(1920 / w, 1080 / h) * (1.01 - 0.01 * ramp(f, 0, 84));
+  return (
+    <Video
+      muted
+      disallowFallbackToOffthreadVideo
+      src={path(slug, detail.shot + ".mp4")}
+      trimBefore={detail.trim}
+      style={{
+        ...pad(960 - (x + w / 2) * zoom, 540 - (y + h / 2) * zoom),
+        width: 2560 * zoom,
+        height: 1600 * zoom,
+      }}
+    />
+  );
+};
+
 const Coda = ({ slug, trace }: Props & Wave) => {
   const f = useCurrentFrame(),
     now = f + 1176;
@@ -424,13 +456,7 @@ const Coda = ({ slug, trace }: Props & Wave) => {
         </div>
       </Sequence>
       <Sequence from={168} durationInFrames={84} name="Detail">
-        <Img
-          src={path(slug, "detail.webp")}
-          style={{
-            ...full,
-            transform: "scale(" + (1.14 - 0.14 * ramp(f, 168, 252)) + ")",
-          }}
-        />
+        <Detail slug={slug} />
         <AbsoluteFill
           style={{
             background: "linear-gradient(transparent 47%,#050508f0 99%)",

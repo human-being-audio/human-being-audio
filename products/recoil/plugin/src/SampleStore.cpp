@@ -2,6 +2,7 @@
 #include "SampleStore.h"
 
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 
 #include <algorithm>
 #include <cmath>
@@ -85,7 +86,7 @@ bool SampleStore::loadAudioFile(const juce::File& file) {
 
 void SampleStore::browseLoadAsync(std::function<void(const juce::File&)> onChosen) {
     chooser_ =
-        std::make_unique<juce::FileChooser>("Load Transient Sample", juce::File{}, "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        std::make_unique<juce::FileChooser>("Load Transient Sample", juce::File{}, hba::host::audioFileWildcards());
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [alive, cb = std::move(onChosen)](const juce::FileChooser& fc) {

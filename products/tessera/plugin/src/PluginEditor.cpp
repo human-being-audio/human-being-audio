@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 
 #include <embedded/ts_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace ts {
 
@@ -24,10 +25,9 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        if (SampleStore::isSupportedFile(juce::File(path)))
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
-    }
     return false;
 }
 
@@ -40,13 +40,9 @@ void PluginEditor::fileDragExit(const juce::StringArray&) { model_.setDraggingFi
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
     model_.setDraggingFileOver(false);
-    for (const auto& path : files) {
-        const juce::File f(path);
-        if (SampleStore::isSupportedFile(f)) {
-            if (model_.importSampleFile(f))
-                break;
-        }
-    }
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.importSampleFile(juce::File(path)))
+            break;
 }
 
 } // namespace ts

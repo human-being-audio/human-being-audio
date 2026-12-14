@@ -87,8 +87,8 @@ class PresetLibrary {
         return Target{info.name, info.category};
     }
 
-    // Where the product reads the player's presets, in its order. Pole Field and Livecut Redux also read the folder
-    // their earlier releases kept; no other product writes there.
+    // Where the product reads the player's presets, in its order. Livecut Redux also reads the folder its earlier
+    // releases kept; no other product writes there.
     std::vector<std::filesystem::path> folders() const {
         return {utf8Path(programs_.bank().userFolder.getFullPathName().toStdString()),
                 utf8Path(earlierUserPresetDirectory(hba::product::name).getFullPathName().toStdString())};
