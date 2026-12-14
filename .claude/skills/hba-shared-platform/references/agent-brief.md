@@ -24,8 +24,8 @@ branch into one pull request. To keep that merge clean:
 - Change only the files your ticket names, plus whatever a compile fix forces.
 - Outside those, you may add one line each, in the existing style, to `modules/CMakeLists.txt` and
   `modules/*/CMakeLists.txt`, to register a shared header.
-- Leave `AGENTS.md` to the orchestrator. Each module's entry there is one long line, so two agents' edits always
-  conflict. Put the entry your header needs, and any path of its that you moved, in your report.
+- Leave `AGENTS.md` to the orchestrator. Two agents' sub-bullets added at one place under a module there conflict.
+  Put the entry your header needs, and any path of its that you moved, in your report.
 - Keep scripts and renders in `<scratch>/<ticket>/`. Leave every other worktree and the main checkout untouched.
 - Set work aside with a commit. Leave `git stash` alone: its stack is shared with every worktree.
 

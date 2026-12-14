@@ -55,8 +55,8 @@ the founder in a line what happened and what you did.
    PRs were opened. A newer all-product PR does not go in front of an older one that is waiting for runners.
 
 When you queue several PRs, trial-merge them pairwise first with `git merge-tree --write-tree`. Two PRs that edit
-neighbouring lines of one file, such as one of `AGENTS.md`'s long lines, conflict once the first is squashed. Stack
-them (each branch carries the one before it) and queue them one at a time.
+neighbouring lines of one file, such as two sub-bullets added at one place in `AGENTS.md`, conflict once the first is
+squashed. Stack them (each branch carries the one before it) and queue them one at a time.
 
 Queue watch trial-merges every open PR pairwise on main the same way. On the later of two that conflict (the earlier
 is the one in the queue, else the one with auto-merge on, else the older) it keeps a comment naming the earlier PR,
