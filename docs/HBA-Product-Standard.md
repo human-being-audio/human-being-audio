@@ -38,6 +38,8 @@ Name the musician, the passage and the compromise they face. Try the closest HBA
 
 **A new musical behaviour.** Familiar oscillators, filters, modulators, shapers and effects can make an original instrument when the way they interact changes what a player can perform. Remove the proposed coupling. If the phrase still works just as well, look elsewhere for the idea.
 
+**Try a substitution.** Replace the distinguishing block with its closest equivalent. If swapping a filter or oscillator recreates a neighbour and leaves the same playing experience, treat the idea as a variation. If the swap destroys a useful gesture, demonstrate exactly what was lost.
+
 **A decisive improvement.** State the claim, the baseline and the cost you will accept before building. Turning a fragile stack of automation into one repeatable live gesture can qualify. Test it on a second phrase and ask a player to perform the change, undo it and do it again. For example, can they bring out the snare’s pitched tail on beat four while leaving the attack and ghost notes alone?
 
 ### Turn research into a playing test
@@ -93,11 +95,15 @@ Listen before optional sweetening. Keep the parts that create the voice, includi
 
 Start with a signature patch someone could recognise tomorrow. Include restrained mix-ready sounds, expressive performance patches, extremes and simple starting points that teach the engine. Audition at different velocities, pitches and tempos or on contrasting inputs. Remove near-duplicates. A good demo should still work when the player changes the notes.
 
+Make Init worth playing. Audition each preset with optional effects bypassed, then step through the finished bank without moving the fader. Check adjacent sounds for surprising level changes and keep intentional dynamic contrasts.
+
 Give every factory sound eight named, patch-specific macros with intentional matrix routing. Sweep them slowly and fast, alone and in pairs. Check the middle and both ends for dead spots or jumps. For example, a **Bite** control could shorten the attack, brighten the exciter and trim the level so the note gains teeth without jumping out of the mix.
 
 ### Put flagship depth behind the gesture
 
-Make every musically meaningful continuous control a modulation destination. Provide free and synced LFOs, drawable multi-segment envelopes, retrigger and loop modes, bipolar depths, response curves, secondary scaling and a visible modulation matrix. Support automation, MIDI Learn, velocity, pressure, pitch, slide, MPE and useful sidechain sources. Survey leading instruments, effects and emerging formats for every brief. Close relevant gaps in the shared platform and explain any exceptions.
+Voice each control like an instrument. Choose useful end stops and tune the taper for precision in the sensitive region. Sweep drive, resonance and feedback at several input levels. Check that an unintended volume boost never sells the change.
+
+Make every musically meaningful continuous control a modulation destination. Provide free and synced LFOs, drawable multi-segment envelopes, retrigger and loop modes, bipolar depths, response curves, secondary scaling and a visible modulation matrix. Support automation, MIDI Learn, velocity, pressure, pitch, slide, MPE and useful sidechain sources. Survey leading instruments, effects and emerging formats for every brief. Return proven shared controls and host behaviours to the studio platform so the next product starts with them. Explain any exceptions.
 
 ### Let the player choose the surface
 
@@ -113,7 +119,7 @@ Design every product for desktop, MIDI hardware and an iPad app from day one. Sk
 
 ### Make a claim another person can check
 
-Save the source, settings, build, comparison and result. Match levels, align latency where appropriate and blind close calls. Compare solo, in the mix and under movement. Separate audibility from preference. Use audio-capable agents to find suspect passages and propose variants. Record who heard what. Flag open questions.
+Save the source, settings, build, comparison and result. Match levels, align latency where appropriate and blind close calls. Compare solo, in the mix and under movement. Separate audibility from preference. Use audio-capable agents to find suspect passages and propose variants. Record who heard what. Have a musician play the build in a DAW and record their judgment separately from automated results. Flag open questions.
 
 Try to break the claim. Sweep for aliasing under modulation, measure phase and transients, check gain and stress feedback. Null-test paths that should agree. [Diptych’s response tests](https://github.com/human-being-audio/human-being-audio/blob/a195f101ceaed20d1958076250c38c71228ab052/products/diptych/tests/engine/TruthTests.cpp) compare the display model with the engine. [FabFilter’s phase lesson with Dan Worrall](https://www.fabfilter.com/learn/equalization/linear-phase-eq) pairs a technical trade-off with audible examples.
 
@@ -122,6 +128,8 @@ Try to break the claim. Sweep for aliasing under modulation, measure phase and t
 Budget for latency, voices, sustained instance count, memory and fidelity on named machines. Compare actual and reported delay. Log typical and worst callback times, missed deadlines, sample rate and buffer size. Stress a busy DAW with automation and the editor open. Check heat on mobile.
 
 In [HBA’s M2 Pro study](https://github.com/human-being-audio/human-being-audio/tree/a195f101ceaed20d1958076250c38c71228ab052/research/performance/m2-pro), Continuum’s Key Lock used 7.6% of one core (median of trial averages). Two callbacks still exceeded the 64-sample budget at 48 kHz. Test multiple instances in a DAW before quoting a count. Make live and offline quality choices explicit, as in [u-he’s Diva](https://u-he.com/products/diva/). Never silently lower quality.
+
+Include a 48 kHz, 64-sample reference run. Compare across sample rates and block sizes, and check that a bounce matches playback at equal quality under reproducible conditions. Verify each technical claim against the DSP, including meters and response plots.
 
 Profile the expensive path on each architecture. Try SIMD across voices, for example, then compare the output and the worst blocks. Spend the savings on audible detail or more playable instances.
 

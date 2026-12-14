@@ -10,13 +10,13 @@ Keep the source open and the finished product affordable. Protect real-time safe
 
 ## One page per proposal
 
-Copy these prompts into the design discussion. Give each a short, specific answer. Mark unknowns and the smallest test that could settle them.
+Before implementation, put the answers on the HBA ticket or in the design discussion. Give each a short, specific answer. Mark unknowns and the smallest test that could settle them.
 
 1. **The track.** When I’m making [music], I want to [gesture or result] while keeping [essential detail] intact. Today I lose [time, control or sound].
 2. **The difference.** Name the closest HBA tool, external product and practical rack. What becomes possible or substantially better? What would disprove the claim?
-3. **The idea.** Cite the research or studio observation. Trace the signal path. Which interaction matters, and what happens when you remove it?
-4. **The first listen.** Name the signature patch or input, phrase and gesture. Compare the simplest reference, the core and the finished result at matched level. What must survive in the mix?
-5. **The hands.** Describe one expressive move, its macro destinations and useful range. How does it work on MIDI hardware, desktop, iPad, phone and a foldable? What else belongs in the bank?
-6. **The standard.** Which flagship capabilities and formats matter here? Identify gaps. Set targets for quality, latency, voices, instances and memory on named hardware with a stated workload.
+3. **The idea.** Cite the research or studio observation. Complete “This [instrument or effect] uses [interaction] so the player can [musical result].” What happens if you substitute the nearest equivalent?
+4. **The first listen.** Name the signature patch or input, phrase and gesture. Compare the simplest reference, the core and the finished result at matched level. Name three signature sounds and one everyday job. What must survive in the mix?
+5. **The hands.** Describe one expressive move, its macro destinations and useful range. How does it work on MIDI hardware, desktop, iPad, phone and a foldable? Which display doubles as the control?
+6. **The standard.** Which flagship capabilities and formats matter here? Identify gaps. Set targets for aliasing, latency, CPU per voice, sustained instances and memory on named hardware with a stated workload.
 7. **The evidence.** Link the test, audio and measurements. Who listened, what did they prefer, what failed and what remains unverified? Include the cost of the trade-off.
 8. **The decision.** Choose a preset, an existing product change, shared capability, further research, a new product or stop. Why? State the stage, support promise, value to the player and next decisive test.
