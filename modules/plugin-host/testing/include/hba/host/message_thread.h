@@ -29,8 +29,7 @@ inline void runMessageThread(double seconds = 0.25) {
 
 // Runs the message thread until `done()` holds or `seconds` pass, and returns done(): for what arrives on a timer's
 // tick (hba/host/realtime_updater.h) rather than as a message already queued.
-template <typename Done>
-bool runMessageThreadUntil(Done&& done, double seconds = 2.0) {
+template <typename Done> bool runMessageThreadUntil(Done&& done, double seconds = 2.0) {
     const auto end = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
     while (!done() && juce::Time::getMillisecondCounterHiRes() < end)
         runMessageThread(0.01);

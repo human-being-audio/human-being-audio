@@ -25,9 +25,9 @@ const juce::Identifier kModCurvesId{"PrismVeinModCurves"};
 // ring time), Focus Q, Fan, Morph, Source and Vel Color have no equivalent and open at the defaults.
 constexpr double kDbPerOctave = 6.020599913279624;
 constexpr std::array<const char*, 22> kVersion1Kept{
-    "color",  "shift",      "grit",        "gritType",   "shimmer", "shieldSens", "freeze",  "detune",
-    "glideMs", "subLockHz", "subLevelDb",  "subMono",    "tame",    "tameFocusHz", "tameSelect", "airDb",
-    "inputDb", "outputDb",  "ceilingDb",   "limitOn",    "quality", "latencyMode"};
+    "color",   "shift",     "grit",       "gritType", "shimmer", "shieldSens",  "freeze",     "detune",
+    "glideMs", "subLockHz", "subLevelDb", "subMono",  "tame",    "tameFocusHz", "tameSelect", "airDb",
+    "inputDb", "outputDb",  "ceilingDb",  "limitOn",  "quality", "latencyMode"};
 constexpr std::array<std::pair<const char*, const char*>, 7> kVersion1Renamed{{
     {"harmonics", "partials"},
     {"transientShield", "shield"},
@@ -96,7 +96,7 @@ Version1Session fromVersion1(const juce::ValueTree& old, const juce::Identifier&
         if (node.getProperty("id").toString().startsWith("lane"))
             session.appendChild(node.createCopy(), nullptr);
     out.routes = hba::host::migrateLegacyLanes<Matrix>(session, defaultRoutes(), version1LaneTargets(), kModCount,
-                                                         false, value("motion").value_or(0.5));
+                                                       false, value("motion").value_or(0.5));
     if (const auto curves = old.getChildWithName("PrismVeinCurves"); curves.isValid()) {
         juce::ValueTree moved(kModCurvesId);
         moved.copyPropertiesFrom(curves, nullptr);

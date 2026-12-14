@@ -13,7 +13,8 @@
 
 namespace hba::host {
 
-// A session in factory/release/fixtures: "<product>.vststate", or "<product>-<version>.vststate" for an earlier release.
+// A session in factory/release/fixtures: "<product>.vststate", or "<product>-<version>.vststate" for an earlier
+// release.
 inline juce::File recallFixture(const juce::String& name) { return juce::File(HBA_RECALL_FIXTURES).getChildFile(name); }
 
 // The plug-in's own state as the VST3 wrapper passes it on (juce_audio_plugin_client_VST3.cpp, setStateInformation):

@@ -74,17 +74,16 @@ std::optional<SceneMatrix> readMatrixJsonValue(const Json& value) {
 // Torus Glide 2.0 and earlier wrote version 1: percentages as 0..100, Attack, Release and Key Glide as time constants
 // (today's are the times they take), and two drawn lanes, each with a rate, a depth and one target, where today has
 // the Motion modulators and the matrix. Its 36 factory presets moved the same way.
-constexpr std::array<std::string_view, 14> kLegacyPercent{"bellWidth", "phaseOffset", "morph",     "gravity",
-                                                          "stagger",   "width",       "space",     "subAnchor",
-                                                          "subWarmth", "drive",       "filterRes", "rissetGate",
-                                                          "padX",      "padY"};
+constexpr std::array<std::string_view, 14> kLegacyPercent{
+    "bellWidth", "phaseOffset", "morph", "gravity",   "stagger",    "width", "space",
+    "subAnchor", "subWarmth",   "drive", "filterRes", "rissetGate", "padX",  "padY"};
 constexpr std::array<std::pair<std::string_view, double>, 3> kLegacyTimes{
     {{"attackMs", kAttackTimeConstants}, {"glideMs", kAttackTimeConstants}, {"releaseMs", kReleaseTimeConstants}}};
 constexpr std::array<std::string_view, 3> kLegacyModes{"Spiral", "Copedent", "Mobius"};
 constexpr std::array<std::string_view, 7> kLegacyTargets{"Morph",   "Bell Center", "Filter", "Drive",
                                                          "Gravity", "Risset Gate", "Space"};
-constexpr std::array<ParamId, 7> kLegacyTargetParams{ParamId::morph,   ParamId::bellCenter, ParamId::filterHz,
-                                                     ParamId::drive,   ParamId::gravity,    ParamId::rissetGate,
+constexpr std::array<ParamId, 7> kLegacyTargetParams{ParamId::morph, ParamId::bellCenter, ParamId::filterHz,
+                                                     ParamId::drive, ParamId::gravity,    ParamId::rissetGate,
                                                      ParamId::space};
 
 struct LegacyLane {
@@ -148,22 +147,21 @@ std::array<ModRoute, 2> upgradeVersion1(Json& root) {
         params["padProgram"] = std::string(choices::padProgram[mode == 1 ? 2 : mode == 2 ? 1 : 0]);
     }
     const Json morphAuto = params.contains("morphAuto") ? params["morphAuto"] : Json(true);
-    const bool morphAutoOn = morphAuto.is_boolean() ? morphAuto.get<bool>()
-                                                    : !morphAuto.is_number() || morphAuto.get<double>() >= 0.5;
+    const bool morphAutoOn =
+        morphAuto.is_boolean() ? morphAuto.get<bool>() : !morphAuto.is_number() || morphAuto.get<double>() >= 0.5;
     std::array<ModRoute, 2> routes{};
     for (int mod = 0; mod < 2; ++mod) {
         const auto& lane = kLegacyLanes[static_cast<std::size_t>(mod)];
         const std::string name = "lane" + std::to_string(mod + 1);
         const int rate = legacyChoice(takeKey(params, name + "Rate"), lane.rates).value_or(lane.rate);
         const Json depthValue = takeKey(params, name + "Depth");
-        const float depth =
-            depthValue.is_number() && std::isfinite(depthValue.get<double>())
-                ? std::clamp(depthValue.get<float>(), -100.0f, 100.0f)
-                : lane.depth;
+        const float depth = depthValue.is_number() && std::isfinite(depthValue.get<double>())
+                                ? std::clamp(depthValue.get<float>(), -100.0f, 100.0f)
+                                : lane.depth;
         const int target = legacyChoice(takeKey(params, name + "Target"), kLegacyTargets).value_or(lane.target);
 
-        const auto quarters = std::find(kModRateQuarters.begin(), kModRateQuarters.end(),
-                                        lane.quarters[static_cast<std::size_t>(rate)]);
+        const auto quarters =
+            std::find(kModRateQuarters.begin(), kModRateQuarters.end(), lane.quarters[static_cast<std::size_t>(rate)]);
         params[std::string(spec(modParam(mod, ModField::on)).key)] = depth != 0.0f;
         params[std::string(spec(modParam(mod, ModField::rate)).key)] =
             std::string(choices::modRate[static_cast<std::size_t>(quarters - kModRateQuarters.begin())]);

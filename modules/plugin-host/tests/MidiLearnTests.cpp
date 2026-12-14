@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace {
 using hba::core::MidiLearn;
 
@@ -57,7 +56,6 @@ void play(juce::AudioProcessor& processor, const std::vector<std::pair<int, int>
         processor.processBlock(buffer, midi);
     inBlock = false;
 }
-
 
 // What the parameter holds once moved to `normalised`: its own steps, as a host's automation would land.
 float landed(const juce::AudioProcessorParameter& parameter, float normalised) {

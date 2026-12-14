@@ -298,7 +298,8 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (!PrintStore::decodeState(session, print))
         return;
     restoringState_.store(true, std::memory_order_release);
-    const auto lanes = hba::host::migrateLegacyLanes<ModMatrix>(session, defaultRoutes(), legacyLaneTargets(), kModCount, false);
+    const auto lanes =
+        hba::host::migrateLegacyLanes<ModMatrix>(session, defaultRoutes(), legacyLaneTargets(), kModCount, false);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();

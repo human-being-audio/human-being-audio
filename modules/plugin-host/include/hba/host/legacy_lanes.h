@@ -56,7 +56,8 @@ template <typename Matrix> using LegacyLaneTarget = std::array<LegacyLaneMove<Ma
 
 // The move of `param`, which a full-depth lane moved by `span` in the units its reach is in (octaves, degrees or
 // its own units): as far, within a route's -1..1. Nothing for a parameter routes cannot reach.
-template <typename Matrix> constexpr LegacyLaneMove<Matrix> legacyLaneMove(typename Matrix::ParamId param, double span) {
+template <typename Matrix>
+constexpr LegacyLaneMove<Matrix> legacyLaneMove(typename Matrix::ParamId param, double span) {
     const int dest = Matrix::kDestIndex[static_cast<std::size_t>(param)];
     if (dest < 0)
         return {};
@@ -132,7 +133,8 @@ std::optional<typename Matrix::Routes> migrateLegacyLanes(juce::ValueTree& sessi
         }
         if (const auto rate = value("Rate")) {
             const auto last = static_cast<long>(hba::dsp::kLaneRateQuarters.size()) - 1;
-            const auto played = lengthFeelOfLegacyRate(static_cast<std::size_t>(std::clamp(std::lround(*rate), 0L, last)));
+            const auto played =
+                lengthFeelOfLegacyRate(static_cast<std::size_t>(std::clamp(std::lround(*rate), 0L, last)));
             set("Rate", played.length);
             set("Feel", played.feel);
         }
@@ -140,7 +142,9 @@ std::optional<typename Matrix::Routes> migrateLegacyLanes(juce::ValueTree& sessi
             for (const auto& move :
                  targets[static_cast<std::size_t>(std::clamp(std::lround(*target), 0L, static_cast<long>(T) - 1))])
                 if (move.amount != 0.0f)
-                    place({.source = static_cast<Source>(firstMod + lane), .dest = move.dest, .amount = sign * move.amount});
+                    place({.source = static_cast<Source>(firstMod + lane),
+                           .dest = move.dest,
+                           .amount = sign * move.amount});
 
         for (int i = session.getNumChildren(); --i >= 0;)
             if (session.getChild(i).getProperty("id").toString().startsWith(from))

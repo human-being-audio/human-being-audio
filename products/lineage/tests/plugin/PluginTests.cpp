@@ -851,10 +851,11 @@ std::vector<std::pair<ln::ParamId, float>> routesFromMod(const ln::ModRoutes& ro
 }
 } // namespace
 
-TEST_CASE("A session Lineage 1 saved plays its four lanes as Mod 1-4 with their targets as routes", "[plugin][recall]") {
+TEST_CASE("A session Lineage 1 saved plays its four lanes as Mod 1-4 with their targets as routes",
+          "[plugin][recall]") {
     using ln::ModField;
-    using ln::ParamId;
     using ln::modParam;
+    using ln::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     hba::host::openFixture(proc, hba::host::recallFixture("lineage.vststate"));

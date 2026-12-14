@@ -10,7 +10,6 @@
 #include <memory>
 #include <string>
 
-
 namespace {
 std::unique_ptr<juce::AudioProcessor> plugin() {
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -18,7 +17,6 @@ std::unique_ptr<juce::AudioProcessor> plugin() {
     processor->prepareToPlay(48000.0, 512);
     return processor;
 }
-
 
 // What a VST3 host hears from the plug-in. A program change or a parameter edit reported after a session is loaded is
 // taken by Live as the player's own edit, which overrides the track's automation.
