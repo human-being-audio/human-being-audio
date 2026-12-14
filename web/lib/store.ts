@@ -37,9 +37,9 @@ export interface ProductOfferResult {
 //
 // The bundle is sold in yearly editions. "All Plugins 2027" is every paid plugin whose
 // firstEdition is 2027 or earlier: the catalogue so far plus everything released in 2027. A
-// buyer keeps their edition, and updates to every plugin in it, for good. Each edition is its
-// own Polar product, keyed "edition-<year>", so the next one can be set up before the year
-// turns and goes on sale when studio.json's edition year changes.
+// buyer keeps their edition, and every update released to the plugins in it, for good. Each
+// edition is its own Polar product, keyed "edition-<year>", so the next one can be set up
+// before the year turns and goes on sale when studio.json's edition year changes.
 const STORE = STUDIO.store;
 const STORE_PLATFORMS = new Set<string>(STORE.storePlatforms);
 export const BUNDLE: BundleKey = "bundle";

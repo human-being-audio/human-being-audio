@@ -2859,6 +2859,34 @@ class ModuleLicenseTests(unittest.TestCase):
             self.fail("A product is distributed under the one licence studio.json gives it. Make each file's SPDX "
                       "line say that licence, or change the product's `license` there:\n" + "\n".join(gaps))
 
+    def test_the_repository_says_what_licence_each_path_is_under_and_who_holds_the_copyright(self):
+        gaps = repo_rules.licence_map_gaps()
+        if gaps:
+            self.fail("A public repository without a licence at its root gives nobody the right to use what no "
+                      "product's LICENSE covers, and a licence nobody is named as holding is hard to enforce. Keep "
+                      "LICENSE (AGPL-3.0), modules/LICENSE (GPL-3.0), README.md's Copyright and licenses section, "
+                      "and the same holder in README.md, web/lib/legal.ts and factory/release/notices.py (then run "
+                      "it to rewrite THIRD-PARTY-NOTICES.txt):\n" + "\n".join(gaps))
+
+    def test_a_missing_licence_text_or_a_second_copyright_holder_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "modules").mkdir()
+            (root / "web/lib").mkdir(parents=True)
+            (root / "LICENSE").write_text("GNU AFFERO GENERAL PUBLIC LICENSE\n", encoding="utf-8")
+            (root / "modules/LICENSE").write_text("MIT License\n", encoding="utf-8")
+            (root / "README.md").write_text(
+                "Copyright © 2026 A Person, founder. [a](LICENSE) [b](modules/LICENSE) [c](TRADEMARKS.md)\n",
+                encoding="utf-8")
+            (root / "THIRD-PARTY-NOTICES.txt").write_text("Copyright (C) 2026 A Person.\n", encoding="utf-8")
+            (root / "web/lib/legal.ts").write_text('export const COPYRIGHT = "© 2026 Someone Else";\n',
+                                                   encoding="utf-8")
+            self.assertEqual(repo_rules.licence_map_gaps(root), [
+                "modules/LICENSE: must be the licence's own text, which begins GNU GENERAL PUBLIC LICENSE",
+                "README.md: its Copyright and licenses section no longer links THIRD-PARTY-NOTICES.txt",
+                "the copyright holder differs: README.md says 2026 A Person, THIRD-PARTY-NOTICES.txt says "
+                "2026 A Person, web/lib/legal.ts says 2026 Someone Else"])
+
     def test_a_product_source_under_another_licence_is_named(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

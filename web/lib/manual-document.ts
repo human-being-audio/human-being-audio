@@ -3,6 +3,7 @@ import { isComposer, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { InlineLink, Paragraph } from "./inline.ts";
 import type { InstallNote } from "./install-notes.ts";
 import { installNotes } from "./install-notes.ts";
+import { COPYRIGHT, STEINBERG_TRADEMARKS } from "./legal.ts";
 import {
   anchor,
   describe,
@@ -154,7 +155,7 @@ const packagedParts = (
           ".",
         ],
     installed: [
-      "Each installer puts this manual and the licence, LICENSE, in ",
+      "Each installer puts this manual, the licence, LICENSE, and the licences of the software it is built on, THIRD-PARTY-NOTICES.txt, in ",
       { code: `/Library/Application Support/${STUDIO.publisher}/${name}` },
       " on macOS and ",
       { code: `Program Files\\${STUDIO.publisher}\\${name}` },
@@ -288,6 +289,9 @@ export const manualDocument = (
         `${name} is free software under ${product.license}. Its source is at `,
         { href: source, text: source.replace(/^https:\/\//u, "") },
         ".",
+      ],
+      [
+        `Copyright ${COPYRIGHT}${manual?.credits === undefined ? "" : " and the authors its credits name"}. ${STEINBERG_TRADEMARKS.VST}`,
       ],
       [
         "The installers for every system, with their checksums, are on ",

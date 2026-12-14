@@ -107,6 +107,21 @@ The [live website](https://humanbeingaudio.com) is a Next.js App Router applicat
 
 All studio products include [the studio CMake presets](cmake/native-presets.json) and retain independent configure roots. Their About screens use [the plug-in host module](modules/plugin-host) and their interfaces share [the Visage UI module](modules/visage-ui). [The studio catalogue](studio.json) supplies product identity to JUCE and packaging. The DSP engines keep their independent signal paths and tests. The site and the native build do not depend on each other's toolchains.
 
+## Copyright and licenses
+
+Copyright © 2026 Sean Dearnaley, the founder of Human Being Audio, except where a file or folder names another author: Livecut Redux carries the work of Remy Muller and Nick Collins, and third-party code keeps its own notices. The code here is free software under one of two licenses, and a file's own `SPDX-License-Identifier` line decides where it has one.
+
+| Path | License |
+| --- | --- |
+| `products/<product>` | The product's own `LICENSE`: AGPL-3.0-or-later for all but Livecut Redux, which is GPL-3.0-or-later |
+| `modules/` | GPL-3.0-or-later, [modules/LICENSE](modules/LICENSE), so a product under either license can link them |
+| Everything else: `cmake/`, `factory/`, `research/`, `design/`, `docs/`, `.github/` and the website's code in `web/` | AGPL-3.0-or-later, [LICENSE](LICENSE) |
+| Other people's code in the tree: `modules/dsp/third_party/hiir`, the Inter fonts in `modules/visage-ui/fonts`, `cmake/CPM.cmake` | The license beside it or in its header |
+
+Two things are not under those licenses. The website's content, which is the words of its pages and Field Guides and the audio, video and pictures in `web/public`, is all rights reserved, apart from the pictures the press page offers for writing about the plug-ins; the plug-in manuals in `web/lib/manuals`, which the installers carry, go with their plug-in's license. And the names and the mark are trademarks: a license to the code, the mark's artwork in `design/studio` included, is no license to trade under them, which [TRADEMARKS.md](TRADEMARKS.md) covers.
+
+What an official build contains from other projects, and each one's license, is in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which every installer puts beside the product's `LICENSE`. `python3 factory/release/notices.py --cache "$HOME/.cache/CPM"` rewrites it when a dependency's pin changes.
+
 ## Source history and licenses
 
 Livecut Redux and Tract Form were originally imported from standalone repositories whose main commits are ancestors of this monorepo; newer products were authored directly here. To follow an imported file across the boundary, use its original path at the pinned commit. The 45 original public branch and tag tips are preserved as archival tags under `archive/<product>/heads/` and `archive/<product>/tags/`. The original repositories are read-only archives. Use the [studio releases](https://github.com/human-being-audio/human-being-audio/releases) for current downloads and the [studio issue tracker](https://github.com/human-being-audio/human-being-audio/issues) for all plugins.

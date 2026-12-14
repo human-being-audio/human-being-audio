@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The All Plugins archive for Ubuntu: each plug-in in its own directory as linux.sh lays it out, with LICENSE and
-# its manual (bundle.py manuals), one INSTALL.txt (bundle.py install-txt), and install.sh (linux-install.sh) with the install.list it reads (bundle.py install-list).
+# The All Plugins archive for Ubuntu: each plug-in in its own directory as linux.sh lays it out, with LICENSE, this
+# checkout's THIRD-PARTY-NOTICES.txt and its manual (bundle.py manuals), one INSTALL.txt (bundle.py install-txt),
+# and install.sh (linux-install.sh) with the install.list it reads (bundle.py install-list).
 #   linux-bundle.sh PAYLOADS MANIFEST OUTPUT
 # PAYLOADS/<product>/ holds VST3/, Standalone/, LICENSE and, from a release that has them, CLAP/ and its manual,
 # as bundle.yml stages them.
@@ -29,7 +30,8 @@ while IFS=$'\t' read -r slug product _ _ name formats; do
     if [[ ,$formats, == *,Standalone,* ]]; then
         install -m 755 "$payloads/$slug/Standalone/$name" "$root/$product/Standalone/$name"
     fi
-    cp "$payloads/$slug/LICENSE" "$payloads/$slug/$product manual.html" "$root/$product/"
+    cp "$payloads/$slug/LICENSE" "$payloads/$slug/$product manual.html" "$release/../../THIRD-PARTY-NOTICES.txt" \
+        "$root/$product/"
 done < "$stage/plugins"
 python3 "$release/bundle.py" install-txt "$manifest" > "$root/INSTALL.txt"
 python3 "$release/bundle.py" install-list "$manifest" > "$root/install.list"
