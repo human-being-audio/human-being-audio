@@ -206,7 +206,8 @@ const Take = ({ slug, i, trace }: Props & Wave & { i: number }) => {
   const dry = Boolean(chapter.before) && f < 168;
   const status = dry ? chapter.before : chapter.after;
   const tint = dry ? "#e1e4ef" : direction[slug].tint;
-  const [x, y, w, h] = cuts[slug].focus;
+  const shot = cuts[slug].shots[i];
+  const [x, y, w, h] = "focus" in shot && shot.focus ? shot.focus : cuts[slug].focus;
   const tight = chapter.before
     ? f < 168 || f >= 252
     : i === 1
@@ -271,7 +272,7 @@ const Take = ({ slug, i, trace }: Props & Wave & { i: number }) => {
         <Video
           muted
           disallowFallbackToOffthreadVideo
-          name="Live editor"
+          name="Instrument or effect editor"
           src={path(slug, i + 1 + ".mp4")}
           style={{
             ...pad(tight ? -x * gain : 0, tight ? -y * gain : 0),

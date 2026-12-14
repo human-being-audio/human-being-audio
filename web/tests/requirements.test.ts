@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import cuts from "../../film/series/takes/cuts.json" with { type: "json" };
 import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
 import { installNotes } from "../lib/install-notes.ts";
@@ -103,10 +104,16 @@ void test("the tested hosts name every runner release.yml tests on", () => {
   assert.ok(hosts.includes("Ableton Live 12 on macOS"));
   assert.match(hosts, /editor footage/u);
   assert.doesNotMatch(hosts, /demo was recorded/u);
+  const native = new Set(
+    Object.entries(cuts)
+      .filter(([, take]) => "native" in take && take.native)
+      .map(([slug]) => slug)
+  );
   for (const product of Object.values(PRODUCTS_BY_SLUG)) {
     assert.equal(
       testedHosts(product).join(" ").includes("Ableton"),
-      PRODUCT_MEDIA[product.slug]?.video !== undefined,
+      PRODUCT_MEDIA[product.slug]?.video !== undefined &&
+        !native.has(product.slug),
       `${product.slug}: a host is named only where the editor was recorded in it`
     );
   }
