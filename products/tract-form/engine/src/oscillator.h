@@ -16,6 +16,7 @@
 namespace tf {
 
 class Oscillator {
+    static constexpr double kMaxMetalShift = *std::max_element(kMetalShifts.begin(), kMetalShifts.end());
     using Point = std::complex<double>;
     static Point unit(double angle) noexcept HBA_NONBLOCKING { return {std::cos(angle), std::sin(angle)}; }
 
@@ -120,8 +121,7 @@ class Oscillator {
                 double ageSeconds) noexcept HBA_NONBLOCKING {
         const double hz = std::max(fundamentalHz, 1.);
         const double shift = hz * p[ParamId::metal];
-        constexpr double upper = *std::max_element(kMetalShifts.begin(), kMetalShifts.end());
-        ceiling_ = std::max(0., .5 * sampleRate - shift * upper);
+        ceiling_ = std::max(0., .5 * sampleRate - shift * kMaxMetalShift);
         old_ = now_;
         now_.peaks = formants(p, art, ageSeconds);
         now_.tune(hz, sampleRate, ceiling_);
