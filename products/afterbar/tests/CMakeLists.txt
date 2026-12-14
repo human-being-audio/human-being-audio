@@ -12,6 +12,14 @@ endif()
 if(AB_BUILD_PLUGIN)
     add_executable(afterbar-tests
         Tests.cpp
+        CaptureTests.cpp
+        ScoreTests.cpp
+        ProviderTests.cpp
+        ProjectTests.cpp
+        EditorTests.cpp
+        ComposerTests.cpp
+        ClipTests.cpp
+        SheetTests.cpp
         StudioTests.cpp
         Shots.cpp
         AboutTests.cpp
