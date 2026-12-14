@@ -68,8 +68,7 @@ void PluginModel::browseImprintAudioSlot(int slot) {
     static constexpr std::array<const char*, kNumImprintSlots> kCornerLetters{"A", "B", "C", "D"};
     fileChooser_ = std::make_unique<juce::FileChooser>(
         juce::String("Imprint corner ") + kCornerLetters[static_cast<std::size_t>(clampedSlot)] + " from audio",
-        juce::File::getSpecialLocation(juce::File::userMusicDirectory),
-        hba::host::audioFileWildcards());
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory), hba::host::audioFileWildcards());
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     auto alive = alive_;
     fileChooser_->launchAsync(flags, [this, alive, clampedSlot](const juce::FileChooser& chooser) {
