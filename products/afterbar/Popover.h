@@ -33,7 +33,7 @@ class Popover {
     };
     std::unique_ptr<Box> box;
     Retired retired;
-    juce::Component::SafePointer<juce::Component> opener;
+    juce::Component::SafePointer<juce::Component> opener, content;
     juce::Rectangle<int> target, fit;
 
     void hidden(Box& closing) {
@@ -43,36 +43,36 @@ class Popover {
             parent->removeChildComponent(box.get());
         retired.boxes.push_back(std::move(box));
         retired.triggerAsyncUpdate();
-        if (closed)
-            closed();
     }
 
   public:
-    std::function<void()> closed;
-    ~Popover() { closed = nullptr; }
     bool isOpen() const { return box != nullptr; }
     bool holds(const juce::Component* c) const { return box && c == box.get(); }
     // Where the box is drawn in the editor's design, or nothing while it is closed.
     juce::Rectangle<int> covers() const { return box ? box->getBounds() : juce::Rectangle<int>{}; }
-    void open(juce::Component& content, juce::Component& parent, juce::Component& from, juce::Rectangle<int> at,
+    void open(juce::Component& inside, juce::Component& parent, juce::Component& from, juce::Rectangle<int> at,
               juce::Rectangle<int> within, juce::AffineTransform scale) {
         close();
         opener = &from;
+        content = &inside;
         target = at;
         fit = within;
-        box = std::make_unique<Box>(*this, content, target, parent);
+        box = std::make_unique<Box>(*this, inside, target, parent);
         box->setArrowSize(9);
         box->setTransform(scale);
         box->updatePosition(target, fit);
-        box->setTitle(content.getTitle());
+        box->setTitle(inside.getTitle());
         box->enterModalState(false);
-        content.grabKeyboardFocus();
+        inside.grabKeyboardFocus();
     }
-    // The opener moved, or the content changed its size.
+    // The opener moved, or the content changed its size or its title.
     void place(juce::Rectangle<int> at) {
         target = at;
-        if (box)
+        if (box) {
             box->updatePosition(target, fit);
+            if (content != nullptr)
+                box->setTitle(content->getTitle());
+        }
     }
     void rescale(juce::AffineTransform scale) {
         if (box)

@@ -75,10 +75,11 @@ class PartPanel final : public juce::Component {
     void show(const Song& song) {
         using namespace juce;
         const auto& lane = song.lane();
-        if (std::exchange(part, song.focus) != song.focus)
+        const bool same = std::exchange(part, song.focus) == song.focus;
+        if (!same)
             confirming = false;
         named = String(lane.name);
-        if (!name.hasKeyboardFocus(false))
+        if (!same || !name.hasKeyboardFocus(false))
             name.setText(named, false);
         setTitle(named + " settings");
         // What analysis heard in the part, for the name's hover and a screen reader.

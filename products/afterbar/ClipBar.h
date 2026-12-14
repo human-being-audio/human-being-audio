@@ -25,9 +25,9 @@ class ClipBar final : public Zone {
         for (auto [c, x, w] : {std::tuple<juce::Component*, int, int>{&takeLeft, 22, 26},
                                {&title, 52, 131},
                                {&takeRight, 187, 26},
-                               {&promote, 226, 73},
-                               {&join, 303, 45},
-                               {&clear, 352, 49}})
+                               {&promote, 826, 73},
+                               {&join, 905, 45},
+                               {&clear, 956, 49}})
             place(*c, {x, 0, w, 28});
     }
 };
