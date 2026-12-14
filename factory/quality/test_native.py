@@ -206,6 +206,55 @@ class NativeQualityTests(unittest.TestCase):
             with unittest.mock.patch("subprocess.run", side_effect=OSError("no ninja")):
                 self.assertIsNone(native.build_depends(build, outputs, root=root, ninja="ninja"))
 
+    def test_one_product_of_a_run_checks_the_shared_modules_units(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cmake = {"editor": "hba_product_setup(ED)\nhba_product_plugin(ED ui plugin)\n",
+                     "filter": "hba_product_setup(FL)\nhba_product_plugin(FL ui plugin)\nadd_executable(t\n"
+                               "    ${HBA_STUDIO_ROOT}/modules/dsp/tests/FilterTests.cpp)\n",
+                     "tool": "hba_product_setup(TL)\nadd_subdirectory(app)\n"}
+            for product, text in cmake.items():
+                (root / "products" / product).mkdir(parents=True)
+                (root / "products" / product / "CMakeLists.txt").write_text(text)
+            # The last product of the last batch, which has the fewest, unless it builds no editor.
+            self.assertEqual(native.shared_lint_product(["editor tool", "filter"], root), "filter")
+            self.assertEqual(native.shared_lint_product(["filter", "editor tool"], root), "editor")
+            self.assertEqual(native.shared_lint_product(["tool"], root), "")
+            self.assertEqual(native.shared_lint_product([], root), "")
+            units = {"products/filter/src/a.cpp", "modules/visage-ui/src/kit/tip.cpp",
+                     "modules/plugin-host/tests/UndoTests.cpp", "modules/dsp/tests/FilterTests.cpp"}
+            # Each other product checks its own units and the shared tests its own CMake compiles by name.
+            self.assertEqual(native.checked_elsewhere("filter", units, "editor", root),
+                             {"modules/visage-ui/src/kit/tip.cpp", "modules/plugin-host/tests/UndoTests.cpp"})
+            self.assertEqual(native.checked_elsewhere("editor", units, "editor", root), set())
+            self.assertEqual(native.checked_elsewhere("filter", units, "", root), set())
+            self.assertEqual(native.checked_elsewhere("filter", units, None, root), set())
+        plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event="pull_request")
+        self.assertIn(plan["lint_shared"], plan["ubuntu_batches"][-1].split())
+        self.assertTrue(native.builds_plugin_modules(plan["lint_shared"]))
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        self.assertIn("      lint_shared: ${{ steps.plan.outputs.lint_shared }}\n", workflow)
+        ubuntu = workflow[workflow.index("\n  ubuntu:\n"):workflow.index("\n  realtime:\n")]
+        self.assertIn("      HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}\n", ubuntu,
+                      "Name the plan's lint_shared to every product of the Ubuntu job, or each checks the shared "
+                      "modules' units again")
+
+    def test_the_shared_lint_product_compiles_every_shared_module_unit_outside_tests(self):
+        # A product whose own CMake names a module's test checks it itself. Every other shared unit must be compiled
+        # by its module's CMake or the studio's, which every editor product reads, or no product of a run checks it.
+        studio = native.cmake_text(native.ROOT / "cmake")
+        units = [path.relative_to(native.ROOT) for path in (native.ROOT / "modules").rglob("*")
+                 if path.suffix in native.TRANSLATIONS and not native.VENDOR.intersection(path.parts)
+                 and "tests" not in path.parts]
+        self.assertTrue(units)
+        for unit in units:
+            module, rest = unit.parts[1], "/".join(unit.parts[2:])
+            with self.subTest(unit=unit.as_posix()):
+                self.assertTrue(rest in native.cmake_text(native.ROOT / "modules" / module)
+                                or unit.as_posix() in studio,
+                                f"{unit.as_posix()} is compiled by no CMake under modules/{module}/ or cmake/: name it "
+                                "there, so the run's shared lint product (native.py shared_lint_product) checks it")
+
     def test_only_pull_requests_limit_clang_tidy_to_changed_units(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
         self.assertEqual([line.strip() for line in workflow.splitlines() if "lint_base=" in line],
@@ -607,11 +656,13 @@ class NativeQualityTests(unittest.TestCase):
         message = ("Every job of every run shares the account's twenty runners, five of them macOS, and on 2026-12-10 "
                    "GitHub gave two or three macOS runners and cancelled a merge-queue job left waiting for one four "
                    "times. A build asks for as few jobs per lane as its products fit; past these counts, add places to "
-                   "the lane's job and raise native.BATCH")
+                   "the lane's job and raise native.BATCH. A pull request runs no macOS, Windows or "
+                   "RealtimeSanitizer jobs unless it changes their CI, so it deals its Ubuntu products into the smaller "
+                   "batches of native.PULL_REQUEST_BATCH")
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         for changes, event, lanes, total in (
-                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 3}, 8),
-                (own[:8], "pull_request", {"ubuntu": 1}, 4),
+                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6}, 11),
+                (own[:8], "pull_request", {"ubuntu": 2}, 5),
                 (["modules/dsp/include/hba/dsp/gain.h"], "merge_group",
                  {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 16),
                 (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
@@ -620,12 +671,13 @@ class NativeQualityTests(unittest.TestCase):
                 (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17)):
             with self.subTest(changes=changes and len(changes), event=event):
                 plan = native.plan_checks(CATALOGUE, changes, event=event)
+                sizes = native.PULL_REQUEST_BATCH if event == "pull_request" else native.BATCH
                 self.assertEqual({lane for lane in native.BATCH if lane in plan["jobs"]}, set(lanes))
                 for lane, runners in lanes.items():
                     batches = [batch.split() for batch in plan[f"{lane}_batches"]]
                     products = plan[native.BATCHED[lane]]
                     self.assertLessEqual(len(batches), runners, f"{lane}: {message}")
-                    self.assertEqual(len(batches), -(-len(products) // native.BATCH[lane]))
+                    self.assertEqual(len(batches), -(-len(products) // sizes[lane]))
                     self.assertEqual(sorted(p for batch in batches for p in batch), sorted(products),
                                      f"Every product planned on {lane} is in exactly one of its batches")
                     self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
@@ -638,6 +690,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])
         for lane, size in native.BATCH.items():
             with self.subTest(lane=lane):
+                self.assertLessEqual(native.PULL_REQUEST_BATCH[lane], size,
+                                     "A lane's job has a step for each of BATCH's places, a pull request's too")
                 self.assertEqual(len(native.places(lane, " ".join(["p"] * size))), size)
                 for batch in ("", " ".join(["p"] * (size + 1))):
                     with self.assertRaisesRegex(ValueError, rf"BATCH\['{lane}'\]"):
