@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <tuple>
 #include <vector>
 
@@ -1166,18 +1167,29 @@ TEST_CASE("A macro moves what it is routed to, and the engine reports every play
     CHECK_FALSE(t.active);
 }
 
-TEST_CASE("The engine reports FM and Ceiling as their smoothing plays them, Ceiling smoothed as a gain", "[engine]") {
+TEST_CASE("The engine reports every parameter it smooths as the smoothing plays it: gains in dB, Fit as an angle",
+          "[engine]") {
     // A step on each, block by block: what remains of the step after n samples of the engine's 4 ms one-pole is
-    // exp(-n / 4 ms), and Ceiling's is a step in gain, reported in dB.
+    // exp(-n / 4 ms). A gain steps as a gain and is reported in dB; Fit steps as its cos/sin pair and is reported
+    // as the pair's angle, wrapped onto [0, 360).
     constexpr double fs = 48000.0;
     constexpr int block = 64;
+    enum class As { value, gain, angle };
     struct Step {
         pf::ParamId id;
         float from, to;
-        bool gain;
+        As as;
     };
-    for (const Step s : {Step{pf::ParamId::fmAmount, 0.0f, 1.0f, false}, Step{pf::ParamId::ceiling, -12.0f, 0.0f, true},
-                         Step{pf::ParamId::outputGain, -12.0f, 0.0f, true}}) {
+    using P = pf::ParamId;
+    for (const Step s : {Step{P::morphX, 0.0f, 1.0f, As::value}, Step{P::morphY, 1.0f, 0.0f, As::value},
+                         Step{P::morphZ, 0.0f, 1.0f, As::value}, Step{P::freq, -24.0f, 24.0f, As::value},
+                         Step{P::res, 0.2f, 0.9f, As::value}, Step{P::transform, -1.0f, 1.0f, As::value},
+                         Step{P::drive, 0.0f, 1.0f, As::value}, Step{P::asym, 0.0f, 1.0f, As::value},
+                         Step{P::spread, 0.0f, 1.0f, As::value}, Step{P::mix, 0.0f, 1.0f, As::value},
+                         Step{P::subSplit, 40.0f, 250.0f, As::value}, Step{P::fmAmount, 0.0f, 1.0f, As::value},
+                         Step{P::inputGain, -12.0f, 12.0f, As::gain}, Step{P::outputGain, -12.0f, 0.0f, As::gain},
+                         Step{P::ceiling, -12.0f, 0.0f, As::gain}, Step{P::envSens, -12.0f, 24.0f, As::gain},
+                         Step{P::fit, 350.0f, 20.0f, As::angle}, Step{P::fit, 300.0f, 0.0f, As::angle}}) {
         pf::Engine eng;
         eng.prepare(fs, 4);
         eng.setRoutes(pf::ModRoutes{});
@@ -1186,16 +1198,39 @@ TEST_CASE("The engine reports FM and Ceiling as their smoothing plays them, Ceil
         std::array<float, block> l{}, r{};
         eng.process(params, {}, l.data(), r.data(), block);
         params[s.id] = s.to;
-        const auto smoothed = [&s](double v) { return s.gain ? std::pow(10.0, v / 20.0) : v; };
-        const double from = smoothed(s.from), to = smoothed(s.to);
+        const auto gain = [](double db) { return std::pow(10.0, db / 20.0); };
+        const auto radians = [](double degrees) { return degrees * std::numbers::pi / 180.0; };
+        // How far the reported value is from what the one-pole plays after n samples, in the parameter's unit.
+        const auto miss = [&](float reported, int n) {
+            const double remains = std::exp(-static_cast<double>(n) / (0.004 * fs));
+            const auto toward = [remains](double from, double to) { return to + (from - to) * remains; };
+            switch (s.as) {
+            case As::gain:
+                return std::log10(gain(reported) / toward(gain(s.from), gain(s.to))) * 20.0;
+            case As::angle: {
+                const double c = toward(std::cos(radians(s.from)), std::cos(radians(s.to)));
+                const double sn = toward(std::sin(radians(s.from)), std::sin(radians(s.to)));
+                return std::remainder(reported - std::atan2(sn, c) * 180.0 / std::numbers::pi, 360.0);
+            }
+            case As::value:
+                break;
+            }
+            return reported - toward(s.from, s.to);
+        };
+        INFO("the editor draws what the engine reports: the smoothed value it plays, in the parameter's own unit and "
+             "range, not the target it heads for");
         for (int b = 1; b <= 20; ++b) {
             eng.process(params, {}, l.data(), r.data(), block);
-            const double remains = std::exp(-static_cast<double>(b * block) / (0.004 * fs));
             const float reported = played(eng, s.id);
-            CAPTURE(pf::spec(s.id).name, b, reported);
-            INFO("the editor draws what the engine reports: the smoothed value it plays, not the target it heads for");
-            CHECK(smoothed(reported) == Catch::Approx(to + (from - to) * remains).margin(1e-4));
+            CAPTURE(pf::spec(s.id).name, s.from, s.to, b, reported);
+            CHECK(std::abs(miss(reported, b * block)) < 1.0e-4);
+            CHECK(reported >= pf::spec(s.id).min);
+            CHECK(reported < pf::spec(s.id).max + (s.as == As::angle ? 0.0f : 1.0e-4f));
         }
+        for (int b = 0; b < 100; ++b)
+            eng.process(params, {}, l.data(), r.data(), block);
+        CAPTURE(pf::spec(s.id).name, s.from, s.to);
+        CHECK(played(eng, s.id) == Catch::Approx(s.to).margin(1.0e-4));
     }
 }
 

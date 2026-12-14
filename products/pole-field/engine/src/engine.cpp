@@ -299,6 +299,13 @@ struct Engine::Impl {
             releaseNotePpq = notePpqNow; // the last key let go: an Envelope modulator releases from here
     }
 
+    // Fit's smoothed cos/sin pair brought back onto the circle: a pair that crosses the centre on a half turn plays
+    // 0 degrees there.
+    static std::array<double, 2> fitOnCircle(double c, double s) noexcept HBA_NONBLOCKING {
+        const double norm = std::hypot(c, s);
+        return norm > 1.0e-5 ? std::array{c / norm, s / norm} : std::array{1.0, 0.0};
+    }
+
     static double pushDelay2(std::array<double, 2>& d, double x) noexcept HBA_NONBLOCKING {
         const double out = d[1];
         d[1] = d[0];
@@ -473,11 +480,8 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            const double scFit = fitCos.step(targetFitCos, controlCoef);
-            const double ssFit = fitSin.step(targetFitSin, controlCoef);
-            const double fitNorm = std::hypot(scFit, ssFit);
-            const double cFit = fitNorm > 1.0e-5 ? (scFit / fitNorm) : 1.0;
-            const double sFit = fitNorm > 1.0e-5 ? (ssFit / fitNorm) : 0.0;
+            const auto [cFit, sFit] =
+                fitOnCircle(fitCos.step(targetFitCos, controlCoef), fitSin.step(targetFitSin, controlCoef));
 
             const auto target = [this](ParamId id) noexcept HBA_NONBLOCKING { return static_cast<double>(played[id]); };
             const double sX = morphX.step(target(ParamId::morphX), controlCoef);
@@ -730,6 +734,13 @@ struct Engine::Impl {
         put(ParamId::inputGain, hba::dsp::gainToDb(std::max(inputGain.value(), 1.0e-6)));
         put(ParamId::outputGain, hba::dsp::gainToDb(std::max(outputGain.value(), 1.0e-6)));
         put(ParamId::ceiling, hba::dsp::gainToDb(std::max(ceiling.value(), 1.0e-6)));
+        put(ParamId::envSens, hba::dsp::gainToDb(std::max(envSensGain.value(), 1.0e-6)));
+        // Fit is the angle of the pair that plays, wrapped as the parameter wraps, onto [0, 360): an angle a hair
+        // under 360 that rounds to it reads as 0.
+        const auto [cFit, sFit] = fitOnCircle(fitCos.value(), fitSin.value());
+        const auto& fitInfo = modDestInfo(*modDestFor(ParamId::fit));
+        const double fit = hba::core::displayValue(fitInfo, std::atan2(sFit, cFit) * (180.0 / hba::dsp::kPi));
+        put(ParamId::fit, static_cast<float>(fit) < static_cast<float>(fitInfo.max) ? fit : fitInfo.min);
         for (std::size_t s = 0; s < t.source.size(); ++s)
             t.source[s] = static_cast<float>(sources[s]);
         t.route = sends;
