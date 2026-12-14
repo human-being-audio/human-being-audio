@@ -724,7 +724,9 @@ def redundant_link_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 # sound: a bounce must play something its Quality changes, and a Mutate is measured by the product's own render. The
 # product's tests call the feature's probes instead.
 _OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality\s*\{")
-_MARKS_MUTATE = re.compile(r"\bmutates\s*\(")
+# A parameter's Mutate share: mutates(share), or a spec's .mutate set to anything but a literal zero (a helper such as
+# Cutline's hit(spec, share) passes it through a variable).
+_MARKS_MUTATE = re.compile(r"\bmutates\s*\(|\.\s*mutate\s*=(?!=)(?!\s*0(?:\.0*)?[fF]?(?![\w.]))")
 FEATURE_PROBES: dict[str, tuple[str, ...]] = {
     "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
     "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
@@ -1247,6 +1249,40 @@ def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 
 
 _WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
+
+
+_OWN_MESSAGE_PUMP = re.compile(r"\bdispatchNextMessageOnSystemQueue\b|\bCFRunLoopRunInMode\b")
+
+
+def own_message_pump_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Products' C++ tests that run the message thread with their own copy of JUCE's or CoreFoundation's pump. A Mac
+    host's test in Objective-C++ (.mm) pumps Cocoa's events, which the shared helper does not."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/",)):
+        if "/tests/" not in path or path.endswith(".mm") or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _OWN_MESSAGE_PUMP.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
+_PROCESSOR_ASYNC_UPDATER = re.compile(r"\bjuce\s*::\s*AsyncUpdater\b")
+
+
+def processor_async_updater_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A plug-in processor that is a juce::AsyncUpdater: its parameter listener and session load run on the audio
+    thread too, where triggerAsyncUpdate posts to the system queue and may block."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not (path.startswith("products/") and Path(path).name in ("PluginProcessor.h", "PluginProcessor.cpp")):
+            continue
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _PROCESSOR_ASYNC_UPDATER.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
 
 
 def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:

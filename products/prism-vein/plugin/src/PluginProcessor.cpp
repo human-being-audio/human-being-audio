@@ -4,16 +4,114 @@
 #include "PluginEditor.h"
 
 #include <hba/host/host_transport.h>
+#include <hba/host/legacy_lanes.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
+#include <utility>
 
 namespace pv {
 
 namespace {
 const juce::String kQualityId{"quality"};
 const juce::String kLatencyId{"latencyMode"};
+const juce::Identifier kModCurvesId{"PrismVeinModCurves"};
+
+// Prism Vein 1.0 played one engine where this plays four, so a session it saved carries over only what still means
+// what it meant: the controls that kept their name and units, those renamed, and Tilt and Carrier Tilt, whose
+// exponents over frequency were exact slopes (20 log10 2 dB/oct each). Decay (a spectral frame's feedback, not a
+// ring time), Focus Q, Fan, Morph, Source and Vel Color have no equivalent and open at the defaults.
+constexpr double kDbPerOctave = 6.020599913279624;
+constexpr std::array<const char*, 22> kVersion1Kept{
+    "color",  "shift",      "grit",        "gritType",   "shimmer", "shieldSens", "freeze",  "detune",
+    "glideMs", "subLockHz", "subLevelDb",  "subMono",    "tame",    "tameFocusHz", "tameSelect", "airDb",
+    "inputDb", "outputDb",  "ceilingDb",   "limitOn",    "quality", "latencyMode"};
+constexpr std::array<std::pair<const char*, const char*>, 7> kVersion1Renamed{{
+    {"harmonics", "partials"},
+    {"transientShield", "shield"},
+    {"octaveShift", "octave"},
+    {"tuningMode", "tuning"},
+    {"midiHold", "hold"},
+    {"pitchSource", "chordSource"},
+    {"demoAudition", "demo"},
+}};
+// Chord Lattice, Carrier Morph (a carrier shaped by the input's spectrum), Harmonic Comb, Glass Freeze.
+constexpr std::array<EngineMode, 4> kVersion1Engines{EngineMode::lattice, EngineMode::vocoder, EngineMode::comb,
+                                                     EngineMode::freeze};
+
+// What 1.0's lane Targets moved at full depth: Color, Tame and Grit half their travel, Shift 12 semitones, Tilt 0.76
+// of its exponent. Decay, Fan and Morph have no equivalent here.
+constexpr std::array<hba::host::LegacyLaneTarget<Matrix>, 8> version1LaneTargets() {
+    const auto move = [](ParamId id, double span) { return hba::host::legacyLaneMove<Matrix>(id, span); };
+    using P = ParamId;
+    return {{{move(P::color, 0.5)},
+             {},
+             {move(P::tame, 0.5)},
+             {move(P::shift, 12.0)},
+             {move(P::grit, 0.5)},
+             {move(P::tilt, 0.76 * kDbPerOctave)},
+             {},
+             {}}};
+}
+
+struct Version1Session {
+    juce::ValueTree session;
+    std::optional<ModRoutes> routes;
+    Chords chords = defaultChords();
+};
+
+Version1Session fromVersion1(const juce::ValueTree& old, const juce::Identifier& type) {
+    Version1Session out{.session = juce::ValueTree(type), .routes = std::nullopt};
+    auto& session = out.session;
+    const auto value = [&](const char* id) -> std::optional<double> {
+        const auto node = old.getChildWithProperty("id", id);
+        if (!node.isValid() || !node.hasProperty("value"))
+            return std::nullopt;
+        return static_cast<double>(node.getProperty("value"));
+    };
+    const auto set = [&](const char* id, double v) {
+        juce::ValueTree node("PARAM");
+        node.setProperty("id", id, nullptr);
+        node.setProperty("value", v, nullptr);
+        session.appendChild(node, nullptr);
+    };
+    for (const char* id : kVersion1Kept)
+        if (const auto v = value(id))
+            set(id, *v);
+    for (const auto& [was, is] : kVersion1Renamed)
+        if (const auto v = value(was))
+            set(is, *v);
+    if (const auto engine = value("engineMode"))
+        set("engine", static_cast<double>(kVersion1Engines[static_cast<std::size_t>(
+                          std::clamp(std::lround(*engine), 0L, static_cast<long>(kVersion1Engines.size()) - 1))]));
+    if (const auto tilt = value("tilt"))
+        set("tilt", kDbPerOctave * (-0.58 + 0.76 * *tilt));
+    if (const auto tilt = value("carrierTilt"))
+        set("carrierTilt", kDbPerOctave * 0.55 * *tilt);
+
+    // The lanes, and the Motion amount 1.0 scaled their sends by (its default, 50%, where the session has none).
+    for (const auto& node : old)
+        if (node.getProperty("id").toString().startsWith("lane"))
+            session.appendChild(node.createCopy(), nullptr);
+    out.routes = hba::host::migrateLegacyLanes<Matrix>(session, defaultRoutes(), version1LaneTargets(), kModCount,
+                                                         false, value("motion").value_or(0.5));
+    if (const auto curves = old.getChildWithName("PrismVeinCurves"); curves.isValid()) {
+        juce::ValueTree moved(kModCurvesId);
+        moved.copyPropertiesFrom(curves, nullptr);
+        session.appendChild(moved, nullptr);
+    }
+
+    // Its one chord, voiced from C as 1.0 voiced it (its lowest pitch class at the root), as Chord 1.
+    if (const int mask = static_cast<int>(old.getProperty("PrismVeinChordMask", 0)) & 0x0FFF; mask != 0) {
+        int root = 0;
+        while ((mask & (1 << root)) == 0)
+            ++root;
+        out.chords[0] = sanitised({static_cast<std::uint8_t>(root), static_cast<std::uint16_t>(mask)});
+    }
+    return out;
+}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -22,7 +120,7 @@ PluginProcessor::PluginProcessor()
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
       state(*this, nullptr, "PrismVein", hba::host::makeParameterLayout(kParamSpecs)),
-      curves(state, defaultModCurves(), juce::Identifier("PrismVeinModCurves"), true), chords(state), modulation(state),
+      curves(state, defaultModCurves(), kModCurvesId, true), chords(state), modulation(state),
       presets(state, curves, chords, modulation), values_(state, kParamSpecs) {
     state.state.setProperty(kStateVersionId, kStateVersion, nullptr);
     state.addParameterListener(kQualityId, this);
@@ -229,19 +327,26 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 void PluginProcessor::setStateInformation(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
-    // 1.0 (no version) loads as the defaults whole: its engines are not these, and a parameter that kept its name
-    // (Decay, Tilt, Grit's shaper) no longer means what it meant.
+    // 1.0 (no version) carries what fromVersion1 finds an equivalent for.
     auto session = readSession(data, size);
     if (!session.isValid())
         return;
-    if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion)
-        session = juce::ValueTree(state.state.getType());
+    std::optional<Version1Session> version1;
+    if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion) {
+        version1 = fromVersion1(session, state.state.getType());
+        session = version1->session;
+    }
     session.setProperty(kStateVersionId, kStateVersion, nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     chords.reloadFromState();
     modulation.reloadFromState();
+    if (version1) {
+        chords.set(version1->chords);
+        if (version1->routes)
+            modulation.setRoutes(*version1->routes);
+    }
     presets.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced
     schedulePrepare();

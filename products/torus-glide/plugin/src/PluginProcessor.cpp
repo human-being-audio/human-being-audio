@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/core/preset_json.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
@@ -14,6 +15,60 @@ namespace tg {
 namespace {
 const juce::String kQualityId{"quality"};
 const juce::String kVoicingPackId{"voicingPack"};
+
+// A session from Torus Glide 2.0 or earlier (only they had the drawn lanes, whose Target every session keeps) holds
+// its values in 2.0's units and its lanes where today has Motion modulators and routes. It is carried over as a 2.0
+// preset is (parsePresetJson), so it plays as it did: the parameters a preset carries in the session's tree, and the
+// curves, routes, macro names and chord scenes returned for the stores. What a preset does not carry (Quality,
+// Bypass, the pad's touch and hold) stays as the session had it.
+std::optional<PresetData> migrateLegacySession(juce::ValueTree& session) {
+    if (!session.getChildWithProperty("id", "lane1Target").isValid())
+        return std::nullopt;
+    auto params = hba::core::Json::object();
+    for (const auto& child : session) {
+        if (!child.hasType("PARAM"))
+            continue;
+        const auto value = static_cast<double>(child.getProperty("value"));
+        if (std::isfinite(value))
+            params[child.getProperty("id").toString().toStdString()] = value;
+    }
+    auto root = hba::core::Json::object();
+    root["version"] = 1;
+    root["params"] = std::move(params);
+    const auto json = [](const juce::var& text) {
+        return hba::core::Json::parse(text.toString().toStdString(), nullptr, false);
+    };
+    const auto oldCurves = session.getChildWithName("TorusGlideCurves");
+    for (const char* lane : {"lane1Curve", "lane2Curve"})
+        if (const auto curve = json(oldCurves.getProperty(lane)); !curve.is_discarded())
+            root[lane] = curve;
+    if (const auto scenes = json(session.getChildWithName("TorusGlideMatrix").getProperty("json"));
+        !scenes.is_discarded())
+        root["matrix"] = scenes;
+    auto legacy = parsePresetJson(root.dump());
+    if (!legacy)
+        return std::nullopt;
+
+    for (const auto& s : kParamSpecs) {
+        if (!presetCarries(s.id))
+            continue;
+        const juce::String id(std::string(s.key));
+        auto param = session.getChildWithProperty("id", id);
+        if (!param.isValid()) {
+            param = juce::ValueTree("PARAM");
+            param.setProperty("id", id, nullptr);
+            session.appendChild(param, nullptr);
+        }
+        param.setProperty("value", legacy->params.real(s.id), nullptr);
+    }
+    for (int i = session.getNumChildren(); --i >= 0;) {
+        const auto child = session.getChild(i);
+        if ((child.hasType("PARAM") && !findParam(child.getProperty("id").toString().toStdString())) ||
+            child.hasType("TorusGlideCurves"))
+            session.removeChild(i, nullptr);
+    }
+    return legacy;
+}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -271,11 +326,11 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 
 void PluginProcessor::setStateInformation(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
-    // a curve, the scenes) reads as a new instance has it, not as this instance last held it. Sessions from Torus
-    // Glide 2.1 and earlier are not converted: their values are in other units.
+    // a curve, the scenes) reads as a new instance has it, not as this instance last held it.
     auto session = readSession(data, size);
     if (!session.isValid())
         return;
+    const auto legacy = migrateLegacySession(session);
     restoringState_.store(true, std::memory_order_relaxed);
     pendingPack_.store(-1, std::memory_order_release);
     state.replaceState(session);
@@ -283,6 +338,12 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     modulation.reloadFromState();
+    if (legacy) {
+        curves.setAll(legacy->curves);
+        matrix.set(legacy->matrix);
+        modulation.setRoutes(legacy->routes);
+        modulation.setMacroNames(legacy->macroNames);
+    }
     resampler.invalidate();
     history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);

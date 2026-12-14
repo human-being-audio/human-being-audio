@@ -16,6 +16,7 @@
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
+#include <hba/host/realtime_updater.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/stereo_analysis_channel.h>
 #include <hba/host/studio_processor.h>
@@ -31,7 +32,7 @@ using Analysis = hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::Spectr
 
 class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
-                              private juce::AsyncUpdater {
+                              private hba::host::RealtimeAsyncUpdater {
   public:
     PluginProcessor();
     ~PluginProcessor() override;

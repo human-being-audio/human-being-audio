@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's program list (hba/host/host_programs.h), built by hba_product_tests against each product's plug-in.
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/message_thread.h>
 #include <hba/host/host_programs.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <studio/Product.h>
@@ -9,15 +10,6 @@
 #include <memory>
 #include <string>
 
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-// JUCE's own dispatch step (juce_Messaging_linux.cpp / juce_Messaging_windows.cpp); the products build with
-// JUCE_MODAL_LOOPS_PERMITTED=0, so runDispatchLoopUntil is not there.
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
 
 namespace {
 std::unique_ptr<juce::AudioProcessor> plugin() {
@@ -27,16 +19,6 @@ std::unique_ptr<juce::AudioProcessor> plugin() {
     return processor;
 }
 
-// The message thread's turn, as a host gives it after loading a session.
-void runMessageThread() {
-#if JUCE_MAC
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
-#else
-    const auto end = juce::Time::getMillisecondCounterHiRes() + 250;
-    while (juce::Time::getMillisecondCounterHiRes() < end)
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
-}
 
 // What a VST3 host hears from the plug-in. A program change or a parameter edit reported after a session is loaded is
 // taken by Live as the player's own edit, which overrides the track's automation.
@@ -110,7 +92,7 @@ TEST_CASE("A session saved before programs were kept opens on its preset's progr
     host.edits = host.gestures = 0;
     // A VST3 host reads the program straight after the session is loaded (JUCE's setComponentState) and keeps it.
     const int readBack = restored->getCurrentProgram();
-    runMessageThread();
+    hba::host::runMessageThread();
     restored->removeListener(&host);
 
     INFO("Loading a session must never report a program change or an edit to the host: Live takes one as the player's "

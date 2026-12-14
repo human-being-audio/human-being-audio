@@ -6,6 +6,7 @@ cmake
 fonts-dejavu-core
 git
 libasound2-dev
+libclang-rt-22-dev
 libcurl4-openssl-dev
 libfontconfig-dev
 libfreetype-dev

@@ -13,6 +13,7 @@
 #include "tg/renamed.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -20,6 +21,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #ifndef TG_PRESET_DIR
 #define TG_PRESET_DIR ""
@@ -336,12 +338,86 @@ TEST_CASE("Key Glide, Attack and Release are times: 90% of the way, and -60 dB",
     CHECK(tg::manifold::envelopeAt(0.120, 120.0, 1000.0, 10.0) == Approx(0.9).epsilon(1e-9));
 }
 
-TEST_CASE("A preset from Torus Glide 2.1 or earlier is refused, not misread", "[core][preset]") {
-    const std::string old = R"({"format": "torus-glide-preset", "version": 1, "name": "Old", "category": "Spiral",
-                                "params": {"space": 62.0, "lane1Depth": 40.0}})";
-    std::string error;
-    CHECK(!tg::parsePresetJson(old, &error).has_value());
-    CHECK(error.find("other units") != std::string::npos);
+namespace {
+std::string readText(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+std::vector<tg::ModRoute> routesFrom(const tg::ModRoutes& routes, tg::ModSource source) {
+    std::vector<tg::ModRoute> found;
+    for (const auto& route : routes)
+        if (route.source == source)
+            found.push_back(route);
+    return found;
+}
+} // namespace
+
+TEST_CASE("A preset from Torus Glide 2.0 opens in today's units, as the factory's own moved", "[core][preset]") {
+    // Two of the 2.0 factory presets (version 1) as 2.0 wrote them, beside the files the move to 2.1 made of them:
+    // every parameter, the lanes' curves and their routes come out as the move made them by hand.
+    const std::array<std::pair<const char*, std::string_view>, 2> presets{{
+        {"01 Sidewinder F Bass 4Bar.json",
+         R"json({"format":"torus-glide-preset","version":1,"name":"Sidewinder F Bass 4Bar","category":"Spiral","params":{"mode":"Spiral","rootKey":"F","scale":"Phrygian","spiralDir":"Rise","loopBars":"4 Bars","spiralRatio":"Octave (2:1)","spiralStack":"Single Bass","bellCenter":240.0,"bellWidth":82.0,"timbre":"Reese Saw","detune":16.0,"width":76.0,"subAnchor":92.0,"subCutoff":86.0,"drive":56.0,"driveModel":"Tube","filterHz":1650.0,"filterRes":28.0,"rissetGate":0.0,"attackMs":8.0,"releaseMs":140.0,"lane1Rate":"4 Bars","lane1Depth":28.0,"lane1Target":"Bell Center","lane2Rate":"2 Bars","lane2Depth":36.0,"lane2Target":"Filter","outputDb":-3.0},"lane1Curve":[[0.0,-1.0,0.0,"line"],[0.995,1.0,0.0,"hold"]],"lane2Curve":[[0.0,-0.6,0.0,"smooth"],[0.5,0.9,0.0,"smooth"]]})json"},
+        {"08 Phrygian Slide Table.json",
+         R"json({"format":"torus-glide-preset","version":1,"name":"Phrygian Slide Table","category":"Copedent","params":{"mode":"Copedent","rootKey":"F","scale":"Phrygian","voicingPack":"Phrygian Tension","morph":0.0,"morphAuto":true,"gravity":65.0,"gravityMode":"Scale Wells","stagger":52.0,"staggerOrder":"Inner First","anchorSub":false,"timbre":"Reese Saw","detune":11.0,"width":84.0,"subAnchor":80.0,"subCutoff":84.0,"drive":38.0,"driveModel":"Tube","filterHz":2600.0,"filterRes":20.0,"attackMs":24.0,"releaseMs":360.0,"lane1Rate":"4 Bars","lane1Depth":100.0,"lane1Target":"Morph","lane2Rate":"2 Bars","lane2Depth":28.0,"lane2Target":"Filter","outputDb":-3.0},"lane1Curve":[[0.0,-1.0,-0.35,"smooth"],[0.33,-0.3,0.0,"smooth"],[0.67,0.35,0.0,"smooth"],[0.96,1.0,0.0,"smooth"]],"lane2Curve":[[0.0,-0.6,0.0,"smooth"],[0.5,0.9,0.0,"smooth"]]})json"},
+    }};
+    for (const auto& [file, json] : presets) {
+        INFO(file);
+        const auto then = tg::parsePresetJson(json);
+        const auto now = tg::parsePresetJson(readText(std::filesystem::path(TG_PRESET_DIR) / file));
+        REQUIRE(then.has_value());
+        REQUIRE(now.has_value());
+        for (const auto& s : tg::kParamSpecs) {
+            INFO(s.key);
+            CHECK(then->params.real(s.id) == Approx(now->params.real(s.id)).epsilon(1e-5).margin(1e-6));
+        }
+        CHECK(then->curves[0] == now->curves[0]);
+        CHECK(then->curves[1] == now->curves[1]);
+        for (const auto source : {tg::ModSource::mod1, tg::ModSource::mod2, tg::ModSource::wheel, tg::ModSource::slide,
+                                  tg::ModSource::pressure}) {
+            const auto a = routesFrom(then->routes, source);
+            const auto b = routesFrom(now->routes, source);
+            REQUIRE(a.size() == b.size());
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                CHECK(a[i].dest == b[i].dest);
+                CHECK(a[i].amount == Approx(b[i].amount).margin(1e-6)); // the files keep six figures
+                CHECK(a[i].map == b[i].map);
+                CHECK(a[i].via == b[i].via);
+            }
+        }
+        CHECK(then->macroNames == tg::defaultMacroNames());
+        CHECK(then->matrix == tg::matrixForPack(then->params.choice(tg::ParamId::voicingPack)));
+    }
+}
+
+TEST_CASE("A 2.0 preset's lane without Auto-Morph, on the gate or at zero moves as 2.0 moved it", "[core][preset]") {
+    const auto parsed = tg::parsePresetJson(
+        R"({"version":1,"params":{"morphAuto":false,"lane1Target":"Morph","lane1Depth":-60.0,"lane1Rate":"1/2 Bar",
+            "lane2Target":"Risset Gate","lane2Depth":40.0,"lane2Rate":"1/4 Bar","mode":"Mobius"}})");
+    REQUIRE(parsed.has_value());
+    const auto morph = routesFrom(parsed->routes, tg::ModSource::mod1);
+    REQUIRE(morph.size() == 1);
+    CHECK(morph[0].dest == *tg::modDestFor(tg::ParamId::morph));
+    CHECK(morph[0].amount == Approx(-0.3f)); // half its depth either side
+    CHECK(morph[0].map == hba::dsp::MapCurve{});
+    const auto gate = routesFrom(parsed->routes, tg::ModSource::mod2);
+    REQUIRE(gate.size() == 1);
+    CHECK(gate[0].dest == *tg::modDestFor(tg::ParamId::rissetGate));
+    CHECK(gate[0].amount == Approx(0.4f));
+    CHECK(gate[0].map == tg::unipolarMap());
+    CHECK(parsed->params.choice(tg::modParam(0, tg::ModField::rate)) == 6); // 1/2
+    CHECK(parsed->params.choice(tg::modParam(1, tg::ModField::rate)) == 7); // 1/4
+    CHECK(parsed->params.choice(tg::ParamId::padProgram) == static_cast<int>(tg::PadProgram::mobius));
+
+    const auto silent = tg::parsePresetJson(R"({"version":1,"params":{"lane1Depth":0.0,"lane2Depth":0}})");
+    REQUIRE(silent.has_value());
+    CHECK(routesFrom(silent->routes, tg::ModSource::mod1).empty());
+    CHECK(routesFrom(silent->routes, tg::ModSource::mod2).empty());
+    CHECK(silent->params.real(tg::modParam(0, tg::ModField::on)) == 0.0f);
+    CHECK(silent->params.real(tg::modParam(1, tg::ModField::on)) == 0.0f);
 }
 
 TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {

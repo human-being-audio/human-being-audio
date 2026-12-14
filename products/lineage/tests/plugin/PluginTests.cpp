@@ -12,16 +12,19 @@
 #include <hba/core/wav.h>
 #include <hba/dsp/pitch.h>
 #include <hba/host/offline_export.h>
+#include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/kit/text.h>
 
 #include <embedded/ln_brand.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -836,4 +839,63 @@ TEST_CASE("Lineage bounces at its on-render Quality and plays live as before", "
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+namespace {
+std::vector<std::pair<ln::ParamId, float>> routesFromMod(const ln::ModRoutes& routes, int mod) {
+    std::vector<std::pair<ln::ParamId, float>> out;
+    for (const auto& route : routes)
+        if (route.source == ln::modulatorSource(mod))
+            out.emplace_back(ln::ModMatrix::kDests[static_cast<std::size_t>(route.dest)].param, route.amount);
+    return out;
+}
+} // namespace
+
+TEST_CASE("A session Lineage 1 saved plays its four lanes as Mod 1-4 with their targets as routes", "[plugin][recall]") {
+    using ln::ModField;
+    using ln::ParamId;
+    using ln::modParam;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    hba::host::openFixture(proc, hba::host::recallFixture("lineage.vststate"));
+    const auto params = proc.currentParams();
+    // Its lanes: Filter 1 at 1 bar, Filter 2 at 2 bars, Tone at 1/2 and Strata Pos at 2 bars, the last two off.
+    const std::array<int, 4> length{5, 4, 6, 4};
+    const std::array<float, 4> on{1.0f, 1.0f, 0.0f, 0.0f};
+    const std::array<float, 4> depth{0.38f, 0.46f, 0.30f, 0.45f};
+    for (int mod = 0; mod < 4; ++mod) {
+        INFO("Mod " << mod + 1);
+        const auto at = static_cast<std::size_t>(mod);
+        CHECK(params[modParam(mod, ModField::on)] == on[at]);
+        CHECK(params.choice(modParam(mod, ModField::rate)) == length[at]);
+        CHECK(params[modParam(mod, ModField::depth)] == Catch::Approx(depth[at]));
+    }
+    CHECK(params[modParam(1, ModField::phase)] == Catch::Approx(90.0f));
+    const auto routes = proc.routes();
+    using Moves = std::vector<std::pair<ParamId, float>>;
+    // Each target moved by its span then over its reach now: three octaves of three, 0.55 of 0.65, half of 0.65.
+    CHECK(routesFromMod(routes, 0) == Moves{{ParamId::filt1Hz, 1.0f}});
+    CHECK(routesFromMod(routes, 1) == Moves{{ParamId::filt2Hz, 1.0f}});
+    CHECK(routesFromMod(routes, 2) == Moves{{ParamId::tone, static_cast<float>(0.55 / 0.65)}});
+    CHECK(routesFromMod(routes, 3) == Moves{{ParamId::strataPos, static_cast<float>(0.5 / 0.65)}});
+    CHECK(routesFromMod(routes, 4).empty());
+    CHECK(routesFromMod(routes, 5).empty());
+    CHECK(hba::host::savedParamsStartingWith(proc, "lane").isEmpty());
+}
+
+TEST_CASE("A Lineage 1 lane with a negative depth turns its route over, and a triplet rate plays as a triplet feel",
+          "[plugin][recall]") {
+    using ln::ModField;
+    using ln::modParam;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    auto session = hba::host::fixtureXml(hba::host::recallFixture("lineage.vststate"));
+    session->getChildByAttribute("id", "lane1Depth")->setAttribute("value", -0.5);
+    session->getChildByAttribute("id", "lane2Rate")->setAttribute("value", 10.0); // 1/16T
+    hba::host::openSession(proc, *session);
+    const auto params = proc.currentParams();
+    CHECK(params[modParam(0, ModField::depth)] == Catch::Approx(0.5f));
+    CHECK(routesFromMod(proc.routes(), 0) == std::vector<std::pair<ln::ParamId, float>>{{ln::ParamId::filt1Hz, -1.0f}});
+    CHECK(params.choice(modParam(1, ModField::rate)) == 9);
+    CHECK(params.choice(modParam(1, ModField::feel)) == 2);
 }

@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 
 #include <cmath>
@@ -29,6 +30,8 @@ float real(PluginProcessor& proc, ParamId id) {
     auto& p = parameter(proc, id);
     return p.convertFrom0to1(p.getValue());
 }
+
+int choice(PluginProcessor& proc, ParamId id) { return static_cast<int>(std::lround(real(proc, id))); }
 
 void fill(juce::AudioBuffer<float>& buffer, double hz, double rate, int offset) {
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -262,7 +265,7 @@ TEST_CASE("A session starts from the defaults: what it does not carry reads as a
     CHECK(proc->routes() == defaultRoutes());
     CHECK(proc->macroNames() == defaultMacroNames());
 
-    // A Prism Vein 1.0 session (no version) loads as the defaults whole: its Color meant something else.
+    // A Prism Vein 1.0 session (no version) carries what still means what it meant: Color does, Decay does not.
     juce::ValueTree old(proc->state.state.getType());
     old.appendChild(color.createCopy(), nullptr);
     juce::ValueTree decay("PARAM");
@@ -272,8 +275,58 @@ TEST_CASE("A session starts from the defaults: what it does not carry reads as a
     blob.reset();
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), blob);
     proc->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-    CHECK(real(*proc, ParamId::color) == Approx(spec(ParamId::color).def).margin(1e-4f));
+    CHECK(real(*proc, ParamId::color) == Approx(0.33f).margin(1e-4f));
     CHECK(real(*proc, ParamId::decay) == Approx(spec(ParamId::decay).def).margin(1e-2f));
+    CHECK(proc->routes() == defaultRoutes());
+}
+
+TEST_CASE("A session Prism Vein 1.0 saved opens with its chord, its lanes as Motion and what has an equivalent",
+          "[plugin][recall]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    hba::host::openFixture(*proc, hba::host::recallFixture("prism-vein-1.0.0.vststate"));
+
+    CHECK(parameter(*proc, ParamId::color).getValue() == Approx(0.77f).margin(1e-6f));
+    CHECK(parameter(*proc, ParamId::tame).getValue() == Approx(0.63f).margin(1e-6f));
+    CHECK(real(*proc, ParamId::grit) == Approx(0.24f).margin(1e-6f));
+    CHECK(real(*proc, ParamId::subLockHz) == Approx(105.0f).margin(1e-3f));
+    CHECK(real(*proc, ParamId::partials) == Approx(10.0f).margin(1e-6f));
+    CHECK(real(*proc, ParamId::shield) == Approx(0.58f).margin(1e-6f));
+    CHECK(choice(*proc, ParamId::chordSource) == static_cast<int>(ChordSource::midiElseProgression));
+    CHECK(choice(*proc, ParamId::engine) == static_cast<int>(EngineMode::lattice));
+    // 1.0's Tilt 0.16 weighted harmonic h by h^(-0.58 + 0.76 * 0.16): that slope in dB per octave.
+    CHECK(real(*proc, ParamId::tilt) == Approx(20.0 * std::log10(2.0) * (-0.58 + 0.76 * 0.16)).margin(1e-4));
+    // No equivalent: today's own defaults, not 1.0's values read in other units.
+    for (const auto id : {ParamId::decay, ParamId::damp, ParamId::morph, ParamId::width})
+        CHECK(real(*proc, id) == Approx(spec(id).def).margin(1e-4f));
+
+    // Its one chord, F m9's notes played from C up, is Chord 1, rooted where 1.0 voiced it.
+    CHECK(proc->chords.get()[0] == Chord{.root = 0, .mask = 425});
+
+    // Lane 1 (Color, 1 bar, depth 25% at Motion 50%) is Mod 1; lane 2 (off, Shift) keeps its settings as Mod 2.
+    CHECK(real(*proc, modParam(0, ModField::on)) == Approx(1.0f));
+    CHECK(choice(*proc, modParam(0, ModField::rate)) == 5);
+    CHECK(choice(*proc, modParam(0, ModField::feel)) == 0);
+    CHECK(real(*proc, modParam(0, ModField::depth)) == Approx(0.125f).margin(1e-6f));
+    CHECK(real(*proc, modParam(1, ModField::on)) == Approx(0.0f));
+    CHECK(real(*proc, modParam(1, ModField::phase)) == Approx(90.0f).margin(1e-4f));
+    CHECK(real(*proc, modParam(1, ModField::depth)) == Approx(0.15f).margin(1e-6f));
+    const auto amountTo = [&](ModSource source, ParamId param) {
+        for (const auto& route : proc->routes())
+            if (route.source == source && Matrix::kDests[static_cast<std::size_t>(route.dest)].param == param)
+                return static_cast<double>(route.amount);
+        return 0.0;
+    };
+    const auto reach = [](ParamId param) {
+        return Matrix::kDests[static_cast<std::size_t>(Matrix::kDestIndex[static_cast<std::size_t>(param)])].reach;
+    };
+    CHECK(amountTo(ModSource::mod1, ParamId::color) == Approx(0.5 / reach(ParamId::color)).margin(1e-6));
+    CHECK(amountTo(ModSource::mod2, ParamId::shift) == Approx(12.0 / reach(ParamId::shift)).margin(1e-6));
+    CHECK(hba::host::savedParamsStartingWith(*proc, "lane").isEmpty());
+
+    // The lanes' drawn curves are the Mods'.
+    const auto saved = proc->state.copyState().getChildWithName("PrismVeinModCurves");
+    CHECK(saved.getProperty("lane1Curve").toString().contains("smooth"));
 }
 
 TEST_CASE("The About page draws the logotype at the proportions of its SVG", "[plugin][about]") {
@@ -287,33 +340,6 @@ TEST_CASE("The About page draws the logotype at the proportions of its SVG", "[p
     INFO("aboutConfig() in PluginEditor.cpp passes kitAboutConfig the logotype's width / height; "
          "change it with brand/logo/prism-vein-logotype-on-dark.svg");
     CHECK(cfg.wordmarkWidth / cfg.wordmarkHeight == Approx(attribute("width") / attribute("height")).epsilon(1.0e-6));
-}
-
-#ifdef PV_RECALL_FIXTURE
-namespace {
-// The release recall fixture (factory/release/fixtures/prism-vein.vststate): a VST3 host's saved component state,
-// the plug-in's own blob inside the wrapper's XML.
-juce::MemoryBlock fixtureComponentState() {
-    juce::MemoryBlock file;
-    REQUIRE(juce::File(PV_RECALL_FIXTURE).loadFileAsData(file));
-    const auto xml = juce::AudioProcessor::getXmlFromBinary(file.getData(), static_cast<int>(file.getSize()));
-    REQUIRE(xml != nullptr);
-    const auto* component = xml->getChildByName("IComponent");
-    REQUIRE(component != nullptr);
-    juce::MemoryBlock state;
-    REQUIRE(state.fromBase64Encoding(component->getAllSubText()));
-    return state;
-}
-} // namespace
-
-TEST_CASE("The release recall fixture restores the values factory/release expects", "[plugin][state]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    auto proc = std::make_unique<PluginProcessor>();
-    const auto state = fixtureComponentState();
-    proc->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    // factory/release/fixtures/parameters.json: color 0.77, tame 0.63 (normalised).
-    CHECK(parameter(*proc, ParamId::color).getValue() == Approx(0.77f).margin(1e-6f));
-    CHECK(parameter(*proc, ParamId::tame).getValue() == Approx(0.63f).margin(1e-6f));
 }
 
 // Writes the plug-in's blob for a new fixture (run by hand: pv_plugin_tests "[.fixture]"); the release fixture wraps
@@ -330,7 +356,6 @@ TEST_CASE("Write the recall fixture's component state", "[.fixture]") {
                 .getChildFile("prism-vein.component")
                 .replaceWithData(blob.getData(), blob.getSize()));
 }
-#endif
 
 TEST_CASE("Undo: nudges coalesce, a drag is a step, a session load clears history", "[plugin][history]") {
     const juce::ScopedJuceInitialiser_GUI gui;

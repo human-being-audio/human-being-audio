@@ -39,6 +39,27 @@ function(hba_require_nonblocking target)
     target_compile_options(${target} PRIVATE -Wfunction-effects -Werror=function-effects)
 endfunction()
 
+# Compiles `source` of `target` with RealtimeSanitizer, which then checks every [[clang::nonblocking]] function in it as
+# it runs: a call under it that allocates, locks or calls the system ends the test with its stack, in code built
+# without the sanitizer too, as its runtime intercepts those calls everywhere. So a test checks a plug-in built as it
+# ships. Clang on Linux has it with its runtime installed (libclang-rt-<version>-dev); Apple's clang has none.
+function(hba_realtime_probe target source)
+    block(SCOPE_FOR VARIABLES)
+        include(CheckCXXSourceCompiles)
+        set(CMAKE_REQUIRED_FLAGS -fsanitize=realtime)
+        set(CMAKE_REQUIRED_LINK_OPTIONS -fsanitize=realtime)
+        set(CMAKE_REQUIRED_QUIET ON)
+        check_cxx_source_compiles("void f() [[clang::nonblocking]] {} int main() { f(); }" HBA_HAS_REALTIME_SANITIZER)
+    endblock()
+    if(HBA_HAS_REALTIME_SANITIZER)
+        set_source_files_properties("${source}" TARGET_DIRECTORY ${target} PROPERTIES COMPILE_OPTIONS -fsanitize=realtime)
+        target_link_options(${target} PRIVATE -fsanitize=realtime)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "${target} plays the plug-in under RealtimeSanitizer on Linux: install the compiler's "
+                            "runtime (libclang-rt-<version>-dev, as cmake/ubuntu-26.04-packages.txt does).")
+    endif()
+endfunction()
+
 # Restrict developer/test/CLI executables to the host architecture when building
 # macOS universal (arm64;x86_64) releases, avoiding compiling test targets twice.
 function(hba_build_for_host_only target)
