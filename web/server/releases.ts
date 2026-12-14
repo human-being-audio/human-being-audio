@@ -376,19 +376,18 @@ export const readFinalReleasesForPage = Effect.fn("readFinalReleasesForPage")(
 
 // The listed plug-ins' releases published on GitHub during `month` (YYYY-MM), free ones included:
 // the form beside a free download promises its updates. When GitHub can't be read the program
-// dies with the reason, and the monthly route answers that no draft was made.
-export const releasesInMonth = Effect.fn("releasesInMonth")(
-  function* (month: string) {
-    const github = yield* Github;
-    const listed = yield* Stream.runCollect(github.releases);
-    return listed.flatMap(({ publishedAt, tag }): PublishedRelease[] => {
-      const named = releaseOfTag(tag);
-      return named !== undefined &&
-        isProductSlug(named.slug) &&
-        publishedAt?.startsWith(month) === true
-        ? [{ slug: named.slug, version: named.version }]
-        : [];
-    });
-  },
-  Effect.catchTag("GithubError", ({ cause }) => Effect.die(cause))
-);
+// fails with GithubError, and the monthly route answers that no draft was made.
+export const releasesInMonth = Effect.fn("releasesInMonth")(function* (
+  month: string
+) {
+  const github = yield* Github;
+  const listed = yield* Stream.runCollect(github.releases);
+  return listed.flatMap(({ publishedAt, tag }): PublishedRelease[] => {
+    const named = releaseOfTag(tag);
+    return named !== undefined &&
+      isProductSlug(named.slug) &&
+      publishedAt?.startsWith(month) === true
+      ? [{ slug: named.slug, version: named.version }]
+      : [];
+  });
+});

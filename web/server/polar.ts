@@ -100,7 +100,12 @@ const CreatedCheckout = Checkout.mapFields(Struct.pick(["url"]));
 export const Order = Schema.Struct({
   checkout_id: Schema.NullOr(Schema.String),
   currency: Schema.String,
-  customer: Schema.Struct({ created_at: Schema.DateTimeUtcFromString }),
+  // The answers to the product's checkout fields, by slug: the email list's box among them.
+  custom_field_data: Schema.optional(Metadata),
+  customer: Schema.Struct({
+    created_at: Schema.DateTimeUtcFromString,
+    email: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
   metadata: Metadata,
   net_amount: Schema.Finite,
   refunded_amount: Schema.Finite,
@@ -164,6 +169,14 @@ const ProductPage = Schema.Struct({ items: Schema.Array(Product) });
 
 const CustomerSession = Schema.Struct({ customer_portal_url: Schema.String });
 
+// Every order, or every one created after `createdAfter`, in `status`, a page at a time, up to
+// `pages` pages.
+export interface OrdersQuery {
+  readonly createdAfter?: string | undefined;
+  readonly pages?: number | undefined;
+  readonly status?: string | undefined;
+}
+
 export interface PolarStore {
   readonly server: "production" | "sandbox";
   // Whether POLAR_ACCESS_TOKEN is set. The token itself stays in the service.
@@ -192,10 +205,9 @@ export class Polar extends Context.Service<
     readonly products: (
       ids: readonly string[]
     ) => Effect.Effect<readonly PolarProduct[], PolarError>;
-    // Every order, or every one created after `createdAfter`, a page at a time.
-    readonly orders: (options: {
-      readonly createdAfter?: string | undefined;
-    }) => Stream.Stream<PolarOrder, PolarError>;
+    readonly orders: (
+      query: OrdersQuery
+    ) => Stream.Stream<PolarOrder, PolarError>;
   }
 >()("web/server/Polar") {}
 
@@ -236,10 +248,7 @@ export const PolarLive = Layer.effect(
   Polar,
   Effect.gen(function* () {
     const { productIds, server, token } = yield* polarConfig;
-    // A refusal's body is read here, inside the timeout, so its reason can be logged.
-    const http = (yield* HttpClient.HttpClient).pipe(
-      HttpClient.tap((response) => Effect.ignore(response.arrayBuffer))
-    );
+    const http = yield* HttpClient.HttpClient;
     const client = (timeout: Duration.Input, retries: number) =>
       http.pipe(
         vendorClient({
@@ -277,7 +286,10 @@ export const PolarLive = Layer.effect(
               Effect.catchTag(["HttpClientError", "SchemaError"], failure(what))
             );
 
-    const orderPage = (page: number, createdAfter: string | undefined) =>
+    const orderPage = (
+      page: number,
+      { createdAfter, pages = Number.POSITIVE_INFINITY, status }: OrdersQuery
+    ) =>
       ask(
         "orders",
         reporting,
@@ -286,6 +298,7 @@ export const PolarLive = Layer.effect(
             created_after: createdAfter,
             limit: PAGE_SIZE,
             page,
+            status,
           },
         }),
         OrderPage
@@ -294,7 +307,7 @@ export const PolarLive = Layer.effect(
           ({ items, pagination }) =>
             [
               items,
-              page < pagination.max_page
+              page < pagination.max_page && page < pages
                 ? Option.some(page + 1)
                 : Option.none(),
             ] as const
@@ -336,8 +349,8 @@ export const PolarLive = Layer.effect(
           }),
           CustomerSession
         ),
-      orders: ({ createdAfter }) =>
-        Stream.paginate(1, (page: number) => orderPage(page, createdAfter)),
+      orders: (query) =>
+        Stream.paginate(1, (page: number) => orderPage(page, query)),
       products: (ids) =>
         ask(
           "products",

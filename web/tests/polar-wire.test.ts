@@ -8,11 +8,12 @@ import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { STUDIO } from "../lib/catalog.ts";
-import { paidOrdersSince } from "../lib/email-list.ts";
 import { BUNDLE, checkoutHref, storeKey } from "../lib/store.ts";
 import { analyticsWith } from "../server/analytics.ts";
 import { completedOrder, startCheckout } from "../server/checkout.ts";
+import { addOptedInBuyers } from "../server/email-list.ts";
 import { PolarLive } from "../server/polar.ts";
+import { ResendLive } from "../server/resend.ts";
 import { storeStatus } from "../server/store-status.ts";
 import { environment, runWith } from "./effect.ts";
 
@@ -132,12 +133,19 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
     return await fetch(`${polar.origin}${url.pathname}${url.search}`, init);
   };
   const env = {
+    CRON_SECRET: "cron-secret",
+    EMAIL_FROM: "Human Being Audio <news@example.test>",
+    EMAIL_POSTAL_ADDRESS: "1 Test Street, Testville",
+    EMAIL_SIGNING_SECRET: "s".repeat(32),
     POLAR_ACCESS_TOKEN: "polar_oat_test",
     POLAR_PRODUCT_IDS: JSON.stringify({ [storeKey(BUNDLE)]: "prod-1" }),
+    RESEND_API_KEY: "re_test",
+    RESEND_SEGMENT_ID: "segment-1",
   };
   // The server's own fetch, aimed at the local Polar.
   const layer = Layer.mergeAll(
     PolarLive,
+    ResendLive,
     analyticsWith(async () => {
       await Promise.resolve();
     })
@@ -163,7 +171,16 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
   assert.equal(order.portal, PORTAL);
   const report = await runWith(layer, storeStatus([storeKey(BUNDLE)]));
   assert.equal(report.polar, 200);
-  assert.deepEqual(await paidOrdersSince(new Date(0), env, wire), []);
+  // The daily run finds no buyer here, so it asks Resend nothing.
+  const buyers = await runWith(
+    layer,
+    addOptedInBuyers(
+      new Request("https://example.test/api/email/buyers", {
+        headers: { authorization: "Bearer cron-secret" },
+      })
+    )
+  );
+  assert.deepEqual(await buyers.json(), { failed: 0, listed: 0 });
 
   assert.deepEqual([...aimedAt], ["https://sandbox-api.polar.sh"]);
   assert.deepEqual(
@@ -181,7 +198,7 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
     assert.equal(
       arrival.version,
       STUDIO.store.polarVersion,
-      `${arrival.method} ${arrival.path} reached Polar without Polar-Version ${STUDIO.store.polarVersion}: send the Polar service's requests (server/polar.ts), or polarHeaders(env) from lib/store.ts`
+      `${arrival.method} ${arrival.path} reached Polar without Polar-Version ${STUDIO.store.polarVersion}: send every request to Polar through the Polar service (server/polar.ts)`
     );
   }
 });

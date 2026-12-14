@@ -220,18 +220,3 @@ export const POLAR_API = {
 
 export const polarApi = (env: StoreEnv = process.env): string =>
   POLAR_API[env.POLAR_SERVER === "production" ? "production" : "sandbox"];
-
-export type FetchLike = (
-  input: string | URL,
-  init?: RequestInit
-) => Promise<Response>;
-
-// Every request the email list makes to Polar's API goes out with these headers. Polar answers a
-// request without Polar-Version at its Current version, which moves on Polar's schedule, so each
-// one pins studio.json's store.polarVersion, as server/polar.ts and factory/release/store.py do.
-export const polarHeaders = (env: StoreEnv): Record<string, string> => ({
-  Accept: "application/json",
-  Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN ?? ""}`,
-  "Content-Type": "application/json",
-  "Polar-Version": STUDIO.store.polarVersion,
-});
