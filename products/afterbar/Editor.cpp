@@ -3,16 +3,16 @@
 #include "AnalysisSheets.h"
 #include "AudioSheet.h"
 #include "KitEditor.h"
-#include "PartSheet.h"
 #include "PickerSheet.h"
 #include "PrintSheet.h"
 #include "RoutingSheet.h"
 #include "About.h"
 #include "Activity.h"
 #include "Arrangement.h"
-#include "ClipBar.h"
 #include "Composer.h"
 #include "FirstPhrase.h"
+#include "PartPanel.h"
+#include "Popover.h"
 #include "RollView.h"
 #include "StatusLine.h"
 #include "TopBar.h"
@@ -46,6 +46,15 @@ class Style final : public LookAndFeel_V4 {
     }
     Font getTextButtonFont(TextButton&, int h) override { return font(h >= 44 ? 18 : 14, true); }
     Font getComboBoxFont(ComboBox& c) override { return font(c.getHeight() >= 44 ? 16 : 14, true); }
+    int getCallOutBoxBorderSize(const CallOutBox&) override { return 12; }
+    float getCallOutBoxCornerSize(const CallOutBox&) override { return 6; }
+    void drawCallOutBoxBackground(CallOutBox&, Graphics& g, const Path& outline, Image&) override {
+        DropShadow(Colours::black.withAlpha(.55f), 16, {0, 5}).drawForPath(g, outline);
+        g.setColour(panel);
+        g.fillPath(outline);
+        g.setColour(line.brighter(.4f));
+        g.strokePath(outline, PathStrokeType(1));
+    }
     void drawButtonBackground(Graphics& g, Button& button, const Colour& bg, bool over, bool down) override {
         g.setColour(bg.brighter(down ? 0.22f : over ? 0.1f : 0.f).withMultipliedAlpha(button.isEnabled() ? 1.f : 0.6f));
         g.fillRoundedRectangle(button.getLocalBounds().toFloat(), 4);
@@ -68,37 +77,33 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     KeysSheet keysSheet{sheet};
     PrintSheet printSheet{sheet};
     RoutingSheet routingSheet{sheet};
-    PartSheet partSheet{sheet};
     IdentifySheet identifySheet{sheet};
     ReviewSheet reviewSheet{sheet};
     Recording recording;
-    FirstPhrase start{recording, p.monitor, p.lastKit};
+    FirstPhrase start{recording, p.monitor, p.lastKit, p.standaloneApp()};
+    PartPanel partPanel;
+    CellWaysIn cellWays{p.standaloneApp()};
+    // What the popover holds: the focused part's settings, or an empty cell's ways in.
+    enum class Pop { part, cell } popped = Pop::part;
+    int cellLane = 0, cellSlot = 0;
+    Popover popover;
     ClickSettings visibleClick;
-    void showClick(bool onboarding) {
-        for (auto* c : {&click, &lead})
-            hold(*c, onboarding ? static_cast<Component&>(start) : transport);
+    // The app's click and count-in are set with a recording, on the first screen or at an empty cell; both show the
+    // one setting.
+    void showClick() {
         const auto settings = p.click.settings.load();
         visibleClick = settings;
-        bool inputPage = !start.clip && start.path != InputPath::file;
-        bool capturePage = onboarding && inputPage;
-        lead.setVisible(!onboarding || capturePage);
-        click.setVisible(!onboarding || inputPage || bool(start.clip));
-        lead.setEnabled(!recording.active());
-        click.setEnabled(true);
-        lead.setItemEnabled(1, settings.mode != ClickSettings::count);
-        click.setItemEnabled(2, settings.bars > 0);
-        lead.setSelectedId(settings.bars + 1, dontSendNotification);
-        click.setSelectedId(int(settings.mode) + 1, dontSendNotification);
-        click.setColour(ComboBox::outlineColourId, settings.mode == ClickSettings::off ? line : accent);
-        click.setColour(ComboBox::textColourId, settings.mode == ClickSettings::off ? ink : accent);
-        click.setBounds(!onboarding   ? transport.at(Transport::clickArea())
-                        : capturePage ? Rectangle<int>{585, 609, 126, 54}
-                                      : Rectangle<int>{530, 10, 126, 34});
-        lead.setBounds(capturePage ? Rectangle<int>{721, 609, 123, 54} : transport.at(Transport::leadArea()));
-        if (onboarding) {
-            start.hearClick = settings.mode != ClickSettings::off;
-            start.repaint();
+        for (auto* ways : {&start.ways, &cellWays.ways}) {
+            auto &click = ways->click, &lead = ways->lead;
+            lead.setItemEnabled(1, settings.mode != ClickSettings::count);
+            click.setItemEnabled(2, settings.bars > 0);
+            lead.setSelectedId(settings.bars + 1, dontSendNotification);
+            click.setSelectedId(int(settings.mode) + 1, dontSendNotification);
+            click.setColour(ComboBox::outlineColourId, settings.mode == ClickSettings::off ? line : accent);
+            click.setColour(ComboBox::textColourId, settings.mode == ClickSettings::off ? ink : accent);
         }
+        start.hearClick = settings.mode != ClickSettings::off;
+        start.repaint();
     }
     bool hearingPrint = false;
     void stopPreview() {
@@ -127,22 +132,18 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     Activity activity;
     TopBar top;
     Arrangement arrangement{view, page};
-    ClipBar clipBar{recording, p.printTarget};
     RollView rollView;
-    Transport transport{view, rollView.roll, p.standaloneApp()};
+    Transport transport{view, rollView.roll};
     Composer composer{view, plan, allParts, p.recovered, receipt};
     StatusLine statusLine{status, problem, recording};
-    TextButton &fresh = top.fresh, &open = top.open, &save = top.save, &example = top.example, &undo = top.undo,
-               &redo = top.redo, &account = top.account, &detect = top.detect, &addPart = top.addPart,
-               &editPart = top.editPart, &routing = top.routing;
+    TextButton &fresh = top.fresh, &open = top.open, &save = top.save, &undo = top.undo, &redo = top.redo,
+               &account = top.account, &routing = top.routing;
+    TextEditor &tempo = top.tempo, &meter = top.meter;
     ComboBox& destination = top.destination;
     Arrangement::Row (&rows)[maxLanes] = arrangement.rows;
     TextButton &earlier = arrangement.earlier, &later = arrangement.later, &prev = arrangement.prev,
-               &next = arrangement.next;
-    TextButton &load = clipBar.load, &arm = clipBar.arm;
-    TextEditor &length = clipBar.length, &tempo = clipBar.tempo, &meter = clipBar.meter;
-    ComboBox &input = clipBar.input, &bendRange = clipBar.bendRange;
-    VoiceMenu& voice = clipBar.voice;
+               &next = arrangement.next, &addPart = arrangement.addPart, &example = arrangement.example;
+    VoiceMenu& voice = partPanel.voice;
     KitLink& kitLink = transport.kitLink;
     TextButton &checkKeys = transport.checkKeys, &rewind = transport.rewind, &loop = transport.loop,
                &play = transport.play, &takeLeft = transport.takeLeft, &takeRight = transport.takeRight,
@@ -150,7 +151,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     TextButton (&scopes)[4] = transport.scopes;
     TextEditor& title = transport.title;
     ExportButton &exportMidi = transport.exportMidi, &bandMidiButton = top.allMidi;
-    ComboBox &click = transport.click, &lead = transport.lead;
     Roll& roll = rollView.roll;
     InstrumentSound& sound = rollView.sound;
     TextButton& prints = sound.prints;
@@ -167,7 +167,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         for (auto* child : getChildren())
             if (dynamic_cast<Zone*>(child))
                 all.insert(all.end(), child->getChildren().begin(), child->getChildren().end());
-            else
+            else if (!popover.holds(child))
                 all.push_back(child);
         return all;
     }
@@ -380,16 +380,17 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     void wireRows() {
         for (int i = 0; i < maxLanes; ++i) {
             auto& row = rows[i];
-            row.title.onClick = [this, i] { choose(i, view.lanes[i].pick); };
+            row.title.onClick = [this, i] { openPart(i); };
             row.mute.onClick = [this, i] { change([&](Song& s) { s.lanes[i].mute = !s.lanes[i].mute; }); };
             row.solo.onClick = [this, i] { change([&](Song& s) { s.lanes[i].solo = !s.lanes[i].solo; }); };
-            row.channel.onChange = [this, i] {
-                change([&](Song& s) { s.lanes[i].channel = rows[i].channel.getSelectedId(); });
-            };
             for (int j = 0; j < 6; ++j) {
                 row.cells[j].onClick = [this, i, j] {
                     int slot = index(j);
-                    if (slot >= 2 && !view.lanes[i].at(slot)) {
+                    if (p.capture.state() != State::idle)
+                        cancelRecording();
+                    else if (slot < 2 && !view.lanes[i].at(slot))
+                        openWays(i, slot);
+                    else if (slot >= 2 && !view.lanes[i].at(slot)) {
                         change([&](Song& s) {
                             s.focus = i;
                             if (!s.lane().selected())
@@ -407,22 +408,84 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             }
         }
     }
+    static Rectangle<int> margin() { return {8, 8, designWidth - 16, designHeight - 16}; }
+    // A part's name opens its settings beside its row, over the clips and below the song's row.
+    void openPart(int i) {
+        if (busy())
+            return;
+        choose(i, view.lanes[size_t(i)].pick);
+        if (view.focus != i)
+            return;
+        popped = Pop::part;
+        partPanel.reset();
+        partPanel.show(view);
+        const auto row = arrangement.partOf(i);
+        const auto beside = margin().withLeft(row.getRight() - 12).withTop(arrangement.at({}).getY());
+        popover.open(partPanel, *this, rows[i].title, row, beside, designScale());
+    }
+    // An empty source or landing cell offers the ways music gets in, and what comes in fills that cell.
+    void openWays(int i, int slot) {
+        if (busy())
+            return;
+        choose(i, slot);
+        if (view.focus != i || view.lane().pick != slot)
+            return;
+        popped = Pop::cell;
+        cellLane = i;
+        cellSlot = slot;
+        cellWays.show(recording, view.count());
+        auto& cell = rows[i].cells[slot];
+        popover.open(cellWays, *this, cell, cell.getBounds(), margin(), designScale());
+    }
+    // The first screen and an empty cell hand over what was chosen the same way: a recording into the selected cell,
+    // or files into it.
+    void enter(const WaysIn& ways, bool many) {
+        if (p.capture.state() != State::idle) {
+            cancelRecording();
+            return;
+        }
+        popover.close();
+        if (ways.path == InputPath::file)
+            browse(false);
+        else
+            record(ways.bars(), ways.path == InputPath::audio, many);
+    }
+    bool capturing(int lane, int slot) const {
+        return recording.active() && slot == p.captureSlot && (lane == p.captureLane || p.capture.multichannel());
+    }
+    // While a recording waits or runs, the cells it fills show it and stop it.
+    void showCapture() {
+        for (int i = arrangement.first(); i < arrangement.last(); ++i)
+            for (int j = 0; j < 6; ++j)
+                if (capturing(i, index(j))) {
+                    rows[i].cells[j].setEnabled(true);
+                    recording.button(rows[i].cells[j], true);
+                }
+    }
 
   public:
     explicit Editor(Processor& owner) : AudioProcessorEditor(owner), p(owner) {
         setLookAndFeel(&style);
-        for (auto [zone, area] : {std::pair<Zone*, Rectangle<int>>{&top, {0, 12, 1192, 28}},
-                                  {&arrangement, {0, 52, 1192, 226}},
-                                  {&clipBar, {0, 281, 1192, 28}},
-                                  {&transport, {0, 318, 1192, 79}},
-                                  {&rollView, {0, 397, 1192, 185}},
-                                  {&composer, {0, 582, 1192, 200}},
-                                  {&statusLine, {0, 783, 1192, 37}}}) {
-            zone->setBand(area);
+        // Each band starts after the gap below the one above it, and the roll takes the height the others leave.
+        struct Band {
+            Zone* zone;
+            int gap, height;
+        };
+        const Band bands[]{{&top, 12, 28},     {&arrangement, 12, 238}, {&transport, 9, 79}, {&rollView, 0, 0},
+                           {&composer, 0, 200}, {&statusLine, 1, 37}};
+        int left = designHeight;
+        for (auto band : bands)
+            left -= band.gap + band.height;
+        int y = 0;
+        for (auto [zone, gap, height] : bands) {
+            const int h = zone == &rollView ? left : height;
+            zone->setBand({0, y + gap, designWidth, h});
             addAndMakeVisible(zone);
+            y += gap + h;
         }
-        // Text takes its colour from the look it is typed under, so the default length goes in once the zone has it.
-        length.setText("4", false);
+        // The popover's contents take the editor's look before their text goes in.
+        partPanel.setLookAndFeel(&style);
+        cellWays.setLookAndFeel(&style);
         if (p.book.get().lane().selected())
             status = "Select a take to compare it. Drag a MIDI clip to the DAW or click its export button to save.";
 
@@ -445,7 +508,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         undo.onClick = [this] { history(false); };
         redo.onClick = [this] { history(true); };
         account.onClick = [this] { sheet.open(accountSheet, view); };
-        detect.onClick = [this] { identify(); };
         earlier.onClick = [this] {
             auto i = arrangement.first() - 5;
             choose(i, view.lanes[i].pick);
@@ -463,8 +525,19 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             refresh();
         };
         wireRows();
-        addPart.onClick = [this] { partSheet.add(view); };
-        editPart.onClick = [this] { partSheet.edit(view); };
+        addPart.onClick = [this] {
+            allParts = false;
+            listening = Listen::mix;
+            const bool added = change([](Song& s) {
+                s.addPart("Part " + std::to_string(s.count() + 1), Voice::poly);
+                s.focus = s.count() - 1;
+                s.mode = Mode::part;
+            });
+            if (added) {
+                tell("Name the new part and choose its voice. Undo removes it.");
+                openPart(view.focus);
+            }
+        };
         destination.onChange = [this] {
             auto mode = Send(destination.getSelectedId() - 1);
             change([&](Song& s) {
@@ -476,7 +549,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         routing.onClick = [this] { routingSheet.help(p.guide); };
-        kitLink.onClick = [this] { voice.open(kitLink); };
+        kitLink.onClick = [this] {
+            openPart(view.focus);
+            if (popover.isOpen())
+                voice.showPopup();
+        };
         checkKeys.onClick = [this] { sheet.open(keysSheet, view); };
         for (int i = 0; i < 3; ++i) {
             auto name = StringArray{"Up", "Down", "Bounce"}[i];
@@ -501,12 +578,41 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         takeLeft.onClick = [this] { choose(view.focus, view.lane().pick - 1); };
         takeRight.onClick = [this] { choose(view.focus, std::max(2, view.lane().pick + 1)); };
         title.onTextChange = [this] { typed(); };
-        load.onClick = [this] { browse(false); };
-        arm.onClick = [this] { record(); };
-        tempo.onTextChange = meter.onTextChange = [this] { typed(); };
-        bendRange.onChange = [this] {
+        // Each field is its own undo step: a tempo typed and then a meter are two.
+        tempo.onTextChange = [this] { typed(2); };
+        meter.onTextChange = [this] { typed(3); };
+        partPanel.renamed = [this](int part, String name) {
             change([&](Song& s) {
-                s.lane().bendRange = bendRange.getSelectedId();
+                if (part < s.count())
+                    s.lanes[size_t(part)].name = name.toStdString();
+            });
+        };
+        partPanel.finished = [this] {
+            popover.close();
+            popover.giveBack();
+        };
+        partPanel.channel.onChange = [this] {
+            change([&](Song& s) { s.lane().channel = partPanel.channel.getSelectedId(); });
+        };
+        partPanel.arp.onChange = [this] {
+            const int source = partPanel.arp.getSelectedId() - 2;
+            change([&](Song& s) {
+                auto& l = s.lane();
+                l.arpSource = source;
+                if (source >= 0)
+                    useVoice(l, voiceItem(Voice::mono, l.kit.kit));
+            });
+        };
+        partPanel.removing = [this] {
+            popover.close();
+            allParts = false;
+            listening = Listen::mix;
+            if (change([](Song& s) { s.removePart(s.focus); }))
+                tell("Part removed. Undo restores it with its takes.");
+        };
+        partPanel.bend.onChange = [this] {
+            change([&](Song& s) {
+                s.lane().bendRange = partPanel.bend.getSelectedId();
                 tell(String::fromUTF8("Set the receiving instrument to ±") + String(s.lane().bendRange) +
                      " semitones. MIDI files and host output use this range.");
             });
@@ -515,7 +621,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             std::array<Button*, 4>{&promote, &join, &clear, &exportMidi}[size_t(k)]->onClick = [this, k] {
                 clipCommands().at(size_t(k)).run();
             };
-        voice.customKeys = [this] { sheet.open(keysSheet, view); };
+        voice.customKeys = [this] {
+            popover.close();
+            sheet.open(keysSheet, view);
+        };
         voice.onChange = [this] {
             const int item = voice.getSelectedId();
             change([&](Song& s) {
@@ -568,7 +677,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 tell("The selection changed. Reopen Print sound for the current clip.", true);
                 return;
             }
-            record(bars);
+            record(bars, true, false, true);
         };
         sound.load.onClick = [this] {
             chooser = std::make_unique<FileChooser>(
@@ -667,17 +776,21 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         generate.onClick = [this] { run(); };
         add(start, "First phrase", 0, 0, 1192, 820);
         start.setVisible(false);
-        start.standalone = p.standaloneApp();
         if (start.standalone) {
             start.path = InputPath::file;
-            click.onChange = lead.onChange = [this] {
-                ClickSettings settings{ClickSettings::Mode(click.getSelectedId() - 1), lead.getSelectedId() - 1};
-                if (settings.valid())
-                    p.click.settings = settings;
-                showClick(start.isVisible());
-            };
+            for (auto* ways : {&start.ways, &cellWays.ways})
+                ways->click.onChange = ways->lead.onChange = [this, ways] {
+                    ClickSettings settings{ClickSettings::Mode(ways->click.getSelectedId() - 1),
+                                           ways->lead.getSelectedId() - 1};
+                    if (settings.valid())
+                        p.click.settings = settings;
+                    showClick();
+                };
         }
+        cellWays.ways.changed = [this] { cellWays.show(recording, view.count()); };
+        cellWays.ways.go = [this] { enter(cellWays.ways, cellWays.many()); };
         start.routing.onClick = routing.onClick;
+        routingSheet.tryExample = [this] { example.onClick(); };
         routingSheet.selectHost = [this](int index) {
             p.guide = index;
             tell("Routing hints for " + String(guides[index].host) + ".");
@@ -693,27 +806,18 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      keysName(s.lane()) + ".");
             });
         };
-        partSheet.kitChosen = [this](drums::Kit kit) { remember(voiceItem(Voice::drums, kit)); };
         start.changed = [this] {
             problem = false;
             refresh();
         };
-        start.primary.onClick = [this] {
-            if (start.path == InputPath::file) {
-                browse(false);
-                return;
-            }
-            input.setSelectedId(start.path == InputPath::audio ? 2 : 1, dontSendNotification);
-            length.setText(String(start.length.getSelectedId()), false);
-            record();
-        };
+        start.ways.go = [this] { enter(start.ways, false); };
         start.play.onClick = [this] { listen(Listen::clip); };
         start.identify.onClick = [this] {
             if (p.running)
                 run(true);
             else {
                 stopPreview();
-                detect.onClick();
+                identify();
             }
         };
         start.use.onClick = [this] {
@@ -789,16 +893,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         accountSheet.view.told = [this](String message) { tell(message); };
-        partSheet.commit = [this](Song s) {
-            allParts = false;
-            listening = Listen::mix;
-            if (s.mode == Mode::extract && s.focus == 0)
-                listening = Listen::clip;
-            auto message = s.mode == Mode::extract
-                               ? "Check the parts and mute any unwanted rows before transcribing."
-                               : "Layout updated. Choose all parts in the request to write the ensemble, or one part.";
-            commit(std::move(s), message);
-        };
         reviewSheet.use = [this](Song s) {
             guard([&] {
                 allParts = false;
@@ -857,7 +951,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         stopTimer();
         p.notifyEditor = {};
         stopPreview();
-
+        popover.close();
+        partPanel.setLookAndFeel(nullptr);
+        cellWays.setLookAndFeel(nullptr);
         setLookAndFeel(nullptr);
     }
     AffineTransform designScale() const {
@@ -872,6 +968,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 child->setBounds(getLocalBounds());
             else if (child->getComponentID().isNotEmpty() && child != &about)
                 child->setTransform(designScale());
+        popover.rescale(designScale());
         about.setBounds(getLocalBounds());
     }
     void paintOverChildren(Graphics& g) override {
@@ -900,34 +997,38 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                   timeBox, 16, recording.colour(), true, Justification::centred);
             if (recording.live) {
                 g.setColour(recording.colour());
-                g.fillRect(float(timeBox.getX() + 3), 354.f, (timeBox.getWidth() - 6) * recording.trace.progress(),
-                           2.f);
+                g.fillRect(float(timeBox.getX() + 3), float(timeBox.getBottom() + 3),
+                           (timeBox.getWidth() - 6) * recording.trace.progress(), 2.f);
+                // The song's clock gives way to the one being recorded to.
                 auto grid = recording.trace.grid;
+                auto clock = tempo.getBounds().getUnion(meter.getBounds()).expanded(2);
                 g.setColour(ground);
-                g.fillRect(568, 278, 175, 34);
-                label(g, String(grid.bpm) + " BPM     /     " + String(grid.numerator) + "/" + String(grid.denominator),
-                      {570, 280, 171, 29}, 16, ink, true, Justification::centred);
+                g.fillRect(clock);
+                label(g, String(grid.bpm) + " BPM   /   " + String(grid.numerator) + "/" + String(grid.denominator),
+                      clock, 14, ink, true, Justification::centred);
             }
+            auto state = transport.at({22, 40, 1148, 37});
             g.setColour(ground);
-            g.fillRect(22, 358, 1148, 37);
+            g.fillRect(state);
             label(g,
                   p.printTarget ? (recording.live ? "PRINTING" : "PRINT ARMED")
                                 : (recording.live ? "RECORDING" : "ARMED"),
-                  {22, 358, 118, 37}, 15, recording.colour(), true);
+                  state.withWidth(118), 15, recording.colour(), true);
             label(g,
                   p.printTarget    ? "Recording instrument audio only. MIDI stays intact. Esc cancels."
                   : recording.live ? recording.guidance()
-                                   : "Click Armed to cancel and keep the current clip.",
-                  {146, 358, 630, 37}, 15, ink);
+                                   : "Click the armed cell or press Esc to cancel and keep the current clip.",
+                  state.withX(146).withWidth(630), 15, ink);
             label(g,
                   String(recording.trace.bars) + (recording.trace.bars == 1 ? " bar" : " bars") +
                       (recording.trace.audio ? "   /   Audio" : "   /   MIDI"),
-                  {851, 358, 309, 37}, 15, recording.colour(), true, Justification::centredRight);
+                  state.withX(851).withWidth(309), 15, recording.colour(), true, Justification::centredRight);
             return;
         }
         if (!sheet.isVisible() && midiTick >= 0 && view.send != Send::off) {
             Graphics::ScopedSaveState save(g);
             g.addTransform(designScale());
+            g.excludeClipRegion(popover.covers());
             for (int i = arrangement.first(); i < arrangement.last(); ++i) {
                 auto& lane = view.lanes[i];
                 if (view.send == Send::focus ? i != view.focus : !view.audible(i))
@@ -946,6 +1047,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (sheet.isVisible() || roll.playhead < 0)
             return;
         g.addTransform(designScale());
+        g.excludeClipRegion(popover.covers());
         for (int i = arrangement.first(); i < arrangement.last(); ++i) {
             auto* part = roll.playing(i);
             if (!part)
@@ -984,7 +1086,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     void paint(Graphics& g) override {
         g.fillAll(ground);
         g.addTransform(designScale());
-        for (int y : {51, 317, 619, 782}) {
+        for (int y : {arrangement.at({}).getY() - 1, transport.at({}).getY() - 1, composer.at({}).getY() + 37,
+                      statusLine.at({}).getY() - 1}) {
             g.setColour(line);
             g.fillRect(0, y, design.extent.width, 1);
         }
@@ -997,7 +1100,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!p.standaloneApp() && k.getKeyCode() == KeyPress::spaceKey)
             return false;
         if (k.getKeyCode() == KeyPress::escapeKey && recording.active()) {
-            record();
+            cancelRecording();
             return true;
         }
         if (p.running && k.getKeyCode() == KeyPress::escapeKey) {
@@ -1100,6 +1203,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 loadFiles(files, 0, 0);
                 return;
             }
+            if (popover.isOpen() && popped == Pop::cell) {
+                popover.close();
+                loadFiles(files, files.size() > 1 ? 0 : cellLane, cellSlot);
+                return;
+            }
             if (auto cell = printCell(files, x, y)) {
                 attachWav(File(files[0]), view, cell->first, index(cell->second));
                 return;
@@ -1147,7 +1255,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             tell(redoAction ? "Redone." : "Undone.");
         refresh();
     }
-    void typed() {
+    void typed(int field = 1) {
         if (busy())
             return;
         std::unique_lock lock(p.stateLock);
@@ -1179,7 +1287,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         int j = view.lane().pick - page;
         if (view.lane().pick >= 2 && j >= 2 && j < 6)
             row.cells[j].setButtonText(title.getText());
-        p.book.push(s, 1, Time::currentTimeMillis());
+        p.book.push(s, field, Time::currentTimeMillis());
         lock.unlock();
         if (sound.isVisible())
             sound.display(view.lane(), printUse);
@@ -1308,20 +1416,22 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         auto c = l.selected();
         const bool midi = c && !c->notes.empty(), take = l.pick >= 2;
         const bool fixedLength = view.mode == Mode::transcribe || view.mode == Mode::extract || view.mode == Mode::vary;
+        if (onboarding || !free || sheet.isVisible() || about.isVisible() ||
+            (popped == Pop::cell && (cellLane >= view.count() || view.lanes[size_t(cellLane)].at(cellSlot))))
+            popover.close();
         for (auto* child : controls())
             if (child != &about)
                 child->setEnabled(free);
-        arm.setEnabled(!p.running && (l.pick <= 1 || p.capture.state() != State::idle));
         recording.update(p.capture);
         if (recording.active()) {
             auto& t = recording.trace;
             if (!p.printTarget) {
-                input.setSelectedId(p.capture.multichannel() ? 3 : t.audio ? 2 : 1, dontSendNotification);
-                length.setText(String(t.bars), false);
+                cellWays.ways.path = t.audio ? InputPath::audio : InputPath::midi;
+                cellWays.ways.setBars(t.bars);
             }
             if (onboarding && p.firstBend) {
                 start.path = t.audio ? InputPath::audio : InputPath::midi;
-                start.length.setSelectedId(t.bars, dontSendNotification);
+                start.ways.setBars(t.bars);
                 start.bend.setSelectedId(p.firstBend, dontSendNotification);
                 if (t.leadBars >= 0) {
                     start.tempo.setText(String(t.grid.bpm), false);
@@ -1329,18 +1439,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 }
             }
         }
-        input.setVisible(!onboarding && !(recording.active() && p.printTarget));
-        length.setVisible(input.isVisible());
-        recording.button(arm, true);
         arrangement.showPage();
         addPart.setEnabled(free && view.count() < maxLanes);
         earlier.setEnabled(free && arrangement.first() > 0);
         later.setEnabled(free && arrangement.last() < view.count());
         destination.setSelectedId(1 + int(view.send), dontSendNotification);
         destination.setColour(ComboBox::outlineColourId, view.send == Send::off ? line : accent);
-        detect.setEnabled(free && c && !c->audio.empty());
+        composer.split.setEnabled(free && c && !c->audio.empty());
         link();
-        input.changeItemText(3, "MIDI x" + String(view.count()));
         auto harmony = l.arpSource >= 0 ? view.lanes[l.arpSource].selected() : Source{};
         const bool arpReady = free && harmony && !harmony->notes.empty() && !harmony->drums;
         division.setVisible(view.lane().arpSource >= 0);
@@ -1383,7 +1489,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                 ? "Combine bars from matching takes. No API call."
                                 : "Needs two matching takes at least two bars long. Select MIDI and write 3 takes.");
         }
-        composer.split.setEnabled(detect.isEnabled());
         undo.setEnabled(free && p.book.canUndo());
         redo.setEnabled(free && p.book.canRedo());
         prev.setEnabled(free && page > 0);
@@ -1399,7 +1504,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             r.title.setColour(TextButton::textColourOffId, i == view.focus ? hues[i] : view.audible(i) ? ink : quiet);
             r.mute.setToggleState(lane.mute, dontSendNotification);
             r.solo.setToggleState(lane.solo, dontSendNotification);
-            r.channel.setSelectedId(lane.channel, dontSendNotification);
             for (int j = 0; j < 6; ++j) {
                 auto& b = r.cells[j];
                 int slot = index(j);
@@ -1432,8 +1536,19 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                                                     : "Full print";
                     b.setTooltip(b.getTooltip() + "   /   " + print);
                 }
+                if (!b.data && j < 2)
+                    b.setTooltip("Record or import into " + String(lane.name) + " " + slotName(slot) +
+                                 ", or drop a file here");
                 b.repaint();
             }
+        }
+        showCapture();
+        if (popover.isOpen()) {
+            if (popped == Pop::part) {
+                partPanel.show(view);
+                popover.place(arrangement.partOf(view.focus));
+            } else
+                cellWays.show(recording, view.count());
         }
         auto set = [](TextEditor& e, String value) {
             if (e.getText() != value)
@@ -1450,9 +1565,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         set(brief, view.brief);
         set(bars, fixedLength ? (plan.bars ? String(plan.bars) : String{}) : String(view.bars));
         bars.setEnabled(free && !fixedLength);
-        bendRange.setSelectedId(l.bendRange, dontSendNotification);
-        bendRange.setColour(ComboBox::outlineColourId, c && !c->bends.empty() ? hues[view.focus] : line);
-        voice.setSelectedId(voiceItem(l), dontSendNotification);
         kitLink.setVisible(!onboarding && l.voice == Voice::drums && !recording.active());
         checkKeys.setVisible(false);
         if (kitLink.isVisible()) {
@@ -1473,7 +1585,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         for (int i = 0; i < int(std::size(modes)); ++i)
             modes[i].setToggleState(Mode(i) == view.mode, dontSendNotification);
-        load.setEnabled(free && !take);
         takeLeft.setEnabled(free && l.pick > 2);
         takeRight.setEnabled(free && !l.takes.empty() && l.pick < int(l.takes.size()) + 1);
         transport.offer(clipCommands());
@@ -1539,7 +1650,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 start.toFront(false);
         }
         if (p.standaloneApp())
-            showClick(onboarding);
+            showClick();
         brief.setVisible(!onboarding && !p.running);
         activity.setVisible(bool(p.running));
         if (p.running) {
@@ -1936,13 +2047,20 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             tell("Dragging " + file.getFileName() + (keys.isEmpty() ? String{} : keys + "."));
         });
     }
-    void record(int printBars = 0) {
+    void cancelRecording() {
+        p.cancelCapture = true;
+        collect();
+    }
+    // Arms a recording of bars into the selected cell, or of every part's own MIDI channel when many, or a print of
+    // the selected clip's instrument.
+    void record(int bars, bool audio, bool many, bool print = false) {
         if (p.capture.state() != State::idle) {
-            p.cancelCapture = true;
-            collect();
+            cancelRecording();
             return;
         }
         guard([&] {
+            if (bars < 1 || bars > 128)
+                throw Error("Record 1 to 128 bars.");
             stopPreview();
             if (p.standaloneApp() && view.send != Send::off)
                 throw Error("Switch MIDI out to Off before recording.");
@@ -1955,17 +2073,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             p.cancelCapture = false;
             p.firstBend = start.isVisible() ? start.bend.getSelectedId() : 0;
             std::array<int, maxLanes> channels{};
-            if (!printBars && input.getSelectedId() == 3)
+            if (!print && many)
                 for (int i = 0; i < view.count(); ++i)
                     channels[i] = view.lanes[i].channel;
-            auto target = printBars ? view.lane().selected() : Source{};
-            if (printBars && (!target || target->notes.empty()))
+            auto target = print ? view.lane().selected() : Source{};
+            if (print && (!target || target->notes.empty()))
                 throw Error("Select a MIDI clip to print.");
             const auto countIn =
                 p.standaloneApp() ? std::optional{target ? target->grid : grid(start.isVisible())} : std::nullopt;
-            p.capture.arm(printBars ? printBars : length.getText().getIntValue(),
-                          printBars || input.getSelectedId() == 2, p.sampleRate, channels, countIn,
-                          p.click.settings.load().bars);
+            p.capture.arm(bars, print || audio, p.sampleRate, channels, countIn, p.click.settings.load().bars);
             p.printTarget = target;
             tell(target    ? "Print armed. Play the instrument into Afterbar from beat one. Escape cancels."
                  : countIn ? "Press Esc to cancel recording."
@@ -2077,7 +2193,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             status = "Capture exceeds 16384 notes or pitch wheel events.";
             break;
         case State::channels:
-            status = "Check input routing. Incoming MIDI channels must match OUT.";
+            status = "Check input routing. Incoming MIDI channels must match each part's channel.";
             break;
         case State::resolutionLoss:
             status = "Two hits on one pitch coincide at 960 PPQ. Capture cancelled.";
@@ -2204,7 +2320,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         collect();
         if (recording.active()) {
             recording.update(p.capture);
-            recording.button(arm, true);
+            showCapture();
             if (recording.live && !problem)
                 status = "Click REC or press Esc to cancel. The current clip stays in place until recording finishes.";
             repaint();
@@ -2217,7 +2333,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!busy() && p.book.get() != view)
             refresh();
         if (p.standaloneApp() && !sheet.isVisible() && visibleClick != p.click.settings.load())
-            showClick(start.isVisible());
+            showClick();
         const bool ready = p.preview.ready();
         int now = p.preview.position.load();
         if (hearingPrint) {

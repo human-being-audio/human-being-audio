@@ -33,16 +33,11 @@ TEST_CASE("Screenshots: every sheet", "[.shots]") {
     s.click("OpenAI");
     s.shot("account");
     s.click("Cancel", s.find("Account", sheet));
-    s.click("Add part");
-    s.shot("add part");
-    close("Cancel");
-    s.click("Edit part");
-    s.shot("edit part");
-    close("Cancel");
     s.click("Routing");
     s.shot("routing");
     close("Apply");
     s.click("1 Take 1");
+    s.click("1 lane");
     dynamic_cast<VoiceMenu&>(*s.find("Voice")).customKeys();
     s.shot("custom keys");
     close("Cancel");

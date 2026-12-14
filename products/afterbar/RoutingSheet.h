@@ -6,14 +6,24 @@ namespace afterbar {
 // How to route audio and MIDI to and from Afterbar in the player's DAW.
 class RoutingSheet final : public Card {
     juce::ComboBox host;
+    juce::TextButton example;
 
   public:
     std::function<void(int)> selectHost;
+    // The example project is offered here as well as on an empty project.
+    std::function<void()> tryExample;
     explicit RoutingSheet(Sheet& frame) : Card(frame) {
         place(host, "DAW", 682, 190, 263, 42);
         for (int i = 0; i < int(std::size(guides)); ++i)
             host.addItem(guides[i].host, i + 1);
         host.onChange = [this] { repaint(); };
+        place(example, "Try example", 247, 590, 139, 40).setButtonText("Try example");
+        example.setTooltip("Open a four-part example project. Undo returns to this one.");
+        example.onClick = [this] {
+            sheet.close();
+            if (tryExample)
+                tryExample();
+        };
     }
     void help(int index) {
         host.setSelectedId(index + 1, juce::dontSendNotification);
@@ -49,7 +59,7 @@ class RoutingSheet final : public Card {
         section("Record MIDI", guide.midi);
         section("MIDI out", guide.output);
         section("Separate parts", guide.tracks);
-        label(g, "This guide only changes the routing hints in Afterbar.", {247, 589, 550, 41}, 15, muted);
+        label(g, "This guide only changes the routing hints in Afterbar.", {400, 589, 400, 41}, 15, muted);
     }
 };
 } // namespace afterbar

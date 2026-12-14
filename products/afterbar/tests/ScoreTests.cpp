@@ -222,6 +222,7 @@ TEST_CASE("A part's displayed instrument range rescales the same slide in VST an
     p.syncOutput(s);
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+    dynamic_cast<juce::Button&>(*test::byId(*editor, juce::String(s.focus + 1) + " lane")).onClick();
     auto* menu = dynamic_cast<juce::ComboBox*>(test::byId(*editor, "Bend range"));
     REQUIRE(menu);
     CHECK(menu->getText().contains(juce::String::fromUTF8("±2 st")));

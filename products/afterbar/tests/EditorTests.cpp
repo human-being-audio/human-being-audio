@@ -2,6 +2,7 @@
 // The editor as a whole: the first screen, the arrangement and the controls at every size.
 
 #include "Helpers.h"
+#include "Shots.h"
 #include <functional>
 #include <iostream>
 #include <map>
@@ -156,7 +157,7 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     ed->setVisible(true);
     ed->setSize(1192, 820);
     std::cout << "Visible controls on open " << shown(*ed) << ", arm "
-              << test::byId(*ed, "Arm")->getBoundsInParent().toString() << std::endl;
+              << test::byId(*ed, "First phrase")->getChildren().size() << " first-screen parts" << std::endl;
     auto& guide = control<juce::Component>(*ed, "First phrase");
     CHECK_FALSE(test::byId(*ed, "Generate")->isVisible());
     for (auto size : {juce::Point<int>{1192, 820}, juce::Point<int>{834, 574}}) {
@@ -213,5 +214,101 @@ TEST_CASE("Every control in the editor has an ID no other control has", "[editor
     for (const auto& [id, n] : count) {
         INFO(id);
         CHECK(n == 1);
+    }
+}
+
+TEST_CASE("The top bar's tempo and meter are the song's, each typed edit one undo step", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = exampleSong();
+    Session s(song);
+    auto& ed = *s.window;
+    auto& tempo = control<juce::TextEditor>(ed, "Tempo");
+    auto& meter = control<juce::TextEditor>(ed, "Meter");
+    for (auto* field : {&tempo, &meter})
+        CHECK(drawn(ed, *field).getBottom() < drawn(ed, control(ed, "1 lane")).getY());
+    tempo.setText("95");
+    untilUI([&] { return s.p.book.get().grid.bpm == 95; });
+    tempo.setText("95.5");
+    untilUI([&] { return s.p.book.get().grid.bpm == 95.5; });
+    meter.setText("7/8");
+    untilUI([&] { return s.p.book.get().grid.numerator == 7; });
+    auto& undo = control(ed, "Undo");
+    undo.onClick();
+    CHECK(s.p.book.get().grid == Grid{95.5, 4, 4});
+    CHECK(meter.getText() == "4/4");
+    undo.onClick();
+    CHECK(s.p.book.get() == song);
+    CHECK(tempo.getText() == "174");
+    CHECK_FALSE(s.p.book.canUndo());
+}
+
+TEST_CASE("+ Part adds a named part under the last one and opens its settings", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = exampleSong();
+    Session s(song);
+    auto& ed = *s.window;
+    auto& add = control(ed, "Add part");
+    CHECK(drawn(ed, add).getY() >= drawn(ed, control(ed, "4 lane")).getBottom());
+    CHECK(drawn(ed, add).getX() == drawn(ed, control(ed, "4 lane")).getX());
+    add.onClick();
+    auto added = s.p.book.get();
+    REQUIRE(added.count() == 5);
+    CHECK(added.focus == 4);
+    CHECK(added.lane().name == "Part 5");
+    auto& name = control<juce::TextEditor>(ed, "Part name");
+    CHECK(name.getText() == "Part 5");
+    CHECK(drawn(ed, name).getX() > drawn(ed, control(ed, "5 lane")).getRight() - 12);
+    name.setText("Perc", false);
+    name.onReturnKey();
+    CHECK(s.p.book.get().lane().name == "Perc");
+    CHECK_FALSE(test::byId(ed, "Part name"));
+    CHECK(drawn(ed, control(ed, "Add part")).getY() >= drawn(ed, control(ed, "5 lane")).getBottom());
+    s.p.book.undo();
+    CHECK(s.p.book.get() == added);
+    s.p.book.undo();
+    CHECK(s.p.book.get() == song);
+}
+
+TEST_CASE("Try example is offered on an empty project and in Help, and Undo returns to the empty one", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s;
+    auto& ed = *s.window;
+    control(control<juce::Component>(ed, "First phrase"), "Skip to editor").onClick();
+    const auto empty = s.p.book.get();
+    control(ed, "Load example").onClick();
+    CHECK(s.p.book.get().count() == 4);
+    CHECK_FALSE(test::byId(ed, "Load example")->isVisible());
+    control(ed, "Undo").onClick();
+    CHECK(s.p.book.get() == empty);
+    control(ed, "Routing").onClick();
+    auto& help = control<juce::Component>(ed, "Panel");
+    control(help, "Try example").onClick();
+    CHECK_FALSE(help.isVisible());
+    CHECK(s.p.book.get().count() == 4);
+    control(ed, "Undo").onClick();
+    CHECK(s.p.book.get() == empty);
+}
+
+TEST_CASE("Screenshots: the song in the top bar, a part's panel and an empty cell's ways in", "[.shots]") {
+    test::Shots s("song-parts");
+    for (auto size : {juce::Point<int>{}, juce::Point<int>{834, 574}}) {
+        if (size.x)
+            s.editor->setSize(size.x, size.y);
+        const juce::String at = size.x ? " small" : "";
+        s.click("Skip to editor", s.find("First phrase"));
+        s.shot("empty project" + at);
+        s.click("2 lane");
+        s.shot("part panel" + at);
+        s.click("3 A");
+        s.shot("ways in" + at);
+        s.click("Record MIDI");
+        s.shot("ways in midi" + at);
+        s.click("Load example");
+        s.click("4 lane");
+        s.shot("example part panel" + at);
+        s.click("Routing");
+        s.shot("help" + at);
+        s.click("Apply", s.find("Panel"));
+        s.click("New");
     }
 }

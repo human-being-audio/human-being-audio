@@ -2,9 +2,11 @@
 // How a take is captured from what the host or the app's own device sends in, its audio, MIDI and clock.
 
 #include "Helpers.h"
+#include "Shots.h"
 #include <hba/core/wav.h>
 #include "Roll.h"
 #include "Account.h"
+#include "Score.h"
 
 using namespace afterbar;
 using namespace afterbar::test;
@@ -174,36 +176,38 @@ TEST_CASE("Arming in the editor delivers the host recording to the selected cell
     p.prepareToPlay(48000, 256);
     auto s = exampleSong();
     s.focus = 3;
-    s.lane().pick = 0;
-    int input = 2;
+    int slot = 0, input = 2;
     bool silent = false;
     SECTION("Audio to A") {}
-    SECTION("Audio to B") { s.lane().pick = 1; }
+    SECTION("Audio to B") { slot = 1; }
     SECTION("Silent audio preserves the previous take") { silent = true; }
     SECTION("MIDI to B") {
-        s.lane().pick = 1;
+        slot = 1;
         input = 1;
     }
     SECTION("Multichannel MIDI to A") { input = 3; }
+    (slot ? s.lane().b : s.lane().a).reset();
+    s.lane().pick = slot;
     p.book.restore(s);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    auto* source = dynamic_cast<juce::ComboBox*>(test::byId(*editor, "Input"));
-    auto* length = dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Capture bars"));
-    auto* arm = dynamic_cast<juce::TextButton*>(test::byId(*editor, "Arm"));
+    auto& cell = control<juce::TextButton>(*editor, slot ? "4 B" : "4 A");
     auto* roll = dynamic_cast<Roll*>(test::byId(*editor, "Piano roll"));
-    REQUIRE(source);
-    REQUIRE(length);
-    REQUIRE(arm);
     REQUIRE(roll);
-    source->setSelectedId(input, juce::dontSendNotification);
-    length->setText("1", false);
-    arm->onClick();
+    cell.onClick();
+    control(*editor, input == 2 ? "Record audio" : "Record MIDI").onClick();
+    if (input == 3)
+        control<juce::ComboBox>(*editor, "Input").setSelectedId(2, juce::sendNotificationSync);
+    control<juce::ComboBox>(*editor, "Length").setSelectedId(1, juce::sendNotificationSync);
+    control(*editor, "Arm").onClick();
+    CHECK_FALSE(test::byId(*editor, "Arm"));
     juce::AudioBuffer<float> audio(2, 256);
     audio.clear();
     juce::MidiBuffer midi;
     p.processBlock(audio, midi);
     CHECK(p.capture.state() == State::waiting);
-    CHECK(arm->getButtonText() == "Armed");
+    CHECK(cell.getButtonText() == "Armed");
+    CHECK(cell.isEnabled());
+    CHECK_FALSE(test::byId(*editor, "Mix")->isEnabled());
     head.info.setIsPlaying(true);
     if (!silent)
         audio.setSample(0, 50, .5f);
@@ -220,14 +224,15 @@ TEST_CASE("Arming in the editor delivers the host recording to the selected cell
     while (p.capture.state() == State::ready && juce::Time::getMillisecondCounterHiRes() / 1000. < end)
         juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     REQUIRE(p.capture.state() == State::idle);
-    CHECK(arm->getButtonText() == "Arm");
-    CHECK(source->isEnabled());
+    CHECK(test::byId(*editor, "Mix")->isEnabled());
     auto captured = p.book.get();
     if (silent) {
+        CHECK(cell.getButtonText() == "+  Source");
         CHECK(captured == s);
         CHECK_FALSE(p.book.canUndo());
         return;
     }
+    CHECK(cell.getButtonText() == (input == 2 ? "Stereo" : "MIDI"));
     CHECK(captured.focus == 3);
     CHECK(captured.lane().pick == s.lane().pick);
     CHECK(captured.lane().at(1 - s.lane().pick) == s.lane().at(1 - s.lane().pick));
@@ -286,18 +291,24 @@ TEST_CASE("The armed destination pulses, streams only the recorded part and canc
     auto song = exampleSong();
     song.focus = 2;
     song.lane().pick = 1;
+    song.lane().b.reset();
     Session s(song);
     auto& ed = *s.window;
     bool audio = true;
     SECTION("stereo") {}
     SECTION("MIDI") { audio = false; }
-    control<juce::ComboBox>(ed, "Input").setSelectedId(audio ? 2 : 1, juce::dontSendNotification);
-    control<juce::TextEditor>(ed, "Capture bars").setText("1", false);
-    auto& arm = control(ed, "Arm");
+    auto& arm = control(ed, "3 B");
     arm.onClick();
+    control(ed, audio ? "Record audio" : "Record MIDI").onClick();
+    control<juce::ComboBox>(ed, "Length").setSelectedId(1, juce::sendNotificationSync);
+    control(ed, "Arm").onClick();
     REQUIRE(arm.getButtonText() == "Armed");
     picture(ed, "armed");
-    auto shade = [&] { return arm.createComponentSnapshot(arm.getLocalBounds()).getPixelAt(10, 7).getRed(); };
+    // The cell's pulse, drawn over it by the editor beside its state.
+    auto shade = [&] {
+        const auto at = test::drawn(ed, arm).getTopLeft() + juce::Point<int>{23, 10};
+        return ed.createComponentSnapshot({at.x, at.y, 1, 1}).getPixelAt(0, 0).getRed();
+    };
     auto amber = shade();
     untilUI([&] { return std::abs(int(shade()) - amber) > 26; });
     s.play(0, 113, audio, !audio);
@@ -320,9 +331,152 @@ TEST_CASE("The armed destination pulses, streams only the recorded part and canc
     CHECK(pixels(95, 132) == 0);
     CHECK(s.p.book.get() == song);
     arm.onClick();
-    untilUI([&] { return arm.getButtonText() == "Arm"; });
+    untilUI([&] { return arm.getButtonText() == "+  Landing"; });
     CHECK(s.p.book.get() == song);
     CHECK_FALSE(s.p.book.canUndo());
+}
+
+TEST_CASE("An empty cell offers the first screen's three ways in, and what each brings in fills that cell",
+          "[welcome][ways-in]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s;
+    auto& ed = *s.window;
+    auto& start = control<juce::Component>(ed, "First phrase");
+    auto armed = [&] {
+        Capture::Trace t;
+        s.p.capture.trace(t);
+        return std::tuple{t.bars, t.audio, s.p.capture.multichannel()};
+    };
+    auto escape = [&] {
+        REQUIRE(s.p.capture.state() == State::waiting);
+        CHECK(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+        untilUI([&] { return s.p.capture.state() == State::idle; });
+    };
+    std::vector<decltype(armed())> first, cell;
+    for (auto* way : {"Record audio", "Record MIDI"}) {
+        control(start, way).onClick();
+        control<juce::ComboBox>(start, "Length").setSelectedId(2, juce::sendNotificationSync);
+        control(start, "Arm phrase").onClick();
+        first.push_back(armed());
+        escape();
+    }
+    control(start, "Import file").onClick();
+    CHECK(control(start, "Arm phrase").getButtonText() == "Choose file");
+    control(start, "Skip to editor").onClick();
+    const auto empty = s.p.book.get();
+    auto& target = control<juce::TextButton>(ed, "2 B");
+    CHECK(target.getButtonText() == "+  Landing");
+    for (auto* way : {"Record audio", "Record MIDI"}) {
+        target.onClick();
+        auto& choice = control(ed, way);
+        auto& ways = *choice.getParentComponent();
+        CHECK(ways.getTitle() == "Ways in");
+        CHECK(drawn(ed, ways).getY() > drawn(ed, target).getBottom());
+        choice.onClick();
+        CHECK(test::byId(ed, "Input")->isVisible() == (juce::String(way) == "Record MIDI"));
+        control<juce::ComboBox>(ed, "Length").setSelectedId(2, juce::sendNotificationSync);
+        auto& arm = control(ed, "Arm");
+        CHECK(arm.getButtonText() == "Arm 2 bars");
+        arm.onClick();
+        CHECK_FALSE(test::byId(ed, "Arm"));
+        CHECK(s.p.captureLane == 1);
+        CHECK(s.p.captureSlot == 1);
+        CHECK(target.getButtonText() == "Armed");
+        cell.push_back(armed());
+        target.onClick();
+        untilUI([&] { return s.p.capture.state() == State::idle; });
+    }
+    CHECK(cell == first);
+    auto picked = empty;
+    picked.focus = 1;
+    picked.lanes[1].pick = 1;
+    CHECK(s.p.book.get() == picked);
+    target.onClick();
+    control(ed, "Import file").onClick();
+    CHECK(control(ed, "Arm").getButtonText() == "Choose file");
+    // A file dropped while the choices are open is the file they were about to choose.
+    Clip phrase{empty.grid, 1, {{0, 64, 400, 90}, {1920, 67, 400, 80}}};
+    juce::TemporaryFile file(".mid");
+    const auto bytes = midiFile(phrase, 2, 2);
+    REQUIRE(file.getFile().replaceWithData(bytes.data(), bytes.size()));
+    dynamic_cast<juce::FileDragAndDropTarget&>(ed).filesDropped({file.getFile().getFullPathName()}, 4, 4);
+    CHECK_FALSE(test::byId(ed, "Arm"));
+    auto filled = s.p.book.get();
+    CHECK(filled.focus == 1);
+    REQUIRE(filled.lanes[1].b);
+    CHECK(filled.lanes[1].b->notes.size() == 2);
+    CHECK_FALSE(filled.lanes[1].a);
+    CHECK_FALSE(filled.lanes[0].b);
+    s.p.book.undo();
+    CHECK(s.p.book.get() == picked);
+}
+
+TEST_CASE("Screenshots: an empty cell's ways in, armed and recording", "[.shots]") {
+    Shots s("cell-recording");
+    Transport head;
+    head.info.setBpm(120.);
+    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    head.info.setIsPlaying(false);
+    s.processor.setPlayHead(&head);
+    auto song = exampleSong();
+    song.lanes[1].a.reset();
+    auto open = [&] {
+        s.processor.book.restore(song);
+        s.editor.reset(s.processor.createEditor());
+    };
+    open();
+    auto play = [&](int begin, int end) {
+        juce::AudioBuffer<float> audio(2, 256);
+        head.info.setIsPlaying(true);
+        for (int i = begin; i < end; ++i) {
+            const double ppq = 8. + i * 256 / 24000.;
+            head.info.setPpqPosition(ppq);
+            head.info.setPpqPositionOfLastBarStart(std::floor(ppq / 4) * 4);
+            juce::MidiBuffer midi;
+            if (i % 24 == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 40 + i / 24 % 12, juce::uint8(96)), 0);
+            if (i % 24 == 12)
+                midi.addEvent(juce::MidiMessage::noteOff(1, 40 + i / 24 % 12), 0);
+            audio.clear();
+            s.processor.processBlock(audio, midi);
+        }
+    };
+    for (auto size : {juce::Point<int>{}, juce::Point<int>{834, 574}}) {
+        if (size.x)
+            s.editor->setSize(size.x, size.y);
+        const juce::String at = size.x ? " small" : "";
+        s.click("2 A");
+        s.shot("ways in" + at);
+        s.click("Record MIDI");
+        dynamic_cast<juce::ComboBox&>(*s.find("Length")).setSelectedId(2, juce::sendNotificationSync);
+        s.click("Arm");
+        play(0, 1);
+        s.shot("armed cell" + at);
+        play(1, 150);
+        s.shot("recording cell" + at);
+        s.click("2 A");
+        head.info.setIsPlaying(false);
+        play(150, 151);
+        s.settle(200);
+        open();
+    }
+    s.processor.setPlayHead(nullptr);
+}
+
+TEST_CASE("Screenshots: the app's empty cell keeps the click and count-in with recording", "[.shots]") {
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Shots s("app-cell");
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    for (auto size : {juce::Point<int>{}, juce::Point<int>{834, 574}}) {
+        if (size.x)
+            s.editor->setSize(size.x, size.y);
+        const juce::String at = size.x ? " small" : "";
+        s.click("Skip to editor", s.find("First phrase"));
+        s.click("1 B");
+        s.click("Record MIDI");
+        s.shot("ways in" + at);
+        s.click("New");
+    }
 }
 
 TEST_CASE("Record and review a first phrase before committing to a part or sending anything", "[welcome][phrase]") {
@@ -523,8 +677,10 @@ TEST_CASE("Escape cancels a take in the arranger and the host keeps Space during
     s.play(200, 204, false, false);
     CHECK(s.p.preview.position.load() > 0);
     control(guide, "Use phrase").onClick();
+    control(ed, "1 B").onClick();
     auto song = s.p.book.get();
     control(ed, "Arm").onClick();
+    REQUIRE(s.p.capture.state() == State::waiting);
     CHECK(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     CHECK(s.p.capture.state() == State::idle);
     CHECK(s.p.book.get() == song);
@@ -603,6 +759,7 @@ TEST_CASE("Standalone click follows the count into the take without printing to 
     CHECK(clip->audio == std::vector<float>(size_t(last - first), .25f));
     CHECK(clip->right == std::vector<float>(size_t(last - first), -.125f));
     control(start, "Use phrase").onClick();
+    control(ed, "1 B").onClick();
     CHECK(control<juce::ComboBox>(ed, "Click").getSelectedId() == (countOnly ? 2 : 4));
     CHECK(control<juce::ComboBox>(ed, "Count-in").getSelectedId() == bars + 1);
     if (bars == 2)
@@ -870,8 +1027,6 @@ TEST_CASE("Standalone counts one bar at the chosen meter and captures without mo
             s.p.processBlock(s.buffer, midi);
         REQUIRE(midi.getNumEvents() > 0);
         CHECK((*midi.begin()).samplePosition == 100);
-        control(ed, "Arm").onClick();
-        CHECK(s.p.capture.state() == State::idle);
         out.setSelectedId(1, juce::sendNotificationSync);
         s.p.processBlock(s.buffer, midi);
         REQUIRE(midi.getNumEvents() > 0);
@@ -891,6 +1046,14 @@ TEST_CASE("Standalone counts one bar at the chosen meter and captures without mo
             s.p.processBlock(s.buffer, midi);
         REQUIRE(!midi.isEmpty());
         CHECK((*midi.begin()).samplePosition == 200);
+        // A recording waits until MIDI out stops sending the parts it plays.
+        out.setSelectedId(3, juce::sendNotificationSync);
+        control(ed, "Add part").onClick();
+        control(ed, "2 A").onClick();
+        REQUIRE(s.p.book.get().send == Send::all);
+        control(ed, "Arm").onClick();
+        CHECK(s.p.capture.state() == State::idle);
+        CHECK(ed.getDescription().contains("Switch MIDI out to Off"));
     }
 }
 

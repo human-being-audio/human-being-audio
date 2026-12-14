@@ -113,14 +113,15 @@ TEST_CASE("The Arp row creates free takes from the chosen chord clip, supports u
         b->onClick();
     };
     click("Add part");
-    auto* dialog = test::byId(*editor, "Panel");
-    REQUIRE((dialog && dialog->isVisible()));
-    auto* source = dynamic_cast<juce::ComboBox*>(test::byId(*dialog, "Arpeggiate"));
+    auto* source = dynamic_cast<juce::ComboBox*>(test::byId(*editor, "Arpeggiate"));
     REQUIRE(source);
     source->setSelectedItemIndex(3, juce::sendNotificationSync);
-    dynamic_cast<juce::TextEditor*>(test::byId(*dialog, "Part name"))->setText("Arp", false);
-    dynamic_cast<juce::Button*>(test::byId(*dialog, "Apply"))->onClick();
+    auto* name = dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Part name"));
+    REQUIRE(name);
+    name->setText("Arp", false);
+    name->onReturnKey();
     CHECK(p.book.get().focus == 4);
+    CHECK(p.book.get().lane().name == "Arp");
     click("Bounce");
     CHECK(p.book.get().lane().a);
     click("Up");
@@ -850,7 +851,7 @@ TEST_CASE("Every word of the request is a control the keyboard reaches, and the 
     CHECK(sentence.getTitle() == "Continue Bass from A for 6 bars");
 }
 
-TEST_CASE("Split mix's parts word runs Identify parts, as the top bar's button does", "[compose-sentence]") {
+TEST_CASE("Split mix's parts word runs Identify parts", "[compose-sentence]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Session s(audioOnly());
     auto& ed = *s.window;
@@ -863,14 +864,11 @@ TEST_CASE("Split mix's parts word runs Identify parts, as the top bar's button d
     control(account, "Cancel").onClick();
     REQUIRE_FALSE(sheet.isVisible());
     s.p.account->connect("offline", false).get();
-    for (const char* id : {"Split into", "Identify parts"}) {
-        INFO(id);
-        control(ed, id).onClick();
-        REQUIRE(sheet.isVisible());
-        CHECK(control(sheet, "Apply").getButtonText() == "Analyse audio");
-        control(sheet, "Cancel").onClick();
-        REQUIRE_FALSE(sheet.isVisible());
-    }
+    split.onClick();
+    REQUIRE(sheet.isVisible());
+    CHECK(control(sheet, "Apply").getButtonText() == "Analyse audio");
+    control(sheet, "Cancel").onClick();
+    REQUIRE_FALSE(sheet.isVisible());
 }
 
 TEST_CASE("Screenshots: the request in every mode, at both sizes", "[.shots]") {

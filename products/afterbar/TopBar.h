@@ -4,51 +4,55 @@
 #include "Zone.h"
 
 namespace afterbar {
-// The project's commands, the parts, MIDI out and the account, in one row beside the wordmark.
+// The song's row beside the wordmark: the project's file commands and its MIDI export, Undo and Redo, the song's
+// tempo and meter, and at the right MIDI out, the account and Help.
 class TopBar final : public Zone {
   public:
-    juce::TextButton fresh, open, save, example, undo, redo, account, detect, addPart, editPart, routing;
-    juce::ComboBox destination;
+    juce::TextButton fresh, open, save, undo, redo, account, routing;
     ExportButton allMidi;
+    juce::TextEditor tempo, meter;
+    juce::ComboBox destination;
 
     TopBar() {
         button(fresh, "New");
         button(open, "Open");
         button(save, "Save");
         button(allMidi, "Band MIDI").setButtonText("Drag all MIDI");
-        button(example, "Load example").setButtonText("Try example");
         button(undo, "Undo");
         button(redo, "Redo");
-        button(account, "OpenAI");
-        button(detect, "Identify parts")
-            .setTooltip(
-                "Select an audio cell. Identify possible instruments and their sound before splitting the mix.");
-        button(addPart, "Add part").setButtonText("+  Part");
-        addPart.setColour(juce::TextButton::textColourOffId, accent);
-        button(editPart, "Edit part");
+        field(tempo, "Tempo", "BPM", 7, "0123456789.").setTooltip("Song tempo in BPM");
+        field(meter, "Meter", "4/4", 5, "0123456789/").setTooltip("Song meter, such as 4/4 or 6/8");
         menu(destination, "MIDI out", {"MIDI out   /   Off", "MIDI out   /   Focus", "MIDI out   /   All"})
             .setTooltip("Focus loops one part. All sends every audible MIDI part. Open Help for routing.");
+        button(account, "OpenAI");
         button(routing, "Routing").setButtonText("Help");
-        routing.setTooltip("Audio and MIDI routing for your DAW.");
+        routing.setTooltip("Audio and MIDI routing for your DAW, and the example project.");
     }
 
   private:
-    // The commands are grouped by what they do, so the gaps between groups differ.
+    struct Slot {
+        juce::Component* control;
+        int width, gap;
+    };
+    int bpm = 0;
+    // The song's commands run from the wordmark and the rest from the right edge, each after the gap before it, so a
+    // command added to or taken from either list moves only those after it.
     void layout() override {
-        for (auto [c, x, w] : {std::tuple<juce::Component*, int, int>{&fresh, 191, 42},
-                               {&open, 236, 46},
-                               {&save, 285, 44},
-                               {&allMidi, 333, 96},
-                               {&example, 434, 86},
-                               {&undo, 526, 46},
-                               {&redo, 575, 46},
-                               {&addPart, 624, 85},
-                               {&editPart, 713, 78},
-                               {&destination, 797, 125},
-                               {&detect, 927, 102},
-                               {&account, 1034, 78},
-                               {&routing, 1117, 53}})
+        int x = 191;
+        for (auto [c, w, gap] :
+             {Slot{&fresh, 55, 0}, Slot{&open, 55, 3}, Slot{&save, 55, 3}, Slot{&allMidi, 118, 3}, Slot{&undo, 53, 14},
+              Slot{&redo, 53, 3}, Slot{&tempo, 60, 14}, Slot{&meter, 46, 36}}) {
+            x += gap;
             place(*c, {x, 0, w, 28});
+            x += w;
+        }
+        bpm = tempo.getRight() - at({}).getX();
+        x = 1170;
+        for (auto [c, w, gap] : {Slot{&routing, 53, 0}, Slot{&account, 78, 5}, Slot{&destination, 125, 5}}) {
+            x -= gap + w;
+            place(*c, {x, 0, w, 28});
+        }
     }
+    void draw(juce::Graphics& g) override { label(g, "BPM", {bpm + 5, 0, 30, 28}, 12, muted); }
 };
 } // namespace afterbar

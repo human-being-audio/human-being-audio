@@ -134,6 +134,7 @@ TEST_CASE("Print the real instrument onto a generated drum take without overwrit
     auto& ed = *s.window;
     auto& sound = control<juce::Component>(ed, "Instrument sound");
     CHECK(control(ed, "1 A").getTooltip().contains("1 bar   /"));
+    control(ed, "1 lane").onClick();
     CHECK(control<juce::ComboBox>(ed, "Bend range").getTooltip().contains("instrument pitch-bend range"));
     picture(ed, "print-empty");
     auto open = [&] {
@@ -148,7 +149,7 @@ TEST_CASE("Print the real instrument onto a generated drum take without overwrit
     open();
     CHECK(s.p.book.get() == song);
     s.play(0, 100, true, false);
-    auto& arm = control(ed, "Arm");
+    auto& arm = control(ed, "1 Take 1");
     untilUI([&] { return arm.getButtonText() == "REC"; });
     picture(ed, "print-stream");
     REQUIRE(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
@@ -540,7 +541,7 @@ TEST_CASE("The keyboard reaches Play, its scope and the clip's line in the order
         REQUIRE(found != order.end());
         return found - order.begin();
     };
-    for (auto ids : {std::vector<const char*>{"New", "Open", "Save", "Band MIDI", "Load example"},
+    for (auto ids : {std::vector<const char*>{"New", "Open", "Save", "Band MIDI"},
                      {"Play", "Clip", "Chain", "Mix", "Song", "Rewind", "Loop", "Previous take", "Name", "Next take",
                       "Use as A", "Join", "Clear", "Export", "Piano roll"}})
         for (size_t i = 1; i < ids.size(); ++i)

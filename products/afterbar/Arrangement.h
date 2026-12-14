@@ -104,15 +104,15 @@ class Cell final : public ExportButton {
     }
 };
 
-// The parts, five to a page, each with its source, its landing and four of its takes.
+// The parts, five to a page, each with its source, its landing and four of its takes. A part's name opens its
+// settings; under the last part, + Part adds the next one there, and an empty project offers the example.
 class Arrangement final : public Zone {
   public:
     struct Row {
         juce::TextButton title, mute, solo;
-        juce::ComboBox channel;
         Cell cells[6];
     };
-    juce::TextButton earlier, later, prev, next;
+    juce::TextButton earlier, later, prev, next, addPart, example;
     Row rows[maxLanes];
 
     Arrangement(const Song& song, const int& takePage) : view(song), page(takePage) {
@@ -120,9 +120,14 @@ class Arrangement final : public Zone {
         button(later, "Next parts").setButtonText(">");
         button(prev, "Previous takes").setButtonText("<");
         button(next, "Next takes").setButtonText(">");
-        juce::StringArray channels;
-        for (int j = 1; j <= 16; ++j)
-            channels.add(juce::String(j));
+        button(addPart, "Add part").setButtonText("+  Part");
+        addPart.setTooltip("Add a part under the last one and name it");
+        for (auto* b : {&addPart, &example}) {
+            b->setColour(juce::TextButton::buttonColourId, ground);
+            b->setColour(juce::TextButton::textColourOffId, muted);
+        }
+        button(example, "Load example").setButtonText("Try example");
+        example.setTooltip("Open a four-part example project. Undo returns to this one.");
         for (int i = 0; i < maxLanes; ++i) {
             auto& row = rows[i];
             const juce::String id = juce::String(i + 1) + " ";
@@ -131,8 +136,6 @@ class Arrangement final : public Zone {
             button(row.solo, id + "Solo");
             row.mute.setButtonText("M");
             row.solo.setButtonText("S");
-            menu(row.channel, id + "channel", channels)
-                .setTooltip("MIDI export channel. Choose distinct channels for a band file.");
             for (int j = 0; j < 6; ++j) {
                 auto& cell = row.cells[j];
                 button(cell, id + (j == 0   ? juce::String("A")
@@ -145,18 +148,24 @@ class Arrangement final : public Zone {
     }
     int first() const { return view.focus / 5 * 5; }
     int last() const { return std::min(view.count(), first() + 5); }
-    int rowHeight() const { return view.count() >= 5 ? 38 : 47; }
+    int rowHeight() const { return view.count() >= 5 ? 36 : 44; }
     // Every part keeps a place on its page, so only the parts of the page with the focused part show.
     void showPage() {
         layout();
         for (int i = 0; i < maxLanes; ++i) {
             const bool shown = i >= first() && i < last();
-            for (auto* c : std::initializer_list<juce::Component*>{&rows[i].title, &rows[i].solo, &rows[i].mute,
-                                                                   &rows[i].channel})
+            for (auto* c : std::initializer_list<juce::Component*>{&rows[i].title, &rows[i].solo, &rows[i].mute})
                 c->setVisible(shown);
             for (auto& cell : rows[i].cells)
                 cell.setVisible(shown);
         }
+        addPart.setVisible(last() == view.count() && view.count() < maxLanes);
+        example.setVisible(
+            std::ranges::none_of(view.lanes, [](const Lane& l) { return l.a || l.b || !l.takes.empty(); }));
+    }
+    // A part's name with its mute and solo, which its settings open beside, in the editor's design.
+    juce::Rectangle<int> partOf(int part) const {
+        return rows[part].title.getBounds().getUnion(rows[part].solo.getBounds());
     }
 
   private:
@@ -166,6 +175,9 @@ class Arrangement final : public Zone {
         place(later, {137, 4, 22, 23});
         place(prev, {1108, 4, 28, 23});
         place(next, {1140, 4, 28, 23});
+        const int foot = 32 + h * std::max(1, last() - first()) + 2;
+        place(addPart, {27, foot, 118, 22});
+        place(example, {1050, foot, 118, 22});
         juce::Grid clips;
         clips.templateColumns.insertMultiple(0, juce::Grid::TrackInfo(juce::Grid::Px(154)), 6);
         clips.templateRows.insertMultiple(0, juce::Grid::TrackInfo(juce::Grid::Px(h - 4)), 5);
@@ -176,10 +188,9 @@ class Arrangement final : public Zone {
             auto put = [&](juce::Component& c, int x, int w, int top, int height) {
                 place(c, {x, y + top, w, height});
             };
-            put(row.title, 27, 72, 0, h - 20);
-            put(row.solo, 128, 23, (h - 26) / 2, 22);
-            put(row.mute, 102, 23, (h - 26) / 2, 22);
-            put(row.channel, 158, 55, (h - 32) / 2, 28);
+            put(row.title, 27, 126, 0, h - 20);
+            put(row.solo, 186, 23, (h - 26) / 2, 22);
+            put(row.mute, 160, 23, (h - 26) / 2, 22);
             for (int j = 0; j < 6; ++j)
                 clips.items.add(juce::GridItem(row.cells[j]).withArea(i % 5 + 1, j + 1));
         }
@@ -205,7 +216,6 @@ class Arrangement final : public Zone {
         }
         head("PARTS   " + juce::String(first() + 1) + "-" + juce::String(last()) + " / " + juce::String(view.count()),
              22, 103);
-        head("OUT", 165, 42);
         for (int slot = 0; slot < 2; ++slot) {
             const juce::String heading = slot == 0 ? "A    /    SOURCE" : "B    /    LANDING";
             if (onLine(slot) && slot != focus.pick)
@@ -237,7 +247,7 @@ class Arrangement final : public Zone {
                                  : track.pick == 0 ? "A"
                                  : track.pick == 1 ? "B"
                                                    : "TAKE  " + juce::String(track.pick - 1).paddedLeft('0', 2);
-            label(g, value, {27, 10 + (i % 5 + 1) * rowHeight(), 72, 17}, 11,
+            label(g, value, {27, 10 + (i % 5 + 1) * rowHeight(), 126, 17}, 11,
                   view.focus == i   ? hues[i]
                   : view.audible(i) ? muted
                                     : quiet,
