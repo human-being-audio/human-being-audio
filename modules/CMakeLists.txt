@@ -60,6 +60,7 @@ add_executable(hba_modules_tests
     plugin-host/tests/PeakMeterTests.cpp
     plugin-host/tests/PresetFilesTests.cpp
     plugin-host/tests/PresetSaveTests.cpp
+    plugin-host/tests/TailMemoTests.cpp
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
     visage-ui/tests/CurveEditTests.cpp

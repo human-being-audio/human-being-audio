@@ -847,13 +847,7 @@ struct Span {
 // The lattice's FM moves every pole up and down about where it sits, and a pole's decay per second goes with its
 // frequency, so it rings no longer for it: the tail is read without FM.
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept {
-    Matrix::Sums lowest{}, highest{};
-    for (std::size_t d = 0; d < lowest.size(); ++d) {
-        const auto [lo, hi] = Matrix::bounds(routes, static_cast<ModDest>(d));
-        lowest[d] = lo;
-        highest[d] = hi;
-    }
-    const Params low = applySums(params, lowest), high = applySums(params, highest);
+    const auto [low, high] = Matrix::ends(params, routes);
     const auto span = [&low, &high](ParamId id) noexcept {
         const auto a = static_cast<double>(low[id]), b = static_cast<double>(high[id]);
         return Span{{a, b}, b > a ? 2 : 1};
@@ -880,39 +874,69 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes, const 
                                            std::abs(static_cast<double>(high[ParamId::spread])));
     const float freqLow = low[ParamId::freq];
     const float resHigh = high[ParamId::res];
+
+    // The lattice's response is its sections' times its drive's (response::latticeResponse), so of the reaches of
+    // Drive and Asym it is loudest at `hz` through the one whose drive response is largest there: read at that one
+    // alone.
+    const auto loudestAt = [&](double hz) noexcept {
+        response::LatticeSetting loudest = setting;
+        double most = -1.0;
+        for (int d = 0; d < drive.count; ++d)
+            for (int a = 0; a < asym.count; ++a) {
+                response::LatticeSetting at = setting;
+                at.drive = std::clamp(drive.at[static_cast<std::size_t>(d)], 0.0, 1.0);
+                at.asym = std::clamp(asym.at[static_cast<std::size_t>(a)], 0.0, 1.0);
+                if (drive.count * asym.count == 1)
+                    return at;
+                const double lift = std::abs(response::driveResponse(
+                    at.foldType, response::shaperDrive(at.drive, at.topology, at.drivePos), at.asym, hz, osRate));
+                if (lift > most) {
+                    most = lift;
+                    loudest = at;
+                }
+            }
+        return loudest;
+    };
+    // A resonance peaks on its pole; the grid finds the broad rises between.
+    constexpr int kGrid = 16;
+    std::array<double, kGrid> gridHz{};
+    std::array<response::LatticeSetting, kGrid> gridSetting{};
+    for (std::size_t g = 0; g < gridHz.size(); ++g) {
+        gridHz[g] = 20.0 * std::pow(1000.0, static_cast<double>(g) / 15.0);
+        gridSetting[g] = loudestAt(gridHz[g]);
+    }
+
     std::array<double, kNumStages> tau{};
     double gain = 0.0; // the lattice's highest small-signal gain: the most a ring can start from
+    const auto ring = [&](const ResolvedLattice& lattice) noexcept {
+        const response::LatticeResponse heard(lattice, osRate);
+        for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s) {
+            const SectionSpec& section = lattice.stages[s];
+            const double hz = static_cast<double>(section.poleHz);
+            tau[s] = std::max(tau[s], poleTau(std::clamp(static_cast<double>(section.poleQ), 0.5, 45.0), hz, osRate));
+            gain = std::max(gain, std::abs(heard.at(loudestAt(hz), hz)));
+        }
+        for (std::size_t g = 0; g < gridHz.size(); ++g)
+            gain = std::max(gain, std::abs(heard.at(gridSetting[g], gridHz[g])));
+    };
+    PreparedCube cube;
+    cube.prepare(params.choice(ParamId::cube), &imprint);
     for (int i = 0; i < mx.count; ++i)
         for (int j = 0; j < my.count; ++j)
             for (int k = 0; k < mz.count; ++k)
-                for (int t = 0; t < xform.count; ++t)
-                    for (const double side : {-1.0, 1.0}) {
-                        const auto lattice = resolveLattice(
-                            params.choice(ParamId::cube), static_cast<float>(mx.at[static_cast<std::size_t>(i)]),
-                            static_cast<float>(my.at[static_cast<std::size_t>(j)]),
-                            static_cast<float>(mz.at[static_cast<std::size_t>(k)]), freqLow, resHigh,
-                            static_cast<float>(xform.at[static_cast<std::size_t>(t)]),
-                            static_cast<float>(side * spreadSt), &imprint, sections, static_cast<int>(topology));
-                        for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s) {
-                            const SectionSpec& section = lattice.stages[s];
-                            tau[s] = std::max(tau[s], poleTau(std::clamp(static_cast<double>(section.poleQ), 0.5, 45.0),
-                                                              static_cast<double>(section.poleHz), osRate));
-                        }
-                        for (int d = 0; d < drive.count; ++d)
-                            for (int a = 0; a < asym.count; ++a) {
-                                setting.drive = std::clamp(drive.at[static_cast<std::size_t>(d)], 0.0, 1.0);
-                                setting.asym = std::clamp(asym.at[static_cast<std::size_t>(a)], 0.0, 1.0);
-                                const auto gainAt = [&](double hz) {
-                                    gain = std::max(gain,
-                                                    std::abs(response::latticeResponse(lattice, setting, hz, osRate)));
-                                };
-                                // A resonance peaks on its pole; the grid finds the broad rises between.
-                                for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s)
-                                    gainAt(static_cast<double>(lattice.stages[s].poleHz));
-                                for (int g = 0; g < 16; ++g)
-                                    gainAt(20.0 * std::pow(1000.0, static_cast<double>(g) / 15.0));
-                            }
-                    }
+                for (int t = 0; t < xform.count; ++t) {
+                    // Spread moves the two channels' poles apart; without it they are the same lattice.
+                    ResolvedLattice left;
+                    const ResolvedLattice right =
+                        cube.resolve(static_cast<float>(mx.at[static_cast<std::size_t>(i)]),
+                                     static_cast<float>(my.at[static_cast<std::size_t>(j)]),
+                                     static_cast<float>(mz.at[static_cast<std::size_t>(k)]), freqLow, resHigh,
+                                     static_cast<float>(xform.at[static_cast<std::size_t>(t)]),
+                                     static_cast<float>(spreadSt), sections, static_cast<int>(topology), &left);
+                    ring(left);
+                    if (spreadSt > 0.0)
+                        ring(right);
+                }
 
     // Sections in a row that ring nearly as long as the longest pile their rings up (Parallel sets them side by side).
     const double tauMax = *std::max_element(tau.begin(), tau.end());

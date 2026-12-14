@@ -9,8 +9,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace rig;
@@ -624,5 +626,60 @@ TEST_CASE("Diptych reports an infinite tail where a filter can sing, and a singi
         const auto fresh = makeEngine(kTailRate, kTailFactor);
         INFO("a filter past the edge stopped singing: Engine::tailSeconds can report it finite");
         CHECK(burstTailSeconds(*fresh, p, 400.0, 0.2, 3.0) > 2.9);
+    }
+}
+
+TEST_CASE("Diptych's tail reads no parameter but Engine::kTailParams", "[engine][tail]") {
+    const auto eng = makeEngine(48000.0, 4);
+    struct Base {
+        const char* name;
+        dp::Params params;
+        dp::ModRoutes routes;
+    };
+    const auto routed = [](std::initializer_list<std::pair<dp::ParamId, float>> moves) {
+        dp::ModRoutes routes{};
+        std::size_t slot = 0;
+        for (const auto& [id, amount] : moves)
+            routes[slot++] = dp::makeRoute(dp::ModSource::macro1, id, amount);
+        return routes;
+    };
+    // Every parameter the tail reads moves it in one of these: Link carries a route on Filter 1's cutoff to Filter
+    // 2's, Spread widens a shared channel's cutoffs, and Shape moves a Vari's slope and an instrument's morph.
+    auto linked = still();
+    setFilter(linked, 0, FilterModel::lp24, 300.0f, 0.6f);
+    setFilter(linked, 1, FilterModel::bp12, 900.0f, 0.7f);
+    linked[dp::ParamId::link] = 1.0f;
+    auto sloped = still();
+    setRouting(sloped, dp::Routing::parallel);
+    setFilter(sloped, 0, FilterModel::variLp, 400.0f, 0.3f, 0.4f);
+    setFilter(sloped, 1, FilterModel::combPos, 200.0f, 0.6f);
+    auto played = still();
+    setRouting(played, dp::Routing::serial);
+    played[dp::ParamId::f1Instrument] = static_cast<float>(dp::kFirstVernier);
+    played[dp::ParamId::f2Instrument] = 6.0f;
+    const std::array bases{
+        Base{"the defaults", dp::Params::defaults(), dp::defaultRoutes()},
+        Base{"two filters linked", linked,
+             routed({{dp::ParamId::f1Cutoff, -0.4f}, {dp::ParamId::f2Level, 0.5f}, {dp::ParamId::f1Drive, -0.5f}})},
+        Base{"a Vari and a comb side by side", sloped,
+             routed({{dp::ParamId::f1Shape, 0.5f}, {dp::ParamId::f2Spread, 0.8f}, {dp::ParamId::mix, -0.3f}})},
+        Base{"two instruments", played,
+             routed({{dp::ParamId::f1Shape, 1.0f}, {dp::ParamId::f2Res, -0.4f}, {dp::ParamId::outputGain, 0.3f}})},
+    };
+    for (const Base& base : bases) {
+        const double tail = eng->tailSeconds(base.params, base.routes);
+        REQUIRE(std::isfinite(tail));
+        for (const auto& spec : dp::kParams) {
+            if (std::ranges::find(dp::Engine::kTailParams, spec.id) != dp::Engine::kTailParams.end())
+                continue;
+            for (const float value : {spec.min, spec.max}) {
+                dp::Params moved = base.params;
+                moved[spec.id] = value;
+                INFO(base.name << ", " << spec.key << " at " << value
+                               << ": a parameter the tail reads belongs in Engine::kTailParams, which the plug-in "
+                                  "keys its kept tail on");
+                CHECK(eng->tailSeconds(moved, base.routes) == tail);
+            }
+        }
     }
 }

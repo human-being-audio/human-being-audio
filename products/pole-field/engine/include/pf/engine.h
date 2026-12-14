@@ -15,6 +15,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <array>
 #include <memory>
 
 namespace pf {
@@ -69,8 +70,14 @@ class Engine {
     double sampleRate() const noexcept HBA_NONBLOCKING;
 
     // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings (with
-    // `imprint` on the Imprint cube) and as far as the routes can move them.
+    // `imprint` on the Imprint cube) and as far as the routes can move them. Of the parameters it reads only
+    // kTailParams.
     double tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept;
+    static constexpr std::array<ParamId, 19> kTailParams{
+        ParamId::cube,    ParamId::topology, ParamId::stages,    ParamId::drivePos,  ParamId::foldType,
+        ParamId::subLock, ParamId::morphX,   ParamId::morphY,    ParamId::morphZ,    ParamId::transform,
+        ParamId::drive,   ParamId::asym,     ParamId::spread,    ParamId::freq,      ParamId::res,
+        ParamId::mix,     ParamId::subSplit, ParamId::inputGain, ParamId::outputGain};
     // What the last block played (pf/telemetry.h).
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 

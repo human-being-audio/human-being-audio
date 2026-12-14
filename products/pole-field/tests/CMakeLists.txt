@@ -11,6 +11,7 @@ catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 add_executable(pf-engine-tests
     engine/ControlTests.cpp
     engine/EngineTests.cpp
+    engine/TailTests.cpp
     engine/TruthTests.cpp
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp"
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/AdaaTests.cpp"

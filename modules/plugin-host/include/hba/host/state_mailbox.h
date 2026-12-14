@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <cstdint>
 #include <type_traits>
 #include <utility>
 
@@ -33,18 +34,23 @@ template <typename T> class StateMailbox {
     }
 
     // Message thread: set() replaces the value and modify() edits it in place under the lock; both mark
-    // it for the audio thread's next pull().
+    // it for the audio thread's next pull() and count a revision.
     void set(const T& next) {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         value_ = next;
         dirty_.store(true, std::memory_order_release);
+        revision_.fetch_add(1, std::memory_order_release);
     }
 
     template <typename Fn> void modify(Fn&& fn) {
         const juce::SpinLock::ScopedLockType scoped(lock_);
         fn(value_);
         dirty_.store(true, std::memory_order_release);
+        revision_.fetch_add(1, std::memory_order_release);
     }
+
+    // Any thread: how many times set() or modify() has run. A get() after it returns a value at least that new.
+    std::uint64_t revision() const noexcept { return revision_.load(std::memory_order_acquire); }
 
     // Audio thread: non-blocking try-lock pull. Returns true if new data was copied; a contended lock
     // returns false and the value stays pending. The first pull after construction always copies.
@@ -63,6 +69,7 @@ template <typename T> class StateMailbox {
     T value_{};
     mutable juce::SpinLock lock_;
     std::atomic<bool> dirty_{true};
+    std::atomic<std::uint64_t> revision_{0};
 };
 
 } // namespace hba::host

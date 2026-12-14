@@ -7,6 +7,7 @@
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
+#include <bit>
 
 namespace pf {
 
@@ -31,7 +32,14 @@ PluginProcessor::~PluginProcessor() {
 }
 
 double PluginProcessor::getTailLengthSeconds() const {
-    return engine_.tailSeconds(values_.snapshot(), modulation.routes(), imprint.get());
+    TailKey key;
+    key.prepared = prepared_.load(std::memory_order_acquire);
+    key.routes = modulation.revision();
+    key.imprint = imprint.revision();
+    const Params params = values_.snapshot();
+    for (std::size_t i = 0; i < key.params.size(); ++i)
+        key.params[i] = std::bit_cast<std::uint32_t>(params[Engine::kTailParams[i]]);
+    return tail_.get(key, [&] { return engine_.tailSeconds(params, modulation.routes(), imprint.get()); });
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -56,6 +64,7 @@ void PluginProcessor::prepareEngine() {
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
+    prepared_.fetch_add(1, std::memory_order_release);
 }
 
 void PluginProcessor::parameterChanged(const juce::String&, float) {
@@ -118,6 +127,12 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    TelemetrySnapshot rest{};
+    rest.sampleRate = static_cast<float>(sampleRate_);
+    rest.oversampling = engine_.oversamplingFactor();
+    analysis.pushBypassed(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples(), rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
