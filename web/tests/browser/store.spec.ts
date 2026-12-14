@@ -392,10 +392,12 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
         links.map((link) => link.getAttribute("href") ?? "")
       );
     expect(files.length, slug).toBeGreaterThan(0);
-    await runSequentially(files, async (href) => {
-      const response = await request.head(href);
-      expect(response.ok(), href).toBe(true);
-    });
+    await Promise.all(
+      files.map(async (href) => {
+        const response = await request.head(href);
+        expect(response.ok(), href).toBe(true);
+      })
+    );
   });
   await fitsTheScreen(page);
 });
