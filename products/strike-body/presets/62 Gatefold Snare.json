@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.78,
     "macroNames": [
         "Dark",
         "Pitch",
@@ -147,7 +148,27 @@
         {
             "source": "Macro 6",
             "dest": "wireWidth",
-            "amount": -1.0
+            "amount": -1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",

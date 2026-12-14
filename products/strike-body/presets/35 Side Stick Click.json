@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.71,
     "macroNames": [
         "Bright",
         "Pitch",
@@ -107,12 +108,12 @@
         {
             "source": "Macro 1",
             "dest": "clickTone",
-            "amount": 0.5
+            "amount": 0.75
         },
         {
             "source": "Macro 1",
             "dest": "shellDamp",
-            "amount": -0.4
+            "amount": -0.65
         },
         {
             "source": "Macro 2",

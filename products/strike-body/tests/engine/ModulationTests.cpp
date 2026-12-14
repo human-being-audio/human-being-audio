@@ -3,13 +3,17 @@
 // and everything played reported to the editor.
 #include "sb/engine.h"
 #include "sb/export.h"
+#include "sb/preset.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <vector>
 
 namespace {
@@ -222,11 +226,13 @@ TEST_CASE("Note follows the key: a Note route to Body Hz at full depth tracks th
 
 namespace {
 std::vector<float> hitAt(const sb::Params& p, const sb::ModRoutes* routes, float velocity,
-                         sb::TelemetrySnapshot* t = nullptr) {
+                         sb::TelemetrySnapshot* t = nullptr, const sb::ModCurves* curves = nullptr) {
     sb::Engine eng;
     eng.prepare(48000.0, 64, 2);
     if (routes != nullptr)
         eng.setRoutes(*routes);
+    if (curves != nullptr)
+        eng.setCurves(*curves);
     std::vector<float> out, l(64), r(64);
     eng.process(p, nullptr, nullptr, 0);
     eng.trigger(sb::Articulation::main, velocity, 1.0f, 60);
@@ -298,4 +304,54 @@ TEST_CASE("Ghost below switches soft Main hits to Ghost in Kit mode, and 0 never
     // Chromatic mode never switches.
     p.set(sb::ParamId::keyTrack, 1.0f);
     CHECK(articulation(0.1f) == static_cast<int>(sb::Articulation::main));
+}
+
+TEST_CASE("Dynamics scales a saturated hit without changing its colour when Force is fixed", "[engine][strike]") {
+    auto p = sb::Params::defaults();
+    p.set(sb::ParamId::outputDb, 6.0f);
+    p.set(sb::ParamId::drive, 0.95f);
+    const sb::ModRoutes none{};
+    for (float limited : {0.0f, 1.0f}) {
+        p.set(sb::ParamId::limiter, limited);
+        for (float model : {0.0f, 2.0f, 5.0f}) {
+            p.set(sb::ParamId::driveModel, model);
+            p.set(sb::ParamId::dynamics, 0.0f);
+            const auto hard = hitAt(p, &none, 1.0f);
+            p.set(sb::ParamId::dynamics, 1.0f);
+            CHECK(hitAt(p, &none, 1.0f) == hard);
+            const auto soft = hitAt(p, &none, 0.5f);
+            double error = 0.0, power = 0.0;
+            for (std::size_t i = 0; i < hard.size(); ++i) {
+                const double residual = hard[i] - 2.0 * soft[i];
+                error += residual * residual;
+                power += hard[i] * hard[i];
+            }
+            CAPTURE(model, limited);
+            CHECK(error < power * 1.0e-8);
+        }
+    }
+}
+
+TEST_CASE("Factory accents rise above medium strikes through the complete punch bus", "[engine][strike]") {
+    for (const auto& file : std::filesystem::directory_iterator(SB_PRESET_DIR)) {
+        if (file.path().extension() != ".json")
+            continue;
+        CAPTURE(file.path());
+        std::ifstream in(file.path());
+        std::ostringstream text;
+        text << in.rdbuf();
+        const auto preset = sb::parsePresetJson(text.str());
+        REQUIRE(preset);
+        const auto energy = [&](float velocity) {
+            const auto x = hitAt(preset->params, &preset->routes, velocity, nullptr, &preset->curves);
+            double sum = 0.0;
+            // Stereo pairs of 64-sample blocks, over the first 100 ms at 48 kHz.
+            for (std::size_t i = 0; i < 2 * 4800; ++i)
+                sum += static_cast<double>(x[i]) * x[i];
+            return sum;
+        };
+        const double medium = energy(0.45f), accent = energy(1.0f);
+        REQUIRE(medium > 0.0);
+        CHECK(10.0 * std::log10(accent / medium) > 3.0);
+    }
 }

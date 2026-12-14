@@ -76,6 +76,10 @@ void Engine::startVoice(Voice& v, Articulation art, double vel, double pitchRati
     v.hitTight = exact(ParamId::tight);
     v.hitMetal = exact(ParamId::metal);
     v.force = std::clamp(exact(ParamId::force), 0.0, 1.0);
+    v.dynamicsGain = std::pow(v.velocity, exact(ParamId::dynamics));
+    v.width = {exact(ParamId::attackWidth), exact(ParamId::widthTime)};
+    v.clap = {std::clamp(params.choice(ParamId::clapHands), 0, 3), exact(ParamId::clapGap),
+              exact(ParamId::clapTexture)};
     const double tight = v.hitTight;
     const double metal = v.hitMetal;
     const double punch = exact(ParamId::punch);

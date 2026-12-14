@@ -162,6 +162,9 @@ class Engine {
         double hitMetal = 0.0;
         // How hard it plays (its Force as the hit took it): its layers' gain and its shell's tension bend.
         double force = 1.0;
+        double dynamicsGain = 1.0;
+        StrikeWidth width{};
+        ClapExciter clap{};
         // Every destination as this voice last played it (at its hit, or its latest sample).
         std::array<float, kModDestCount> played{};
 
@@ -260,6 +263,7 @@ class Engine {
 
     // Rate-scaled constants.
     double noiseScale_ = 1.0;
+    WireLowpass wireLowpassL_{sampleRate_}, wireLowpassR_{sampleRate_};
     int tensionInterval_ = 8;
     double clickBurstSamples_ = 5.0;
     double settleSamples_ = 64.0;
@@ -300,6 +304,8 @@ class Engine {
 
     hba::dsp::Smoother outGainSmooth_{};
     hba::dsp::Smoother driveSmooth_{};
+    hba::dsp::DelayLine<double> referenceDelay_;
+    double inputPower_ = 0.0, scaledPower_ = 0.0, driveReference_ = 1.0;
 
     // The lock meter's measurement of the last hit (telemetry_.phaseLockPct), over its first 14 ms
     bool measuringLock_ = false;

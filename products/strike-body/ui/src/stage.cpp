@@ -12,6 +12,7 @@
 #include "played.h"
 
 #include "sb/anatomy.h"
+#include "sb/formulas.h"
 
 #include <hba/core/note_name.h>
 #include <hba/core/value_text.h>
@@ -51,6 +52,7 @@ constexpr std::array<Station, kStationCount> kStations{{{"Play", Focus::play},
                                                         {"Body", Focus::body},
                                                         {"Shell", Focus::shell},
                                                         {"Wire", Focus::wire},
+                                                        {"Strike", Focus::strike},
                                                         {"Punch", Focus::punch},
                                                         {"Drive", Focus::drive},
                                                         {"Output", Focus::output}}};
@@ -69,6 +71,9 @@ std::string stationValue(Context& ctx, Focus f) {
         return choiceOf(ctx, ParamId::shellModel);
     case Focus::wire:
         return choiceOf(ctx, ParamId::wireColor);
+    case Focus::strike:
+        return m.get(ParamId::clapHands) > 0.0f ? choiceOf(ctx, ParamId::clapHands) + " hands"
+                                                : m.format(ParamId::widthTime, m.get(ParamId::widthTime));
     case Focus::punch:
         return m.format(ParamId::disperserAmt, m.get(ParamId::disperserAmt));
     case Focus::drive:
@@ -100,11 +105,14 @@ Params paramsOf(const std::array<float, kParamCount>& values) {
 
 float valueOf(const std::array<float, kParamCount>& v, ParamId id) { return v[static_cast<std::size_t>(id)]; }
 
+float wireEndMs(const std::array<float, kParamCount>& v) {
+    return valueOf(v, ParamId::wireDecay) + static_cast<float>(clapOf(paramsOf(v)).tailMs());
+}
+
 // The time axis: long enough for the longest layer as played, in the kit's steps (so it doesn't shift under a drag).
 float axisSeconds(const std::array<float, kParamCount>& v) {
     return hba::kit::hit::axisSeconds(
-        std::max({valueOf(v, ParamId::bodyDecay), valueOf(v, ParamId::shellDecay), valueOf(v, ParamId::wireDecay)}) *
-        0.001f * 1.08f);
+        std::max({valueOf(v, ParamId::bodyDecay), valueOf(v, ParamId::shellDecay), wireEndMs(v)}) * 0.001f * 1.08f);
 }
 
 using hba::kit::hit::dbText;
@@ -120,6 +128,7 @@ Anatomy::Layer layerFor(Focus f) {
     case Focus::shell:
         return Anatomy::shell;
     case Focus::wire:
+    case Focus::strike:
         return Anatomy::wire;
     default:
         return Anatomy::sum;
@@ -368,8 +377,9 @@ class Stage final : public Panel {
         const auto& v = context_.model.visuals();
         float key = static_cast<float>(context_.focus) * 7.0f + static_cast<float>(v.triggerCount) * 0.37f +
                     v.lastFundamentalHz * 0.001f + v.lastVelocity * 3.0f;
-        for (ParamId id : {ParamId::chokeMode, ParamId::bodyHz, ParamId::shellModel, ParamId::wireColor,
-                           ParamId::disperserAmt, ParamId::driveModel, ParamId::outputDb})
+        for (ParamId id :
+             {ParamId::chokeMode, ParamId::bodyHz, ParamId::shellModel, ParamId::wireColor, ParamId::disperserAmt,
+              ParamId::driveModel, ParamId::outputDb, ParamId::clapHands, ParamId::widthTime})
             key += context_.model.get(id) * (static_cast<float>(id) + 1.0f);
         if (moving || key != key_)
             redraw();
@@ -498,15 +508,15 @@ class Stage final : public Panel {
         };
         g.addHandle(std::move(shell));
 
-        // The wire: its band ends at Wire Decay (its -60 dB point), at its tone.
+        // Wire Decay starts after the last hand.
         auto wire = hba::kit::handle(ctx.model, "Wire  \xc2\xb7  decay", ParamId::wireDecay, ParamId::wireTone);
         wire.place = [time, hz, values](bool played) {
             const auto v = values(played);
-            return visage::Point{time().unit(valueOf(v, ParamId::wireDecay) * 0.001f),
-                                 hz.unit(valueOf(v, ParamId::wireTone))};
+            return visage::Point{time().unit(wireEndMs(v) * 0.001f), hz.unit(valueOf(v, ParamId::wireTone))};
         };
-        wire.pick = [time, hz, storeTime, storeHz](visage::Point u) {
-            storeTime(ParamId::wireDecay, time().value(u.x));
+        wire.pick = [&ctx, time, hz, storeTime, storeHz](visage::Point u) {
+            const float start = static_cast<float>(clapOf(paramsOf(restValues(ctx))).tailMs()) * 0.001f;
+            storeTime(ParamId::wireDecay, time().value(u.x) - start);
             storeHz(ParamId::wireTone, hz.value(u.y));
         };
         g.addHandle(std::move(wire));
@@ -581,8 +591,7 @@ class Stage final : public Panel {
         if (f >= lo && f <= hi && wireDb > kFloorDb) {
             const double duck = valueOf(values, ParamId::wireDuckMs) * 0.001;
             return "Wire  " + hzText(lo) + " to " + hzText(hi) + "  " + dbText(wireDb) +
-                   (s < duck ? "  ducked under the hit"
-                             : "  rattles out by " + timeText(valueOf(values, ParamId::wireDecay) * 0.001));
+                   (s < duck ? "  ducked under the hit" : "  rattles out by " + timeText(wireEndMs(values) * 0.001));
         }
 
         // Nothing drawn there: what the render measured.

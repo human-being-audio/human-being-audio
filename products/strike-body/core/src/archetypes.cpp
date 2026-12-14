@@ -22,6 +22,8 @@ float dropTime(float tauMs, float curvePercent) {
 
 ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
     Params p = Params::defaults();
+    p.set(ParamId::dynamics, 0.68f);
+    p.set(ParamId::widthTime, 40.0f);
     std::string_view name = "Init Snare";
 
     switch (kind) {
@@ -57,6 +59,8 @@ ArchetypeRecipe makeArchetypeRecipe(Archetype kind) noexcept {
 
     case Archetype::clap:
         name = "Init Layered Clap";
+        p.set(ParamId::clapHands, 2.0f);
+        p.set(ParamId::clapGap, 12.0f);
         p.set(ParamId::bodyHz, 230.0f);
         p.set(ParamId::bodyWave, 2.0f); // Tri-Punch
         p.set(ParamId::pitchDrop, 14.0f);

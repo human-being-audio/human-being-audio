@@ -45,11 +45,11 @@
     "wireDuck": 0.14,
     "wireDuckMs": 24.0,
     "wireTone": 4700.0,
-    "wireDecay": 2600.0,
-    "wireWidth": 0.86,
+    "wireDecay": 493.0,
+    "wireWidth": 0.78,
     "wireOffsetMs": 0.0,
     "wireInvert": false,
-    "wireLevel": 0.11,
+    "wireLevel": 0.57,
     "humanize": 0.0,
     "disperserAmt": 0.19,
     "disperserHz": 440.0,
@@ -59,8 +59,8 @@
     "roomAmt": 0.31,
     "subMono": true,
     "limiter": true,
-    "outputDb": 2.4,
-    "env1Time": 109.0,
+    "outputDb": -3.5,
+    "env1Time": 300.0,
     "env2Time": 80.0,
     "lfoShape": "Sine",
     "lfoMode": "Retrig",
@@ -74,6 +74,11 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.65,
+    "widthTime": 35.0,
+    "clapHands": "Two",
+    "clapGap": 26.0,
+    "clapTexture": 0.26,
     "macroNames": [
         "Bright",
         "Pitch",
@@ -103,11 +108,6 @@
                     "line"
                 ]
             ]
-        },
-        {
-            "source": "Env 1",
-            "dest": "wireLevel",
-            "amount": 1.0
         },
         {
             "source": "Macro 1",
@@ -163,51 +163,15 @@
     "env1Curve": [
         [
             0.0,
-            0.94,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.055,
-            0.0,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.0826,
             1.0,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.5596,
-            0.0,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.5872,
-            1.0,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.6514,
-            0.0,
-            0.0,
-            "smooth"
-        ],
-        [
-            0.6789,
-            1.0,
-            0.0,
-            "smooth"
+            -0.5,
+            "line"
         ],
         [
             0.9999,
             0.0,
             0.0,
-            "smooth"
+            "line"
         ]
     ],
     "env2Curve": [
