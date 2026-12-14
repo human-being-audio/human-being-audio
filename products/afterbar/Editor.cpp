@@ -9,10 +9,14 @@
 #include "RoutingSheet.h"
 #include "About.h"
 #include "Activity.h"
+#include "Arrangement.h"
+#include "ClipBar.h"
+#include "Composer.h"
 #include "FirstPhrase.h"
-#include "Recording.h"
-#include "Compose.h"
-#include "Lineage.h"
+#include "RollView.h"
+#include "StatusLine.h"
+#include "TopBar.h"
+#include "Transport.h"
 #include <hba/ui/editor_size.h>
 #include <hba/host/audio_file_loader.h>
 #include <hba/host/external_file_drag.h>
@@ -52,102 +56,11 @@ class Style final : public LookAndFeel_V4 {
     }
 };
 
-class Cell final : public ExportButton {
-  public:
-    Source data;
-    Colour hue;
-    bool chosen = false, focused = false, audible = true, pairing = false, onLine = false;
-    String origin;
-    void paintButton(Graphics& g, bool over, bool down) override {
-        auto area = getLocalBounds().toFloat();
-        const bool lit = chosen && data;
-        const bool solid = lit && focused;
-        auto bg = solid ? hue : lit ? paper.interpolatedWith(hue, .17f) : paper;
-        if (!audible && !focused)
-            bg = bg.interpolatedWith(ground, .5f);
-        const auto fill = down ? bg.darker(.12f) : over ? bg.brighter(.11f) : bg;
-        g.setColour(fill);
-        g.fillRoundedRectangle(area, 4);
-        if (pairing) {
-            g.setColour(accent);
-            g.drawRoundedRectangle(area.reduced(1), 4, 2);
-            label(g, data->sound ? "Swap print" : "Attach sound", getLocalBounds(), 14, solid ? ground : accent, true,
-                  Justification::centred);
-            return;
-        }
-        if (solid) {
-            g.setColour(ground.withAlpha(.80f));
-            g.drawRoundedRectangle(area.reduced(2.2f), 3, 1.2f);
-        }
-        if (onLine) {
-            g.setColour(hue);
-            g.fillRoundedRectangle(0.f, 3.f, 2.f, area.getHeight() - 6.f, 1.f);
-        }
-        if (lit || focused || hasKeyboardFocus(true)) {
-            g.setColour(hasKeyboardFocus(true) ? ink : hue.withAlpha(audible ? .9f : .55f));
-            g.drawRoundedRectangle(area.reduced(.95f), 4, solid ? 2.f : 1.7f);
-        }
-        if (!data) {
-            label(g, getButtonText(), getLocalBounds(), 13, focused || over ? hue : quiet, focused,
-                  Justification::centred);
-            return;
-        }
-        Colour fg = solid ? ground : lit || onLine ? hue : muted;
-        if (!audible && !solid)
-            fg = fg.withAlpha(.6f);
-        if (lit) {
-            g.setColour(fg);
-            g.drawLine(8, 11, 11, 14, 1.7f);
-            g.drawLine(11, 14, 16, 8, 1.7f);
-        }
-        if (data->sound) {
-            g.setColour(solid ? fg : data->use == SoundUse::local ? muted : accent);
-            int x = getWidth() - 53;
-            for (int h : {2, 4, 7, 3, 5, 2}) {
-                g.drawVerticalLine(x, 11.f - h, 11.f + h);
-                x += 2;
-            }
-        }
-        label(g, getButtonText(), {lit ? 22 : 9, 2, getWidth() - (lit ? 60 : 47) - (data->sound ? 17 : 0), 18}, 13, fg,
-              lit);
-        label(g, String(data->bars) + " b", {getWidth() - 39, 2, 31, 18}, 12, lit ? fg : quiet, solid,
-              Justification::centredRight);
-        g.setColour(solid ? ground.withAlpha(.82f) : hue.withAlpha((lit ? .96f : .58f) * (audible ? 1.f : .38f)));
-        auto box = getLocalBounds().reduced(9, 0).withTrimmedTop(getHeight() > 36 ? 22 : 19).withTrimmedBottom(5);
-        if (!data->audio.empty())
-            wave(g, *data, box);
-        else {
-            int hi = 0, lo = 127;
-            for (auto n : data->notes) {
-                hi = std::max(n.pitch, hi);
-                lo = std::min(n.pitch, lo);
-            }
-            float scale = float(box.getWidth()) / data->ticks();
-            for (auto n : data->notes) {
-                float x = box.getX() + n.tick * scale;
-                float y = box.getY() + (hi - n.pitch) * float(box.getHeight() - 2) / std::max(1, hi - lo);
-                g.fillRect(x, y, std::max(1.6f, n.length * scale - .4f), 1.65f);
-            }
-        }
-        paintOrigin(g, getLocalBounds(), origin, fill,
-                    (solid           ? ground.withAlpha(.8f)
-                     : lit || onLine ? hue
-                                     : quiet)
-                        .withMultipliedAlpha(audible ? 1.f : .6f));
-    }
-};
 using Error = std::runtime_error;
-static String dollars(double amount) { return "$" + String(amount, 4); }
 class Editor final : public AudioProcessorEditor, public Timer, public FileDragAndDropTarget {
-    struct Row {
-        TextButton title, mute, solo;
-        ComboBox channel;
-        Cell cells[6];
-    };
     Processor& p;
     Style style;
     Song view;
-    Row rows[maxLanes];
     Sheet sheet;
     AccountPage accountSheet{sheet, *p.account};
     PickerSheet pickerSheet{sheet, p};
@@ -160,22 +73,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     ReviewSheet reviewSheet{sheet};
     Recording recording;
     FirstPhrase start{recording, p.monitor, p.lastKit};
-    TextButton takeLeft, takeRight, addPart, editPart, earlier, later, account, detect, patterns[3];
-    TextButton checkKeys, routing;
-    KitLink kitLink;
-    ComboBox destination, bendRange, click, lead;
     ClickSettings visibleClick;
-    Rectangle<int> counter() const {
-        return p.standaloneApp() ? Rectangle<int>{494, 325, 207, 32} : Rectangle<int>{588, 325, 281, 32};
-    }
     void showClick(bool onboarding) {
-        auto& parent = onboarding ? static_cast<Component&>(start) : static_cast<Component&>(*this);
-        for (auto* c : {&click, &lead}) {
-            if (c->getParentComponent() == &parent)
-                continue;
-            parent.addChildComponent(c);
-            c->setTransform(onboarding ? AffineTransform{} : designScale());
-        }
+        for (auto* c : {&click, &lead})
+            hold(*c, onboarding ? static_cast<Component&>(start) : transport);
         const auto settings = p.click.settings.load();
         visibleClick = settings;
         bool inputPage = !start.clip && start.path != InputPath::file;
@@ -190,33 +91,23 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         click.setSelectedId(int(settings.mode) + 1, dontSendNotification);
         click.setColour(ComboBox::outlineColourId, settings.mode == ClickSettings::off ? line : accent);
         click.setColour(ComboBox::textColourId, settings.mode == ClickSettings::off ? ink : accent);
-        click.setBounds(!onboarding   ? Rectangle<int>{711, 327, 110, 28}
+        click.setBounds(!onboarding   ? transport.at(Transport::clickArea())
                         : capturePage ? Rectangle<int>{585, 609, 126, 54}
                                       : Rectangle<int>{530, 10, 126, 34});
-        lead.setBounds(capturePage ? Rectangle<int>{721, 609, 123, 54} : Rectangle<int>{826, 327, 104, 28});
+        lead.setBounds(capturePage ? Rectangle<int>{721, 609, 123, 54} : transport.at(Transport::leadArea()));
         if (onboarding) {
             start.hearClick = settings.mode != ClickSettings::off;
             start.repaint();
         }
     }
-    ComboBox division;
-    Roll roll;
-    InstrumentSound sound;
     bool hearingPrint = false;
     void stopPreview() {
         p.preview.stop();
         hearingPrint = false;
         sound.tick(-1);
     }
-    TextButton fresh, open, save, example, undo, redo, prev, next, load, arm, promote, clear, join, play, context, mix,
-        songPlay, rewind, loop, prints, idea, modes[7], pick, review, generate;
-    ComboBox input, reference;
-    VoiceMenu voice;
-    TextButton focusOnly, ensemble;
     bool allParts = false;
     Source extra;
-    ExportButton exportMidi, bandMidiButton;
-    TextEditor brief, bars, tempo, meter, length, title;
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tips{this};
     Wordmark wordmark;
@@ -235,13 +126,63 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     InstrumentSound::Use printUse = InstrumentSound::Use::none;
     Listen listening = Listen::context;
     Activity activity;
+    TopBar top;
+    Arrangement arrangement{view, page};
+    ClipBar clipBar{recording, p.printTarget};
+    RollView rollView;
+    Transport transport{view, rollView.roll, listening, p.standaloneApp()};
+    Composer composer{view, plan, allParts, p.recovered, receipt, estimate};
+    StatusLine statusLine{status, problem, recording};
+    TextButton &fresh = top.fresh, &open = top.open, &save = top.save, &example = top.example, &undo = top.undo,
+               &redo = top.redo, &account = top.account, &detect = top.detect, &addPart = top.addPart,
+               &editPart = top.editPart, &routing = top.routing;
+    ComboBox& destination = top.destination;
+    Arrangement::Row (&rows)[maxLanes] = arrangement.rows;
+    TextButton &earlier = arrangement.earlier, &later = arrangement.later, &prev = arrangement.prev,
+               &next = arrangement.next;
+    TextButton &takeLeft = clipBar.takeLeft, &takeRight = clipBar.takeRight, &load = clipBar.load, &arm = clipBar.arm,
+               &promote = clipBar.promote, &join = clipBar.join, &clear = clipBar.clear;
+    TextEditor &title = clipBar.title, &length = clipBar.length, &tempo = clipBar.tempo, &meter = clipBar.meter;
+    ComboBox &input = clipBar.input, &bendRange = clipBar.bendRange;
+    VoiceMenu& voice = clipBar.voice;
+    KitLink& kitLink = transport.kitLink;
+    TextButton &checkKeys = transport.checkKeys, &rewind = transport.rewind, &loop = transport.loop,
+               &play = transport.play, &context = transport.context, &mix = transport.mix,
+               &songPlay = transport.songPlay, &prints = transport.prints;
+    ExportButton &exportMidi = transport.exportMidi, &bandMidiButton = transport.bandMidiButton;
+    ComboBox &click = transport.click, &lead = transport.lead;
+    Roll& roll = rollView.roll;
+    InstrumentSound& sound = rollView.sound;
+    ComboBox &division = composer.division, &reference = composer.reference;
+    TextButton (&patterns)[3] = composer.patterns;
+    TextButton (&modes)[7] = composer.modes;
+    TextButton &idea = composer.idea, &pick = composer.pick, &focusOnly = composer.focusOnly,
+               &ensemble = composer.ensemble, &review = composer.review, &requestAudio = composer.requestAudio,
+               &again = composer.again, &generate = composer.generate;
+    TextEditor &bars = composer.bars, &brief = composer.brief;
+    // The editor's controls, with each zone's own in place of the zone.
+    std::vector<Component*> controls() const {
+        std::vector<Component*> all;
+        for (auto* child : getChildren())
+            if (dynamic_cast<Zone*>(child))
+                all.insert(all.end(), child->getChildren().begin(), child->getChildren().end());
+            else
+                all.push_back(child);
+        return all;
+    }
+    // Moves a control between the first screen, which has its own scale, and the editor or one of its zones.
+    void hold(Component& c, Component& parent) {
+        if (c.getParentComponent() == &parent)
+            return;
+        parent.addChildComponent(c);
+        c.setTransform(&parent == &start ? AffineTransform{} : designScale());
+    }
     Song submitted;
     struct Previous {
         Generation request;
         Song result;
     };
     std::optional<Previous> previous;
-    TextButton again, requestAudio;
     struct AudioList {
         String text;
         double duration = 0;
@@ -318,36 +259,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             return std::clamp(lane.pick - 2, 0, std::max(0, int(lane.takes.size()) - 4));
         return std::max(0, lane.pick - 5);
     }
-    static constexpr int width = 1148;
-    static constexpr hba::ui::EditorDesign design{1192, 820};
-    static String mode(int i) {
-        return StringArray{"Continue", "Bridge", "New part", "Transcribe", "Replace", "Split mix", "Vary"}[i];
-    }
+    static constexpr hba::ui::EditorDesign design{designWidth, designHeight};
     bool busy() const { return bool(p.running) || p.capture.state() != State::idle; }
     void add(Component& c, String id, int x, int y, int w, int h = 28) {
         c.setName(id);
         c.setComponentID(id);
         addAndMakeVisible(c);
         c.setBounds(x, y, w, h);
-    }
-    void button(TextButton& b, String id, int x, int y, int w, std::function<void()> action, int h = 28) {
-        add(b, id, x, y, w, h);
-        b.setButtonText(id);
-        b.onClick = std::move(action);
-        b.setMouseCursor(MouseCursor::PointingHandCursor);
-    }
-    void field(TextEditor& c, String id, int x, int y, int w, String hint, int limit, String allowed = {}, int h = 28) {
-        add(c, id, x, y, w, h);
-        c.setFont(font(15));
-        c.setIndents(8, (h - 16) / 2);
-        c.setTextToShowWhenEmpty(hint, quiet);
-        c.setInputRestrictions(limit, allowed);
-        c.setSelectAllWhenFocused(true);
-    }
-    void menu(ComboBox& c, String id, int x, int y, int w, StringArray list) {
-        add(c, id, x, y, w);
-        c.addItemList(list, 1);
-        c.setSelectedId(1, dontSendNotification);
     }
     void tell(String message, bool error = false) {
         status = message;
@@ -447,76 +365,32 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
              : slot == 1 ? "B is the landing for Bridge. Load the phrase that should follow the gap."
                          : "Drag this take directly to your DAW. Select notes in the roll to edit them.");
     }
-    int firstPart() const { return view.focus / 5 * 5; }
-    int lastPart() const { return std::min(view.count(), firstPart() + 5); }
-    int rowHeight() const { return view.count() >= 5 ? 38 : 47; }
-    void layoutRows() {
-        const int h = rowHeight();
+    void wireRows() {
         for (int i = 0; i < maxLanes; ++i) {
             auto& row = rows[i];
-            int y = 84 + h * (i % 5);
-            auto place = [&](Component& c, int top, int height) {
-                c.setVisible(i >= firstPart() && i < lastPart());
-                c.setBounds(c.getX(), y + top, c.getWidth(), height);
-            };
-            place(row.title, 0, h - 20);
-            place(row.solo, (h - 26) / 2, 22);
-            place(row.mute, (h - 26) / 2, 22);
-            place(row.channel, (h - 32) / 2, 28);
-            for (auto& cell : row.cells)
-                place(cell, 0, h - 4);
-        }
-    }
-    void setupGrid() {
-        for (int i = 0; i < maxLanes; ++i) {
-            auto& row = rows[i];
-            int y = 84 + i * 47;
-            String id = String(i + 1) + " ";
-            button(row.title, id + "lane", 27, y + 1, 72, [this, i] { choose(i, view.lanes[i].pick); }, 24);
-            row.title.setColour(TextButton::buttonColourId, ground);
-            button(
-                row.mute, id + "Mute", 102, y + 10, 23,
-                [this, i] { change([&](Song& s) { s.lanes[i].mute = !s.lanes[i].mute; }); }, 22);
-            button(
-                row.solo, id + "Solo", 128, y + 10, 23,
-                [this, i] { change([&](Song& s) { s.lanes[i].solo = !s.lanes[i].solo; }); }, 22);
-            row.mute.setButtonText("M");
-            row.solo.setButtonText("S");
-            StringArray choices;
-            for (int j = 1; j <= 16; ++j)
-                choices.add(String(j));
-            menu(row.channel, id + "channel", 158, y + 7, 55, choices);
+            row.title.onClick = [this, i] { choose(i, view.lanes[i].pick); };
+            row.mute.onClick = [this, i] { change([&](Song& s) { s.lanes[i].mute = !s.lanes[i].mute; }); };
+            row.solo.onClick = [this, i] { change([&](Song& s) { s.lanes[i].solo = !s.lanes[i].solo; }); };
             row.channel.onChange = [this, i] {
                 change([&](Song& s) { s.lanes[i].channel = rows[i].channel.getSelectedId(); });
             };
-            row.channel.setTooltip("MIDI export channel. Choose distinct channels for a band file.");
             for (int j = 0; j < 6; ++j) {
-                auto& cell = row.cells[j];
-                button(
-                    cell,
-                    id + (j == 0   ? String("A")
-                          : j == 1 ? String("B")
-                                   : "Take " + String(j - 1)),
-                    226 + 158 * j, y, 154,
-                    [this, i, j] {
-                        int slot = index(j);
-                        if (slot >= 2 && !view.lanes[i].at(slot)) {
-                            change([&](Song& s) {
-                                s.focus = i;
-                                if (!s.lane().selected())
-                                    s.mode = Mode::part;
-                                listening = Listen::clip;
-                            });
-                            tell("Write a new " + String(view.lane().name) +
-                                 " take. Choose its length and describe your idea.");
-                            brief.grabKeyboardFocus();
-                        } else
-                            choose(i, slot);
-                    },
-                    43);
-                cell.hue = hues[i];
-                cell.drag = [this, i, j] { dragMidiFile(&rows[i].cells[j], i, index(j)); };
-                cell.setBufferedToImage(true);
+                row.cells[j].onClick = [this, i, j] {
+                    int slot = index(j);
+                    if (slot >= 2 && !view.lanes[i].at(slot)) {
+                        change([&](Song& s) {
+                            s.focus = i;
+                            if (!s.lane().selected())
+                                s.mode = Mode::part;
+                            listening = Listen::clip;
+                        });
+                        tell("Write a new " + String(view.lane().name) +
+                             " take. Choose its length and describe your idea.");
+                        brief.grabKeyboardFocus();
+                    } else
+                        choose(i, slot);
+                };
+                row.cells[j].drag = [this, i, j] { dragMidiFile(&rows[i].cells[j], i, index(j)); };
             }
         }
     }
@@ -524,10 +398,22 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
   public:
     explicit Editor(Processor& owner) : AudioProcessorEditor(owner), p(owner) {
         setLookAndFeel(&style);
+        for (auto [zone, area] : {std::pair<Zone*, Rectangle<int>>{&top, {0, 12, 1192, 28}},
+                                  {&arrangement, {0, 52, 1192, 226}},
+                                  {&clipBar, {0, 281, 1192, 28}},
+                                  {&transport, {0, 318, 1192, 79}},
+                                  {&rollView, {0, 397, 1192, 185}},
+                                  {&composer, {0, 582, 1192, 200}},
+                                  {&statusLine, {0, 783, 1192, 37}}}) {
+            zone->setBand(area);
+            addAndMakeVisible(zone);
+        }
+        // Text takes its colour from the look it is typed under, so the default length goes in once the zone has it.
+        length.setText("4", false);
         if (p.book.get().lane().selected())
             status = "Select a take to compare it. Drag a MIDI clip to the DAW or click its export button to save.";
 
-        button(fresh, "New", 191, 12, 55, [this] {
+        fresh.onClick = [this] {
             start.clip.reset();
             p.skipWelcome = false;
             allParts = false;
@@ -535,19 +421,18 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             extra.reset();
             receipt.clear();
             commit(newSong(p.lastKit.get()), "Empty project. Undo restores the previous arrangement.");
-        });
-        button(open, "Open", 249, 12, 55, [this] { browse(true); });
-        button(save, "Save", 307, 12, 55, [this] { guard([this] { write(saveSong(view), "Session", ".afterbar"); }); });
-        button(example, "Load example", 370, 12, 103, [this] {
+        };
+        open.onClick = [this] { browse(true); };
+        save.onClick = [this] { guard([this] { write(saveSong(view), "Session", ".afterbar"); }); };
+        example.onClick = [this] {
             listening = Listen::context;
             commit(withKit(exampleSong(), p.lastKit.get()),
                    "Example loaded. Play context to hear the seven-bar bridge, or listen to the mix.");
-        });
-        example.setButtonText("Try example");
-        button(undo, "Undo", 492, 12, 53, [this] { history(false); });
-        button(redo, "Redo", 549, 12, 53, [this] { history(true); });
-        button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(accountSheet, view); });
-        button(detect, "Identify parts", 927, 12, 102, [this] {
+        };
+        undo.onClick = [this] { history(false); };
+        redo.onClick = [this] { history(true); };
+        account.onClick = [this] { sheet.open(accountSheet, view); };
+        detect.onClick = [this] {
             if (!p.account->status().canSend()) {
                 sheet.open(accountSheet, view);
                 return;
@@ -555,49 +440,26 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             auto clip = view.lane().selected();
             double seconds = clip->audio.size() / clip->sampleRate;
             identifySheet.open(view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
-        });
-        detect.setTooltip(
-            "Select an audio cell. Identify possible instruments and their sound before splitting the mix.");
-        button(
-            earlier, "Previous parts", 112, 56, 22,
-            [this] {
-                auto i = firstPart() - 5;
-                choose(i, view.lanes[i].pick);
-            },
-            23);
-        button(
-            later, "Next parts", 137, 56, 22,
-            [this] {
-                auto i = firstPart() + 5;
-                choose(i, view.lanes[i].pick);
-            },
-            23);
-        earlier.setButtonText("<");
-        later.setButtonText(">");
-        button(
-            prev, "Previous takes", 1108, 56, 28,
-            [this] {
-                --page;
-                refresh();
-            },
-            23);
-        button(
-            next, "Next takes", 1140, 56, 28,
-            [this] {
-                ++page;
-                refresh();
-            },
-            23);
-        prev.setButtonText("<");
-        next.setButtonText(">");
-        setupGrid();
-        button(addPart, "Add part", 624, 12, 85, [this] { partSheet.add(view); });
-        addPart.setButtonText("+  Part");
-        addPart.setColour(TextButton::textColourOffId, accent);
-        button(editPart, "Edit part", 713, 12, 78, [this] { partSheet.edit(view); });
-        menu(destination, "MIDI out", 797, 12, 125,
-             {"MIDI out   /   Off", "MIDI out   /   Focus", "MIDI out   /   All"});
-
+        };
+        earlier.onClick = [this] {
+            auto i = arrangement.first() - 5;
+            choose(i, view.lanes[i].pick);
+        };
+        later.onClick = [this] {
+            auto i = arrangement.first() + 5;
+            choose(i, view.lanes[i].pick);
+        };
+        prev.onClick = [this] {
+            --page;
+            refresh();
+        };
+        next.onClick = [this] {
+            ++page;
+            refresh();
+        };
+        wireRows();
+        addPart.onClick = [this] { partSheet.add(view); };
+        editPart.onClick = [this] { partSheet.edit(view); };
         destination.onChange = [this] {
             auto mode = Send(destination.getSelectedId() - 1);
             change([&](Song& s) {
@@ -608,22 +470,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                            : guides[p.guide].tracks);
             });
         };
-        destination.setTooltip("Focus loops one part. All sends every audible MIDI part. Open Help for routing.");
-        button(routing, "Routing", 1117, 12, 53, [this] { routingSheet.help(p.guide); });
-        routing.setButtonText("Help");
-        routing.setTooltip("Audio and MIDI routing for your DAW.");
-        add(kitLink, "Kit", 375, 363, 201);
+        routing.onClick = [this] { routingSheet.help(p.guide); };
         kitLink.onClick = [this] { voice.open(kitLink); };
-        kitLink.setMouseCursor(MouseCursor::PointingHandCursor);
-        button(checkKeys, "Check keys", 580, 363, 96, [this] { sheet.open(keysSheet, view); });
-        checkKeys.setColour(TextButton::buttonColourId, Colour(0xffff907c).withAlpha(.14f));
-        checkKeys.setColour(TextButton::textColourOffId, Colour(0xffffa190));
-        checkKeys.setTooltip("A hit in this clip has no key, or two hits share one. Open Custom keys to fix it.");
-        menu(division, "Arp rate", 685, 587, 108, {"1/16", "1/8", "1/8 triplet", "1/32"});
-        division.setTooltip("Note spacing for the next local pattern. A quarter note is 960 ticks.");
+        checkKeys.onClick = [this] { sheet.open(keysSheet, view); };
         for (int i = 0; i < 3; ++i) {
             auto name = StringArray{"Up", "Down", "Bounce"}[i];
-            button(patterns[i], name, 799 + 88 * i, 587, 83, [this, i, name] {
+            patterns[i].onClick = [this, i, name] {
                 change([&](Song& s) {
                     const auto& from = s.lanes.at(s.lane().arpSource);
                     auto source = from.selected();
@@ -639,32 +491,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     listening = Listen::mix;
                     tell("Arp written locally from the selected chords. Play mix to compare. No API call.");
                 });
-            });
-            patterns[i].setColour(TextButton::textColourOffId, hues[4]);
-            patterns[i].setTooltip("Create a new MIDI take locally with the selected chord notes. No API call.");
+            };
         }
-        button(takeLeft, "Previous take", 22, 281, 26, [this] { choose(view.focus, view.lane().pick - 1); });
-        button(takeRight, "Next take", 187, 281, 26, [this] { choose(view.focus, std::max(2, view.lane().pick + 1)); });
-        takeLeft.setButtonText("<");
-        takeRight.setButtonText(">");
-        takeLeft.setTooltip("Previous take   [     Keeps the current playback position.");
-        takeRight.setTooltip("Next take   ]     Keeps the current playback position.");
-        field(title, "Name", 52, 281, 131, "Name", 30);
+        takeLeft.onClick = [this] { choose(view.focus, view.lane().pick - 1); };
+        takeRight.onClick = [this] { choose(view.focus, std::max(2, view.lane().pick + 1)); };
         title.onTextChange = [this] { typed(); };
-        button(load, "Import", 226, 281, 73, [this] { browse(false); });
-        menu(input, "Input", 310, 281, 87, {"MIDI", "Audio", "MIDI x4"});
-        field(length, "Capture bars", 404, 281, 43, "bars", 3, "0123456789");
-        length.setText("4", false);
-        button(arm, "Arm", 485, 281, 58, [this] { record(); });
-        field(tempo, "Tempo", 549, 281, 56, "BPM", 7, "0123456789.");
-        field(meter, "Meter", 649, 281, 47, "4/4", 5, "0123456789/");
+        load.onClick = [this] { browse(false); };
+        arm.onClick = [this] { record(); };
         tempo.onTextChange = meter.onTextChange = [this] { typed(); };
-        add(bendRange, "Bend range", 704, 281, 116);
-        for (int range = 1; range <= 96; ++range)
-            if (validBendRange(range))
-                bendRange.addItem(String::fromUTF8("Bend  ±") + String(range) + " st", range);
-        bendRange.setTooltip("Match this part to the instrument pitch-bend range in semitones. Set before MIDI "
-                             "import or recording. Changing it later rescales MIDI output.");
         bendRange.onChange = [this] {
             change([&](Song& s) {
                 s.lane().bendRange = bendRange.getSelectedId();
@@ -672,14 +506,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      " semitones. MIDI files and host output use this range.");
             });
         };
-        button(promote, "Use as A", 826, 281, 73, [this] {
+        promote.onClick = [this] {
             change([](Song& s) {
                 auto& l = s.lane();
                 l.a = l.selected();
                 l.pick = 0;
             });
-        });
-        button(join, "Join", 905, 281, 45, [this] {
+        };
+        join.onClick = [this] {
             listening = Listen::clip;
             change([](Song& s) {
                 auto& l = s.lane();
@@ -688,8 +522,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     sections.push_back(l.at(slot).get());
                 l.add(joined(sections), "Joined", {}, 0, standalone);
             });
-        });
-        button(clear, "Clear", 956, 281, 49, [this] {
+        };
+        clear.onClick = [this] {
             change([](Song& s) {
                 auto& l = s.lane();
                 if (l.pick == 0)
@@ -700,11 +534,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     l.eraseTake();
                 }
             });
-        });
-        add(voice, "Voice", 1011, 281, 159);
-        addVoices(voice);
-        voice.setTooltip("Polyphonic and Mono guide the voicing. A drum kit sets the keys MIDI out, clip drag and "
-                         "export send.");
+        };
         voice.customKeys = [this] { sheet.open(keysSheet, view); };
         voice.onChange = [this] {
             const int item = voice.getSelectedId();
@@ -716,17 +546,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
             remember(item);
         };
-        button(rewind, "Rewind", 430, 327, 78, [this] { seek(0); });
-        rewind.setTooltip("Play from the start of this view. Click the bar ruler to start anywhere.");
-        button(loop, "Loop", 512, 327, 61, [this] { p.preview.looping = loop.getToggleState(); });
-        loop.setClickingTogglesState(true);
+        rewind.onClick = [this] { seek(0); };
+        loop.onClick = [this] { p.preview.looping = loop.getToggleState(); };
         loop.setToggleState(p.preview.looping, dontSendNotification);
-        loop.setTooltip("Repeat this whole preview, including any source and landing.");
-        button(play, "Play clip", 22, 327, 90, [this] { listen(Listen::clip); });
-        button(context, "Play context", 116, 327, 119, [this] { listen(Listen::context); });
-        button(mix, "Play mix", 239, 327, 85, [this] { listen(Listen::mix); });
-        button(songPlay, "Play song", 328, 327, 92, [this] { listen(Listen::song); });
-        button(prints, "Use prints", 1037, 363, 133, [this] {
+        play.onClick = [this] { listen(Listen::clip); };
+        context.onClick = [this] { listen(Listen::context); };
+        mix.onClick = [this] { listen(Listen::mix); };
+        songPlay.onClick = [this] { listen(Listen::song); };
+        prints.onClick = [this] {
             guard([&] {
                 bool enable = !prints.getToggleState();
                 int tick = p.preview.position.load();
@@ -736,30 +563,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 tell(enable ? "Previewing full-length prints. Audio sharing stays as set on each clip."
                             : "Previewing MIDI with guide sounds. Audio sharing stays as set on each clip.");
             });
-        });
-        prints.setToggleState(true, dontSendNotification);
-        mix.setTooltip(
-            "Hear the selected clips together. Switch between full-length prints and guide sounds above the roll.");
-        prints.setToggleable(true);
-        play.setTooltip("Hear the MIDI with a guide sound, or listen to a selected recording.");
-        songPlay.setTooltip(
-            "Play A, the selected takes and the bridge landing for all audible lanes. Short parts leave space.");
-        input.setTooltip("Multichannel MIDI uses the OUT assignments. Select Audio to capture one stem.");
-        button(exportMidi, "Export", 883, 327, 139, [this] { exportFile(false); });
-        button(bandMidiButton, "Band MIDI", 1027, 327, 143, [this] { exportFile(true); });
-        exportMidi.setButtonText("Drag clip MIDI");
-        bandMidiButton.setButtonText("Drag all MIDI");
+        };
+        exportMidi.onClick = [this] { exportFile(false); };
+        bandMidiButton.onClick = [this] { exportFile(true); };
         exportMidi.drag = [this] { dragMidiFile(&exportMidi, view.focus, view.lane().pick); };
         bandMidiButton.drag = [this] { dragMidiFile(&bandMidiButton, -1, 0); };
-        for (auto* b : {&exportMidi, &bandMidiButton}) {
-            b->setTooltip("Drag into a DAW or click to save a MIDI file.");
-            b->setColour(TextButton::textColourOffId, accent);
-        }
-        for (auto* b : {&play, &mix, &context, &songPlay}) {
-            b->setColour(TextButton::buttonOnColourId, panel);
-            b->setColour(TextButton::textColourOnId, accent);
-        }
-        add(sound, "Instrument sound", 22, 536, width, 46);
         sound.record.onClick = [this] {
             stopPreview();
             p.monitor.clear();
@@ -825,76 +633,45 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 tell(first ? "Playing the final bar of the print." : "Playing the instrument print.");
             });
         };
-        add(roll, "Piano roll", 22, 397, width, 185);
-        roll.setBufferedToImage(true);
         roll.seek = [this](int tick) { seek(tick); };
-        roll.setWantsKeyboardFocus(true);
         roll.describe = [this](String msg) { tell(msg); };
         roll.edit = [this](int n, int t, int d, int v) { adjust(n, t, d, v); };
-        button(
-            idea, "Use idea", 1068, 588, 102,
-            [this] {
-                change([](Song& s) {
-                    auto& l = s.lane();
-                    s.brief = l.takes[l.pick - 2].idea;
-                });
-            },
-            24);
-        button(pick, "Pick bars", 609, 629, 145, [this] {
+        idea.onClick = [this] {
+            change([](Song& s) {
+                auto& l = s.lane();
+                s.brief = l.takes[l.pick - 2].idea;
+            });
+        };
+        pick.onClick = [this] {
             stopPreview();
             pickerSheet.open(view, prints.getToggleState());
-        });
-        pick.setColour(TextButton::buttonColourId, accent.withAlpha(.17f));
-        pick.setColour(TextButton::textColourOffId, accent);
+        };
         for (int i = 0; i < int(std::size(modes)); ++i)
-            button(
-                modes[i], mode(i), 22 + i * 83, 628, 80,
-                [this, i] {
-                    change([&](Song& s) {
-                        if (s.mode != Mode::transcribe && s.mode != Mode::extract && s.mode != Mode::vary)
-                            s.bars = barCount();
-                        s.mode = Mode(i);
-                    });
-                },
-                30);
-        for (auto& b : modes)
-            b.setToggleable(true);
-        modes[int(Mode::vary)].setTooltip(
-            "Generate three versions of a MIDI phrase. Keep timing, dynamics and bends, then pick the best bars.");
-        button(focusOnly, "Focus", 608, 629, 63, [this] {
+            modes[i].onClick = [this, i] {
+                change([&](Song& s) {
+                    if (s.mode != Mode::transcribe && s.mode != Mode::extract && s.mode != Mode::vary)
+                        s.bars = barCount();
+                    s.mode = Mode(i);
+                });
+            };
+        focusOnly.onClick = [this] {
             allParts = false;
             refresh();
-        });
-        button(ensemble, "All parts", 674, 629, 81, [this] {
+        };
+        ensemble.onClick = [this] {
             allParts = true;
             refresh();
-        });
-        focusOnly.setTooltip("Generate a new take on the highlighted row, with the other audible parts as context.");
-        ensemble.setTooltip(
-            "One request for all eligible unmuted parts, including other pages. Solo to target a group.");
-        menu(reference, "Audio reference", 941, 666, 229, {"No extra recording"});
-        reference.setTooltip("Include another recording with this request, or select No extra recording to clear it.");
+        };
         reference.onChange = [this] {
             int id = reference.getSelectedId() - 2;
             extra = id < 0 ? Source{} : view.lanes.at(id / 2).at(id % 2);
             refresh();
         };
-        field(bars, "Output bars", 765, 629, 42, "bars", 2, "0123456789");
         bars.onTextChange = [this] { typed(); };
-        button(review, "Review", 850, 629, 110, [this] { refresh(); });
-        review.setTooltip(
-            "Allow a second paid call with the same inputs only if no usable take survives local checks.");
-        review.setClickingTogglesState(true);
-        field(brief, "Brief", 22, 703, 904, "Describe the groove, harmony or change you want to hear...", 500, {}, 38);
-        brief.setMultiLine(true, true);
-        brief.setFont(font(14));
-        brief.setIndents(9, 4);
-        brief.setSelectAllWhenFocused(false);
+        review.onClick = [this] { refresh(); };
         brief.onTextChange = [this] { typed(); };
-        button(requestAudio, "Request audio", 22, 748, 164,
-               [this] { audioSheet.open(view, requestAudio.getDescription(), plan); });
-        requestAudio.setColour(TextButton::textColourOffId, accent);
-        button(again, "Regenerate", 972, 629, 198, [this] {
+        requestAudio.onClick = [this] { audioSheet.open(view, requestAudio.getDescription(), plan); };
+        again.onClick = [this] {
             if (!p.recovered) {
                 run(false, true);
                 return;
@@ -906,36 +683,20 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     receipt = saved.receipt;
                 }
             });
-        });
+        };
 
-        button(generate, "Generate", 942, 698, 228, [this] { run(); }, 48);
-        generate.setColour(TextButton::buttonColourId, accent);
-        generate.setColour(TextButton::textColourOffId, ground);
+        generate.onClick = [this] { run(); };
         add(start, "First phrase", 0, 0, 1192, 820);
         start.setVisible(false);
         start.standalone = p.standaloneApp();
         if (start.standalone) {
             start.path = InputPath::file;
-            menu(click, "Click", 711, 327, 110, {"Click off", "Count only", "Soft click", "Click on"});
-            menu(lead, "Count-in", 826, 327, 104, {"Start now", "Count 1 bar", "Count 2 bars"});
-            click.setTooltip("Metronome for the count-in, recording, preview and MIDI out. Count only goes quiet when "
-                             "recording starts. Use headphones with a mic.");
-            lead.setTooltip(
-                "Wait this many bars after Arm. Start now skips the count-in. Choose Click off for a silent count.");
             click.onChange = lead.onChange = [this] {
                 ClickSettings settings{ClickSettings::Mode(click.getSelectedId() - 1), lead.getSelectedId() - 1};
                 if (settings.valid())
                     p.click.settings = settings;
                 showClick(start.isVisible());
             };
-            play.setBounds(22, 327, 72, 28);
-            context.setBounds(98, 327, 99, 28);
-            mix.setBounds(201, 327, 70, 28);
-            songPlay.setBounds(275, 327, 80, 28);
-            rewind.setBounds(363, 327, 65, 28);
-            loop.setBounds(432, 327, 52, 28);
-            exportMidi.setBounds(941, 327, 112, 28);
-            bandMidiButton.setBounds(1058, 327, 112, 28);
         }
         start.routing.onClick = routing.onClick;
         routingSheet.selectHost = [this](int index) {
@@ -1097,6 +858,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         setResizable(true, true);
         getConstrainer()->setFixedAspectRatio(double(design.extent.width) / design.extent.height);
         setResizeLimits(834, 574, 2384, 1640);
+        // Every zone starts at the editor's top-left corner, so what lies over the zones or above them is put first by
+        // its own order rather than by where it sits.
+        for (auto* c : getChildren())
+            if (c->isAlwaysOnTop() || c == &start || c == &sheet || c == &about || c == &wordmark)
+                c->setExplicitFocusOrder(1);
         int percent = 100;
         if (auto* display = Desktop::getInstance().getDisplays().getPrimaryDisplay())
             percent = hba::ui::openingPercent(
@@ -1123,7 +889,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!getWidth() || !getHeight())
             return;
         for (auto* child : getChildren())
-            if (child->getComponentID().isNotEmpty() && child != &about)
+            if (dynamic_cast<Zone*>(child))
+                child->setBounds(getLocalBounds());
+            else if (child->getComponentID().isNotEmpty() && child != &about)
                 child->setTransform(designScale());
         about.setBounds(getLocalBounds());
     }
@@ -1134,7 +902,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             g.addTransform(designScale());
             int slot = p.captureSlot;
             bool many = p.capture.multichannel();
-            for (int i = firstPart(); i < lastPart(); ++i)
+            for (int i = arrangement.first(); i < arrangement.last(); ++i)
                 if (many || i == p.captureLane)
                     for (int j = 0; j < 6; ++j)
                         if (index(j) == slot)
@@ -1144,7 +912,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             recording.paint(g, roll.getBounds(),
                             (p.printTarget ? "Print   /   " + name : name) + "   /   " + slotName(slot));
             g.setColour(paper);
-            auto timeBox = counter();
+            auto timeBox = transport.at(transport.counter());
             g.fillRoundedRectangle(timeBox.toFloat(), 4);
             label(g,
                   recording.live      ? recording.timeLeft()
@@ -1181,7 +949,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (!sheet.isVisible() && midiTick >= 0 && view.send != Send::off) {
             Graphics::ScopedSaveState save(g);
             g.addTransform(designScale());
-            for (int i = firstPart(); i < lastPart(); ++i) {
+            for (int i = arrangement.first(); i < arrangement.last(); ++i) {
                 auto& lane = view.lanes[i];
                 if (view.send == Send::focus ? i != view.focus : !view.audible(i))
                     continue;
@@ -1199,7 +967,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (sheet.isVisible() || roll.playhead < 0)
             return;
         g.addTransform(designScale());
-        for (int i = firstPart(); i < lastPart(); ++i) {
+        for (int i = arrangement.first(); i < arrangement.last(); ++i) {
             auto* part = roll.playing(i);
             if (!part)
                 continue;
@@ -1220,84 +988,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         g.setOrigin(roll.getPosition());
         roll.marker(g);
     }
-    String requestLine(float width = 1.e6f) const {
-        if (!plan.issue.empty())
-            return plan.issue;
-        auto& lane = view.lane();
-        const auto type = font(14, true);
-        auto room = [&](const String& rest) { return width - GlyphArrangement::getStringWidth(type, rest); };
-        if (view.mode == Mode::continuation) {
-            const String length = "   " + String(plan.bars) + (plan.bars == 1 ? " bar" : " bars");
-            if (allParts) {
-                StringArray parts;
-                for (int i : plan.targets)
-                    parts.add(String(view.lanes[i].name) + " " + slotName(plan.from[i]));
-                return listText(parts, type, room(length + " each")) + length + " each";
-            }
-            StringArray steps;
-            for (int slot : lane.chain(plan.from[view.focus]))
-                steps.add(slotName(slot));
-            steps.add("new take");
-            const String name = String(lane.name) + "   ";
-            return name + chainText(steps, type, room(name + length)) + length;
-        }
-        StringArray names;
-        for (int i : plan.targets)
-            names.add(view.lanes[i].name);
-        auto tracks =
-            names.size() > 5 ? String(names.size()) + " audible parts across all pages" : names.joinIntoString(" + ");
-        if (view.mode == Mode::extract)
-            return "Experimental    /    " + String(view.lanes[plan.mixLane].name) + " " +
-                   slotName(plan.from[plan.mixLane]) + " only    >    " + tracks +
-                   "    /    Solo to isolate outputs. Verify by ear.";
-        if (view.mode == Mode::vary && singleKey(*lane.selected()))
-            return String(lane.name) + " " + slotName(lane.pick) +
-                   "    /    One key    >    Three lines from your rhythm. Timing, velocity and bends locked.";
-        if (view.mode == Mode::vary)
-            return String(lane.name) + " " + slotName(lane.pick) +
-                   "    >    Close    /    Lift    /    Twist       Timing, velocity and bends locked.";
-        if (allParts)
-            return mode(int(view.mode)) + "    /    " + tracks + "    /    " + String(plan.bars) +
-                   (plan.bars == 1 ? " bar per part" : " bars per part");
-        auto origin = slotName(plan.from[view.focus]);
-        String name(lane.name);
-        String dest = name + " " + slotName(int(lane.takes.size()) + 2);
-        switch (view.mode) {
-        case Mode::bridge:
-            return name + " " + origin + "    >    " + dest + "    >    B landing";
-        case Mode::transcribe:
-            return name + " " + origin + " audio    >    " + dest + "    /    Check timing and pitch by ear.";
-        case Mode::replace:
-            return "Rework " + name + " " + origin + "    >    " + dest + "    /    Original kept.";
-        case Mode::part: {
-            StringArray sources;
-            for (int i = 0; i < view.count(); ++i)
-                if (view.lanes[i].at(plan.from[i]))
-                    sources.add(String(view.lanes[i].name) + " " + slotName(plan.from[i]));
-            return (sources.isEmpty() ? String("Your brief") : sources.joinIntoString(" + ")) + "    >    " + dest +
-                   (lane.a ? String{} : "    /    Also fills source A.");
-        }
-        default:
-            return {};
-        }
-    }
-    String caption() const {
-        auto& lane = view.lane();
-        auto c = lane.selected();
-        const Take* take = lane.pick >= 2 ? &lane.takes[lane.pick - 2] : nullptr;
-        String caption = String(lane.name) + "   /   " + slotName(lane.pick);
-        if (take)
-            caption += "   /   " + String(take->name);
-        if (c)
-            caption += "   /   " + (c->notes.empty() ? String(c->right.empty() ? "Mono audio" : "Stereo audio")
-                                                     : noteCount(c->notes.size()));
-        if (c && !c->bends.empty())
-            caption += String::fromUTF8("   /   Bend ±") + String(lane.bendRange) + " st";
-        if (take && take->dollars > 0)
-            caption += "   /   " + dollars(take->dollars);
-        return caption;
-    }
-    static int separator() { return GlyphArrangement::getStringWidthInt(font(14, true), "   /   "); }
     // The drum keys a MIDI file of one lane, or of the band when lane is negative, is written with.
     String keysWritten(int lane) const {
         std::array<bool, maxLanes> in{};
@@ -1319,183 +1009,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             g.setColour(line);
             g.fillRect(0, y, design.extent.width, 1);
         }
-        auto head = [&](String text, int x, int w) { label(g, text, {x, 52, w, 32}, 12, muted, true); };
-        auto& focus = view.lane();
-        g.setColour(hues[view.focus].withAlpha(.07f));
-        g.fillRoundedRectangle(21, 83 + rowHeight() * (view.focus % 5), 195, rowHeight() - 2, 4);
-        const auto steps = focus.chain(focus.pick);
-        auto onLine = [&](int slot) { return std::find(steps.begin(), steps.end(), slot) != steps.end(); };
-        auto column = [&](int slot) { return slot < 2 ? slot : slot - page; };
-        auto shown = [&](int slot) { return slot < 2 || (column(slot) >= 2 && column(slot) < 6); };
-        for (int slot : steps)
-            if (slot != focus.pick && shown(slot)) {
-                g.setColour(hues[view.focus].withAlpha(.5f));
-                g.fillRect(227 + column(slot) * 158, 78, 152, 1);
-            }
-        if (shown(focus.pick)) {
-            g.setColour(hues[view.focus]);
-            g.fillRoundedRectangle(227 + column(focus.pick) * 158, 78, 152, 2, 1);
-        }
-        head("PARTS   " + String(firstPart() + 1) + "-" + String(lastPart()) + " / " + String(view.count()), 22, 103);
-        head("OUT", 165, 42);
-        for (int slot = 0; slot < 2; ++slot) {
-            const String heading = slot == 0 ? "A    /    SOURCE" : "B    /    LANDING";
-            if (onLine(slot) && slot != focus.pick)
-                label(g, heading, {233 + slot * 158, 52, 143, 32}, 12, hues[view.focus], true);
-            else
-                head(heading, 233 + slot * 158, 143);
-        }
-        for (int j = 0; j < 4; ++j) {
-            const int slot = page + j + 2;
-            auto heading = "TAKE    " + String(slot - 1).paddedLeft('0', 2);
-            const Rectangle<int> box{549 + j * 158, 52, j < 3 ? 143 : 80, 32};
-            if (focus.pick == slot && steps.size() > 1) {
-                StringArray names;
-                for (int step : steps)
-                    names.add(stepName(step));
-                label(g, chainText(names, font(11, true), float(box.getWidth())), box, 11, hues[view.focus], true);
-            } else if (focus.pick == slot)
-                label(g, heading + "  /  EDIT", box.withWidth(103), 11, hues[view.focus], true);
-            else if (onLine(slot))
-                label(g, heading, box.withWidth(98), 12, hues[view.focus], true);
-            else
-                head(heading, 549 + j * 158, 98);
-        }
-        for (int i = firstPart(); i < lastPart(); ++i) {
-            g.setColour(hues[i].withAlpha(view.focus == i ? 1.f : .3f));
-            g.fillRect(22, 88 + (i % 5) * rowHeight(), view.focus == i ? 3 : 1, rowHeight() - 12);
-            auto& track = view.lanes[i];
-            String value = !track.selected() ? "EMPTY"
-                           : track.pick == 0 ? "A"
-                           : track.pick == 1 ? "B"
-                                             : "TAKE  " + String(track.pick - 1).paddedLeft('0', 2);
-            label(g, value, {27, 62 + (i % 5 + 1) * rowHeight(), 72, 17}, 11,
-                  view.focus == i   ? hues[i]
-                  : view.audible(i) ? muted
-                                    : quiet,
-                  view.focus == i, Justification::centred);
-        }
-        if (recording.active() && p.printTarget)
-            label(g,
-                  "Print audio   /   " + String(recording.trace.bars) + (recording.trace.bars == 1 ? " bar" : " bars"),
-                  {310, 281, 167, 28}, 15, recording.colour(), true, Justification::centred);
-        else
-            label(g, "bars", {452, 281, 32, 28}, 13, muted);
-        label(g, "BPM", {610, 281, 36, 28}, 12, muted);
-        auto& lane = view.lane();
-        auto c = lane.selected();
-        const Take* take = lane.pick >= 2 ? &lane.takes[lane.pick - 2] : nullptr;
-        auto hue = hues[view.focus];
-        bool playing = roll.playhead >= 0;
-        auto& path = roll.sections();
-        auto grid = path.empty() ? view.grid : path.front().clip->grid;
-        int beat = grid.ticks() / grid.numerator;
-        int tick = std::max(0, roll.playhead);
-        auto digits = [](int value, int width = 2) { return String(value).paddedLeft('0', width); };
-        auto position = digits(1 + tick / grid.ticks()) + " . " + digits(1 + tick % grid.ticks() / beat) + " . " +
-                        digits(tick % beat, 3);
-        g.setColour(paper);
-        auto timeBox = counter();
-        g.fillRoundedRectangle(timeBox.toFloat(), 4);
-        int x = timeBox.getX() + 12;
-        g.setColour(playing ? accent : quiet);
-        if (playing) {
-            Path arrow;
-            arrow.addTriangle(float(x), 335, float(x), 347, float(x + 9), 341);
-            g.fillPath(arrow);
-        } else
-            g.fillRect(x, 337, 8, 8);
-        label(g, position, {x + 18, 325, 126, 32}, p.standaloneApp() ? 16 : 18, playing ? accent : ink, true);
-        label(g,
-              path.empty() ? "NO CLIP"
-                           : String(roll.ticks() / grid.ticks()) + (roll.ticks() == grid.ticks() ? " BAR" : " BARS"),
-              timeBox.withTrimmedRight(10).removeFromRight(65), 12, muted, true, Justification::centredRight);
-        label(g, "EDITING", {22, 360, 62, 34}, 11, muted, true);
-        const int captionEnd = kitLink.isVisible() ? kitLink.getX() - separator() : 589;
-        label(g, caption(), {87, 360, captionEnd - 87, 34}, 14, hue, true);
-        if (kitLink.isVisible())
-            label(g, "/", {captionEnd, 360, separator(), 34}, 14, hue, true, Justification::centred);
-        auto scope = StringArray{"Clip", "Context", "Mix", "Song"}[int(listening)];
-        StringArray now;
-        for (int i = 0; i < view.count(); ++i)
-            if (auto* seg = roll.playing(i))
-                now.add(String(view.lanes[i].name) + " " + slotName(seg->slot));
-        label(g, playing ? "PLAYING" : "PREVIEW", {597, 360, 65, 34}, 11, playing ? accent : muted, true);
-        label(g,
-              scope + "   /   " +
-                  (playing ? (now.isEmpty() ? "Rest"
-                              : now.size() > 4
-                                  ? String(now.size()) + " parts   /   " +
-                                        (roll.playing(view.focus)
-                                             ? String(lane.name) + " " + slotName(roll.playing(view.focus)->slot)
-                                             : "Focused part resting")
-                                  : now.joinIntoString("   +   "))
-                           : (path.empty() ? String("Choose a clip to listen")
-                                           : String("Click the ruler to play from any beat"))),
-              {664, 360, prints.isVisible() ? 365 : 506, 34}, 13, playing ? ink : muted, playing);
-        bool hasIdea = take && !take->idea.empty();
-        String hint;
-        switch (view.mode) {
-        case Mode::continuation:
-            if (p.recovered)
-                hint = "Recover take opens the paid result in its original project.";
-            break;
-        case Mode::bridge:
-            hint = "Supply A and B. Play context auditions the source, the missing bars and the landing.";
-            break;
-        case Mode::part:
-            hint =
-                "Describe a new section or add a line over the selected clips. Mute any parts you want to leave out.";
-            break;
-        case Mode::vary:
-            hint = "Try tapping one key over a chord track. Vary uses your rhythm and the harmony you supply.";
-            break;
-        case Mode::replace:
-            hint = "Replace writes alternatives against the selected clips. Choose a single lane to keep the others "
-                   "intact.";
-            break;
-        case Mode::transcribe:
-            hint = "Convert a single recording per lane to notes. Choose Split mix for a band in one recording.";
-            break;
-        case Mode::extract:
-            hint = "Experimental. Estimate several MIDI parts from one mix. Solo the parts you want and check them by "
-                   "ear.";
-            break;
-        }
-        if (c && singleKey(*c) && !hasIdea && view.mode != Mode::vary)
-            hint = "One key is enough. Choose Vary to turn this rhythm into three lines over the other parts.";
-        if (view.lane().arpSource >= 0 && !hasIdea)
-            hint = patterns[0].isEnabled()
-                       ? "Build an arp locally from " + String(view.lanes[view.lane().arpSource].name) + " " +
-                             slotName(view.lanes[view.lane().arpSource].pick) + " or generate below."
-                       : "Select pitched MIDI on " + String(view.lanes[view.lane().arpSource].name) +
-                             " for local patterns.";
-        if (hasIdea || hint.isNotEmpty())
-            label(g, hasIdea ? "NEXT IDEA" : "WORKFLOW", {22, 582, 94, 37}, 12, quiet, true);
-        label(g, hasIdea ? String(take->idea) : hint, {117, 582, view.lane().arpSource >= 0 ? 563 : 940, 37}, 15,
-              hasIdea ? ink : muted);
-        if (view.mode == Mode::extract)
-            label(g, "Audible outputs", {608, 628, 147, 30}, 14, hues[view.focus], true, Justification::centred);
-        label(g, "bars", {812, 628, 39, 30}, 14, muted);
-        g.setColour((plan.issue.empty() ? hue : hues[0]).withAlpha(.065f));
-        g.fillRoundedRectangle(22, 666, 1148, 28, 4);
-        label(g, plan.issue.empty() ? "REQUEST" : "NEEDS INPUT", {33, 666, 97, 28}, 11,
-              plan.issue.empty() ? hue : hues[0], true);
-        const Rectangle<int> request{132, 666, reference.isVisible() ? 800 : 1025, 28};
-        label(g, requestLine(float(request.getWidth())), request, 14, plan.issue.empty() ? ink : hues[0], true);
-
-        label(
-            g,
-            String(requestAudio.isVisible() ? "OpenAI   /   " : "Generation sends context to OpenAI GPT-6.3 Astra. ") +
-                (review.getToggleState() ? "Up to two paid calls." : "One paid call."),
-            requestAudio.isVisible() ? Rectangle<int>{197, 744, 313, 36} : Rectangle<int>{22, 744, 510, 36}, 13, muted);
-        label(g, receipt, {515, 744, 439, 36}, 13, ink, false, Justification::centredRight);
-
-        label(g, plan.issue.empty() ? "Est. " + dollars(estimate) + " USD" : String("No request"), {952, 744, 218, 36},
-              14, accent, true, Justification::centredRight);
-        g.setColour(recording.active() ? recording.colour() : problem ? Colour(0xffff907c) : accent);
-        g.fillEllipse(23, 798, 6, 6);
-        label(g, status, {40, 783, 1128, 37}, 14, problem ? Colour(0xffffa190) : ink);
     }
     bool keyPressed(const KeyPress& k) override {
         if (about.isVisible())
@@ -1766,7 +1279,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                           : String(view.lane().name);
         String action = view.mode == Mode::part      ? "Write"
                         : view.mode == Mode::extract ? "Split into"
-                                                     : mode(int(view.mode));
+                                                     : Composer::mode(int(view.mode));
         if (view.mode == Mode::extract && plan.targets.size() == 1) {
             action = "Transcribe";
             name = view.lanes[plan.targets.front()].name;
@@ -1780,7 +1293,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         generate.setTitle(generate.getButtonText());
         generate.setTooltip(bool(p.running) ? "Cancel this request with Escape. Charges may still apply."
                                             : "Send the selected music to OpenAI. The estimate uses uncached input.");
-        generate.setDescription(requestLine());
+        generate.setDescription(composer.requestLine());
         generate.setColour(TextButton::buttonColourId, bool(p.running)      ? line
                                                        : plan.issue.empty() ? hues[view.focus]
                                                                             : line);
@@ -1806,7 +1319,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             start.clip.reset();
         const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || untouched(view));
         if (start.isVisible() != onboarding) {
-            for (auto* child : getChildren())
+            for (auto* child : controls())
                 if (child != &sheet && child != &start && child != &about)
                     child->setVisible(!onboarding);
             start.setVisible(onboarding);
@@ -1820,7 +1333,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         auto c = l.selected();
         const bool midi = c && !c->notes.empty(), take = l.pick >= 2;
         const bool fixedLength = view.mode == Mode::transcribe || view.mode == Mode::extract || view.mode == Mode::vary;
-        for (auto* child : getChildren())
+        for (auto* child : controls())
             if (child != &about)
                 child->setEnabled(free);
         arm.setEnabled(!p.running && (l.pick <= 1 || p.capture.state() != State::idle));
@@ -1844,10 +1357,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         input.setVisible(!onboarding && !(recording.active() && p.printTarget));
         length.setVisible(input.isVisible());
         recording.button(arm, true);
-        layoutRows();
+        arrangement.showPage();
         addPart.setEnabled(free && view.count() < maxLanes);
-        earlier.setEnabled(free && firstPart() > 0);
-        later.setEnabled(free && lastPart() < view.count());
+        earlier.setEnabled(free && arrangement.first() > 0);
+        later.setEnabled(free && arrangement.last() < view.count());
         destination.setSelectedId(1 + int(view.send), dontSendNotification);
         destination.setColour(ComboBox::outlineColourId, view.send == Send::off ? line : accent);
         detect.setEnabled(free && c && !c->audio.empty());
@@ -1982,14 +1495,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             kitLink.setColour(TextButton::textColourOffId, hues[view.focus]);
             kitLink.setTooltip(String(l.name) + " sends " + keysName(l) +
                                " on MIDI out, clip drag and export. Click to choose the kit or set custom keys.");
-            const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;
-            const int x = 87 +
-                          std::min(GlyphArrangement::getStringWidthInt(font(14, true), caption()),
-                                   589 - 87 - separator() - link - more) +
-                          separator();
-            kitLink.setBounds(x, 363, link, 28);
-            checkKeys.setTopLeftPosition(x + link + 6, 363);
-            checkKeys.setVisible(check);
+            transport.placeKit(check);
         }
         for (int i = 0; i < int(std::size(modes)); ++i)
             modes[i].setToggleState(Mode(i) == view.mode, dontSendNotification);
@@ -2027,7 +1533,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         sound.setVisible(!onboarding && midi && !recording.active());
         if (!onboarding)
             sound.display(l, printUse);
-        roll.setBounds(22, 397, width, sound.isVisible() ? 136 : 185);
+        rollView.resized();
         roll.display(view, listening);
         StringArray printed;
         if (listening != Listen::clip)
@@ -2056,7 +1562,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         p.monitor.enabled = sheet.showing(printSheet) || (onboarding && !start.clip && start.path != InputPath::file &&
                                                           !recording.active() && !sheet.isVisible());
         if (onboarding) {
-            for (auto* child : getChildren())
+            for (auto* child : controls())
                 if (child != &start && child != &sheet && child != &about)
                     child->setVisible(false);
             start.setEnabled(true);
@@ -2071,7 +1577,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         activity.setVisible(bool(p.running));
         if (p.running) {
             const bool cancelling = activity.cancelled();
-            activity.setBounds(onboarding ? Rectangle<int>{252, 731, 846, 52} : Rectangle<int>{22, 698, 904, 48});
+            hold(activity, onboarding ? static_cast<Component&>(*this) : composer);
+            activity.setBounds(onboarding ? Rectangle<int>{252, 731, 846, 52} : composer.at(Composer::activityArea()));
             activity.setEnabled(true);
             activity.toFront(false);
             if (cancelling) {
@@ -2081,7 +1588,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             }
         }
         if (sheet.isVisible()) {
-            for (auto* c : getChildren())
+            for (auto* c : controls())
                 if (c != &sheet)
                     c->setEnabled(false);
             sheet.toFront(false);
@@ -2090,7 +1597,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             start.wordmark.setEnabled(true);
         }
         if (about.isVisible()) {
-            for (auto* c : getChildren())
+            for (auto* c : controls())
                 c->setEnabled(c == &about || c->isAlwaysOnTop());
             about.toFront(false);
             if (about.isShowing() && !about.hasKeyboardFocus(true))

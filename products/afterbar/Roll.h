@@ -35,6 +35,7 @@ inline juce::String slotName(int slot) {
     return slot == 0 ? "A" : slot == 1 ? "B" : "Take " + juce::String(slot - 1).paddedLeft('0', 2);
 }
 // A, B, 01: a slot where its full name would not fit.
+inline juce::String dollars(double amount) { return "$" + juce::String(amount, 4); }
 inline juce::String stepName(int slot) { return slot < 2 ? slotName(slot) : juce::String(slot - 1).paddedLeft('0', 2); }
 inline void waveform(juce::Graphics& g, const std::vector<float>& data, juce::Rectangle<int> box) {
     for (int x = 0; x < box.getWidth(); ++x) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Roll.h"
+#include "Zone.h"
 
 namespace afterbar {
 // The frame every sheet opens in: the scrim over the editor, Apply and Cancel, Escape, focus, and the project as the
@@ -105,12 +105,10 @@ class Sheet final : public juce::Component {
     Song layout;
 };
 
-// A sheet drawn over the whole frame. Clicks between its controls reach the frame, and screen readers see its
-// controls as the frame's own.
-class Card : public juce::Component, public Sheet::Page {
+// A sheet drawn over the whole frame.
+class Card : public Layer, public Sheet::Page {
   public:
     explicit Card(Sheet& frame) : Page(frame) {
-        setInterceptsMouseClicks(false, true);
         setBounds(0, 0, 1192, 820);
         frame.add(*this);
     }
@@ -147,9 +145,6 @@ class Card : public juce::Component, public Sheet::Page {
         g.setColour(colour);
         g.setFont(font(13));
         g.drawFittedText(text, 334, 477, 524, 34, juce::Justification::centredLeft, 2, .95f);
-    }
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
-        return createIgnoredAccessibilityHandler(*this);
     }
 };
 } // namespace afterbar

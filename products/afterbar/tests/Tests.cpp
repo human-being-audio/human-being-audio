@@ -817,8 +817,8 @@ TEST_CASE("At laptop scale all editor controls fit and file drops follow the sca
     editor->setSize(954, 656);
     auto* cell = test::byId(*editor, "4 B");
     REQUIRE(cell);
-    for (auto* c : editor->getChildren())
-        CHECK(editor->getLocalBounds().expanded(1).contains(c->getBoundsInParent()));
+    for (auto* c : test::controls(*editor))
+        CHECK(editor->getLocalBounds().expanded(1).contains(test::drawn(*editor, *c)));
     auto point = cell->getBoundsInParent().getCentre();
     juce::TemporaryFile file(".mid");
     auto bytes = midiFile(*exampleSong().lane().a);

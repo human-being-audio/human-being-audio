@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "InstrumentSound.h"
+#include "Zone.h"
+
+namespace afterbar {
+// The piano roll, with the instrument sound strip along its foot when the clip has notes to print.
+class RollView final : public Zone {
+  public:
+    InstrumentSound sound;
+    Roll roll;
+
+    RollView() {
+        add(sound, "Instrument sound");
+        add(roll, "Piano roll").setBufferedToImage(true);
+        roll.setWantsKeyboardFocus(true);
+    }
+    // The roll gives the strip its foot only while the strip shows, so it is laid out again when that changes.
+    void layout() override {
+        auto strip = area().reduced(22, 0);
+        place(sound, strip.removeFromBottom(46));
+        place(roll, sound.isVisible() ? strip.withTrimmedBottom(3) : area().reduced(22, 0));
+    }
+};
+} // namespace afterbar
