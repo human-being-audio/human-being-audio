@@ -12,6 +12,8 @@ class StatusLine final : public Zone {
 
   private:
     void draw(juce::Graphics& g) override {
+        if (text.isEmpty() && !recording.active())
+            return;
         g.setColour(recording.active() ? recording.colour() : problem ? juce::Colour(0xffff907c) : accent);
         g.fillEllipse(23, 15, 6, 6);
         label(g, text, area().withTrimmedLeft(40).withTrimmedRight(24), 14, problem ? juce::Colour(0xffffa190) : ink);
