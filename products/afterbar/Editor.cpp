@@ -121,7 +121,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     int midiTick = -1;
     bool reportedOverflow = false, clockWarning = false;
     int page = 0;
-    double estimate = 0;
     Route plan;
     InstrumentSound::Use printUse = InstrumentSound::Use::none;
     Listen listening = Listen::context;
@@ -131,7 +130,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     ClipBar clipBar{recording, p.printTarget};
     RollView rollView;
     Transport transport{view, rollView.roll, p.standaloneApp()};
-    Composer composer{view, plan, allParts, p.recovered, receipt, estimate};
+    Composer composer{view, plan, allParts, p.recovered, receipt};
     StatusLine statusLine{status, problem, recording};
     TextButton &fresh = top.fresh, &open = top.open, &save = top.save, &example = top.example, &undo = top.undo,
                &redo = top.redo, &account = top.account, &detect = top.detect, &addPart = top.addPart,
@@ -157,10 +156,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     TextButton& prints = sound.prints;
     ComboBox &division = composer.division, &reference = composer.reference;
     TextButton (&patterns)[3] = composer.patterns;
-    TextButton (&modes)[7] = composer.modes;
-    TextButton &idea = composer.idea, &pick = composer.pick, &focusOnly = composer.focusOnly,
-               &ensemble = composer.ensemble, &review = composer.review, &requestAudio = composer.requestAudio,
+    Composer::ModeButton (&modes)[7] = composer.modes;
+    TextButton &idea = composer.idea, &pick = composer.pick, &requestAudio = composer.requestAudio,
                &again = composer.again, &generate = composer.generate;
+    ToggleButton& review = composer.review;
     TextEditor &bars = composer.bars, &brief = composer.brief;
     // The editor's controls, with each zone's own in place of the zone.
     std::vector<Component*> controls() const {
@@ -367,6 +366,17 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
              : slot == 1 ? "B is the landing for Bridge. Load the phrase that should follow the gap."
                          : "Drag this take directly to your DAW. Select notes in the roll to edit them.");
     }
+    void identify() {
+        if (!p.account->status().canSend()) {
+            sheet.open(accountSheet, view);
+            return;
+        }
+        auto clip = view.lane().selected();
+        if (!clip || clip->audio.empty())
+            return;
+        double seconds = clip->audio.size() / clip->sampleRate;
+        identifySheet.open(view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
+    }
     void wireRows() {
         for (int i = 0; i < maxLanes; ++i) {
             auto& row = rows[i];
@@ -435,15 +445,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         undo.onClick = [this] { history(false); };
         redo.onClick = [this] { history(true); };
         account.onClick = [this] { sheet.open(accountSheet, view); };
-        detect.onClick = [this] {
-            if (!p.account->status().canSend()) {
-                sheet.open(accountSheet, view);
-                return;
-            }
-            auto clip = view.lane().selected();
-            double seconds = clip->audio.size() / clip->sampleRate;
-            identifySheet.open(view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
-        };
+        detect.onClick = [this] { identify(); };
         earlier.onClick = [this] {
             auto i = arrangement.first() - 5;
             choose(i, view.lanes[i].pick);
@@ -630,14 +632,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     s.mode = Mode(i);
                 });
             };
-        focusOnly.onClick = [this] {
-            allParts = false;
+        composer.part.onChange = [this] {
+            allParts = composer.part.getSelectedId() == 2;
             refresh();
         };
-        ensemble.onClick = [this] {
-            allParts = true;
-            refresh();
+        composer.clip.onChange = [this] {
+            if (const int slot = composer.clip.getSelectedId() - 1; slot >= 0 && slot != view.lane().pick)
+                choose(view.focus, slot);
         };
+        composer.split.onClick = [this] { identify(); };
         reference.onChange = [this] {
             int id = reference.getSelectedId() - 2;
             extra = id < 0 ? Source{} : view.lanes.at(id / 2).at(id % 2);
@@ -793,7 +796,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 listening = Listen::clip;
             auto message = s.mode == Mode::extract
                                ? "Check the parts and mute any unwanted rows before transcribing."
-                               : "Layout updated. Use All parts to write the ensemble or choose a single part.";
+                               : "Layout updated. Choose all parts in the request to write the ensemble, or one part.";
             commit(std::move(s), message);
         };
         reviewSheet.use = [this](Song s) {
@@ -1190,22 +1193,25 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const auto actions = requests(view);
         const auto& origin = actions.main.origin;
         plan = route(origin, band, actions.main.extra);
-        const bool single = singleContinuation();
-        const String primary = "Continue from " + slotName(origin.lane().pick);
+        composer.offer(actions.main.extra);
+        composer.say();
+        const bool single = singleContinuation(), twice = review.getToggleState();
+        const String dot = String::fromUTF8(" \xc2\xb7 ");
+        auto fits = [this](TextButton& b, const String& text) {
+            return GlyphArrangement::getStringWidth(style.getTextButtonFont(b, b.getHeight()), text) <=
+                   float(b.getWidth() - 12);
+        };
         auto audio = audioList(origin, plan);
         Route secondary;
         if (actions.other)
             secondary = route(actions.other->origin, band, actions.other->extra);
         const bool available = actions.other && secondary.issue.empty();
         const String price =
-            available
-                ? "   " + dollars(forecast(actions.other->origin, band, review.getToggleState(), actions.other->extra))
-                : String{};
+            available ? dot + dollars(forecast(actions.other->origin, band, twice, actions.other->extra)) : String{};
         const int before = actions.other ? actions.other->origin.lane().pick : standalone;
         const String retry = "Another after " + slotName(before);
         String other = single ? retry : String("Regenerate");
-        if (single && GlyphArrangement::getStringWidth(style.getTextButtonFont(again, again.getHeight()),
-                                                       other + price) > float(again.getWidth() - 12))
+        if (single && !fits(again, other + price))
             other = "Another after " + stepName(before);
         const auto selected = view.lane().selected();
         printUse = plan.issue.empty() && plan.sends(view.focus, selected) ? InstrumentSound::Use::main
@@ -1229,6 +1235,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         again.setColour(TextButton::textColourOffId, hues[view.focus]);
         bool hasAudio = audio.text.isNotEmpty() || prior.text.isNotEmpty();
         requestAudio.setVisible(hasAudio && !start.isVisible());
+        const String primary = composer.action();
         if (hasAudio) {
             String lines = (single ? primary : String("GENERATE")) + "\n" +
                            (!plan.issue.empty()    ? String(plan.issue)
@@ -1248,31 +1255,24 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 single ? "Check the recordings for each button. * means the inputs differ."
                        : "Check audio inputs and quiet intervals. * means Regenerate uses different audio.");
         }
-        estimate = forecast(origin, band, review.getToggleState(), actions.main.extra);
-        String name = band || view.mode == Mode::extract
-                          ? String(plan.targets.size()) + (plan.targets.size() == 1 ? " part" : " parts")
-                          : String(view.lane().name);
-        String action = view.mode == Mode::part      ? "Write"
-                        : view.mode == Mode::extract ? "Split into"
-                                                     : Composer::mode(int(view.mode));
-        if (view.mode == Mode::extract && plan.targets.size() == 1) {
-            action = "Transcribe";
-            name = view.lanes[plan.targets.front()].name;
-        }
-        generate.setEnabled(p.capture.state() == State::idle && (bool(p.running) || plan.issue.empty()));
-        generate.setButtonText(bool(p.running)                ? "Cancel request"
-                               : view.mode == Mode::vary      ? "Write 3 takes"
-                               : single && plan.issue.empty() ? primary
-                               : plan.issue.empty()           ? action + " " + name
-                                                              : "Generate");
-        generate.setTitle(generate.getButtonText());
+        const bool ready = plan.issue.empty();
+        const String cost = dot + dollars(forecast(origin, band, twice, actions.main.extra));
+        String send = bool(p.running)                  ? String("Cancel request")
+                      : !ready                         ? String(plan.need)
+                      : fits(generate, primary + cost) ? primary + cost
+                                                       : composer.action(true) + cost;
+        generate.setEnabled(p.capture.state() == State::idle && (bool(p.running) || ready));
+        generate.setButtonText(send);
+        generate.setTitle(!p.running && ready ? primary + cost : send);
         generate.setTooltip(bool(p.running) ? "Cancel this request with Escape. Charges may still apply."
-                                            : "Send the selected music to OpenAI. The estimate uses uncached input.");
-        generate.setDescription(composer.requestLine());
-        generate.setColour(TextButton::buttonColourId, bool(p.running)      ? line
-                                                       : plan.issue.empty() ? hues[view.focus]
-                                                                            : line);
-        generate.setColour(TextButton::textColourOffId, !p.running && plan.issue.empty() ? ground : ink);
+                            : !ready        ? String(plan.issue)
+                            : twice ? "Send the request to OpenAI GPT-6.3 Astra, and once more if no take is usable. "
+                                      "The price is both calls at uncached input."
+                                    : "Send the request to OpenAI GPT-6.3 Astra. One paid call, priced at uncached "
+                                      "input.");
+        generate.setDescription(composer.sentence.getTitle());
+        generate.setColour(TextButton::buttonColourId, bool(p.running) ? line : ready ? hues[view.focus] : line);
+        generate.setColour(TextButton::textColourOffId, !p.running && ready ? ground : ink);
     }
     void link() {
         const auto s = p.account->status();
@@ -1383,12 +1383,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                 ? "Combine bars from matching takes. No API call."
                                 : "Needs two matching takes at least two bars long. Select MIDI and write 3 takes.");
         }
-        for (auto* b : {&focusOnly, &ensemble}) {
-            b->setEnabled(free);
-            b->setVisible(view.mode != Mode::extract && view.mode != Mode::vary);
-            b->setToggleable(true);
-            b->setToggleState(b == &ensemble ? allParts : !allParts, dontSendNotification);
-        }
+        composer.split.setEnabled(detect.isEnabled());
         undo.setEnabled(free && p.book.canUndo());
         redo.setEnabled(free && p.book.canRedo());
         prev.setEnabled(free && page > 0);
@@ -1478,7 +1473,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         for (int i = 0; i < int(std::size(modes)); ++i)
             modes[i].setToggleState(Mode(i) == view.mode, dontSendNotification);
-        review.setButtonText(review.getToggleState() ? "Review on" : "Review off");
         load.setEnabled(free && !take);
         takeLeft.setEnabled(free && l.pick > 2);
         takeRight.setEnabled(free && !l.takes.empty() && l.pick < int(l.takes.size()) + 1);

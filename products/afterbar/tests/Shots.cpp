@@ -19,7 +19,7 @@ TEST_CASE("Screenshots: the first screen and the example in every mode", "[.shot
         s.shot(juce::String("mode ") + mode);
     }
     s.click("Continue");
-    s.click("All parts");
+    dynamic_cast<juce::ComboBox&>(*s.find("Request part")).setSelectedId(2, juce::sendNotificationSync);
     s.shot("continue all parts");
 }
 

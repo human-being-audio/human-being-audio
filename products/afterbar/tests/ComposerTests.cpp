@@ -2,15 +2,22 @@
 // The composer: its modes, the arp, the brief and the requests it sends.
 
 #include "Helpers.h"
+#include "Shots.h"
 #include <hba/core/test/environment.h>
 #include <iostream>
 #include <condition_variable>
 #include <hba/core/wav.h>
 #include "Roll.h"
 #include "Account.h"
+#include "Composer.h"
 
 using namespace afterbar;
 using namespace afterbar::test;
+
+// What a button that sends a request asks for, without its price.
+static juce::String asks(juce::Component& ed, const char* id = "Generate") {
+    return control(ed, id).getButtonText().upToFirstOccurrenceOf(juce::String::fromUTF8(" \xc2\xb7 "), false, false);
+}
 
 TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[.editor-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -272,10 +279,10 @@ TEST_CASE("Vary auditions the same four bars, lets me pick an ending and saves e
         ++requests;
         return R"({"status":"completed","usage":{"input_tokens":580,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":96},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"pitches\":[38,39,45,43],\"idea\":\"Back to the root.\"},{\"pitches\":[38,43,45,48],\"idea\":\"Reach higher.\"},{\"pitches\":[50,43,38,33],\"idea\":\"Drop down.\"}]}"}]}]})";
     };
-    control(ed, "All parts").onClick();
+    control<juce::ComboBox>(ed, "Request part").setSelectedId(2, juce::sendNotificationSync);
     control(ed, "Vary").onClick();
     REQUIRE(s.p.book.get().mode == Mode::vary);
-    CHECK_FALSE(test::byId(ed, "All parts")->isVisible());
+    CHECK_FALSE(test::byId(ed, "Request part")->isVisible());
     CHECK(control(ed, "Generate").getButtonText().contains("3"));
     control(ed, "Generate").onClick();
     untilUI([&] { return s.p.book.get().lane().takes.size() == 3; });
@@ -449,7 +456,7 @@ TEST_CASE("Continuation alternatives show the original recording independently o
     song.lane().add({song.grid, 1, {{0, 55, 240, 127}}}, "Reply", {}, 0, 1);
     Session s(song);
     auto& ed = *s.window;
-    CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 01");
+    CHECK(asks(ed) == "Continue from Take 01");
     CHECK(control(ed, "2 B").getDescription().contains("leads to Take 01"));
     CHECK(control(ed, "2 Take 1").getDescription() == "after B");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after B"));
@@ -478,7 +485,7 @@ TEST_CASE("Continue sends the take's print, and an extra reference never doubles
     };
     CHECK(control<juce::Component>(ed, "Instrument sound").getDescription().contains("Sending full print"));
     control<juce::ComboBox>(ed, "Audio reference").setSelectedId(song.focus * 2 + 3, juce::sendNotificationSync);
-    REQUIRE(control(ed, "Generate").getButtonText() == "Continue from Take 01");
+    REQUIRE(asks(ed) == "Continue from Take 01");
     auto& action = control(ed, "Regenerate");
     auto original = song;
     original.lane().pick = 1;
@@ -511,7 +518,7 @@ TEST_CASE("A line can start at a standalone phrase or run through a bridge", "[c
     l.add(*l.a, "Extension", {}, 0, 3);
     Session s(song);
     auto& ed = *s.window;
-    CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 03");
+    CHECK(asks(ed) == "Continue from Take 03");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after "));
     CHECK(test::byId(ed, "Regenerate")->getTitle().startsWith("Another after Take 02"));
     CHECK(control(ed, "2 Take 1").getDescription().contains("leads to Take 03"));
@@ -519,13 +526,13 @@ TEST_CASE("A line can start at a standalone phrase or run through a bridge", "[c
     CHECK(control(ed, "2 Take 1").getDescription().startsWith(bridge ? "to B" : "leads to"));
     CHECK(s.p.book.get().lane().predecessor() == 3);
     control(ed, "Previous take").onClick();
-    CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 02");
+    CHECK(asks(ed) == "Continue from Take 02");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after Take 01"));
     control(ed, "Previous take").onClick();
-    CHECK(control(ed, "Generate").getButtonText() == "Continue from Take 01");
+    CHECK(asks(ed) == "Continue from Take 01");
     CHECK_FALSE(test::byId(ed, "Regenerate")->isVisible());
     control(ed, "2 A").onClick();
-    CHECK(control(ed, "Generate").getButtonText() == "Continue from A");
+    CHECK(asks(ed) == "Continue from A");
     CHECK_FALSE(test::byId(ed, "Regenerate")->isVisible());
     CHECK_FALSE(control(ed, "2 Take 1").getDescription().contains("leads to"));
 }
@@ -605,4 +612,306 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
     CHECK(calls == 1);
     control(*s.window, "Undo").onClick();
     CHECK(s.p.book.get().lane().takes.empty());
+}
+
+namespace {
+const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
+// One bar of a recording on Bass's A and nothing else.
+Song audioOnly() {
+    Song s;
+    s.lane().a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, {}, std::vector<float>(96000, 0.5f), 48000});
+    return s;
+}
+juce::Button& mode(juce::Component& ed, Mode m) { return control(ed, Composer::mode(int(m)).toRawUTF8()); }
+} // namespace
+
+TEST_CASE("Each mode says before it is chosen whether it can run, and the request says itself", "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    struct Expect {
+        Mode mode;
+        juce::String need, sentence;
+    };
+    auto check = [](const Song& song, std::initializer_list<Expect> expected) {
+        Session s(song);
+        s.p.skipWelcome = true;
+        s.open();
+        auto& ed = *s.window;
+        auto& generate = *dynamic_cast<juce::Button*>(test::byId(ed, "Generate"));
+        auto& sentence = *test::byId(ed, "Request part")->getParentComponent();
+        for (const auto& e : expected) {
+            INFO(Composer::mode(int(e.mode)));
+            auto& choice = mode(ed, e.mode);
+            CHECK(choice.getDescription() == e.need);
+            if (e.need.isNotEmpty())
+                CHECK(choice.getTooltip() == e.need);
+            choice.onClick();
+            REQUIRE(s.p.book.get().mode == e.mode);
+            CHECK(generate.getDescription() == e.sentence);
+            CHECK(sentence.getTitle() == e.sentence);
+            CHECK(generate.isEnabled() == e.need.isEmpty());
+            if (e.need.isNotEmpty())
+                CHECK(generate.getButtonText() == e.need);
+            else
+                CHECK(generate.getButtonText().contains(dot + "$"));
+            for (auto* word : sentence.getChildren())
+                if (word->isVisible())
+                    CHECK(word->getRight() <= sentence.getWidth());
+        }
+    };
+    SECTION("The example") {
+        check(exampleSong(), {{Mode::continuation, "", "Continue Bass from Take 02 for 4 bars"},
+                              {Mode::bridge, "", "Bridge Bass from A to B in 4 bars"},
+                              {Mode::part, "", "Write Bass for 4 bars"},
+                              {Mode::transcribe, "Needs audio in A or B", "Transcribe Bass to MIDI"},
+                              {Mode::replace, "", "Replace Bass Take 02 with 4 new bars"},
+                              {Mode::extract, "Needs a mix in A or B", "Split a mix into 4 parts"},
+                              {Mode::vary, "", "Write 3 takes of Bass Take 02"}});
+    }
+    SECTION("An empty project") {
+        check(Song{}, {{Mode::continuation, "Needs a clip on Bass", "Continue Bass from no clip for 4 bars"},
+                       {Mode::bridge, "Needs a clip on Bass", "Bridge Bass from A to B in 4 bars"},
+                       {Mode::part, "Needs a brief or a phrase", "Write Bass for 4 bars"},
+                       {Mode::transcribe, "Needs audio in A or B", "Transcribe Bass to MIDI"},
+                       {Mode::replace, "Needs a clip on Bass", "Replace Bass no clip with 4 new bars"},
+                       {Mode::extract, "Needs a mix in A or B", "Split a mix into 4 parts"},
+                       {Mode::vary, "Needs MIDI selected", "Write 3 takes of Bass no clip"}});
+    }
+    SECTION("A part with only a recording") {
+        check(audioOnly(), {{Mode::continuation, "", "Continue Bass from A for 4 bars"},
+                            {Mode::bridge, "Needs a landing in B", "Bridge Bass from A to B in 4 bars"},
+                            {Mode::part, "", "Write Bass for 4 bars"},
+                            {Mode::transcribe, "", "Transcribe Bass A to MIDI"},
+                            {Mode::replace, "", "Replace Bass A with 4 new bars"},
+                            {Mode::extract, "", "Split Bass" + dot + "A into 4 parts"},
+                            {Mode::vary, "Needs MIDI selected", "Write 3 takes of Bass A"}});
+    }
+}
+
+TEST_CASE("What the request's words say is what the provider receives, in every mode", "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    // The project as the words say it: the mode chosen, the part word, the clip word and the number.
+    auto send = [](const Song& song, Mode chosen, bool everyPart) {
+        INFO(Composer::mode(int(chosen)) << (everyPart ? ", all parts" : ""));
+        Session s(song);
+        auto& ed = *s.window;
+        s.p.account->connect("offline", false).get();
+        std::vector<std::string> bodies;
+        s.p.services.request = [&](auto&, auto& body, std::stop_token) {
+            bodies.push_back(body);
+            return reply(R"({"parts":[]})");
+        };
+        mode(ed, chosen).onClick();
+        auto& part = *dynamic_cast<juce::ComboBox*>(test::byId(ed, "Request part"));
+        auto& clip = *dynamic_cast<juce::ComboBox*>(test::byId(ed, "Request clip"));
+        auto& bars = *dynamic_cast<juce::TextEditor*>(test::byId(ed, "Output bars"));
+        if (everyPart) {
+            REQUIRE(part.isVisible());
+            part.setSelectedId(2, juce::sendNotificationSync);
+        }
+        auto& generate = control(ed, "Generate");
+        const auto sentence = generate.getDescription();
+        auto heard = s.p.book.get();
+        heard.mode = chosen;
+        bool band = false;
+        if (part.isVisible()) {
+            band = part.getSelectedId() == 2;
+            CHECK(sentence.contains(" " + part.getText() + " "));
+        }
+        if (clip.isVisible()) {
+            heard.lane().pick = clip.getSelectedId() - 1;
+            CHECK(sentence.contains(" " + clip.getText()));
+        }
+        if (bars.isVisible()) {
+            heard.bars = bars.getText().getIntValue();
+            CHECK(sentence.contains(" " + bars.getText() + " "));
+        }
+        generate.onClick();
+        untilUI([&] { return !bodies.empty() && !test::byId(ed, "Activity")->isVisible(); });
+        REQUIRE(bodies.size() == 1);
+        CHECK(bodies.front() == proposal(heard, band).body);
+        if (bars.isVisible())
+            CHECK(bodies.front().find("Write exactly " + bars.getText().toStdString() + " bars") != std::string::npos);
+        return sentence;
+    };
+    const auto example = exampleSong();
+    for (auto chosen : {Mode::continuation, Mode::bridge, Mode::part, Mode::replace, Mode::vary})
+        send(example, chosen, false);
+    for (auto chosen : {Mode::continuation, Mode::bridge, Mode::part, Mode::replace})
+        CHECK(send(example, chosen, true).contains("all 4 parts"));
+    CHECK(send(audioOnly(), Mode::transcribe, false) == "Transcribe Bass A to MIDI");
+    CHECK(send(audioOnly(), Mode::extract, false) == "Split Bass" + dot + "A into 4 parts");
+}
+
+TEST_CASE("Both send buttons carry their own request's price, with the retry's when it is ticked",
+          "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    auto& l = song.lane();
+    l.a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    l.add(*l.a, "Answer", {}, 0, 0);
+    l.pick = 2;
+    auto before = song;
+    before.lane().pick = 0;
+    Session s(song);
+    auto& ed = *s.window;
+    auto& review = control(ed, "Review");
+    CHECK(review.getTitle() == "Retry once if no take is usable");
+    CHECK_FALSE(review.getToggleState());
+    for (bool twice : {false, true}) {
+        INFO("Retry " << twice);
+        review.setToggleState(twice, juce::sendNotificationSync);
+        CHECK(control(ed, "Generate").getButtonText() ==
+              "Continue from Take 01" + dot + dollars(forecast(song, false, twice)));
+        CHECK(control(ed, "Regenerate").getButtonText() ==
+              "Another after A" + dot + dollars(forecast(before, false, twice)));
+    }
+    CHECK(forecast(song, false, true) > forecast(song, false, false));
+    control<juce::ComboBox>(ed, "Request part").setSelectedId(2, juce::sendNotificationSync);
+    CHECK(control(ed, "Generate").getButtonText() == "Continue 1 part" + dot + dollars(forecast(song, true, true)));
+}
+
+TEST_CASE("The retry tick decides whether a request with no usable take is sent again", "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (bool twice : {false, true}) {
+        INFO("Retry " << twice);
+        std::atomic<int> calls{};
+        Session s(exampleSong());
+        auto& ed = *s.window;
+        s.p.account->connect("offline", false).get();
+        s.p.services.request = [&](auto&, auto&, std::stop_token) {
+            ++calls;
+            return reply(R"({"parts":[]})");
+        };
+        const auto before = s.p.book.get();
+        if (twice)
+            control(ed, "Review").triggerClick();
+        untilUI([&] { return control(ed, "Review").getToggleState() == twice; });
+        control(ed, "Generate").onClick();
+        untilUI([&] { return calls > 0 && !test::byId(ed, "Activity")->isVisible(); });
+        CHECK(calls == (twice ? 2 : 1));
+        CHECK(s.p.book.get() == before);
+    }
+}
+
+TEST_CASE("Every word of the request is a control the keyboard reaches, and the line reads as one",
+          "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(exampleSong());
+    auto& ed = *s.window;
+    for (const char* gone : {"All parts", "Focus", "Request"})
+        CHECK(test::byId(ed, gone) == nullptr);
+    mode(ed, Mode::continuation).onClick();
+    auto& part = control<juce::ComboBox>(ed, "Request part");
+    auto& clip = control<Choice>(ed, "Request clip");
+    auto& bars = control<juce::TextEditor>(ed, "Output bars");
+    auto& sentence = *part.getParentComponent();
+    CHECK(sentence.getTitle() == "Continue Bass from Take 02 for 4 bars");
+    CHECK(sentence.isAccessible());
+    const auto order = ed.createKeyboardFocusTraverser()->getAllComponents(&ed);
+    for (const char* word : {"Request part", "Request clip", "Output bars", "Review"})
+        CHECK(test::byId(ed, word)->getTitle().isNotEmpty());
+    auto at = [&](const char* id) {
+        INFO(id);
+        auto* c = test::byId(ed, id);
+        REQUIRE(c);
+        auto found = std::find(order.begin(), order.end(), c);
+        REQUIRE(found != order.end());
+        return found - order.begin();
+    };
+    CHECK(at("Vary") < at("Request part"));
+    CHECK(at("Request part") < at("Request clip"));
+    CHECK(at("Request clip") < at("Output bars"));
+    CHECK(at("Output bars") < at("Brief"));
+    CHECK(at("Brief") < at("Generate"));
+    CHECK(at("Review") > at("Generate"));
+
+    // The clip word lists the part's clips, each with the tag its cell in the grid shows.
+    const auto song = s.p.book.get();
+    const auto& lane = song.lane();
+    int clips = 0;
+    for (int slot = 0; slot < 2 + int(lane.takes.size()); ++slot)
+        clips += bool(lane.at(slot));
+    REQUIRE(clip.getNumItems() == clips);
+    for (int i = 0; i < clip.getNumItems(); ++i) {
+        const int slot = clip.getItemId(i) - 1;
+        CHECK(clip.getItemText(i) == slotName(slot));
+        CHECK(clip.tag(slot + 1) == origin(lane, slot));
+    }
+    clip.setSelectedId(1, juce::sendNotificationSync);
+    CHECK(s.p.book.get().lane().pick == 0);
+    CHECK(sentence.getTitle() == "Continue Bass from A for 4 bars");
+    part.setSelectedId(2, juce::sendNotificationSync);
+    CHECK(sentence.getTitle().startsWith("Continue all 4 parts from "));
+    CHECK_FALSE(clip.isVisible());
+    part.setSelectedId(1, juce::sendNotificationSync);
+    bars.setText("6");
+    untilUI([&] { return s.p.book.get().bars == 6; });
+    CHECK(sentence.getTitle() == "Continue Bass from A for 6 bars");
+}
+
+TEST_CASE("Split mix's parts word runs Identify parts, as the top bar's button does", "[compose-sentence]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(audioOnly());
+    auto& ed = *s.window;
+    mode(ed, Mode::extract).onClick();
+    auto& split = control(ed, "Split into");
+    CHECK(split.getButtonText() == "4 parts");
+    split.onClick();
+    auto& sheet = control<juce::Component>(ed, "Panel");
+    auto& account = control<juce::Component>(sheet, "Account");
+    control(account, "Cancel").onClick();
+    REQUIRE_FALSE(sheet.isVisible());
+    s.p.account->connect("offline", false).get();
+    for (const char* id : {"Split into", "Identify parts"}) {
+        INFO(id);
+        control(ed, id).onClick();
+        REQUIRE(sheet.isVisible());
+        CHECK(control(sheet, "Apply").getButtonText() == "Analyse audio");
+        control(sheet, "Cancel").onClick();
+        REQUIRE_FALSE(sheet.isVisible());
+    }
+}
+
+TEST_CASE("Screenshots: the request in every mode, at both sizes", "[.shots]") {
+    test::Shots s("compose");
+    auto both = [&](const juce::String& name) {
+        s.editor->setSize(1192, 820);
+        s.shot(name);
+        s.editor->setSize(834, 574);
+        s.shot(name + " small");
+        s.editor->setSize(1192, 820);
+    };
+    auto every = [&](const juce::String& project) {
+        for (int i = 0; i < 7; ++i) {
+            s.click(Composer::mode(i));
+            both(project + " " + Composer::mode(i));
+        }
+    };
+    s.click("Skip to editor", s.find("First phrase"));
+    every("empty");
+    s.click("Load example");
+    every("example");
+    s.click("Continue");
+    dynamic_cast<juce::ComboBox&>(*s.find("Request part")).setSelectedId(2, juce::sendNotificationSync);
+    both("example all parts");
+    dynamic_cast<juce::ComboBox&>(*s.find("Request part")).setSelectedId(1, juce::sendNotificationSync);
+    s.click("Review");
+    both("example retry ticked");
+    s.click("Review");
+    // A quiet mode with the keyboard on it says what it needs; that takes a window with focus.
+    s.editor->setVisible(true);
+    s.editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    juce::Process::makeForegroundProcess();
+    s.editor->toFront(true);
+    for (int i = 0; i < 10 && !s.find("Transcribe")->hasKeyboardFocus(false); ++i) {
+        s.find("Transcribe")->grabKeyboardFocus();
+        s.settle(100);
+    }
+    if (s.find("Transcribe")->hasKeyboardFocus(false))
+        s.shot("example Transcribe focused");
+    s.editor->removeFromDesktop();
+    s.processor.book.restore(audioOnly());
+    s.editor.reset(s.processor.createEditor());
+    every("recording");
 }

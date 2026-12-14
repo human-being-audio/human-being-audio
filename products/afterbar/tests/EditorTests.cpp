@@ -131,16 +131,18 @@ TEST_CASE("Write all visible and offscreen parts together and offer one multitra
         REQUIRE(b->isVisible());
         return b;
     };
+    const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
+    auto& part = dynamic_cast<juce::ComboBox&>(*test::byId(*editor, "Request part"));
     button("New part")->onClick();
-    button("All parts")->onClick();
-    CHECK(button("All parts")->getToggleState());
-    CHECK(button("Generate")->getButtonText() == "Write 10 parts");
+    part.setSelectedId(2, juce::sendNotificationSync);
+    CHECK(part.getText() == "all 10 parts");
+    CHECK(button("Generate")->getButtonText().startsWith("Write 10 parts" + dot));
     button("Next parts")->onClick();
     CHECK(p.book.get().focus == 5);
-    CHECK(button("Generate")->getButtonText() == "Write 10 parts");
+    CHECK(button("Generate")->getButtonText().startsWith("Write 10 parts" + dot));
     CHECK(button("Band MIDI")->getButtonText() == "Drag all MIDI");
-    button("Focus")->onClick();
-    CHECK(button("Generate")->getButtonText() == "Write Player 6");
+    part.setSelectedId(1, juce::sendNotificationSync);
+    CHECK(button("Generate")->getButtonText().startsWith("Write Player 6" + dot));
 }
 
 TEST_CASE("An empty instance opens at the source chooser and the musician can skip straight to a new score",
