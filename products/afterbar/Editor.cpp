@@ -1014,8 +1014,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         addChildComponent(about);
         about.onClosed = [this] {
             refresh();
-            auto& mark = start.isVisible() && !sheet.isVisible() ? start.wordmark : wordmark;
-            if (mark.isShowing())
+            if (auto& mark = start.isVisible() ? start.wordmark : wordmark; mark.isEnabled() && mark.isShowing())
                 mark.grabKeyboardFocus();
         };
         view = p.book.get();
@@ -1936,12 +1935,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (c != &sheet)
                     c->setEnabled(false);
             sheet.toFront(false);
-            // On the first screen its own wordmark lies under the sheet; this one stands in its place.
-            wordmark.setVisible(true);
-            wordmark.toFront(false);
+        } else {
+            wordmark.setEnabled(true);
+            start.wordmark.setEnabled(true);
         }
-        wordmark.setEnabled(true);
-        start.wordmark.setEnabled(true);
         if (about.isVisible()) {
             for (auto* c : getChildren())
                 c->setEnabled(c == &about || c->isAlwaysOnTop());

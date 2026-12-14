@@ -73,7 +73,7 @@ TEST_CASE("The wordmark opens the studio's About page over the editor, and Escap
     }
 }
 
-TEST_CASE("About opens above an open sheet, and closing it returns to the sheet") {
+TEST_CASE("A sheet stays modal: the wordmark under it opens nothing until the sheet closes") {
     juce::ScopedJuceInitialiser_GUI gui;
     Processor p;
     p.prepareToPlay(48000, 256);
@@ -83,26 +83,23 @@ TEST_CASE("About opens above an open sheet, and closing it returns to the sheet"
     click(editor->findChildWithID("Add part"));
     auto* sheet = editor->findChildWithID("Panel");
     REQUIRE(sheet->isVisible());
-    auto* cancel = sheet->findChildWithID("Cancel");
-    REQUIRE(cancel);
 
-    auto* wordmark = editor->findChildWithID("About");
+    auto* wordmark = dynamic_cast<juce::Button*>(editor->findChildWithID("About"));
     auto* about = editor->findChildWithID("aboutSheet");
-    CHECK(depth(*editor, wordmark) > depth(*editor, sheet));
-    click(wordmark);
-    REQUIRE(about->isVisible());
-    CHECK(depth(*editor, about) > depth(*editor, sheet));
-    CHECK_FALSE(sheet->isEnabled());
-
-    escape(*editor);
+    REQUIRE(wordmark);
+    CHECK_FALSE(wordmark->isEnabled());
+    CHECK(depth(*editor, wordmark) < depth(*editor, sheet));
+    const auto order = editor->createKeyboardFocusTraverser()->getAllComponents(editor.get());
+    CHECK(std::find(order.begin(), order.end(), wordmark) == order.end());
+    wordmark->triggerClick();
+    settle();
     CHECK_FALSE(about->isVisible());
     CHECK(sheet->isVisible());
-    CHECK(cancel->isEnabled());
-    CHECK(sheet->isEnabled());
-    CHECK_FALSE(editor->findChildWithID("Load example")->isEnabled());
-    // Escape now belongs to the sheet again.
+
     escape(*editor);
-    CHECK_FALSE(sheet->isVisible());
+    REQUIRE_FALSE(sheet->isVisible());
+    click(wordmark);
+    CHECK(about->isVisible());
 }
 
 TEST_CASE("The first screen's wordmark opens About and closing it returns to the first screen") {
@@ -128,7 +125,7 @@ TEST_CASE("The first screen's wordmark opens About and closing it returns to the
     CHECK(wordmark->isEnabled());
 }
 
-TEST_CASE("Screenshots: About over the editor, a sheet and the first screen", "[.shots]") {
+TEST_CASE("Screenshots: About over the editor and the first screen", "[.shots]") {
     test::Shots s("about");
     s.click("About", s.find("First phrase"));
     s.shot("about over the first screen");
@@ -139,10 +136,4 @@ TEST_CASE("Screenshots: About over the editor, a sheet and the first screen", "[
     s.shot("about over the editor");
     s.editor->setSize(834, 574);
     s.shot("about at the smallest size");
-    s.editor->setSize(1192, 820);
-    s.click("closeAbout", s.find("aboutSheet"));
-    s.click("Routing");
-    s.shot("routing sheet");
-    s.click("About");
-    s.shot("about over a sheet");
 }
