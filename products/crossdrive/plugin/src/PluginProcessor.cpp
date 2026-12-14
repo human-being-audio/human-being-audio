@@ -57,10 +57,7 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
-    dryDelay_.prepare(engine_.latencySamples());
-    fadeSamples_ = std::max(1, static_cast<int>(std::lround(0.004 * sampleRate_)));
-    resumeDry_.setSize(2, dryDelay_.delay() + fadeSamples_);
-    resumeLeft_ = 0;
+    dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
 }
@@ -112,12 +109,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::reset() {
-    engine_.reset();
-    dryDelay_.reset();
-    resumeLeft_ = 0;
-    wasBypassed_ = false;
-}
+void PluginProcessor::reset() { engine_.reset(); }
 
 void PluginProcessor::consumeMidi(juce::MidiBuffer& midi) noexcept {
     for (const auto event : midi)
@@ -132,7 +124,6 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     consumeMidi(midi);
     if (buffer.getNumSamples() <= 0 || buffer.getNumChannels() < 1)
         return;
-    wasBypassed_ = true;
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     for (int ch = 0; ch < channels; ++ch)
         cleanInput(buffer.getWritePointer(ch), buffer.getNumSamples());
@@ -152,16 +143,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         consumeMidi(midi);
         return;
     }
-    if (wasBypassed_) {
-        engine_.clearAudio();
-        resumeLeft_ = resumeDry_.getNumSamples();
-        wasBypassed_ = false;
-    }
-
     const hba::host::MonoInputWidener input(*this, buffer);
     const int mainCh = input.channels();
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
+    for (int ch = 0; ch < mainCh; ++ch)
+        cleanInput(buffer.getWritePointer(ch), numSamples);
+    if (input.advance(dryDelay_))
+        engine_.clearAudio();
 
     const Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
@@ -189,42 +178,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             cleanInput(right, count);
             std::copy_n(left, count, inScratchL_.data());
             std::copy_n(right, count, inScratchR_.data());
-            // Returning from bypass, play the delayed input until the limiter fills, then
-            // fade over 4 ms. This includes hits still queued when the host changed its mind.
-            const int returning = std::min(count, resumeLeft_);
-            if (returning > 0) {
-                resumeDry_.copyFrom(0, 0, left, returning);
-                if (!isMono)
-                    resumeDry_.copyFrom(1, 0, right, returning);
-                dryDelay_.playBypassed(resumeDry_.getArrayOfWritePointers(), mainCh, returning);
-            }
-            float* remainder[]{left + returning, right + returning};
-            dryDelay_.advance(remainder, mainCh, count - returning);
             Transport transport = blockStart;
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count, scLeft, scRight);
+            dryDelay_.blend(offset, count, left, right);
             const TelemetrySnapshot& sliceMeters = engine_.telemetry();
             for (std::size_t i = 0; i < peaks.size(); ++i)
                 peaks[i] = std::max(peaks[i], sliceMeters.stemPeaks[i]);
             grDb = std::max(grDb, sliceMeters.gainReductionDb);
             inL = std::max(inL, sliceMeters.inPeakL);
             inR = std::max(inR, sliceMeters.inPeakR);
-            if (returning > 0) {
-                const auto* dryLeft = resumeDry_.getReadPointer(0);
-                const auto* dryRight = resumeDry_.getReadPointer(isMono ? 0 : 1);
-                for (int i = 0; i < returning; ++i) {
-                    const float dry =
-                        std::min(1.0f, static_cast<float>(resumeLeft_--) / static_cast<float>(fadeSamples_));
-                    left[i] = dry * dryLeft[i] + (1.0f - dry) * left[i];
-                    right[i] = dry * dryRight[i] + (1.0f - dry) * right[i];
-                }
-                for (int i = 0; i < count; ++i) {
-                    outL = std::max(outL, std::abs(left[i]));
-                    outR = std::max(outR, std::abs(right[i]));
-                }
-            } else {
-                outL = std::max(outL, sliceMeters.outPeakL);
-                outR = std::max(outR, sliceMeters.outPeakR);
+            // What plays, a return from bypass included, not what the engine alone played.
+            for (int i = 0; i < count; ++i) {
+                outL = std::max(outL, std::abs(left[i]));
+                outR = std::max(outR, std::abs(right[i]));
             }
             if (isMono) {
                 // Fold to mono here so the analysis sees the mono output; renderMidiBlock's own

@@ -1888,18 +1888,23 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes& /*routes*/) const noexcept HBA_NONBLOCKING {
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
+    // Each control at the end of its routes' travel that rings longest: a Motion lane or a macro may lengthen the
+    // release or raise the tank after the host has asked.
+    const auto [low, high] = Matrix::ends(params, routes);
+    const auto most = [&](ParamId id) noexcept {
+        return std::max(static_cast<double>(low[id]), static_cast<double>(high[id]));
+    };
     // AdsrEnv reaches idle at 1e-4 (-80 dB) = 1.333 * T60 release time.
-    const double relSec = std::clamp(static_cast<double>(params[ParamId::ampRelease]), 10.0, 10000.0) * 0.001 * 1.333;
+    const double relSec = std::clamp(most(ParamId::ampRelease), 10.0, 10000.0) * 0.001 * 1.333;
     double tankTail = 0.0;
-    if (params[ParamId::tankMix] > 0.005f) {
-        const double decay = std::clamp(static_cast<double>(params[ParamId::tankDecay]), 0.0, 0.96);
+    if (most(ParamId::tankMix) > 0.005) {
+        const double decay = std::clamp(most(ParamId::tankDecay), 0.0, 0.96);
         const double fb = std::clamp(0.16 + 0.78 * decay, 0.10, 0.95);
-        const double avgDelaySec =
-            0.055 * (0.50 + 1.35 * std::clamp(static_cast<double>(params[ParamId::tankSize]), 0.0, 1.0));
+        const double avgDelaySec = 0.055 * (0.50 + 1.35 * std::clamp(most(ParamId::tankSize), 0.0, 1.0));
         tankTail = std::min(12.0, -6.907755 / std::log(fb) * avgDelaySec);
     }
-    const double roomTail = (params[ParamId::roomMix] > 0.005f) ? 0.12 : 0.0;
+    const double roomTail = most(ParamId::roomMix) > 0.005 ? 0.12 : 0.0;
     return relSec + tankTail + roomTail;
 }
 

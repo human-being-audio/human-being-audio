@@ -147,7 +147,7 @@ const manual: ProductManual = {
     wear: "It also delays the right side very slightly.",
     mix: "With Tape Bus on, 0% plays the dry through the tape.",
     midiMode:
-      "Spring Kick knocks the spring on each note; every other mode acts only while a note is held.",
+      "Spring Kick knocks the spring on each note; every other mode acts only while a note is held. In Freeze, Remanence tells your host its tail never ends.",
     envSource:
       "While the host’s sidechain input is off, Sidechain hears the input.",
     limit:

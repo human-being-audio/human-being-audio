@@ -60,10 +60,12 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     dcL_.prepare(kDcBlockHz, sampleRate_);
     dcR_.prepare(kDcBlockHz, sampleRate_);
     limiter_.prepare(sampleRate_);
+    referenceDelay_.prepare(oversamplerL_.latencySamples());
     room_.prepare(sampleRate_);
 
     // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate.
     noiseScale_ = noiseRateScale(sampleRate_);
+    wireLowpassL_ = wireLowpassR_ = WireLowpass(sampleRate_);
     tensionInterval_ = std::max(1, static_cast<int>(std::lround(8.0 * sampleRate_ / 48000.0)));
     clickBurstSamples_ = kClickBurstSeconds * sampleRate_;
     settleSamples_ = 64.0 * sampleRate_ / 48000.0;
@@ -88,6 +90,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     delBodyR_.reset();
     delShellL_.reset();
     delShellR_.reset();
+    wireLowpassL_.reset();
+    wireLowpassR_.reset();
     delWireL_.reset();
     delWireR_.reset();
     bodyDelSmooth_.reset();
@@ -118,6 +122,9 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     limiter_.reset();
     outGainSmooth_.reset();
     driveSmooth_.reset();
+    inputPower_ = scaledPower_ = 0.0;
+    driveReference_ = 1.0;
+    referenceDelay_.clear();
 
     measuringLock_ = false;
     lockSample_ = 0;
@@ -287,7 +294,9 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) noexce
     const double wireSec = perf::wireTauSeconds(reach(ParamId::wireDecay, true), tight);
     const double longestSec = std::max({shellSec, bodySec, wireSec, 0.018}) * (1.0 + 0.14 * hum);
     constexpr double kRoomTailSec = 0.7;
-    return std::log(1.0e4) * longestSec + kRoomTailSec;
+    const ClapExciter clap{params.choice(ParamId::clapHands), reach(ParamId::clapGap, true),
+                           reach(ParamId::clapTexture, true)};
+    return std::log(1.0e4) * longestSec + kRoomTailSec + 0.001 * clap.tailMs();
 }
 
 void Engine::process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING {
@@ -405,6 +414,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double clickDecayCoef = std::exp(-1.0 / (kClickTauSeconds * sr));
     const double stealFadeCoef = std::exp(-1.0 / (0.0022 * sr));
     const double bodyAttackSamples = sb::bodyAttackSamples(sr);
+    const double smoothLevel = hba::dsp::onePoleCoef(0.0005, invSr);
     const double smoothFast = hba::dsp::onePoleCoef(0.005, invSr);
     const double smoothDisperser = hba::dsp::onePoleCoef(0.020, invSr);
     const double shellTensionDecay = std::exp(-1.0 / (kTensionSeconds * sr));
@@ -432,6 +442,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         double rawBodyL = 0.0, rawBodyR = 0.0;
         double rawShellL = 0.0, rawShellR = 0.0;
         double rawWireL = 0.0, rawWireR = 0.0;
+        double power = 0.0, scaled = 0.0;
 
         for (int vi = 0; vi < kVoiceSlots; ++vi) {
             auto& v = voices_[static_cast<std::size_t>(vi)];
@@ -441,6 +452,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
             const ArtProfile prof = profileFor(v.art);
             const double velGain = forceGain(v.force);
+            const double ms = v.ageSamples * (1000.0 * invSr);
 
             if (v.releaseStep > 0.0) {
                 v.fadeOutGain -= v.releaseStep;
@@ -465,7 +477,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             const VoiceTone& tone = v.tone;
 
             // Layer 1: Fundamental Body
-            double bodySample = 0.0;
+            double bodySample = 0.0, bodyOut = 0.0;
             if (v.bodyEnv > 1e-5 && v.bodyFadeGain > 1e-4 && tone.bodyLevel > 1e-4) {
                 const double shapedPitchEnv = dropShape(v.dropU, tone.dropShapeExp);
                 const double instBodyHz =
@@ -480,10 +492,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                         : 1.0;
                 const double theta = hba::dsp::kTwoPi * v.bodyPhase + fmIdx * std::sin(hba::dsp::kTwoPi * v.fmPhase);
                 bodySample = bodyShape(bodyWave, theta) * v.bodyEnv * attackRamp;
-                const double bOut =
-                    bodySample * tone.bodyLevel * prof.bodyGain * velGain * v.fadeOutGain * v.bodyFadeGain;
-                rawBodyL += bOut;
-                rawBodyR += bOut;
+                bodyOut = bodySample * tone.bodyLevel * prof.bodyGain * velGain * v.fadeOutGain * v.bodyFadeGain;
+                rawBodyL += bodyOut * v.dynamicsGain;
+                rawBodyR += bodyOut * v.dynamicsGain;
             }
             v.bodyEnv *= v.bodyDecayCoef;
             v.dropU += v.dropStep;
@@ -587,10 +598,12 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 modePower += nextRe * nextRe + nextIm * nextIm;
             }
             v.shellEnergy *= shellTensionDecay;
-            const double shellOutL = sL * shellDriveScale * shellPol;
-            const double shellOutR = sR * shellDriveScale * shellPol;
-            rawShellL += shellOutL;
-            rawShellR += shellOutR;
+            // Narrow only the side signal, leaving the shell's mono sum and the buzz coupling intact.
+            const double narrow = (1.0 - v.width.at(ms, 1.0)) * 0.5 * (sL - sR);
+            const double shellOutL = (sL - narrow) * shellDriveScale * shellPol;
+            const double shellOutR = (sR + narrow) * shellDriveScale * shellPol;
+            rawShellL += shellOutL * v.dynamicsGain;
+            rawShellR += shellOutR * v.dynamicsGain;
 
             // Layer 3: Click and Wire
             // White noise at a fixed level per hertz (noiseScale_ is 1 at 48 kHz).
@@ -613,7 +626,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             if (v.wireEnv > 1e-5) {
                 if (tone.wireLevel > 0.005) {
                     double srcL = nL;
-                    double srcR = nL * (1.0 - tone.wireWidth) + nR * tone.wireWidth;
+                    double independent = nR;
 
                     if (wireColor == WireColor::crushedMetal) {
                         // A sample-and-hold steps at a fixed rate in Hz: it holds the noise's own level.
@@ -621,11 +634,16 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                         if (v.crushPhase >= 1.0) {
                             v.crushPhase -= 1.0;
                             v.crushHoldL = rawL;
-                            v.crushHoldR = rawL * (1.0 - tone.wireWidth) + rawR * tone.wireWidth;
+                            v.crushHoldR = rawR;
                         }
                         srcL = v.crushHoldL;
-                        srcR = v.crushHoldR;
+                        independent = v.crushHoldR;
                     }
+
+                    // Keep the shared/independent ratio but sum their powers, so Width never pans the wire.
+                    const double w = v.width.at(ms, tone.wireWidth);
+                    const double shared = 1.0 - w;
+                    const double srcR = (shared * srcL + w * independent) / std::sqrt(shared * shared + w * w);
 
                     const double texL =
                         wireFilterTick(wireColor, v.wireBpL, v.wireHpL, v.wireBpCoefs, v.wireHpCoefs, srcL);
@@ -637,16 +655,25 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                     const double buzzMod = wireBuzzGain(tone.wireBuzz, headDrive);
 
                     const double duckGain = 1.0 - tone.wireDuck * v.duckEnv;
-                    const double envW = v.wireEnv * duckGain * buzzMod * tone.wireLevel * prof.wireGain * kWireGain;
+                    const double envW =
+                        v.clap.gain(ms) * v.wireEnv * duckGain * buzzMod * tone.wireLevel * prof.wireGain * kWireGain;
                     wireL = texL * envW;
                     wireR = texR * envW;
                 }
-                v.wireEnv *= v.wireDecayCoef;
+                if (ms >= v.clap.tailMs())
+                    v.wireEnv *= v.wireDecayCoef;
                 v.duckEnv *= v.duckDecayCoef;
             }
 
-            rawWireL += (clickSig + wireL) * velGain * v.fadeOutGain * wirePol;
-            rawWireR += (clickSig + wireR) * velGain * v.fadeOutGain * wirePol;
+            const double wireOutL = (clickSig + wireL) * velGain * v.fadeOutGain * wirePol;
+            const double wireOutR = (clickSig + wireR) * velGain * v.fadeOutGain * wirePol;
+            rawWireL += wireOutL * v.dynamicsGain;
+            rawWireR += wireOutR * v.dynamicsGain;
+
+            const double energy = 2.0 * bodyOut * bodyOut + shellOutL * shellOutL + shellOutR * shellOutR +
+                                  wireOutL * wireOutL + wireOutR * wireOutR;
+            power += energy;
+            scaled += energy * v.dynamicsGain * v.dynamicsGain;
 
             v.ageSamples += 1.0;
 
@@ -667,8 +694,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         delBodyR_.push(rawBodyR);
         delShellL_.push(rawShellL);
         delShellR_.push(rawShellR);
-        delWireL_.push(rawWireL);
-        delWireR_.push(rawWireR);
+        delWireL_.push(wireLowpassL_.process(rawWireL));
+        delWireR_.push(wireLowpassR_.process(rawWireR));
 
         const double alignedBodyL = delBodyL_.readFrac(bDel);
         const double alignedBodyR = delBodyR_.readFrac(bDel);
@@ -747,11 +774,23 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         if (roomAmt > 0.003)
             room_.process(sumL, sumR, roomAmt, roomFb, sumL, sumR);
 
+        // Factor the common velocity gain out of the shared shaper. A lone hit keeps its
+        // drive colour exactly. On overlaps the RMS ratio weights each voice by its audible
+        // contribution, so a soft retrigger cannot turn down the whole ringing drum.
+        const bool isolated = inputPower_ <= 1.0e-20;
+        inputPower_ += smoothFast * (power - inputPower_);
+        scaledPower_ += smoothFast * (scaled - scaledPower_);
+        if (inputPower_ > 1.0e-20) {
+            const double reference = std::sqrt(scaledPower_ / inputPower_);
+            driveReference_ = isolated ? reference : driveReference_ + smoothLevel * (reference - driveReference_);
+        }
+
         // Drive: oversampled ADAA2 shaper
         const double curDrive = driveSmooth_.step(targetDrive, smoothFast);
         {
             const int osN = oversamplerL_.factor();
-            const double gain = driveGain(curDrive);
+            // Compensate the wet path alone. The dry path and its filter history stay in the actual mix.
+            const double gain = driveGain(curDrive) / driveReference_;
             const double wetMix = driveWetMix(curDrive);
             const auto shapeCh = [&](double xIn, hba::dsp::Oversampler& os,
                                      hba::dsp::MultiShaperAdaa2& shaper) noexcept HBA_NONBLOCKING {
@@ -763,7 +802,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                         double dryAl = 0.0;
                         const double wet = shaper.process(u, gain, 0.0, shaperModel, shaperModel, 1.0, dryAl);
                         up[static_cast<std::size_t>(s)] =
-                            static_cast<float>(dryAl + wetMix * (wet * kDriveTrim - dryAl));
+                            static_cast<float>(dryAl + wetMix * (wet * kDriveTrim * driveReference_ - dryAl));
                     } else {
                         up[static_cast<std::size_t>(s)] = static_cast<float>(shaper.bypass(u));
                     }
@@ -786,16 +825,23 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
         // DC blocker, output gain, then the 4x true-peak look-ahead limiter (or, with it off, a soft guard)
         const double outGain = outGainSmooth_.step(targetOutGain, smoothFast);
-        double finL = dcL_.process(sumL) * outGain;
-        double finR = dcR_.process(sumR) * outGain;
-        limiter_.process(finL, finR, kLimiterCeiling, useLimiter ? 1.0 : 0.0);
+        // The linked detector sees the same pre-expression level as Drive. Follow the oversampler
+        // delay first, then carry the gain through the limiter alongside the corresponding samples.
+        if (isolated && inputPower_ > 1.0e-20)
+            for (int n = 0; n < referenceDelay_.delay(); ++n)
+                referenceDelay_.process(1.0 - driveReference_);
+        const double reference = 1.0 - referenceDelay_.process(1.0 - driveReference_);
+        double finL = dcL_.process(sumL) * outGain / reference;
+        double finR = dcR_.process(sumR) * outGain / reference;
+        std::array<double, 1> expression{reference};
+        limiter_.process(finL, finR, expression, kLimiterCeiling, useLimiter ? 1.0 : 0.0);
         if (!useLimiter) {
             finL = hba::dsp::softGuard(finL, kGuardKnee, kGuardBound);
             finR = hba::dsp::softGuard(finR, kGuardKnee, kGuardBound);
         }
 
-        const float fL = static_cast<float>(finL);
-        const float fR = static_cast<float>(finR);
+        const float fL = static_cast<float>(finL * expression[0]);
+        const float fR = static_cast<float>(finR * expression[0]);
         outL[i] = fL;
         outR[i] = fR;
         blockPeakL = std::max(blockPeakL, std::abs(fL));
@@ -851,6 +897,8 @@ void Engine::publishModulation(const Params& params, const std::array<double, kM
                                  : static_cast<double>(newest->played[d]);
         played[static_cast<std::size_t>(info.param)] = static_cast<float>(hba::core::displayValue(info, value));
     }
+    if (newest != nullptr)
+        played[static_cast<std::size_t>(ParamId::clapHands)] = static_cast<float>(newest->clap.gaps);
     Performance perfPlayed = blockPerf;
     perfPlayed.punch = static_cast<double>(played[static_cast<std::size_t>(ParamId::punch)]);
     applyPerformance(played, perfPlayed);

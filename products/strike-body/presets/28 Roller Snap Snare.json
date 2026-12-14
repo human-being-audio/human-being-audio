@@ -74,6 +74,7 @@
     "shellMute": false,
     "wireMute": false,
     "layerSolo": "Off",
+    "dynamics": 0.77,
     "macroNames": [
         "Bright",
         "Pitch",

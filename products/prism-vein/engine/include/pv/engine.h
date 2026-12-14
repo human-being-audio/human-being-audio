@@ -64,6 +64,9 @@ class Engine {
     // hosts re-prepare when Quality (or Latency) changes.
     void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
     void reset() noexcept HBA_NONBLOCKING;
+    // Empties what the effect holds of its input and keeps the chord, notes and controllers: a host's bypass ends
+    // with nothing from before it.
+    void clearAudio() noexcept HBA_NONBLOCKING;
 
     void setParams(const Params& params) noexcept HBA_NONBLOCKING { params_ = params; }
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { routes_ = routes; }

@@ -80,13 +80,15 @@ macro(hba_product_plugin ns)
     endif()
 endmacro()
 
-# Catch2 plus catch_discover_tests. Call inside `if(<NS>_BUILD_TESTS)` when the product declares its
-# test targets itself; hba_product_tests does both.
+# Catch2 plus catch_discover_tests, and a CLAP host test for every CLAP the product builds. Call inside
+# `if(<NS>_BUILD_TESTS)` when the product declares its test targets itself; hba_product_tests does both.
 macro(hba_enable_catch2_tests)
     enable_testing()
     hba_add_catch2()
     list(APPEND CMAKE_MODULE_PATH "${Catch2_SOURCE_DIR}/extras")
     include(Catch)
+    # After the deferred hba_clap_plugins that declares the product's CLAPs, wherever its plug-in is declared.
+    cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hba_add_clap_host_tests)
 endmacro()
 
 function(hba_add_sealed_plugin_tests)
@@ -99,6 +101,35 @@ function(hba_add_sealed_plugin_tests)
 \"$1 does not verify, so Live will not list it. Build the plug-in again: hba_seal_plugins in cmake/StudioProduct.cmake \
 signs it ad hoc after JUCE's last POST_BUILD step. If it still fails, a step added after that one changed the bundle.\" \
 >&2; exit 1; }" sh "$<TARGET_BUNDLE_DIR:${_hba_bundle}>")
+    endforeach()
+endfunction()
+
+# Every CLAP the product builds plays in a host of the studio's own (modules/plugin-host/testing/clap_probe.cpp), with
+# the checks its plug-in target names in HBA_CLAP_PROBE: --infinite <Parameter>=<value> for a setting whose tail is
+# infinite, --swap <Parameter>=<a>,<b> for a setting whose state load replaces what the audio thread plays.
+function(hba_add_clap_host_tests)
+    get_property(plugins DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_CLAP_TARGETS)
+    if(NOT plugins)
+        return()
+    endif()
+    if(NOT TARGET hba_clap_probe)
+        add_executable(hba_clap_probe "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/clap_probe.cpp")
+        target_compile_features(hba_clap_probe PRIVATE cxx_std_20)
+        target_link_libraries(hba_clap_probe PRIVATE clap-core ${CMAKE_DL_LIBS})
+        hba_build_for_host_only(hba_clap_probe)
+    endif()
+    foreach(plugin IN LISTS plugins)
+        set(clap ${plugin}_CLAP)
+        if(APPLE)
+            set(path "$<TARGET_BUNDLE_DIR:${clap}>")
+        else()
+            set(path "$<TARGET_FILE:${clap}>")
+        endif()
+        get_target_property(checks ${plugin} HBA_CLAP_PROBE)
+        if(NOT checks)
+            set(checks "")
+        endif()
+        add_test(NAME "${clap} plays in a CLAP host" COMMAND hba_clap_probe "$<TARGET_FILE:${clap}>" "${path}" ${checks})
     endforeach()
 endfunction()
 

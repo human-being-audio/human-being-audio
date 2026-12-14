@@ -83,7 +83,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 
 TEST_CASE("Aperture's factory presets are the host's programs, picked as the library picks them",
           "[plugin][programs]") {
-    static const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
+    const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
     const auto decay = ap::ParamId::decay;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);

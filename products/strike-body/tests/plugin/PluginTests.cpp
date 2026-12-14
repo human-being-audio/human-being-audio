@@ -435,7 +435,9 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     model.redo();
     CHECK(model.macroName(2) == "Crack");
 
+    const auto original = model.modCurve(0);
     const auto drawn = hba::dsp::curves::make({{0.0f, 1.0f}, {0.5f, 0.0f, 0.5f}});
+    REQUIRE(original != drawn);
     model.beginCurveEdit();
     model.setModCurve(0, drawn);
     CHECK(model.modCurve(0) == drawn);
@@ -445,7 +447,7 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     model.toggleAB();
     CHECK(model.modCurve(0) == drawn);
     model.undo();
-    CHECK(model.modCurve(0) == sb::defaultModCurves()[0]);
+    CHECK(model.modCurve(0) == original);
 }
 
 TEST_CASE("The About page draws the logotype at the proportions of the logotype it embeds", "[plugin]") {
@@ -533,8 +535,10 @@ TEST_CASE("A Strike Body session starts from the defaults: what it does not carr
     auto& a = *aOwned;
     juce::MemoryBlock saved;
     a.getStateInformation(saved);
-    const std::array<sb::ParamId, 4> missing{sb::ParamId::macro1, sb::ParamId::force, sb::ParamId::ghostBelow,
-                                             sb::ParamId::env1Time};
+    const std::array<sb::ParamId, 10> missing{sb::ParamId::macro1,     sb::ParamId::force,     sb::ParamId::ghostBelow,
+                                              sb::ParamId::env1Time,   sb::ParamId::dynamics,  sb::ParamId::attackWidth,
+                                              sb::ParamId::widthTime,  sb::ParamId::clapHands, sb::ParamId::clapGap,
+                                              sb::ParamId::clapTexture};
     auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
     REQUIRE(xml != nullptr);
     for (const auto id : missing)

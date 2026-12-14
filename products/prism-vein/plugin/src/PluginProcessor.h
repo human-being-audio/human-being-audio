@@ -107,7 +107,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::array<float, kMaxRenderFrames> monoScratchR_{};
 
     std::atomic<bool> pendingPrepare_{false};
-    bool bypassed_ = false; // audio thread only: the last block was bypassed
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};
