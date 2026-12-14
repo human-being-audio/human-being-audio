@@ -194,6 +194,9 @@ void Processor::setStateInformation(const void* data, int size) {
 }
 } // namespace afterbar
 
+juce::File (*afterbar::Processor::playerSettings)() = [] {
+    return hba::host::EditorScaleDefault(JucePlugin_Name).file();
+};
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new afterbar::Processor(hba::host::EditorScaleDefault(JucePlugin_Name).file());
+    return new afterbar::Processor(afterbar::Processor::playerSettings());
 }

@@ -14,6 +14,7 @@ using namespace afterbar;
 namespace {
 // No test may reach the system's vault, so every account in this binary starts with one that holds no key and refuses
 // to read, write or delete. A test that needs a key holds a Machine, which gives the process's account a fake vault.
+// Nor may one read the player's settings: a processor made as a host makes it gets no settings file.
 std::atomic<int> refused{0};
 std::string refuse(Credential action, const std::string&) {
     if (action == Credential::exists)
@@ -25,7 +26,10 @@ std::string refuse(Credential action, const std::string&) {
 class Hermetic final : public Catch::EventListenerBase {
   public:
     using EventListenerBase::EventListenerBase;
-    void testRunStarting(const Catch::TestRunInfo&) override { Account::systemVault = refuse; }
+    void testRunStarting(const Catch::TestRunInfo&) override {
+        Account::systemVault = refuse;
+        Processor::playerSettings = [] { return juce::File{}; };
+    }
     void testCasePartialStarting(const Catch::TestCaseInfo&, uint64_t) override {
         refused = 0;
         if (auto shared = juce::SharedResourcePointer<Account>::getSharedObjectWithoutCreating())

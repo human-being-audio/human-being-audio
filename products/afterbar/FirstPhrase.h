@@ -311,14 +311,13 @@ class FirstPhrase final : public juce::Component {
             title = audio ? "Recording" : clip->drums ? "Drums" : type == Voice::poly ? "Harmony" : "Melody";
         song.addPart(title, type);
         auto& lane = song.lane();
-        if (type == Voice::drums)
-            lane.kit.kit = kits.get();
         lane.a = source;
         if (channel)
             lane.channel = channel;
         lane.bendRange = source->bendRange;
         name.setText(String::fromUTF8(lane.name.c_str()), false);
-        voice.setSelectedId(voiceItem(lane), dontSendNotification);
+        // The menu offers the kit chosen last. The part takes it with Use phrase, which reads the notes through it.
+        voice.setSelectedId(voiceItem(type, kits.get()), dontSendNotification);
         renderPreview();
         return song;
     }

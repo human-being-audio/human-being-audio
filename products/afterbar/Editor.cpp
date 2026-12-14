@@ -383,6 +383,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         });
         return sent;
     }
+    // A kit becomes the one new drum parts take once a part plays it: a change the project refused chose nothing.
+    void remember(int item) {
+        const auto kit = itemKit(item);
+        const auto song = p.book.get();
+        if (kit && std::ranges::any_of(song.lanes,
+                                       [&](const Lane& l) { return l.voice == Voice::drums && l.kit.kit == *kit; }))
+            p.lastKit.set(*kit);
+    }
     void choose(int i, int slot) {
         if (busy())
             return;
@@ -679,12 +687,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             const int item = voice.getSelectedId();
             change([&](Song& s) {
                 useVoice(s.lane(), item);
-                if (auto kit = itemKit(item)) {
-                    p.lastKit.set(*kit);
+                if (itemKit(item))
                     tell(String(s.lane().name) + " sends " + keysName(s.lane()) +
                          " on MIDI out, clip drag and export.");
-                }
             });
+            remember(item);
         };
         button(rewind, "Rewind", 430, 327, 78, [this] { seek(0); });
         rewind.setTooltip("Play from the start of this view. Click the bar ruler to start anywhere.");
@@ -923,7 +930,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      keysName(s.lane()) + ".");
             });
         };
-        sheet.kitChosen = [this](drums::Kit kit) { p.lastKit.set(kit); };
+        sheet.kitChosen = [this](drums::Kit kit) { remember(voiceItem(Voice::drums, kit)); };
         start.changed = [this] {
             problem = false;
             refresh();
@@ -957,8 +964,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             s.lane().name = title.toStdString();
             const int item = start.voice.getSelectedId();
             useVoice(s.lane(), item);
-            if (auto kit = itemKit(item))
-                p.lastKit.set(*kit);
             auto& lane = s.lane();
             const bool kit = lane.voice == Voice::drums;
             if (kit)
@@ -971,6 +976,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             commit(std::move(s), midi ? "MIDI ready. Drop a WAV below the notes or choose Print sound to add "
                                         "instrument tone before generating."
                                       : "Source ready in A. Check the request and estimate before generating.");
+            remember(item);
         };
         start.again.onClick = [this] {
             stopPreview();

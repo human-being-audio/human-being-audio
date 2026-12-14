@@ -109,9 +109,9 @@ class Panel final : public juce::Component {
             l.arpSource = source;
         }
         close();
+        commit(std::move(layout));
         if (auto kit = itemKit(item); kit && chosen && kitChosen)
             kitChosen(*kit);
-        commit(std::move(layout));
     }
 
   public:

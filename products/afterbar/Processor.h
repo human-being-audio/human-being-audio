@@ -17,7 +17,8 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void handleAsyncUpdate() override;
 
   public:
-    // Only createPluginFilter names the player's settings file, so no test reads or writes it.
+    // The player's settings file, which createPluginFilter alone asks for. The tests answer with none.
+    static juce::File (*playerSettings)();
     explicit Processor(juce::File settings = {});
     ~Processor() override;
     std::shared_ptr<Work> running, completed;
