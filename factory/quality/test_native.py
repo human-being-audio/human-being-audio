@@ -522,10 +522,17 @@ class NativeQualityTests(unittest.TestCase):
             results = results or {}
             run = {job: {"result": results.get(job, "success" if job in plan["jobs"] else "skipped"), "outputs": {}}
                    for job in needs}
-            run["plan"] = {"result": "success", "outputs": {"jobs": json.dumps(plan["jobs"])}}
+            run["plan"] = {"result": results.get("plan", "success"), "outputs": {"jobs": json.dumps(plan["jobs"])}}
             run.pop(missing, None)
             return subprocess.run(["jq", "-e", program.group(1)], input=json.dumps(run), text=True,
                                   stdout=subprocess.DEVNULL).returncode == 0
+
+        tests = ["factory/quality/test_performance.py"]
+        self.assertTrue(passes(self.pull_request(tests)))
+        self.assertFalse(passes(self.pull_request(tests), {"plan": "failure"}))
+        research = self.pull_request(tests + ["research/performance/probe.cpp"])
+        self.assertTrue(passes(research))
+        self.assertFalse(passes(research, {"format": "failure"}))
 
         shared = ["modules/visage-ui/include/hba/kit/controls.h"]
         pull_request = native.plan_checks(CATALOGUE, shared, event="pull_request")
@@ -868,6 +875,23 @@ class NativeQualityTests(unittest.TestCase):
                          ".github/workflows/retire.yml"):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
+
+    def test_quality_unit_tests_leave_the_plan_to_the_other_changes(self):
+        research = [f"research/performance/{name}" for name in ("README.md", "probe.cpp", "report.py", "run.py")]
+        performance = "factory/quality/test_performance.py"
+        for event in native.EVENTS:
+            for tests, other in ((performance, []), ("factory/quality/test_native.py", []), (performance, research)):
+                for product in ([], ["products/afterbar/tests/AboutTests.cpp"]):
+                    with self.subTest(event=event, tests=tests, other=other, product=product):
+                        expected = native.plan_checks(CATALOGUE, other + product, event=event)
+                        actual = native.plan_checks(CATALOGUE, [tests] + other + product, event=event)
+                        self.assertEqual(actual, expected)
+                        if not product:
+                            self.assertEqual(actual["jobs"], ["format"] if other else [])
+            for name in ("native.py", "test_unknown.py"):
+                plan = native.plan_checks(CATALOGUE, [f"factory/quality/{name}"], event=event)
+                self.assertEqual(plan["products"], CATALOGUE)
+                self.assertIn("modules", plan["jobs"])
 
     def test_files_no_build_reads_select_no_jobs(self):
         for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",

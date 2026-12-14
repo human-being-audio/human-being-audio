@@ -26,7 +26,8 @@ TIDY_SETTINGS = {".clang-tidy"}
 NO_BUILD_INPUTS = {".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
                    "factory/quality/test_ci_summary.py",
                    "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py",
-                   "factory/quality/test_catalog.py"}
+                   "factory/quality/test_catalog.py", "factory/quality/test_native.py",
+                   "factory/quality/test_performance.py"}
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
