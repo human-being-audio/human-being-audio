@@ -165,7 +165,7 @@ struct Engine::Impl {
     std::uint64_t activeHold = 0;
     TelemetrySnapshot telemetry{};
 
-    void prepare(double sr, int /*maxBlock*/, int factor) {
+    void prepare(double sr, int factor) {
         sampleRate = std::max(sr, 22050.0);
         osFactor = (factor == 2 || factor == 4 || factor == 8) ? factor : 4;
         osRate = sampleRate * static_cast<double>(osFactor);
@@ -299,6 +299,13 @@ struct Engine::Impl {
             releaseNotePpq = notePpqNow; // the last key let go: an Envelope modulator releases from here
     }
 
+    // Fit's smoothed cos/sin pair brought back onto the circle: a pair that crosses the centre on a half turn plays
+    // 0 degrees there.
+    static std::array<double, 2> fitOnCircle(double c, double s) noexcept HBA_NONBLOCKING {
+        const double norm = std::hypot(c, s);
+        return norm > 1.0e-5 ? std::array{c / norm, s / norm} : std::array{1.0, 0.0};
+    }
+
     static double pushDelay2(std::array<double, 2>& d, double x) noexcept HBA_NONBLOCKING {
         const double out = d[1];
         d[1] = d[0];
@@ -333,6 +340,26 @@ struct Engine::Impl {
             outL = midDel + sideWet;
             outR = midDel - sideWet;
         }
+    }
+
+    // The lattice that plays becomes the one that fades out (equal power, 10 ms), and a fresh one fades in at the
+    // new settings.
+    void beginModeFade(Topology topology, DrivePos drivePos, StereoMode stereoMode) noexcept HBA_NONBLOCKING {
+        prevTopology = activeTopology;
+        prevDrivePos = activeDrivePos;
+        prevStereoMode = activeStereoMode;
+        prevMakeupL = makeupL;
+        prevMakeupR = makeupR;
+        xfadeLattice = lattice;
+        xfadeMsPassDelay = msPassDelay;
+        for (auto& lat : lattice)
+            lat.reset();
+        msPassDelay = {};
+        activeTopology = topology;
+        activeDrivePos = drivePos;
+        activeStereoMode = stereoMode;
+        xfadeMix = 0.0;
+        snapNewMakeup = true;
     }
 
     // The control tick: every source's value now, the modulators run, the routes summed, every destination as it
@@ -396,29 +423,12 @@ struct Engine::Impl {
         const double glideSec = static_cast<double>(params[ParamId::glide]) * 0.001 / kFollowerTimeConstants;
         const double glideCoef = glideSec > 1.0e-5 ? hba::dsp::onePoleCoef(glideSec, 1.0 / sampleRate) : 1.0;
 
-        // Trigger click-free 10 ms equal-power crossfade if Topology, DrivePos, or Routing changed.
         if (!modeInitialised) {
             activeTopology = prevTopology = topology;
             activeDrivePos = prevDrivePos = drivePos;
             activeStereoMode = prevStereoMode = stereoMode;
             xfadeMix = 1.0;
             modeInitialised = true;
-        } else if (topology != activeTopology || drivePos != activeDrivePos || stereoMode != activeStereoMode) {
-            prevTopology = activeTopology;
-            prevDrivePos = activeDrivePos;
-            prevStereoMode = activeStereoMode;
-            prevMakeupL = makeupL;
-            prevMakeupR = makeupR;
-            xfadeLattice = lattice;
-            xfadeMsPassDelay = msPassDelay;
-            for (auto& lat : lattice)
-                lat.reset();
-            msPassDelay = {};
-            activeTopology = topology;
-            activeDrivePos = drivePos;
-            activeStereoMode = stereoMode;
-            xfadeMix = 0.0;
-            snapNewMakeup = true;
         }
 
         const double targetLimit = params.on(ParamId::limit) ? 1.0 : 0.0;
@@ -430,6 +440,12 @@ struct Engine::Impl {
         const auto holdSamples = static_cast<std::uint64_t>(kActiveHoldSec * sampleRate);
 
         for (int n = 0; n < numSamples; ++n) {
+            // A new Topology, Drive At or Routing crossfades in from a fresh lattice over 10 ms. One asked for
+            // while a crossfade runs waits for its end: the lattice fading out still sounds until then.
+            if (xfadeMix >= 1.0 &&
+                (topology != activeTopology || drivePos != activeDrivePos || stereoMode != activeStereoMode))
+                beginModeFade(topology, drivePos, stereoMode);
+
             const double ppq = transport.playing ? transport.ppq + quartersPerSample * n : freePpq;
             if (!transport.playing)
                 freePpq += quartersPerSample;
@@ -464,11 +480,8 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            const double scFit = fitCos.step(targetFitCos, controlCoef);
-            const double ssFit = fitSin.step(targetFitSin, controlCoef);
-            const double fitNorm = std::hypot(scFit, ssFit);
-            const double cFit = fitNorm > 1.0e-5 ? (scFit / fitNorm) : 1.0;
-            const double sFit = fitNorm > 1.0e-5 ? (ssFit / fitNorm) : 0.0;
+            const auto [cFit, sFit] =
+                fitOnCircle(fitCos.step(targetFitCos, controlCoef), fitSin.step(targetFitSin, controlCoef));
 
             const auto target = [this](ParamId id) noexcept HBA_NONBLOCKING { return static_cast<double>(played[id]); };
             const double sX = morphX.step(target(ParamId::morphX), controlCoef);
@@ -717,8 +730,17 @@ struct Engine::Impl {
         put(ParamId::spread, sSpread);
         put(ParamId::mix, sMix);
         put(ParamId::subSplit, sSubHz);
+        put(ParamId::fmAmount, fmAmount.value());
         put(ParamId::inputGain, hba::dsp::gainToDb(std::max(inputGain.value(), 1.0e-6)));
         put(ParamId::outputGain, hba::dsp::gainToDb(std::max(outputGain.value(), 1.0e-6)));
+        put(ParamId::ceiling, hba::dsp::gainToDb(std::max(ceiling.value(), 1.0e-6)));
+        put(ParamId::envSens, hba::dsp::gainToDb(std::max(envSensGain.value(), 1.0e-6)));
+        // Fit is the angle of the pair that plays, wrapped as the parameter wraps, onto [0, 360): an angle a hair
+        // under 360 that rounds to it reads as 0.
+        const auto [cFit, sFit] = fitOnCircle(fitCos.value(), fitSin.value());
+        const auto& fitInfo = modDestInfo(*modDestFor(ParamId::fit));
+        const double fit = hba::core::displayValue(fitInfo, std::atan2(sFit, cFit) * (180.0 / hba::dsp::kPi));
+        put(ParamId::fit, static_cast<float>(fit) < static_cast<float>(fitInfo.max) ? fit : fitInfo.min);
         for (std::size_t s = 0; s < t.source.size(); ++s)
             t.source[s] = static_cast<float>(sources[s]);
         t.route = sends;
@@ -739,9 +761,7 @@ struct Engine::Impl {
 Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
-    impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
-}
+void Engine::prepare(double sampleRate, int oversamplingFactor) { impl_->prepare(sampleRate, oversamplingFactor); }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }

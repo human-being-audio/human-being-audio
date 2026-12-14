@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <tuple>
 #include <vector>
 
@@ -42,7 +43,7 @@ float played(const pf::Engine& eng, pf::ParamId id) { return eng.telemetry().pla
 
 TEST_CASE("Changing the cube or replacing and clearing a playing imprint refreshes the corners", "[engine]") {
     pf::Engine e;
-    e.prepare(48000.0, 512, 4);
+    e.prepare(48000.0, 4);
     e.setRoutes({});
     auto p = pf::Params::defaults();
     p[pf::ParamId::morphX] = 0.0f;
@@ -75,7 +76,7 @@ TEST_CASE("Changing the cube or replacing and clearing a playing imprint refresh
 
 TEST_CASE("Block-size independence across regular and irregular host buffers", "[engine]") {
     constexpr double fs = 48000.0;
-    constexpr int total = 2048;
+    constexpr int total = 12000;
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::motion] = 0.85f;
@@ -91,33 +92,43 @@ TEST_CASE("Block-size independence across regular and irregular host buffers", "
             + 0.35 * std::sin(kTwoPi * 332.0 * t) + 0.2 * std::sin(kTwoPi * 1135.0 * t));
     }
 
-    auto renderWithChunk = [&](int chunk) {
+    // Blocks taken in turn from `sizes`.
+    auto renderWithBlocks = [&](const std::vector<int>& sizes) {
         pf::Engine eng;
-        eng.prepare(fs, 512, 4);
+        eng.prepare(fs, 4);
         std::vector<float> outL = srcL, outR = srcR;
         const double qps = 172.0 / 60.0 / fs;
-        for (int pos = 0; pos < total; pos += chunk) {
-            const int n = std::min(chunk, total - pos);
+        std::size_t next = 0;
+        for (int pos = 0; pos < total;) {
+            const int n = std::min(sizes[next], total - pos);
+            next = (next + 1) % sizes.size();
             pf::Transport tr { 172.0, pos * qps, true };
             eng.process(params, tr, outL.data() + pos, outR.data() + pos, n);
+            pos += n;
         }
         return std::pair { outL, outR };
     };
 
-    const auto [refL, refR] = renderWithChunk(512);
-    for (int chunk : {1, 7, 64, 257}) {
-        const auto [curL, curR] = renderWithChunk(chunk);
-        for (int i = 0; i < total; ++i) {
-            REQUIRE(curL[static_cast<std::size_t>(i)] == refL[static_cast<std::size_t>(i)]);
-            REQUIRE(curR[static_cast<std::size_t>(i)] == refR[static_cast<std::size_t>(i)]);
-        }
+    // From one sample to the whole render in one block, and a host's sizes changing from block to block: the engine
+    // runs sample by sample and keeps nothing sized by a block, so every cut of the same audio plays it the same.
+    const auto [refL, refR] = renderWithBlocks({512});
+    for (const auto& sizes :
+         std::vector<std::vector<int>>{{1}, {7}, {64}, {257}, {8192}, {total}, {3, 4096, 1, 700, 2, 64, 1500}}) {
+        const auto [curL, curR] = renderWithBlocks(sizes);
+        int differs = -1;
+        for (int i = 0; i < total && differs < 0; ++i)
+            if (curL[static_cast<std::size_t>(i)] != refL[static_cast<std::size_t>(i)] ||
+                curR[static_cast<std::size_t>(i)] != refR[static_cast<std::size_t>(i)])
+                differs = i;
+        CAPTURE(sizes, differs);
+        CHECK(differs == -1);
     }
 }
 
 TEST_CASE("BIBO stability under extreme audio-rate X/Y/Z sweeps and full resonance", "[engine]") {
     constexpr double fs = 48000.0;
     pf::Engine eng;
-    eng.prepare(fs, 128, 4);
+    eng.prepare(fs, 4);
 
     std::uint32_t seed = 0x1337c0deu;
     std::array<float, 128> bufL {}, bufR {};
@@ -163,7 +174,7 @@ TEST_CASE("Sub Lock preserves mono low end while Stereo Spread widens mids", "[e
     constexpr int total = 8192;
 
     pf::Engine eng;
-    eng.prepare(fs, 256, 4);
+    eng.prepare(fs, 4);
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::subLock] = 1.0f;
@@ -207,7 +218,7 @@ TEST_CASE("Modulating Drive with maximum Asym on silence emits no CV thump", "[e
 
     for (int f = 0; f < static_cast<int>(pf::choices::foldType.size()); ++f) {
         pf::Engine eng;
-        eng.prepare(fs, 128, 4);
+        eng.prepare(fs, 4);
 
         auto params = pf::Params::defaults();
         params[pf::ParamId::foldType] = static_cast<float>(f);
@@ -242,7 +253,7 @@ TEST_CASE("Drive crossing 5% never steps the level: the serial cascade's stage l
     // A saw with a partial on every resonance, Res full, Serial: the output's level once it has settled.
     const auto levelDb = [](float drive, float inputDb) {
         pf::Engine eng;
-        eng.prepare(48000.0, 256, 4);
+        eng.prepare(48000.0, 4);
         eng.setRoutes(pf::ModRoutes{});
         auto params = pf::Params::defaults();
         params[pf::ParamId::drive] = drive;
@@ -285,7 +296,7 @@ TEST_CASE("Live Shaper switching across all 11 ADAA2 models is click-free", "[en
     constexpr int block = 256;
 
     pf::Engine eng;
-    eng.prepare(fs, block, 4);
+    eng.prepare(fs, 4);
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::drive] = 0.8f;
@@ -338,7 +349,7 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch) modulates X/Y/Z and Drive smo
 
     auto renderWith = [&](auto configure) {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         configure(eng);
         std::vector<float> outL = srcL, outR = srcR;
         for (int pos = 0; pos < total; pos += 256) {
@@ -388,7 +399,7 @@ TEST_CASE("MIDI expression (CC1, CC74, aftertouch) modulates X/Y/Z and Drive smo
 TEST_CASE("Pitch bend moves Freq by the bent semitones through its route, whatever the Glide", "[engine]") {
     constexpr double fs = 48000.0;
     pf::Engine eng;
-    eng.prepare(fs, 256, 4);
+    eng.prepare(fs, 4);
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::glide] = 700.0f; // slow note glide
@@ -412,7 +423,7 @@ TEST_CASE("Limit OFF decouples headroom from Ceiling while preserving +12 dBFS s
     // 1) +4 dBFS dry signal with Limit OFF and Ceiling = -12 dB passes unclipped (> 1.45 linear).
     {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         auto params = pf::Params::defaults();
         params[pf::ParamId::limit] = 0.0f;
         params[pf::ParamId::ceiling] = -12.0f;
@@ -437,7 +448,7 @@ TEST_CASE("Limit OFF decouples headroom from Ceiling while preserving +12 dBFS s
     // 2) Extreme +24 dB input + +24 dB output with Limit OFF stays safely capped under +12 dBFS (~4.05).
     {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         auto params = pf::Params::defaults();
         params[pf::ParamId::limit] = 0.0f;
         params[pf::ParamId::inputGain] = 24.0f;
@@ -466,7 +477,7 @@ TEST_CASE("Limit ON with low Ceiling (-12 dB) safety-clips fast overshoots near 
     constexpr double fs = 48000.0;
     constexpr int block = 256;
     pf::Engine eng;
-    eng.prepare(fs, block, 4);
+    eng.prepare(fs, 4);
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::limit] = 1.0f;
@@ -511,7 +522,7 @@ TEST_CASE("Fit 355->5 deg wrap and live Cube/Topology/Stages/DrivePos/Routing sw
     constexpr int block = 256;
 
     pf::Engine eng;
-    eng.prepare(fs, block, 4);
+    eng.prepare(fs, 4);
 
     auto params = pf::Params::defaults();
     params[pf::ParamId::motion] = 0.0f;
@@ -599,6 +610,126 @@ TEST_CASE("Fit 355->5 deg wrap and live Cube/Topology/Stages/DrivePos/Routing sw
     }
 }
 
+namespace {
+
+struct ParamChange {
+    int at; // the sample a block starts at
+    pf::ParamId id;
+    float value;
+};
+using Stereo = std::pair<std::vector<float>, std::vector<float>>;
+
+// A 60 Hz and a 440 Hz sine, the right channel's turned against the left's so Mid and Side both carry them, through
+// the lattice at Resonance 0.9 with the limiter off: smooth enough that a click is the output's largest step from one
+// sample to the next (a saw's own edges, 0.6 a sample, would hide one). Played in blocks of `block`, cut where a
+// change comes.
+Stereo playChanges(pf::Params params, const std::vector<ParamChange>& changes, int block, int total) {
+    params[pf::ParamId::res] = 0.9f;
+    params[pf::ParamId::limit] = 0.0f;
+    params[pf::ParamId::motion] = 0.0f;
+    pf::Engine eng;
+    eng.prepare(48000.0, 4);
+    eng.setRoutes(pf::ModRoutes{});
+    Stereo out{std::vector<float>(static_cast<std::size_t>(total)),
+               std::vector<float>(static_cast<std::size_t>(total))};
+    for (int i = 0; i < total; ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        const auto at = static_cast<std::size_t>(i);
+        out.first[at] = static_cast<float>(0.35 * std::sin(kTwoPi * 60.0 * t) + 0.25 * std::sin(kTwoPi * 440.0 * t));
+        out.second[at] =
+            static_cast<float>(0.35 * std::sin(kTwoPi * 60.0 * t + 1.0) + 0.25 * std::sin(kTwoPi * 440.0 * t + 0.7));
+    }
+    std::size_t next = 0;
+    for (int pos = 0; pos < total;) {
+        for (; next < changes.size() && changes[next].at == pos; ++next)
+            params[changes[next].id] = changes[next].value;
+        const int end = std::min(next < changes.size() ? changes[next].at : total, pos + block);
+        eng.process(params, pf::Transport{}, out.first.data() + pos, out.second.data() + pos, end - pos);
+        pos = end;
+    }
+    return out;
+}
+
+double largestStep(const Stereo& x, int from) {
+    double step = 0.0;
+    for (std::size_t i = static_cast<std::size_t>(std::max(from, 1)); i < x.first.size(); ++i)
+        for (const auto* channel : {&x.first, &x.second})
+            step =
+                std::max(step, std::abs(static_cast<double>((*channel)[i]) - static_cast<double>((*channel)[i - 1])));
+    return step;
+}
+
+int firstDifference(const Stereo& a, const Stereo& b) {
+    for (std::size_t i = 0; i < a.first.size(); ++i)
+        if (a.first[i] != b.first[i] || a.second[i] != b.second[i])
+            return static_cast<int>(i);
+    return -1;
+}
+
+} // namespace
+
+TEST_CASE("A second Topology, Drive At or Routing change inside the 10 ms crossfade waits for it and never clicks",
+          "[engine]") {
+    constexpr int kFirst = 12000;         // 250 ms settled
+    constexpr int kFade = 480;            // 10 ms
+    constexpr int kTotal = kFirst + 2400; // and 50 ms after the first change
+    struct Case {
+        const char* name;
+        ParamChange first, second;
+    };
+    const auto choice = [](pf::ParamId id, auto value) { return ParamChange{0, id, static_cast<float>(value)}; };
+    const std::array cases{
+        Case{"Topology", choice(pf::ParamId::topology, pf::Topology::parallel),
+             choice(pf::ParamId::topology, pf::Topology::hybrid)},
+        Case{"Drive At", choice(pf::ParamId::drivePos, pf::DrivePos::post),
+             choice(pf::ParamId::drivePos, pf::DrivePos::pre)},
+        Case{"Routing", choice(pf::ParamId::stereoMode, pf::StereoMode::side),
+             choice(pf::ParamId::stereoMode, pf::StereoMode::mid)},
+        Case{"Topology, then Drive At", choice(pf::ParamId::topology, pf::Topology::parallel),
+             choice(pf::ParamId::drivePos, pf::DrivePos::post)},
+    };
+    const auto defaults = pf::Params::defaults();
+    const auto at = [](ParamChange change, int sample) {
+        change.at = sample;
+        return change;
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.name);
+        // Each change alone (the first from the defaults, the second from where the first leaves them), and the two
+        // with the second just after the first crossfade ends: how far each steps the output, and when that second
+        // change is heard.
+        const Stereo first = playChanges(defaults, {at(c.first, kFirst)}, 256, kTotal);
+        auto settled = defaults;
+        settled[c.first.id] = c.first.value;
+        const Stereo afterFade =
+            playChanges(defaults, {at(c.first, kFirst), at(c.second, kFirst + kFade + 16)}, 256, kTotal);
+        const double alone = std::max({largestStep(first, kFirst),
+                                       largestStep(playChanges(settled, {at(c.second, kFirst)}, 256, kTotal), kFirst),
+                                       largestStep(afterFade, kFirst)});
+        const int heardAfterFade = firstDifference(afterFade, first);
+        for (const int gap : {1, 8, 64, 256, 470}) {
+            // Played in blocks of the gap, the two changes come in blocks one after the other.
+            for (const int block : {gap, 100}) {
+                const Stereo both =
+                    playChanges(defaults, {at(c.first, kFirst), at(c.second, kFirst + gap)}, block, kTotal);
+                const double step = largestStep(both, kFirst);
+                CAPTURE(gap, block, step, alone);
+                INFO("a second change " << gap << " samples into the first's crossfade steps the output by " << step
+                                        << " against " << alone
+                                        << " for the changes apart: the lattice fading out must sound until the "
+                                           "crossfade ends, and only then fade out what played");
+                CHECK(step <= 1.05 * alone);
+                const int heard = firstDifference(both, first);
+                INFO("the second change is heard at sample " << heard << ", and at " << heardAfterFade
+                                                             << " when it comes 16 samples after the first crossfade "
+                                                                "ends: it must play once that crossfade ends");
+                CHECK(heard >= 0);
+                CHECK(heard < heardAfterFade);
+            }
+        }
+    }
+}
+
 TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int block = 256;
@@ -616,7 +747,7 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
     // Input mode responds to main signal
     {
         pf::Engine eng;
-        eng.prepare(fs, block, 4);
+        eng.prepare(fs, 4);
         eng.setRoutes(routes);
         params[pf::ParamId::envSource] = static_cast<float>(pf::EnvSource::input);
         std::array<float, block> l{}, r{};
@@ -636,7 +767,7 @@ TEST_CASE("Envelope Follower tracks main Input and Sidechain bus independently",
     // Sidechain mode ignores loud main input when sidechain is silent, then rises when sidechain hits.
     {
         pf::Engine eng;
-        eng.prepare(fs, block, 4);
+        eng.prepare(fs, 4);
         eng.setRoutes(routes);
         params[pf::ParamId::envSource] = static_cast<float>(pf::EnvSource::sidechain);
         std::array<float, block> l{}, r{}, scSilent{}, scLoud{};
@@ -677,7 +808,7 @@ TEST_CASE("The follower rises and falls as the Follow page draws it: 90% of the 
     params[pf::ParamId::envAttack] = 40.0f;
     params[pf::ParamId::envRelease] = 500.0f;
     pf::Engine eng;
-    eng.prepare(fs, block, 4);
+    eng.prepare(fs, 4);
     eng.setRoutes(pf::ModRoutes{});
     std::array<float, block> l{}, r{}, sc{};
     const auto run = [&](float level) {
@@ -710,7 +841,7 @@ TEST_CASE("Audio-rate Filter FM (Input, Sidechain, Pitch Sine) modulates cutoff 
 
     auto renderFm = [&](float fmAmt, pf::FmSource src) {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         auto params = pf::Params::defaults();
         params[pf::ParamId::motion] = 0.0f;
         params[pf::ParamId::fmAmount] = fmAmt;
@@ -750,7 +881,7 @@ TEST_CASE("Mid and Side stereo routing cleanly isolate their respective componen
     // Pure Side input (L = +s, R = -s) into Mid routing: Side passes uncolored, Mid stays ~0.
     {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         auto params = pf::Params::defaults();
         params[pf::ParamId::stereoMode] = static_cast<float>(pf::StereoMode::mid);
         params[pf::ParamId::subLock] = 0.0f;
@@ -781,7 +912,7 @@ TEST_CASE("Mid and Side stereo routing cleanly isolate their respective componen
     // Pure Mid input (L = +s, R = +s) into Side routing: Mid passes cleanly, Side stays ~0.
     {
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         auto params = pf::Params::defaults();
         params[pf::ParamId::stereoMode] = static_cast<float>(pf::StereoMode::side);
         params[pf::ParamId::subLock] = 0.0f;
@@ -812,9 +943,9 @@ TEST_CASE("Mid and Side stereo routing cleanly isolate their respective componen
 
 TEST_CASE("PDC latency includes oversampling HIIR group delay, lattice delay, and limiter lookahead", "[engine]") {
     pf::Engine eng2, eng4, eng8;
-    eng2.prepare(48000.0, 256, 2);
-    eng4.prepare(48000.0, 256, 4);
-    eng8.prepare(48000.0, 256, 8);
+    eng2.prepare(48000.0, 2);
+    eng4.prepare(48000.0, 4);
+    eng8.prepare(48000.0, 8);
     CHECK(eng2.oversamplingFactor() == 2);
     CHECK(eng4.oversamplingFactor() == 4);
     CHECK(eng8.oversamplingFactor() == 8);
@@ -826,7 +957,7 @@ TEST_CASE("PDC latency includes oversampling HIIR group delay, lattice delay, an
     for (double fs : {44100.0, 48000.0, 96000.0}) {
         for (int factor : {2, 4, 8}) {
             pf::Engine eng;
-            eng.prepare(fs, 256, factor);
+            eng.prepare(fs, factor);
             auto params = pf::Params::defaults();
             params[pf::ParamId::mix] = 0.0f;
             params[pf::ParamId::subLock] = 0.0f;
@@ -883,8 +1014,8 @@ TEST_CASE("Free Hz modulators are BPM-independent, phase-locked across Follow an
             rSlow[static_cast<std::size_t>(i)] = rFast[static_cast<std::size_t>(i)] = s;
         }
         pf::Engine engSlow, engFast;
-        engSlow.prepare(fs, 256, 4);
-        engFast.prepare(fs, 256, 4);
+        engSlow.prepare(fs, 4);
+        engFast.prepare(fs, 4);
         engSlow.setRoutes(routes);
         engFast.setRoutes(routes);
         engSlow.process(params, {85.0, 1.25, true}, lSlow.data(), rSlow.data(), total);
@@ -922,7 +1053,7 @@ TEST_CASE("Free Hz modulators are BPM-independent, phase-locked across Follow an
         params[pf::ParamId::mod2Phase] = 0.0f;
 
         pf::Engine eng;
-        eng.prepare(fs, 256, 4);
+        eng.prepare(fs, 4);
         std::vector<float> l(4800, 0.1f), r(4800, 0.1f);
         eng.process(params, {120.0, 0.0, true}, l.data(), r.data(), 4800);
         CHECK(eng.telemetry().modClock[0] > 0.09);
@@ -952,7 +1083,7 @@ TEST_CASE("Free Hz modulators are BPM-independent, phase-locked across Follow an
 
         auto renderChunked = [&](int chunkSize) {
             pf::Engine eng;
-            eng.prepare(fs, 512, 4);
+            eng.prepare(fs, 4);
             eng.setRoutes(routes3);
             std::vector<float> l(1024), r(1024);
             for (int i = 0; i < 1024; ++i) {
@@ -982,7 +1113,7 @@ TEST_CASE("Key tracks the played note through its route, gliding 90% of the way 
     constexpr double fs = 48000.0;
     constexpr int block = 48; // 1 ms
     auto eng = std::make_unique<pf::Engine>();
-    eng->prepare(fs, block, 2);
+    eng->prepare(fs, 2);
     eng->setRoutes(routesWith({pf::makeRoute(pf::ModSource::key, pf::ParamId::freq, pf::kKeyFreqAmount)}));
     auto params = pf::Params::defaults();
     params[pf::ParamId::glide] = 100.0f;
@@ -1016,7 +1147,7 @@ TEST_CASE("Key tracks the played note through its route, gliding 90% of the way 
 
 TEST_CASE("A macro moves what it is routed to, and the engine reports every played value", "[engine]") {
     auto eng = std::make_unique<pf::Engine>();
-    eng->prepare(48000.0, 256, 4);
+    eng->prepare(48000.0, 4);
     pf::ModRoutes routes{};
     routes[0] = pf::makeRoute(pf::ModSource::macro1, pf::ParamId::morphX, 0.8f);
     routes[1] = pf::makeRoute(pf::ModSource::macro1, pf::ParamId::outputGain, -0.1f);
@@ -1036,9 +1167,76 @@ TEST_CASE("A macro moves what it is routed to, and the engine reports every play
     CHECK_FALSE(t.active);
 }
 
+TEST_CASE("The engine reports every parameter it smooths as the smoothing plays it: gains in dB, Fit as an angle",
+          "[engine]") {
+    // A step on each, block by block: what remains of the step after n samples of the engine's 4 ms one-pole is
+    // exp(-n / 4 ms). A gain steps as a gain and is reported in dB; Fit steps as its cos/sin pair and is reported
+    // as the pair's angle, wrapped onto [0, 360).
+    constexpr double fs = 48000.0;
+    constexpr int block = 64;
+    enum class As { value, gain, angle };
+    struct Step {
+        pf::ParamId id;
+        float from, to;
+        As as;
+    };
+    using P = pf::ParamId;
+    for (const Step s : {Step{P::morphX, 0.0f, 1.0f, As::value}, Step{P::morphY, 1.0f, 0.0f, As::value},
+                         Step{P::morphZ, 0.0f, 1.0f, As::value}, Step{P::freq, -24.0f, 24.0f, As::value},
+                         Step{P::res, 0.2f, 0.9f, As::value}, Step{P::transform, -1.0f, 1.0f, As::value},
+                         Step{P::drive, 0.0f, 1.0f, As::value}, Step{P::asym, 0.0f, 1.0f, As::value},
+                         Step{P::spread, 0.0f, 1.0f, As::value}, Step{P::mix, 0.0f, 1.0f, As::value},
+                         Step{P::subSplit, 40.0f, 250.0f, As::value}, Step{P::fmAmount, 0.0f, 1.0f, As::value},
+                         Step{P::inputGain, -12.0f, 12.0f, As::gain}, Step{P::outputGain, -12.0f, 0.0f, As::gain},
+                         Step{P::ceiling, -12.0f, 0.0f, As::gain}, Step{P::envSens, -12.0f, 24.0f, As::gain},
+                         Step{P::fit, 350.0f, 20.0f, As::angle}, Step{P::fit, 300.0f, 0.0f, As::angle}}) {
+        pf::Engine eng;
+        eng.prepare(fs, 4);
+        eng.setRoutes(pf::ModRoutes{});
+        auto params = pf::Params::defaults();
+        params[s.id] = s.from;
+        std::array<float, block> l{}, r{};
+        eng.process(params, {}, l.data(), r.data(), block);
+        params[s.id] = s.to;
+        const auto gain = [](double db) { return std::pow(10.0, db / 20.0); };
+        const auto radians = [](double degrees) { return degrees * std::numbers::pi / 180.0; };
+        // How far the reported value is from what the one-pole plays after n samples, in the parameter's unit.
+        const auto miss = [&](float reported, int n) {
+            const double remains = std::exp(-static_cast<double>(n) / (0.004 * fs));
+            const auto toward = [remains](double from, double to) { return to + (from - to) * remains; };
+            switch (s.as) {
+            case As::gain:
+                return std::log10(gain(reported) / toward(gain(s.from), gain(s.to))) * 20.0;
+            case As::angle: {
+                const double c = toward(std::cos(radians(s.from)), std::cos(radians(s.to)));
+                const double sn = toward(std::sin(radians(s.from)), std::sin(radians(s.to)));
+                return std::remainder(reported - std::atan2(sn, c) * 180.0 / std::numbers::pi, 360.0);
+            }
+            case As::value:
+                break;
+            }
+            return reported - toward(s.from, s.to);
+        };
+        INFO("the editor draws what the engine reports: the smoothed value it plays, in the parameter's own unit and "
+             "range, not the target it heads for");
+        for (int b = 1; b <= 20; ++b) {
+            eng.process(params, {}, l.data(), r.data(), block);
+            const float reported = played(eng, s.id);
+            CAPTURE(pf::spec(s.id).name, s.from, s.to, b, reported);
+            CHECK(std::abs(miss(reported, b * block)) < 1.0e-4);
+            CHECK(reported >= pf::spec(s.id).min);
+            CHECK(reported < pf::spec(s.id).max + (s.as == As::angle ? 0.0f : 1.0e-4f));
+        }
+        for (int b = 0; b < 100; ++b)
+            eng.process(params, {}, l.data(), r.data(), block);
+        CAPTURE(pf::spec(s.id).name, s.from, s.to);
+        CHECK(played(eng, s.id) == Catch::Approx(s.to).margin(1.0e-4));
+    }
+}
+
 TEST_CASE("The engine is active while audio flows and for 300 ms after", "[engine]") {
     auto eng = std::make_unique<pf::Engine>();
-    eng->prepare(48000.0, 480, 4);
+    eng->prepare(48000.0, 4);
     auto params = pf::Params::defaults();
     std::array<float, 480> l{}, r{};
     l.fill(0.1f);
@@ -1140,7 +1338,7 @@ TEST_CASE("Pole Field's reported tail covers a resonant burst's decay to -90 dBF
     };
     for (const Case& c : cases) {
         pf::Engine eng;
-        eng.prepare(kTailRate, 256, kTailFactor);
+        eng.prepare(kTailRate, kTailFactor);
         eng.setRoutes(pf::ModRoutes{});
         const double reported = eng.tailSeconds(c.params, pf::ModRoutes{}, pf::ImprintData{});
         INFO(c.name);
@@ -1154,7 +1352,7 @@ TEST_CASE("Pole Field's reported tail covers a resonant burst's decay to -90 dBF
 
 TEST_CASE("Pole Field's reported tail reaches as far as the routes move the poles", "[engine][tail]") {
     pf::Engine eng;
-    eng.prepare(48000.0, 256, 2);
+    eng.prepare(48000.0, 2);
     const auto p = ringing(pf::Topology::serial, 0.3f, 0.0f);
     const double still = eng.tailSeconds(p, pf::ModRoutes{}, pf::ImprintData{});
     pf::ModRoutes sharper{};

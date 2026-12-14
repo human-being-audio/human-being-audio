@@ -36,8 +36,10 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Allocates the oversamplers' and the limiter's buffers. Call outside the audio thread.
-    void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
+    // Sets the rate and the oversampling (2, 4 or 8; anything else plays 4) and allocates the limiter's look-ahead:
+    // call it outside the audio thread. A block may be any length: process() runs sample by sample and holds nothing
+    // sized by a block.
+    void prepare(double sampleRate, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
     // Empties what the effect holds of its input and keeps the notes and controllers: a host's bypass ends
     // with nothing from before it.
