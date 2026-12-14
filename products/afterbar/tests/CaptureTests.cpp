@@ -463,6 +463,22 @@ TEST_CASE("Screenshots: an empty cell's ways in, armed and recording", "[.shots]
     s.processor.setPlayHead(nullptr);
 }
 
+TEST_CASE("Screenshots: the app's empty cell keeps the click and count-in with recording", "[.shots]") {
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    Shots s("app-cell");
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    for (auto size : {juce::Point<int>{}, juce::Point<int>{834, 574}}) {
+        if (size.x)
+            s.editor->setSize(size.x, size.y);
+        const juce::String at = size.x ? " small" : "";
+        s.click("Skip to editor", s.find("First phrase"));
+        s.click("1 B");
+        s.click("Record MIDI");
+        s.shot("ways in" + at);
+        s.click("New");
+    }
+}
+
 TEST_CASE("Record and review a first phrase before committing to a part or sending anything", "[welcome][phrase]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Session s;
