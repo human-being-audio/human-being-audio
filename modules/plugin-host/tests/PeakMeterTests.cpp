@@ -19,6 +19,17 @@ TEST_CASE("Each meter holds its largest peak until read", "[peak]") {
     CHECK(left.takePeak() == 0.2f);
 }
 
+TEST_CASE("A block's sample peaks are the largest magnitude on each side", "[peak]") {
+    const float left[] = {0.1f, -0.8f, 0.3f};
+    const float right[] = {-0.2f, 0.05f, 0.4f};
+    const auto peaks = hba::host::samplePeaks(left, right, 3);
+    CHECK(peaks.left == 0.8f);
+    CHECK(peaks.right == 0.4f);
+    const auto none = hba::host::samplePeaks(left, right, 0);
+    CHECK(none.left == 0.0f);
+    CHECK(none.right == 0.0f);
+}
+
 TEST_CASE("A peak racing the reader belongs to exactly one interval", "[peak]") {
     hba::host::PeakSinceLastRead meter;
     std::barrier rendezvous(2);

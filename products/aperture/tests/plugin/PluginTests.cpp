@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "ap/renamed.h"
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -404,6 +405,24 @@ TEST_CASE("Host bypass nulls against dry audio delayed by reported latency", "[p
         CAPTURE(rate, latency);
         CHECK(bypass.getMagnitude(0, bypass.getNumSamples()) == 0.0f);
     }
+}
+
+TEST_CASE("A bypassed Aperture meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    const auto take = hba::host::meterBypassed<ap::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    REQUIRE(take.playedFrame.engine.fdnLevel + take.playedFrame.engine.dvnLevel > 0.0f);
+    CHECK(take.faults() == "");
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.bpm == take.playedFrame.engine.bpm);
+    CHECK(rest.envLevel == 0.0f);
+    CHECK(rest.dvnLevel == 0.0f);
+    CHECK(rest.fdnLevel == 0.0f);
+    CHECK(rest.duckGain == 1.0f);
+    CHECK(rest.tankGain == 1.0f);
+    CHECK(rest.wallVelocity == 0.0f);
 }
 
 TEST_CASE("MIDI Key and CC expression route cleanly into Aperture parameters", "[plugin]") {
