@@ -3,7 +3,7 @@
 
 #include "Helpers.h"
 #include "Shots.h"
-#include <hba/core/test/environment.h>
+#include "Paid.h"
 #include <iostream>
 #include <condition_variable>
 #include <hba/core/wav.h>
@@ -21,7 +21,7 @@ static juce::String asks(juce::Component& ed, const char* id = "Generate") {
 
 TEST_CASE("Live editor composes a four-bar bridge and exports it to the DAW", "[.editor-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Processor p;
     p.prepareToPlay(48000, 256);
@@ -585,6 +585,25 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
         auto bytes = saveSong(restored);
         s.p.setStateInformation(bytes.data(), int(bytes.size()));
         resume.set_value();
+        s.open();
+        untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
+        CHECK(s.p.book.get().brief == "Host recall");
+        REQUIRE(control(*s.window, "Regenerate").getButtonText() == "Recover take");
+        control(*s.window, "Regenerate").onClick();
+        REQUIRE(s.p.book.get().lane().takes.size() == 1);
+        CHECK(s.p.book.get().lane().takes.front().name == "Paid");
+        control(*s.window, "Undo").onClick();
+        CHECK(s.p.book.get().brief == "Host recall");
+        CHECK(calls == 1);
+        return;
+    }
+    SECTION("A recall after the take landed with no editor open keeps the paid take") {
+        resume.set_value();
+        untilUI([&] { return !s.p.book.get().lane().takes.empty(); });
+        auto restored = song;
+        restored.brief = "Host recall";
+        auto bytes = saveSong(restored);
+        s.p.setStateInformation(bytes.data(), int(bytes.size()));
         s.open();
         untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
         CHECK(s.p.book.get().brief == "Host recall");

@@ -18,8 +18,10 @@ class Cell final : public ExportButton {
         if (!e.mods.isPopupMenu())
             ExportButton::mouseDown(e);
         else if (menu && data)
-            if (auto commands = menu(); commands.getNumItems() > 0)
+            if (auto commands = menu(); commands.getNumItems() > 0) {
+                commands.setLookAndFeel(&getLookAndFeel());
                 commands.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+            }
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (!e.mods.isPopupMenu())

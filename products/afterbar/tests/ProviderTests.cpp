@@ -3,7 +3,7 @@
 
 #include "Helpers.h"
 #include <catch2/matchers/catch_matchers_exception.hpp>
-#include <hba/core/test/environment.h>
+#include "Paid.h"
 #include <iostream>
 #include "Provider.h"
 
@@ -190,7 +190,7 @@ TEST_CASE("A cancelled request cannot leave this machine") {
 }
 
 TEST_CASE("Astra writes a drum continuation, a bridge, a new line and transcribes a known recording", "[.live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Clip a{
         {120, 4, 4}, 1, {{0, 36, 16, 110}, {48, 42, 8, 80}, {96, 38, 16, 110}, {192, 36, 16, 101}, {288, 38, 12, 114}}};
@@ -245,7 +245,7 @@ TEST_CASE("The model sees measured attacks, not a guessed octave or a silent ext
 }
 
 TEST_CASE("Astra continues two minutes of MIDI and reads a changing pitch from audio", "[.measure]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     SECTION("long MIDI") {
         Clip clip{{174, 4, 4}, 87};

@@ -394,13 +394,18 @@ TEST_CASE("An empty cell offers the first screen's three ways in, and what each 
     target.onClick();
     control(ed, "Import file").onClick();
     CHECK(control(ed, "Arm").getButtonText() == "Choose file");
-    // A file dropped while the choices are open is the file they were about to choose.
+    // A file dragged in while the choices are open closes them, as no drop reaches the editor under a modal box, and
+    // lands on the cell they were for.
     Clip phrase{empty.grid, 1, {{0, 64, 400, 90}, {1920, 67, 400, 80}}};
     juce::TemporaryFile file(".mid");
     const auto bytes = midiFile(phrase, 2, 2);
     REQUIRE(file.getFile().replaceWithData(bytes.data(), bytes.size()));
-    dynamic_cast<juce::FileDragAndDropTarget&>(ed).filesDropped({file.getFile().getFullPathName()}, 4, 4);
+    auto& drag = dynamic_cast<juce::FileDragAndDropTarget&>(ed);
+    const juce::StringArray dragged{file.getFile().getFullPathName()};
+    drag.fileDragEnter(dragged, 4, 4);
     CHECK_FALSE(test::byId(ed, "Arm"));
+    CHECK(s.p.book.get() == picked);
+    drag.filesDropped(dragged, 4, 4);
     auto filled = s.p.book.get();
     CHECK(filled.focus == 1);
     REQUIRE(filled.lanes[1].b);

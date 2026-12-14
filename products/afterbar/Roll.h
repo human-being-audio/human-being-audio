@@ -68,7 +68,7 @@ inline void wave(juce::Graphics& g, const Clip& clip, juce::Rectangle<int> box) 
         waveform(g, clip.audio, box);
 }
 
-class Roll final : public juce::Component, public juce::SettableTooltipClient {
+class Roll final : public juce::Component {
     static constexpr int left = 52, top = 24, velocity = 24;
     Timeline path;
     int focus = 0, length = 1, slot = 0;

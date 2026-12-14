@@ -86,6 +86,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     // What the popover holds: the focused part's settings, or an empty cell's ways in.
     enum class Pop { part, cell } popped = Pop::part;
     int cellLane = 0, cellSlot = 0;
+    Source cellHeld;
     Popover popover;
     ClickSettings visibleClick;
     // The app's click and count-in are set with a recording, on the first screen or at an empty cell; both show the
@@ -418,10 +419,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     static Rectangle<int> margin() { return {8, 8, designWidth - 16, designHeight - 16}; }
     // A part's name opens its settings beside its row, over the clips and below the song's row.
-    void openPart(int i) {
+    void openPart(int i, bool naming = false) {
         if (busy())
             return;
-        choose(i, view.lanes[size_t(i)].pick);
+        // Choosing a part restarts its preview, which the part already chosen keeps.
+        if (view.focus != i)
+            choose(i, view.lanes[size_t(i)].pick);
         if (view.focus != i)
             return;
         popped = Pop::part;
@@ -429,7 +432,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         partPanel.show(view);
         const auto row = arrangement.partOf(i);
         const auto beside = margin().withLeft(row.getRight() - 12).withTop(arrangement.at({}).getY());
-        popover.open(partPanel, *this, rows[i].title, row, beside, designScale());
+        popover.open(partPanel, *this, rows[i].title, row, beside, designScale(), naming ? &partPanel.name : nullptr);
     }
     // An empty source or landing cell offers the ways music gets in, and what comes in fills that cell.
     void openWays(int i, int slot) {
@@ -441,6 +444,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         popped = Pop::cell;
         cellLane = i;
         cellSlot = slot;
+        cellHeld = view.lane().at(slot);
         cellWays.show(recording, view.count());
         auto& cell = rows[i].cells[slot];
         popover.open(cellWays, *this, cell, cell.getBounds(), margin(), designScale());
@@ -539,7 +543,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
             if (added) {
                 tell(String(view.lane().name) + " added.");
-                openPart(view.focus);
+                openPart(view.focus, true);
             }
         };
         destination.onChange = [this] {
@@ -630,7 +634,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         voice.onChange = [this] {
             const int item = voice.getSelectedId();
             change([&](Song& s) {
-                useVoice(s.lane(), item);
+                auto& l = s.lane();
+                // A part with no music that still sits on the channel it was given moves to the one a new part of
+                // its new voice takes, so a part added and then made drums sends on the drum channel. A part with
+                // clips, or on a channel the player chose, keeps the channel its instrument listens on.
+                const bool given = !l.a && !l.b && l.takes.empty() && l.channel == s.channelFor(l.voice, s.focus);
+                useVoice(l, item);
+                if (given)
+                    l.channel = s.channelFor(l.voice, s.focus);
                 if (itemKit(item))
                     tell(String(s.lane().name) + " plays " + keysName(s.lane()) + ".");
             });
@@ -639,7 +650,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         rewind.onClick = [this] { seek(0); };
         loop.onClick = [this] { p.preview.looping = loop.getToggleState(); };
         loop.setToggleState(p.preview.looping, dontSendNotification);
-        play.onClick = [this] { listen(listening); };
+        play.onClick = [this] { listen(plays()); };
         for (int i = 0; i < 4; ++i)
             scopes[i].onClick = [this, i] { scope(Listen(i)); };
         prints.onClick = [this] {
@@ -942,6 +953,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         startTimerHz(24);
     }
     ~Editor() override {
+        // Closing the window leaves the name field, and the message that says so would arrive too late.
+        if (popover.isOpen() && popped == Pop::part)
+            partPanel.commit();
         p.monitor.enabled = false;
         stopTimer();
         p.notifyEditor = {};
@@ -1122,7 +1136,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (hearingPrint)
                 sound.hear.onClick();
             else
-                listen(listening);
+                listen(plays());
             return true;
         }
         return false;
@@ -1131,6 +1145,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         return !sheet.isVisible() && !about.isVisible() && !busy() && files.size() >= 1 && files.size() <= maxLanes;
     }
     void fileDragEnter(const StringArray& files, int, int) override {
+        // JUCE asks a modal box to close before it delivers a drop, and one asked over the cell that opened it closes
+        // a moment later, so that drop would be lost. The box makes way as the file comes in.
+        if (isInterestedInFileDrag(files))
+            popover.close();
         if (start.isVisible() && !start.clip && isInterestedInFileDrag(files)) {
             start.dropping = true;
             start.path = InputPath::file;
@@ -1192,11 +1210,6 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     throw Error("Use Start over before importing another phrase.");
                 start.path = InputPath::file;
                 loadFiles(files, 0, 0);
-                return;
-            }
-            if (popover.isOpen() && popped == Pop::cell) {
-                popover.close();
-                loadFiles(files, files.size() > 1 ? 0 : cellLane, cellSlot);
                 return;
             }
             if (auto cell = printCell(files, x, y)) {
@@ -1408,8 +1421,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         auto c = l.selected();
         const bool midi = c && !c->notes.empty(), take = l.pick >= 2;
         const bool fixedLength = view.mode == Mode::transcribe || view.mode == Mode::extract || view.mode == Mode::vary;
-        if (onboarding || !free || sheet.isVisible() || about.isVisible() ||
-            (popped == Pop::cell && (cellLane >= view.count() || view.lanes[size_t(cellLane)].at(cellSlot))))
+        // The ways in stay with their cell until the selection leaves it or what it holds changes.
+        const bool cellLeft =
+            popped == Pop::cell && (view.focus != cellLane || l.pick != cellSlot || l.at(cellSlot) != cellHeld);
+        if (onboarding || !free || sheet.isVisible() || about.isVisible() || cellLeft)
             popover.close();
         for (auto* child : controls())
             if (child != &about)
@@ -1543,11 +1558,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (popped == Pop::part) {
                 partPanel.show(view);
                 popover.place(arrangement.partOf(view.focus));
-            } else if (view.focus == cellLane && view.lane().pick == cellSlot)
+            } else
                 cellWays.show(recording, view.count());
-            else
-                popover.close();
-        }
+        } else
+            cellHeld.reset();
         auto set = [](TextEditor& e, String value) {
             if (e.getText() != value)
                 e.setText(value, false);
@@ -1607,9 +1621,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                   ". Click to save.");
         bandMidiButton.setColour(TextButton::buttonColourId, accent.withAlpha(.15f));
         bandMidiButton.setColour(TextButton::textColourOffId, accent);
-        play.setEnabled(audition && !timeline(view, listening).empty());
+        const auto heard = plays();
+        play.setEnabled(audition && (previewing() || !timeline(view, heard).empty()));
         for (int i = 0; i < 4; ++i)
-            scopes[i].setToggleState(Listen(i) == listening, dontSendNotification);
+            scopes[i].setToggleState(Listen(i) == heard, dontSendNotification);
         roll.display(view, listening);
         StringArray printed;
         if (listening != Listen::clip)
@@ -1699,6 +1714,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      ".");
         });
     }
+    // What Play starts: the chosen scope, or the Mix when the chosen scope has nothing in it. While it plays, the
+    // scope it is playing, so that Play stops it.
+    Listen plays() const { return previewing() || !timeline(view, listening).empty() ? listening : Listen::mix; }
+    // A stop the audio thread has not yet heard still shows its last position.
+    bool previewing() const { return !hearingPrint && p.preview.ready() && p.preview.position >= 0; }
     void listen(Listen what) {
         guard([&] {
             if (hearingPrint)
@@ -2275,7 +2295,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 return;
             }
             if (p.book.get() != result) {
-                tell("The host recalled another project meanwhile. Undo returns to it.", true);
+                // The take landed with no editor open, and the host has since recalled another project over it.
+                result.send = Send::off;
+                p.recovered = std::move(result);
+                tell("The host recalled another project meanwhile. Recover take opens the paid result.", true);
                 return;
             }
             previous = Previous{work->job, result};

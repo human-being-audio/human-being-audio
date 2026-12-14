@@ -159,6 +159,23 @@ struct Instance {
 };
 } // namespace
 
+TEST_CASE("Only the paid-key helper reads the OpenAI key, so no case spends on a name pattern alone", "[account]") {
+    const auto needle = juce::String("OPENAI_API") + "_KEY";
+    int read = 0;
+    for (auto* folder : {"tests", "studies"})
+        for (const auto& entry :
+             juce::RangedDirectoryIterator(juce::File(AB_SOURCE_DIR).getChildFile(folder), false, "*.cpp;*.h")) {
+            const auto file = entry.getFile();
+            ++read;
+            if (file.getFileName() == "Paid.h")
+                continue;
+            INFO(file.getFileName() << " reads the OpenAI key from the environment itself. Call test::paidKey() in "
+                                       "tests/Paid.h, which also asks for AFTERBAR_PAID=1.");
+            CHECK_FALSE(file.loadFileAsString().contains(needle));
+        }
+    CHECK(read > 20);
+}
+
 TEST_CASE("Every account in the test binary starts with a vault that is not the system's", "[account]") {
     juce::ScopedJuceInitialiser_GUI gui;
     CHECK(Account::systemVault != &credential);

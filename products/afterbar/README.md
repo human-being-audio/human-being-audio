@@ -339,10 +339,11 @@ On Windows use an x64 Visual Studio developer shell with clang-cl. Pass the vcpk
 
 ## Optional online trials
 
-The ordinary suite is offline. With a valid API key in the test process environment, these optional Catch2 selections incur API charges. Run in the build folder to keep the editor's example files there.
+The ordinary suite is offline. These optional Catch2 selections send requests to OpenAI and incur API charges. Each needs a valid API key in `OPENAI_API_KEY` and `AFTERBAR_PAID=1` in the test process environment, and is skipped without the second, so a name pattern never spends. Run in the build folder to keep the editor's example files there.
 
 ```sh
 cd build/release/tests
+export AFTERBAR_PAID=1
 ./afterbar-tests '[live]'
 ./afterbar-tests '[measure]'
 ./afterbar-tests '[band]'
@@ -364,11 +365,12 @@ The probe checks output notes and pitch wheel events, then exercises MIDI and au
 
 ### Repeat the listening experiment
 
-These tests make paid calls using OPENAI_API_KEY from the process environment. From the Afterbar source folder, use a new empty output directory. Each condition refuses to overwrite previous results. The last command rescans saved JSON and is offline.
+These tests make paid calls using OPENAI_API_KEY from the process environment, with `AFTERBAR_PAID=1`. From the Afterbar source folder, use a new empty output directory. Each condition refuses to overwrite previous results. The last command rescans saved JSON and is offline.
 
 ```sh
 mkdir build/listening
 cd build/listening
+export AFTERBAR_PAID=1
 for arm in midi print guidance measured; do
     AFTERBAR_STUDY="$arm" ../release/tests/afterbar-tests '[listening]' || break
 done
@@ -380,11 +382,12 @@ The keyboard conditions write JSON, MIDI and Afterbar projects. The odd-meter tr
 
 ### Repeat the phrasing experiment
 
-The first two loops make paid calls using OPENAI_API_KEY. Each arm writes to a new directory. The last three commands exercise the editor, assemble the two band projects and score saved files offline. Run from the products/afterbar folder. The archived pilot used earlier instructions. Reruns use the current prompt and results can vary.
+The first two loops make paid calls using OPENAI_API_KEY, with `AFTERBAR_PAID=1`. Each arm writes to a new directory. The last three commands exercise the editor, assemble the two band projects and score saved files offline. Run from the products/afterbar folder. The archived pilot used earlier instructions. Reruns use the current prompt and results can vary.
 
 ```sh
 mkdir build/release/tests/phrasing
 cd build/release/tests/phrasing
+export AFTERBAR_PAID=1
 for arm in full vary final; do
     AFTERBAR_PHRASES="$arm" ../afterbar-tests '[phrases]' || break
 done

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The sheets over the editor: the account, the kit, routing help and the part wizard, and a part's own settings.
+// The sheets over the editor: the account, the kit and routing help, and a part's own settings.
 
 #include "Helpers.h"
 #include <thread>
@@ -373,6 +373,63 @@ TEST_CASE("A part's name opens its settings beside it, and each one changes the 
     CHECK_FALSE(s.p.book.canUndo());
 }
 
+TEST_CASE("A part name typed and not confirmed is the part's when the window closes", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(exampleSong());
+    control(*s.window, "2 lane").onClick();
+    const auto opened = s.p.book.get();
+    control<juce::TextEditor>(*s.window, "Part name").setText("Low end", false);
+    CHECK(s.p.book.get() == opened);
+    s.window.reset();
+    CHECK(s.p.book.get().lanes[1].name == "Low end");
+    s.p.book.undo();
+    CHECK(s.p.book.get() == opened);
+}
+
+TEST_CASE("A part with no music takes the channel a new part of its voice takes", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = exampleSong();
+    song.lanes[0].channel = 9;
+    Session s(song);
+    auto& ed = *s.window;
+    control(ed, "Add part").onClick();
+    auto channel = [&] { return s.p.book.get().lane().channel; };
+    REQUIRE(channel() == 4);
+    auto& voice = control<VoiceMenu>(ed, "Voice");
+    const int kit = voiceItem(Voice::drums, drums::Kit::addictiveDrums), poly = voiceItem(Voice::poly, {});
+    voice.setSelectedId(kit, juce::sendNotificationSync);
+    CHECK(channel() == 10);
+    CHECK(control<juce::ComboBox>(ed, "Channel").getSelectedId() == 10);
+    voice.setSelectedId(poly, juce::sendNotificationSync);
+    CHECK(channel() == 4);
+    // A channel the player chose stays, and so does the channel of a part that has clips.
+    control<juce::ComboBox>(ed, "Channel").setSelectedId(7, juce::sendNotificationSync);
+    voice.setSelectedId(kit, juce::sendNotificationSync);
+    CHECK(channel() == 7);
+    control(ed, "2 lane").onClick();
+    REQUIRE(s.p.book.get().focus == 1);
+    control<VoiceMenu>(ed, "Voice").setSelectedId(kit, juce::sendNotificationSync);
+    CHECK(s.p.book.get().lane().voice == Voice::drums);
+    CHECK(channel() == song.lanes[1].channel);
+}
+
+TEST_CASE("Opening the settings of the part that is playing leaves its preview playing", "[song-parts]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session s(exampleSong());
+    auto& ed = *s.window;
+    const int focus = s.p.book.get().focus;
+    control(ed, "Play").onClick();
+    s.play(0, 2, false, false);
+    REQUIRE(s.p.preview.ready());
+    const int tick = s.p.preview.position;
+    REQUIRE(tick >= 0);
+    control(ed, (std::to_string(focus + 1) + " lane").c_str()).onClick();
+    CHECK(test::byId(ed, "Part name"));
+    // A preview started again is not ready until the audio thread has taken it.
+    CHECK(s.p.preview.ready());
+    CHECK(s.p.preview.position == tick);
+}
+
 TEST_CASE("A malformed key never replaces the saved key, and Escape from the field dismisses the modal", "[vault]") {
     juce::ScopedJuceInitialiser_GUI gui;
     std::atomic<int> attempts{};
@@ -418,4 +475,42 @@ TEST_CASE("A desktop editor routes typed keys, Return and Escape to Connect", "[
     untilUI([&] { return !dialog.isVisible(); });
     CHECK(field.getText().isEmpty());
     editor.removeFromDesktop();
+}
+
+TEST_CASE("A part's settings leave the keyboard where it was until Tab steps in, and a new part's name takes it",
+          "[.desktop-keyboard]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto song = exampleSong();
+    Session s(song);
+    auto& ed = *s.window;
+    ed.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    ed.toFront(true);
+    auto* peer = ed.getPeer();
+    REQUIRE(peer);
+    auto& title = control(ed, "2 lane");
+    title.grabKeyboardFocus();
+    untilUI([&] { return title.hasKeyboardFocus(false); });
+    title.onClick();
+    auto* name = dynamic_cast<juce::TextEditor*>(test::byId(ed, "Part name"));
+    REQUIRE(name);
+    CHECK(title.hasKeyboardFocus(false));
+    const auto opened = s.p.book.get();
+    // A key the box does not use is not typed into the name.
+    peer->handleKeyPress(juce::KeyPress('x', {}, 'x'));
+    CHECK(name->getText() == juce::String(song.lanes[1].name));
+    CHECK(s.p.book.get() == opened);
+    peer->handleKeyPress(juce::KeyPress(juce::KeyPress::tabKey));
+    untilUI([&] { return name->hasKeyboardFocus(false); });
+    peer->handleKeyPress(juce::KeyPress('x', {}, 'x'));
+    CHECK(name->getText() == "x");
+    peer->handleKeyPress(juce::KeyPress(juce::KeyPress::escapeKey));
+    untilUI([&] { return test::byId(ed, "Part name") == nullptr; });
+    untilUI([&] { return title.hasKeyboardFocus(false); });
+    CHECK(s.p.book.get() == opened);
+    control(ed, "Add part").onClick();
+    untilUI([&] {
+        auto* added = test::byId(ed, "Part name");
+        return added && added->hasKeyboardFocus(false);
+    });
+    ed.removeFromDesktop();
 }

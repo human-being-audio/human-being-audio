@@ -104,7 +104,7 @@ class PartPanel final : public juce::Component {
         layOut();
     }
     void reset() { confirming = false; }
-    // The name is the part's once Return is pressed or the field is left, whichever way the panel closes.
+    // The name is the part's once Return is pressed or the field is left.
     void commit() {
         const auto text = name.getText().trim();
         if (text.isEmpty())

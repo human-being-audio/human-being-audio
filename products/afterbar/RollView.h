@@ -14,8 +14,8 @@ class RollView final : public Zone {
         add(sound, "Instrument sound");
         add(roll, "Piano roll").setBufferedToImage(true);
         roll.setWantsKeyboardFocus(true);
-        roll.setTooltip("Drag a note to move it, or its right edge to stretch it. Arrows edit pitch and timing; with "
-                        "Option, velocity and length. Click the bar ruler to play from there.");
+        roll.setHelpText("Drag a note to move it, or its right edge to stretch it. Arrows edit pitch and timing; with "
+                         "Option, velocity and length. Click the bar ruler to play from there.");
     }
     // The roll gives the strip its foot only while the strip shows, so it is laid out again when that changes.
     void layout() override {

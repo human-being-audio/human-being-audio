@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tests/Find.h"
+#include "tests/Paid.h"
 #include <hba/core/test/environment.h>
 #include "Compose.h"
 #include "Preview.h"
@@ -111,7 +112,7 @@ void report(const Clip& truth, const Clip& data) {
 }
 
 TEST_CASE("Measure four aligned stems, per-track substitution and transcription against an authored score", "[.band]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto folder =
         std::filesystem::path("trial-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
@@ -220,7 +221,7 @@ TEST_CASE("Polyphonic analysis resolves simultaneous peaks without adding the ha
 }
 
 TEST_CASE("Compare identical drum MIDI with no sound, a dry kit and a ringing kit", "[.print-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     const int condition = GENERATE(0, 1, 2);
     Song s;
@@ -266,7 +267,7 @@ TEST_CASE("Compare identical drum MIDI with no sound, a dry kit and a ringing ki
 }
 
 TEST_CASE("Test exact microtiming transfer on a fast asymmetric two-bar riff", "[.riff]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.bars = 2;
@@ -336,7 +337,7 @@ TEST_CASE("Reopen a packaged collection, round-trip all sessions and read every 
 }
 
 TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band", "[.complex]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto dir = std::filesystem::path("ensemble-" +
                                      std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
@@ -453,7 +454,7 @@ TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band"
 TEST_CASE("Native editor writes a bass from stereo keys with a recording reference, continues and recalls it",
           "[.studio-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Processor p;
     p.prepareToPlay(48000, 256);
@@ -542,7 +543,8 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
     CHECK(p.book.get().lane().takes.size() == 1);
     click("Redo");
     CHECK(p.book.get() == out);
-    click("Play context");
+    click("Chain");
+    click("Play");
     std::vector<float> demo(384000);
     p.preview.mix(demo.data(), nullptr, 229000, 48000);
     auto* roll = dynamic_cast<Roll*>(child("Piano roll"));
@@ -579,7 +581,7 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
 }
 
 TEST_CASE("Measure an independent arpeggio against four other parts", "[.arp-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto s = exampleSong();
     s.addPart("Arp", Voice::mono, 2);
@@ -637,7 +639,7 @@ TEST_CASE("Measure an independent arpeggio against four other parts", "[.arp-liv
 }
 
 TEST_CASE("A single ten-part generation round-trips through separate SMF tracks", "[.ten-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.lanes.clear();
@@ -695,7 +697,7 @@ static std::shared_ptr<Clip> stereoQuartet() {
 }
 
 TEST_CASE("Discover roles from a single mixed recording then split the proposed parts", "[.discover-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     auto mix = stereoQuartet();
     auto request = [&](const auto& body) { return post(*key, body, {}); };
@@ -724,7 +726,7 @@ TEST_CASE("Discover roles from a single mixed recording then split the proposed 
 }
 
 TEST_CASE("Measure a semitone slide and a steady control through the provider and exported wheel", "[.bend-live]") {
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Song s;
     s.mode = Mode::transcribe;
@@ -796,11 +798,15 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
             b->onClick();
         };
         if (song.count() == 10) {
-            click("All parts");
+            auto* part = dynamic_cast<juce::ComboBox*>(test::byId(*window, "Request part"));
+            REQUIRE(part);
+            part->setSelectedId(2, juce::sendNotificationSync);
             click("Next parts");
-            click("Play mix");
+            click("Mix");
+            click("Play");
         } else if (song.mode == Mode::extract) {
-            click("Play mix");
+            click("Mix");
+            click("Play");
             auto mix = song.lanes[0].a;
             std::vector<float> pcm;
             for (size_t i = 0; i < mix->audio.size(); ++i) {
@@ -810,6 +816,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
             REQUIRE(hba::core::writeWavFloat(folder.getChildFile("Original stereo.wav").getFullPathName().toStdString(),
                                              pcm, 2, int(mix->sampleRate)));
         } else {
+            click((std::to_string(song.focus + 1) + " lane").c_str());
             auto* range = dynamic_cast<juce::ComboBox*>(test::byId(*window, "Bend range"));
             REQUIRE(range);
             range->setSelectedId(12, juce::sendNotificationSync);
@@ -825,7 +832,8 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
                 CHECK(wheel[i].tick == original.tick);
                 CHECK(std::abs(6 * (wheel[i].value - 8192) - (original.value - 8192)) <= 3);
             }
-            click("Play clip");
+            click("Clip");
+            click("Play");
         }
         std::vector<float> demo(24000);
         p.preview.mix(demo.data(), nullptr, int(demo.size()), 48000);
@@ -845,7 +853,7 @@ TEST_CASE("Check example arrangements in the native editor and compare the ident
 
 TEST_CASE("Capture a stereo quartet from the host, review the suggested players, then export MIDI", "[.welcome-live]") {
     juce::ScopedJuceInitialiser_GUI gui;
-    const auto key = hba::core::test::environment("OPENAI_API_KEY");
+    const auto key = afterbar::test::paidKey();
     REQUIRE(key);
     Processor p;
     p.prepareToPlay(24000, 480);

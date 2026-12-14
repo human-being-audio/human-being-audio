@@ -353,7 +353,7 @@ Song bassChain() {
     song.lane().pick = 3;
     return song;
 }
-// The audio a preview of this timeline plays from its first tick, as Play heard it before it had a scope.
+// The audio a preview of this timeline plays from its first tick.
 std::vector<float> heard(Preview& preview, const Timeline* path = nullptr) {
     if (path)
         preview.start(*path, 48000);
@@ -457,6 +457,10 @@ TEST_CASE("A filled cell's menu and the clip's line run the same commands, one u
     auto* ways = test::byId(ed, "Record audio");
     REQUIRE(ways);
     CHECK(s.p.book.get().lanes[1].a == song.lanes[1].a);
+    // The ways in stay while their cell is selected and holds what it held.
+    control(ed, "Mix").onClick();
+    REQUIRE(test::byId(ed, "Record audio") == ways);
+    control(ed, "Clip").onClick();
     auto* box = ways->findParentComponentOfClass<juce::CallOutBox>();
     REQUIRE(box);
     CHECK(box->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
@@ -602,4 +606,28 @@ TEST_CASE("Screenshots: the clip's line, Play's scope and the sound strip", "[.s
     const auto at = sound.getBoundsInParent().getCentre();
     dynamic_cast<juce::FileDragAndDropTarget&>(*s.editor).fileDragMove({"/tmp/bass.wav"}, at.x, at.y);
     both("a wav over the strip");
+}
+
+TEST_CASE("Play plays the Mix when the chosen scope has nothing in it", "[clip-commands]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = bassChain();
+    song.focus = 1;
+    song.lanes[1].b.reset();
+    song.lanes[1].pick = 1;
+    Session s(song);
+    auto& ed = *s.window;
+    REQUIRE_FALSE(s.p.book.get().lane().selected());
+    auto& clip = dynamic_cast<juce::Button&>(*test::byId(ed, "Clip"));
+    CHECK_FALSE(clip.isEnabled());
+    CHECK_FALSE(clip.getToggleState());
+    CHECK(control(ed, "Mix").getToggleState());
+    REQUIRE(control(ed, "Play").isEnabled());
+    // The scope the player chose comes back with a clip to play.
+    control<Cell>(ed, "2 A").onClick();
+    CHECK(control(ed, "Clip").getToggleState());
+    CHECK_FALSE(control(ed, "Mix").getToggleState());
+    s.p.book.select(1, 1);
+    untilUI([&] { return control(ed, "Mix").getToggleState(); });
+    control(ed, "Play").onClick();
+    CHECK(ed.getDescription() == "Playing the Mix.");
 }
