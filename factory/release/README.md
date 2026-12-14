@@ -73,6 +73,18 @@ CI builds and tests the product on every platform. It needs no release note, rec
    - Run both unit test suites, and run `npm test` in `web/`, which lists anything the product's page still needs.
 3. After it merges, release it as at the top of this guide. A paid product joins the next nightly All Plugins bundle on its own.
 
+### Make a paid product free
+
+A free product's installers stay public on its GitHub release, so it needs a new release: the paid release's installers left it for the store.
+
+1. In one pull request:
+   - Set its `tier` to `free` and remove its `price` and `firstEdition`.
+   - Bump its patch version and add the release note saying it is free.
+   - Run both unit test suites and `npm test` in `web/`. The site reads the tier everywhere it offers, prices or lists the product.
+2. After it merges and the website has deployed, release it as at the top of this guide. The free release keeps all three installers and **Verify live downloads** checks the card's links.
+3. In Polar, open the product's menu under **Products** and choose **Archive**. Its buyers keep their downloads.
+4. Remove the product's key from Vercel's `POLAR_PRODUCT_IDS` and from the **release** environment's `POLAR_BENEFITS`. The next nightly **All Plugins bundle** leaves it out on its own; edition owners keep the installers already delivered.
+
 ### Retire a product
 
 A retired product's code is deleted, and its final release is given away free to everyone. Earlier buyers keep what they bought.
