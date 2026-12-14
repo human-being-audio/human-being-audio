@@ -2479,8 +2479,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void run(bool analyse = false, bool repeat = false) {
         if (p.running) {
+            const bool sent = p.running->stage != Stage::preparing;
             activity.cancel();
-            tell("Cancelling. Charges may still apply.");
+            tell(sent ? "Cancelling. Charges may still apply." : "Cancelling.");
             refresh();
             return;
         }

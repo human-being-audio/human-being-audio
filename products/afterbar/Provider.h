@@ -13,8 +13,9 @@ inline constexpr auto vaultName = "Credential Manager";
 #elif defined(__linux__)
 inline constexpr auto vaultName = "the keyring";
 #endif
-// exists reads the item's attributes, never its secret, so it cannot ask the player for access. It returns an empty
-// string when no key is saved. forget succeeds when there is nothing to delete.
+// exists never asks the player for access and never hands the secret on: Keychain and the keyring answer from the
+// item's attributes, and Credential Manager, which reads an item whole, has its copy wiped. It returns an empty string
+// when no key is saved. forget succeeds when there is nothing to delete.
 enum class Credential { save, load, forget, exists };
 std::string credential(Credential, const std::string& value);
 #if defined(__APPLE__)

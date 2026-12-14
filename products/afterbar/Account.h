@@ -94,7 +94,8 @@ class Account {
     // never do, because hosts and validators construct them to scan.
     void look() {
         std::lock_guard guard(lock);
-        if (looking || current.state == State::saved || current.state == State::ready)
+        if (looking || current.state == State::saved || current.state == State::ready ||
+            (current.state == State::failed && current.kept))
             return;
         looking = true;
         call([this](const Vault& store) {
@@ -140,19 +141,31 @@ class Account {
             });
         });
     }
-    // Forgets the key in every instance and deletes the saved one.
+    // Forgets the key in every instance at once, then deletes the saved one. A read under way when Remove was pressed
+    // may bring the key back, so it is forgotten again once the vault has answered. Where the vault could not delete,
+    // the saved key may remain: the next look or request asks.
     std::future<void> remove() {
         std::lock_guard guard(lock);
+        current = Status::of(State::none);
+        secret.clear();
         return call([this](const Vault& store) {
-            store(Credential::forget, {});
+            std::exception_ptr failed;
+            try {
+                store(Credential::forget, {});
+            } catch (...) {
+                failed = std::current_exception();
+            }
             settle([&] {
-                current = Status::of(State::none);
+                current = failed ? Status{} : Status::of(State::none);
                 secret.clear();
             });
+            if (failed)
+                std::rethrow_exception(failed);
         });
     }
-    // The key for a request, called on the request's worker. The first request in the process reads the saved key.
-    std::string key() {
+    // The key for a request, called on the request's worker. The first request in the process reads the saved key,
+    // which can wait on the system's prompt: a request that is stopped meanwhile leaves the read to finish alone.
+    std::string key(std::stop_token stop = {}) {
         std::future<std::string> read;
         {
             std::lock_guard guard(lock);
@@ -199,6 +212,9 @@ class Account {
                 return secret;
             });
         }
+        while (read.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
+            if (stop.stop_requested())
+                throw std::runtime_error("Cancelled.");
         return read.get();
     }
 };
@@ -330,10 +346,10 @@ class AccountSheet final : public juce::Component {
         field.setPasswordCharacter(0x2022);
         field.setTextToShowWhenEmpty("Paste an OpenAI API key", muted);
         field.onReturnKey = [this] { submit(); };
-        field.onEscapeKey = [this] { close(); };
+        field.onEscapeKey = [this] { leave(); };
         place(keep, "Keep key", "Keep in " + String(vaultName)).setBounds(30, 196, 260, 34);
         place(cancel, "Cancel").setBounds(311, 196, 91, 34);
-        cancel.onClick = [this] { close(); };
+        cancel.onClick = [this] { leave(); };
         place(connect, "Connect").setBounds(410, 196, 144, 34);
         connect.onClick = [this] { submit(); };
         place(remove, "Remove key").setBounds(30, 146, 132, 34);
@@ -370,8 +386,19 @@ class AccountSheet final : public juce::Component {
     void open() {
         reset();
         keep.setToggleState(true, juce::dontSendNotification);
+        // A vault that could not be asked when the editor opened is asked again here, where its answer shows.
+        if (const auto s = account.status();
+            s.state == Account::State::unknown || (s.state == Account::State::failed && !s.kept))
+            account.look();
         seen = account.revision();
         update();
+    }
+    // False while a key is being saved or removed: the sheet stays to show how that ended.
+    bool leave() {
+        if (pending.valid())
+            return false;
+        close();
+        return true;
     }
     void reset() {
         field.setText({}, false);

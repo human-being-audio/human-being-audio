@@ -51,7 +51,7 @@ struct Machine {
         std::mutex lock;
         std::optional<std::string> saved;
         std::vector<Credential> calls;
-        std::string failure;
+        std::string failure, forgetFailure, lookFailure;
         bool onMessageThread = false;
     };
     std::shared_ptr<Vault> vault = std::make_shared<Vault>();
@@ -63,9 +63,14 @@ struct Machine {
             std::lock_guard guard(vault->lock);
             vault->calls.push_back(action);
             vault->onMessageThread |= juce::MessageManager::existsAndIsCurrentThread();
-            if (action == Credential::exists)
+            if (action == Credential::exists) {
+                if (!vault->lookFailure.empty())
+                    throw std::runtime_error(vault->lookFailure);
                 return vault->saved ? "saved" : "";
+            }
             if (action == Credential::forget) {
+                if (!vault->forgetFailure.empty())
+                    throw std::runtime_error(vault->forgetFailure);
                 vault->saved.reset();
                 return {};
             }
@@ -158,8 +163,7 @@ TEST_CASE("Every account in the test binary starts with a vault that is not the 
     juce::ScopedJuceInitialiser_GUI gui;
     CHECK(Account::systemVault != &credential);
     Instance a;
-    until([&] { return a.p.account->status().state == Account::State::none; });
-    CHECK(a.topBar() == "Connect");
+    until([&] { return a.p.account->status().state == Account::State::none && a.topBar() == "Connect"; });
 }
 
 TEST_CASE("An editor opened where a key is saved shows connected with no click, asking only whether one exists",
@@ -320,6 +324,94 @@ TEST_CASE("A vault failure opens the sheet with its reason, and no reason shows 
     for (auto* c : {&sheet, static_cast<juce::Component*>(a.editor.get())})
         CHECK_FALSE(c->getDescription().contains(typed));
     CHECK(machine.saved() == "sk-saved-test-key");
+}
+
+TEST_CASE("A vault that could not be asked when the editor opened is asked again when the sheet opens", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    {
+        std::lock_guard guard(machine.vault->lock);
+        machine.vault->lookFailure = "Could not reach the keyring.";
+    }
+    Instance a;
+    until([&] { return machine.account->status().state == Account::State::failed && a.topBar() == "Connect"; });
+    {
+        std::lock_guard guard(machine.vault->lock);
+        machine.vault->lookFailure.clear();
+    }
+    press(*a.editor, "Generate");
+    REQUIRE(a.sheet().isVisible());
+    until([&] { return a.linked() && !find<juce::TextEditor>(a.sheet(), "API key").isVisible(); });
+    CHECK(machine.count(Credential::load) == 0);
+}
+
+TEST_CASE("Remove key forgets the key here even when the vault cannot delete it", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    a.generate();
+    REQUIRE(a.lastKey() == "sk-saved-test-key");
+    {
+        std::lock_guard guard(machine.vault->lock);
+        machine.vault->forgetFailure = "Could not reach Keychain (-25308).";
+    }
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    press(sheet, "Remove key");
+    press(sheet, "Remove key");
+    until([&] { return sheet.getDescription().contains("Could not reach Keychain (-25308)"); });
+    CHECK(sheet.isVisible());
+    CHECK(machine.saved());
+    CHECK(machine.account->status().state == Account::State::unknown);
+    // The saved key is still in the vault, so the next request reads it there: no copy stayed in memory.
+    const int loads = machine.count(Credential::load);
+    CHECK(machine.account->key() == "sk-saved-test-key");
+    CHECK(machine.count(Credential::load) == loads + 1);
+}
+
+TEST_CASE("A request cancelled while its key is being read sends nothing, names no charge and opens no sheet",
+          "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    {
+        // The vault's answer waits, as it does while the system asks the player for access.
+        std::unique_lock held(machine.vault->lock);
+        press(*a.editor, "Generate");
+        REQUIRE(a.p.running);
+        press(*a.editor, "Generate");
+        CHECK(a.editor->getDescription() == "Cancelling.");
+        until([&] { return !a.p.running && !a.p.completed; });
+        machine.vault->failure = "Could not reach Keychain (-128).";
+    }
+    until([&] { return !machine.account->status().busy; });
+    CHECK(a.editor->getDescription() == "Cancelled.");
+    CHECK_FALSE(a.panel().isVisible());
+    CHECK(a.requests() == 0);
+}
+
+TEST_CASE("The account sheet stays while a key is being saved, and closes when it is", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine;
+    Instance a;
+    until([&] { return a.topBar() == "Connect"; });
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    auto& field = find<juce::TextEditor>(sheet, "API key");
+    field.setText("sk-kept-test-key", false);
+    {
+        std::unique_lock held(machine.vault->lock);
+        press(sheet, "Connect");
+        CHECK(a.panel().keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+        field.onEscapeKey();
+        find(sheet, "Cancel").onClick();
+        CHECK(sheet.isVisible());
+    }
+    until([&] { return !a.panel().isVisible(); });
+    CHECK(a.editor->getDescription().contains("Key saved"));
+    CHECK(machine.saved() == "sk-kept-test-key");
 }
 
 TEST_CASE("Neither the project nor the host session ever holds the key", "[account]") {

@@ -217,7 +217,10 @@ class Panel final : public juce::Component {
     bool keyPressed(const juce::KeyPress& k) override {
         if (k.getKeyCode() != juce::KeyPress::escapeKey)
             return false;
-        close();
+        if (account.isVisible())
+            account.leave();
+        else
+            close();
         return true;
     }
     void collect() {
