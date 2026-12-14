@@ -1547,8 +1547,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (popped == Pop::part) {
                 partPanel.show(view);
                 popover.place(arrangement.partOf(view.focus));
-            } else
+            } else if (view.focus == cellLane && view.lane().pick == cellSlot)
                 cellWays.show(recording, view.count());
+            else
+                popover.close();
         }
         auto set = [](TextEditor& e, String value) {
             if (e.getText() != value)
@@ -1778,7 +1780,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             choose(lane, slot);
         if (view.focus != lane || view.lane().pick != slot)
             return {};
-        return Transport::commandMenu(clipCommands());
+        auto menu = Transport::commandMenu(clipCommands());
+        // A take is replaced by writing another. A source or landing is replaced by what comes in over it.
+        if (slot < 2) {
+            menu.addSeparator();
+            menu.addItem(String::fromUTF8("Record or import over it\u2026"), !busy() && bool(view.lane().selected()),
+                         false, [this, lane, slot] { openWays(lane, slot); });
+        }
+        return menu;
     }
     void adjust(int pitch, int tick, int duration, int velocity) {
         if (busy() || sheet.isVisible())

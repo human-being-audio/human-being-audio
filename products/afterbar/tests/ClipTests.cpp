@@ -448,6 +448,21 @@ TEST_CASE("A filled cell's menu and the clip's line run the same commands, one u
         control(ed, "Undo").onClick();
         REQUIRE(s.p.book.get() == song);
     }
+    // A source or landing is replaced by recording or importing over it, which its menu alone offers.
+    auto& source = control<Cell>(ed, "2 A");
+    auto over = source.menu();
+    CHECK(over.getNumItems() == 5);
+    CHECK_FALSE(test::byId(ed, "Record audio"));
+    item(over, juce::String::fromUTF8("Record or import over it\u2026"))->action();
+    auto* ways = test::byId(ed, "Record audio");
+    REQUIRE(ways);
+    CHECK(s.p.book.get().lanes[1].a == song.lanes[1].a);
+    auto* box = ways->findParentComponentOfClass<juce::CallOutBox>();
+    REQUIRE(box);
+    CHECK(box->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    CHECK_FALSE(test::byId(ed, "Record audio"));
+    control(ed, "2 Take 2").onClick();
+    REQUIRE(s.p.book.get() == song);
     // A right-click selects the cell it is on, so its commands act on that clip.
     auto& other = control<Cell>(ed, "3 Take 4");
     item(other.menu(), "Clear")->action();
