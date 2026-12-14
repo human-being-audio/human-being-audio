@@ -18,6 +18,27 @@ function(hba_add_nlohmann_json)
     )
 endfunction()
 
+# Visage's shader compiler, built at configure time for the Mac that is building, as JUCE builds juceaide: an iOS
+# build cannot run a tool it has just compiled for iOS. It takes glslang and SPIRV-Cross from the pinned sources.
+function(hba_visage_host_shader_compiler visage_source)
+    set(build "${CMAKE_BINARY_DIR}/visage-shader-compiler-host")
+    set(tool "${build}/bin/shader_compiler")
+    if(NOT EXISTS "${tool}")
+        message(STATUS "Building Visage's shader compiler for this Mac")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -S "${visage_source}/visage_graphics/shader_compiler" -B "${build}"
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT=macosx
+                "-DFETCHCONTENT_SOURCE_DIR_GLSLANG=${glslang_source_SOURCE_DIR}"
+                "-DFETCHCONTENT_SOURCE_DIR_SPIRV_CROSS=${spirv_cross_source_SOURCE_DIR}"
+            OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+        cmake_host_system_information(RESULT cores QUERY NUMBER_OF_LOGICAL_CORES)
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" --build "${build}" --target shader_compiler --parallel ${cores}
+            OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+    set(VISAGE_SHADER_COMPILER "${tool}" PARENT_SCOPE)
+endfunction()
+
 function(hba_add_visage)
     # Override Visage's Git clone with the identical FreeType 2.14.1 commit from its upstream mirror.
     # CPM only downloads it, into the shared source cache, so a fresh build tree (every CI job) reuses it
@@ -57,6 +78,14 @@ function(hba_add_visage)
         # input (the press-and-hold accent picker) runs only while a text field has focus.
         set(visage_platform_patch PATCHES
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
+        if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+            # Visage 1.0.0 has no iOS backend. This one is the studio's: a Metal view inside the host's UIView,
+            # one finger as the left mouse button, shaders compiled from source when the editor opens.
+            list(APPEND visage_platform_patch
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/ios/visage-1.0.0-ios.patch")
+            # Visage runs its shader compiler while it builds, so that tool is built for this Mac first.
+            set(visage_download DOWNLOAD_ONLY YES)
+        endif()
     endif()
     # CPM names a cached source directory after its arguments and never patches an existing one again, so an
     # edited patch would keep building the old patched sources. Key the directory on the patches' contents.
@@ -78,8 +107,17 @@ function(hba_add_visage)
         URL "https://github.com/VitalAudio/visage/archive/refs/tags/v1.0.0.tar.gz"
         URL_HASH SHA256=${visage_sha256}
         SYSTEM YES
+        ${visage_download}
     )
-    if(APPLE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        hba_visage_host_shader_compiler("${visage_SOURCE_DIR}")
+        add_subdirectory("${visage_SOURCE_DIR}" "${visage_BINARY_DIR}" SYSTEM)
+        # As on macOS below. Xcode keeps one set of definitions for every language of a target, so these are not
+        # limited to Objective-C++.
+        foreach(class IN ITEMS VisageIosView VisageIosViewDelegate)
+            target_compile_definitions(VisageWindowing PRIVATE "${class}=HBA_${PROJECT_NAME}_${class}")
+        endforeach()
+    elseif(APPLE)
         # Hidden symbols still register globally with the host's Objective-C runtime.
         foreach(class IN ITEMS VisageAppDelegate VisageAppView VisageAppViewDelegate VisageAppWindowDelegate
                 VisageDisplayLinkTarget VisageDraggingSource VisageFilePromiseProvider)

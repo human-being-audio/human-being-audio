@@ -46,6 +46,18 @@ constexpr int openingPercent(EditorExtent design, EditorExtent workArea) {
     return best;
 }
 
+// The design at the largest scale that fits `area` whole. iOS gives an editor an area of the host's own shape, and
+// the design is shown inside it.
+constexpr EditorExtent fittedExtent(EditorExtent design, EditorExtent area) {
+    if (design.width <= 0 || design.height <= 0 || area.width <= 0 || area.height <= 0)
+        return {};
+    const long long byWidth = static_cast<long long>(area.width) * design.height;
+    const long long byHeight = static_cast<long long>(area.height) * design.width;
+    if (byWidth <= byHeight)
+        return {area.width, static_cast<int>(byWidth / design.width)};
+    return {static_cast<int>(byHeight / design.height), area.height};
+}
+
 // A scale read back from a session or a settings file; anything else (a damaged file, NaN) is not one.
 constexpr bool isEditorScale(double scale) {
     return scale >= kMinEditorScale - 1e-9 && scale <= kMaxEditorScale + 1e-9;
@@ -73,5 +85,13 @@ static_assert(openingPercent({1280, 800}, kSmallestWorkArea) == 80);
 static_assert(openingPercent({1280, 800}, {1280, 775}) == 80);
 static_assert(openingPercent({1280, 800}, {1440, 875}) == 100);
 static_assert(openingPercent({1280, 800}, {1920, 1040}) == 100);
+
+// The kit frame on an 11-inch iPad Pro held upright (834 x 1210 pt), and in a wide strip such as a host's plug-in
+// drawer (1024 x 335 pt).
+static_assert(fittedExtent({1280, 800}, {834, 1210}).width == 834 &&
+              fittedExtent({1280, 800}, {834, 1210}).height == 521);
+static_assert(fittedExtent({1280, 800}, {1024, 335}).width == 536 &&
+              fittedExtent({1280, 800}, {1024, 335}).height == 335);
+static_assert(fittedExtent({1280, 800}, {0, 335}).width == 0);
 
 } // namespace hba::ui

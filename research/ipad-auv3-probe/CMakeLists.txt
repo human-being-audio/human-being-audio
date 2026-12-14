@@ -1,5 +1,6 @@
-# Diptych's engine and processor as an iOS AUv3 in its container app, with a placeholder view: how far the studio's
-# build gets on iPadOS today. README.md has the commands and what was measured. Nothing under products/ changes.
+# Diptych as an iOS AUv3 in its container app, with its own editor: the product's processor, model and editor on the
+# studio kit, drawn by Visage through the studio's iOS backend (cmake/patches/ios). README.md has the commands and
+# what was measured. Nothing under products/ changes.
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
@@ -9,21 +10,21 @@ endif()
 project(DiptychProbe VERSION 0.0.1 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
-# The studio's own setup, unchanged: language standard, warnings, ccache, nlohmann_json, hba_dsp, hba_core.
 hba_product_setup(DP)
+hba_add_plugin_modules()
 
 set(diptych "${HBA_STUDIO_ROOT}/products/diptych")
-add_subdirectory("${diptych}/core" diptych-core)
-add_subdirectory("${diptych}/engine" diptych-engine)
-add_subdirectory("${HBA_STUDIO_ROOT}/modules/plugin-host/core" studio-host-core)
-
-# JUCE alone. hba_add_plugin_modules would add Visage, which has no iOS backend, and the studio kit built on it.
-hba_add_juce()
-
-# hba_product defers hba_clap_plugins on every platform, and it wraps each plug-in target as a CLAP. iOS has no CLAP,
-# so the probe answers that one call with nothing: the first change cmake/StudioProduct.cmake needs.
-function(clap_juce_extensions_plugin)
+# The product's directories find its presets and brand art from PROJECT_SOURCE_DIR, so each is added as the product
+# itself would add it.
+function(add_diptych directory)
+    set(PROJECT_SOURCE_DIR "${diptych}")
+    add_subdirectory("${diptych}/${directory}" "diptych-${directory}")
 endfunction()
+add_diptych(core)
+add_diptych(engine)
+add_diptych(ui)
+# The off-screen harness is a tool for the Mac that builds.
+set_target_properties(dp-ui-snapshot PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 include("${HBA_STUDIO_ROOT}/cmake/StudioProduct.cmake")
 hba_product(diptych)
@@ -51,35 +52,27 @@ juce_add_plugin(DiptychProbe
 file(GLOB presets CONFIGURE_DEPENDS "${diptych}/presets/*.json")
 juce_add_binary_data(DiptychPresets HEADER_NAME DiptychPresetsData.h NAMESPACE DiptychPresetsData SOURCES ${presets})
 
-# The product's processor, byte for byte, compiled beside the probe's PluginEditor.h: a quoted include is looked up
-# next to the file that names it first, so createEditor() makes the placeholder and the product keeps its own.
-set(staged "${PROJECT_BINARY_DIR}/staged")
-configure_file("${diptych}/plugin/src/PluginProcessor.cpp" "${staged}/PluginProcessor.cpp" COPYONLY)
-configure_file("${PROJECT_SOURCE_DIR}/src/PluginEditor.h" "${staged}/PluginEditor.h" COPYONLY)
-
+# The product's plug-in sources, as products/diptych/plugin lists them.
 target_sources(DiptychProbe PRIVATE
-    "${staged}/PluginProcessor.cpp"
-    "${diptych}/plugin/src/Presets.cpp"
-    "${HBA_STUDIO_ROOT}/modules/plugin-host/src/midi_expression.cpp"
-    "${HBA_STUDIO_ROOT}/modules/plugin-host/src/system_trash.cpp")
-# hba_plugin_host_headers links the studio kit, so its include paths are given here without it.
-target_include_directories(DiptychProbe PRIVATE
-    "${diptych}/plugin/src"
-    "${diptych}/ui/include"
-    "${HBA_STUDIO_ROOT}/modules/plugin-host/include"
-    "${HBA_STUDIO_ROOT}/modules/visage-ui/include")
-target_compile_features(DiptychProbe PRIVATE cxx_std_20)
+    "${diptych}/plugin/src/PluginEditor.cpp"
+    "${diptych}/plugin/src/PluginModel.cpp"
+    "${diptych}/plugin/src/PluginProcessor.cpp"
+    "${diptych}/plugin/src/Presets.cpp")
+target_include_directories(DiptychProbe PUBLIC "${diptych}/plugin/src")
 target_compile_definitions(DiptychProbe PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_MODAL_LOOPS_PERMITTED=0)
 target_link_libraries(DiptychProbe
     PRIVATE
+        hba_plugin_host
+        dp_warnings
         DiptychPresets
-        hba_host_core
-        hba_studio_ui
         juce::juce_audio_utils
     PUBLIC
+        hba_plugin_host_headers
         dp_core
         dp_engine
+        dp_ui
+        dp_ui_brand
         juce::juce_recommended_config_flags)
