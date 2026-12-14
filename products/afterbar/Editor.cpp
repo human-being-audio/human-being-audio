@@ -2150,7 +2150,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         listening = Listen::clip;
         const auto barsRecorded = s.lane().selected()->bars;
         String message = "Recorded " + String(barsRecorded) + (barsRecorded == 1 ? " bar" : " bars") + " into " +
-                         (slot ? "B" : "A") + (filled > 1 ? " of " + String(filled) + " parts." : String("."));
+                         (slot ? "B" : "A") + (filled > 1 ? " on " + String(filled) + " parts." : String("."));
         commit(std::move(s), message + String::fromUTF8(kitNote.c_str()), true);
     }
     void collect() {
@@ -2182,7 +2182,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                          : "Recording needs the host's tempo, meter and bar position. Start host playback.";
             break;
         case State::tooLong:
-            status = "Recording passed 150 seconds. Record fewer bars.";
+            status = "Recording ran too long. Record fewer bars.";
             break;
         case State::overflow:
             status = "Recording passed 16384 notes or bends. Record fewer bars.";
