@@ -1053,10 +1053,11 @@ TEST_CASE("A tail Diptych is asked for while another thread changes the settings
     }
     REQUIRE(std::set<double>(tails.begin(), tails.end()).size() == tails.size());
 
-    // Even while no change is under way, and then the state is (changes / 2) % 8.
-    std::atomic<std::uint64_t> changes{0};
+    // Even while no change is under way, and then the state is (changes / 2) % 8. The host thread says which count it
+    // last checked a tail at.
+    std::atomic<std::uint64_t> changes{0}, checked{0};
     std::atomic<bool> done{false};
-    std::atomic<int> foreign{0}, stale{0}, settled{0};
+    std::atomic<int> foreign{0}, stale{0};
     apply(0);
     std::thread host([&] {
         while (!done.load(std::memory_order_acquire)) {
@@ -1066,23 +1067,33 @@ TEST_CASE("A tail Diptych is asked for while another thread changes the settings
             if (std::ranges::find(tails, tail) == tails.end())
                 foreign.fetch_add(1);
             if (before == after && before % 2 == 0) {
-                settled.fetch_add(1);
                 if (tail != tails[static_cast<std::size_t>((before / 2) % 8)])
                     stale.fetch_add(1);
+                checked.store(before, std::memory_order_release);
             }
         }
     });
+    // Two states of three wait until the host thread has checked their tail, however long this machine takes over it:
+    // a sleep would leave a slow one with nothing checked. The third is replaced at once, while its tail may still be
+    // being worked out.
+    int unchecked = 0;
     for (int step = 1; step <= 160; ++step) {
         changes.fetch_add(1, std::memory_order_acq_rel);
         apply(step % 8);
-        changes.fetch_add(1, std::memory_order_acq_rel);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        const std::uint64_t now = changes.fetch_add(1, std::memory_order_acq_rel) + 1;
+        if (step % 3 == 0)
+            continue;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (checked.load(std::memory_order_acquire) != now && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::yield();
+        if (checked.load(std::memory_order_acquire) != now)
+            ++unchecked;
     }
     done.store(true, std::memory_order_release);
     host.join();
     CHECK(foreign.load() == 0);
     CHECK(stale.load() == 0);
-    CHECK(settled.load() > 0);
+    CHECK(unchecked == 0);
     CHECK(proc->getTailLengthSeconds() == tails[160 % 8]);
 }
 
