@@ -33,9 +33,9 @@
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
         "shakerRes": 0.4,
-        "shakerFlick": 0.42,
-        "shakerDecay": 140.0,
-        "shakerLevel": 0.64,
+        "shakerFlick": 0.26,
+        "shakerDecay": 96.0,
+        "shakerLevel": 0.68,
         "stickType": "Wood Tip",
         "stickLevel": 0.62,
         "stickHardness": 0.62,
@@ -214,7 +214,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.4
+            "amount": -0.447
         },
         {
             "source": "Macro 5",
@@ -254,7 +254,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.545
+            "amount": 0.763
         },
         {
             "source": "Macro 7",

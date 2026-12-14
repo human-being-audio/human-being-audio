@@ -34,7 +34,7 @@
         "shakerTone": 5200.0,
         "shakerRes": 0.4,
         "shakerFlick": 0.42,
-        "shakerDecay": 140.0,
+        "shakerDecay": 92.0,
         "shakerLevel": 0.62,
         "stickType": "Wood Tip",
         "stickLevel": 0.7,
@@ -59,8 +59,8 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.24,
-        "crunch": 0.34,
+        "drive": 0.18,
+        "crunch": 0.18,
         "transPunch": 0.12,
         "roomMix": 0.22,
         "roomSize": 0.42,
@@ -229,7 +229,7 @@
         {
             "source": "Macro 6",
             "dest": "crunch",
-            "amount": 0.6
+            "amount": 0.778
         },
         {
             "source": "Macro 6",
@@ -254,7 +254,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.545
+            "amount": 0.787
         },
         {
             "source": "Macro 7",

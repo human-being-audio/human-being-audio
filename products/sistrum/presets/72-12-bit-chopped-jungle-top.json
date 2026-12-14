@@ -32,10 +32,10 @@
         "shakerModel": "Tambourine",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
-        "shakerRes": 0.56,
+        "shakerRes": 0.54,
         "shakerFlick": 0.42,
-        "shakerDecay": 120.0,
-        "shakerLevel": 0.78,
+        "shakerDecay": 96.0,
+        "shakerLevel": 0.74,
         "stickType": "Wood Tip",
         "stickLevel": 0.64,
         "stickHardness": 0.62,
@@ -59,8 +59,8 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.26,
-        "crunch": 0.5,
+        "drive": 0.2,
+        "crunch": 0.3,
         "transPunch": 0.12,
         "roomMix": 0.2,
         "roomSize": 0.42,
@@ -169,7 +169,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.52
+            "amount": -0.3
         },
         {
             "source": "Macro 3",
@@ -194,27 +194,22 @@
         {
             "source": "Macro 4",
             "dest": "hpCutoff",
-            "amount": 0.936
-        },
-        {
-            "source": "Macro 4",
-            "dest": "hpRes",
-            "amount": 0.707
+            "amount": 0.774
         },
         {
             "source": "Macro 4",
             "dest": "toneTilt",
-            "amount": -0.65
+            "amount": 0.567
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
-            "amount": -0.28
+            "amount": -0.26
         },
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.565
+            "amount": -0.518
         },
         {
             "source": "Macro 5",
@@ -229,17 +224,17 @@
         {
             "source": "Macro 6",
             "dest": "crunch",
-            "amount": -0.556
+            "amount": 0.644
         },
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": -0.244
+            "amount": 0.511
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.26
+            "amount": -0.18
         },
         {
             "source": "Macro 7",
@@ -254,7 +249,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.634
+            "amount": 0.763
         },
         {
             "source": "Macro 7",

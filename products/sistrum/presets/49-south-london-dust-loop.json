@@ -30,12 +30,12 @@
         "clutchOpen": 0.24,
         "plateLevel": 0.76,
         "shakerModel": "Rainstick",
-        "shakerDensity": 0.6,
+        "shakerDensity": 0.62,
         "shakerTone": 4800.0,
         "shakerRes": 0.4,
-        "shakerFlick": 0.42,
-        "shakerDecay": 140.0,
-        "shakerLevel": 0.72,
+        "shakerFlick": 0.36,
+        "shakerDecay": 92.0,
+        "shakerLevel": 0.64,
         "stickType": "Brush Wire",
         "stickLevel": 0.48,
         "stickHardness": 0.62,
@@ -59,8 +59,8 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.18,
-        "crunch": 0.28,
+        "drive": 0.12,
+        "crunch": 0.1,
         "transPunch": 0.12,
         "roomMix": 0.26,
         "roomSize": 0.54,
@@ -183,13 +183,18 @@
         },
         {
             "source": "Macro 3",
+            "dest": "plateStretch",
+            "amount": 0.412
+        },
+        {
+            "source": "Macro 3",
             "dest": "platePitch",
             "amount": -0.4
         },
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.22
+            "amount": -0.16
         },
         {
             "source": "Macro 4",
@@ -209,7 +214,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.494
+            "amount": -0.4
         },
         {
             "source": "Macro 5",
@@ -224,7 +229,7 @@
         {
             "source": "Macro 6",
             "dest": "crunch",
-            "amount": 0.667
+            "amount": 0.867
         },
         {
             "source": "Macro 6",
@@ -249,7 +254,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.545
+            "amount": 0.787
         },
         {
             "source": "Macro 7",

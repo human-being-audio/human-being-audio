@@ -33,9 +33,9 @@
         "shakerDensity": 0.8,
         "shakerTone": 5200.0,
         "shakerRes": 0.4,
-        "shakerFlick": 0.42,
+        "shakerFlick": 0.16,
         "shakerDecay": 82.0,
-        "shakerLevel": 0.64,
+        "shakerLevel": 0.68,
         "stickType": "Nylon Tip",
         "stickLevel": 0.62,
         "stickHardness": 0.62,
@@ -214,7 +214,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.4
+            "amount": -0.447
         },
         {
             "source": "Macro 5",

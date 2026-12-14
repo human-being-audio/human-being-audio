@@ -32,10 +32,10 @@
         "shakerModel": "Glass Grit",
         "shakerDensity": 0.55,
         "shakerTone": 5200.0,
-        "shakerRes": 0.66,
-        "shakerFlick": 0.42,
-        "shakerDecay": 140.0,
-        "shakerLevel": 0.68,
+        "shakerRes": 0.56,
+        "shakerFlick": 0.22,
+        "shakerDecay": 84.0,
+        "shakerLevel": 0.7,
         "stickType": "Rod Click",
         "stickLevel": 0.64,
         "stickHardness": 0.62,
@@ -183,11 +183,6 @@
         },
         {
             "source": "Macro 3",
-            "dest": "plateStretch",
-            "amount": 0.412
-        },
-        {
-            "source": "Macro 3",
             "dest": "platePitch",
             "amount": -0.4
         },
@@ -214,7 +209,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.447
+            "amount": -0.471
         },
         {
             "source": "Macro 5",
@@ -254,7 +249,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.545
+            "amount": 0.84
         },
         {
             "source": "Macro 7",

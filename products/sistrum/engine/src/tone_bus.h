@@ -378,8 +378,11 @@ struct OverheadRoom {
     }
 };
 
-// Authentic Vintage 12-Bit Drum-Sampler DAC: TPDF Dithered Quantizer + Variable Clock + 2-Pole Reconstruction LPF!
+// Authentic Vintage 12-Bit Drum-Sampler DAC: Pre-Alias LPF + TPDF Dithered Quantizer + Variable Clock + 2-Pole
+// Reconstruction LPF!
 struct VintageClockCrunch {
+    double preLpL = 0.0;
+    double preLpR = 0.0;
     double holdL = 0.0;
     double holdR = 0.0;
     double phase = 0.0;
@@ -388,6 +391,8 @@ struct VintageClockCrunch {
     std::uint32_t rng = 0x91e10da5u;
 
     void reset() noexcept HBA_NONBLOCKING {
+        preLpL = 0.0;
+        preLpR = 0.0;
         holdL = 0.0;
         holdR = 0.0;
         phase = 0.0;
@@ -409,25 +414,32 @@ struct VintageClockCrunch {
         if (c < 1.0e-4)
             return;
         const double safeFs = std::max(fs, 8000.0);
-        // Classic vintage sampler clock 44.1 kHz -> 10.5 kHz with 2-pole anti-imaging DAC reconstruction LPF!
-        const double targetClock = 44100.0 * std::pow(10500.0 / 44100.0, c);
+        // Classic vintage sampler clock 44.1 kHz -> 12.0 kHz with gentle analog input anti-alias LPF
+        // (eliminates harsh 8-bit foldback aliasing on airy shakers & cymbals while keeping warm 12-bit punch!)
+        const double targetClock = 44100.0 * std::pow(12000.0 / 44100.0, c);
+        const double preHz = std::clamp(targetClock * 0.80, 5200.0, safeFs * 0.44);
+        const double preA = 1.0 - std::exp(-law::kTwoPi * preHz / safeFs);
+        preLpL += preA * (ioL - preLpL);
+        preLpR += preA * (ioR - preLpR);
+
         const double inc = std::clamp(targetClock / safeFs, 0.05, 1.0);
         phase += inc;
         if (phase >= 1.0) {
             phase -= std::floor(phase);
-            // Smooth 15.5-bit -> 9.0-bit with TPDF dither so cymbal tails never crackle or gate!
-            const double bits = 15.5 - 6.5 * c;
+            // Smooth 15.5-bit -> 9.5-bit with TPDF dither so cymbal & shaker tails never crackle or gate!
+            const double bits = 15.5 - 6.0 * c;
             const double levels = std::exp2(bits);
             const double dither = nextTri() * (0.45 / levels);
-            holdL = std::round((ioL + dither) * levels) / levels;
-            holdR = std::round((ioR - dither) * levels) / levels;
+            holdL = std::round((preLpL + dither) * levels) / levels;
+            holdR = std::round((preLpR - dither) * levels) / levels;
         }
-        // Warm analog DAC output reconstruction filter tracks sample-clock Nyquist smoothly
-        const double reconHz = std::clamp(targetClock * 0.45, 3200.0, safeFs * 0.43);
-        const double filtL = reconL.tick(holdL, reconHz, 0.72, safeFs);
-        const double filtR = reconR.tick(holdR, reconHz, 0.72, safeFs);
+        // Warm analog DAC output reconstruction filter tracks sample-clock Nyquist smoothly + gentle makeup gain
+        const double reconHz = std::clamp(targetClock * 0.50, 4000.0, safeFs * 0.43);
+        const double makeup = 1.0 + 0.14 * c;
+        const double filtL = reconL.tick(holdL, reconHz, 0.72, safeFs) * makeup;
+        const double filtR = reconR.tick(holdR, reconHz, 0.72, safeFs) * makeup;
 
-        const double wet = std::min(1.0, c * 1.15);
+        const double wet = std::min(1.0, c * 1.05);
         ioL = ioL * (1.0 - wet) + filtL * wet;
         ioR = ioR * (1.0 - wet) + filtR * wet;
     }

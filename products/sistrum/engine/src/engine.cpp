@@ -304,10 +304,21 @@ struct Engine::Impl {
             chokeFlash = 1.0f;
     }
 
+    // Physical single-hand shaker continuity: when a new shaker stroke starts, smoothly reverse-damp any prior
+    // shaker voice over ~18 ms so fast 16th-note grooves breathe cleanly instead of stacking overlapping noise beds!
+    void dampPreviousShakers() noexcept HBA_NONBLOCKING {
+        for (auto& v : voices) {
+            if (v.active && v.role == VoiceRole::shaker)
+                v.shaker.beginHandReversal();
+        }
+    }
+
     void fireVoice(VoiceRole role, int midiNote, float velocity, int channel, float openOverride, float strikeOverride,
                    bool doChoke, float pitchRatio = 1.0f, bool fromGroove = false) noexcept HBA_NONBLOCKING {
         if (doChoke)
             chokeOpenHats();
+        if (role == VoiceRole::shaker)
+            dampPreviousShakers();
 
         const int idx = chooseVoice(role);
         auto& v = voices[static_cast<std::size_t>(idx)];
@@ -393,9 +404,7 @@ struct Engine::Impl {
             v.shaker.trigger(shkVel, static_cast<double>(liveP(ParamId::shakerDecay)),
                              static_cast<double>(liveP(ParamId::shakerFlick)));
         } else {
-            v.shaker.fwdPhase = 1.0;
-            v.shaker.backPhase = 1.0;
-            v.shaker.flickPendingVel = 0.0;
+            v.shaker.silence();
         }
     }
 
@@ -807,13 +816,13 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 wStick *= 0.30;
                 wShaker = 0.0;
             } else if (v.role == VoiceRole::shaker) {
-                decayMs = std::max(decayMs, shakerDecayMs * 1.45);
+                decayMs = std::max(decayMs, shakerDecayMs * 1.85);
                 wMetal = 0.0;
                 wPlate = 0.0;
-                wShaker = v.fromGroove ? ((shakerLevel > 0.005) ? (0.14 + 0.96 * shakerLevel) : 0.0)
-                                       : std::max(0.65, shakerLevel * 1.05);
+                wShaker = v.fromGroove ? ((shakerLevel > 0.005) ? (0.10 + 0.76 * shakerLevel) : 0.0)
+                                       : std::max(0.76, shakerLevel * 1.10);
                 wStick = 0.0;
-                wAir *= 0.12;
+                wAir = 0.0;
             } else if (v.role == VoiceRole::cymbal) {
                 decayMs = std::max(openDecayMs, plateDecayMs);
                 wPlate = v.fromGroove ? ((plateLevel > 0.005) ? (0.18 + 0.92 * plateLevel) : 0.0)
@@ -841,7 +850,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.chickEnv *= std::exp(-invSr / 0.011);
 
             const double amp = v.attackRamp * v.env * v.chokeGain * static_cast<double>(v.velocity);
-            if (v.env * v.chokeGain < 1.0e-5 && v.shaker.activitySmooth < 1.0e-4 && v.plate.shimmerLp < 1.0e-4 &&
+            if (v.env * v.chokeGain < 1.0e-5 && !v.shaker.isActive() && v.plate.shimmerLp < 1.0e-4 &&
                 v.plate.tankEnergy < 1.0e-5) {
                 v.active = false;
                 continue;

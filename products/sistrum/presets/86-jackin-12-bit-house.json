@@ -34,8 +34,8 @@
         "shakerTone": 5200.0,
         "shakerRes": 0.4,
         "shakerFlick": 0.42,
-        "shakerDecay": 140.0,
-        "shakerLevel": 0.74,
+        "shakerDecay": 94.0,
+        "shakerLevel": 0.72,
         "stickType": "Rim Clack",
         "stickLevel": 0.6,
         "stickHardness": 0.62,
@@ -59,8 +59,8 @@
         "grooveCymLen": 16.0,
         "grooveMetLen": 16.0,
         "grooveChoke": true,
-        "drive": 0.26,
-        "crunch": 0.42,
+        "drive": 0.2,
+        "crunch": 0.26,
         "transPunch": 0.12,
         "roomMix": 0.16,
         "roomSize": 0.42,
@@ -209,7 +209,7 @@
         {
             "source": "Macro 5",
             "dest": "shakerLevel",
-            "amount": -0.518
+            "amount": -0.494
         },
         {
             "source": "Macro 5",
@@ -224,17 +224,17 @@
         {
             "source": "Macro 6",
             "dest": "crunch",
-            "amount": -0.467
+            "amount": 0.689
         },
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": -0.244
+            "amount": 0.511
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.26
+            "amount": -0.18
         },
         {
             "source": "Macro 7",
@@ -249,7 +249,7 @@
         {
             "source": "Macro 7",
             "dest": "shakerDecay",
-            "amount": 0.545
+            "amount": 0.775
         },
         {
             "source": "Macro 7",
