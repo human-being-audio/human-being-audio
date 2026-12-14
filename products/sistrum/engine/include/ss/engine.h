@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Sistrum real-time synthesis engine: 6-osc analog metallic matrix, 24-mode Chladni bronze cymbal plate,
+// PhISEM granular shaker, stick/air/crunch/overhead room, and 4-lane polymetric micro-groove top-loop engine.
+#pragma once
+
+#include "ss/dsp_law.h"
+#include "ss/groove.h"
+#include "ss/modulation.h"
+#include "ss/params.h"
+#include "ss/telemetry.h"
+
+#include <hba/dsp/nonblocking.h>
+
+#include <cstdint>
+#include <memory>
+
+namespace ss {
+
+struct Transport {
+    double bpm = 128.0;
+    double ppq = 0.0;
+    bool playing = false;
+};
+
+struct Expression {
+    float pitchBend = 0.0f;  // -1..1
+    float modWheel = 0.0f;   // 0..1
+    float footPedal = -1.0f; // <0 means unused (follow parameter); 0..1 overrides/adds to physical Clutch Open!
+    float aftertouch = 0.0f; // 0..1
+};
+
+class Engine {
+  public:
+    Engine();
+    ~Engine();
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+
+    void prepare(double sampleRate, int maxBlockSize);
+    void reset() noexcept HBA_NONBLOCKING;
+
+    void syncParams(const Params& params) noexcept HBA_NONBLOCKING;
+    void setModRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setGroove(const GroovePattern& groove) noexcept HBA_NONBLOCKING;
+
+    void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
+    void allNotesOff() noexcept HBA_NONBLOCKING;
+
+    void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float pressure) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float slide) noexcept HBA_NONBLOCKING;
+
+    // Direct stage/pad manual audition hit (lane 0=HAT, 1=SHK, 2=CYM, 3=MET; openOverride < 0 uses param).
+    void triggerHit(int lane, float velocity = 0.92f, float openOverride = -1.0f) noexcept HBA_NONBLOCKING;
+    // Pedal chick choke strike directly from Clutch Chamber card.
+    void triggerPedalChick(float velocity = 0.88f) noexcept HBA_NONBLOCKING;
+    // Touch Play surface audition while dragging on the 3D Cymbal Disc.
+    void setTouchPlayState(bool active, float strikePos, float clutchOpen) noexcept HBA_NONBLOCKING;
+
+    void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
+
+    void process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,
+                 int numSamples) noexcept HBA_NONBLOCKING;
+
+    const Telemetry& telemetry() const noexcept HBA_NONBLOCKING;
+    double tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING;
+
+    static constexpr int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING { return factor > 1 ? 2 : 0; }
+
+    // Deterministic probe entry points for <= 0.05 dB empirical TruthTests!
+    static void measureMetalBpBlock(double cutoffHz, double q, double sampleRate, const double* in, double* out,
+                                    int numSamples) noexcept;
+    static void measureMasterToneBlock(double hpCutoffHz, double hpRes01, double tilt, double sampleRate,
+                                       const double* in, double* out, int numSamples) noexcept;
+    static void measureConsoleDriveBlock(double drive01, const double* in, double* out, int numSamples) noexcept;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace ss

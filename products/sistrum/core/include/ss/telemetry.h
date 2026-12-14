@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Lock-free telemetry snapshot published from Sistrum's audio thread to the GPU Visage UI.
+#pragma once
+
+#include "ss/dsp_law.h"
+#include "ss/modulation.h"
+#include "ss/params.h"
+
+#include <hba/dsp/lane_math.h>
+
+#include <array>
+#include <cstdint>
+
+namespace ss {
+
+inline constexpr int kTelemetrySpecBins = 48;
+inline constexpr int kTelemetryParticles = 24;
+
+struct Telemetry {
+    bool active = false;
+    int activeVoices = 0;
+    float peakL = 0.0f;
+    float peakR = 0.0f;
+    float limiterGrDb = 0.0f;
+    float clutchGap = 0.18f;   // Live physical hi-hat clutch opening (0=tight closed, 1=wide open)
+    float shimmerGlow = 0.0f;  // Live bronze plate von Karman shimmer energy (0..1)
+    float rivetSpark = 0.0f;   // Live sizzle rivet bounce flash (0..1)
+    float shakerEnergy = 0.0f; // Live PhISEM particle activity (0..1)
+    float chokeFlash = 0.0f;   // Flash indicator when physical hi-hat choke clamps open ring
+    float effectiveBpHz = 7200.0f;
+    float effectiveHpHz = 460.0f;
+    float lastStrikePos = 0.58f;
+    int lastLane = 0; // 0=HAT, 1=SHK, 2=CYM, 3=MET
+    std::array<int, kGrooveLanes> stepPos{-1, -1, -1, -1};
+    std::array<float, kModCount> modValues{};
+    std::array<float, kModCount> modPhases{};
+    std::array<float, kModCount> modClock{};
+    std::array<hba::dsp::LaneTime, kModCount> modTime{};
+    std::array<float, kModSourceCount> source{};
+    std::array<float, law::kMetalOscCount> metalAmps{};
+    std::array<float, law::kPlateModeCount> plateModes{};
+    std::array<float, kTelemetrySpecBins> spectrum{};
+    std::array<float, kTelemetryParticles> particleX{};
+    std::array<float, kTelemetryParticles> particleY{};
+    std::array<float, kTelemetryParticles> particleAmp{};
+    std::array<float, kParamCount> played{};
+};
+
+} // namespace ss

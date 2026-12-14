@@ -577,6 +577,12 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product28 }}
+      - name: ${{ steps.batch.outputs.product29 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product29 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product29 }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}
@@ -754,6 +760,13 @@ jobs:
         uses: ./.github/actions/windows-product
         with:
           product: ${{ steps.batch.outputs.product14 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+      - name: ${{ steps.batch.outputs.product15 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product15 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product15 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product15 }}
           editor-only: ${{ needs.plan.outputs.windows_editor_only }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
