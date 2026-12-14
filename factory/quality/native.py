@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NATIVE_WORKFLOW = (".github/workflows/native.yml", ".github/actions/ubuntu-product/",
                    ".github/actions/realtime-product/", ".github/actions/windows-product/")
 SHARED = ("studio.json", *NATIVE_WORKFLOW)
+TEST_ALLOWANCE = "cmake/test-budget/allowance.json"
 # Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
 # studio-lint, which then checks every translation unit of every product.
 FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
@@ -280,6 +281,28 @@ def changed_catalogue(root, base, products):
     return {name for name in new if old.get(name) != new[name]}
 
 
+def allowance_records(data, products):
+    if not isinstance(data, dict) or data.keys() != {"allowance"} or not isinstance(data["allowance"], list):
+        raise ValueError("expected an allowance list")
+    records = {}
+    for index, row in enumerate(data["allowance"], 1):
+        if (not isinstance(row, dict) or row.keys() != {"product", "test", "seconds", "reason"}
+                or not all(isinstance(row[k], str) and row[k].strip() for k in ("product", "test", "reason"))
+                or row["product"] not in products or type(row["seconds"]) is not int or row["seconds"] <= 0):
+            raise ValueError(f"invalid allowance at entry {index}")
+        key = row["product"], row["test"]
+        if key in records:
+            raise ValueError(f"duplicate allowance for {key}")
+        records[key] = row
+    return records
+
+
+def changed_allowances(root, base, products):
+    old = allowance_records(base_json(root, base, TEST_ALLOWANCE), products)
+    new = allowance_records(json.loads((root / TEST_ALLOWANCE).read_text(encoding="utf-8")), products)
+    return {key[0] for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+
+
 def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True, base=None):
     """Only pull requests can shorten the checks. A merge group must pass main's plan before landing."""
     if event not in EVENTS:
@@ -293,12 +316,15 @@ def _selected_checks(products, changes, version_only, root, *, pull_request, bas
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     scoped = {}
-    if base and "studio.json" in (changes or ()):
+    for path, compare in (("studio.json", changed_catalogue), (TEST_ALLOWANCE, changed_allowances)):
+        if not base or path not in (changes or ()):
+            continue
         try:
-            scoped["studio.json"] = changed_catalogue(root, base, products)
+            scoped[path] = compare(root, base, products)
         except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
-            print(f"Checking all inputs because studio.json cannot be compared: {error}", file=sys.stderr)
+            print(f"Checking all inputs because {path} cannot be compared: {error}", file=sys.stderr)
             changes = None
+            break
     paths = set(changes or [])
     full = changes is None or any(p.startswith((*NATIVE_WORKFLOW, "factory/quality/")) for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}

@@ -333,6 +333,87 @@ class NativeQualityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.catalog.products(root)
 
+    def test_allowances_select_both_sides_of_changed_tests_in_catalogue_order(self):
+        path = "cmake/test-budget/allowance.json"
+        strike = {"product": "strike-body", "test": "hit", "seconds": 150, "reason": "Full bank"}
+        tract = dict(strike, product="tract-form", test="sweep", seconds=120)
+        pair = [strike, tract]
+        for before, after, extra, selected in (
+                ([strike], pair, [], ["tract-form"]),
+                (pair, [tract], [], ["strike-body"]),
+                (pair, [dict(strike, seconds=210), dict(tract, seconds=300)], [], ["tract-form", "strike-body"]),
+                (pair, [dict(strike, product="datum"), tract], [], ["strike-body", "datum"]),
+                (pair, [strike, dict(tract, test="another sweep")], [], ["tract-form"]),
+                (pair, [dict(strike, reason="Every preset"), tract], [], ["strike-body"]),
+                (pair, [tract, strike], [], []),
+                (pair, [tract], ["products/datum/engine/src/Voice.cpp"], ["strike-body", "datum"])):
+            root = self.record_fixture(path, {"allowance": before}, {"allowance": after})
+            plans = {}
+            for event in native.EVENTS:
+                with self.subTest(event=event, after=after, extra=extra):
+                    plan = native.plan_checks(CATALOGUE, [path, *extra], root=root, event=event, base="HEAD")
+                    plans[event] = plan
+                    self.assertEqual(plan["products"], selected)
+                    platforms = event != "pull_request" and selected
+                    for lane in ("windows", "macos"):
+                        self.assertEqual(plan[lane], selected if platforms else [])
+                    jobs = ["ubuntu", "format"] if selected else []
+                    if platforms:
+                        jobs += ["realtime", "windows", "macos"]
+                    self.assertEqual(plan["jobs"], jobs)
+                    self.assertFalse(plan["research_gain"])
+            self.assertEqual(plans["merge_group"], plans["main"])
+
+    def test_catalogue_and_budget_selections_add_up_and_both_need_a_readable_base(self):
+        path = "cmake/test-budget/allowance.json"
+        root = self.record_fixture(path, {"allowance": []}, {"allowance": [
+            {"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}]})
+        studio = native.catalog.studio()
+        file = root / "studio.json"
+        file.write_text(json.dumps(studio))
+        subprocess.run(["git", "add", "studio.json"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
+                        "commit", "-qm", "catalogue"], cwd=root, check=True)
+        studio["products"]["afterbar"]["bundle"] += ".new"
+        file.write_text(json.dumps(studio))
+        for event in native.EVENTS:
+            paths = ["studio.json", path]
+            plan = native.plan_checks(CATALOGUE, paths, root=root, event=event, base="HEAD")
+            self.assertEqual(plan["products"], ["datum", "afterbar"])
+            self.assertEqual(plan["jobs"][-2:], ["website", "factory"])
+            with unittest.mock.patch("sys.stderr"):
+                plan = native.plan_checks(CATALOGUE, paths, root=root, event=event, base="HEAD^")
+            self.assertEqual(plan, native.plan_checks(CATALOGUE, None, event=event))
+
+    def test_budget_interpreter_and_presets_stay_shared(self):
+        path = "cmake/test-budget/allowance.json"
+        root = self.record_fixture(path, {"allowance": []}, {"allowance": []})
+        for shared in ("cmake/test-budget/CMakeLists.txt", "cmake/native-test-presets.json", "cmake/native-presets.json"):
+            for event in native.EVENTS:
+                plan = native.plan_checks(CATALOGUE, [path, shared], root=root, event=event, base="HEAD")
+                self.assertEqual(plan, native.plan_checks(CATALOGUE, [shared], event=event))
+                self.assertEqual(plan["products"], CATALOGUE)
+
+    def test_unknown_or_invalid_allowances_report_the_problem_and_request_full_checks(self):
+        path = "cmake/test-budget/allowance.json"
+        row = {"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}
+        good = {"allowance": [row]}
+        for bad in (None, {}, {"allowance": {}}, dict(good, unknown=[]), {"allowance": [row, row]},
+                    *({"allowance": [value]} for value in (None, {}, dict(row, extra=True), dict(row, product="gone"),
+                        dict(row, test=""), dict(row, reason=" "), dict(row, seconds=True), dict(row, seconds=-1)))):
+            root = self.record_fixture(path, good, bad)
+            with self.subTest(bad=bad), unittest.mock.patch("sys.stderr") as warning:
+                plan = native.plan_checks(CATALOGUE, [path], root=root, base="HEAD")
+                self.assertEqual(plan, native.plan_checks(CATALOGUE, None))
+                warning.write.assert_called()
+        root = self.record_fixture(path, {"allowance": [dict(row, product="unknown")]}, good)
+        for base in ("HEAD", "missing"):
+            for event in native.EVENTS:
+                with self.subTest(base=base, event=event), unittest.mock.patch("sys.stderr") as warning:
+                    plan = native.plan_checks(CATALOGUE, [path], root=root, event=event, base=base)
+                    self.assertEqual(plan, native.plan_checks(CATALOGUE, None, event=event))
+                    warning.write.assert_called()
+
     def test_version_only_changes_keep_release_checks_and_real_native_changes(self):
         product = "products/tract-form/CMakeLists.txt"
         paths = [product, "products/tract-form/docs/releases/1.1.2.md"]
