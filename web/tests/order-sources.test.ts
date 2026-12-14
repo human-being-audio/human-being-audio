@@ -5,17 +5,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import type { SourcedOrder } from "../lib/order-sources.ts";
 import { bySource, formatReport, soldOrders } from "../lib/order-sources.ts";
 
 // Fields as GET /v1/orders/ documents them (https://polar.sh/docs/api-reference/orders/list):
 // a page of { items, pagination }, amounts in cents, the checkout's metadata on each order.
 const order = (
   id: string,
-  fields: Record<string, unknown>
-): Record<string, unknown> => ({
+  fields: Partial<SourcedOrder> & Record<string, unknown>
+): SourcedOrder & Record<string, unknown> => ({
   billing_reason: "purchase",
+  checkout_id: `${id}-checkout`,
   created_at: "2026-12-12T15:00:00Z",
   currency: "usd",
+  customer: { created_at: "2026-12-12T14:59:00Z", id: "cus_1" },
   customer_id: "cus_1",
   discount_amount: 0,
   id,
@@ -79,8 +82,10 @@ const PAGES = [
   },
 ];
 
+const ORDERS = PAGES.flatMap(({ items }) => items);
+
 void test("orders that kept money are grouped by source, medium and campaign, net of refunds", () => {
-  const rows = bySource(soldOrders(PAGES));
+  const rows = bySource(soldOrders(ORDERS));
   assert.deepEqual(rows, [
     {
       campaign: "halide",
@@ -104,9 +109,7 @@ void test("orders that kept money are grouped by source, medium and campaign, ne
       source: "newsletter",
     },
   ]);
-  assert.equal(soldOrders(PAGES[0]).length, 3);
-  assert.equal(soldOrders(PAGES[0]?.items).length, 3);
-  assert.deepEqual(soldOrders({ detail: "Unauthorized" }), []);
+  assert.equal(soldOrders(PAGES[0]?.items ?? []).length, 3);
   assert.equal(
     formatReport(rows),
     [
@@ -118,19 +121,31 @@ void test("orders that kept money are grouped by source, medium and campaign, ne
   );
 });
 
-void test("the orders script reads a saved Polar answer without a token", () => {
+const script = new URL("../scripts/orders-by-source.ts", import.meta.url)
+  .pathname;
+
+// The script's report of a saved answer, read without a token.
+const reportOf = (answer: unknown): string => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "orders-")), "o.json");
-  writeFileSync(file, JSON.stringify(PAGES));
+  writeFileSync(file, JSON.stringify(answer));
   const env = { ...process.env };
   Reflect.deleteProperty(env, "POLAR_ACCESS_TOKEN");
-  const out = execFileSync(
-    process.execPath,
-    [
-      new URL("../scripts/orders-by-source.ts", import.meta.url).pathname,
-      "--file",
-      file,
-    ],
-    { encoding: "utf-8", env }
+  return execFileSync(process.execPath, [script, "--file", file], {
+    encoding: "utf-8",
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+};
+
+void test("the orders script reads a saved Polar answer without a token", () => {
+  const report = formatReport(bySource(soldOrders(ORDERS)));
+  assert.equal(reportOf(PAGES), report, "a list of pages");
+  assert.equal(reportOf(ORDERS), report, "a list of orders");
+  assert.equal(
+    reportOf(PAGES[0]),
+    formatReport(bySource(soldOrders(PAGES[0]?.items ?? []))),
+    "one page"
   );
-  assert.equal(out.trim(), formatReport(bySource(soldOrders(PAGES))));
+  // A refusal saved in place of the orders is an error, not an empty report.
+  assert.throws(() => reportOf({ detail: "Unauthorized" }));
 });

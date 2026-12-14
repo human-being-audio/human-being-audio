@@ -2,11 +2,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { EXPERIMENTS, isProductSlug } from "./catalog.ts";
-import type { FetchLike } from "./checkout.ts";
-import { polarHeaders } from "./checkout.ts";
 import { escapeHtml } from "./digest.ts";
-import type { StoreEnv } from "./store.ts";
-import { polarApi, SUPPORT_EMAIL } from "./store.ts";
+import type { FetchLike, StoreEnv } from "./store.ts";
+import { polarApi, polarHeaders, SUPPORT_EMAIL } from "./store.ts";
 import { isName } from "./utm.ts";
 
 // The email list lives in Resend: the site stores nothing. Resend sends the one mail the site
@@ -210,7 +208,7 @@ export const statusPage = (url: URL, status: SignupStatus): Response =>
     303
   );
 
-// Where a request to join came from, for the count in lib/signup-count.ts: the plug-in whose page
+// Where a request to join came from, for the count in server/analytics.ts: the plug-in whose page
 // held the form and the visit's utm_source. They go no further than that count. The mail and its
 // link carry neither, so nothing Resend keeps puts them beside an address.
 export interface SignupTags {

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { locations, stems } from "../../../lib/blind-corner.ts";
 import type { Chapter } from "../../../lib/blind-corner.ts";
-import { PLAY_EVENT, getPlayEventSlug } from "../../showcase-player.tsx";
+import { onPlay } from "../../../lib/play-event.ts";
 import { useLoop, claim } from "../player.tsx";
 
 const root = "blind-corner";
@@ -19,17 +19,15 @@ export const Transport = () => {
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
-  useEffect(() => {
-    const pause = (e: Event) => {
-      if (getPlayEventSlug(e) !== root) {
-        ref.current?.pause();
-      }
-    };
-    window.addEventListener(PLAY_EVENT, pause);
-    return () => {
-      window.removeEventListener(PLAY_EVENT, pause);
-    };
-  }, []);
+  useEffect(
+    () =>
+      onPlay((owner) => {
+        if (owner !== root) {
+          ref.current?.pause();
+        }
+      }),
+    []
+  );
   const cue = (seconds?: number) => {
     const deck = ref.current;
     if (!deck) {

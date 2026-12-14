@@ -5,7 +5,8 @@ import {
   signupTags,
   statusPage,
 } from "../../../../lib/email-list.ts";
-import { countSignup } from "../../../../lib/signup-count.ts";
+import { countSignup } from "../../../../server/analytics.ts";
+import { run } from "../../../../server/runtime.ts";
 
 // POST from the signup form, which works without JavaScript: mails a link to confirm the address,
 // and adds nothing to the list. Every answer is a redirect to /email, which says what happened.
@@ -47,9 +48,8 @@ export const POST = async (request: Request): Promise<Response> => {
     console.error(error instanceof Error ? error.message : String(error));
     return statusPage(url, "failed");
   }
-  await countSignup(
-    "signup",
-    signupTags(form.get("product"), form.get("source"))
+  await run(
+    countSignup("signup", signupTags(form.get("product"), form.get("source")))
   );
   return statusPage(url, "sent");
 };

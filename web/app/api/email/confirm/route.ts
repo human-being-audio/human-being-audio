@@ -4,7 +4,8 @@ import {
   upsertContact,
   verifyToken,
 } from "../../../../lib/email-list.ts";
-import { countSignup } from "../../../../lib/signup-count.ts";
+import { countSignup } from "../../../../server/analytics.ts";
+import { run } from "../../../../server/runtime.ts";
 
 // POST from the Confirm button on /email/confirm: only a signed, unexpired token from the mail
 // adds its address to the list. A button rather than the link itself, so a mail scanner that
@@ -34,7 +35,7 @@ export const POST = async (request: Request): Promise<Response> => {
   }
   // A second press, or an address already on the list, is not another subscriber.
   if (joined) {
-    await countSignup("subscribed");
+    await run(countSignup("subscribed"));
   }
   return statusPage(url, "confirmed");
 };

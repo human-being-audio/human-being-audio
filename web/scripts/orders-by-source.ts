@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { polarHeaders } from "../lib/checkout.ts";
+import { Config, Effect, Layer, Schema, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
+
 import { bySource, formatReport, soldOrders } from "../lib/order-sources.ts";
-import { polarApi } from "../lib/store.ts";
+import type { PolarOrder } from "../server/polar.ts";
+import { Order, OrderPage, Polar, PolarLive } from "../server/polar.ts";
 
 // node --env-file=.env.production.local scripts/orders-by-source.ts [--since YYYY-MM-DD]
 // node scripts/orders-by-source.ts --file orders.json
@@ -18,50 +21,37 @@ const { values } = parseArgs({
   options: { file: { type: "string" }, since: { type: "string" } },
 });
 
-const fetchAll = async (since: string | undefined): Promise<unknown[]> => {
-  const token = process.env.POLAR_ACCESS_TOKEN ?? "";
-  if (token.length === 0) {
-    throw new Error(`POLAR_ACCESS_TOKEN is not set. ${USAGE}`);
+// A saved answer: a page ({ items: [...] }), a list of pages, or a list of orders.
+const SavedAnswer = Schema.fromJsonString(
+  Schema.Union([OrderPage, Schema.Array(OrderPage), Schema.Array(Order)])
+);
+
+const saved = (file: string): readonly PolarOrder[] => {
+  const answer = Schema.decodeSync(SavedAnswer)(readFileSync(file, "utf-8"));
+  if ("items" in answer) {
+    return answer.items;
   }
-  const pages: unknown[] = [];
-  for (let page = 1; ; page += 1) {
-    const query = new URLSearchParams({
-      limit: "100",
-      page: String(page),
-      ...(since === undefined ? {} : { created_after: `${since}T00:00:00Z` }),
-    });
-    // Each page waits on the one before: Polar numbers the pages, and stops at max_page.
-    // oxlint-disable-next-line no-await-in-loop
-    const response = await fetch(`${polarApi()}/orders/?${query}`, {
-      headers: polarHeaders(process.env),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) {
-      throw new Error(`Polar orders returned ${response.status}`);
-    }
-    // oxlint-disable-next-line no-await-in-loop
-    const body: unknown = await response.json();
-    pages.push(body);
-    const maxPage =
-      typeof body === "object" &&
-      body !== null &&
-      "pagination" in body &&
-      typeof body.pagination === "object" &&
-      body.pagination !== null &&
-      "max_page" in body.pagination
-        ? Number(body.pagination.max_page)
-        : 0;
-    if (!(page < maxPage)) {
-      return pages;
-    }
-  }
+  return answer.flatMap((entry) => ("items" in entry ? entry.items : [entry]));
 };
+
+const fromPolar = (since: string | undefined) =>
+  Effect.gen(function* readOrders() {
+    yield* Config.Redacted("POLAR_ACCESS_TOKEN").pipe(
+      Effect.catch(() => Effect.die(`POLAR_ACCESS_TOKEN is not set. ${USAGE}`))
+    );
+    const polar = yield* Polar;
+    return yield* Stream.runCollect(
+      polar.orders({
+        createdAfter: since === undefined ? undefined : `${since}T00:00:00Z`,
+      })
+    );
+  }).pipe(Effect.provide(PolarLive.pipe(Layer.provide(FetchHttpClient.layer))));
 
 if (values.since !== undefined && !DATE.test(values.since)) {
   throw new Error(USAGE);
 }
-const payload: unknown =
+const orders =
   values.file === undefined
-    ? await fetchAll(values.since)
-    : JSON.parse(readFileSync(values.file, "utf-8"));
-console.log(formatReport(bySource(soldOrders(payload))));
+    ? await Effect.runPromise(fromPolar(values.since))
+    : saved(values.file);
+console.log(formatReport(bySource(soldOrders(orders))));

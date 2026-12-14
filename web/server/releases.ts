@@ -1,0 +1,394 @@
+import { Effect, pipe, Result, Schema, Stream } from "effect";
+
+import {
+  EXPERIMENTS,
+  isProductSlug,
+  PRODUCT_SLUGS,
+  PRODUCTS_BY_SLUG,
+} from "../lib/catalog.ts";
+import type { ArchivedProduct, Platform, ProductSlug } from "../lib/catalog.ts";
+import type { PublishedRelease } from "../lib/digest.ts";
+import {
+  freeReleaseTag,
+  installerFile,
+  isDownloadOf,
+  isNewerVersion,
+  RELEASE_PLATFORMS,
+  releaseOfTag,
+  releasePage,
+} from "../lib/releases.ts";
+import type {
+  PageReleases,
+  Release,
+  ReleaseCatalog,
+  ReleaseDownload,
+} from "../lib/releases.ts";
+import { isStoreDownload } from "../lib/store.ts";
+import { Github } from "./github.ts";
+import type { GithubError, GithubRelease, ReleaseFiles } from "./github.ts";
+import { ReleaseManifest } from "./release-manifest.ts";
+
+export class ReleaseError extends Schema.TaggedError<
+  ReleaseError,
+  { readonly brand: unique symbol }
+>()("ReleaseError", {
+  cause: Schema.optional(Schema.Defect()),
+  message: Schema.String,
+}) {}
+
+// How many releases are read at once. GitHub asks its clients for few concurrent requests, and a
+// cold catalogue (24 records, each then kept a day) still reads in three rounds.
+const CONCURRENCY = 8;
+
+// What a release's installers are named after, and which of them the store sells instead of
+// the release holding them; every other installer must be on it.
+interface ReleaseSubject {
+  name: string;
+  store: (os: Platform) => boolean;
+  // A retired product's free release holds its final release's record: its installers keep the
+  // names it gives them, and its source is that release's commit, not the free release's own tag,
+  // which sits on main.
+  recorded?: boolean;
+}
+
+// Whose releases readLatest resolves, and the order a page lists them in.
+interface ReleaseSet<Slug extends string> {
+  has: (slug: string) => slug is Slug;
+  order: readonly Slug[];
+  subject: (slug: Slug) => ReleaseSubject;
+}
+
+const LISTED: ReleaseSet<ProductSlug> = {
+  has: isProductSlug,
+  order: PRODUCT_SLUGS,
+  subject: (slug) => ({
+    name: PRODUCTS_BY_SLUG[slug].name,
+    store: (os) => isStoreDownload(slug, os),
+  }),
+};
+
+const EXPERIMENT_SLUGS = EXPERIMENTS.map(({ slug }) => slug);
+
+// Experiments are never sold: every installer is on the release.
+const EXPERIMENTAL: ReleaseSet<string> = {
+  has: (slug): slug is string => EXPERIMENT_SLUGS.includes(slug),
+  order: EXPERIMENT_SLUGS,
+  subject: (slug) => ({
+    name:
+      EXPERIMENTS.find((experiment) => experiment.slug === slug)?.name ?? "",
+    store: () => false,
+  }),
+};
+
+const refused = (message: string) => Effect.fail(new ReleaseError({ message }));
+
+// What went wrong, for the log: a GitHub read's own failure rather than its wrapper.
+const reason = (error: ReleaseError | GithubError | Schema.SchemaError) =>
+  error._tag === "GithubError" ? error.cause : error;
+
+type Files = typeof ReleaseFiles.Type;
+
+const RecordJson = Schema.fromJsonString(ReleaseManifest);
+
+const assetFor = (
+  files: Files,
+  tag: string,
+  name: string
+): Effect.Effect<Files["assets"][number], ReleaseError> => {
+  const misdirected = new ReleaseError({
+    message: `Missing or misdirected asset ${name} on ${tag}`,
+  });
+  const asset = files.assets.find((value) => value.name === name);
+  // decodeURI throws on a URL that is not validly encoded, which is no URL of this release's.
+  return Effect.try({
+    catch: () => misdirected,
+    try: () =>
+      asset !== undefined &&
+      isDownloadOf(asset.browser_download_url, tag, name),
+  }).pipe(
+    Effect.flatMap((directed) =>
+      directed && asset !== undefined
+        ? Effect.succeed(asset)
+        : Effect.fail(misdirected)
+    )
+  );
+};
+
+const download = (
+  files: Files,
+  tag: string,
+  record: typeof ReleaseManifest.Type,
+  subject: ReleaseSubject,
+  os: Platform
+): Effect.Effect<ReleaseDownload, ReleaseError> => {
+  const { bytes, file: named, sha256 } = record.downloads[os];
+  const file = installerFile(
+    subject.name,
+    record.version,
+    os,
+    subject.recorded === true ? named : undefined
+  );
+  if (file !== named) {
+    return refused(`Download does not match its manifest: ${file}`);
+  }
+  // A paid product's installers are sold through the store, which takes them off GitHub; the
+  // attested record still names their size and digest so buyers can verify them. A release
+  // published before the store sold a platform, or while the store was the Polar sandbox, still
+  // carries its installer: they keep a verified url, which the page links only where this
+  // deployment doesn't sell the product.
+  const store = subject.store(os);
+  if (store && !files.assets.some(({ name }) => name === file)) {
+    return Effect.succeed({ bytes, file, os, sha256, store });
+  }
+  return assetFor(files, tag, file).pipe(
+    Effect.flatMap((asset) =>
+      asset.size === bytes && asset.digest === `sha256:${sha256}`
+        ? Effect.succeed({
+            bytes,
+            file,
+            os,
+            sha256,
+            url: asset.browser_download_url,
+            ...(store ? { store } : {}),
+          })
+        : refused(`Download does not match its manifest: ${file}`)
+    )
+  );
+};
+
+// A release as a page offers it, each installer checked against the record the release holds.
+const publishedRelease = Effect.fnUntraced(function* (
+  release: GithubRelease,
+  slug: string,
+  version: string,
+  subject: ReleaseSubject,
+  firstDate: string | undefined
+) {
+  const github = yield* Github;
+  const files = yield* Effect.fromResult(release.files);
+  const manifest = yield* assetFor(files, release.tag, "release.json");
+  const record = yield* github
+    .releaseFile(manifest.browser_download_url)
+    .pipe(Effect.flatMap(Schema.decodeUnknownEffect(RecordJson)));
+  if (
+    record.product !== slug ||
+    record.version !== version ||
+    (subject.recorded !== true && record.source !== files.target_commitish)
+  ) {
+    return yield* refused(
+      `Release record and source disagree for ${release.tag}`
+    );
+  }
+  const downloads = yield* pipe(
+    RELEASE_PLATFORMS,
+    Effect.forEach((os) => download(files, release.tag, record, subject, os))
+  );
+  const date = release.publishedAt?.slice(0, 10) ?? "";
+  return {
+    date,
+    downloads,
+    firstDate: firstDate ?? date,
+    url: releasePage(release.tag),
+    version,
+  };
+});
+
+interface Latest<Slug extends string> {
+  readonly release: GithubRelease;
+  readonly slug: Slug;
+  readonly version: string;
+}
+
+// The newest published release of each product in the set, each read on its own: one that can't
+// be read is in `errors`, and the others are still offered. Only the list itself fails the read.
+const readLatest = <Slug extends string>(
+  set: ReleaseSet<Slug>,
+  only?: Slug
+): Effect.Effect<ReleaseCatalog<Slug>, GithubError, Github> =>
+  Effect.gen(function* () {
+    const github = yield* Github;
+    const listed = yield* Stream.runCollect(github.releases);
+    const latest = new Map<Slug, Latest<Slug>>();
+    const firstDates = new Map<Slug, string>();
+    for (const release of listed) {
+      const named = releaseOfTag(release.tag);
+      if (
+        named === undefined ||
+        !set.has(named.slug) ||
+        (only !== undefined && named.slug !== only)
+      ) {
+        continue;
+      }
+      const { slug, version } = named;
+      if (
+        release.publishedAt !== undefined &&
+        release.publishedAt.length >= 10
+      ) {
+        const day = release.publishedAt.slice(0, 10);
+        const earliest = firstDates.get(slug);
+        if (earliest === undefined || day < earliest) {
+          firstDates.set(slug, day);
+        }
+      }
+      const previous = latest.get(slug);
+      if (previous === undefined || isNewerVersion(version, previous.version)) {
+        latest.set(slug, { release, slug, version });
+      }
+    }
+    const sorted = [...latest.values()].toSorted(
+      (a, b) => set.order.indexOf(a.slug) - set.order.indexOf(b.slug)
+    );
+    const read = yield* Effect.forEach(
+      sorted,
+      ({ release, slug, version }) =>
+        publishedRelease(
+          release,
+          slug,
+          version,
+          set.subject(slug),
+          firstDates.get(slug)
+        ).pipe(
+          Effect.map((published): Release<Slug> => ({
+            ...published,
+            product: slug,
+          })),
+          Effect.mapError(
+            (cause) =>
+              new ReleaseError({
+                cause: reason(cause),
+                message: `Unavailable release ${release.tag}`,
+              })
+          ),
+          Effect.result
+        ),
+      { concurrency: CONCURRENCY }
+    );
+    const releases: Release<Slug>[] = [];
+    const errors = new Map<Slug, Error>();
+    for (const [index, result] of read.entries()) {
+      const entry = sorted[index];
+      if (Result.isSuccess(result)) {
+        releases.push(result.success);
+      } else if (entry !== undefined) {
+        errors.set(entry.slug, result.failure);
+      }
+    }
+    return { errors, releases };
+  });
+
+// The newest public release of every product the site lists; releases of anything else (an
+// experiment, a product in development, an archived one) are not the catalogue's.
+export const readCatalog = readLatest(LISTED);
+
+// The newest public release of every experiment, for /lab.
+export const readExperiments = readLatest(EXPERIMENTAL);
+
+// An archived product's free release, for /archive: every installer of its final version. It
+// exists once the Retire workflow has run for the product.
+export const readFinalRelease = Effect.fn("readFinalRelease")(function* ({
+  finalRelease,
+  name,
+  slug,
+}: ArchivedProduct) {
+  const tag = freeReleaseTag(finalRelease);
+  const version = releaseOfTag(finalRelease)?.version;
+  if (version === undefined) {
+    return yield* refused(`No published release ${tag}`);
+  }
+  const github = yield* Github;
+  const release = yield* github.release(tag);
+  if (release.tag !== tag || release.draft) {
+    return yield* refused(`No published release ${tag}`);
+  }
+  const published = yield* publishedRelease(
+    release,
+    slug,
+    version,
+    { name, recorded: true, store: () => false },
+    undefined
+  );
+  return { ...published, product: slug };
+});
+
+// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
+// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
+// GitHub outage degrades the download buttons and nothing else.
+const forPage = <Slug extends string>(
+  catalog: Effect.Effect<ReleaseCatalog<Slug>, GithubError, Github>
+): Effect.Effect<PageReleases<Slug>, never, Github> =>
+  catalog.pipe(
+    Effect.tap(({ errors }) =>
+      Effect.forEach(errors.values(), ({ cause, message }) =>
+        Effect.logError(message, cause)
+      )
+    ),
+    Effect.map(({ errors, releases }) => ({
+      errors,
+      releases,
+      unavailable: false,
+    })),
+    Effect.catchTag("GithubError", ({ cause }) =>
+      Effect.logError("GitHub's release list could not be read", cause).pipe(
+        Effect.as({
+          errors: new Map<Slug, Error>(),
+          releases: [],
+          unavailable: true,
+        })
+      )
+    )
+  );
+
+export const readReleasesForPage = forPage(readCatalog);
+
+export const readExperimentsForPage = forPage(readExperiments);
+
+export const readProductReleaseForPage = Effect.fn("readProductReleaseForPage")(
+  function* (slug: ProductSlug) {
+    const { errors, releases, unavailable } = yield* forPage(
+      readLatest(LISTED, slug)
+    );
+    return {
+      release: releases.at(0),
+      unavailable: unavailable || errors.has(slug),
+    };
+  }
+);
+
+// Each archived product's free release as /archive renders it: null where there is none yet or
+// it could not be read, logged, and answered on the page with the final release's link.
+export const readFinalReleasesForPage = Effect.fn("readFinalReleasesForPage")(
+  function* (products: readonly ArchivedProduct[]) {
+    return yield* Effect.forEach(
+      products,
+      (product) =>
+        readFinalRelease(product).pipe(
+          Effect.catch((error) =>
+            Effect.logError(
+              `Unavailable release ${freeReleaseTag(product.finalRelease)}`,
+              reason(error)
+            ).pipe(Effect.as(null))
+          )
+        ),
+      { concurrency: CONCURRENCY }
+    );
+  }
+);
+
+// The listed plug-ins' releases published on GitHub during `month` (YYYY-MM), free ones included:
+// the form beside a free download promises its updates. When GitHub can't be read the program
+// dies with the reason, and the monthly route answers that no draft was made.
+export const releasesInMonth = Effect.fn("releasesInMonth")(
+  function* (month: string) {
+    const github = yield* Github;
+    const listed = yield* Stream.runCollect(github.releases);
+    return listed.flatMap(({ publishedAt, tag }): PublishedRelease[] => {
+      const named = releaseOfTag(tag);
+      return named !== undefined &&
+        isProductSlug(named.slug) &&
+        publishedAt?.startsWith(month) === true
+        ? [{ slug: named.slug, version: named.version }]
+        : [];
+    });
+  },
+  Effect.catchTag("GithubError", ({ cause }) => Effect.die(cause))
+);

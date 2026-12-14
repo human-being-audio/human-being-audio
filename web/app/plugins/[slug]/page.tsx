@@ -16,7 +16,6 @@ import {
 } from "../../../lib/catalog.ts";
 import { changelogPath } from "../../../lib/changelog.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
-import { readKnownIssues } from "../../../lib/known-issues.ts";
 import { INTRO_PRICE_NOTE } from "../../../lib/legal.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
@@ -26,7 +25,6 @@ import type { ProductPresetBank } from "../../../lib/presets.ts";
 import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
-import { readProductReleaseForPage } from "../../../lib/releases.ts";
 import {
   ALL_FORMATS,
   formatNames,
@@ -48,6 +46,9 @@ import {
   pluginPath,
   productJsonLd,
 } from "../../../lib/structured-data.ts";
+import { readKnownIssues } from "../../../server/known-issues.ts";
+import { readProductReleaseForPage } from "../../../server/releases.ts";
+import { run } from "../../../server/runtime.ts";
 import manifest from "../../audioManifest.json" with { type: "json" };
 import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
@@ -454,8 +455,8 @@ const PluginPage = async ({ params }: PluginPageProps) => {
   const product = PRODUCTS_BY_SLUG[slug];
   const [{ release, unavailable: productUnavailable }, knownIssues] =
     await Promise.all([
-      readProductReleaseForPage(slug),
-      readKnownIssues(product),
+      run(readProductReleaseForPage(slug)),
+      run(readKnownIssues(product)),
     ]);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
