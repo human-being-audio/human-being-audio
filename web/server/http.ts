@@ -42,10 +42,10 @@ const retrySchedule = ({ longestWait, safeToRepeat, spacing }: Vendor) => {
     ? paced
     : paced.pipe(
         Schedule.while(
+          // A failure that names no request is one this can't judge, so it is not repeated.
           ({ input }) =>
-            !HttpClientError.isHttpClientError(input) ||
-            safeToRepeat(input.request) ||
-            input.response?.status === 429
+            HttpClientError.isHttpClientError(input) &&
+            (safeToRepeat(input.request) || input.response?.status === 429)
         )
       );
 };
