@@ -13,7 +13,7 @@
 namespace pf {
 
 class ImprintStore {
-public:
+  public:
     explicit ImprintStore(juce::AudioProcessorValueTreeState& state);
 
     ImprintData get() const;
@@ -38,4 +38,4 @@ public:
     std::array<std::string, kNumImprintSlots> slotLabels_{};
 };
 
-}
+} // namespace pf
