@@ -23,6 +23,15 @@ export type AnalyticsEvent = keyof AnalyticsCatalogue;
 export type EventProperties<Event extends AnalyticsEvent> =
   AnalyticsCatalogue[Event];
 
+// What a count of `Event` takes after its name: its properties, which may be left out when the
+// event carries nothing or only what it may leave out.
+export type EventArguments<Event extends AnalyticsEvent> =
+  EventProperties<Event> extends Readonly<Record<string, never>>
+    ? [properties?: EventProperties<Event>]
+    : object extends EventProperties<Event>
+      ? [properties?: EventProperties<Event>]
+      : [properties: EventProperties<Event>];
+
 // The events that carry nothing, which a page can count by name alone.
 export type BareEvent = {
   [Event in AnalyticsEvent]: AnalyticsCatalogue[Event] extends Readonly<

@@ -41,6 +41,7 @@ import {
   sellsHere,
   storeKey,
 } from "../../../lib/store.ts";
+import type { Sales } from "../../../lib/store.ts";
 import {
   breadcrumbJsonLd,
   pluginPath,
@@ -49,6 +50,7 @@ import {
 import { readKnownIssues } from "../../../server/known-issues.ts";
 import { readProductReleaseForPage } from "../../../server/releases.ts";
 import { run } from "../../../server/runtime.ts";
+import { readSales } from "../../../server/sales.ts";
 import manifest from "../../audioManifest.json" with { type: "json" };
 import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
@@ -103,6 +105,7 @@ interface ProductHeroProps {
   release: ProductRelease | undefined;
   unavailable: boolean;
   knownIssues: KnownIssue[] | null;
+  sales: Sales;
 }
 
 const FORMATS = formatNames(ALL_FORMATS).replace(
@@ -115,6 +118,7 @@ const ProductHero = ({
   release,
   unavailable,
   knownIssues,
+  sales,
 }: ProductHeroProps) => {
   const { slug } = product;
   const presets = presetCount(product);
@@ -151,6 +155,7 @@ const ProductHero = ({
           <ProductOffer
             product={product}
             release={release}
+            sales={sales}
             unavailable={unavailable}
           />
         </div>
@@ -163,7 +168,7 @@ const ProductHero = ({
                 <span className="muted">
                   {" "}
                   · or in{" "}
-                  {sellsHere(BUNDLE) ? (
+                  {sellsHere(BUNDLE, sales) ? (
                     <Link href="/#buy">
                       {nameOf(BUNDLE)}, {formatPrice(priceOf(BUNDLE))}
                     </Link>
@@ -315,11 +320,13 @@ const ProductPresetsSection = ({
 interface ProductInstallSectionProps {
   product: Product;
   release: ProductRelease | undefined;
+  sales: Sales;
 }
 
 const ProductInstallSection = ({
   product,
   release,
+  sales,
 }: ProductInstallSectionProps) => {
   const { slug } = product;
   return (
@@ -330,7 +337,7 @@ const ProductInstallSection = ({
     >
       <div>
         <h2 id="get-title">Install and verify</h2>
-        <ProductFiles product={product} release={release} />
+        <ProductFiles product={product} release={release} sales={sales} />
         <InstallNotes product={product} />
       </div>
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
@@ -360,7 +367,7 @@ const ProductInstallSection = ({
             <Link href={product.learnHref}>Interactive field guide →</Link>
           </li>
         )}
-        {inEdition(slug) && sellsHere(BUNDLE) && (
+        {inEdition(slug) && sellsHere(BUNDLE, sales) && (
           <li>
             <Link href="/#buy">
               {nameOf(BUNDLE)}: every paid plugin so far and every one released
@@ -453,10 +460,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const [{ release, unavailable: productUnavailable }, knownIssues] =
+  const [{ release, unavailable: productUnavailable }, knownIssues, sales] =
     await Promise.all([
       run(readProductReleaseForPage(slug)),
       run(readKnownIssues(product)),
+      run(readSales),
     ]);
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
@@ -464,7 +472,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
   const at = PRODUCT_SLUGS.indexOf(slug);
   const previous = PRODUCTS.at(at - 1) ?? PRODUCTS[0];
   const next = PRODUCTS[(at + 1) % PRODUCTS.length];
-  const { buy, bundle } = productOffer(product, process.env, {
+  const { buy, bundle } = productOffer(product, sales, {
     hasRelease: release !== undefined,
     unavailable: productUnavailable,
   });
@@ -491,6 +499,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           knownIssues={knownIssues}
           product={product}
           release={release}
+          sales={sales}
           unavailable={productUnavailable}
         />
         <ProductMediaSection
@@ -539,7 +548,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           />
         )}
 
-        <ProductInstallSection product={product} release={release} />
+        <ProductInstallSection
+          product={product}
+          release={release}
+          sales={sales}
+        />
 
         <nav aria-label="More plugins" className="pager wrap">
           <Link
