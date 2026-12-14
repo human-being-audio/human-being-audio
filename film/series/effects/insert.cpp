@@ -30,10 +30,8 @@
 namespace {
 using Json = nlohmann::json;
 using Bus = std::vector<float>;
-constexpr int beat = 16800;
 constexpr int block = 64;
 constexpr double rate = 48000.0;
-constexpr double bpm = rate * 60.0 / beat;
 
 Bus input(int frames) {
     Bus data(2 * frames);
@@ -68,6 +66,10 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
     int latency = e->latencySamples();
     if constexpr (std::is_same_v<Engine, cr::Engine>)
         latency = cr::Engine::latencySamplesFor(params);
+    const int beat = request.at("beatSamples");
+    if (beat <= 0)
+        throw std::runtime_error("Send a positive number of samples per quarter note");
+    const double bpm = rate * 60.0 / beat;
     const int frames = request.at("frames");
     const auto src = input(frames);
     const auto key = std::is_same_v<Engine, cd::Engine> ? input(frames) : Bus{};
@@ -118,13 +120,13 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
                 e->setParams(params);
             }
             e->process(l, r, nullptr, nullptr, left, right, count);
-        } else if constexpr (std::is_same_v<Engine, rm::Engine>) {
-            while (next != changes.end() && next->sample == at) {
-                params[next->id] = next->value;
-                ++next;
-            }
-            e->process(params, {bpm / 2, ppq / 2, true}, left, right, count);
         } else {
+            if constexpr (std::is_same_v<Engine, rm::Engine>) {
+                while (next != changes.end() && next->sample == at) {
+                    params[next->id] = next->value;
+                    ++next;
+                }
+            }
             e->process(params, {bpm, ppq, true}, left, right, count);
         }
         for (int i = std::max(0, latency - at); i < count; ++i) {

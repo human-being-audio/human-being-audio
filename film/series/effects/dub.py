@@ -33,7 +33,7 @@ def tape(i, dry, throws=(), compare=False):
         (STEMS / f'{take}.json').write_text(json.dumps(patch, indent=2))
         (STEMS / f'{take}-auto.json').write_text(json.dumps(events))
         sf.write(STEMS / f'{take}.wav', dry, SR, subtype='FLOAT')
-    return bounce('remanence', patch, beats=len(dry) // BEAT, src=dry, automation=events)
+    return bounce('remanence', patch, beats=len(dry) // BEAT, src=dry, beat_samples=2 * BEAT, automation=events)
 
 
 def kit():

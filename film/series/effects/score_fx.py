@@ -92,12 +92,13 @@ def play(product, name, midi=(), beats=16, src=None, key=None, chords=(), **chan
     return bounce(product, preset(product, name, **changes), midi, beats, src, key, chords)
 
 
-def bounce(product, patch, midi=(), beats=16, src=None, key=None, chords=(), automation=()):
+def bounce(product, patch, midi=(), beats=16, src=None, key=None, chords=(), *, beat_samples=BEAT, automation=()):
     events = []
     for at, length, pitch, vel in midi:
         events.extend([(round(at * BEAT), pitch, vel), (round((at + length) * BEAT), pitch, 0)])
     n = round(beats * BEAT)
-    data = {'product': product, 'preset': patch, 'events': sorted(events), 'frames': n, 'chords': chords, 'automation': automation}
+    data = {'product': product, 'preset': patch, 'events': sorted(events), 'frames': n,
+            'chords': chords, 'beatSamples': beat_samples, 'automation': automation}
     payload = (json.dumps(data) + '\n').encode()
     for pcm in (src, key):
         if pcm is not None:
