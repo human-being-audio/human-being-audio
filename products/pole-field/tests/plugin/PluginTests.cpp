@@ -9,11 +9,16 @@
 #include <hba/host/render_quality_probe.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -607,6 +612,134 @@ TEST_CASE("Pole Field tells the host the engine's tail at its current settings",
     // Poles at Q 45 down at 30 Hz ring for seconds, far past the quarter second this once reported.
     CHECK(proc->getTailLengthSeconds() > 2.0);
     CHECK(proc->getTailLengthSeconds() > broad);
+}
+
+namespace {
+// The tail an engine prepared as `proc`'s is (live, at its Quality) works out at its settings now.
+double freshTail(const pf::PluginProcessor& proc, double rate) {
+    pf::Engine engine;
+    const auto params = proc.currentParams();
+    engine.prepare(rate, 256, pf::kQualityFactors[static_cast<std::size_t>(params.choice(pf::ParamId::quality))]);
+    return engine.tailSeconds(params, proc.routes(), proc.imprint.get());
+}
+
+void setPlain(pf::PluginProcessor& proc, const char* id, float value) {
+    auto* param = proc.state.getParameter(id);
+    REQUIRE(param != nullptr);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+pf::ModRoutes withRoute(pf::ModRoutes routes, pf::ParamId id, float amount) {
+    routes[31] = pf::makeRoute(pf::ModSource::macro1, id, amount);
+    return routes;
+}
+} // namespace
+
+TEST_CASE("Pole Field's tail is the engine's at every factory preset, asked once or again", "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    for (std::size_t i = 0; i < proc->presets.all().size(); ++i) {
+        proc->presets.load(static_cast<int>(i));
+        INFO(proc->presets.all()[i].name);
+        const double tail = proc->getTailLengthSeconds();
+        CHECK(tail == freshTail(*proc, 48000.0));
+        CHECK(proc->getTailLengthSeconds() == tail);
+    }
+}
+
+TEST_CASE("The call after any change to what Pole Field's tail is worked out from reports the new tail",
+          "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    double rate = 48000.0;
+    proc->prepareToPlay(rate, 256);
+    setPlain(*proc, "cube", static_cast<float>(pf::kNumCubes - 1));
+    setPlain(*proc, "res", 0.3f);
+    proc->setRoutes(pf::ModRoutes{});
+    const auto changes = [&](const char* what, auto&& change) {
+        const double before = proc->getTailLengthSeconds();
+        change();
+        const double after = proc->getTailLengthSeconds();
+        INFO(what << " changed the tail from " << before << " s to " << freshTail(*proc, rate)
+                  << " s: the key Pole Field keeps its tail under must count it");
+        CHECK(after == freshTail(*proc, rate));
+        CHECK(after != before);
+    };
+    changes("a parameter", [&] { setPlain(*proc, "res", 0.8f); });
+    changes("a route", [&] { proc->setRoutes(withRoute(proc->routes(), pf::ParamId::freq, -0.6f)); });
+    changes("an imprinted corner", [&] {
+        pf::ImprintData imprint;
+        imprint.setSlot(0, pf::cubeAt(1).corners[2]);
+        proc->imprint.set(imprint, "Test");
+    });
+    changes("the sample rate", [&] {
+        rate = 96000.0;
+        proc->prepareToPlay(rate, 256);
+    });
+    changes("the Quality", [&] { setPlain(*proc, "quality", 2.0f); });
+}
+
+TEST_CASE("A tail asked for while another thread changes the settings is the tail of settings it had",
+          "[plugin][tail]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    constexpr double kRate = 48000.0;
+    proc->prepareToPlay(kRate, 256);
+    setPlain(*proc, "cube", static_cast<float>(pf::kNumCubes - 1));
+    const pf::ModRoutes still{}, lower = withRoute(still, pf::ParamId::freq, -0.6f);
+    pf::ImprintData plain, imprinted;
+    imprinted.setSlot(0, pf::cubeAt(1).corners[2]);
+    // Three settings, one bit each of a state: the routes, the imprint and Resonance. Only what differs is set.
+    int current = -1;
+    const auto apply = [&](int state) {
+        const int differs = current < 0 ? 7 : state ^ current;
+        current = state;
+        if ((differs & 1) != 0)
+            proc->setRoutes((state & 1) != 0 ? lower : still);
+        if ((differs & 2) != 0)
+            proc->imprint.set((state & 2) != 0 ? imprinted : plain, "Test");
+        if ((differs & 4) != 0)
+            setPlain(*proc, "res", (state & 4) != 0 ? 0.8f : 0.3f);
+    };
+    std::array<double, 8> tails{};
+    for (int state = 0; state < 8; ++state) {
+        apply(state);
+        tails[static_cast<std::size_t>(state)] = freshTail(*proc, kRate);
+    }
+    REQUIRE(std::set<double>(tails.begin(), tails.end()).size() == tails.size());
+
+    // Even while no change is under way, and then the state is (changes / 2) % 8.
+    std::atomic<std::uint64_t> changes{0};
+    std::atomic<bool> done{false};
+    std::atomic<int> foreign{0}, stale{0}, settled{0};
+    apply(0);
+    std::thread host([&] {
+        while (!done.load(std::memory_order_acquire)) {
+            const std::uint64_t before = changes.load(std::memory_order_acquire);
+            const double tail = proc->getTailLengthSeconds();
+            const std::uint64_t after = changes.load(std::memory_order_acquire);
+            if (std::ranges::find(tails, tail) == tails.end())
+                foreign.fetch_add(1);
+            if (before == after && before % 2 == 0) {
+                settled.fetch_add(1);
+                if (tail != tails[static_cast<std::size_t>((before / 2) % 8)])
+                    stale.fetch_add(1);
+            }
+        }
+    });
+    for (int step = 1; step <= 160; ++step) {
+        changes.fetch_add(1, std::memory_order_acq_rel);
+        apply(step % 8);
+        changes.fetch_add(1, std::memory_order_acq_rel);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    done.store(true, std::memory_order_release);
+    host.join();
+    CHECK(foreign.load() == 0);
+    CHECK(stale.load() == 0);
+    CHECK(settled.load() > 0);
+    CHECK(proc->getTailLengthSeconds() == tails[160 % 8]);
 }
 
 TEST_CASE("Pole Field on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
