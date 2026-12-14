@@ -403,6 +403,16 @@
       "tier": "paid",
       "stage": "development"
     },
+    "sistrum": {
+      "name": "Sistrum",
+      "artifacts": "plugin/Sistrum_artefacts/Release",
+      "bundle": "com.humanbeingmusic.sistrum",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Sstm",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",
