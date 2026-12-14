@@ -69,6 +69,22 @@ void test("a count that can't reach Vercel never fails its caller, and is logged
   assert.match(logs[0]?.text ?? "", /signup[\s\S]*Vercel is down/u);
 });
 
+// The type checker is the test of these counts: they are compiled, never run.
+const typedCounts = (analytics: Analytics["Service"]) => [
+  // @ts-expect-error checkout_started carries its product
+  analytics.count("checkout_started"),
+  // @ts-expect-error a download carries its platform as well as its product
+  analytics.count("download", { product: "datum" }),
+  analytics.count("checkout_started", { product: "bundle" }),
+  analytics.count("download", { os: "macos", product: "datum" }),
+  analytics.count("signup"),
+  analytics.count("subscribed"),
+];
+
+void test("a count leaves out properties only where its event's catalogue entry requires none", () => {
+  assert.equal(typeof typedCounts, "function");
+});
+
 const EVENT_NAMES =
   /data-track="(?<link>[\w-]+)"|<TrackOnce name="(?<once>[\w-]+)"|(?:track|countSignup|count)\(\s*"(?<call>[\w-]+)"/gu;
 

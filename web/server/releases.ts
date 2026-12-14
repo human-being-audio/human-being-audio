@@ -1,4 +1,4 @@
-import { Effect, pipe, Result, Schema, Stream } from "effect";
+import { Effect, Result, Schema, Stream } from "effect";
 
 import {
   EXPERIMENTS,
@@ -82,19 +82,13 @@ const EXPERIMENTAL: ReleaseSet<string> = {
 
 const refused = (message: string) => Effect.fail(new ReleaseError({ message }));
 
-// What went wrong, for the log: a GitHub read's own failure rather than its wrapper.
-const reason = (error: ReleaseError | GithubError | Schema.SchemaError) =>
-  error._tag === "GithubError" ? error.cause : error;
-
-type Files = typeof ReleaseFiles.Type;
-
 const RecordJson = Schema.fromJsonString(ReleaseManifest);
 
 const assetFor = (
-  files: Files,
+  files: ReleaseFiles,
   tag: string,
   name: string
-): Effect.Effect<Files["assets"][number], ReleaseError> => {
+): Effect.Effect<ReleaseFiles["assets"][number], ReleaseError> => {
   const misdirected = new ReleaseError({
     message: `Missing or misdirected asset ${name} on ${tag}`,
   });
@@ -115,9 +109,9 @@ const assetFor = (
 };
 
 const download = (
-  files: Files,
+  files: ReleaseFiles,
   tag: string,
-  record: typeof ReleaseManifest.Type,
+  record: ReleaseManifest,
   subject: ReleaseSubject,
   os: Platform
 ): Effect.Effect<ReleaseDownload, ReleaseError> => {
@@ -179,9 +173,8 @@ const publishedRelease = Effect.fnUntraced(function* (
       `Release record and source disagree for ${release.tag}`
     );
   }
-  const downloads = yield* pipe(
-    RELEASE_PLATFORMS,
-    Effect.forEach((os) => download(files, release.tag, record, subject, os))
+  const downloads = yield* Effect.forEach(RELEASE_PLATFORMS, (os) =>
+    download(files, release.tag, record, subject, os)
   );
   const date = release.publishedAt?.slice(0, 10) ?? "";
   return {
@@ -255,7 +248,7 @@ const readLatest = <Slug extends string>(
           Effect.mapError(
             (cause) =>
               new ReleaseError({
-                cause: reason(cause),
+                cause,
                 message: `Unavailable release ${release.tag}`,
               })
           ),
@@ -327,8 +320,8 @@ const forPage = <Slug extends string>(
       releases,
       unavailable: false,
     })),
-    Effect.catchTag("GithubError", ({ cause }) =>
-      Effect.logError("GitHub's release list could not be read", cause).pipe(
+    Effect.catchTag("GithubError", (error) =>
+      Effect.logError("GitHub's release list could not be read", error).pipe(
         Effect.as({
           errors: new Map<Slug, Error>(),
           releases: [],
@@ -365,7 +358,7 @@ export const readFinalReleasesForPage = Effect.fn("readFinalReleasesForPage")(
           Effect.catch((error) =>
             Effect.logError(
               `Unavailable release ${freeReleaseTag(product.finalRelease)}`,
-              reason(error)
+              error
             ).pipe(Effect.as(null))
           )
         ),

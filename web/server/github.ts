@@ -5,10 +5,17 @@ import { api } from "../lib/releases.ts";
 import { githubConfig } from "./config.ts";
 import { revalidate, vendorClient } from "./http.ts";
 
+// GitHub could not be read: the request's own failure is the cause, and says why.
 export class GithubError extends Schema.TaggedError<
   GithubError,
   { readonly brand: unique symbol }
->()("GithubError", { cause: Schema.Defect() }) {}
+>()("GithubError", { cause: Schema.Defect() }) {
+  override get message(): string {
+    return this.cause instanceof Error
+      ? this.cause.message
+      : String(this.cause);
+  }
+}
 
 const PER_PAGE = 100;
 
@@ -49,6 +56,7 @@ export const ReleaseFiles = Schema.Struct({
   assets: Schema.Array(ReleaseAsset),
   target_commitish: Schema.optional(Schema.String),
 });
+export type ReleaseFiles = typeof ReleaseFiles.Type;
 
 const ReleaseList = Schema.Array(Schema.Unknown).annotate({
   message: "Expected a GitHub release list",
@@ -59,7 +67,7 @@ export interface GithubRelease {
   readonly draft: boolean;
   readonly prerelease: boolean;
   readonly publishedAt: string | undefined;
-  readonly files: Result.Result<typeof ReleaseFiles.Type, Schema.SchemaError>;
+  readonly files: Result.Result<ReleaseFiles, Schema.SchemaError>;
 }
 
 const readRelease = (

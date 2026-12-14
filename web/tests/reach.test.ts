@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { Layer } from "effect";
+
 import {
   GET as getPng,
   HEAD as headPng,
@@ -23,6 +25,8 @@ import {
   shotForPng,
   studioDescription,
 } from "../lib/press.ts";
+import { pressPng, requestedShot } from "../server/press.ts";
+import { capturedLogs, runWith } from "./effect.ts";
 
 const web = path.resolve(import.meta.dirname, "..");
 const page = (route: string): string =>
@@ -168,6 +172,36 @@ void test("a HEAD of a press PNG answers as its GET does, without converting the
     })
   );
   assert.deepEqual(missing, [404, 404, 404]);
+});
+
+void test("a press PNG whose WebP can't be read or converted answers 500, and the log names the picture", async () => {
+  const [lead] = pressShots("datum");
+  assert.ok(lead !== undefined);
+  const file = path.posix.basename(pngPath("datum", lead));
+  const found = await runWith(
+    Layer.empty,
+    requestedShot(Promise.resolve({ shot: file, slug: "datum" }))
+  );
+  const failures: [() => Promise<Buffer>, string][] = [
+    [async () => await Promise.reject(new Error("ENOENT")), "read"],
+    [
+      async () => await Promise.resolve(Buffer.from("not a picture")),
+      "converted",
+    ],
+  ];
+  await Promise.all(
+    failures.map(async ([read, step]) => {
+      const logs = capturedLogs();
+      const response = await runWith(logs.layer, pressPng(found, read, {}));
+      assert.equal(response.status, 500, step);
+      assert.equal(logs.logs.length, 1, step);
+      assert.equal(logs.logs[0]?.level, "Error", step);
+      assert.match(
+        logs.logs[0]?.text ?? "",
+        new RegExp(`datum/${file}.* ${step}`, "u")
+      );
+    })
+  );
 });
 
 void test("the review copy offer carries the FTC's disclosure rule and links its own pages", () => {

@@ -1,7 +1,6 @@
 import { isProductSlug, PRODUCT_SLUGS, STUDIO } from "./catalog.ts";
 import type { Platform, Product, ProductSlug } from "./catalog.ts";
 
-export type StoreEnv = Record<string, string | undefined>;
 export type BundleKey = "bundle";
 export type StoreItem = ProductSlug | BundleKey;
 
@@ -145,47 +144,19 @@ export const parseSelection = (
 export const checkoutHref = (key: StoreItem): string =>
   `/api/checkout?${new URLSearchParams({ item: key }).toString()}`;
 
-const isStringRecord = (value: unknown): value is Record<string, string> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  return Object.values(value).every((entry) => typeof entry === "string");
-};
-
-// POLAR_PRODUCT_IDS maps each store key (a paid slug or "edition-<year>") to its Polar product
-// id, per Vercel environment, so Preview can point at the sandbox and Production at the live
-// store with the same code. A malformed map sells nothing, and says so in the deployment's log.
-export const polarProductIds = (
-  env: StoreEnv = process.env
-): Record<string, string> => {
-  try {
-    const parsed: unknown = JSON.parse(env.POLAR_PRODUCT_IDS ?? "{}");
-    return isStringRecord(parsed) ? parsed : {};
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(
-      `POLAR_PRODUCT_IDS is not valid JSON, so the store is off: ${message}`
-    );
-    return {};
-  }
-};
+// What this deployment sells: whether it has a store token (POLAR_ACCESS_TOKEN), and the Polar
+// product of each store key, a paid slug or "edition-<year>" (POLAR_PRODUCT_IDS). server/config.ts
+// reads both once; a page gets them with run(readSales) and passes them down.
+export interface Sales {
+  readonly token: boolean;
+  readonly productIds: Readonly<Record<string, string>>;
+}
 
 // Whether this deployment can sell `item` (a paid slug or "bundle"): it has a store token and a
 // Polar product for the item. Until it can, the site doesn't offer the item for sale: a paid
 // product's installers that are still on its GitHub release stay linked, as before the store.
-export const sellsHere = (
-  item: StoreItem,
-  env: StoreEnv = process.env
-): boolean => {
-  const token = env.POLAR_ACCESS_TOKEN;
-  const productId = polarProductIds(env)[storeKey(item)];
-  return (
-    typeof token === "string" &&
-    token.length > 0 &&
-    typeof productId === "string" &&
-    productId.length > 0
-  );
-};
+export const sellsHere = (item: StoreItem, sales: Sales): boolean =>
+  sales.token && (sales.productIds[storeKey(item)] ?? "").length > 0;
 
 // What a product's card offers. `buy` and `bundle` are checkout links whenever this deployment
 // sells them and either a public release exists or the release feed is temporarily unreachable
@@ -196,13 +167,13 @@ export const sellsHere = (
 // the store doesn't sell it here.
 export const productOffer = (
   product: Pick<Product, "slug" | "tier">,
-  env: StoreEnv = process.env,
+  sales: Sales,
   options: ProductOfferOptions = {}
 ): ProductOfferResult => {
   const { hasRelease = true, unavailable = false } = options;
   const releasedOrUncertain = hasRelease || unavailable;
-  const sold = product.tier === "paid" && sellsHere(product.slug, env);
-  const bundleSold = inEdition(product.slug) && sellsHere(BUNDLE, env);
+  const sold = product.tier === "paid" && sellsHere(product.slug, sales);
+  const bundleSold = inEdition(product.slug) && sellsHere(BUNDLE, sales);
   return {
     bundle: bundleSold && releasedOrUncertain ? checkoutHref(BUNDLE) : null,
     buy: sold && releasedOrUncertain ? checkoutHref(product.slug) : null,
@@ -217,6 +188,3 @@ export const POLAR_API = {
   production: "https://api.polar.sh/v1",
   sandbox: "https://sandbox-api.polar.sh/v1",
 } as const;
-
-export const polarApi = (env: StoreEnv = process.env): string =>
-  POLAR_API[env.POLAR_SERVER === "production" ? "production" : "sandbox"];

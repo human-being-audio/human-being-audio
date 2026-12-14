@@ -7,6 +7,8 @@ import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
+import { onVercel } from "../server/config.ts";
+import { run } from "../server/runtime.ts";
 import AiNote from "./ai-note.tsx";
 import SiteAnalytics from "./analytics.tsx";
 
@@ -34,6 +36,10 @@ export const metadata: Metadata = {
     card: "summary_large_image",
   },
 };
+
+// The analytics script is served only by Vercel deployments; elsewhere it would 404.
+const VercelAnalytics = async () =>
+  (await run(onVercel)) ? <SiteAnalytics /> : null;
 
 const Layout = ({ children }: { children: ReactNode }) => (
   <html lang="en">
@@ -106,8 +112,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
         </div>
       </footer>
       <AiNote />
-      {/* The analytics script is served only by Vercel deployments; elsewhere it would 404. */}
-      {process.env.VERCEL === "1" && <SiteAnalytics />}
+      <VercelAnalytics />
       <TrackClicks />
     </body>
   </html>
