@@ -33,7 +33,7 @@ with no voices, tempo, audio files or Mutate, so for those rows read Halide (voi
 |---|---|---|
 | `plugin/src/PluginProcessor.h` | `StudioProcessor<PluginProcessor>`; host parameters from `makeParameterLayout(table)` | `studio_processor.h`, `parameters.h` |
 | `plugin/src/PluginModel.h` | `StudioPluginModel<ui::Model, PluginProcessor, ParamId>` | `studio_plugin_model.h` |
-| `plugin/src/PluginEditor.h` | `StudioPluginEditor`, with the About page from `kitAboutConfig` | `plugin_editor.h` |
+| `plugin/src/PluginEditor.h` | `StudioPluginEditor`, with the About page from `kitAboutConfig` | `plugin_editor.h`, `about_page.h` |
 | `plugin/src/RouteStore.h` | `RouteStore<RouteCodec>`: the matrix's routes and the macros' names in the session | `route_store.h` |
 | `plugin/src/Presets.h` | `using Presets = StudioPresetBank<PresetTraits>` | `studio_preset_bank.h` |
 | `core/src/preset.cpp` | `PresetCodec<Format>` | `preset_codec.h` |

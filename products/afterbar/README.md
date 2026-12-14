@@ -126,6 +126,8 @@ The solid cell is the clip you are editing. Check marks identify the choices in 
 
 Click a bar ruler position to start there. **Rewind** plays from the beginning. **Loop** repeats the whole view. Click the lit Stop button. Space controls preview in standalone and stays with the DAW in the plug-in. The line above the piano roll identifies the editing target separately from the clips sounding now.
 
+Click the **afterbar** wordmark at the top left, on the first screen, in the editor or above an open sheet, for the About page every Human Being Audio plug-in shows: the version, the licence and links to what's new, the manual and the source code. Escape or the close button returns to where you were.
+
 ## From a recording to a bass part
 
 1. Put an aligned recording on **Chords A**. Set the BPM and meter before dropping a WAV. Choose **Transcribe** and check the request strip. Click **Transcribe Chords**. Audition the resulting MIDI against the original by selecting each cell and playing the clip.
