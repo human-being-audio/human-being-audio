@@ -153,39 +153,32 @@ inline double clutchSloshFactor(double clutchOpen) noexcept HBA_NONBLOCKING {
 
 // ---------------------------------------------------------------------------
 // 4. Exact Analytical TPT SVF Filter & Shelving Tilt Laws (<= 0.05 dB truth!)
+//    (UI display & offline truth-test helpers; not called on the audio thread.)
 // ---------------------------------------------------------------------------
-inline std::complex<double> svfBandpassResponse(double cutoffHz, double q, double evalHz,
-                                                double fs) noexcept HBA_NONBLOCKING {
+inline std::complex<double> svfBandpassResponse(double cutoffHz, double q, double evalHz, double fs) noexcept {
     const double fc = std::clamp(cutoffHz, 40.0, fs * 0.44);
     const double qSafe = std::clamp(q, 0.35, 12.0);
     const double g = std::tan(kPi * fc / fs);
     const double k = 1.0 / qSafe;
-    const double w = kTwoPi * evalHz / fs;
-    const auto zInv = std::polar(1.0, -w);
-    // Bilinear integrator s = (1 - z^-1) / (1 + z^-1) = j * tan(w / 2)
-    const auto jT = (1.0 - zInv) / (1.0 + zInv);
-    // Exact Cytomic TPT SVF bandpass output: H_bp(s) = (k * g * s) / (s^2 + k * g * s + g^2) * (1/k)
-    // Using standard unnormalized SVF v1 = (g * s) / (s^2 + k * g * s + g^2), scaled by k so peak == 0 dB!
+    // Bilinear integrator s = (1 - z^-1) / (1 + z^-1) = j * tan(pi * evalHz / fs)
+    const std::complex<double> jT{0.0, std::tan(kPi * std::clamp(evalHz, 0.0, fs * 0.49) / fs)};
     const auto num = k * g * jT;
     const auto den = jT * jT + k * g * jT + g * g;
     return num / den;
 }
 
-inline std::complex<double> svfHighpassResponse(double cutoffHz, double res01, double evalHz,
-                                                double fs) noexcept HBA_NONBLOCKING {
+inline std::complex<double> svfHighpassResponse(double cutoffHz, double res01, double evalHz, double fs) noexcept {
     const double fc = std::clamp(cutoffHz, 20.0, fs * 0.44);
     const double r = std::clamp(res01, 0.0, 0.92);
     const double q = 0.70710678 / std::max(0.12, 1.0 - 0.86 * r);
     const double g = std::tan(kPi * fc / fs);
     const double k = 1.0 / q;
-    const double w = kTwoPi * evalHz / fs;
-    const auto zInv = std::polar(1.0, -w);
-    const auto jT = (1.0 - zInv) / (1.0 + zInv);
+    const std::complex<double> jT{0.0, std::tan(kPi * std::clamp(evalHz, 0.0, fs * 0.49) / fs)};
     return (jT * jT) / (jT * jT + k * g * jT + g * g);
 }
 
-// First-order 1 kHz pivot shelving tilt EQ (matches ToneBus tilt filter to <= 0.01 dB!)
-inline std::complex<double> tiltResponse(double tilt, double evalHz, double fs) noexcept HBA_NONBLOCKING {
+// First-order 2.2 kHz pivot shelving tilt EQ (matches ToneBus tilt filter to <= 0.01 dB!)
+inline std::complex<double> tiltResponse(double tilt, double evalHz, double fs) noexcept {
     const double t = std::clamp(tilt, -1.0, 1.0);
     if (std::abs(t) < 1.0e-6)
         return {1.0, 0.0};
@@ -194,16 +187,14 @@ inline std::complex<double> tiltResponse(double tilt, double evalHz, double fs) 
     const double gainDb = t * 7.5; // +-7.5 dB shelf tilt
     const double hiGain = std::pow(10.0, gainDb / 20.0);
     const double loGain = 1.0 / hiGain;
-    const double w = kTwoPi * evalHz / fs;
-    const auto zInv = std::polar(1.0, -w);
-    const auto jT = (1.0 - zInv) / (1.0 + zInv);
+    const std::complex<double> jT{0.0, std::tan(kPi * std::clamp(evalHz, 0.0, fs * 0.49) / fs)};
     const auto lp = g / (jT + g);
     const auto hp = jT / (jT + g);
     return loGain * lp + hiGain * hp;
 }
 
 inline std::complex<double> masterToneResponse(double hpCutoffHz, double hpRes01, double tilt, double evalHz,
-                                               double fs) noexcept HBA_NONBLOCKING {
+                                               double fs) noexcept {
     return svfHighpassResponse(hpCutoffHz, hpRes01, evalHz, fs) * tiltResponse(tilt, evalHz, fs);
 }
 
