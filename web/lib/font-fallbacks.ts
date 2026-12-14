@@ -1,5 +1,21 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 // The local fonts that stand in for Anybody and Martian Mono until they load: app/font-fallbacks.css,
 // which scripts/font-fallbacks.ts writes from these rules and its measurements in Chromium.
+
+export const FALLBACK_STYLESHEET = "font-fallbacks.css";
+
+// Every stylesheet under app/ but the fallbacks themselves.
+export const readStylesheets = (app: string): string[] =>
+  readdirSync(app, { recursive: true, withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".css") &&
+        entry.name !== FALLBACK_STYLESHEET
+    )
+    .map((entry) => readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
 
 // Arial's metric twins stand in where Arial isn't installed (Liberation Sans, Arimo); the monospace
 // faces all advance 0.6 em, as Menlo does.
@@ -21,7 +37,7 @@ const SANS_STRETCH = [50, 150] as const;
 const MONO_STRETCH = [75, 112.5] as const;
 const WEIGHT = [1, 1000] as const;
 // From this weight a sans face stands in with Arial Bold.
-const BOLD_FROM = 550;
+export const BOLD_FROM = 550;
 // Anybody widens about 0.4% for every 10 of weight, so faces 50 apart are within 1% of every
 // weight they cover.
 const WEIGHT_STEP = 50;
@@ -51,7 +67,7 @@ export const usedFontValues = (css: readonly string[]): UsedFontValues => {
   };
 };
 
-export interface FallbackBands {
+interface FallbackBands {
   readonly sans: readonly number[];
   readonly mono: readonly number[];
   readonly weights: readonly number[];
@@ -62,7 +78,7 @@ const within = (value: number, [low, high]: readonly [number, number]) =>
 
 // What the faces are measured at: each stretch a stylesheet uses that the font covers, and the
 // used weights to the nearest WEIGHT_STEP.
-export const fallbackBands = (used: UsedFontValues): FallbackBands => ({
+const fallbackBands = (used: UsedFontValues): FallbackBands => ({
   mono: used.stretches.filter((s) => within(s, MONO_STRETCH)),
   sans: used.stretches.filter((s) => within(s, SANS_STRETCH)),
   weights: sortedUnique(
@@ -99,83 +115,75 @@ export interface FontMeasure {
   readonly monoMetrics: VerticalMetrics;
 }
 
-export interface FallbackFace {
+// A face to write: its family, local fonts and ranges, and the stretch and weight it is measured at.
+export interface FallbackSlot {
   readonly family: keyof typeof FALLBACK_SOURCES;
   readonly sources: readonly string[];
   readonly stretch: Span;
   readonly weight: Span;
-  readonly sizeAdjust: number;
-  readonly ascent: number;
-  readonly descent: number;
+  readonly at: { readonly stretch: number; readonly weight: number };
 }
 
-const ratioAt = (
-  measured: readonly Measured[],
-  stretch: number,
-  weight: number
-): number => {
-  const found = measured.find(
-    (m) => m.stretch === stretch && m.weight === weight
-  );
-  if (found === undefined) {
-    throw new Error(`No measurement at ${stretch}% and weight ${weight}`);
-  }
-  return found.ratio;
-};
-
-// size-adjust scales the local font to the web font's width; the overrides are of the adjusted
-// size, so they are divided by it to keep the web font's line box.
-const face = (
-  family: FallbackFace["family"],
-  sources: readonly string[],
-  stretch: Span,
-  weight: Span,
-  ratio: number,
-  metrics: VerticalMetrics
-): FallbackFace => ({
-  ascent: metrics.ascent / ratio,
-  descent: metrics.descent / ratio,
-  family,
-  sizeAdjust: ratio,
-  sources,
-  stretch,
-  weight,
-});
-
-export const fallbackFaces = (
-  measure: FontMeasure,
-  used: UsedFontValues
-): FallbackFace[] => {
+export const fallbackSlots = (used: UsedFontValues): FallbackSlot[] => {
   const bands = fallbackBands(used);
   const sansFamily = "Anybody Fallback";
   const monoFamily = "Martian Mono Fallback";
   const weightSpans = spans(bands.weights, WEIGHT);
   const sans = spans(bands.sans, SANS_STRETCH).flatMap((stretch, i) =>
-    weightSpans.map((weight, j) => {
-      const centre = bands.weights[j];
+    weightSpans.map((weight, j): FallbackSlot => {
       const sources = FALLBACK_SOURCES[sansFamily];
-      return face(
-        sansFamily,
-        centre < BOLD_FROM ? sources.regular : sources.bold,
+      return {
+        at: { stretch: bands.sans[i], weight: bands.weights[j] },
+        family: sansFamily,
+        sources:
+          bands.weights[j] < BOLD_FROM ? sources.regular : sources.bold,
         stretch,
         weight,
-        ratioAt(measure.sans, bands.sans[i], centre),
-        measure.sansMetrics
-      );
+      };
     })
   );
-  const mono = spans(bands.mono, MONO_STRETCH).map((stretch, i) =>
-    face(
-      monoFamily,
-      FALLBACK_SOURCES[monoFamily],
+  const mono = spans(bands.mono, MONO_STRETCH).map(
+    (stretch, i): FallbackSlot => ({
+      at: { stretch: bands.mono[i], weight: 400 },
+      family: monoFamily,
+      sources: FALLBACK_SOURCES[monoFamily],
       stretch,
-      WEIGHT,
-      ratioAt(measure.mono, bands.mono[i], 400),
-      measure.monoMetrics
-    )
+      weight: WEIGHT,
+    })
   );
   return [...sans, ...mono];
 };
+
+export interface FallbackFace extends FallbackSlot {
+  readonly sizeAdjust: number;
+  readonly ascent: number;
+  readonly descent: number;
+}
+
+// size-adjust scales the local font to the web font's width; the overrides are of the adjusted
+// size, so they are divided by it to keep the web font's line box.
+export const fallbackFaces = (
+  measure: FontMeasure,
+  used: UsedFontValues
+): FallbackFace[] =>
+  fallbackSlots(used).map((slot) => {
+    const mono = slot.family === "Martian Mono Fallback";
+    const found = (mono ? measure.mono : measure.sans).find(
+      (m) => m.stretch === slot.at.stretch && m.weight === slot.at.weight
+    );
+    if (found === undefined) {
+      throw new Error(
+        `No measurement at ${slot.at.stretch}% and weight ${slot.at.weight}`
+      );
+    }
+    const metrics = mono ? measure.monoMetrics : measure.sansMetrics;
+    return {
+      ...slot,
+      ascent: metrics.ascent / found.ratio,
+      descent: metrics.descent / found.ratio,
+      sizeAdjust: found.ratio,
+    };
+  });
 
 // The stretch and weight ranges a stylesheet of faces declares, in order: what the test compares
 // with the ranges the stylesheets as they are would be given.
@@ -184,7 +192,7 @@ export const declaredRanges = (css: string): string[] =>
     (match) => `${match[1]} / ${match[2]}`
   );
 
-export const rangeText = (face: FallbackFace): string => {
+export const rangeText = (face: FallbackSlot): string => {
   const range = ([low, high]: Span, unit: string): string =>
     low === high ? `${low}${unit}` : `${low}${unit} ${high}${unit}`;
   return `${range(face.stretch, "%")} / ${range(face.weight, "")}`;

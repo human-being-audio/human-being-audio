@@ -1,14 +1,17 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { chromium } from "@playwright/test";
 
 import { PRODUCTS } from "../lib/catalog.ts";
 import {
+  BOLD_FROM,
   FALLBACK_SOURCES,
-  fallbackBands,
+  FALLBACK_STYLESHEET,
   fallbackFaces,
+  fallbackSlots,
   rangeText,
+  readStylesheets,
   usedFontValues,
 } from "../lib/font-fallbacks.ts";
 import type { FallbackFace, FontMeasure } from "../lib/font-fallbacks.ts";
@@ -22,17 +25,8 @@ import type { FallbackFace, FontMeasure } from "../lib/font-fallbacks.ts";
 //   npm run fonts:fallbacks
 
 const web = path.resolve(import.meta.dirname, "..");
-const out = path.join(web, "app/font-fallbacks.css");
-
-const stylesheets = (dir: string): string[] =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
-    .map((entry) => path.join(entry.parentPath, entry.name))
-    .filter((file) => file !== out);
-
-const used = usedFontValues(
-  stylesheets(path.join(web, "app")).map((file) => readFileSync(file, "utf8"))
-);
+const out = path.join(web, "app", FALLBACK_STYLESHEET);
+const used = usedFontValues(readStylesheets(path.join(web, "app")));
 const fontFile = (pkg: string, file: string): string =>
   readFileSync(
     path.join(web, "node_modules/@fontsource-variable", pkg, "files", file)
@@ -41,10 +35,15 @@ const fontFile = (pkg: string, file: string): string =>
 // The site's own words, so the widths are measured over its own mix of letters.
 const sample = PRODUCTS.flatMap((p) => [p.name, p.kind, p.tagline]).join(" ");
 
+const points = fallbackSlots(used).map((slot) => ({
+  mono: slot.family === "Martian Mono Fallback",
+  ...slot.at,
+}));
+
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const measure: FontMeasure = await page.evaluate(
-  async ({ anybody, martian, text, bands }) => {
+  async ({ anybody, boldFrom, martian, text, at }) => {
     const load = async (family: string, data: string, stretch: string) => {
       const bytes = Uint8Array.from(atob(data), (c) => c.codePointAt(0) ?? 0);
       const face = new FontFace(family, bytes, { stretch, weight: "100 900" });
@@ -75,28 +74,22 @@ const measure: FontMeasure = await page.evaluate(
         descent: metrics.fontBoundingBoxDescent / 1000,
       };
     };
+    const ratio = ({ mono, stretch, weight }: (typeof at)[number]) =>
+      mono
+        ? width('"Martian Mono"', stretch, weight) / width("Menlo", 100, 400)
+        : width('"Anybody"', stretch, weight) /
+          width("Arial", 100, weight < boldFrom ? 400 : 700);
     return {
-      mono: bands.mono.map((stretch) => ({
-        ratio: width('"Martian Mono"', stretch, 400) / width("Menlo", 100, 400),
-        stretch,
-        weight: 400,
-      })),
+      mono: at.filter((p) => p.mono).map((p) => ({ ...p, ratio: ratio(p) })),
       monoMetrics: vertical('"Martian Mono"'),
-      sans: bands.sans.flatMap((stretch) =>
-        bands.weights.map((weight) => ({
-          ratio:
-            width('"Anybody"', stretch, weight) /
-            width("Arial", 100, weight < 550 ? 400 : 700),
-          stretch,
-          weight,
-        }))
-      ),
+      sans: at.filter((p) => !p.mono).map((p) => ({ ...p, ratio: ratio(p) })),
       sansMetrics: vertical('"Anybody"'),
     };
   },
   {
     anybody: fontFile("anybody", "anybody-latin-standard-normal.woff2"),
-    bands: fallbackBands(used),
+    at: points,
+    boldFrom: BOLD_FROM,
     martian: fontFile("martian-mono", "martian-mono-latin-standard-normal.woff2"),
     text: sample,
   }

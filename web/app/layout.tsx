@@ -13,11 +13,12 @@ import AiNote from "./ai-note.tsx";
 import SiteAnalytics from "./analytics.tsx";
 import { anybody, martianMono } from "./fonts.ts";
 
-// The signup form is on most pages, and its few rules cost less in the site's stylesheet than a
-// stylesheet of their own that holds up the first paint.
-import "./email-signup.css";
 import "./font-fallbacks.css";
 import "./globals.css";
+// The signup form is on most pages, and its few rules cost less in the site's stylesheet than a
+// stylesheet of their own that holds up the first paint. After globals.css, which sets the order
+// of the layers its rules go in.
+import "./email-signup.css";
 import SculptureMount from "./sculpture-mount.tsx";
 import StudioChannels from "./studio-channels.ts";
 import { markImage } from "./studio-mark.ts";
