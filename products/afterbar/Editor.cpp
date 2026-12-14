@@ -2254,7 +2254,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     name = File(files[int(i)]).getFileNameWithoutExtension().substring(0, 24).toStdString();
                 if (name.empty())
                     name = "Part " + std::to_string(i + 1);
-                s.addPart(name, part.clip->drums ? Voice::drums : Voice::poly);
+                s.addPart(name, Voice::poly);
+                if (part.clip->drums)
+                    becomeDrums(s.lanes.back());
                 s.lanes.back().bendRange = start.bend.getSelectedId();
             }
             s.mode = std::all_of(parts.begin(), parts.end(), [](auto& part) { return !part.clip->audio.empty(); })
@@ -2279,7 +2281,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 l.channel = track.channel;
             if (!track.name.empty() && parts.size() > 1)
                 l.name = track.name;
-            l.setVoice(track.clip->drums ? Voice::drums : l.voice);
+            if (track.clip->drums)
+                becomeDrums(l);
             if (auto read = l.readThroughKit(slot, parts.size() > 1); !read.empty())
                 kitNote += " " + read;
         }
@@ -2288,6 +2291,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         commit(std::move(s), "Imported " + String(parts.size()) + (parts.size() == 1 ? " part. " : " parts. ") +
                                  "Check the lane names, clock, voices and export channels." +
                                  String::fromUTF8(kitNote.c_str()));
+    }
+    // A part that music turns into drums plays the kit chosen last, as a new drum part does, and is read through it.
+    void becomeDrums(Lane& lane) {
+        if (lane.voice != Voice::drums)
+            lane.kit.kit = p.lastKit.get();
+        lane.setVoice(Voice::drums);
     }
     void browse(bool project) {
         chooser = std::make_unique<FileChooser>(project ? "Open project" : "Import into selected slot", File{},
@@ -2405,7 +2414,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             s.grid = clip.grid;
             lane.pick = slot;
             if (clip.drums)
-                lane.setVoice(Voice::drums);
+                becomeDrums(lane);
             if (!clip.notes.empty())
                 clip.drums = lane.voice == Voice::drums;
             if (!clip.bends.empty())

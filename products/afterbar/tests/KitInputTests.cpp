@@ -131,6 +131,29 @@ TEST_CASE("An Addictive Drums 2 groove dropped on its part reads as GM, and on a
     CHECK(p.book.get() == start);
 }
 
+TEST_CASE("A part a drum file turns into drums takes the kit chosen last and is read through it", "[kit-in]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto gm = known(groove(), addictive);
+    const auto file = laneMidi(drumPart(addictive), gm);
+    Processor p;
+    p.prepareToPlay(48000, 256);
+    p.lastKit.set(addictive.kit);
+    Song start;
+    start.focus = 1;
+    start.lanes[0].a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, {{0, 36, 205, 82}}});
+    REQUIRE(start.lanes[1].voice != Voice::drums);
+    p.book.restore(start);
+    Window editor(p.createEditor());
+    drop(*editor, file);
+    const auto song = p.book.get();
+    REQUIRE(song.lanes[1].a);
+    CHECK(song.lanes[1].voice == Voice::drums);
+    CHECK(song.lanes[1].kit == addictive);
+    CHECK(song.lanes[1].a->notes == gm.notes);
+    CHECK(song.lanes[0].kit == drums::Map{});
+    CHECK(editor->getDescription().endsWith("Read as Addictive Drums 2 keys."));
+}
+
 TEST_CASE("A band file reads its drum track through the drum part's kit and names the part", "[kit-in]") {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto gm = known(groove(), addictive);
@@ -157,13 +180,9 @@ TEST_CASE("A phrase given a drum voice on the first screen is read through its p
     Window editor(p.createEditor());
     drop(*editor, laneMidi(drumPart(addictive), gm));
     auto& guide = control<juce::Component>(*editor, "First phrase");
-    auto review = p.book.get();
-    REQUIRE(review.count() == 1);
-    // Stands for a kit chosen on the first screen, which the editor picks up on its next tick.
-    review.lane().kit = addictive;
-    p.book.push(review);
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
-    control<juce::ComboBox>(guide, "Voicing").setSelectedId(3, juce::sendNotificationSync);
+    REQUIRE(p.book.get().count() == 1);
+    control<juce::ComboBox>(guide, "Voicing")
+        .setSelectedId(voiceItem(Voice::drums, addictive.kit), juce::sendNotificationSync);
     control(guide, "Use phrase").onClick();
     auto song = p.book.get();
     REQUIRE(song.lane().a);
