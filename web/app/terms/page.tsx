@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import {
+  COPYRIGHT,
   formatDate,
   NEXT_EDITION_PROMISE,
   POLAR_BUYER_TERMS,
@@ -10,6 +11,7 @@ import {
   PRICE_PROMISE,
   REFUND_DAYS,
   SUPPORT_REPLY_DAYS,
+  THIRD_PARTY_NOTICES,
   TRADEMARKS,
   UPDATED,
 } from "../../lib/legal.ts";
@@ -82,9 +84,9 @@ const TermsPage = () => {
                 <a href={PORTAL}>your downloads ↗</a>;
               </li>
               <li>
-                every update to what you bought, for good: a single plugin’s
-                updates, or for {nameOf(BUNDLE)}, updates to every plugin in it,
-                including those released during {EDITION};
+                every update we release to what you bought, for good: a single
+                plugin’s updates, or for {nameOf(BUNDLE)}, updates to every
+                plugin in it, including those released during {EDITION};
               </li>
               <li>
                 <a href="#support">support</a> by email.
@@ -95,9 +97,11 @@ const TermsPage = () => {
               {PRICE_PROMISE} {NEXT_EDITION_PROMISE}
             </p>
             <p>
-              Nothing checks a license, so the plugins you install keep working,
-              and if we ever stopped making updates, the source would stay
-              public for anyone to keep building.
+              We can’t promise how many updates there will be or for how long,
+              only that every one we release is yours. Nothing checks a license,
+              so the plugins you install keep working, and if we ever stopped
+              making updates, the source would stay public for anyone to keep
+              building.
             </p>
           </section>
 
@@ -181,6 +185,15 @@ const TermsPage = () => {
               <a href={STUDIO.repository}>GitHub ↗</a> has the full text. As it
               says, the software itself comes with no warranty; the support and
               refunds above are how we stand behind what you buy.
+            </p>
+            <p>
+              The plugins are copyright {COPYRIGHT}, the studio’s founder, and
+              are built on other people’s open-source software. Each installer
+              puts those projects’ licenses beside the plugin’s own, in{" "}
+              <a href={THIRD_PARTY_NOTICES}>
+                <code>THIRD-PARTY-NOTICES.txt</code> ↗
+              </a>
+              .
             </p>
             <p>
               The names and logo are a separate matter. Our{" "}

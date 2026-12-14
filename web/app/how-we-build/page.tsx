@@ -286,8 +286,8 @@ const HowWeBuildPage = () => {
             stopped, the source would stay public for anyone to keep building.
           </p>
           <p>
-            Buying a plugin gets you every update to it, for good, in{" "}
-            <a href={PORTAL}>your downloads ↗</a>, and a full refund within{" "}
+            Buying a plugin gets you every update we release for it, for good,
+            in <a href={PORTAL}>your downloads ↗</a>, and a full refund within{" "}
             {REFUND_DAYS} days. The plugins never go online: each one’s About
             page has a What’s new link that opens its changelog on this site at
             the version you have.

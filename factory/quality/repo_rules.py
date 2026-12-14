@@ -2878,6 +2878,41 @@ def module_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
 _SPDX_LINE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 
 
+_LICENCE_TEXTS = {"LICENSE": "GNU AFFERO GENERAL PUBLIC LICENSE", "modules/LICENSE": "GNU GENERAL PUBLIC LICENSE"}
+_COPYRIGHT_LINES = {
+    "README.md": re.compile(r"Copyright © (\d{4} [^,\n]+),"),
+    "THIRD-PARTY-NOTICES.txt": re.compile(r"(?m)^Copyright \(C\) (\d{4} .+)\.$"),
+    "web/lib/legal.ts": re.compile(r'COPYRIGHT = "© (\d{4} [^"]+)"'),
+}
+
+
+def licence_map_gaps(root: Path = ROOT) -> list[str]:
+    """What the repository's licence map has lost: the two licence texts at its root and in modules/, the README
+    section that says which path is under which, or one copyright holder named the same wherever one is named."""
+    gaps: list[str] = []
+    for path, title in _LICENCE_TEXTS.items():
+        file = root / path
+        first = file.read_text(encoding="utf-8").strip().splitlines()[:1] if file.is_file() else []
+        if first != [title]:
+            gaps.append(f"{path}: must be the licence's own text, which begins {title}")
+    readme = (root / "README.md").read_text(encoding="utf-8") if (root / "README.md").is_file() else ""
+    for needed in ("](LICENSE)", "](modules/LICENSE)", "](TRADEMARKS.md)", "](THIRD-PARTY-NOTICES.txt)"):
+        if needed not in readme:
+            gaps.append(f"README.md: its Copyright and licenses section no longer links {needed[2:-1]}")
+    holders = {}
+    for path, pattern in _COPYRIGHT_LINES.items():
+        file = root / path
+        found = pattern.search(file.read_text(encoding="utf-8")) if file.is_file() else None
+        if found is None:
+            gaps.append(f"{path}: has no copyright line naming the holder")
+        else:
+            holders[path] = found[1]
+    if len(set(holders.values())) > 1:
+        named = ", ".join(f"{path} says {name}" for path, name in holders.items())
+        gaps.append(f"the copyright holder differs: {named}")
+    return gaps
+
+
 def product_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Product sources whose SPDX line names another licence than the product's `license` in studio.json."""
     licences = {slug: item["license"] for slug, item in catalog.products(root).items()}

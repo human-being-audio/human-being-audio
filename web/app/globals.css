@@ -1660,6 +1660,9 @@
     font-size: var(--step--1);
     color: var(--ink-2);
   }
+  .site-footer__legal {
+    font-size: var(--step--2);
+  }
 
   /* The AI-assistance note: last in <body>, pinned to the bottom on desktop so it rests below the
      footer at the end of the page, and static on phones so sticky bars stay compact. */

@@ -20,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = release.ROOT
 README = ("Installers carry the plug-in's manual (release.py manual, `<Name> manual.html`), not the developer "
           "README.md; {where} still {what}")
+NOTICES = ("Every installer puts THIRD-PARTY-NOTICES.txt beside LICENSE: the MIT, BSD, Apache, FreeType and font "
+           "licences of what a build contains ask for their notice to travel with it; {where} leaves it out")
 
 # Node for the packaging tests: checks it was asked for web/scripts/manual.ts SLUG VERSION OUT [--newest] and writes
 # a stand-in saying which.
@@ -134,6 +136,7 @@ def checkout(work, stage=None):
             else:
                 target.symlink_to(path)
     (root / "products").symlink_to(ROOT / "products")
+    (root / "THIRD-PARTY-NOTICES.txt").symlink_to(ROOT / "THIRD-PARTY-NOTICES.txt")
     studio = json.loads((ROOT / "studio.json").read_text(encoding="utf-8"))
     if stage:
         studio["products"]["tract-form"]["stage"] = stage
@@ -187,6 +190,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                     self.assertIn("How to play it: Tract Form manual.html, beside this file. The newest copy is at "
                                   "https://humanbeingaudio.com/plugins/tract-form/manual\n", install)
                 self.assertIn("Tract Form/LICENSE", found)
+                self.assertIn("Tract Form/THIRD-PARTY-NOTICES.txt", found, NOTICES.format(where="linux.sh"))
                 self.assertNotIn("Tract Form/README.md", found, README.format(where="linux.sh", what="packs it"))
                 self.assertIn("Tract Form/CLAP/Tract Form.clap", found)
                 self.assertIn("Close your host and run ./install.sh in this directory. Without sudo, it copies\n"
@@ -244,6 +248,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                 self.assertEqual(packed, expected, "a release's own manual must be packed as its tag wrote it, and "
                                  "one from before manuals must be the newest, which says so (bundle.py manuals)")
                 self.assertIn(f"{folder}/LICENSE", found)
+                self.assertIn(f"{folder}/THIRD-PARTY-NOTICES.txt", found, NOTICES.format(where="linux-bundle.sh"))
                 self.assertNotIn(f"{folder}/README.md", found)
                 for plugin in item["plugins"]:
                     self.assertEqual(f"{folder}/CLAP/{plugin['name']}.clap" in found, "CLAP" in plugin["formats"])
@@ -289,6 +294,8 @@ class MacPackageTests(unittest.TestCase):
                                     "9.8.7", str(packages), "--unsigned"], env=run_env, check=True, capture_output=True)
                     location, *files = (packages / "tract-form-notices.pkg").read_text().splitlines()
                     self.assertEqual(location, "/Library/Application Support/Human Being Audio/Tract Form")
+                    self.assertIn("THIRD-PARTY-NOTICES.txt", files, NOTICES.format(where="macos-components.sh"))
+                    files.remove("THIRD-PARTY-NOTICES.txt")
                     self.assertEqual(files, ["LICENSE", name] if expected else ["LICENSE"],
                                      README.format(where="macos-components.sh", what="packs something else"))
                     if expected:
@@ -373,6 +380,8 @@ class WindowsInstallerTests(test_bundle.Planned):
         self.assertIn(r'Delete "$INSTDIR\README.md"', install)
         self.assertIn(r'Delete "$INSTDIR\${NAME} manual.html"', uninstall)
         self.assertIn(r'Delete "$INSTDIR\README.md"', uninstall)
+        self.assertIn(r'File "$%GITHUB_WORKSPACE%\THIRD-PARTY-NOTICES.txt"', install, NOTICES.format(where="windows.nsi"))
+        self.assertIn(r'Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"', uninstall)
 
     def test_the_all_plugins_installer_installs_each_payloads_manual_and_removes_any_old_readme(self):
         nsi = (HERE / "windows-bundle.nsi").read_text(encoding="utf-8-sig")
@@ -386,6 +395,9 @@ class WindowsInstallerTests(test_bundle.Planned):
         self.assertIn(r'Delete "$INSTDIR\${_NAME}\README.md"', install)
         self.assertIn(r'Delete "$INSTDIR\${_NAME} manual.html"', remove)
         self.assertIn(r'Delete "$INSTDIR\README.md"', remove)
+        self.assertIn(r'File "$%GITHUB_WORKSPACE%\THIRD-PARTY-NOTICES.txt"', install,
+                      NOTICES.format(where="windows-bundle.nsi"))
+        self.assertIn(r'Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"', remove)
 
     @unittest.skipIf(sys.platform == "win32", "the stand-in node is a bash script")
     def test_a_products_nsis_include_writes_its_manual_beside_it_and_an_experiments_none(self):
