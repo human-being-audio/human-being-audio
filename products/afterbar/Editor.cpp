@@ -2289,6 +2289,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 l.name = track.name;
             if (track.clip->drums)
                 becomeDrums(l);
+            else
+                l.setVoice(l.voice);
             if (auto read = l.readThroughKit(slot, parts.size() > 1); !read.empty())
                 kitNote += " " + read;
         }
