@@ -15,6 +15,7 @@ if(AB_BUILD_PLUGIN)
         StudioTests.cpp
         Shots.cpp
         AccountTests.cpp
+        KitTests.cpp
         LineageTests.cpp
         ../studies/Trials.cpp
         ../studies/Listening.cpp

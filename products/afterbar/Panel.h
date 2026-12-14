@@ -94,19 +94,23 @@ class Panel final : public juce::Component {
             fail("Enter a short part name.");
             return;
         }
-        auto voice = Voice(role.getSelectedId() - 1);
+        const int item = role.getSelectedId();
         int source = arp.getSelectedId() - 2;
+        const bool chosen = type == Sheet::add || item != voiceItem(layout.lane());
         if (type == Sheet::add) {
-            layout.addPart(text, voice, source);
+            layout.addPart(text, itemVoice(item), source);
             layout.focus = layout.count() - 1;
             layout.mode = Mode::part;
+            useVoice(layout.lane(), item);
         } else {
             auto& l = layout.lane();
             l.name = text;
-            l.setVoice(voice);
+            useVoice(l, item);
             l.arpSource = source;
         }
         close();
+        if (auto kit = itemKit(item); kit && chosen && kitChosen)
+            kitChosen(*kit);
         commit(std::move(layout));
     }
 
@@ -144,6 +148,7 @@ class Panel final : public juce::Component {
     }
     std::function<void(int)> selectHost;
     std::function<void(const Song&, const drums::Map&)> assign;
+    std::function<void(drums::Kit)> kitChosen;
     std::function<void()> changed, analyse;
     std::function<void(Song)> commit, useAnalysis;
     AccountSheet account;
@@ -186,7 +191,7 @@ class Panel final : public juce::Component {
                 accept();
         };
         place(role, "Part voice", 334, 437, 209);
-        role.addItemList({"Polyphonic", "Mono", "GM drums"}, 1);
+        addVoices(role);
         place(arp, "Arpeggiate", 557, 437, 301);
         arp.onChange = [this] {
             if (arp.getSelectedId() > 1)
@@ -283,7 +288,7 @@ class Panel final : public juce::Component {
             kit.setVisible(true);
             apply.setBounds(859, 689, 152, 41);
             cancel.setBounds(740, 689, 108, 41);
-            apply.setButtonText("Apply map");
+            apply.setButtonText("Apply keys");
         } else if (type == Sheet::routing) {
             host.setVisible(true);
             apply.setButtonText("Done");
@@ -304,7 +309,7 @@ class Panel final : public juce::Component {
             name.setVisible(true);
             name.setText(adding ? "" : String(layout.lane().name), false);
             role.setVisible(true);
-            role.setSelectedId(adding ? 1 : 1 + int(layout.lane().voice), dontSendNotification);
+            role.setSelectedId(adding ? 1 : voiceItem(layout.lane()), dontSendNotification);
             arp.setVisible(true);
             arp.clear(dontSendNotification);
             arp.addItem("No arpeggio", 1);
@@ -461,7 +466,7 @@ class Panel final : public juce::Component {
         }
         if (type == Sheet::review && layout.mode == Mode::transcribe) {
             auto& part = layout.lane();
-            auto voice = part.voice == Voice::drums ? "GM drums" : part.voice == Voice::mono ? "Mono" : "Polyphonic";
+            auto voice = part.voice == Voice::drums ? "Drums" : part.voice == Voice::mono ? "Mono" : "Polyphonic";
             g.setColour(panel);
             g.fillRoundedRectangle(239, 198, 714, 424, 12);
             g.setColour(line.brighter(.16f));
@@ -502,9 +507,7 @@ class Panel final : public juce::Component {
                 int width = parts > 8 ? 383 : 792;
                 g.setColour(line);
                 g.fillRect(x, y, width, 1);
-                auto voicing = lane.voice == Voice::mono    ? "Mono"
-                               : lane.voice == Voice::drums ? "GM drums"
-                                                            : "Polyphonic";
+                auto voicing = lane.voice == Voice::mono ? "Mono" : lane.voice == Voice::drums ? "Drums" : "Polyphonic";
                 label(g, String(i + 1).paddedLeft('0', 2), {x, y + 5, 32, 32}, 14, quiet, true);
                 label(g, String::fromUTF8(lane.name.c_str()), {x + 39, y + 5, width - 161, 32}, 19, hues[i + 1], true);
                 label(g, voicing, {x + width - 118, y + 5, 118, 32}, 15, muted, true, Justification::centredRight);

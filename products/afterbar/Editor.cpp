@@ -142,9 +142,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     Row rows[maxLanes];
     Panel sheet{p};
     Recording recording;
-    FirstPhrase start{recording, p.monitor};
+    FirstPhrase start{recording, p.monitor, p.lastKit};
     TextButton takeLeft, takeRight, addPart, editPart, earlier, later, account, detect, patterns[3];
-    TextButton kitMap, routing;
+    TextButton checkKeys, routing;
+    KitLink kitLink;
     ComboBox destination, bendRange, click, lead;
     ClickSettings visibleClick;
     Rectangle<int> counter() const {
@@ -192,7 +193,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     TextButton fresh, open, save, example, undo, redo, prev, next, load, arm, promote, clear, join, play, context, mix,
         songPlay, rewind, loop, prints, idea, modes[7], pick, review, generate;
-    ComboBox input, voice, reference;
+    ComboBox input, reference;
+    VoiceMenu voice;
     TextButton focusOnly, ensemble;
     bool allParts = false;
     Source extra;
@@ -501,13 +503,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             previous.reset();
             extra.reset();
             receipt.clear();
-            commit({}, "Empty project. Undo restores the previous arrangement.");
+            commit(newSong(p.lastKit.get()), "Empty project. Undo restores the previous arrangement.");
         });
         button(open, "Open", 249, 12, 55, [this] { browse(true); });
         button(save, "Save", 307, 12, 55, [this] { guard([this] { write(saveSong(view), "Session", ".afterbar"); }); });
         button(example, "Load example", 370, 12, 103, [this] {
             listening = Listen::context;
-            commit(exampleSong(), "Example loaded. Play context to hear the seven-bar bridge, or listen to the mix.");
+            commit(withKit(exampleSong(), p.lastKit.get()),
+                   "Example loaded. Play context to hear the seven-bar bridge, or listen to the mix.");
         });
         example.setButtonText("Try example");
         button(undo, "Undo", 492, 12, 53, [this] { history(false); });
@@ -578,10 +581,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         button(routing, "Routing", 1117, 12, 53, [this] { sheet.help(p.guide); });
         routing.setButtonText("Help");
         routing.setTooltip("Audio and MIDI routing for your DAW.");
-        button(kitMap, "Kit map", 375, 361, 201, [this] { sheet.open(Sheet::kit, view); });
-        kitMap.setColour(TextButton::buttonColourId, hues[0].withAlpha(.14f));
-        kitMap.setColour(TextButton::textColourOffId, hues[0]);
-        kitMap.setTooltip("Choose output notes for this drum part. Applies to live MIDI and exported files.");
+        add(kitLink, "Kit", 375, 363, 201);
+        kitLink.onClick = [this] { voice.open(kitLink); };
+        kitLink.setMouseCursor(MouseCursor::PointingHandCursor);
+        button(checkKeys, "Check keys", 580, 363, 96, [this] { sheet.open(Sheet::kit, view); });
+        checkKeys.setColour(TextButton::buttonColourId, Colour(0xffff907c).withAlpha(.14f));
+        checkKeys.setColour(TextButton::textColourOffId, Colour(0xffffa190));
+        checkKeys.setTooltip("A hit in this clip has no key, or two hits share one. Open Custom keys to fix it.");
         menu(division, "Arp rate", 685, 587, 108, {"1/16", "1/8", "1/8 triplet", "1/32"});
         division.setTooltip("Note spacing for the next local pattern. A quarter note is 960 ticks.");
         for (int i = 0; i < 3; ++i) {
@@ -618,11 +624,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         menu(input, "Input", 310, 281, 87, {"MIDI", "Audio", "MIDI x4"});
         field(length, "Capture bars", 404, 281, 43, "bars", 3, "0123456789");
         length.setText("4", false);
-        button(arm, "Arm", 485, 281, 70, [this] { record(); });
-        field(tempo, "Tempo", 574, 281, 68, "BPM", 7, "0123456789.");
-        field(meter, "Meter", 686, 281, 55, "4/4", 5, "0123456789/");
+        button(arm, "Arm", 485, 281, 58, [this] { record(); });
+        field(tempo, "Tempo", 549, 281, 56, "BPM", 7, "0123456789.");
+        field(meter, "Meter", 649, 281, 47, "4/4", 5, "0123456789/");
         tempo.onTextChange = meter.onTextChange = [this] { typed(); };
-        add(bendRange, "Bend range", 749, 281, 118);
+        add(bendRange, "Bend range", 704, 281, 116);
         for (int range = 1; range <= 96; ++range)
             if (validBendRange(range))
                 bendRange.addItem(String::fromUTF8("Bend  ±") + String(range) + " st", range);
@@ -635,14 +641,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                      " semitones. MIDI files and host output use this range.");
             });
         };
-        button(promote, "Use as A", 873, 281, 73, [this] {
+        button(promote, "Use as A", 826, 281, 73, [this] {
             change([](Song& s) {
                 auto& l = s.lane();
                 l.a = l.selected();
                 l.pick = 0;
             });
         });
-        button(join, "Join", 952, 281, 45, [this] {
+        button(join, "Join", 905, 281, 45, [this] {
             listening = Listen::clip;
             change([](Song& s) {
                 auto& l = s.lane();
@@ -652,7 +658,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 l.add(joined(sections), "Joined", {}, 0, standalone);
             });
         });
-        button(clear, "Clear", 1003, 281, 49, [this] {
+        button(clear, "Clear", 956, 281, 49, [this] {
             change([](Song& s) {
                 auto& l = s.lane();
                 if (l.pick == 0)
@@ -664,8 +670,22 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 }
             });
         });
-        menu(voice, "Voice", 1058, 281, 112, {"Polyphonic", "Mono", "GM drums"});
-        voice.onChange = [this] { change([this](Song& s) { s.lane().setVoice(Voice(voice.getSelectedId() - 1)); }); };
+        add(voice, "Voice", 1011, 281, 159);
+        addVoices(voice);
+        voice.setTooltip("Polyphonic and Mono guide the voicing. A drum kit sets the keys MIDI out, clip drag and "
+                         "export send.");
+        voice.customKeys = [this] { sheet.open(Sheet::kit, view); };
+        voice.onChange = [this] {
+            const int item = voice.getSelectedId();
+            change([&](Song& s) {
+                useVoice(s.lane(), item);
+                if (auto kit = itemKit(item)) {
+                    p.lastKit.set(*kit);
+                    tell(String(s.lane().name) + " sends " + keysName(s.lane()) +
+                         " on MIDI out, clip drag and export.");
+                }
+            });
+        };
         button(rewind, "Rewind", 430, 327, 78, [this] { seek(0); });
         rewind.setTooltip("Play from the start of this view. Click the bar ruler to start anywhere.");
         button(loop, "Loop", 512, 327, 61, [this] { p.preview.looping = loop.getToggleState(); });
@@ -894,15 +914,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         };
         sheet.assign = [this](const Song& origin, const drums::Map& map) {
             if (origin != p.book.get()) {
-                tell("The project changed. Reopen Kit map for the current part.", true);
+                tell("The project changed. Reopen Custom keys for the current part.", true);
                 return;
             }
             change([&](Song& s) {
                 s.lane().kit = map;
-                tell("Kit map applied to " + String(s.lane().name) + ". MIDI output and files use " + kitName(map.kit) +
-                     ".");
+                tell("Custom keys applied to " + String(s.lane().name) + ". MIDI out and files send " +
+                     keysName(s.lane()) + ".");
             });
         };
+        sheet.kitChosen = [this](drums::Kit kit) { p.lastKit.set(kit); };
         start.changed = [this] {
             problem = false;
             refresh();
@@ -934,7 +955,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             }
             auto s = view;
             s.lane().name = title.toStdString();
-            s.lane().setVoice(Voice(start.voice.getSelectedId() - 1));
+            const int item = start.voice.getSelectedId();
+            useVoice(s.lane(), item);
+            if (auto kit = itemKit(item))
+                p.lastKit.set(*kit);
             auto& lane = s.lane();
             const bool kit = lane.voice == Voice::drums;
             if (kit)
@@ -1002,7 +1026,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 const bool single = s.mode == Mode::transcribe;
                 if (single)
                     start.clip.reset();
-                commit(std::move(s),
+                commit(withKit(std::move(s), p.lastKit.get()),
                        single ? "Recording ready in A. Choose Transcribe to create a MIDI take."
                               : "Check the suggested parts. Mute any you want to leave out.",
                        false, &submitted);
@@ -1205,6 +1229,37 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             return {};
         }
     }
+    String caption() const {
+        auto& lane = view.lane();
+        auto c = lane.selected();
+        const Take* take = lane.pick >= 2 ? &lane.takes[lane.pick - 2] : nullptr;
+        String caption = String(lane.name) + "   /   " + slotName(lane.pick);
+        if (take)
+            caption += "   /   " + String(take->name);
+        if (c)
+            caption += "   /   " + (c->notes.empty() ? String(c->right.empty() ? "Mono audio" : "Stereo audio")
+                                                     : noteCount(c->notes.size()));
+        if (c && !c->bends.empty())
+            caption += String::fromUTF8("   /   Bend ±") + String(lane.bendRange) + " st";
+        if (take && take->dollars > 0)
+            caption += "   /   " + dollars(take->dollars);
+        return caption;
+    }
+    static int separator() { return GlyphArrangement::getStringWidthInt(font(14, true), "   /   "); }
+    // The drum keys a MIDI file of one lane, or of the band when lane is negative, is written with.
+    String keysWritten(int lane) const {
+        std::array<bool, maxLanes> in{};
+        if (lane >= 0)
+            in.at(size_t(lane)) = true;
+        else
+            for (const auto& part : timeline(view, listening == Listen::song ? Listen::song : Listen::mix))
+                in.at(size_t(part.lane)) = true;
+        StringArray parts;
+        for (int i = 0; i < view.count(); ++i)
+            if (const auto& l = view.lanes[size_t(i)]; in[size_t(i)] && l.voice == Voice::drums)
+                parts.add(lane < 0 ? String(l.name) + " on " + keysName(l) : keysName(l));
+        return parts.isEmpty() ? String{} : " with " + parts.joinIntoString(", ");
+    }
     void paint(Graphics& g) override {
         g.fillAll(ground);
         g.addTransform(designScale());
@@ -1275,7 +1330,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                   {310, 281, 167, 28}, 15, recording.colour(), true, Justification::centred);
         else
             label(g, "bars", {452, 281, 32, 28}, 13, muted);
-        label(g, "BPM", {647, 281, 36, 28}, 12, muted);
+        label(g, "BPM", {610, 281, 36, 28}, 12, muted);
         auto& lane = view.lane();
         auto c = lane.selected();
         const Take* take = lane.pick >= 2 ? &lane.takes[lane.pick - 2] : nullptr;
@@ -1305,17 +1360,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                            : String(roll.ticks() / grid.ticks()) + (roll.ticks() == grid.ticks() ? " BAR" : " BARS"),
               timeBox.withTrimmedRight(10).removeFromRight(65), 12, muted, true, Justification::centredRight);
         label(g, "EDITING", {22, 360, 62, 34}, 11, muted, true);
-        String caption = String(lane.name) + "   /   " + slotName(lane.pick);
-        if (take)
-            caption += "   /   " + String(take->name);
-        if (c)
-            caption += "   /   " + (c->notes.empty() ? String(c->right.empty() ? "Mono audio" : "Stereo audio")
-                                                     : noteCount(c->notes.size()));
-        if (c && !c->bends.empty())
-            caption += String::fromUTF8("   /   Bend ±") + String(lane.bendRange) + " st";
-        if (take && take->dollars > 0)
-            caption += "   /   " + dollars(take->dollars);
-        label(g, caption, {87, 360, kitMap.isVisible() ? 278 : 502, 34}, 14, hue, true);
+        const int captionEnd = kitLink.isVisible() ? kitLink.getX() - separator() : 589;
+        label(g, caption(), {87, 360, captionEnd - 87, 34}, 14, hue, true);
+        if (kitLink.isVisible())
+            label(g, "/", {captionEnd, 360, separator(), 34}, 14, hue, true, Justification::centred);
         auto scope = StringArray{"Clip", "Context", "Mix", "Song"}[int(listening)];
         StringArray now;
         for (int i = 0; i < view.count(); ++i)
@@ -1696,7 +1744,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         if (start.clip && (view.count() != 1 || view.lane().a != start.clip))
             start.clip.reset();
-        const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || view == Song{});
+        const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || untouched(view));
         if (start.isVisible() != onboarding) {
             for (auto* child : getChildren())
                 if (child != &sheet && child != &start)
@@ -1860,18 +1908,31 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         bars.setEnabled(free && !fixedLength);
         bendRange.setSelectedId(l.bendRange, dontSendNotification);
         bendRange.setColour(ComboBox::outlineColourId, c && !c->bends.empty() ? hues[view.focus] : line);
-        voice.setSelectedId(int(l.voice) + 1, dontSendNotification);
-        kitMap.setVisible(!onboarding && l.voice == Voice::drums && !recording.active());
-        if (kitMap.isVisible()) {
-            String labelText = kitName(l.kit.kit) + (l.kit == drums::Map{l.kit.kit} ? "" : " *");
-            if (c && l.kit != drums::Map{}) {
+        voice.setSelectedId(voiceItem(l), dontSendNotification);
+        kitLink.setVisible(!onboarding && l.voice == Voice::drums && !recording.active());
+        checkKeys.setVisible(false);
+        if (kitLink.isVisible()) {
+            bool check = false;
+            if (c) {
                 try {
                     outputNotes(*c, l.kit, [](Note) {});
                 } catch (const Error&) {
-                    labelText = "Check keys";
+                    check = true;
                 }
             }
-            kitMap.setButtonText("Kit map  /  " + labelText);
+            const int custom = customCount(l.kit);
+            kitLink.setButtonText("plays " + kitName(l.kit.kit) + (custom ? ", " + String(custom) + " custom" : ""));
+            kitLink.setColour(TextButton::textColourOffId, hues[view.focus]);
+            kitLink.setTooltip(String(l.name) + " sends " + keysName(l) +
+                               " on MIDI out, clip drag and export. Click to choose the kit or set custom keys.");
+            const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;
+            const int x = 87 +
+                          std::min(GlyphArrangement::getStringWidthInt(font(14, true), caption()),
+                                   589 - 87 - separator() - link - more) +
+                          separator();
+            kitLink.setBounds(x, 363, link, 28);
+            checkKeys.setTopLeftPosition(x + link + 6, 363);
+            checkKeys.setVisible(check);
         }
         for (int i = 0; i < int(std::size(modes)); ++i)
             modes[i].setToggleState(Mode(i) == view.mode, dontSendNotification);
@@ -1882,6 +1943,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         takeLeft.setEnabled(free && l.pick > 2);
         takeRight.setEnabled(free && !l.takes.empty() && l.pick < int(l.takes.size()) + 1);
         exportMidi.setEnabled(free && midi);
+        exportMidi.setTooltip("Drag into a DAW or click to save a MIDI file" + keysWritten(view.focus) + ".");
         const bool audition = free || bool(p.running);
         play.setEnabled(audition && bool(c));
         const auto sections = l.context(l.pick);
@@ -1902,7 +1964,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (free && ((listening == Listen::song && !song) || (listening == Listen::context && !sequence)))
             listening = Listen::clip;
         bandMidiButton.setButtonText(listening == Listen::song ? "Drag full song" : "Drag all MIDI");
-        bandMidiButton.setTooltip("Drag one Type 1 MIDI file with separate tracks. Click to save.");
+        bandMidiButton.setTooltip("Drag one Type 1 MIDI file with separate tracks" + keysWritten(-1) +
+                                  ". Click to save.");
         bandMidiButton.setColour(TextButton::buttonColourId, accent.withAlpha(.15f));
         sound.setVisible(!onboarding && midi && !recording.active());
         if (!onboarding)
@@ -2203,13 +2266,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                      filesDropped(paths, 0, 0);
                              });
     }
-    void write(Bytes bytes, String name, String suffix) {
+    void write(Bytes bytes, String name, String suffix, String keys = {}) {
         File dir = File::getSpecialLocation(File::userMusicDirectory);
         chooser = std::make_unique<FileChooser>(
             "Save Afterbar file", dir.getChildFile(File::createLegalFileName("Afterbar " + name) + suffix),
             "*" + suffix);
         chooser->launchAsync(FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting,
-                             [this, bytes = std::move(bytes), suffix](const FileChooser& dialog) {
+                             [this, bytes = std::move(bytes), suffix, keys](const FileChooser& dialog) {
                                  auto file = dialog.getResult();
                                  if (file == File{})
                                      return;
@@ -2218,15 +2281,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                      tell("Could not save. Check the destination and " + suffix + " extension.", true);
                                      return;
                                  }
-                                 tell("Saved " + file.getFileName());
+                                 tell("Saved " + file.getFileName() + (keys.isEmpty() ? String{} : keys + "."));
                              });
     }
     void exportFile(bool all) {
         guard([&] {
             if (all)
-                write(bandMidi(view, listening == Listen::song), listening == Listen::song ? "Song" : "Band", ".mid");
+                write(bandMidi(view, listening == Listen::song), listening == Listen::song ? "Song" : "Band", ".mid",
+                      keysWritten(-1));
             else if (auto clip = view.lane().selected())
-                write(laneMidi(view.lane(), *clip), view.lane().name, ".mid");
+                write(laneMidi(view.lane(), *clip), view.lane().name, ".mid", keysWritten(view.focus));
             else
                 throw Error("Select a MIDI clip to export.");
         });
@@ -2253,6 +2317,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             auto file = hba::host::writeTempMidiFile("Afterbar", File::createLegalFileName(name) + ".mid", data);
             if (!file.existsAsFile() || !hba::host::dragExternalFile(file, origin))
                 throw Error("Could not start MIDI drag.");
+            const auto keys = keysWritten(i);
+            tell("Dragging " + file.getFileName() + (keys.isEmpty() ? String{} : keys + "."));
         });
     }
     void record(int printBars = 0) {

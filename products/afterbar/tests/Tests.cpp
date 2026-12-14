@@ -1856,13 +1856,15 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     Session session(s);
     auto& ed = *session.window;
     auto& dialog = *ed.findChildWithID("Panel");
-    control(ed, "Kit map").onClick();
+    auto& voice = control<VoiceMenu>(ed, "Voice");
+    voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
+    const auto bfd = session.p.book.get();
+    REQUIRE(bfd.lane().kit == drums::Map{drums::Kit::bfd3});
+    voice.customKeys();
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
-    auto& preset = control<juce::ComboBox>(kit, "Destination kit");
-    preset.setSelectedId(1 + int(drums::Kit::bfd3), juce::sendNotificationSync);
     auto& kick = control<juce::TextEditor>(kit, "Output 1");
     CHECK(kick.getText() == "24");
-    CHECK(session.p.book.get() == s);
+    CHECK(session.p.book.get() == bfd);
     picture(ed, "kit-bfd");
     control(kit, "Raise 1").onClick();
     CHECK(kick.getText() == "25");
@@ -1874,9 +1876,8 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     untilUI([&] { return kit.findChildWithID("Lower 1")->isEnabled(); });
     CHECK_FALSE(ed.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
     control(dialog, "Cancel").onClick();
-    CHECK(session.p.book.get() == s);
-    control(ed, "Kit map").onClick();
-    preset.setSelectedId(1 + int(drums::Kit::bfd3), juce::sendNotificationSync);
+    CHECK(session.p.book.get() == bfd);
+    voice.customKeys();
     kick.setText("128", true);
     untilUI([&] { return !dialog.findChildWithID("Apply")->isEnabled(); });
     kick.setText("30", true);
@@ -1890,13 +1891,13 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     CHECK(session.p.book.get().lane().kit.output(36) == 25);
     CHECK(session.p.book.get().lane().a->notes == hits.notes);
     control(ed, "Undo").onClick();
-    CHECK(session.p.book.get() == s);
+    CHECK(session.p.book.get() == bfd);
     control(ed, "Redo").onClick();
     CHECK(session.p.book.get().lane().kit.output(36) == 25);
     ed.setSize(1192, 820);
     picture(ed, "kit-applied");
     control(ed, "2 A").onClick();
-    CHECK_FALSE(ed.findChildWithID("Kit map")->isVisible());
+    CHECK_FALSE(ed.findChildWithID("Kit")->isVisible());
 }
 
 TEST_CASE("Routing help is available before and after onboarding and keeps the score untouched", "[routing-ui]") {
@@ -1941,9 +1942,8 @@ TEST_CASE("Changing to an unmapped hit shows the part and reason MIDI stopped", 
     CHECK(session.p.book.get().send == Send::off);
     CHECK(ed.getDescription().contains("Drums"));
     CHECK(ed.getDescription().contains("81"));
-    CHECK(control(ed, "Kit map").getButtonText().contains("Check"));
     picture(ed, "kit-unmapped");
-    control(ed, "Kit map").onClick();
+    control(ed, "Check keys").onClick();
     auto& dialog = *ed.findChildWithID("Panel");
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
     CHECK_FALSE(dialog.findChildWithID("Apply")->isEnabled());
@@ -1964,7 +1964,7 @@ TEST_CASE("The role follows all edited drum sources, including nonstandard MIDI 
     s.lane().add(clip, "Hat");
     Session session(s);
     auto& ed = *session.window;
-    auto& role = control<juce::ComboBox>(ed, "Voice");
+    auto& role = control<VoiceMenu>(ed, "Voice");
     role.setSelectedId(3, juce::sendNotificationSync);
     const auto changed = session.p.book.get();
     for (int i = 0; i < 3; ++i) {
@@ -1972,8 +1972,8 @@ TEST_CASE("The role follows all edited drum sources, including nonstandard MIDI 
         CHECK(changed.lane().at(i)->notes == clip.notes);
     }
     CHECK(changed.lane().channel == 1);
-    auto& map = control(ed, "Kit map");
-    map.onClick();
+    auto& map = control(ed, "Kit");
+    role.customKeys();
     auto& dialog = *ed.findChildWithID("Panel");
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
     control<juce::TextEditor>(kit, "Output 1").setText("127", true);
@@ -1997,10 +1997,10 @@ TEST_CASE("Additional drum keys stay editable across pages and valid when the ed
     Session session(s);
     auto& ed = *session.window;
     auto& dialog = *ed.findChildWithID("Panel");
-    control(ed, "Kit map").onClick();
+    auto& voice = control<VoiceMenu>(ed, "Voice");
+    voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
+    voice.customKeys();
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
-    auto& preset = control<juce::ComboBox>(kit, "Destination kit");
-    preset.setSelectedId(1 + int(drums::Kit::bfd3), juce::sendNotificationSync);
     for (int i = 0; i < 2; ++i)
         control(kit, "Next notes").onClick();
     auto& ride = control<juce::TextEditor>(kit, "Output 1");
@@ -2011,7 +2011,7 @@ TEST_CASE("Additional drum keys stay editable across pages and valid when the ed
     control(dialog, "Apply").onClick();
     CHECK(session.p.book.get().lane().kit.output(51) == 65);
     session.open();
-    CHECK(control(*session.window, "Kit map").getButtonText().contains("BFD3"));
+    CHECK(control(*session.window, "Kit").getButtonText().contains("BFD3"));
 }
 
 TEST_CASE("Return saves through the system vault and a failed write never switches sessions", "[vault]") {

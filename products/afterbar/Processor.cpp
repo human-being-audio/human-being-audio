@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Account.h"
+#include <hba/host/editor_scale.h>
 
 namespace afterbar {
-Processor::Processor()
+Processor::Processor(juce::File settings)
     : AudioProcessor(BusesProperties{}
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      lastKit(std::move(settings)) {
+    book.restore(newSong(lastKit.get()));
     auditionLevel = new juce::AudioParameterFloat(juce::ParameterID{"audition", 1}, "Audition level", 0.f, 1.f, 1.f);
     addParameter(auditionLevel);
     if (standaloneApp())
@@ -165,7 +168,7 @@ void Processor::setStateInformation(const void* data, int size) {
         float level = 1.f;
         auto song = size > 0 ? readSong({static_cast<const std::uint8_t*>(data), size_t(size)},
                                         standaloneApp() ? &settings : nullptr, &level)
-                             : Song{};
+                             : newSong(lastKit.get());
         if (standaloneApp())
             song.send = Send::off;
         *auditionLevel = level;
@@ -191,4 +194,6 @@ void Processor::setStateInformation(const void* data, int size) {
 }
 } // namespace afterbar
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new afterbar::Processor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new afterbar::Processor(hba::host::EditorScaleDefault(JucePlugin_Name).file());
+}

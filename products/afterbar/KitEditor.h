@@ -4,8 +4,6 @@
 #include <hba/core/note_name.h>
 
 namespace afterbar {
-inline juce::String kitName(drums::Kit kind) { return juce::String(drums::names.at(static_cast<size_t>(kind)).data()); }
-
 class KitEditor final : public juce::Component {
     using String = juce::String;
     using Button = juce::TextButton;
@@ -15,7 +13,6 @@ class KitEditor final : public juce::Component {
     };
     static constexpr int visible = 8;
     std::array<Row, visible> rows;
-    juce::ComboBox preset;
     Button prev, next, clear;
     std::vector<int> keys;
     std::array<int, 128> hits{};
@@ -104,15 +101,6 @@ class KitEditor final : public juce::Component {
             b.onClick = std::move(fn);
             b.setMouseCursor(MouseCursor::PointingHandCursor);
         };
-        place(preset, "Destination kit", 496, 52, 255, 41);
-        for (int i = 0; i < drums::count; ++i)
-            preset.addItem(kitName(drums::Kit(i)), i + 1);
-        preset.onChange = [this] {
-            validate();
-            draft.kit = drums::Kit(preset.getSelectedId() - 1);
-            first = 0;
-            show();
-        };
         button(clear, "Reset overrides", "Reset all", 761, 57, 97, [this] {
             draft = drums::Map{draft.kit};
             show();
@@ -158,7 +146,6 @@ class KitEditor final : public juce::Component {
     void open(const Lane& l) {
         lane = l;
         draft = l.kit;
-        preset.setSelectedId(1 + int(draft.kit), juce::dontSendNotification);
         first = 0;
         hits.fill(0);
         for (int slot = 0; slot < 2 + int(lane.takes.size()); ++slot)
@@ -183,9 +170,8 @@ class KitEditor final : public juce::Component {
         g.fillRoundedRectangle(getLocalBounds().toFloat(), 12);
         g.setColour(line.brighter(.16f));
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 12, 1);
-        label(g, "MIDI OUTPUT     /     CHANNEL " + String(lane.channel), {28, 19, 430, 24}, 14, accent, true);
-        label(g, "Kit map   /   " + String(lane.name), {27, 47, 450, 50}, 32, ink, true);
-        label(g, "DESTINATION KIT", {497, 19, 250, 24}, 13, muted, true);
+        label(g, "CUSTOM KEYS     /     CHANNEL " + String(lane.channel), {28, 19, 430, 24}, 14, accent, true);
+        label(g, String(lane.name) + "   /   " + kitName(draft.kit), {27, 47, 720, 50}, 32, ink, true);
         label(g, "SOURCE", {28, 108, 188, 30}, 13, muted, true);
         label(g, "HITS", {242, 108, 100, 30}, 13, muted, true);
         label(g, "MIDI KEY", {403, 108, 140, 30}, 13, muted, true, Justification::centred);

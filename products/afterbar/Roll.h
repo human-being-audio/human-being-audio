@@ -143,6 +143,7 @@ class Roll final : public juce::Component {
         g.fillPath(pin);
     }
     Source clip;
+    std::optional<drums::Map> kit;
     int playhead = -1, selected = -1;
     std::function<void(int, int, int, int)> edit;
     std::function<void(juce::String)> describe;
@@ -151,6 +152,7 @@ class Roll final : public juce::Component {
         if (next != clip)
             selected = -1;
         clip = next;
+        kit = s.lane().voice == Voice::drums ? std::optional(s.lane().kit) : std::nullopt;
         focus = s.focus;
         slot = s.lane().pick;
         ensemble = listen == Listen::song || listen == Listen::mix;
@@ -331,8 +333,15 @@ class Roll final : public juce::Component {
             return;
         using namespace juce;
         auto n = clip->notes[size_t(selected)];
-        describe(MidiMessage::getMidiNoteName(n.pitch, true, true, 4) + "    /    Tick " + String(n.tick) +
-                 "    /    Length " + String(n.length) + "    /    Velocity " + String(n.velocity) +
+        auto name = MidiMessage::getMidiNoteName(n.pitch, true, true, 4);
+        if (kit) {
+            const auto hit = drums::gmName(n.pitch);
+            const int out = kit->output(n.pitch);
+            name =
+                (hit.empty() ? name : String(hit.data())) + (out < 0 ? String(", no key") : ", sent on " + String(out));
+        }
+        describe(name + "    /    Tick " + String(n.tick) + "    /    Length " + String(n.length) +
+                 "    /    Velocity " + String(n.velocity) +
                  "       Drag to move or stretch the right edge. Arrows edit pitch and timing. Option edits velocity "
                  "and length.");
     }
