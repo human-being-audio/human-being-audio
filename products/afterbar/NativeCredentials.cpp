@@ -14,10 +14,12 @@ std::string credential(Credential action, const std::string& value) {
     bool missing = false;
 #if defined(_WIN32)
     static constexpr wchar_t target[] = L"com.humanbeingaudio.research.afterbar.openai";
-    if (action == Credential::load) {
+    if (action == Credential::load || action == Credential::exists) {
         PCREDENTIALW raw{};
         if (CredReadW(target, CRED_TYPE_GENERIC, 0, &raw)) {
             std::unique_ptr<CREDENTIALW, decltype(&CredFree)> saved(raw, &CredFree);
+            if (action == Credential::exists)
+                return "saved";
             return {reinterpret_cast<const char*>(saved->CredentialBlob), saved->CredentialBlobSize};
         }
     } else if (action == Credential::save) {
@@ -39,7 +41,14 @@ std::string credential(Credential action, const std::string& value) {
         SECRET_SCHEMA_NONE,
         {{"account", SECRET_SCHEMA_ATTRIBUTE_STRING}, {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING}}};
     g_autoptr(GError) error = nullptr;
-    if (action == Credential::load) {
+    if (action == Credential::exists) {
+        // Without SECRET_SEARCH_UNLOCK or SECRET_SEARCH_LOAD_SECRETS the search neither unlocks nor reads a secret.
+        if (auto* found = secret_password_search_sync(&schema, SECRET_SEARCH_NONE, nullptr, &error, "account", "OpenAI",
+                                                      nullptr)) {
+            g_list_free_full(found, g_object_unref);
+            return "saved";
+        }
+    } else if (action == Credential::load) {
         auto* found = secret_password_lookup_sync(&schema, nullptr, &error, "account", "OpenAI", nullptr);
         if (found) {
             std::unique_ptr<char, decltype(&secret_password_free)> saved(found, &secret_password_free);
@@ -53,9 +62,12 @@ std::string credential(Credential action, const std::string& value) {
         return {};
     missing = !error && action != Credential::save;
 #endif
-    if (missing)
+    if (missing) {
+        if (action == Credential::exists || action == Credential::forget)
+            return {};
         throw std::runtime_error("No saved Afterbar key found.");
-    throw std::runtime_error(std::string(vaultName) +
-                             " is unavailable or locked. Check access, or choose Session only.");
+    }
+    throw std::runtime_error("Could not reach " + std::string(vaultName) +
+                             ". Allow access when asked, or untick Keep in " + vaultName + ".");
 }
 } // namespace afterbar

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Services.h"
+#include "Account.h"
 #include "KitEditor.h"
 #include "InstrumentSound.h"
 #include "SoundMap.h"
@@ -20,14 +20,11 @@ class Panel final : public juce::Component {
     juce::ComboBox host, printLength;
     int printGuide = 0;
     float printLevel = 0;
-    juce::TextEditor key, name, inputs;
+    juce::TextEditor name, inputs;
     juce::ComboBox role, arp;
-    Button apply, cancel, remove, temporary, load, forget, clear;
-    Services& services;
+    Button apply, cancel, remove;
     String heading, description, note, error;
-    bool confirming = false, connected = false;
-    std::future<std::string> pending;
-    Credential action{};
+    bool confirming = false;
     Song layout;
     void place(juce::Component& c, String id, int x, int y, int w, int h = 34) {
         addChildComponent(c);
@@ -47,30 +44,8 @@ class Panel final : public juce::Component {
         repaint();
     }
     void close() {
-        key.setText({}, false);
         setVisible(false);
         changed();
-    }
-    String secret() {
-        auto value = key.getText().trim();
-        checkRequest(value.toStdString(), {});
-        return value;
-    }
-    void vault(Credential op) {
-        if (pending.valid())
-            return;
-        try {
-            action = op;
-            auto value = op == Credential::save ? secret().toStdString() : std::string{};
-            pending = services.run([op, value = std::move(value), store = services.vault] { return store(op, value); });
-            for (auto* c : getChildren())
-                c->setEnabled(false);
-            error.clear();
-            note = "Waiting for " + String(vaultName) + "...";
-            repaint();
-        } catch (const std::exception& e) {
-            fail(e.what());
-        }
     }
     void accept() {
         if (type == Sheet::picker) {
@@ -102,10 +77,6 @@ class Panel final : public juce::Component {
             auto selection = kit.result();
             close();
             assign(layout, selection);
-            return;
-        }
-        if (type == Sheet::account) {
-            vault(Credential::save);
             return;
         }
         if (type == Sheet::detect) {
@@ -175,8 +146,10 @@ class Panel final : public juce::Component {
     std::function<void(const Song&, const drums::Map&)> assign;
     std::function<void()> changed, analyse;
     std::function<void(Song)> commit, useAnalysis;
-    std::function<void(String, String)> session;
-    explicit Panel(Processor& owner) : soundMap(owner.services), picker(owner), services(owner.services) {
+    AccountSheet account;
+    explicit Panel(Processor& owner) : soundMap(owner.services), picker(owner), account(*owner.account) {
+        place(account, "Account", 304, 275, 584, 257);
+        account.close = [this] { close(); };
         place(picker, "Bar picker", 147, 82, 898, 587);
         picker.canSave = [this](bool ok) { apply.setEnabled(ok); };
         place(soundMap, "Sound map", 255, 332, 677, 266);
@@ -203,19 +176,6 @@ class Panel final : public juce::Component {
         for (int i = 0; i < int(std::size(guides)); ++i)
             host.addItem(guides[i].host, i + 1);
         host.onChange = [this] { repaint(); };
-        place(key, "API key", 334, 373, 524, 42);
-        key.setFont(font(16));
-        key.setIndents(12, 12);
-        key.setPasswordCharacter(0x2022);
-        key.setTextToShowWhenEmpty("Paste an OpenAI API key", muted);
-        key.onReturnKey = [this] {
-            if (isVisible() && key.isVisible() && !pending.valid())
-                accept();
-        };
-        key.onEscapeKey = [this] {
-            if (isVisible() && key.isVisible() && !pending.valid())
-                close();
-        };
         place(name, "Part name", 334, 363, 524, 36);
         name.setFont(font(16));
         name.setIndents(10, 9);
@@ -247,36 +207,12 @@ class Panel final : public juce::Component {
             close();
             commit(std::move(layout));
         });
-        button(load, "Load saved", 334, 427, 109, [this] { vault(Credential::load); });
-        button(temporary, "Session only", 334, 519, 137, [this] {
-            try {
-                session(secret(), "Key active for this instance only.");
-                close();
-            } catch (const std::exception& e) {
-                fail(e.what());
-            }
-        });
-        button(forget, "Forget saved", 726, 427, 132, [this] {
-            if (!confirming) {
-                confirming = true;
-                forget.setButtonText("Confirm delete");
-                fail("Removes the saved key and clears this instance.");
-                return;
-            }
-            vault(Credential::forget);
-        });
-        button(clear, "Disconnect", 451, 427, 115, [this] {
-            session({}, "Disconnected. Your saved key is unchanged.");
-            close();
-        });
-        for (auto* b : {&forget, &remove})
-            b->setColour(Button::textColourOffId, hues[0]);
+        remove.setColour(Button::textColourOffId, hues[0]);
     }
     bool keyPressed(const juce::KeyPress& k) override {
         if (k.getKeyCode() != juce::KeyPress::escapeKey)
             return false;
-        if (!pending.valid())
-            close();
+        close();
         return true;
     }
     void collect() {
@@ -284,26 +220,13 @@ class Panel final : public juce::Component {
             picker.tick();
         if (soundMap.isVisible())
             soundMap.collect();
-        if (!pending.valid() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        for (auto* c : getChildren())
-            c->setEnabled(true);
-        try {
-            clear.setEnabled(connected);
-            auto value = pending.get();
-            if (action != Credential::forget)
-                checkRequest(value, {});
-            session(String(value), action == Credential::save   ? "Key saved in " + String(vaultName) + "."
-                                   : action == Credential::load ? "Using your saved key."
-                                                                : "Saved key removed. Disconnected.");
-            close();
-        } catch (const std::exception& e) {
-            fail(e.what());
-        }
+        if (account.collect())
+            changed();
     }
     void visibilityChanged() override {
         if (!isVisible()) {
             soundMap.reset();
+            account.reset();
             if (type == Sheet::picker)
                 picker.reset();
         }
@@ -312,7 +235,7 @@ class Panel final : public juce::Component {
         host.setSelectedId(index + 1, juce::dontSendNotification);
         open(Sheet::routing, {});
     }
-    void open(Sheet what, Song s, String token = {}, String estimate = {}, bool replace = false) {
+    void open(Sheet what, Song s, String estimate = {}, bool replace = false) {
         using namespace juce;
         type = what;
         setDescription({});
@@ -367,20 +290,10 @@ class Panel final : public juce::Component {
             apply.setBounds(806, 590, 139, 40);
             cancel.setVisible(false);
         } else if (type == Sheet::account) {
-            heading = "Connect to OpenAI";
-            description = "Use your own API key. OpenAI bills generation and analysis separately from ChatGPT. Local "
-                          "playback, editing and export are free.";
-            note = "Save replaces your key in " + String(vaultName) + ". Session only leaves it unchanged.";
-            key.setText(token, false);
-            forget.setButtonText("Forget saved");
-            for (auto* b : {&temporary, &load, &forget, &clear})
-                b->setVisible(true);
-            key.setVisible(true);
-            connected = token.isNotEmpty();
-            clear.setEnabled(connected);
-            cancel.setBounds(527, 519, 91, 34);
-            apply.setBounds(626, 519, 232, 34);
-            apply.setButtonText("Save to " + String(vaultName));
+            apply.setVisible(false);
+            cancel.setVisible(false);
+            account.open();
+            account.setVisible(true);
         } else if (type == Sheet::add || type == Sheet::edit) {
             bool adding = type == Sheet::add;
             heading = adding ? "Add a part" : "Edit part";
@@ -424,8 +337,8 @@ class Panel final : public juce::Component {
         toFront(false);
         changed();
         if (isShowing()) {
-            if (key.isVisible())
-                key.grabKeyboardFocus();
+            if (account.isVisible())
+                account.focus();
             else if (name.isVisible())
                 name.grabKeyboardFocus();
             else
@@ -518,7 +431,7 @@ class Panel final : public juce::Component {
             label(g, "Capture incoming audio only. Escape cancels.", {255, 605, 676, 26}, 14, muted);
             return;
         }
-        if (type == Sheet::kit)
+        if (type == Sheet::kit || type == Sheet::account)
             return;
         if (type == Sheet::routing) {
             const auto& guide = guides[host.getSelectedId() - 1];
@@ -621,8 +534,6 @@ class Panel final : public juce::Component {
             label(g, "PART NAME", {334, 343, 520, 19}, 11, accent, true);
             label(g, "VOICING", {334, 411, 200, 20}, 11, muted, true);
             label(g, "ARPEGGIATE FROM", {557, 411, 250, 20}, 11, muted, true);
-        } else if (type == Sheet::account) {
-            label(g, "OPENAI API KEY", {334, 349, 490, 20}, 12, accent, true);
         } else if (type == Sheet::detect) {
             g.setColour(accent);
             wave(g, *layout.lane().selected(), {334, 362, 524, 98});

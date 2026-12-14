@@ -1,0 +1,416 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "Shots.h"
+#include "Account.h"
+#include "Studio.h"
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
+#include <catch2/catch_test_case_info.hpp>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+
+using namespace afterbar;
+
+namespace {
+// No test may reach the system's vault, so every account in this binary starts with one that holds no key and refuses
+// to read, write or delete. A test that needs a key holds a Machine, which gives the process's account a fake vault.
+std::atomic<int> refused{0};
+std::string refuse(Credential action, const std::string&) {
+    if (action == Credential::exists)
+        return {};
+    ++refused;
+    throw std::logic_error("A test reached the default vault. Hold a Machine to give the account a fake one.");
+}
+
+class Hermetic final : public Catch::EventListenerBase {
+  public:
+    using EventListenerBase::EventListenerBase;
+    void testRunStarting(const Catch::TestRunInfo&) override { Account::systemVault = refuse; }
+    void testCasePartialStarting(const Catch::TestCaseInfo&, uint64_t) override {
+        refused = 0;
+        if (auto shared = juce::SharedResourcePointer<Account>::getSharedObjectWithoutCreating())
+            (*shared)->reset();
+    }
+    void testCasePartialEnded(const Catch::TestCaseStats& stats, uint64_t) override {
+        if (refused.load() == 0)
+            return;
+        std::cerr << stats.testInfo->name << " asked the default vault to read, write or delete a key. Hold a "
+                  << "Machine (tests/AccountTests.cpp) to give the account a fake vault." << std::endl;
+        std::_Exit(EXIT_FAILURE);
+    }
+};
+CATCH_REGISTER_LISTENER(Hermetic)
+
+// The computer's vault as the tests see it: the process's one account, with a fake vault that records every call.
+struct Machine {
+    struct Vault {
+        std::mutex lock;
+        std::optional<std::string> saved;
+        std::vector<Credential> calls;
+        std::string failure;
+        bool onMessageThread = false;
+    };
+    std::shared_ptr<Vault> vault = std::make_shared<Vault>();
+    juce::SharedResourcePointer<Account> account;
+
+    explicit Machine(std::optional<std::string> saved = {}) {
+        vault->saved = std::move(saved);
+        account->setVault([vault = vault](Credential action, const std::string& value) -> std::string {
+            std::lock_guard guard(vault->lock);
+            vault->calls.push_back(action);
+            vault->onMessageThread |= juce::MessageManager::existsAndIsCurrentThread();
+            if (action == Credential::exists)
+                return vault->saved ? "saved" : "";
+            if (action == Credential::forget) {
+                vault->saved.reset();
+                return {};
+            }
+            if (!vault->failure.empty())
+                throw std::runtime_error(vault->failure);
+            if (action == Credential::save)
+                return *(vault->saved = value);
+            if (!vault->saved)
+                throw std::runtime_error("No saved Afterbar key found.");
+            return *vault->saved;
+        });
+    }
+    std::vector<Credential> calls() const {
+        std::lock_guard guard(vault->lock);
+        return vault->calls;
+    }
+    int count(Credential action) const {
+        const auto all = calls();
+        return int(std::count(all.begin(), all.end(), action));
+    }
+    std::optional<std::string> saved() const {
+        std::lock_guard guard(vault->lock);
+        return vault->saved;
+    }
+    void fail(std::string reason) {
+        std::lock_guard guard(vault->lock);
+        vault->failure = std::move(reason);
+    }
+};
+
+template <class Ready> void until(Ready ready) {
+    const auto end = juce::Time::getMillisecondCounterHiRes() + 2000.;
+    while (!ready() && juce::Time::getMillisecondCounterHiRes() < end)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+    REQUIRE(ready());
+}
+template <class T = juce::Button> T& find(juce::Component& root, const char* id) {
+    INFO(id);
+    auto* c = dynamic_cast<T*>(root.findChildWithID(id));
+    REQUIRE(c);
+    return *c;
+}
+void press(juce::Component& root, const char* id) {
+    auto& b = find(root, id);
+    INFO(id);
+    REQUIRE(b.isVisible());
+    REQUIRE(b.isEnabled());
+    b.onClick();
+}
+
+// One Afterbar instance with its editor open, as a host shows it.
+struct Instance {
+    Processor p;
+    std::unique_ptr<juce::AudioProcessorEditor> editor;
+    std::vector<std::string> sent;
+    std::mutex sending;
+    explicit Instance(Song song = exampleSong()) {
+        p.prepareToPlay(48000, 480);
+        p.book.restore(std::move(song));
+        p.services.request = [this](const std::string& key, const std::string&, std::stop_token) -> std::string {
+            std::lock_guard guard(sending);
+            sent.push_back(key);
+            throw std::runtime_error("Offline test.");
+        };
+        editor.reset(p.createEditor());
+        editor->setSize(1192, 820);
+        editor->setVisible(true);
+    }
+    juce::Component& panel() { return find<juce::Component>(*editor, "Panel"); }
+    juce::Component& sheet() { return find<juce::Component>(panel(), "Account"); }
+    juce::String topBar() { return find(*editor, "OpenAI").getButtonText(); }
+    // Unknown reads OpenAI too. The accent shows the editor has drawn a key that is saved or in memory.
+    bool linked() { return find(*editor, "OpenAI").findColour(juce::TextButton::textColourOffId) == accent; }
+    size_t requests() {
+        std::lock_guard guard(sending);
+        return sent.size();
+    }
+    std::string lastKey() {
+        std::lock_guard guard(sending);
+        return sent.empty() ? std::string{} : sent.back();
+    }
+    void generate() {
+        press(*editor, "Generate");
+        until([&] { return !p.running && !p.completed; });
+    }
+};
+} // namespace
+
+TEST_CASE("Every account in the test binary starts with a vault that is not the system's", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    CHECK(Account::systemVault != &credential);
+    Instance a;
+    until([&] { return a.p.account->status().state == Account::State::none; });
+    CHECK(a.topBar() == "Connect");
+}
+
+TEST_CASE("An editor opened where a key is saved shows connected with no click, asking only whether one exists",
+          "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked(); });
+    CHECK(a.topBar() == "OpenAI");
+    CHECK(machine.account->status().state == Account::State::saved);
+    Instance first{Song{}};
+    auto& start = find<juce::Component>(*first.editor, "First phrase");
+    until([&] { return find(start, "Connect").getButtonText() == "OpenAI"; });
+    CHECK(machine.calls() == std::vector{Credential::exists});
+    CHECK_FALSE(machine.vault->onMessageThread);
+    CHECK_FALSE(a.panel().isVisible());
+}
+
+TEST_CASE("The saved key is read on the first request, once, and a second instance sends it without another read",
+          "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a, b;
+    until([&] { return machine.account->status().state == Account::State::saved; });
+    CHECK(machine.count(Credential::load) == 0);
+    a.generate();
+    CHECK(a.lastKey() == "sk-saved-test-key");
+    CHECK(machine.count(Credential::load) == 1);
+    CHECK_FALSE(machine.vault->onMessageThread);
+    b.generate();
+    CHECK(b.lastKey() == "sk-saved-test-key");
+    a.generate();
+    CHECK(a.requests() == 2);
+    CHECK(machine.count(Credential::load) == 1);
+    CHECK(machine.account->status().state == Account::State::ready);
+    CHECK(machine.account->status().kept);
+}
+
+TEST_CASE("A processor constructed, played and recalled without an editor never touches the vault", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    {
+        Processor p;
+        p.prepareToPlay(48000, 256);
+        juce::AudioBuffer<float> audio(2, 256);
+        audio.clear();
+        juce::MidiBuffer midi;
+        p.processBlock(audio, midi);
+        p.book.restore(exampleSong());
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        Processor q;
+        q.setStateInformation(state.getData(), int(state.getSize()));
+    }
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    CHECK(machine.calls().empty());
+    CHECK(machine.account->status().state == Account::State::unknown);
+}
+
+TEST_CASE("Remove key deletes the saved key and every open editor shows Connect", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a, b;
+    until([&] { return a.linked() && b.linked() && !machine.account->status().busy; });
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    REQUIRE(sheet.isVisible());
+    CHECK_FALSE(find<juce::TextEditor>(sheet, "API key").isVisible());
+    press(sheet, "Remove key");
+    CHECK(sheet.getDescription().contains("Removes the key"));
+    CHECK(machine.saved());
+    press(sheet, "Remove key");
+    until([&] { return !a.panel().isVisible(); });
+    CHECK_FALSE(machine.saved());
+    CHECK(machine.count(Credential::forget) == 1);
+    until([&] { return a.topBar() == "Connect" && b.topBar() == "Connect"; });
+    CHECK(a.editor->getDescription().contains("Key removed"));
+    b.generate();
+    CHECK(b.panel().isVisible());
+    CHECK(find<juce::Component>(b.panel(), "Account").isVisible());
+    CHECK(b.requests() == 0);
+}
+
+TEST_CASE("A key connected with Keep in Keychain off is not written and leaves the saved one as it was", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    press(sheet, "Replace key");
+    auto& field = find<juce::TextEditor>(sheet, "API key");
+    REQUIRE(field.isVisible());
+    CHECK(field.getPasswordCharacter() != 0);
+    auto& keep = find(sheet, "Keep key");
+    CHECK(keep.getToggleState());
+    CHECK(keep.getButtonText() == "Keep in " + juce::String(vaultName));
+    field.setText("sk-session-test-key", false);
+    keep.setToggleState(false, juce::sendNotificationSync);
+    press(sheet, "Connect");
+    CHECK_FALSE(a.panel().isVisible());
+    CHECK(field.getText().isEmpty());
+    CHECK(machine.saved() == "sk-saved-test-key");
+    CHECK(machine.calls() == std::vector{Credential::exists});
+    const auto status = machine.account->status();
+    CHECK(status.state == Account::State::ready);
+    CHECK_FALSE(status.kept);
+    a.generate();
+    CHECK(a.lastKey() == "sk-session-test-key");
+    CHECK(machine.count(Credential::load) == 0);
+    CHECK(machine.saved() == "sk-saved-test-key");
+}
+
+TEST_CASE("Connect with Keep on writes off the message thread, Return submits and a malformed key writes nothing",
+          "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine;
+    Instance a;
+    until([&] { return a.topBar() == "Connect"; });
+    press(*a.editor, "OpenAI");
+    auto& sheet = a.sheet();
+    auto& field = find<juce::TextEditor>(sheet, "API key");
+    field.setText("sk-bad!", false);
+    CHECK(field.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    until([&] { return sheet.getDescription().contains("Enter an OpenAI API key"); });
+    CHECK(machine.count(Credential::save) == 0);
+    field.setText("sk-kept-test-key", false);
+    CHECK(field.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    until([&] { return !a.panel().isVisible(); });
+    CHECK(machine.saved() == "sk-kept-test-key");
+    CHECK_FALSE(machine.vault->onMessageThread);
+    CHECK(field.getText().isEmpty());
+    CHECK(a.topBar() == "OpenAI");
+    CHECK(machine.account->status().kept);
+}
+
+TEST_CASE("A vault failure opens the sheet with its reason, and no reason shows the key", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    machine.fail("Could not reach Keychain (-128). Allow access when asked, or untick Keep in Keychain.");
+    a.generate();
+    auto& sheet = a.sheet();
+    CHECK(sheet.isVisible());
+    CHECK(sheet.getDescription().contains("Could not reach Keychain (-128)"));
+    CHECK(a.editor->getDescription().contains("Could not reach Keychain (-128)"));
+    CHECK(a.requests() == 0);
+    CHECK(a.topBar() == "Connect");
+    CHECK(find<juce::TextEditor>(sheet, "API key").isVisible());
+    const std::string typed = "sk-echoed-test-key";
+    machine.fail("Keychain refused " + typed);
+    find<juce::TextEditor>(sheet, "API key").setText(typed, false);
+    press(sheet, "Connect");
+    until([&] { return find(sheet, "Connect").isEnabled(); });
+    CHECK(sheet.isVisible());
+    CHECK(sheet.getDescription().contains("Could not save the key"));
+    for (auto* c : {&sheet, static_cast<juce::Component*>(a.editor.get())})
+        CHECK_FALSE(c->getDescription().contains(typed));
+    CHECK(machine.saved() == "sk-saved-test-key");
+}
+
+TEST_CASE("Neither the project nor the host session ever holds the key", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine;
+    Processor p;
+    p.book.restore(exampleSong());
+    auto holds = [&](const std::string& key) {
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        const std::string_view bytes(static_cast<const char*>(state.getData()), state.getSize());
+        const auto project = saveSong(p.book.get());
+        return bytes.find(key) != std::string_view::npos ||
+               std::string_view(reinterpret_cast<const char*>(project.data()), project.size()).find(key) !=
+                   std::string_view::npos;
+    };
+    p.account->connect("sk-session-state-key", false).get();
+    CHECK_FALSE(holds("sk-session-state-key"));
+    p.account->connect("sk-kept-state-key", true).get();
+    CHECK(machine.saved() == "sk-kept-state-key");
+    CHECK_FALSE(holds("sk-kept-state-key"));
+}
+
+#if defined(__APPLE__)
+// Run by hand on a Mac: it makes and deletes its own Keychain item, never Afterbar's.
+TEST_CASE("Asking Keychain whether a key is saved reads attributes only and raises no prompt", "[.keychain]") {
+    const auto id = juce::Uuid().toString().toStdString();
+    const std::string service = "com.humanbeingaudio.research.afterbar.keychain-test." + id;
+    const std::string secret = "sk-throwaway-" + id;
+    auto security = [](juce::StringArray args) {
+        args.insert(0, "/usr/bin/security");
+        juce::ChildProcess tool;
+        REQUIRE(tool.start(args));
+        REQUIRE(tool.waitForProcessToFinish(10000));
+        return tool.getExitCode();
+    };
+    CHECK(keychainItem(service, Credential::exists, {}).empty());
+    // Written by another program, as the Afterbar app's key is to Live: reading its data would ask the player.
+    REQUIRE(security({"add-generic-password", "-s", service, "-a", "OpenAI API key", "-l", "Afterbar keychain test",
+                      "-w", secret}) == 0);
+    const auto start = std::chrono::steady_clock::now();
+    const auto found = keychainItem(service, Credential::exists, {});
+    const auto took = std::chrono::steady_clock::now() - start;
+    CHECK(security({"delete-generic-password", "-s", service, "-a", "OpenAI API key"}) == 0);
+    CHECK(found == "saved");
+    CHECK(took < std::chrono::seconds(2));
+    CHECK(keychainItem(service, Credential::exists, {}).empty());
+    REQUIRE(keychainItem(service, Credential::save, secret) == secret);
+    CHECK(keychainItem(service, Credential::exists, {}) == "saved");
+    const bool read = keychainItem(service, Credential::load, {}) == secret;
+    CHECK(read);
+    CHECK(keychainItem(service, Credential::forget, {}).empty());
+    CHECK(keychainItem(service, Credential::exists, {}).empty());
+    CHECK(keychainItem(service, Credential::forget, {}).empty());
+}
+#endif
+
+TEST_CASE("Screenshots: the account sheet", "[.shots]") {
+    Machine machine;
+    test::Shots s("account");
+    s.click("Skip to editor", s.find("First phrase"));
+    s.click("Load example");
+    auto* sheet = s.find("Account", s.find("Panel"));
+    REQUIRE(sheet);
+    s.click("OpenAI");
+    s.shot("not connected");
+    auto& field = find<juce::TextEditor>(*sheet, "API key");
+    field.setText("sk-screenshot-kept-key", false);
+    s.click("Connect", sheet);
+    until([&] { return !s.find("Panel")->isVisible(); });
+    s.shot("connected top bar");
+    s.click("OpenAI");
+    s.shot("connected kept");
+    s.click("Remove key", sheet);
+    s.shot("remove confirm");
+    s.click("Replace key", sheet);
+    field.setText("sk-screenshot-session-key", false);
+    find(*sheet, "Keep key").setToggleState(false, juce::sendNotificationSync);
+    s.shot("replace key");
+    s.click("Connect", sheet);
+    s.click("OpenAI");
+    s.shot("connected session");
+    s.click("Done", sheet);
+    machine.account->reset();
+    machine.account->setVault([](Credential action, const std::string&) -> std::string {
+        if (action == Credential::exists)
+            return "saved";
+        throw std::runtime_error("Could not reach Keychain (-128). Allow access when asked, or untick Keep in "
+                                 "Keychain.");
+    });
+    s.editor.reset();
+    s.editor.reset(s.processor.createEditor());
+    until([&] { return machine.account->status().state == Account::State::saved; });
+    s.processor.services.request = [](auto&, auto&, std::stop_token) -> std::string { return {}; };
+    s.click("Generate");
+    until([&] { return !s.processor.running && s.find("Panel")->isVisible(); });
+    s.shot("failed");
+}

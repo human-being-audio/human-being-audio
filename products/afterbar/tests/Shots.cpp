@@ -32,7 +32,7 @@ TEST_CASE("Screenshots: every sheet", "[.shots]") {
     auto close = [&](const char* id) { s.click(id, sheet); };
     s.click("OpenAI");
     s.shot("account");
-    close("Cancel");
+    s.click("Cancel", s.find("Account", sheet));
     s.click("Add part");
     s.shot("add part");
     close("Cancel");

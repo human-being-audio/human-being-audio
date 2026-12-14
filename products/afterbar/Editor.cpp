@@ -503,15 +503,15 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         example.setButtonText("Try example");
         button(undo, "Undo", 492, 12, 53, [this] { history(false); });
         button(redo, "Redo", 549, 12, 53, [this] { history(true); });
-        button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(Sheet::account, view, p.sessionKey); });
+        button(account, "OpenAI", 1034, 12, 78, [this] { sheet.open(Sheet::account, view); });
         button(detect, "Identify parts", 927, 12, 102, [this] {
-            if (p.sessionKey.isEmpty()) {
+            if (!p.account->status().canSend()) {
                 sheet.open(Sheet::account, view);
                 return;
             }
             auto clip = view.lane().selected();
             double seconds = clip->audio.size() / clip->sampleRate;
-            sheet.open(Sheet::detect, view, {}, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
+            sheet.open(Sheet::detect, view, dollars(Usage{int(500 + 230 * seconds), 0, 0, 700}.usd()));
         });
         detect.setTooltip(
             "Select an audio cell. Identify possible instruments and their sound before splitting the mix.");
@@ -973,10 +973,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                        &original);
             });
         };
-        sheet.session = [this](String token, String message) {
-            p.sessionKey = std::move(token);
-            tell(message);
-        };
+        sheet.account.told = [this](String message) { tell(message); };
         sheet.commit = [this](Song s) {
             allParts = false;
             listening = Listen::mix;
@@ -1004,6 +1001,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         view = p.book.get();
         receipt = view.receipt;
         p.notifyEditor = [this] { finishRequest(); };
+        p.account->look();
         if (p.running)
             activity.follow(p.running);
         page = restoredPage(view);
@@ -1702,9 +1700,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         destination.setSelectedId(1 + int(view.send), dontSendNotification);
         destination.setColour(ComboBox::outlineColourId, view.send == Send::off ? line : accent);
         detect.setEnabled(free && c && !c->audio.empty());
-        account.setButtonText(p.sessionKey.isEmpty() ? "Connect" : "OpenAI");
+        const auto link = p.account->status();
+        account.setButtonText(link.connected() ? "OpenAI" : "Connect");
         account.setTooltip("OpenAI API key and " + String(vaultName));
-        account.setColour(TextButton::textColourOffId, p.sessionKey.isEmpty() ? ink : accent);
+        account.setColour(TextButton::textColourOffId,
+                          link.state == Account::State::saved || link.state == Account::State::ready ? accent : ink);
         input.changeItemText(3, "MIDI x" + String(view.count()));
         auto harmony = l.arpSource >= 0 ? view.lanes[l.arpSource].selected() : Source{};
         const bool arpReady = free && harmony && !harmony->notes.empty() && !harmony->drums;
@@ -1893,7 +1893,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                     child->setVisible(false);
             start.setEnabled(true);
             start.hostIndex = p.guide;
-            start.sync(p.sessionKey.isNotEmpty(), bool(p.running), problem ? status : String{});
+            start.sync(p.account->status().connected(), bool(p.running), problem ? status : String{});
             if (!sheet.isVisible())
                 start.toFront(false);
         }
@@ -2365,8 +2365,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             return;
         }
         guard([&] {
-            auto secret = p.sessionKey.trim().toStdString();
-            if (secret.empty()) {
+            if (!p.account->status().canSend()) {
                 sheet.open(Sheet::account, view);
                 return;
             }
@@ -2401,7 +2400,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                                                  : "Writing a new part";
             work->submitted = submitted;
             work->title = task;
-            p.begin(work, std::move(secret), review.getToggleState());
+            p.begin(work, review.getToggleState());
             activity.follow(work);
             receipt.clear();
             tell(analyse ? "Identifying the selected recording. Review the proposed parts before applying."
@@ -2415,6 +2414,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         guard([&] {
             receipt = work->receipt();
             if (work->error.isNotEmpty()) {
+                if (work->keyFailed)
+                    sheet.open(Sheet::account, view);
                 tell(work->error, true);
                 return;
             }
@@ -2426,7 +2427,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (submitted != p.book.get())
                     throw Error("Project changed before instrument review.");
                 tell("Review the suggested instrumentation before transcribing.");
-                sheet.open(Sheet::review, std::move(result), {},
+                sheet.open(Sheet::review, std::move(result),
                            bill.metered ? dollars(bill.total()) : String("Cost unavailable"), !start.isVisible());
                 return;
             }
