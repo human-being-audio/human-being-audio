@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { api } from "../lib/releases.ts";
@@ -25,11 +25,70 @@ export interface Issue {
   readonly url: string;
 }
 
+// A file a release holds, as GitHub lists it. Where a size or digest is missing, the file matches
+// no record, and is refused where it is read.
+const ReleaseAsset = Schema.Struct({
+  browser_download_url: Schema.String,
+  digest: Schema.optional(Schema.NullOr(Schema.String)),
+  name: Schema.String,
+  size: Schema.optional(Schema.Finite),
+});
+
+// A release row of GitHub's REST API is read in two parts. What places it on the list: a row
+// without it is not a release the site reads, and is passed over.
+const ReleaseListing = Schema.Struct({
+  draft: Schema.optional(Schema.Boolean),
+  prerelease: Schema.optional(Schema.Boolean),
+  published_at: Schema.optional(Schema.NullOr(Schema.String)),
+  tag_name: Schema.String,
+});
+
+// And what it holds, read only for the release a page offers: a row whose files can't be read is
+// still its product's newest release, shown as unavailable rather than passed over for an older one.
+export const ReleaseFiles = Schema.Struct({
+  assets: Schema.Array(ReleaseAsset),
+  target_commitish: Schema.optional(Schema.String),
+});
+
+const ReleaseList = Schema.Array(Schema.Unknown).annotate({
+  message: "Expected a GitHub release list",
+});
+
+export interface GithubRelease {
+  readonly tag: string;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly publishedAt: string | undefined;
+  readonly files: Result.Result<typeof ReleaseFiles.Type, Schema.SchemaError>;
+}
+
+const readRelease = (
+  row: unknown
+): Result.Result<GithubRelease, Schema.SchemaError> =>
+  Result.map(
+    Schema.decodeUnknownResult(ReleaseListing)(row),
+    ({ draft, prerelease, published_at, tag_name }) => ({
+      draft: draft === true,
+      files: Schema.decodeUnknownResult(ReleaseFiles)(row),
+      prerelease: prerelease === true,
+      publishedAt: published_at ?? undefined,
+      tag: tag_name,
+    })
+  );
+
 export class Github extends Context.Service<
   Github,
   {
     // Every open issue with this label, a page at a time, without the pull requests.
     readonly openIssues: (label: string) => Stream.Stream<Issue, GithubError>;
+    // Every published release, a page at a time: drafts and pre-releases left out.
+    readonly releases: Stream.Stream<GithubRelease, GithubError>;
+    // The release with this tag, a draft included.
+    readonly release: (
+      tag: string
+    ) => Effect.Effect<GithubRelease, GithubError>;
+    // A file a release holds, as text. The host that serves release files never sees the token.
+    readonly releaseFile: (url: string) => Effect.Effect<string, GithubError>;
   }
 >()("web/server/Github") {}
 
@@ -37,15 +96,22 @@ export const GithubLive = Layer.effect(
   Github,
   Effect.gen(function* () {
     const { token } = yield* githubConfig;
-    const client = (yield* HttpClient.HttpClient).pipe(
+    const http = yield* HttpClient.HttpClient;
+    const vendor = {
+      headers: { "User-Agent": "human-being-audio-catalogue" },
+      longestWait: "2 seconds",
+      retries: 2,
+      timeout: "8 seconds",
+    } as const;
+    const client = http.pipe(
       vendorClient({
+        ...vendor,
         baseUrl: api,
-        headers: { "User-Agent": "human-being-audio-catalogue" },
-        longestWait: "2 seconds",
-        retries: 2,
-        timeout: "8 seconds",
         token: Option.getOrUndefined(token),
       })
+    );
+    const files = http.pipe(
+      vendorClient({ ...vendor, baseUrl: "", token: undefined })
     );
 
     // A full page means there may be another, whatever this one holds.
@@ -80,6 +146,55 @@ export const GithubLive = Layer.effect(
         Stream.map(({ html_url, title }) => ({ title, url: html_url }))
       );
 
-    return Github.of({ openIssues });
+    // Each row is read on its own: one the site can't read costs no other row its place.
+    const releasePage = Effect.fn("Github.releasePage")(
+      function* (page: number) {
+        const rows = yield* client
+          .get("/releases", { urlParams: { page, per_page: PER_PAGE } })
+          .pipe(
+            Effect.flatMap(HttpClientResponse.schemaBodyJson(ReleaseList)),
+            revalidate(60)
+          );
+        const published = rows
+          .flatMap((row) => Option.toArray(Result.getSuccess(readRelease(row))))
+          .filter(({ draft, prerelease }) => !(draft || prerelease));
+        return [
+          published,
+          rows.length < PER_PAGE ? Option.none() : Option.some(page + 1),
+        ] as const;
+      },
+      Effect.mapError((cause) => new GithubError({ cause }))
+    );
+
+    const release = Effect.fn("Github.release")(
+      function* (tag: string) {
+        const row = yield* client
+          .get(`/releases/tags/${tag}`)
+          .pipe(
+            Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Unknown)),
+            revalidate(60)
+          );
+        return yield* Effect.fromResult(readRelease(row));
+      },
+      Effect.mapError((cause) => new GithubError({ cause }))
+    );
+
+    // A published release's files never change: Next keeps each a day.
+    const releaseFile = Effect.fn("Github.releaseFile")(
+      function* (url: string) {
+        return yield* files.get(url).pipe(
+          Effect.flatMap((response) => response.text),
+          revalidate(86_400)
+        );
+      },
+      Effect.mapError((cause) => new GithubError({ cause }))
+    );
+
+    return Github.of({
+      openIssues,
+      release,
+      releaseFile,
+      releases: Stream.paginate(1, releasePage),
+    });
   })
 );

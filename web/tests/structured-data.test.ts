@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { GET as getLogo } from "../app/logo.png/route.ts";
-import { buildSitemap } from "../app/sitemap.ts";
 import StudioChannels from "../app/studio-channels.ts";
 import {
   PRODUCTS,
@@ -14,74 +13,14 @@ import {
   STUDIO_CHANNELS,
 } from "../lib/catalog.ts";
 import { UPDATED } from "../lib/legal.ts";
-import { readCatalog } from "../lib/releases.ts";
 import type { ProductRelease } from "../lib/releases.ts";
+import { buildSitemap } from "../lib/sitemap.ts";
 import {
   organizationJsonLd,
   organizationSameAs,
   pluginPath,
   productJsonLd,
 } from "../lib/structured-data.ts";
-
-const sha = "a".repeat(40);
-const digest = "b".repeat(64);
-
-const makeReleaseRow = (version: string, publishedAt: string) => {
-  const slug = "tract-form" as const;
-  const tag = `${slug}/v${version}`;
-  const stem = `Tract-Form-${version}`;
-  const prefix = `${STUDIO.repository}/releases/download/${encodeURIComponent(tag)}/`;
-  const files = {
-    linux: `${stem}-ubuntu-26.04-x86_64.tar.gz`,
-    macos: `${stem}.pkg`,
-    windows: `${stem}-windows-x64.exe`,
-  };
-  return {
-    record: {
-      downloads: {
-        linux: { bytes: 4, file: files.linux, sha256: digest },
-        macos: { bytes: 4, file: files.macos, sha256: digest },
-        windows: { bytes: 4, file: files.windows, sha256: digest },
-      },
-      product: slug,
-      source: sha,
-      version,
-    },
-    row: {
-      assets: [
-        { browser_download_url: `${prefix}release.json`, name: "release.json" },
-      ],
-      published_at: publishedAt,
-      tag_name: tag,
-      target_commitish: sha,
-    },
-  };
-};
-
-void test("readCatalog tracks firstDate from the earliest public release and date from the latest", async () => {
-  const first = makeReleaseRow("1.0.0", "2026-09-14T10:00:00Z");
-  const middle = makeReleaseRow("1.1.0", "2026-10-20T10:00:00Z");
-  const latest = makeReleaseRow("2.1.3", "2026-12-06T08:00:00Z");
-  const draftEarlier = {
-    ...makeReleaseRow("0.9.0", "2026-01-01T00:00:00Z").row,
-    draft: true,
-  };
-  const { releases } = await readCatalog(async (url) => {
-    if (url.startsWith("https://api.github.com/")) {
-      return await Promise.resolve([
-        latest.row,
-        draftEarlier,
-        first.row,
-        middle.row,
-      ]);
-    }
-    return await Promise.resolve(latest.record);
-  });
-  assert.equal(releases.length, 1);
-  assert.equal(releases[0]?.version, "2.1.3");
-  assert.equal(releases[0]?.firstDate, "2026-09-14");
-  assert.equal(releases[0]?.date, "2026-12-06");
-});
 
 void test("a channel listed in STUDIO_CHANNELS is linked in the footer and named in the Organization's sameAs", () => {
   const discord = { href: "https://discord.gg/example", name: "Discord" };

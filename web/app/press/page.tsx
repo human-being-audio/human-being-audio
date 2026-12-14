@@ -21,10 +21,11 @@ import {
   pressShots,
   studioDescription,
 } from "../../lib/press.ts";
-import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
+import { readReleasesForPage } from "../../server/releases.ts";
+import { run } from "../../server/runtime.ts";
 import { markImage } from "../studio-mark.ts";
 
 export const metadata: Metadata = {
@@ -144,7 +145,7 @@ const PluginEntry = ({ product, release }: PluginEntryProps) => {
 };
 
 const PressPage = async () => {
-  const { releases } = await readReleasesForPage();
+  const { releases } = await run(readReleasesForPage);
   const asOf = factsAsOf(releases);
   const [first, ...rest] = studioDescription();
   return (
