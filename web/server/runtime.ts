@@ -5,6 +5,7 @@ import { AnalyticsLive } from "./analytics.ts";
 import { siteConfig } from "./config.ts";
 import { GithubLive } from "./github.ts";
 import { PolarLive } from "./polar.ts";
+import { ResendLive } from "./resend.ts";
 
 // A JSON line a log entry in production, at its level, for the deployment's log; readable lines
 // everywhere else.
@@ -25,7 +26,8 @@ const LoggerLive = Layer.unwrap(
 export const AppLayer = Layer.mergeAll(
   GithubLive,
   AnalyticsLive,
-  PolarLive
+  PolarLive,
+  ResendLive
 ).pipe(Layer.provide(FetchHttpClient.layer), Layer.provideMerge(LoggerLive));
 
 export type AppServices = Layer.Success<typeof AppLayer>;

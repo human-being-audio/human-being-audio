@@ -837,7 +837,7 @@ class EmailListTests(unittest.TestCase):
         hits = repo_rules.broadcast_send_hits(repo_rules.tracked_files())
         if hits:
             self.fail("The site creates the list's mail as a draft broadcast and the owner sends it by hand from "
-                      "Resend's dashboard: create it with createDraft in web/lib/email-list.ts, and never call a "
+                      "Resend's dashboard: create it with createDraft in web/server/resend.ts, and never call a "
                       "broadcast's send or create one with send: true:\n" + "\n".join(hits))
 
     def test_broadcast_send_precision(self):

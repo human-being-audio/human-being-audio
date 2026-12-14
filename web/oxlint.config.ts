@@ -10,6 +10,7 @@ import react from "ultracite/oxlint/react";
 const EFFECT_ONLY = [
   "server/**",
   "app/api/checkout/route.ts",
+  "app/api/email/*/route.ts",
   "app/api/store/route.ts",
 ];
 

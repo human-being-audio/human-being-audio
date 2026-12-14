@@ -1,6 +1,11 @@
 import type { Duration, Redacted } from "effect";
 import { Effect, flow, Schedule } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+} from "effect/http";
 
 // How the site talks to a vendor's JSON API. Each vendor service makes its client here once and
 // decodes every body it reads with a Schema (HttpClientResponse.schemaBodyJson).
@@ -13,7 +18,37 @@ export interface Vendor {
   readonly retries: number;
   // A vendor that asks for a longer wait than this (Retry-After) gets its failure answered now.
   readonly longestWait: Duration.Input;
+  // The wait before each retry when the vendor names none. Unset: 200 ms, doubling.
+  readonly spacing?: Duration.Input;
+  // The requests a retry may send again after any transient failure. The others go again only
+  // after a 429, which says the vendor did nothing with them. Unset: every request.
+  readonly safeToRepeat?: (
+    request: HttpClientRequest.HttpClientRequest
+  ) => boolean;
 }
+
+const pace = (
+  spacing: Duration.Input | undefined
+): Schedule.Schedule<unknown> =>
+  spacing === undefined
+    ? Schedule.exponential("200 millis")
+    : Schedule.spaced(spacing);
+
+const retrySchedule = ({ longestWait, safeToRepeat, spacing }: Vendor) => {
+  const paced = pace(spacing).pipe(
+    Schedule.while(HttpClient.retryAfterAtMost(longestWait))
+  );
+  return safeToRepeat === undefined
+    ? paced
+    : paced.pipe(
+        Schedule.while(
+          // A failure that names no request is one this can't judge, so it is not repeated.
+          ({ input }) =>
+            HttpClientError.isHttpClientError(input) &&
+            (safeToRepeat(input.request) || input.response?.status === 429)
+        )
+      );
+};
 
 export const vendorClient =
   (vendor: Vendor) =>
@@ -29,14 +64,14 @@ export const vendorClient =
           HttpClientRequest.acceptJson
         )
       ),
+      // Every body, a refusal's too, is read inside the timeout, so a body that stalls is a
+      // timed-out read, as fetch's own AbortSignal.timeout made it, and a refusal's reason can be
+      // logged. The response keeps the bytes, or the failure to read them, for whoever reads next.
+      HttpClient.tap((response) => Effect.ignore(response.arrayBuffer)),
       HttpClient.filterStatusOk,
-      // Read inside the timeout, so a body that stalls is a timed-out read, as fetch's own
-      // AbortSignal.timeout made it. The response keeps the bytes for the decoder.
       HttpClient.tap((response) => response.arrayBuffer),
       HttpClient.retryTransient({
-        schedule: Schedule.exponential("200 millis").pipe(
-          Schedule.while(HttpClient.retryAfterAtMost(vendor.longestWait))
-        ),
+        schedule: retrySchedule(vendor),
         times: vendor.retries,
       }),
       HttpClient.timeout(vendor.timeout),
