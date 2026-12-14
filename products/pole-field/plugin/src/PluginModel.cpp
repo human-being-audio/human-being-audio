@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 
-#include "pf/renamed.h"
-
 #include <hba/core/test_signals.h>
 
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -21,9 +20,7 @@ bool inHistory(ParamId id) { return id != ParamId::quality; }
 
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
-    refreshVisuals();
-}
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) { refreshVisuals(); }
 
 PluginModel::~PluginModel() { *alive_ = false; }
 
@@ -62,20 +59,12 @@ bool PluginModel::imprintFileToSlot(const juce::File& file, int slot) {
     return true;
 }
 
-bool PluginModel::isImprintFile(const juce::File& file) {
-    const auto extension = file.getFileExtension().toLowerCase();
-    return std::ranges::any_of(kImprintExtensions, [&extension](const char* known) { return extension == known; });
-}
-
 void PluginModel::browseImprintAudioSlot(int slot) {
     const int clampedSlot = std::clamp(slot, 0, kNumImprintSlots - 1);
     static constexpr std::array<const char*, kNumImprintSlots> kCornerLetters{"A", "B", "C", "D"};
-    juce::String wildcards;
-    for (const char* extension : kImprintExtensions)
-        wildcards << (wildcards.isEmpty() ? "*" : ";*") << extension;
     fileChooser_ = std::make_unique<juce::FileChooser>(
         juce::String("Imprint corner ") + kCornerLetters[static_cast<std::size_t>(clampedSlot)] + " from audio",
-        juce::File::getSpecialLocation(juce::File::userMusicDirectory), wildcards);
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory), hba::host::audioFileWildcards());
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     auto alive = alive_;
     fileChooser_->launchAsync(flags, [this, alive, clampedSlot](const juce::FileChooser& chooser) {
@@ -123,7 +112,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         constexpr double kRate = 48000.0;
         constexpr int kBlock = 256, kBlocks = 94;
         auto engine = std::make_unique<Engine>();
-        engine->prepare(kRate, kBlock, 2);
+        engine->prepare(kRate, 2);
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);

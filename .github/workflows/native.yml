@@ -37,6 +37,7 @@ jobs:
       research_gain: ${{ steps.plan.outputs.research_gain }}
       base: ${{ steps.plan.outputs.base }}
       lint_base: ${{ steps.plan.outputs.lint_base }}
+      lint_shared: ${{ steps.plan.outputs.lint_shared }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -223,6 +224,8 @@ jobs:
       # JUCE compiles in the time it was built, and no CI binary reads it: without this, those sources never hit.
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
+      # The one product whose clang-tidy check reads the shared modules' units (native.py checked_elsewhere).
+      HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}
     steps:
       - uses: actions/checkout@v7
         with:

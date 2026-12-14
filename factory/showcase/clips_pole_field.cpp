@@ -19,7 +19,7 @@ std::vector<float> processWithPoleField(const fs::path& presetPath, double bpm, 
     pf::Params params = parsed->params;
 
     pf::Engine engine;
-    engine.prepare(kSr, kBlock, 4);
+    engine.prepare(kSr, 4);
     engine.setRoutes(parsed->routes);
     engine.setModCurves(parsed->curves);
     if (parsed->imprint.hasAny()) engine.setImprint(parsed->imprint);

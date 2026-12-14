@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 
 #include <embedded/pf_brand.h>
+#include <hba/host/audio_files.h>
 
 #include <algorithm>
 
@@ -27,7 +28,7 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& path : files)
-        if (PluginModel::isImprintFile(juce::File(path)))
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
     return false;
 }
@@ -38,9 +39,8 @@ void PluginEditor::filesDropped(const juce::StringArray& files, int x, int y) {
     const float sy = static_cast<float>(ui::kDefaultHeight) / static_cast<float>(std::max(1, getHeight()));
     const int slot = std::max(0, view_.imprintSlotAt(static_cast<float>(x) * sx, static_cast<float>(y) * sy));
     for (const auto& path : files) {
-        const juce::File file(path);
-        if (PluginModel::isImprintFile(file)) {
-            if (model_.imprintFileToSlot(file, slot))
+        if (hba::host::isAudioFile(path.toStdString())) {
+            if (model_.imprintFileToSlot(juce::File(path), slot))
                 view_.setFocus(ui::kImprintPage); // so the corner it went to shows
             return;
         }

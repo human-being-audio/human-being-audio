@@ -102,7 +102,7 @@ const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
 const auto pf = interpolate(&Section::poleHz);
 const auto pq = interpolate(&Section::poleQ);`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:574-580
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:587-593
 double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
 subSplit[0].process(splitCoefs, inL, loL, hiL);
 subSplit[1].process(splitCoefs, inR, loR, hiR);

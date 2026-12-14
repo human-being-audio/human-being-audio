@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 
 #include <embedded/dt_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace dt {
 
@@ -41,21 +42,16 @@ void PluginEditor::presetAction(int index) {
 }
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac")
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
-    }
     return false;
 }
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    for (const auto& path : files) {
-        const juce::File f(path);
-        const auto ext = f.getFileExtension().toLowerCase();
-        if ((ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") && model_.loadClickFile(f))
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.loadClickFile(juce::File(path)))
             break;
-    }
 }
 
 } // namespace dt

@@ -4,10 +4,9 @@
 #include "pf/modulators.h"
 #include "pf/params.h"
 #include "pf/preset.h"
-#include "pf/renamed.h"
 #include "pf/response.h"
 
-#include <hba/core/test/renamed.h>
+#include <hba/core/preset_json.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -340,45 +339,23 @@ TEST_CASE("Multi-corner 4-slot Imprint JSON round-trips cleanly", "[core]") {
     REQUIRE(loaded->imprint.slotCorner(2).stages[0].poleHz == Catch::Approx(pf::cubeAt(3).corners[1].stages[0].poleHz));
 }
 
-TEST_CASE("An imprint saved before there were four corners loads into corner A", "[core]") {
+TEST_CASE("A preset or an imprint this version did not write is refused, saying so", "[core][preset]") {
+    // A flat file with no "version", one older than this version's, and corner A's imprint alone.
+    for (const auto* json :
+         {R"({"name": "Old", "morphX": 0.4, "lane1On": true})", R"({"name": "Odd", "version": 1, "params": {}})"}) {
+        INFO(json);
+        std::string error;
+        CHECK_FALSE(pf::parsePreset(json, &error).has_value());
+        CHECK(error == "not a Pole Field preset this version reads");
+    }
     pf::ImprintData four;
     four.setSlot(0, pf::cubeAt(1).corners[0]);
-    auto one = hba::core::Json::parse(pf::serialiseImprint(four))["slots"][0];
-    one["active"] = true;
-    const auto loaded = pf::parseImprint(one.dump());
-    REQUIRE(loaded.has_value());
-    CHECK(*loaded == four);
-
-    one["active"] = false;
-    const auto none = pf::parseImprint(one.dump());
-    REQUIRE(none.has_value());
-    CHECK_FALSE(none->hasAny());
-}
-
-TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {
-    for (const auto& renamed : pf::kRenamedLabels) {
-        INFO(renamed.was);
-        int choices = 0;
-        for (std::size_t i = 0; i < pf::kParams.size(); ++i) {
-            const auto& s = pf::kParams[i];
-            const auto at = std::find(s.choices.begin(), s.choices.end(), renamed.is);
-            if (at == s.choices.end())
-                continue;
-            INFO(s.key);
-            pf::Preset preset;
-            preset.name = "Renamed";
-            preset.params.values[i] = static_cast<float>(at - s.choices.begin());
-            const auto json = pf::serialisePreset(preset);
-            auto old = hba::core::Json::parse(json);
-            REQUIRE(hba::core::test::restoreOldLabel(old, s.key, renamed) == 1);
-            const auto now = pf::parsePreset(json);
-            const auto then = pf::parsePreset(old.dump());
-            REQUIRE(now.has_value());
-            REQUIRE(then.has_value());
-            CHECK(now->params.values[i] == preset.params.values[i]);
-            CHECK(then->params.values == now->params.values);
-            ++choices;
-        }
-        CHECK(choices > 0);
-    }
+    auto alone = hba::core::Json::parse(pf::serialiseImprint(four))["slots"][0];
+    alone["active"] = true;
+    CHECK_FALSE(pf::parseImprint(alone.dump()).has_value());
+    auto preset = hba::core::Json::parse(pf::serialisePreset(pf::Preset{}));
+    preset["imprint"] = alone;
+    std::string error;
+    CHECK_FALSE(pf::parsePreset(preset.dump(), &error).has_value());
+    CHECK(error == "bad imprint object");
 }

@@ -20,11 +20,9 @@ class SampleStore {
   public:
     SampleStore(juce::AudioProcessorValueTreeState& state, Engine& engine);
 
-    static bool isSupportedFile(const juce::File& file);
-
-    // Decodes WAV/AIFF/FLAC/OGG/MP3 (up to 16 s at 48 kHz / 768k frames), tessellates into a 2D Voronoi terrain,
-    // publishes wait-free to the engine, stores compact stereo 16-bit PCM into the session tree, and switches Source
-    // to User Sample.
+    // Decodes an audio file hba::host::isAudioFile takes (up to 16 s at 48 kHz / 768k frames), tessellates into a 2D
+    // Voronoi terrain, publishes wait-free to the engine, stores compact stereo 16-bit PCM into the session tree, and
+    // switches Source to User Sample.
     bool importFile(const juce::File& file);
     bool loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
                     const std::vector<float>& right, bool switchSource = true, bool writeState = true);

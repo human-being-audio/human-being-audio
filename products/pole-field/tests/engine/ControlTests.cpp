@@ -156,7 +156,7 @@ TEST_CASE("Prepared again at another rate mid-stream, the engine plays exactly a
         return std::pair{l, r};
     };
     const auto setUp = [&](pf::Engine& e, double rate, int factor) {
-        e.prepare(rate, 512, factor);
+        e.prepare(rate, factor);
         e.setModCurves(preset->curves);
         e.setRoutes(preset->routes);
     };

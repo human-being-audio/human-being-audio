@@ -435,7 +435,7 @@ EngineImpulse engineImpulse(const pf::Params& params, double rate, int factor) {
         side.engine->process(params, {172.0, 0.0, false}, side.l.data(), side.r.data(), kBlock);
     };
     for (auto& side : sides) {
-        side.engine->prepare(rate, kBlock, factor);
+        side.engine->prepare(rate, factor);
         side.engine->setRoutes({});
         for (int pos = 0; pos < static_cast<int>(0.6 * rate); pos += kBlock)
             playBlock(side, 0.0f);
@@ -716,7 +716,7 @@ TEST_CASE("Truth: X, Y, Z and Freq swept slowly by the host play what the pictur
             auto p = sweepBase(cube);
             p[pf::ParamId::limit] = 0.0f;
             auto engine = std::make_unique<pf::Engine>();
-            engine->prepare(kRate, kBlock, 4);
+            engine->prepare(kRate, 4);
             engine->setRoutes({});
             const double behind = kSmoothedBlocks + static_cast<double>(engine->latencySamples()) / kBlock;
             const auto valueAt = [&](double block) {

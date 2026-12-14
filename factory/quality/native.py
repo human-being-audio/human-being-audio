@@ -92,6 +92,11 @@ MACOS_LONGEST_FIRST = ("lineage", "tract-form", "continuum", "tessera", "pole-fi
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
 BATCH = {"ubuntu": 10, "realtime": 29, "windows": 15, "macos": 10}
+# A pull request runs no macOS, Windows or RealtimeSanitizer jobs unless it changes their CI, so its Ubuntu batches are
+# its whole wait: on 2026-12-14 a pull request that changed a shared header waited 41 to 61 minutes for three Ubuntu
+# batches of nine or ten products. It deals them into batches of this many. The merge queue keeps BATCH: its macOS
+# batches take longer than its Ubuntu ones.
+PULL_REQUEST_BATCH = {**BATCH, "ubuntu": 5}
 # The plan's products that each lane's batches are dealt from.
 BATCHED = {"ubuntu": "products", "realtime": "products", "windows": "windows", "macos": "macos"}
 # Platform tooling PRs sample Windows. Leave the five macOS runners to the queue and main, which both
@@ -168,10 +173,26 @@ def batches(products, size):
     return [" ".join(products[first::count]) for first in range(count)]
 
 
-def with_batches(plan):
-    """`plan` with each lane's products dealt longest first into its batches, `<lane>_batches`."""
-    return {**plan, "macos": longest_first(plan["macos"]),
-            **{f"{lane}_batches": batches(longest_first(plan[key]), BATCH[lane]) for lane, key in BATCHED.items()}}
+def with_batches(plan, sizes=BATCH):
+    """`plan` with each lane's products dealt longest first into batches of at most `sizes[lane]`, `<lane>_batches`, and
+    the product whose clang-tidy check reads the shared modules' units, `lint_shared`."""
+    dealt = {f"{lane}_batches": batches(longest_first(plan[key]), sizes[lane]) for lane, key in BATCHED.items()}
+    return {**plan, "macos": longest_first(plan["macos"]), **dealt,
+            "lint_shared": shared_lint_product(dealt["ubuntu_batches"])}
+
+
+def builds_plugin_modules(product, root=ROOT):
+    """Whether `product`'s build compiles the shared editor and plug-in modules (cmake/StudioProject.cmake)."""
+    path = root / "products" / product / "CMakeLists.txt"
+    return path.is_file() and re.search(r"\bhba_(?:product_plugin|add_plugin_modules)\(", cmake_text(path)) is not None
+
+
+def shared_lint_product(ubuntu_batches, root=ROOT):
+    """The Ubuntu product whose clang-tidy check reads the shared modules' units for the whole run (lint): the last
+    product of the last batch, which has the fewest products, that builds the plug-in modules. Empty when none does:
+    then every product checks every unit it compiles."""
+    dealt = [product for batch in reversed(ubuntu_batches) for product in reversed(batch.split())]
+    return next((product for product in dealt if builds_plugin_modules(product, root)), "")
 
 
 def places(lane, batch):
@@ -196,7 +217,7 @@ def diptych_filter_header(path):
     return path.startswith("products/vernier/core/include/") and Path(path).suffix in HEADERS
 
 
-def affected(products, changes, root=ROOT):
+def affected(products, changes, root=ROOT, direct=()):
     if changes is None or any(p.startswith(SHARED) or (p.startswith(("cmake/", "modules/", "factory/quality/"))
                                               and not SHARED_TESTS.match(p)) for p in changes):
         return products
@@ -214,7 +235,7 @@ def affected(products, changes, root=ROOT):
         return (p.startswith(f"products/{name}/") and not p.endswith(".md")
                 and not p.startswith(f"products/{name}/press/") and p != f"products/{name}/LICENSE")
 
-    return [name for name in products if any(touches(name, p) for p in changes)]
+    return [name for name in products if name in direct or any(touches(name, p) for p in changes)]
 
 
 def modules_job_source(path):
@@ -225,18 +246,80 @@ def modules_job_source(path):
             and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
 
 
-def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True):
+def base_json(root, base, path):
+    return json.loads(subprocess.check_output(["git", "cat-file", "blob", f"{base}:{path}"], cwd=root,
+                                              stderr=subprocess.PIPE))
+
+
+def catalogue_products(studio):
+    fields = {"publisher", "website", "repository", "formerRepository", "store", "platforms",
+              "formatsNotOffered", "aaxManufacturerCode", "products", "archive"}
+    if not isinstance(studio, dict) or studio.keys() - fields:
+        raise ValueError("unrecognised studio.json structure")
+    items = studio["products"]
+    archive = studio.get("archive", {})
+    if not isinstance(items, dict) or not items or not isinstance(archive, dict):
+        raise ValueError("studio.json needs product and archive records keyed by slug")
+    if items.keys() & archive.keys():
+        raise ValueError("a retired product cannot be active")
+
+    def has_strings(record, keys):
+        return isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in keys)
+
+    companion = {"name", "bundle", "pluginCode"}
+    identity = companion | {"manufacturerCode", "license"}
+    known = identity | {"artifacts", "tier", "kind", "stage", "price", "firstEdition", "companions"}
+    for slug, item in (items | archive).items():
+        required = identity | ({"artifacts", "tier"} if slug in items else {"finalRelease", "retired"})
+        if not has_strings(item, required):
+            raise ValueError(f"studio.json has an incomplete product record for {slug}")
+        catalog.stage(item)
+        companions = item.get("companions", {})
+        if (item.keys() - known - required or not isinstance(companions, dict)
+                or any(not has_strings(c, companion) or c.keys() != companion for c in companions.values())):
+            raise ValueError(f"unrecognised product fields in studio.json for {slug}")
+    return items
+
+
+def changed_catalogue(root, base, products):
+    previous = base_json(root, base, "studio.json")
+    old = catalogue_products(previous)
+    current = catalog.studio(root)
+    new = catalogue_products(current)
+    if list(new) != products:
+        raise ValueError("product list differs from studio.json")
+
+    # Only active records build. The website and factory still check retirement and store contracts.
+    if old.keys() - new.keys() - current.get("archive", {}).keys():
+        raise ValueError("removed products must appear in the archive")
+
+    def global_settings(studio):
+        return {k: v for k, v in studio.items() if k not in ("products", "archive")}
+
+    if global_settings(previous) != global_settings(current):
+        return set(products)
+    return {name for name in new if old.get(name) != new[name]}
+
+
+def plan_checks(products, changes, version_only=(), root=ROOT, event="main", keys_changed=lambda path: True, base=None):
     """Only pull requests can shorten the checks. A merge group must pass main's plan before landing."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     if event == "pull_request":
-        return _selected_checks(products, changes, version_only, root, pull_request=True)
-    return main_checks(products, changes, version_only, root, keys_changed)
+        return _selected_checks(products, changes, version_only, root, pull_request=True, base=base)
+    return main_checks(products, changes, version_only, root, keys_changed, base=base)
 
 
-def _selected_checks(products, changes, version_only, root, *, pull_request):
+def _selected_checks(products, changes, version_only, root, *, pull_request, base):
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
+    scoped = {}
+    if base and "studio.json" in (changes or ()):
+        try:
+            scoped["studio.json"] = changed_catalogue(root, base, products)
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+            print(f"Checking all inputs because studio.json cannot be compared: {error}", file=sys.stderr)
+            changes = None
     paths = set(changes or [])
     full = changes is None or any(p.startswith((*NATIVE_WORKFLOW, "factory/quality/")) for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
@@ -248,14 +331,16 @@ def _selected_checks(products, changes, version_only, root, *, pull_request):
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(version_only, windows_toolchain, windows_editor_tests, linux_toolchain,
                                       linux_apt, macos_toolchain, format_settings, tidy_settings)
-    native = affected(products, None if changes is None else cross_platform, root)
+    cross_platform.difference_update(scoped)
+    direct = set().union(*scoped.values())
+    native = affected(products, None if changes is None else cross_platform, root, direct)
     macos = [p for p in native if p != "livecut-redux"]
     if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
     windows_products = set(products if windows_toolchain else native)
     windows = [p for p in products if p in windows_products and p != "livecut-redux"]
     if pull_request and not windows_toolchain:
-        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root)
+        own = affected(products, [p for p in cross_platform if p.startswith("products/")], root, direct)
         windows = pr_products(windows, own)
     # A full Torus Glide build already includes the shared target.
     windows_editor_only = bool(windows_editor_tests or "torus-glide" in windows_products) and "torus-glide" not in windows
@@ -314,7 +399,8 @@ def _selected_checks(products, changes, version_only, root, *, pull_request):
         jobs = [job for job in jobs if job not in PLATFORM_JOBS]
     return with_batches({"products": ubuntu, "macos": macos, "windows": windows,
                          "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
-                         "research_gain": research_gain, "jobs": jobs})
+                         "research_gain": research_gain, "jobs": jobs},
+                        PULL_REQUEST_BATCH if pull_request else BATCH)
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
@@ -391,10 +477,10 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
                          "research_gain": False, "jobs": [job for job in order if job in stale]})
 
 
-def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True):
+def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lambda path: True, *, base=None):
     """Plan main's build: every product the change selects, on every platform and with its tests, and every job whose
     saved cache it made stale."""
-    built = _selected_checks(products, changes, version_only, root, pull_request=False)
+    built = _selected_checks(products, changes, version_only, root, pull_request=False, base=base)
     fresh = refresh_checks(products, changes, keys_changed)
 
     def union(key):
@@ -547,7 +633,39 @@ def editor_commands(root, products, skip_missing=False, *, preset="dev"):
     return list(commands.values()), indexed
 
 
-def lint(product, build, changes, runner, tidy):
+# The targets the studio's own CMake defines and every product builds from the same files with the same flags
+# (modules/visage-ui/CMakeLists.txt, cmake/StudioProject.cmake's hba_add_clap_host_tests): on 2026-12-14 each of their
+# units compiled with one command in all 21 products built here. A unit a product's own target compiles, its plug-in
+# or a test linked to it, reads that product's JucePlugin_ definitions and generated studio/Product.h, so it differs.
+SHARED_LINT_TARGETS = frozenset({"hba_studio_kit", "hba_visage_ui", "hba_clap_probe"})
+
+
+def compiling_targets(objects):
+    """The CMake targets that compile a unit into `objects`, its compile_commands.json outputs (None for one outside a
+    target's CMakeFiles folder)."""
+    return {match.group(1) if (match := re.search(r"/CMakeFiles/([^/]+)\.dir/", "/" + obj)) else None
+            for obj in objects}
+
+
+def checked_elsewhere(product, units, shared, outputs=None, depends=None):
+    """The units of `units` that the run's shared lint product checks instead of `product`: those every object file of
+    which a SHARED_LINT_TARGETS target compiles, and whose last compilation (`depends`, build_depends) read no identity
+    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s. On main's build of
+    2026-12-14 (run 49207533346) checking the shared ones in each product was most of the 22 to 25 minutes clang-tidy
+    took of each Ubuntu batch's 47 to 50."""
+    if not shared or shared == product:
+        return set()
+    outputs, depends = outputs or {}, depends or {}
+
+    def shared_compile(unit):
+        targets = compiling_targets(outputs.get(unit, ()))
+        return (bool(targets) and targets <= SHARED_LINT_TARGETS and unit in depends
+                and not any(path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
+                            for path in depends[unit]))
+    return {unit for unit in units if shared_compile(unit)}
+
+
+def lint(product, build, changes, runner, tidy, shared=None):
     paths, outputs = {}, {}
     for path, absolute, command in studio_commands(ROOT, product, build):
         paths.setdefault(path, set()).add(absolute)
@@ -556,10 +674,12 @@ def lint(product, build, changes, runner, tidy):
             outputs.setdefault(path, set()).add(os.path.normpath(os.path.join(directory, command["output"])))
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
-    depends = None if changes is None else build_depends(build, outputs)
-    selected = sorted(lint_inputs(product, set(paths), changes, depends))
+    depends = build_depends(build, outputs)
+    elsewhere = checked_elsewhere(product, set(paths), shared, outputs, depends)
+    selected = sorted(lint_inputs(product, set(paths) - elsewhere, changes, depends))
     print(f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
-          + ("" if changes is None else " (the change's, and those that read a changed file)"), flush=True)
+          + ("" if changes is None else " (the change's, and those that read a changed file)")
+          + (f"; {shared}'s check reads the shared modules' other {len(elsewhere)}" if elsewhere else ""), flush=True)
     if selected:
         pattern = "^(?:" + "|".join(re.escape(alias) for path in selected for alias in sorted(paths[path])) + ")$"
         subprocess.run([sys.executable, runner, "-clang-tidy-binary", tidy, "-p", str(build), "-quiet", "-source-filter", pattern], check=True)
@@ -579,6 +699,8 @@ def main():
     check.add_argument("product")
     check.add_argument("build", type=Path)
     check.add_argument("--base", default=os.environ.get("HBA_QUALITY_BASE"))
+    check.add_argument("--shared", default=os.environ.get("HBA_LINT_SHARED"),
+                       help="the run's product that checks the shared modules' units; unset, every product does")
     check.add_argument("--runner", required=True)
     check.add_argument("--tidy", required=True)
     editor = actions.add_parser("editor", help="index configured builds for clangd")
@@ -590,7 +712,7 @@ def main():
     if args.action == "plan":
         changes = changed_files(args.base)
         version_only = version_only_projects(products, changes, args.base)
-        result = plan_checks(products, changes, version_only, event=args.event,
+        result = plan_checks(products, changes, version_only, event=args.event, base=args.base,
                              keys_changed=lambda path: cache_keys_changed(args.base, path))
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
@@ -601,7 +723,7 @@ def main():
             print(f"::error title={args.lane} batch::{error}")
             sys.exit(1)
     elif args.action == "lint":
-        lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy)
+        lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy, args.shared)
     else:
         selected = args.products or products
         if set(selected) - set(products):

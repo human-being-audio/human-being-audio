@@ -9,8 +9,8 @@
 namespace pf {
 
 namespace {
-const juce::Identifier kImprintProp { "imprintData" };
-const juce::Identifier kImprintLabelProp { "imprintName" };
+const juce::Identifier kImprintProp{"imprintData"};
+const juce::Identifier kImprintLabelProp{"imprintName"};
 
 juce::Identifier slotLabelProp(int slot) {
     return slot == 0 ? kImprintLabelProp : juce::Identifier("imprintName" + juce::String(slot));
@@ -114,7 +114,7 @@ void ImprintStore::clearSlot(int slot) {
 void ImprintStore::clear() { set({}, {}); }
 
 void ImprintStore::reloadFromState() {
-    ImprintData loaded {};
+    ImprintData loaded{};
     std::array<std::string, kNumImprintSlots> loadedLabels{};
     const auto text = state_.state.getProperty(kImprintProp).toString();
     if (text.isNotEmpty()) {
@@ -135,4 +135,4 @@ void ImprintStore::reloadFromState() {
     }
 }
 
-}
+} // namespace pf

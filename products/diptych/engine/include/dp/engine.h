@@ -15,6 +15,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <array>
 #include <memory>
 
 namespace dp {
@@ -68,7 +69,14 @@ class Engine {
     // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings and as
     // far as the routes can move them. Infinite where a filter in the circuit sounds on its own: a ladder (it seeds
     // its loop with noise, and sings from resonance 0.9) or any model whose resonance can reach the edge of singing.
+    // Of the parameters it reads only kTailParams.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
+    static constexpr std::array<ParamId, 22> kTailParams{
+        ParamId::f1Cutoff, ParamId::f1Res,     ParamId::f1Shape,      ParamId::f1Drive,      ParamId::f1Spread,
+        ParamId::f1Level,  ParamId::f1Model,   ParamId::f1On,         ParamId::f2Cutoff,     ParamId::f2Res,
+        ParamId::f2Shape,  ParamId::f2Drive,   ParamId::f2Spread,     ParamId::f2Level,      ParamId::f2Model,
+        ParamId::f2On,     ParamId::routing,   ParamId::f1Instrument, ParamId::f2Instrument, ParamId::link,
+        ParamId::mix,      ParamId::outputGain};
     // What the last block played (dp/telemetry.h).
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 

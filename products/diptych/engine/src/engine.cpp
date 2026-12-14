@@ -15,6 +15,7 @@
 #include <complex>
 #include <cstddef>
 #include <limits>
+#include <optional>
 
 namespace dp {
 
@@ -674,27 +675,43 @@ double hilbertDelaySamples(const hba::dsp::HilbertCoefs& hilbert, double hz, dou
     return std::max(chain[0], chain[1]);
 }
 
+// The frequencies loopTau steps through, log-spaced from 10 Hz to just under Nyquist, and a sample's delay at each:
+// the same for every setting at a rate, so a tail works them out once.
+struct LoopGrid {
+    static constexpr int kSteps = 256;
+    std::array<double, kSteps + 1> hz{};
+    std::array<std::complex<double>, kSteps + 1> delay{};
+
+    explicit LoopGrid(double rate) noexcept {
+        const double lowest = 10.0, highest = 0.4999 * rate;
+        hz[0] = lowest;
+        for (int i = 1; i <= kSteps; ++i)
+            hz[static_cast<std::size_t>(i)] = lowest * std::pow(highest / lowest, static_cast<double>(i) / kSteps);
+        for (std::size_t i = 0; i < hz.size(); ++i)
+            delay[i] = std::polar(1.0, -hba::dsp::kTwoPi * hz[i] / rate);
+    }
+};
+
 // The slowest decay of a loop closed through a sample of delay (Vari, Stagger 5) near where it turns over: where
 // the loop L's phase is a half turn at a gain e < 1, a pole sits at s = j w - ln e / (d ln L / ds), to first order.
 // L is read back from the closed response H = open / (1 + fb z^-1 open): L = u / (1 - u), u = fb z^-1 H.
-double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate) noexcept {
+double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate, const LoopGrid& grid) noexcept {
     using Complex = std::complex<double>;
     if (!(fb > 0.0))
         return 0.0;
-    const auto loop = [&response, fb, rate](double hz) noexcept {
-        const Complex u = fb * std::polar(1.0, -hba::dsp::kTwoPi * hz / rate) * response(hz);
+    const auto closed = [fb](Complex delay, Complex h) noexcept {
+        const Complex u = fb * delay * h;
         return u / (1.0 - u);
     };
-    constexpr int kSteps = 256;
-    const double lowest = 10.0, highest = 0.4999 * rate;
+    const auto loop = [&response, &closed, rate](double hz) noexcept {
+        return closed(std::polar(1.0, -hba::dsp::kTwoPi * hz / rate), response(hz));
+    };
     double tau = 0.0;
-    double prevHz = lowest;
-    Complex prev = loop(prevHz);
-    for (int i = 1; i <= kSteps; ++i) {
-        const double hz = lowest * std::pow(highest / lowest, static_cast<double>(i) / kSteps);
-        const Complex now = loop(hz);
+    Complex prev = closed(grid.delay[0], response(grid.hz[0]));
+    for (std::size_t i = 1; i < grid.hz.size(); ++i) {
+        const Complex now = closed(grid.delay[i], response(grid.hz[i]));
         if ((prev.imag() < 0.0) != (now.imag() < 0.0) && (prev.real() < 0.0 || now.real() < 0.0)) {
-            double below = prevHz, above = hz;
+            double below = grid.hz[i - 1], above = grid.hz[i];
             const bool belowNegative = prev.imag() < 0.0;
             for (int step = 0; step < 40; ++step) {
                 const double mid = 0.5 * (below + above);
@@ -714,7 +731,6 @@ double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate)
                     tau = std::max(tau, -1.0 / sigma);
             }
         }
-        prevHz = hz;
         prev = now;
     }
     return tau;
@@ -756,8 +772,10 @@ Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
     return {-1.0 / (rate * std::log(slowest)), kAnalogBound, n, false};
 }
 
-// How one channel of a model rings at a setting, at the rate the filters run at.
-Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& rate) noexcept {
+// How one channel of a model rings at a setting, at the rate the filters run at. `grid` is made at that rate the
+// first time a loop is scanned.
+Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& rate,
+                std::optional<LoopGrid>& grid) noexcept {
     using hba::dsp::FilterModel;
     const double sr = rate.sampleRate;
     hba::dsp::FilterCoefs c;
@@ -800,7 +818,7 @@ Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& ra
             return sings;
         // Three stages at one cutoff, the first the most resonant.
         Ring ring = resonance(c.vari.c1, kLoopBound, 3);
-        ring.tau += loopTau(response, c.vari.fb, sr);
+        ring.tau += loopTau(response, c.vari.fb, sr, grid ? *grid : grid.emplace(sr));
         return ring;
     }
     case FilterModel::stagger5: {
@@ -809,7 +827,7 @@ Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& ra
             return sings;
         // Five band-passes of one Q, the first the lowest.
         Ring ring = resonance(c.stagger.stages[0], kLoopBound, 1);
-        ring.tau += loopTau(response, c.stagger.fb, sr);
+        ring.tau += loopTau(response, c.stagger.fb, sr, grid ? *grid : grid.emplace(sr));
         return ring;
     }
     case FilterModel::vowel: {
@@ -859,6 +877,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     std::array<Ring, kFilterCount> ring{};
     std::array<double, kFilterCount> post{};
     std::array<bool, kFilterCount> in{};
+    std::optional<LoopGrid> grid;
     for (int f = 0; f < kFilterCount; ++f) {
         const auto at = [f](FilterField field) noexcept { return filterParam(f, field); };
         const auto fi = static_cast<std::size_t>(f);
@@ -892,12 +911,12 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
                     shapes > 1 ? shapeLow + (shapeHigh - shapeLow) * static_cast<double>(j) / (shapes - 1) : shapeLow;
                 const auto current = choice.instrument()
                                          ? instrumentRing({choice.instrument(), hz, res, shape}, impl_->osRate)
-                                         : filterRing({model, hz, res, shape, true}, impl_->filterRate);
+                                         : filterRing({model, hz, res, shape, true}, impl_->filterRate, grid);
+                if (current.forever)
+                    return std::numeric_limits<double>::infinity();
                 ring[fi] = widest(ring[fi], current);
             }
         }
-        if (ring[fi].forever)
-            return std::numeric_limits<double>::infinity();
         post[fi] = driveMakeup(static_cast<double>(low[at(FilterField::drive)])) *
                    hba::dsp::dbToGain(static_cast<double>(high[at(FilterField::level)]));
     }

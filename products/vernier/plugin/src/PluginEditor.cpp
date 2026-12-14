@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 
 #include <embedded/vn_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace vn {
 
@@ -27,7 +28,7 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& path : files)
-        if (ui::Model::readsAudioFile(path.toStdString()))
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
     return false;
 }
