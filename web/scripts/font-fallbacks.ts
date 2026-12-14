@@ -6,7 +6,7 @@ import { chromium } from "@playwright/test";
 import { PRODUCTS } from "../lib/catalog.ts";
 import {
   BOLD_FROM,
-  FALLBACK_SOURCES,
+  FALLBACKS,
   FALLBACK_STYLESHEET,
   fallbackFaces,
   fallbackSlots,
@@ -16,6 +16,7 @@ import {
 } from "../lib/font-fallbacks.ts";
 import type {
   FallbackFace,
+  FallbackName,
   FontMeasure,
   VerticalMetrics,
 } from "../lib/font-fallbacks.ts";
@@ -39,9 +40,41 @@ const fontFile = (pkg: string, file: string): string =>
 // The site's own words, so the widths are measured over its own mix of letters.
 const sample = PRODUCTS.flatMap((p) => [p.name, p.kind, p.tagline]).join(" ");
 
+interface Drawn {
+  readonly family: string;
+  readonly stretch: number;
+  readonly weight: number;
+}
+
+// Each family's local font as it is drawn where it stands in, which its faces are measured against:
+// Arial and Menlo as macOS has them, and Roboto from @fontsource-variable/roboto, as Android's
+// Chrome draws its own: ROBOTO_DRAWN.
+const drawn: Record<
+  FallbackName,
+  (at: { stretch: number; weight: number }) => Drawn
+> = {
+  "Anybody Fallback": (at) => ({
+    family: "Arial",
+    stretch: 100,
+    weight: at.weight < BOLD_FROM ? 400 : 700,
+  }),
+  "Anybody Roboto Fallback": (at) => ({
+    family: '"Roboto"',
+    stretch: 100,
+    weight: at.weight,
+  }),
+  "Martian Mono Fallback": () => ({
+    family: "Menlo",
+    stretch: 100,
+    weight: 400,
+  }),
+};
+
 const points = fallbackSlots(used).map((slot) => ({
-  mono: slot.family === "Martian Mono Fallback",
-  ...slot.at,
+  at: slot.at,
+  drawn: drawn[slot.family](slot.at),
+  family: slot.family,
+  font: `"${FALLBACKS[slot.family].font}"`,
 }));
 
 const browser = await chromium.launch();
@@ -50,7 +83,7 @@ const page = await browser.newPage();
 const loadFont = async (
   family: string,
   data: string,
-  stretch: string
+  axes: { stretch: string; weight: string }
 ): Promise<void> => {
   await page.evaluate(
     async (font) => {
@@ -58,24 +91,26 @@ const loadFont = async (
         atob(font.data),
         (c) => c.codePointAt(0) ?? 0
       );
-      const face = new FontFace(font.family, bytes, {
-        stretch: font.stretch,
-        weight: "100 900",
-      });
+      const face = new FontFace(font.family, bytes, font.axes);
       document.fonts.add(await face.load());
     },
-    { data, family, stretch }
+    { axes, data, family }
   );
 };
 await loadFont(
   "Anybody",
   fontFile("anybody", "anybody-latin-standard-normal.woff2"),
-  "50% 150%"
+  { stretch: "50% 150%", weight: "100 900" }
 );
 await loadFont(
   "Martian Mono",
   fontFile("martian-mono", "martian-mono-latin-standard-normal.woff2"),
-  "75% 112.5%"
+  { stretch: "75% 112.5%", weight: "100 800" }
+);
+await loadFont(
+  "Roboto",
+  fontFile("roboto", "roboto-latin-standard-normal.woff2"),
+  { stretch: "75% 100%", weight: "100 900" }
 );
 
 // A font's ascent and descent, in em.
@@ -95,7 +130,7 @@ const vertical = async (family: string): Promise<VerticalMetrics> =>
 
 // Each point's width in the web font over its width in the local font that stands in for it.
 const ratios = await page.evaluate(
-  ({ at, boldFrom, text }) => {
+  ({ at, text }) => {
     const box = document.createElement("span");
     box.style.cssText =
       "position:absolute;white-space:nowrap;font-size:100px;line-height:1";
@@ -108,21 +143,22 @@ const ratios = await page.evaluate(
       return box.getBoundingClientRect().width;
     };
     return at.map((point) => ({
-      ...point,
-      ratio: point.mono
-        ? width('"Martian Mono"', point.stretch, point.weight) /
-          width("Menlo", 100, 400)
-        : width('"Anybody"', point.stretch, point.weight) /
-          width("Arial", 100, point.weight < boldFrom ? 400 : 700),
+      family: point.family,
+      ratio:
+        width(point.font, point.at.stretch, point.at.weight) /
+        width(point.drawn.family, point.drawn.stretch, point.drawn.weight),
+      stretch: point.at.stretch,
+      weight: point.at.weight,
     }));
   },
-  { at: points, boldFrom: BOLD_FROM, text: sample }
+  { at: points, text: sample }
 );
 const measure: FontMeasure = {
-  mono: ratios.filter((point) => point.mono),
-  monoMetrics: await vertical('"Martian Mono"'),
-  sans: ratios.filter((point) => !point.mono),
-  sansMetrics: await vertical('"Anybody"'),
+  metrics: {
+    Anybody: await vertical('"Anybody"'),
+    "Martian Mono": await vertical('"Martian Mono"'),
+  },
+  ratios,
 };
 await browser.close();
 
@@ -146,6 +182,6 @@ const rule = (face: FallbackFace): string => {
 const faces = fallbackFaces(measure, used);
 writeFileSync(
   out,
-  `/* Written by scripts/font-fallbacks.ts (npm run fonts:fallbacks): ${Object.keys(FALLBACK_SOURCES).join(" and ")} sized to the web fonts, so nothing moves when they swap in. */\n${faces.map(rule).join("\n")}\n`
+  `/* Written by scripts/font-fallbacks.ts (npm run fonts:fallbacks): ${new Intl.ListFormat("en").format(Object.keys(FALLBACKS))} sized to the web fonts, so nothing moves when they swap in. */\n${faces.map(rule).join("\n")}\n`
 );
 console.log(`${faces.length} faces → ${path.relative(web, out)}`);

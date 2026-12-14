@@ -19,20 +19,44 @@ export const readStylesheets = (app: string): string[] =>
       readFileSync(path.join(entry.parentPath, entry.name), "utf-8")
     );
 
-// Arial's metric twins stand in where Arial isn't installed (Liberation Sans, Arimo); the monospace
+export type WebFont = "Anybody" | "Martian Mono";
+
+// Local fonts that stand in for a web font, sized to it. Chrome finds a local() font by its own full
+// or PostScript name only, never by an alias such as Android's "arial" for Roboto, so each lists its
+// names on every system it is meant for.
+export interface FallbackFamily {
+  readonly font: WebFont;
+  readonly regular: readonly string[];
+  // From BOLD_FROM, where the family has a bold font of its own.
+  readonly bold?: readonly string[];
+}
+
+// In the order each web font's stack names them. macOS, Windows and Linux find Arial or one of its
+// metric twins (Liberation Sans, Arimo); Android has none of them, and finds Roboto. The monospace
 // faces all advance 0.6 em, as Menlo does.
-export const FALLBACK_SOURCES = {
+export const FALLBACKS = {
   "Anybody Fallback": {
     bold: ["Arial Bold", "Arial-BoldMT", "Liberation Sans Bold", "Arimo Bold"],
+    font: "Anybody",
     regular: ["Arial", "ArialMT", "Liberation Sans", "Arimo"],
   },
-  "Martian Mono Fallback": [
-    "Menlo",
-    "Courier New",
-    "Liberation Mono",
-    "DejaVu Sans Mono",
-  ],
-} as const;
+  "Anybody Roboto Fallback": {
+    font: "Anybody",
+    regular: ["Roboto", "Roboto-Regular"],
+  },
+  "Martian Mono Fallback": {
+    font: "Martian Mono",
+    regular: ["Menlo", "Courier New", "Liberation Mono", "DejaVu Sans Mono"],
+  },
+} as const satisfies Record<string, FallbackFamily>;
+
+export type FallbackName = keyof typeof FALLBACKS;
+
+const FALLBACK_NAMES = Object.keys(FALLBACKS) as FallbackName[];
+
+// Each web font's fallbacks, in the order its font stack names them.
+export const fallbacksOf = (font: WebFont): FallbackName[] =>
+  FALLBACK_NAMES.filter((name) => FALLBACKS[name].font === font);
 
 // The axes each web font file covers.
 const SANS_STRETCH = [50, 150] as const;
@@ -101,6 +125,7 @@ const spans = (centres: readonly number[], [low, high]: Span): Span[] =>
   ]);
 
 export interface Measured {
+  readonly family: FallbackName;
   readonly stretch: number;
   readonly weight: number;
   // The web font's width over the local font's, for the same text.
@@ -113,15 +138,14 @@ export interface VerticalMetrics {
 }
 
 export interface FontMeasure {
-  readonly sans: readonly Measured[];
-  readonly mono: readonly Measured[];
-  readonly sansMetrics: VerticalMetrics;
-  readonly monoMetrics: VerticalMetrics;
+  readonly ratios: readonly Measured[];
+  // Each web font's own ascent and descent, in em.
+  readonly metrics: Readonly<Record<WebFont, VerticalMetrics>>;
 }
 
 // A face to write: its family, local fonts and ranges, and the stretch and weight it is measured at.
 export interface FallbackSlot {
-  readonly family: keyof typeof FALLBACK_SOURCES;
+  readonly family: FallbackName;
   readonly sources: readonly string[];
   readonly stretch: Span;
   readonly weight: Span;
@@ -130,31 +154,31 @@ export interface FallbackSlot {
 
 export const fallbackSlots = (used: UsedFontValues): FallbackSlot[] => {
   const bands = fallbackBands(used);
-  const sansFamily = "Anybody Fallback";
-  const monoFamily = "Martian Mono Fallback";
   const weightSpans = spans(bands.weights, WEIGHT);
-  const sans = spans(bands.sans, SANS_STRETCH).flatMap((stretch, i) =>
-    weightSpans.map((weight, j): FallbackSlot => {
-      const sources = FALLBACK_SOURCES[sansFamily];
-      return {
+  return FALLBACK_NAMES.flatMap((family): FallbackSlot[] => {
+    const fallback: FallbackFamily = FALLBACKS[family];
+    if (fallback.font === "Martian Mono") {
+      return spans(bands.mono, MONO_STRETCH).map((stretch, i) => ({
+        at: { stretch: bands.mono[i], weight: 400 },
+        family,
+        sources: fallback.regular,
+        stretch,
+        weight: WEIGHT,
+      }));
+    }
+    return spans(bands.sans, SANS_STRETCH).flatMap((stretch, i) =>
+      weightSpans.map((weight, j) => ({
         at: { stretch: bands.sans[i], weight: bands.weights[j] },
-        family: sansFamily,
-        sources: bands.weights[j] < BOLD_FROM ? sources.regular : sources.bold,
+        family,
+        sources:
+          bands.weights[j] >= BOLD_FROM && fallback.bold !== undefined
+            ? fallback.bold
+            : fallback.regular,
         stretch,
         weight,
-      };
-    })
-  );
-  const mono = spans(bands.mono, MONO_STRETCH).map(
-    (stretch, i): FallbackSlot => ({
-      at: { stretch: bands.mono[i], weight: 400 },
-      family: monoFamily,
-      sources: FALLBACK_SOURCES[monoFamily],
-      stretch,
-      weight: WEIGHT,
-    })
-  );
-  return [...sans, ...mono];
+      }))
+    );
+  });
 };
 
 export interface FallbackFace extends FallbackSlot {
@@ -170,16 +194,18 @@ export const fallbackFaces = (
   used: UsedFontValues
 ): FallbackFace[] =>
   fallbackSlots(used).map((slot) => {
-    const mono = slot.family === "Martian Mono Fallback";
-    const found = (mono ? measure.mono : measure.sans).find(
-      (m) => m.stretch === slot.at.stretch && m.weight === slot.at.weight
+    const found = measure.ratios.find(
+      (m) =>
+        m.family === slot.family &&
+        m.stretch === slot.at.stretch &&
+        m.weight === slot.at.weight
     );
     if (found === undefined) {
       throw new Error(
-        `No measurement at ${slot.at.stretch}% and weight ${slot.at.weight}`
+        `No measurement of ${slot.family} at ${slot.at.stretch}% and weight ${slot.at.weight}`
       );
     }
-    const metrics = mono ? measure.monoMetrics : measure.sansMetrics;
+    const metrics = measure.metrics[FALLBACKS[slot.family].font];
     return {
       ...slot,
       ascent: metrics.ascent / found.ratio,
@@ -188,17 +214,37 @@ export const fallbackFaces = (
     };
   });
 
-// The stretch and weight ranges a stylesheet of faces declares, in order: what the test compares
-// with the ranges the stylesheets as they are would be given.
-export const declaredRanges = (css: string): string[] =>
-  [
-    ...css.matchAll(
-      /font-stretch:\s*(?<stretch>[^;]+);\s*font-weight:\s*(?<weight>[^;]+);/gu
-    ),
-  ].map((match) => `${match.groups?.stretch} / ${match.groups?.weight}`);
+// Each @font-face rule of a stylesheet as written or minified: its descriptors, by name, unquoted.
+export const fontFaceRules = (css: string): Map<string, string>[] =>
+  [...css.matchAll(/@font-face\s*\{(?<body>[^}]*)\}/gu)].map(
+    (rule) =>
+      new Map(
+        (rule.groups?.body ?? "")
+          .split(";")
+          .map((declaration) => declaration.split(":"))
+          .filter((parts) => parts.length >= 2)
+          .map(([name, ...value]) => [
+            name.trim(),
+            value.join(":").trim().replaceAll('"', ""),
+          ])
+      )
+  );
+
+// What a stylesheet's faces declare of what FALLBACKS and the stylesheets decide (family, local
+// fonts, stretch and weight), in order: what the test compares with faceText.
+export const declaredFaces = (css: string): string[] =>
+  fontFaceRules(css).map((rule) => {
+    const names = [
+      ...(rule.get("src") ?? "").matchAll(/local\((?<name>[^)]+)\)/gu),
+    ].map((name) => name.groups?.name);
+    return `${rule.get("font-family")}: ${names.join(", ")} at ${rule.get("font-stretch")} / ${rule.get("font-weight")}`;
+  });
 
 const spanText = ([low, high]: Span, unit: string): string =>
   low === high ? `${low}${unit}` : `${low}${unit} ${high}${unit}`;
 
 export const rangeText = (face: FallbackSlot): string =>
   `${spanText(face.stretch, "%")} / ${spanText(face.weight, "")}`;
+
+export const faceText = (face: FallbackSlot): string =>
+  `${face.family}: ${face.sources.join(", ")} at ${rangeText(face)}`;

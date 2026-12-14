@@ -88,8 +88,8 @@
     /* The web fonts load from app/fonts.ts; until they arrive, their fallbacks (app/font-fallbacks.css)
        take the same room, so nothing moves when they swap in. */
     --font-sans:
-      "Anybody", "Anybody Fallback", ui-sans-serif, system-ui, -apple-system,
-      "Segoe UI", sans-serif;
+      "Anybody", "Anybody Fallback", "Anybody Roboto Fallback", ui-sans-serif,
+      system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono:
       "Martian Mono", "Martian Mono Fallback", ui-monospace, "SF Mono", Menlo,
       Consolas, monospace;
