@@ -301,7 +301,7 @@ TEST_CASE("A session Prism Vein 1.0 saved opens with its chord, its lanes as Mot
         CHECK(real(*proc, id) == Approx(spec(id).def).margin(1e-4f));
 
     // Its one chord, F m9's notes played from C up, is Chord 1, rooted where 1.0 voiced it.
-    CHECK(proc->chords.get()[0] == Chord{.root = 0, .mask = 425});
+    CHECK(proc->chords.get()[0] == pv::Chord{.root = 0, .mask = 425});
 
     // Lane 1 (Color, 1 bar, depth 25% at Motion 50%) is Mod 1; lane 2 (off, Shift) keeps its settings as Mod 2.
     CHECK(real(*proc, modParam(0, ModField::on)) == Approx(1.0f));
