@@ -19,13 +19,11 @@
 //       static std::string serialise(const Preset& preset);
 //       static void apply(Stores& stores, const Preset& preset);   // sets what a preset carries
 //       static Preset capture(const Stores& stores);               // what is set now, as a preset
-//       // Where the product has them: a release's renames, read as the new names (hba::core::Renamed); the folder
-//       // an earlier release kept the player's presets in, read too (earlierUserPresetDirectory); the player's own
-//       // in another order than the factory's; false where the parameters' defaults already are the opening preset,
-//       // or the processor loads it itself once its other members exist (the bank then neither loads it nor moves
-//       // it to the front); and, for a test, the player's folder somewhere else.
+//       // Where the product has them: a release's renames, read as the new names (hba::core::Renamed); the player's
+//       // own in another order than the factory's; false where the parameters' defaults already are the opening
+//       // preset, or the processor loads it itself once its other members exist (the bank then neither loads it nor
+//       // moves it to the front); and, for a test, the player's folder somewhere else.
 //       static constexpr auto& renamed = kRenamedPresets;
-//       static constexpr bool earlierFolder = true;
 //       static constexpr auto userOrder = hba::host::PresetOrder::byName;
 //       static constexpr bool loadsOpening = false;
 //       static juce::File userDirectory();
@@ -96,12 +94,8 @@ template <class Traits> class StudioPresetBank {
         presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
                                               parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile,
                                               hba::core::firstPreset<Traits>());
-        if constexpr (requires { requires Traits::earlierFolder; })
-            appendUserPresets(presets_, userDirectory(), earlierUserPresetDirectory(hba::product::name), parseUser,
-                              kUserPresetCategory.data());
-        else
-            appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
-                              userOrder() == PresetOrder::byName);
+        appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
+                          userOrder() == PresetOrder::byName);
         selected_ = selected ? indexOf(selected->first, selected->second) : -1;
         libraryScan.changed();
     }

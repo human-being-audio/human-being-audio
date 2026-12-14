@@ -1,9 +1,8 @@
-add_executable(pf-core-tests core/CoreTests.cpp core/LegacyTests.cpp core/ParameterReferenceTests.cpp)
+add_executable(pf-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(pf-core-tests)
 target_link_libraries(pf-core-tests PRIVATE hba_core_testing pf_core Catch2::Catch2WithMain pf_warnings)
 # The website's manual lists the reference; the test generates it from the table and compares.
 target_compile_definitions(pf-core-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
-                                                 PF_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/1.1.3"
                                                  PF_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(pf-core-tests DISCOVERY_MODE PRE_TEST)
 
@@ -34,7 +33,6 @@ if(PF_BUILD_PLUGIN)
             "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
     endif()
     target_link_libraries(pf-plugin-tests PRIVATE PoleField hba_plugin_host_testing Catch2::Catch2WithMain pf_warnings)
-    target_compile_definitions(pf-plugin-tests PRIVATE PF_LEGACY_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/1.1.3")
     catch_discover_tests(pf-plugin-tests DISCOVERY_MODE PRE_TEST)
 endif()
 

@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pf/preset.h"
 
-#include "pf/legacy.h"
-#include "pf/renamed.h"
-
 #include <hba/core/preset_codec.h>
 
 #include <algorithm>
@@ -20,11 +17,9 @@ struct Format {
     static constexpr int kIndent = 4;
     static constexpr auto kFloats = hba::core::Floats::shortest;
     static constexpr auto kVia = hba::core::Via::refused;
-    static constexpr std::span<const hba::core::Renamed> kRenamed = kRenamedLabels;
     static constexpr std::string_view kFormat = "pole-field-preset";
     static constexpr int kVersion = kPresetVersion;
-    static constexpr std::string_view kOlder =
-        "not a Pole Field preset (1.1's has no \"version\"; 1.2's has \"version\": 2 and \"params\")";
+    static constexpr std::string_view kOlder = "not a Pole Field preset this version reads";
     static constexpr std::string_view kCategory = "General";
 
     static bool carries(ParamId id) { return presetCarries(id); }
@@ -77,31 +72,20 @@ Json writeCorner(const CornerSpec& corner) {
     return obj;
 }
 
+// { "slots": [ null | { makeupDb, stages }, ... ] }
 std::optional<ImprintData> readImprint(const Json& value) {
-    if (!value.is_object())
+    if (!value.is_object() || !value.contains("slots") || !value["slots"].is_array())
         return std::nullopt;
     ImprintData out;
-    // { "slots": [ null | { makeupDb, stages }, ... ] }
-    if (value.contains("slots") && value["slots"].is_array()) {
-        const auto& arr = value["slots"];
-        for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kNumImprintSlots); ++i) {
-            if (arr[i].is_null())
-                continue;
-            const auto corner = readCorner(arr[i]);
-            if (!corner)
-                return std::nullopt;
-            out.setSlot(static_cast<int>(i), *corner);
-        }
-        return out;
+    const auto& arr = value["slots"];
+    for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kNumImprintSlots); ++i) {
+        if (arr[i].is_null())
+            continue;
+        const auto corner = readCorner(arr[i]);
+        if (!corner)
+            return std::nullopt;
+        out.setSlot(static_cast<int>(i), *corner);
     }
-    // Corner A alone, as it was saved before there were four: { "active": bool, "makeupDb": ..., "stages": [...] }
-    const bool active = value.contains("active") && value["active"].is_boolean() && value["active"].get<bool>();
-    if (!active)
-        return out;
-    const auto corner = readCorner(value);
-    if (!corner)
-        return std::nullopt;
-    out.setSlot(0, *corner);
     return out;
 }
 
@@ -127,9 +111,6 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     const auto root = Codec::parseObject(json, error);
     if (!root)
         return std::nullopt;
-    // Pole Field 1.1 wrote neither: its own keys at the top, in its own units, so its file is converted.
-    if (!root->contains("version") && !root->contains("params"))
-        return parseLegacyPreset(json, error);
     auto preset = Codec::read<Preset>(*root, error);
     if (preset && root->contains("imprint")) {
         const auto imprint = readImprint((*root)["imprint"]);
