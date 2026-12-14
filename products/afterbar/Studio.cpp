@@ -86,6 +86,40 @@ Clip pickBars(const Lane& lane, const std::vector<int>& slots) {
     return result;
 }
 
+std::vector<int> inputNotes(Clip& clip, const drums::Map& map) {
+    std::array<int, 128> read{}, last{};
+    for (int key = 0; key < 128; ++key)
+        read[size_t(key)] = map.input(key);
+    last.fill(-1);
+    std::array<bool, 128> kept{};
+    std::vector<Note> notes;
+    notes.reserve(clip.notes.size());
+    for (auto n : clip.notes) {
+        if (const int gm = read.at(size_t(n.pitch)); gm >= 0)
+            n.pitch = gm;
+        else
+            kept[size_t(n.pitch)] = true;
+        auto& previous = last[size_t(n.pitch)];
+        if (previous >= 0) {
+            auto& held = notes[size_t(previous)];
+            if (held.tick == n.tick) {
+                if (n.velocity > held.velocity)
+                    held = n;
+                continue;
+            }
+            held.length = std::min(held.length, n.tick - held.tick);
+        }
+        previous = int(notes.size());
+        notes.push_back(n);
+    }
+    clip.notes = std::move(notes);
+    std::vector<int> result;
+    for (int key = 0; key < 128; ++key)
+        if (kept[size_t(key)])
+            result.push_back(key);
+    return result;
+}
+
 Timeline timeline(const Song& song, Listen listen) {
     Timeline path;
     auto put = [&](int i, int pick, int tick) {
@@ -177,6 +211,25 @@ void Lane::setSound(Source recording, SoundUse use) {
     next->use = use;
     checkExcerpt(*next);
     (pick == 0 ? a : pick == 1 ? b : takes.at(pick - 2).clip) = std::move(next);
+}
+
+std::string Lane::readThroughKit(int slot, bool named) {
+    auto& clip = slot ? b : a;
+    if (voice != Voice::drums || kit == drums::Map{} || !clip || clip->notes.empty())
+        return {};
+    auto read = std::make_shared<Clip>(*clip);
+    const auto kept = inputNotes(*read, kit);
+    clip = std::move(read);
+    auto text = (named ? name + " read" : std::string("Read")) + " as " +
+                std::string(drums::names.at(size_t(kit.kit))) +
+                (kit == drums::Map{kit.kit} ? " keys." : " keys with your assignments.");
+    if (kept.empty())
+        return text;
+    std::string keys;
+    for (size_t i = 0; i < kept.size(); ++i)
+        keys += (i == 0 ? "" : i + 1 == kept.size() ? " and " : ", ") + std::to_string(kept[i]);
+    return text + (kept.size() == 1 ? " Key " + keys + " has no GM hit there and stays unchanged."
+                                    : " Keys " + keys + " have no GM hit there and stay unchanged.");
 }
 
 static Json encode(const Grid& g) { return Json::array({g.bpm, g.numerator, g.denominator}); }
