@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SampleStore.h"
 
-#include "vn/ui/model.h"
-
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
@@ -39,7 +38,7 @@ SampleStore::~SampleStore() {
 }
 
 bool SampleStore::load(const juce::File& file) {
-    if (!ui::Model::readsAudioFile(file.getFullPathName().toStdString()))
+    if (!hba::host::isAudioFile(file.getFileName().toStdString()))
         return false;
     const std::uint32_t token = request_.fetch_add(1, std::memory_order_acq_rel) + 1;
     {
@@ -66,8 +65,8 @@ bool SampleStore::load(const juce::File& file) {
 }
 
 void SampleStore::choose() {
-    chooser_ =
-        std::make_unique<juce::FileChooser>("Load a sample into Vernier", juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
+    chooser_ = std::make_unique<juce::FileChooser>("Load a sample into Vernier", juce::File{},
+                                                   hba::host::audioFileWildcards());
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this, alive](const juce::FileChooser& fc) {
