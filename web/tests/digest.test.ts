@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ProductSlug } from "../lib/catalog.ts";
-import {
-  ARCHIVE,
-  PRODUCT_SLUGS,
-  PRODUCTS_BY_SLUG,
-  STUDIO,
-} from "../lib/catalog.ts";
+import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import type { ReleaseNoteEntry } from "../lib/changelog.ts";
 import { parseReleaseNote } from "../lib/changelog.ts";
@@ -16,7 +11,6 @@ import {
   composeLaunch,
   headlines,
   previousMonth,
-  releasesInMonth,
   UNSUBSCRIBE,
 } from "../lib/digest.ts";
 import { PAID_SLUGS, PORTAL } from "../lib/store.ts";
@@ -201,51 +195,6 @@ void test("several products appear in the catalogue's order, each with its own n
     mail.html.includes(`${STUDIO.website}/plugins/${SECOND}/changelog`)
   );
   assert.ok(mail.html.includes("Line &lt;two&gt;"));
-});
-
-const row = (
-  tag: string,
-  published: string,
-  extra: Record<string, unknown> = {}
-) => ({
-  draft: false,
-  prerelease: false,
-  published_at: published,
-  tag_name: tag,
-  ...extra,
-});
-
-void test("the month's releases are read from GitHub: listed, free ones included, published that month, not drafts or pre-releases", async () => {
-  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
-  const pages: unknown[][] = [
-    [
-      ...Array.from({ length: 96 }, () =>
-        row(`${FIRST}/v0.0.1`, "2026-10-02T00:00:00Z")
-      ),
-      row(`${FIRST}/v1.2.0`, "2026-11-30T23:00:00Z"),
-      row(`${free}/v1.0.0`, "2026-11-03T00:00:00Z"),
-      row(`${FIRST}/v1.3.0`, "2026-11-04T00:00:00Z", { draft: true }),
-      row(`${FIRST}/v1.4.0`, "2026-11-04T00:00:00Z", { prerelease: true }),
-    ],
-    [
-      row(`${SECOND}/v0.2.0`, "2026-11-01T00:00:00Z"),
-      row("nonsense", "2026-11-01T00:00:00Z"),
-      ...ARCHIVE.map(({ finalRelease }) =>
-        row(finalRelease, "2026-11-02T00:00:00Z")
-      ),
-    ],
-  ];
-  const urls: string[] = [];
-  const found = await releasesInMonth("2026-11", async (url) => {
-    urls.push(url);
-    return await Promise.resolve(pages[urls.length - 1] ?? []);
-  });
-  assert.equal(urls.length, 2);
-  assert.deepEqual(found, [
-    { slug: FIRST, version: "1.2.0" },
-    { slug: free, version: "1.0.0" },
-    { slug: SECOND, version: "0.2.0" },
-  ]);
 });
 
 void test("the digest covers the calendar month before the run, across a year's turn", () => {

@@ -3,13 +3,14 @@ import { expect, test } from "@playwright/test";
 import manifest from "../../app/audioManifest.json" with { type: "json" };
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
-import { readReleasesForPage } from "../../lib/releases.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
   FEATURED,
   newLaunches,
   STOCKED_SHELVES,
 } from "../../lib/storefront.ts";
+import { readReleasesForPage } from "../../server/releases.ts";
+import { run } from "../../server/runtime.ts";
 import {
   allowPerPage,
   noSideScroll,
@@ -25,7 +26,7 @@ const readCatalogue = async (): Promise<{
   unavailable: string[];
   failed: boolean;
 }> => {
-  const { releases, errors, unavailable } = await readReleasesForPage();
+  const { releases, errors, unavailable } = await run(readReleasesForPage);
   return { failed: unavailable, releases, unavailable: [...errors.keys()] };
 };
 

@@ -1,14 +1,12 @@
 import { readProductChangelog } from "../../../../lib/changelog-fs.ts";
-import {
-  composeDigest,
-  previousMonth,
-  releasesInMonth,
-} from "../../../../lib/digest.ts";
+import { composeDigest, previousMonth } from "../../../../lib/digest.ts";
 import {
   createDraft,
   cronAuthorized,
   emailList,
 } from "../../../../lib/email-list.ts";
+import { releasesInMonth } from "../../../../server/releases.ts";
+import { run } from "../../../../server/runtime.ts";
 
 // Monthly (vercel.json): last month's plug-in releases as one "What's new", created in
 // Resend as a draft for the owner to read and send. No releases, no draft.
@@ -26,7 +24,7 @@ export const GET = async (request: Request): Promise<Response> => {
   try {
     const mail = composeDigest(
       month,
-      await releasesInMonth(month),
+      await run(releasesInMonth(month)),
       readProductChangelog,
       config.postalAddress
     );

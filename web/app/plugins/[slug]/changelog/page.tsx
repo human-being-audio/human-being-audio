@@ -23,9 +23,10 @@ import {
 } from "../../../../lib/changelog.ts";
 import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
-import { readProductReleaseForPage } from "../../../../lib/releases.ts";
 import { PORTAL } from "../../../../lib/store.ts";
 import { pluginPath } from "../../../../lib/structured-data.ts";
+import { readProductReleaseForPage } from "../../../../server/releases.ts";
+import { run } from "../../../../server/runtime.ts";
 
 import "./changelog.css";
 import InstalledVersionNote from "./installed-version.tsx";
@@ -133,7 +134,7 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
   const entries = readProductChangelog(slug);
   const knownVersions = new Set(entries.map((entry) => entry.version));
   // A product whose release couldn't be read has no entry here: the note then says nothing.
-  const { release } = await readProductReleaseForPage(slug);
+  const { release } = await run(readProductReleaseForPage(slug));
   const published = release?.version;
   const releaseLabel = entries.length === 1 ? "release" : "releases";
 

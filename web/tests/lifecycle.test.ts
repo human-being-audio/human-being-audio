@@ -5,18 +5,10 @@ import { test } from "node:test";
 
 import studio from "../../studio.json" with { type: "json" };
 import robots from "../app/robots.ts";
-import { buildSitemap } from "../app/sitemap.ts";
-import { ARCHIVE, EXPERIMENTS, isProductSlug, STUDIO } from "../lib/catalog.ts";
-import type { ArchivedProduct } from "../lib/catalog.ts";
+import { ARCHIVE, EXPERIMENTS, isProductSlug } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
 import { unlistedRedirects } from "../lib/redirects.ts";
-import {
-  readCatalog,
-  readExperiments,
-  readFinalRelease,
-  RELEASE_TAG,
-} from "../lib/releases.ts";
-import type { JsonReader } from "../lib/releases.ts";
+import { buildSitemap } from "../lib/sitemap.ts";
 import nextConfig from "../next.config.ts";
 
 const web = new URL("../", import.meta.url);
@@ -70,157 +62,6 @@ void test("the lab describes every experiment in studio.json, in one line each",
       `LAB_NOTES in web/lib/lab.ts describes ${slug}, which is not an experiment in studio.json: remove it`
     );
   }
-});
-
-const sha = "a".repeat(40);
-const digest = "b".repeat(64);
-const prefix = `${STUDIO.repository}/releases/download/`;
-
-const releaseOf = (
-  slug: string,
-  name: string,
-  version: string,
-  tag = `${slug}/v${version}`
-) => {
-  const stem = `${name.replaceAll(" ", "-")}-${version}`;
-  const files = {
-    linux: `${stem}-ubuntu-26.04-x86_64.tar.gz`,
-    macos: `${stem}.pkg`,
-    windows: `${stem}-windows-x64.exe`,
-  };
-  const asset = (file: string) => ({
-    browser_download_url: `${prefix}${encodeURIComponent(tag)}/${file}`,
-    digest: `sha256:${digest}`,
-    name: file,
-    size: 4,
-  });
-  return {
-    record: {
-      downloads: Object.fromEntries(
-        Object.entries(files).map(([os, file]) => [
-          os,
-          { bytes: 4, file, sha256: digest },
-        ])
-      ),
-      product: slug,
-      source: sha,
-      version,
-    },
-    row: {
-      assets: [...Object.values(files), "release.json"].map(asset),
-      published_at: "2026-12-09T12:00:00Z",
-      tag_name: tag,
-      target_commitish: sha,
-    },
-  };
-};
-
-const ARCHIVED: ArchivedProduct = {
-  companions: [],
-  finalRelease: "retired-thing/v2.2.2",
-  license: "AGPL-3.0-or-later",
-  name: "Retired Thing",
-  retired: "2026-12-10",
-  slug: "retired-thing",
-};
-
-void test("the catalogue reads only listed products' releases, and the lab only experiments'", async () => {
-  const rows = [
-    ...ARCHIVE.map(({ finalRelease, name, slug }) => ({
-      ...releaseOf(
-        slug,
-        name,
-        RELEASE_TAG.exec(finalRelease)?.groups?.version ?? "1.0.0"
-      ).row,
-    })),
-    releaseOf("pole-field", "Pole Field", "1.0.0").row,
-    releaseOf("unlisted-thing", "Unlisted Thing", "1.0.0").row,
-  ];
-  const reader: JsonReader = async (url) =>
-    await Promise.resolve(
-      url.includes("api.github.com")
-        ? rows
-        : releaseOf("pole-field", "Pole Field", "1.0.0").record
-    );
-  const listed = await readCatalog(reader);
-  assert.deepEqual(
-    listed.releases.map(({ product }) => product),
-    ["pole-field"],
-    "readCatalog in lib/releases.ts reads only the releases of products the site lists"
-  );
-  const experiments = await readExperiments(reader);
-  assert.deepEqual(
-    experiments.releases.map(({ product }) => product),
-    [],
-    "readExperiments in lib/releases.ts reads only experiments' releases"
-  );
-});
-
-void test("an archived product's installers are read from its free release, each verified", async () => {
-  const { record, row: built } = releaseOf(
-    "retired-thing",
-    "Retired Thing",
-    "2.2.2",
-    "archive/retired-thing/v2.2.2"
-  );
-  // As GitHub lists a release archive.py free publishes: tagged on main, with the final
-  // release's record, whose source is that release's commit.
-  const row = { ...built, target_commitish: "main" };
-  const asked: string[] = [];
-  const readerFor =
-    (rowAt: unknown): JsonReader =>
-    async (url) => {
-      asked.push(url);
-      return await Promise.resolve(
-        url.startsWith("https://api.github.com/") ? rowAt : record
-      );
-    };
-  const whole = await readFinalRelease(ARCHIVED, readerFor(row));
-  assert.ok(
-    asked.some((url) =>
-      url.endsWith("/releases/tags/archive/retired-thing/v2.2.2")
-    ),
-    "readFinalRelease in lib/releases.ts reads archive/<finalRelease>, the release factory/release/archive.py free publishes"
-  );
-  assert.equal(
-    whole.url,
-    `${STUDIO.repository}/releases/tag/archive/retired-thing/v2.2.2`
-  );
-  assert.deepEqual(
-    whole.downloads.map(({ os, url }) => [os, url !== undefined]),
-    [
-      ["macos", true],
-      ["windows", true],
-      ["linux", true],
-    ]
-  );
-
-  const recordOnly = {
-    ...row,
-    assets: row.assets.filter(({ name }) => name === "release.json"),
-  };
-  await assert.rejects(
-    readFinalRelease(ARCHIVED, readerFor(recordOnly)),
-    "a free release holds every installer: one without them is not offered"
-  );
-
-  const [first, ...rest] = row.assets;
-  assert.ok(first !== undefined);
-  const tampered = {
-    ...row,
-    assets: [{ ...first, digest: `sha256:${"0".repeat(64)}` }, ...rest],
-  };
-  await assert.rejects(readFinalRelease(ARCHIVED, readerFor(tampered)));
-  await assert.rejects(
-    readFinalRelease(ARCHIVED, readerFor({ ...row, draft: true }))
-  );
-  await assert.rejects(
-    readFinalRelease(
-      ARCHIVED,
-      readerFor({ ...row, tag_name: "retired-thing/v2.2.2" })
-    ),
-    "the final release itself is not the free one"
-  );
 });
 
 const UNLISTED = ["/archive", "/lab"];

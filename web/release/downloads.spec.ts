@@ -6,93 +6,30 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import { expect, test } from "@playwright/test";
+import { Schema } from "effect";
 
 import studio from "../../studio.json" with { type: "json" };
-import { isProductSlug, PLATFORMS } from "../lib/catalog.ts";
-import type { Platform, ProductSlug } from "../lib/catalog.ts";
+import { isProductSlug, PLATFORMS, PRODUCT_SLUGS } from "../lib/catalog.ts";
+import type { Platform } from "../lib/catalog.ts";
+import { ReleaseManifest } from "../server/release-manifest.ts";
 
-interface ReleaseAssetRecord {
-  file: string;
-  bytes: number;
-  sha256: string;
-}
+// release.json as the site reads it, from a release of a product the site lists.
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({
+    ...ReleaseManifest.fields,
+    product: Schema.Literals(PRODUCT_SLUGS),
+  })
+);
 
-interface ReleaseManifestRecord {
-  product: ProductSlug;
-  version: string;
-  source: string;
-  downloads: Record<Platform, ReleaseAssetRecord>;
-}
+const ReleaseView = Schema.fromJsonString(
+  Schema.Struct({ isImmutable: Schema.Boolean, targetCommitish: Schema.String })
+);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const parseAsset = (value: unknown): ReleaseAssetRecord => {
-  if (
-    !isRecord(value) ||
-    typeof value.file !== "string" ||
-    typeof value.bytes !== "number" ||
-    typeof value.sha256 !== "string"
-  ) {
-    throw new Error("Invalid release asset record");
-  }
-  return { bytes: value.bytes, file: value.file, sha256: value.sha256 };
-};
-
-const parseManifest = (text: string): ReleaseManifestRecord => {
-  const parsed: unknown = JSON.parse(text);
-  if (
-    !isRecord(parsed) ||
-    typeof parsed.product !== "string" ||
-    !isProductSlug(parsed.product) ||
-    typeof parsed.version !== "string" ||
-    typeof parsed.source !== "string" ||
-    !isRecord(parsed.downloads)
-  ) {
-    throw new Error("Invalid release.json manifest");
-  }
-  return {
-    downloads: {
-      linux: parseAsset(parsed.downloads.linux),
-      macos: parseAsset(parsed.downloads.macos),
-      windows: parseAsset(parsed.downloads.windows),
-    },
-    product: parsed.product,
-    source: parsed.source,
-    version: parsed.version,
-  };
-};
-
-const parseReleaseView = (
-  text: string
-): { isImmutable: boolean; targetCommitish: string } => {
-  const parsed: unknown = JSON.parse(text);
-  if (
-    !isRecord(parsed) ||
-    typeof parsed.isImmutable !== "boolean" ||
-    typeof parsed.targetCommitish !== "string"
-  ) {
-    throw new Error("Unexpected gh release view response");
-  }
-  return {
-    isImmutable: parsed.isImmutable,
-    targetCommitish: parsed.targetCommitish,
-  };
-};
-
-const parseAssetNames = (text: string): string[] => {
-  const parsed: unknown = JSON.parse(text);
-  if (!isRecord(parsed) || !Array.isArray(parsed.assets)) {
-    return [];
-  }
-  const names: string[] = [];
-  for (const item of parsed.assets) {
-    if (isRecord(item) && typeof item.name === "string") {
-      names.push(item.name);
-    }
-  }
-  return names;
-};
+const ReleaseAssets = Schema.fromJsonString(
+  Schema.Struct({
+    assets: Schema.Array(Schema.Struct({ name: Schema.String })),
+  })
+);
 
 // The button labels the catalogue renders, in its order.
 const platforms: readonly (readonly [Platform, string])[] = [
@@ -102,7 +39,7 @@ const platforms: readonly (readonly [Platform, string])[] = [
 ];
 const tag = process.env.RELEASE_TAG ?? "";
 const repo = new URL(studio.repository).pathname.slice(1);
-const state: { record: ReleaseManifestRecord | null } = { record: null };
+const state: { record: typeof Manifest.Type | null } = { record: null };
 
 const ghRelease = (...args: string[]): string =>
   execFileSync("gh", ["release", ...args, "--repo", repo], {
@@ -126,7 +63,7 @@ test.beforeAll(async () => {
       "Expected a studio product release tag, for example pole-field/v0.1.0"
     );
   }
-  const release = parseReleaseView(
+  const release = Schema.decodeSync(ReleaseView)(
     ghRelease("view", tag, "--json", "isImmutable,targetCommitish")
   );
   expect(release.isImmutable, `GitHub release ${tag} must be immutable`).toBe(
@@ -143,7 +80,7 @@ test.beforeAll(async () => {
     path.dirname(manifest)
   );
   ghRelease("verify-asset", tag, manifest);
-  const loaded = parseManifest(await readFile(manifest, "utf-8"));
+  const loaded = Schema.decodeSync(Manifest)(await readFile(manifest, "utf-8"));
   state.record = loaded;
   expect(loaded).toMatchObject({
     product,
@@ -197,7 +134,9 @@ for (const [os, label] of platforms) {
     // publish.yml takes a paid product's installers off the release only when
     // it delivered them to the production store; with the sandbox store they stay public, and so
     // does the site's link, because that deployment doesn't sell the product.
-    const assets = parseAssetNames(ghRelease("view", tag, "--json", "assets"));
+    const assets = Schema.decodeSync(ReleaseAssets)(
+      ghRelease("view", tag, "--json", "assets")
+    ).assets.map(({ name }) => name);
     const sold =
       settings.tier === "paid" &&
       studio.store.storePlatforms.includes(os) &&

@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { EXPERIMENTS, STUDIO } from "../../lib/catalog.ts";
 import { LAB_MEDIA, LAB_NOTES } from "../../lib/lab.ts";
 import { pageMeta } from "../../lib/metadata.ts";
-import { readExperimentsForPage } from "../../lib/releases.ts";
+import { readExperimentsForPage } from "../../server/releases.ts";
+import { run } from "../../server/runtime.ts";
 import EmailSignup from "../email-signup.tsx";
 import type { UnlistedProduct } from "../unlisted-products.tsx";
 import UnlistedProducts, { releasesOf } from "../unlisted-products.tsx";
@@ -22,7 +23,7 @@ const LabPage = async () => {
   if (EXPERIMENTS.length === 0) {
     redirect("/plugins/afterbar");
   }
-  const { errors, releases, unavailable } = await readExperimentsForPage();
+  const { errors, releases, unavailable } = await run(readExperimentsForPage);
   const products: UnlistedProduct[] = EXPERIMENTS.map(
     ({ license, name, slug }) => {
       const release = releases.find(({ product }) => product === slug) ?? null;
