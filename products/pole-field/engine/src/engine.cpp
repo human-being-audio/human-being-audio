@@ -889,14 +889,15 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes, const 
     std::array<double, kNumStages> tau{};
     double gain = 0.0; // the lattice's highest small-signal gain: the most a ring can start from
     const auto ring = [&](const ResolvedLattice& lattice) noexcept {
+        const response::LatticeResponse heard(lattice, osRate);
         for (std::size_t s = 0; s < static_cast<std::size_t>(sections); ++s) {
             const SectionSpec& section = lattice.stages[s];
             const double hz = static_cast<double>(section.poleHz);
             tau[s] = std::max(tau[s], poleTau(std::clamp(static_cast<double>(section.poleQ), 0.5, 45.0), hz, osRate));
-            gain = std::max(gain, std::abs(response::latticeResponse(lattice, loudestAt(hz), hz, osRate)));
+            gain = std::max(gain, std::abs(heard.at(loudestAt(hz), hz)));
         }
         for (std::size_t g = 0; g < gridHz.size(); ++g)
-            gain = std::max(gain, std::abs(response::latticeResponse(lattice, gridSetting[g], gridHz[g], osRate)));
+            gain = std::max(gain, std::abs(heard.at(gridSetting[g], gridHz[g])));
     };
     PreparedCube cube;
     cube.prepare(params.choice(ParamId::cube), &imprint);

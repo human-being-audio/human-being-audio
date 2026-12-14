@@ -238,3 +238,101 @@ TEST_CASE("Pole Field's tail is the one every corner and every reach of Drive an
         }
     }
 }
+
+namespace {
+
+// latticeResponse as it was first written, each section reading `hz` through its own warp
+// (response::sectionResponse) and the coefficients worked out at every call. What it gives now must be the same.
+pf::response::Complex sectionwiseLatticeResponse(const pf::ResolvedLattice& lattice,
+                                                 const pf::response::LatticeSetting& setting, double hz,
+                                                 double osRate) {
+    using namespace pf;
+    using response::Complex;
+    const int n = std::clamp(setting.stages, 1, kNumStages);
+    std::array<response::SectionCoefs, kNumStages> coefs{};
+    for (int i = 0; i < n; ++i)
+        coefs[static_cast<std::size_t>(i)] =
+            response::sectionCoefs(lattice.stages[static_cast<std::size_t>(i)], osRate);
+    const double makeup = std::max(static_cast<double>(lattice.makeupLinear), 1.0e-5);
+    const double shaper = response::shaperDrive(setting.drive, setting.topology, setting.drivePos);
+    const Complex sat = response::driveResponse(setting.foldType, shaper, setting.asym, hz, osRate);
+    const Complex z1 = response::delay(hz, 1.0, osRate);
+    Complex out{};
+    switch (setting.topology) {
+    case Topology::serial: {
+        const double scale = std::pow(makeup, 1.0 / static_cast<double>(n));
+        out = 1.0;
+        for (int i = 0; i < n; ++i)
+            out *= scale * response::sectionResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+        break;
+    }
+    case Topology::hybrid: {
+        int evens = 0, odds = 0;
+        for (int i = 0; i < n; ++i)
+            ((i & 1) == 0 ? evens : odds) += 1;
+        const double evenScale = std::pow(makeup, 1.0 / static_cast<double>(std::max(evens, 1)));
+        const double oddScale = std::pow(makeup, 1.0 / static_cast<double>(std::max(odds, 1)));
+        Complex a = 1.0, b = 1.0;
+        for (int i = 0; i < n; ++i) {
+            const Complex h = response::sectionResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+            if ((i & 1) == 0)
+                a *= evenScale * h;
+            else
+                b *= oddScale * h;
+        }
+        out = 0.5 * (a + (odds > 0 ? b : Complex{1.0}));
+        break;
+    }
+    case Topology::parallel: {
+        const double invSqrtN = 1.0 / std::sqrt(static_cast<double>(n));
+        for (int i = 0; i < n; ++i) {
+            const Complex band = response::sectionBandResponse(coefs[static_cast<std::size_t>(i)], hz, osRate);
+            out += ((i & 1) == 0 ? invSqrtN : -invSqrtN) * band;
+        }
+        out *= makeup;
+        break;
+    }
+    }
+    const Complex aligned = response::shapersInSeries(setting.topology, setting.drivePos) == 2 ? sat * sat : sat * z1;
+    return out * aligned * response::dcBlocker(hz, 10.0, osRate);
+}
+
+} // namespace
+
+TEST_CASE("A lattice's response read once per lattice and frequency is the one each section gives, to the bit",
+          "[engine][tail][response]") {
+    using namespace pf;
+    for (const auto& [name, preset] : factoryPresets()) {
+        const auto [low, high] = Matrix::ends(preset.params, preset.routes);
+        int compared = 0, differ = 0;
+        for (const int factor : {2, 4, 8}) {
+            const double osRate = 48000.0 * static_cast<double>(factor);
+            for (const Params* played : {&low, &high}) {
+                response::LatticeSetting setting;
+                setting.topology = static_cast<Topology>(played->choice(ParamId::topology));
+                setting.drivePos = static_cast<DrivePos>(played->choice(ParamId::drivePos));
+                setting.foldType = static_cast<FoldType>(played->choice(ParamId::foldType));
+                setting.stages = kStageCounts[static_cast<std::size_t>(played->choice(ParamId::stages))];
+                setting.drive = std::clamp(static_cast<double>((*played)[ParamId::drive]), 0.0, 1.0);
+                setting.asym = std::clamp(static_cast<double>((*played)[ParamId::asym]), 0.0, 1.0);
+                for (const double side : {-1.0, 1.0}) {
+                    const ResolvedLattice lattice = response::playedLattice(*played, &preset.imprint, side);
+                    const response::LatticeResponse prepared(lattice, osRate);
+                    const auto compare = [&](double hz) {
+                        const auto first = sectionwiseLatticeResponse(lattice, setting, hz, osRate);
+                        ++compared;
+                        if (prepared.at(setting, hz) != first ||
+                            response::latticeResponse(lattice, setting, hz, osRate) != first)
+                            ++differ;
+                    };
+                    for (const SectionSpec& section : lattice.stages)
+                        compare(static_cast<double>(section.poleHz));
+                    for (int i = 0; i < 220; ++i)
+                        compare(20.0 * std::pow(1000.0, static_cast<double>(i) / 219.0));
+                }
+            }
+        }
+        INFO(name << ": " << differ << " of " << compared << " frequencies read differently");
+        CHECK(differ == 0);
+    }
+}
