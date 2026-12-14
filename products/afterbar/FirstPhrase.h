@@ -2,58 +2,13 @@
 #pragma once
 
 #include "About.h"
-#include "Recording.h"
+#include "WaysIn.h"
 
 namespace afterbar {
-
-enum class InputPath { audio, midi, file };
-
-class InputChoice final : public juce::TextButton {
-  public:
-    InputPath path{};
-    void paintButton(juce::Graphics& g, bool over, bool down) override {
-        using namespace juce;
-        auto box = getLocalBounds().toFloat();
-        bool selected = getToggleState();
-        auto colour = selected ? accent : over ? ink : muted;
-        auto bg = selected ? ground.interpolatedWith(accent, .12f) : paper;
-        g.setColour(bg.brighter(down ? .15f : over ? .07f : 0.f));
-        g.fillRoundedRectangle(box, 7);
-        g.setColour(hasKeyboardFocus(true) ? ink : selected ? accent : line);
-        g.drawRoundedRectangle(box.reduced(.8f), 7, selected ? 1.6f : 1.f);
-        g.setColour(colour);
-        if (path == InputPath::audio) {
-            constexpr float h[]{7, 17, 10, 28, 19, 9, 14, 6};
-            int i = 0;
-            for (float height : h)
-                g.fillRoundedRectangle(22.f + i++ * 4, 36 - height * .5f, 2.2f, height, 1.1f);
-        } else if (path == InputPath::midi) {
-            for (auto r : {Rectangle<float>{22, 43, 11, 4}, {30, 36, 12, 4}, {39, 29, 13, 4}, {45, 43, 7, 4}})
-                g.fillRoundedRectangle(r, 1);
-        } else {
-            Path folder;
-            folder.startNewSubPath(23, 26);
-            folder.lineTo(34, 26);
-            folder.lineTo(38, 30);
-            folder.lineTo(51, 30);
-            folder.lineTo(51, 47);
-            folder.lineTo(23, 47);
-            folder.closeSubPath();
-            g.strokePath(folder, PathStrokeType(2, PathStrokeType::curved));
-            g.drawLine(24, 34, 50, 34, 1.6f);
-        }
-        label(g, getButtonText(), {72, 0, getWidth() - 110, getHeight()}, 20, selected ? accent : ink, true);
-        g.setColour(selected ? accent : quiet);
-        g.drawEllipse(getWidth() - 36.f, 29.f, 14, 14, 1.25f);
-        if (selected)
-            g.fillEllipse(getWidth() - 32.5f, 32.5f, 7, 7);
-    }
-};
 
 class FirstPhrase final : public juce::Component {
     using Button = juce::TextButton;
     using String = juce::String;
-    InputChoice choices[3];
     Button skip, open, account, example;
     const Recording& recording;
     String info, warning;
@@ -192,9 +147,11 @@ class FirstPhrase final : public juce::Component {
     }
 
   public:
-    InputPath path = InputPath::audio;
-    Button primary;
-    juce::ComboBox length, bend, voice;
+    WaysIn ways{"Arm phrase"};
+    InputPath& path = ways.path;
+    juce::ComboBox& length = ways.length;
+    Button& primary = ways.primary;
+    juce::ComboBox bend, voice;
     juce::TextEditor name, tempo, meter;
     bool dropping = false;
     Button use, play, again, identify;
@@ -204,8 +161,8 @@ class FirstPhrase final : public juce::Component {
     Source clip;
     bool standalone = false, hearClick = false;
     std::function<void()> changed;
-    FirstPhrase(const Recording& rec, Processor::InputMonitor& m, const KitMemory& k)
-        : recording(rec), monitor(m), kits(k) {
+    FirstPhrase(const Recording& rec, Processor::InputMonitor& m, const KitMemory& k, bool app)
+        : recording(rec), monitor(m), kits(k), standalone(app) {
         using namespace juce;
         setOpaque(true);
         setFocusContainerType(FocusContainerType::keyboardFocusContainer);
@@ -216,29 +173,19 @@ class FirstPhrase final : public juce::Component {
         button(skip, "Skip to editor", 1025, 10, 145);
         skip.setColour(TextButton::textColourOffId, accent);
         button(example, "Try example", 94, 738, 144, 40);
-        int i = 0;
-        for (auto text : {"Record audio", "Record MIDI", "Import file"}) {
-            auto& b = choices[i];
-            b.path = InputPath(i);
-            button(b, text, 94 + 338 * i, 233, 328, 72);
-            b.onClick = [this, i] {
-                path = InputPath(i);
+        ways.attach(*this, standalone);
+        for (int i = 0; i < 3; ++i)
+            ways.choices[i].setBounds(94 + 338 * i, 233, 328, 72);
+        // A new way in starts its meter afresh.
+        ways.changed = [this, heard = path]() mutable {
+            if (std::exchange(heard, path) != path) {
                 monitor.clear();
                 note = 0;
                 left = right = 0;
                 inputText.clear();
-                changed();
-            };
-            b.setRadioGroupId(1, dontSendNotification);
-            ++i;
-        }
-        addAndMakeVisible(length);
-        style(length, "Length", 94, 609, 150, 54);
-        for (int bars : {1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128})
-            length.addItem(String(bars) + (bars == 1 ? " bar" : " bars"), bars);
-        length.setSelectedId(4, dontSendNotification);
-        length.onChange = [this] { changed(); };
-        button(primary, "Arm phrase", 831, 609, 267, 54);
+            }
+            changed();
+        };
         addAndMakeVisible(bend);
         style(bend, "Source bend", 254, 609, 157, 54);
         for (int range = 1; range <= 96; ++range)
@@ -271,8 +218,6 @@ class FirstPhrase final : public juce::Component {
         name.setInputRestrictions(24);
         name.setSelectAllWhenFocused(true);
         name.setTextToShowWhenEmpty("Name this part", muted);
-        primary.setColour(TextButton::buttonColourId, accent);
-        primary.setColour(TextButton::textColourOffId, ground);
     }
     void wire(std::function<void()> leave, std::function<void()> load, std::function<void()> connect,
               std::function<void()> demo) {
@@ -324,19 +269,12 @@ class FirstPhrase final : public juce::Component {
         for (auto* b : getChildren())
             b->setEnabled(!locked);
         account.setButtonText(connected ? "OpenAI" : "Connect");
-        for (auto& b : choices) {
+        for (auto& b : ways.choices)
             b.setVisible(fresh);
-            b.setToggleState(b.path == path, dontSendNotification);
-        }
         skip.setVisible(fresh);
         example.setVisible(fresh);
         primary.setVisible(fresh);
-        primary.setEnabled(fresh);
-        recording.button(primary, false);
-        if (path == InputPath::file)
-            primary.setTooltip("Import MIDI or a whole-bar WAV file.");
-        if (!recording.active())
-            primary.setButtonText(path == InputPath::file ? "Choose file" : "Arm " + length.getText());
+        ways.show(recording, fresh);
         length.setVisible(fresh && path != InputPath::file);
         bool file = fresh && path == InputPath::file;
         const bool clock = standalone && fresh && !file;
@@ -348,6 +286,16 @@ class FirstPhrase final : public juce::Component {
         primary.setBounds(clock ? 854 : 831, 609, clock ? 244 : 267, 54);
         bend.setVisible(fresh && path != InputPath::audio);
         bend.setBounds(file ? 377 : clock ? 441 : 254, 609, clock ? 134 : 157, 54);
+        if (standalone) {
+            // The count-in waits for a recording; the click also plays under the phrase in review.
+            const bool input = fresh && !file;
+            ways.lead.setVisible(input);
+            ways.click.setVisible(input || !fresh);
+            ways.click.setBounds(input ? Rectangle<int>{585, 609, 126, 54} : Rectangle<int>{530, 10, 126, 34});
+            ways.lead.setBounds(721, 609, 123, 54);
+            ways.click.setEnabled(true);
+            ways.lead.setEnabled(!recording.active());
+        }
         for (auto* c : std::initializer_list<Component*>{&voice, &name, &play, &use, &again})
             c->setVisible(!fresh);
         identify.setVisible(audio);

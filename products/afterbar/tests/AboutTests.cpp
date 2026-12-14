@@ -80,7 +80,7 @@ TEST_CASE("A sheet stays modal: the wordmark under it opens nothing until the sh
     p.skipWelcome = true;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     click(test::byId(*editor, "Load example"));
-    click(test::byId(*editor, "Add part"));
+    click(test::byId(*editor, "Routing"));
     auto* sheet = test::byId(*editor, "Panel");
     REQUIRE(sheet->isVisible());
 

@@ -125,6 +125,7 @@ TEST_CASE("Print the real instrument onto a generated drum take without overwrit
     auto& ed = *s.window;
     auto& sound = control<juce::Component>(ed, "Instrument sound");
     CHECK(control(ed, "1 A").getTooltip().contains("1 bar   /"));
+    control(ed, "1 lane").onClick();
     CHECK(control<juce::ComboBox>(ed, "Bend range").getTooltip().contains("instrument pitch-bend range"));
     picture(ed, "print-empty");
     auto open = [&] {
@@ -139,7 +140,7 @@ TEST_CASE("Print the real instrument onto a generated drum take without overwrit
     open();
     CHECK(s.p.book.get() == song);
     s.play(0, 100, true, false);
-    auto& arm = control(ed, "Arm");
+    auto& arm = control(ed, "1 Take 1");
     untilUI([&] { return arm.getButtonText() == "REC"; });
     picture(ed, "print-stream");
     REQUIRE(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));

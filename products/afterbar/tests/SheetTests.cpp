@@ -70,6 +70,7 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     Session session(s);
     auto& ed = *session.window;
     auto& dialog = *test::byId(ed, "Panel");
+    control(ed, "1 lane").onClick();
     auto& voice = control<VoiceMenu>(ed, "Voice");
     voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
     const auto bfd = session.p.book.get();
@@ -178,6 +179,7 @@ TEST_CASE("The role follows all edited drum sources, including nonstandard MIDI 
     s.lane().add(clip, "Hat");
     Session session(s);
     auto& ed = *session.window;
+    control(ed, "2 lane").onClick();
     auto& role = control<VoiceMenu>(ed, "Voice");
     role.setSelectedId(3, juce::sendNotificationSync);
     const auto changed = session.p.book.get();
@@ -211,6 +213,7 @@ TEST_CASE("Additional drum keys stay editable across pages and valid when the ed
     Session session(s);
     auto& ed = *session.window;
     auto& dialog = *test::byId(ed, "Panel");
+    control(ed, "1 lane").onClick();
     auto& voice = control<VoiceMenu>(ed, "Voice");
     voice.setSelectedId(voiceItem(Voice::drums, drums::Kit::bfd3), juce::sendNotificationSync);
     voice.customKeys();

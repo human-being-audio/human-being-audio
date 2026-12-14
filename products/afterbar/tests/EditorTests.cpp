@@ -2,6 +2,7 @@
 // The editor as a whole: the first screen, the arrangement and the controls at every size.
 
 #include "Helpers.h"
+#include "Shots.h"
 #include <iostream>
 #include "Roll.h"
 
@@ -151,7 +152,7 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     ed->setVisible(true);
     ed->setSize(1192, 820);
     std::cout << "Visible controls on open " << shown(*ed) << ", arm "
-              << test::byId(*ed, "Arm")->getBoundsInParent().toString() << std::endl;
+              << test::byId(*ed, "First phrase")->getChildren().size() << " first-screen parts" << std::endl;
     auto& guide = control<juce::Component>(*ed, "First phrase");
     CHECK_FALSE(test::byId(*ed, "Generate")->isVisible());
     for (auto size : {juce::Point<int>{1192, 820}, juce::Point<int>{834, 574}}) {
@@ -190,4 +191,28 @@ TEST_CASE("An empty instance opens at the source chooser and the musician can sk
     ed.reset();
     ed.reset(p.createEditor());
     CHECK_FALSE(test::byId(*ed, "First phrase")->isVisible());
+}
+
+TEST_CASE("Screenshots: the song in the top bar, a part's panel and an empty cell's ways in", "[.shots]") {
+    test::Shots s("song-parts");
+    for (auto size : {juce::Point<int>{}, juce::Point<int>{834, 574}}) {
+        if (size.x)
+            s.editor->setSize(size.x, size.y);
+        const juce::String at = size.x ? " small" : "";
+        s.click("Skip to editor", s.find("First phrase"));
+        s.shot("empty project" + at);
+        s.click("2 lane");
+        s.shot("part panel" + at);
+        s.click("3 A");
+        s.shot("ways in" + at);
+        s.click("Record MIDI");
+        s.shot("ways in midi" + at);
+        s.click("Load example");
+        s.click("4 lane");
+        s.shot("example part panel" + at);
+        s.click("Routing");
+        s.shot("help" + at);
+        s.click("Apply", s.find("Panel"));
+        s.click("New");
+    }
 }

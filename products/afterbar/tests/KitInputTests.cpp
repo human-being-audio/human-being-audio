@@ -243,8 +243,9 @@ TEST_CASE("A recording onto a drum part reads through its kit, and a key the kit
     s.lanes[1].a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, {{0, 36, 205, 82}}});
     p.book.restore(s);
     Window editor(p.createEditor());
-    control<juce::ComboBox>(*editor, "Input").setSelectedId(1, juce::dontSendNotification);
-    control<juce::TextEditor>(*editor, "Capture bars").setText("1", false);
+    control(*editor, "1 A").onClick();
+    control(*editor, "Record MIDI").onClick();
+    control<juce::ComboBox>(*editor, "Length").setSelectedId(1, juce::sendNotificationSync);
     control(*editor, "Arm").onClick();
     juce::AudioBuffer<float> audio(2, 256);
     audio.clear();

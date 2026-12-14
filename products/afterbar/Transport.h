@@ -12,8 +12,6 @@ class Transport final : public Zone {
     KitLink kitLink;
     juce::TextButton checkKeys, rewind, loop, play, context, mix, songPlay, prints;
     ExportButton exportMidi, bandMidiButton;
-    // Only the standalone app has its own click: in a DAW the host's metronome counts.
-    juce::ComboBox click, lead;
 
     Transport(const Song& song, const Roll& pianoRoll, const Listen& heard, bool app)
         : view(song), roll(pianoRoll), listening(heard), standalone(app) {
@@ -45,22 +43,11 @@ class Transport final : public Zone {
             b->setColour(juce::TextButton::buttonOnColourId, panel);
             b->setColour(juce::TextButton::textColourOnId, accent);
         }
-        if (!standalone)
-            return;
-        menu(click, "Click", {"Click off", "Count only", "Soft click", "Click on"})
-            .setTooltip("Metronome for the count-in, recording, preview and MIDI out. Count only goes quiet when "
-                        "recording starts. Use headphones with a mic.");
-        menu(lead, "Count-in", {"Start now", "Count 1 bar", "Count 2 bars"})
-            .setTooltip("Wait this many bars after Arm. Start now skips the count-in. Choose Click off for a silent "
-                        "count.");
     }
     // The bar counter, where the playing position is drawn and, while recording, the time left.
     juce::Rectangle<int> counter() const {
         return standalone ? juce::Rectangle{494, 7, 207, 32} : juce::Rectangle{588, 7, 281, 32};
     }
-    // Where the click and the count-in sit when they are in this row.
-    static juce::Rectangle<int> clickArea() { return {711, 9, 110, 28}; }
-    static juce::Rectangle<int> leadArea() { return {826, 9, 104, 28}; }
     // The kit follows the caption it completes, and Check keys follows the kit when a hit has no key.
     void placeKit(bool check) {
         const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;
