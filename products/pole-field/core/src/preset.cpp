@@ -40,7 +40,8 @@ struct Format {
 using Codec = hba::core::PresetCodec<Format>;
 
 std::optional<CornerSpec> readCorner(const Json& value) {
-    if (!value.is_object()) return std::nullopt;
+    if (!value.is_object())
+        return std::nullopt;
     CornerSpec out;
     if (value.contains("makeupDb") && value["makeupDb"].is_number())
         out.makeupDb = std::clamp(value["makeupDb"].get<float>(), -24.0f, 12.0f);
@@ -48,7 +49,8 @@ std::optional<CornerSpec> readCorner(const Json& value) {
         return std::nullopt;
     for (std::size_t i = 0; i < kNumStages; ++i) {
         const auto& s = value["stages"][i];
-        if (!s.is_array() || s.size() != 4) return std::nullopt;
+        if (!s.is_array() || s.size() != 4)
+            return std::nullopt;
         for (std::size_t k = 0; k < 4; ++k)
             if (!s[k].is_number())
                 return std::nullopt;
@@ -67,7 +69,7 @@ Json writeCorner(const CornerSpec& corner) {
     obj["makeupDb"] = corner.makeupDb;
     Json stages = Json::array();
     for (const auto& s : corner.stages)
-        stages.push_back(Json::array({ s.poleHz, s.poleQ, s.zeroHz, s.zeroQ }));
+        stages.push_back(Json::array({s.poleHz, s.poleQ, s.zeroHz, s.zeroQ}));
     obj["stages"] = std::move(stages);
     return obj;
 }
