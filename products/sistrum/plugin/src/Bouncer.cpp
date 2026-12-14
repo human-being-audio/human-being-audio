@@ -40,7 +40,9 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     engine.syncParams(req.params);
 
     const bool isLoop = (gm != GrooveMode::off);
-    const double renderSec = isLoop ? (8.0 * 60.0 / bpm) : std::clamp(engine.tailSeconds(req.params) + 0.15, 0.45, 3.8);
+    const double rawTail = engine.tailSeconds(req.params, req.routes);
+    const double renderSec =
+        isLoop ? (8.0 * 60.0 / bpm) : std::clamp((std::isfinite(rawTail) ? rawTail : 3.8) + 0.15, 0.45, 3.8);
     const int totalFrames = static_cast<int>(std::llround(renderSec * sr));
 
     if (isLoop) {

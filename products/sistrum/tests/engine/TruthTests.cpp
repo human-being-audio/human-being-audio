@@ -191,6 +191,42 @@ TEST_CASE("4-lane polymetric Micro-Groove, PhISEM stereo shaker, extreme fuzz & 
     REQUIRE(tailPeak < 1.0e-5f);
 }
 
+TEST_CASE("Sistrum reported tail covers routed decay and reports infinity in Latch mode", "[engine]") {
+    ss::Engine eng;
+    ss::Params p;
+    p[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::off);
+    p[ss::ParamId::openDecay] = 200.0f;
+    p[ss::ParamId::plateDecay] = 200.0f;
+    p[ss::ParamId::shakerDecay] = 80.0f;
+    p[ss::ParamId::roomMix] = 0.0f;
+    p[ss::ParamId::roomSize] = 0.2f;
+
+    const double baseTail = eng.tailSeconds(p, {});
+    REQUIRE(std::isfinite(baseTail));
+
+    const auto dDecay = ss::Matrix::destFor(ss::ParamId::plateDecay);
+    const auto dRoom = ss::Matrix::destFor(ss::ParamId::roomMix);
+    REQUIRE(dDecay.has_value());
+    REQUIRE(dRoom.has_value());
+    ss::ModRoutes routes{};
+    routes[0] = ss::ModRoute{
+        .source = ss::ModSource::macro1,
+        .dest = *dDecay,
+        .amount = 0.85f,
+    };
+    routes[1] = ss::ModRoute{
+        .source = ss::ModSource::macro2,
+        .dest = *dRoom,
+        .amount = 0.60f,
+    };
+    const double routedTail = eng.tailSeconds(p, routes);
+    REQUIRE(std::isfinite(routedTail));
+    REQUIRE(routedTail > baseTail + 1.0);
+
+    p[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::latchLoop);
+    REQUIRE(std::isinf(eng.tailSeconds(p, routes)));
+}
+
 TEST_CASE("Sistrum 4-lane top-loop at 2x oversampling renders well faster than real time", "[engine][benchmark]") {
     ss::Engine eng;
     eng.prepare(48000.0, 256);

@@ -65,7 +65,8 @@ class Engine {
                  int numSamples) noexcept HBA_NONBLOCKING;
 
     const Telemetry& telemetry() const noexcept HBA_NONBLOCKING;
-    double tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING;
+    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING;
+    double tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING { return tailSeconds(params, {}); }
 
     static constexpr int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING { return factor > 1 ? 2 : 0; }
 

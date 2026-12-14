@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace ss {
 
@@ -1077,13 +1078,20 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
 const Telemetry& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telem; }
 
-double Engine::tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING {
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
+    // Latch mode keeps launching the 4-lane top-loop with no MIDI input until stopped.
+    if (static_cast<GrooveMode>(params.choice(ParamId::grooveMode)) == GrooveMode::latchLoop)
+        return std::numeric_limits<double>::infinity();
+    const auto [low, high] = Matrix::ends(params, routes);
+    const auto most = [&](ParamId id) noexcept {
+        return std::max(static_cast<double>(low[id]), static_cast<double>(high[id]));
+    };
     const double decaySec =
-        std::max(static_cast<double>(params[ParamId::openDecay]), static_cast<double>(params[ParamId::plateDecay])) *
+        std::max(most(ParamId::openDecay), std::max(most(ParamId::plateDecay), most(ParamId::shakerDecay) * 1.92)) *
         0.001;
     const double roomSec =
-        params[ParamId::roomMix] > 0.01f ? (0.4 + 2.4 * static_cast<double>(params[ParamId::roomSize])) : 0.0;
-    return std::clamp(decaySec + roomSec + 0.25, 0.25, 8.0);
+        (most(ParamId::roomMix) > 0.005) ? (0.4 + 2.4 * std::clamp(most(ParamId::roomSize), 0.0, 1.0)) : 0.0;
+    return std::clamp(decaySec + roomSec + 0.25, 0.25, 10.0);
 }
 
 // ---------------------------------------------------------------------------
