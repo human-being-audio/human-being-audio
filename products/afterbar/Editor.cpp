@@ -972,12 +972,16 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 lane.channel = 10;
             else if (lane.channel == 10)
                 lane.channel = 1;
+            std::string kitNote;
+            if (auto read = lane.readThroughKit(0); !read.empty())
+                kitNote = " " + read;
             start.clip.reset();
             p.skipWelcome = true;
             bool midi = lane.selected() && !lane.selected()->notes.empty();
-            commit(std::move(s), midi ? "MIDI ready. Drop a WAV below the notes or choose Print sound to add "
-                                        "instrument tone before generating."
-                                      : "Source ready in A. Check the request and estimate before generating.");
+            commit(std::move(s), String(midi ? "MIDI ready. Drop a WAV below the notes or choose Print sound to add "
+                                               "instrument tone before generating."
+                                             : "Source ready in A. Check the request and estimate before generating.") +
+                                     String::fromUTF8(kitNote.c_str()));
         };
         start.again.onClick = [this] {
             stopPreview();
@@ -2261,6 +2265,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         while (first + int(parts.size()) > s.count())
             s.addPart("Part " + std::to_string(s.count() + 1), Voice::poly);
         s.focus = first;
+        std::string kitNote;
         for (auto& track : parts) {
             auto& l = s.lanes[first++];
             if (!track.clip->bends.empty() && l.bendRange != track.clip->bendRange) {
@@ -2275,11 +2280,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (!track.name.empty() && parts.size() > 1)
                 l.name = track.name;
             l.setVoice(track.clip->drums ? Voice::drums : l.voice);
+            if (auto read = l.readThroughKit(slot, parts.size() > 1); !read.empty())
+                kitNote += " " + read;
         }
         s.grid = s.lane().selected()->grid;
         listening = Listen::clip;
         commit(std::move(s), "Imported " + String(parts.size()) + (parts.size() == 1 ? " part. " : " parts. ") +
-                                 "Check the lane names, clock, voices and export channels.");
+                                 "Check the lane names, clock, voices and export channels." +
+                                 String::fromUTF8(kitNote.c_str()));
     }
     void browse(bool project) {
         chooser = std::make_unique<FileChooser>(project ? "Open project" : "Import into selected slot", File{},
@@ -2389,6 +2397,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         Song s = p.book.get();
         const int slot = p.captureSlot;
         int filled = 0;
+        std::string kitNote;
         auto place = [&](int i, Clip clip) {
             auto& lane = s.lanes.at(i);
             if (!filled || i == p.captureLane)
@@ -2402,6 +2411,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (!clip.bends.empty())
                 clip.bendRange = lane.bendRange;
             (slot ? lane.b : lane.a) = std::make_shared<Clip>(std::move(clip));
+            if (auto read = lane.readThroughKit(slot, p.capture.multichannel()); !read.empty())
+                kitNote += " " + read;
             ++filled;
         };
         bool audio = false;
@@ -2451,7 +2462,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                             : ". Play clip to listen. Choose Transcribe for one part or Split mix for several.";
         else
             message += " across " + String(filled) + (filled == 1 ? " lane." : " lanes.");
-        commit(std::move(s), message, true);
+        commit(std::move(s), message + String::fromUTF8(kitNote.c_str()), true);
     }
     void collect() {
         auto state = p.capture.state();
