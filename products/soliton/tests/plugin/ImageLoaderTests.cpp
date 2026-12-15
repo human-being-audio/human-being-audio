@@ -61,7 +61,7 @@ TEST_CASE("Dropping WAV detects the second partial and rejects an overlong clip 
     CHECK_FALSE(rejected.error.empty());
 }
 
-TEST_CASE("Dropping any audio file a drop takes reads it as a WAV is read", "[plugin][image]") {
+TEST_CASE("A FLAC drop is read as a WAV is", "[plugin][image]") {
     juce::TemporaryFile flac(".flac");
     juce::AudioBuffer<float> tone(1, 48000);
     for (int i = 0; i < tone.getNumSamples(); ++i) {
