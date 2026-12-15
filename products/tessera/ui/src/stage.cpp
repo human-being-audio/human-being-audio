@@ -573,8 +573,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             ctx_.model.prepareWavBounce(false);
         if (hoverChip_ >= 0) {
             hoveredCell_ = -1;
-            static const std::string kLoadTip = "Load Audio: browse for an audio file (" +
-                                                hba::host::audioFileTypes() + ") to tessellate into Voronoi cells.";
+            static const std::string kLoadTip = "Load Audio: browse for an audio file (" + hba::host::audioFileTypes() +
+                                                ") to tessellate into Voronoi cells.";
             const char* tips[] = {
                 "Timbre Map: arranges cells by spectral brightness and surface texture.",
                 "Pitch Map: arranges cells by YIN pitch register and spectral brightness.",

@@ -823,8 +823,7 @@ std::unique_ptr<Page> imprintPage(Context& ctx) {
         use.setActive(playing);
         return false;
     };
-    p.setNote(
-        "Drop an audio file on a corner, or\ncapture the last 32,768 samples that came in\n(0.68 s at 48 kHz).");
+    p.setNote("Drop an audio file on a corner, or\ncapture the last 32,768 samples that came in\n(0.68 s at 48 kHz).");
     auto& slots = p.own<ImprintSlots>(ctx);
     p.place(slots, kImprintX, kImprintTop, kImprintW, kImprintH);
     return page;

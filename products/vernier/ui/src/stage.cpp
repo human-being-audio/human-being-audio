@@ -145,8 +145,8 @@ class Caliper final : public visage::Frame, public Live {
 
         if (s == nullptr) {
             caps(canvas, ctx_,
-                 ctx_.model.sampleDropHover() ? "Release to load" : "Drop an audio file here, or press Load",
-                 pl.x, pl.y + pl.h * 0.5f - ctx_.px(8.0f), ctx_.px(14.0f), 0.55f, 10.0f, visage::Font::kCenter, pl.w);
+                 ctx_.model.sampleDropHover() ? "Release to load" : "Drop an audio file here, or press Load", pl.x,
+                 pl.y + pl.h * 0.5f - ctx_.px(8.0f), ctx_.px(14.0f), 0.55f, 10.0f, visage::Font::kCenter, pl.w);
         } else if (scansFrames(s, played)) {
             drawLouvres(canvas, pl, *s, played, snap);
         } else {

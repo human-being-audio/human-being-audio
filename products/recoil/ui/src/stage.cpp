@@ -1126,8 +1126,8 @@ class FusionCoreHero final : public Panel {
 
         if (dropHover) {
             canvas.setColor(t.ink);
-            canvas.text("DROP AN AUDIO FILE", hba::kit::font(context_, 8.6f, Weight::semibold),
-                        visage::Font::kCenter, waveR.x, waveR.y, waveR.w, waveR.h);
+            canvas.text("DROP AN AUDIO FILE", hba::kit::font(context_, 8.6f, Weight::semibold), visage::Font::kCenter,
+                        waveR.x, waveR.y, waveR.w, waveR.h);
         } else {
             // Top-left clickable Audition badge with crisp vector play triangle
             const Rect audR = auditionBadgeRect(waveR);

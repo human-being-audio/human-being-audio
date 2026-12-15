@@ -692,9 +692,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             record(bars, true, false, true);
         };
         sound.load.onClick = [this] {
-            chooser = std::make_unique<FileChooser>(
-                "Pair audio with " + String(view.lane().name) + " " + slotName(view.lane().pick), File{},
-                hba::host::audioFileWildcards());
+            chooser = std::make_unique<FileChooser>("Pair audio with " + String(view.lane().name) + " " +
+                                                        slotName(view.lane().pick),
+                                                    File{}, hba::host::audioFileWildcards());
             chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                                  [this, original = view](auto& dialog) {
                                      auto file = dialog.getResult();
