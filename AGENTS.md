@@ -17,7 +17,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `StudioDependencies.cmake` (every dependency pinned by digest, clap-juce-extensions and the CLAP SDK it wraps included)
   - `JuceHelperBuilds.cmake` (run by JUCE's `project()`: drops the juceaide and VST3-helper builds a build folder made from another JUCE directory, so an existing folder keeps configuring when JUCE's cache key changes)
   - `StudioHelpers.cmake`
-  - `StudioProject.cmake` (every product's top-level setup: `hba_product_setup`, which also links the C and C++ runtimes statically on Windows, `hba_product_plugin`/`hba_product_tests`, the `<NS>_BUILD_PLUGIN`/`<NS>_BUILD_TESTS`/`<NS>_INSTALL_PLUGIN` options and `HBA_ENGINE_ONLY`)
+  - `StudioProject.cmake` (every product's top-level setup: `hba_product_setup`, which also links the C and C++ runtimes statically on Windows, `hba_product_plugin`/`hba_product_tests`, the `<NS>_BUILD_PLUGIN`/`<NS>_BUILD_TESTS`/`<NS>_INSTALL_PLUGIN` options and `HBA_ENGINE_ONLY`, and `editor-harness`, the product's `<ns>-ui-snapshot` as the one target the `assertions` preset builds)
   - `StudioProduct.cmake`:
     - `hba_product`
     - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit: JUCE builds no CLAP
@@ -26,9 +26,9 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `Product.h.in` (the product's identity, `studio/Product.h`, which `hba_product` generates into the product's `hba_studio_ui` target beside the studio mark its About page draws)
   - `StudioQuality.cmake`
   - `RunTidy.cmake`
-  - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
+  - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
   - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
-  - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`)
+  - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, and the Ubuntu job builds and plays Diptych's)
   - `windows-release.ps1`
   - `with-window-manager.sh`
   - `macos-build-tools.sh` (Ninja and a cached ccache for the macOS CI jobs)
@@ -122,7 +122,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
   - `modules/visage-ui` (`hba_visage_ui`):
     - single embedded Inter font bundle (`hba::ui::fonts`)
-    - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx` and the `Live` flag (`theme.h`)
+    - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
     - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`)
     - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
@@ -135,7 +135,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `modules/visage-ui` also builds the **studio kit** (`hba_studio_kit`, namespace `hba::kit`, `include/hba/kit/`), which every editor links:
     - a product implements the runtime `kit::Model` (parameters and modulation sources by index, like JUCE's own parameters; wheel and arrow nudges call its virtual `beginNudge(id)`; `model.h`)
       - written once over the product's matrix and parameter tables by `TypedModel<Model, Kit>` (`typed_model.h`: the product's `Kit` names its matrix, help, macros and, where it has them, its Motion, units, source tags, ticks and what plays at rest; its model only what the engine reports and what is its own)
-      - shared by every frame through `kit::Context` (scale, clock, the product's light, modulation state; `context.h`)
+      - shared by every frame through `kit::Context` (scale, the display's scale its text is measured at, clock, the product's light, modulation state; `context.h`)
     - gets the controls with one hand:
       - `Tape` (engraved scale, ticks it snaps to, rail, typed values, Alt-drag depth, `setLabel` where a control is named by what it does now), `TokenRow`, `Toggle`, `TabRow`, `TextButton`, `EnvGraph`, `Chooser`, `DragPad` (`controls.h`, `pads.h`)
       - the voicing section every instrument shares (`voicing.h`: voice, portamento, glide drawn, bend, octave, quality, and the macro bar's summary that opens it)
@@ -161,7 +161,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`)
-    - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices (`text.h`); motion from frame-rate-independent easing (`anim.h`).
+    - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `modules/visage-ui/tests/DisplayScaleTests.cpp`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
     - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Pairwise, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Orbit Tension, Kymogram, Catenary, Varactor and Hatflux); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
@@ -296,6 +296,9 @@ cd products/<product>
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev
+
+# The editor's scripted sessions in a Debug build, the only one with Visage's assertions on:
+CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 
 # Engine-only fast loop (no JUCE/Visage):
 cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"

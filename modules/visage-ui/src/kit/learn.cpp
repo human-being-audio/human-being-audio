@@ -88,8 +88,7 @@ class LearnOverlay final : public Panel {
                                           b.height() + px(6.0f), px(5.0f), std::max(1.0f, px(1.2f)));
         }
         if (drawnAlpha_ > 0.0f)
-            drawPlate(canvas, context_, placePlate(context_, l.noticeAt, l.notice, width(), height(), dpiScale()),
-                      drawnAlpha_);
+            drawPlate(canvas, context_, placePlate(context_, l.noticeAt, l.notice, width(), height()), drawnAlpha_);
     }
 
     // Anything clicked while a control waits for a controller only stops the waiting.

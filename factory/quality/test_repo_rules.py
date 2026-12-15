@@ -1004,6 +1004,36 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                       "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n"
                       + "\n".join(hits))
 
+    def test_every_font_is_made_with_its_displays_scale(self):
+        hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("Draw and measure with the kit's `text`, `caps`, `textWidth`, `capsWidth` and `fitText` "
+                      "(hba/kit/text.h), or hold `const auto f = hba::kit::font(context, size)`, and do not name "
+                      "`visage::Font`: Visage draws a font at the display's scale, which only `hba::ui::fontPx` "
+                      f"({repo_rules.STUDIO_FONT}) gives it. A font made without one stops a Debug build on Visage's "
+                      "assertion and, in a release, measures widths up to a tenth off what a Retina or 125 % display "
+                      "draws:\n" + "\n".join(hits))
+
+    def test_unscaled_font_hits_finds_a_font_named_outside_the_kits_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                repo_rules.STUDIO_FONT: "return visage::Font(pixelSize, file, displayScale);\n",
+                "modules/visage-ui/include/hba/kit/text.h": "inline visage::Font font(const Context& context);\n",
+                "modules/visage-ui/src/kit/text.cpp": "const visage::Font f = font(context, designSize);\n",
+                "modules/visage-ui/src/kit/graph.cpp": "text(canvas, ctx, said, x, y, w, h, visage::Font::kCenter);\n",
+                "products/a/ui/src/stage.cpp": ("// not visage::Font(12.0f, file)\n"
+                                                "const auto held = hba::kit::font(context, 9.5f);\n"
+                                                "void label(visage::Font :: Justification just);\n"
+                                                "const visage::Font f(12.0f, file);\n"
+                                                "auto g = visage::Font { 12.0f, file };\n"
+                                                "auto w = visage :: Font(9.0f, file).stringWidth(text);\n"
+                                                "auto p = std::make_unique<visage::Font>(9.0f, file);\n"),
+                "products/a/ui/third_party/x/x.cpp": "visage::Font(12.0f, file);\n",
+            })
+            self.assertEqual(repo_rules.unscaled_font_hits(files, root),
+                             [f"products/a/ui/src/stage.cpp:{line}" for line in (4, 5, 6, 7)])
+
     def test_every_realtime_updater_stops_before_its_processor_is_destroyed(self):
         hits = repo_rules.updater_without_stop_hits(repo_rules.tracked_files())
         if hits:

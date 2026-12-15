@@ -52,6 +52,14 @@ runs:
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: cmake --build --preset ci
+    # Every other build of every job defines NDEBUG, which compiles Visage's assertions out. One product builds its
+    # editor's harness without it, and plays its scripted sessions in it after its own tests: the kit is the same in
+    # them all. It builds before the ccache report, which evicts whatever this product's turn did not use.
+    - name: Build the editor with assertions on
+      if: inputs.product == 'diptych'
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: cmake --preset assertions && cmake --build --preset assertions
     - name: Report the ccache hit rate
       if: ${{ !cancelled() }}
       shell: bash
@@ -76,6 +84,11 @@ runs:
         path: products/${{ inputs.product }}/build/ci/junit.xml
         if-no-files-found: ignore
         overwrite: true
+    - name: Play the editor with assertions on
+      if: inputs.product == 'diptych'
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset assertions
     - name: Hold the Linux plug-ins to the requirements the website prints
       shell: bash
       working-directory: products/${{ inputs.product }}
