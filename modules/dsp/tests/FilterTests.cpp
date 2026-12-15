@@ -22,6 +22,67 @@
 using namespace hba::dsp;
 using Catch::Matchers::WithinAbs;
 
+namespace hba::dsp {
+
+// Inside FilterResponse's loop scan: a quick reading and its doubt beside the exact values they stand for.
+struct FilterResponseProbe {
+    struct Reading {
+        std::complex<double> quickOpen, open, quick, edge, tau;
+        double openDoubt, edgeDoubt, tauDoubt;
+    };
+
+    static double loopFeedback(const FilterResponse& r) noexcept {
+        return r.c_.model == FilterModel::stagger5 ? r.c_.stagger.fb : r.c_.vari.fb;
+    }
+
+    static Reading read(const FilterResponse& r, double hz) {
+        const auto at = filter_response_detail::point(hz, r.c_.sampleRate);
+        const auto open = r.quickOpenLoop(at);
+        FilterResponse::LoopReading reading(r, loopFeedback(r), at);
+        return {open.value,    r.openLoop(at), reading.quick(),     reading.edge(),
+                reading.tau(), open.doubt,     reading.edgeDoubt(), reading.tauDoubt()};
+    }
+
+    // The scan read with exact values alone: what loopTau must be, decision for decision.
+    static double exactLoopTau(const FilterResponse& r, const LoopGrid& grid) {
+        using Complex = std::complex<double>;
+        const double fb = loopFeedback(r);
+        if (!(fb > 0.0) || r.selfOscillates())
+            return 0.0;
+        const auto loop = [&r, fb](double hz) {
+            FilterResponse::LoopReading reading(r, fb, filter_response_detail::point(hz, r.c_.sampleRate));
+            return reading.tau();
+        };
+        double tau = 0.0;
+        Complex prev = loop(grid[0].hz);
+        for (std::size_t i = 1; i < grid.size(); ++i) {
+            const Complex now = loop(grid[i].hz);
+            if ((prev.imag() < 0.0) != (now.imag() < 0.0) && (prev.real() < 0.0 || now.real() < 0.0)) {
+                double below = grid[i - 1].hz, above = grid[i].hz;
+                const bool belowNegative = prev.imag() < 0.0;
+                for (int step = 0; step < 40; ++step) {
+                    const double mid = 0.5 * (below + above);
+                    ((loop(mid).imag() < 0.0) == belowNegative ? below : above) = mid;
+                }
+                const double crossing = 0.5 * (below + above);
+                const double gain = -loop(crossing).real();
+                if (gain > 0.0 && gain < 1.0) {
+                    const double d = 1.0e-4 * crossing;
+                    const Complex slope =
+                        std::log(loop(crossing + d) / loop(crossing - d)) / (Complex{0.0, 1.0} * (2.0 * kTwoPi * d));
+                    const double sigma = (-std::log(gain) / slope).real();
+                    if (sigma < 0.0)
+                        tau = std::max(tau, -1.0 / sigma);
+                }
+            }
+            prev = now;
+        }
+        return tau;
+    }
+};
+
+} // namespace hba::dsp
+
 namespace {
 
 constexpr std::array<double, 3> kCutoffs{110.0, 1000.0, 6000.0};
@@ -271,6 +332,88 @@ TEST_CASE("filter truth: the sine bench agrees with the closed form", "[dsp][fil
             CHECK_THAT(probe::toDb(std::abs(measured)), WithinAbs(filterGainDb(coefs, hz), 0.05));
         }
     }
+}
+
+TEST_CASE("filter response: a loop's quick readings stay well inside their doubts", "[dsp][filter]") {
+    // Each sign the scan takes from a quick reading is the exact value's because the doubt bounds how far the two
+    // can lie apart. Measured, they lie under 2% of it; an eighth leaves the bound room to be wrong by 8 before
+    // a decision could move.
+    XorShift32 random(459u);
+    double worst = 0.0;
+    int read = 0;
+    for (const FilterModel model :
+         {FilterModel::variLp, FilterModel::variHp, FilterModel::variBp, FilterModel::stagger5})
+        for (const double sampleRate : {44100.0, 192000.0, 768000.0}) {
+            const FilterRate rate = FilterRate::make(sampleRate);
+            for (int setting = 0; setting < 60; ++setting) {
+                const FilterSpec spec{model, 20.0 * std::pow(1000.0, random.nextUnit()),
+                                      setting % 5 == 0 ? 1.0 : random.nextUnit(),
+                                      setting % 7 == 0 ? std::round(3.0 * random.nextUnit()) / 3.0 : random.nextUnit()};
+                FilterCoefs coefs;
+                coefs.set(spec, rate);
+                const FilterResponse response(coefs);
+                for (int i = 0; i < 24; ++i) {
+                    const double hz = 10.0 * std::pow(0.4999 * sampleRate / 10.0, random.nextUnit());
+                    const auto r = FilterResponseProbe::read(response, hz);
+                    INFO(filterInfo(model).name << " at " << sampleRate << ": " << spec.cutoffHz << " Hz, res "
+                                                << spec.res << ", shape " << spec.shape << ", read at " << hz << " Hz");
+                    REQUIRE(std::abs(r.quickOpen - r.open) <= r.openDoubt / 8.0);
+                    REQUIRE(std::abs(r.quick - r.edge) <= r.edgeDoubt / 8.0);
+                    // A loop that sings is drawn with its feedback under the edge, so its L is no longer its E.
+                    if (!response.selfOscillates() && std::isfinite(r.tauDoubt))
+                        REQUIRE(std::abs(r.quick - r.tau) <= r.tauDoubt / 8.0);
+                    worst = std::max(worst, std::abs(r.quick - r.edge) / r.edgeDoubt);
+                    ++read;
+                }
+            }
+        }
+    CHECK(read == 4 * 3 * 60 * 24);
+    CHECK(worst < 0.125);
+}
+
+TEST_CASE("filter response: a loop's decay is the exact scan's, decision for decision", "[dsp][filter]") {
+    XorShift32 random(4590u);
+    int rings = 0;
+    for (const FilterModel model :
+         {FilterModel::variLp, FilterModel::variHp, FilterModel::variBp, FilterModel::stagger5})
+        for (const double sampleRate : {48000.0, 384000.0}) {
+            const FilterRate rate = FilterRate::make(sampleRate);
+            const LoopGrid grid(rate.sampleRate);
+            for (int setting = 0; setting < 40; ++setting) {
+                const FilterSpec spec{model, 20.0 * std::pow(1000.0, random.nextUnit()), random.nextUnit(),
+                                      random.nextUnit()};
+                FilterCoefs coefs;
+                coefs.set(spec, rate);
+                const FilterResponse response(coefs, grid);
+                INFO(filterInfo(model).name << " at " << sampleRate << ": " << spec.cutoffHz << " Hz, res " << spec.res
+                                            << ", shape " << spec.shape);
+                CHECK(response.loopTau() == FilterResponseProbe::exactLoopTau(response, grid));
+                if (response.loopTau() > 0.0)
+                    ++rings;
+            }
+        }
+    CHECK(rings > 100);
+}
+
+TEST_CASE("filter response: a loop read on a shared grid is the loop read on its own", "[dsp][filter]") {
+    const FilterRate rate = FilterRate::make(96000.0);
+    const LoopGrid grid(rate.sampleRate), elsewhere(44100.0);
+    for (const FilterModel model : modelsWithResponse())
+        for (const double res : {0.0, 0.5, 0.9, 1.0})
+            for (const double shape : shapesFor(model)) {
+                FilterCoefs coefs;
+                coefs.set({model, 900.0, res, shape}, rate);
+                const FilterResponse own(coefs), shared(coefs, grid), wrongRate(coefs, elsewhere);
+                INFO(filterInfo(model).name << " res " << res << " shape " << shape);
+                for (const FilterResponse* other : {&shared, &wrongRate}) {
+                    CHECK(other->edge() == own.edge());
+                    CHECK(other->selfOscillates() == own.selfOscillates());
+                    CHECK(other->singsAtHz() == own.singsAtHz());
+                    CHECK(other->loopTau() == own.loopTau());
+                    CHECK((*other)(own.selfOscillates() ? own.singsAtHz() : 900.0) ==
+                          own(own.selfOscillates() ? own.singsAtHz() : 900.0));
+                }
+            }
 }
 
 TEST_CASE("filter voicing: the morph keeps its peak, and its ends are the low-pass and the high-pass",

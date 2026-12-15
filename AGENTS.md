@@ -59,7 +59,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `envelope_curve.h`
     - `extrema_ola.h`
     - `filter.h` (the studio's filter as one primitive: `Filter`, `FilterCoefs`, `FilterSpec`, `FilterRate` and the `FilterInfo` table of all 23 models, each naming its own controls; every product's filters are this one)
-    - `filter_response.h` (`FilterResponse`: each model's exact gain and phase at a frequency, what a picture draws and a truth test measures)
+    - `filter_response.h` (`FilterResponse`: each model's exact gain and phase at a frequency, what a picture draws and a truth test measures, and `loopTau`, how slowly a Vari's or Stagger 5's loop rings, read on a `LoopGrid` that settings at one rate share)
     - `freq_shift.h`
     - `gain.h`
     - `harmonic_phase.h`

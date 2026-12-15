@@ -48,7 +48,7 @@ inline void setRouting(dp::Params& p, dp::Routing routing) { p[dp::ParamId::rout
 
 inline std::unique_ptr<dp::Engine> makeEngine(double rate, int factor, const dp::ModRoutes& routes = {}) {
     auto engine = std::make_unique<dp::Engine>();
-    engine->prepare(rate, 512, factor);
+    engine->prepare(rate, factor);
     engine->setRoutes(routes);
     return engine;
 }

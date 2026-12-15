@@ -74,7 +74,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void PluginProcessor::prepareEngine() {
     const auto quality =
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
-    engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
+    engine_.prepare(sampleRate_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
