@@ -216,8 +216,15 @@ const ProductHero = ({
               </dd>
             </div>
           )}
+          {knownIssues !== null && knownIssues.length > 0 && (
+            <div>
+              <dt>Known issues</dt>
+              <dd>
+                <a href="#requirements">{knownIssues.length} open</a>
+              </dd>
+            </div>
+          )}
         </dl>
-        <SystemRequirements knownIssues={knownIssues} product={product} />
       </div>
       <div
         className="product-hero__stage grab"
@@ -256,7 +263,7 @@ const ProductMediaSection = ({
 }: ProductMediaSectionProps) => (
   <section
     aria-label={`${product.name} demo and screenshots`}
-    className="product-section wrap"
+    className="product-section product-media wrap"
   >
     {media?.video !== undefined && (
       <ProductVideo
@@ -328,12 +335,14 @@ const ProductPresetsSection = ({
 );
 
 interface ProductInstallSectionProps {
+  knownIssues: KnownIssue[] | null;
   product: Product;
   release: ProductRelease | undefined;
   sales: Sales;
 }
 
 const ProductInstallSection = ({
+  knownIssues,
   product,
   release,
   sales,
@@ -347,6 +356,7 @@ const ProductInstallSection = ({
     >
       <div>
         <h2 id="get-title">Install and verify</h2>
+        <SystemRequirements knownIssues={knownIssues} product={product} />
         <ProductFiles product={product} release={release} sales={sales} />
         <InstallNotes product={product} />
       </div>
@@ -559,6 +569,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
         )}
 
         <ProductInstallSection
+          knownIssues={knownIssues}
           product={product}
           release={release}
           sales={sales}
