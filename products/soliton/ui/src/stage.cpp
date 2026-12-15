@@ -148,7 +148,7 @@ class HarmonicField final : public visage::Frame, public Live {
         const auto sourceLabel = ctx_.model.dropping() ? "Release to import"
                                  : !status.empty()     ? status
                                  : map                 ? map->name
-                                                       : "Drop WAV or PNG";
+                                                       : "Drop an audio file or PNG";
         text(canvas, ctx_, hba::kit::fitText(ctx_, sourceLabel, px(455), 11.f), px(161), px(6), px(455), px(22), 11.f,
              status.empty() ? .64f : 1.f);
         tabular(canvas, ctx_,

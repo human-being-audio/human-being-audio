@@ -216,7 +216,7 @@ void Lane::setSound(Source recording, SoundUse use) {
     if (recording && current->sound != recording)
         checkSound(*current, *recording);
     if (use != SoundUse::local && !recording)
-        throw Error("Print or drop a WAV before including sound.");
+        throw Error("Print or drop audio before including sound.");
     if (current->sound == recording && current->use == use)
         return;
     auto next = std::make_shared<Clip>(*current);

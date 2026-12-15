@@ -98,7 +98,7 @@ const manual: ProductManual = {
     {
       title: "Imprint",
       body: [
-        "Imprint finds the resonances of any sound, by 14th-order linear prediction, and puts them on one of the Imprint Cube’s four front corners: A top left, B top right, C bottom left and D bottom right. Drop a WAV, AIFF or FLAC on a corner, or click its LOAD, or click CAPTURE to imprint the last 32,768 samples that came in (0.68 s at 48 kHz). CLEAR gives the corner back its own shape. Each corner shows the response it plays.",
+        "Imprint finds the resonances of any sound, by 14th-order linear prediction, and puts them on one of the Imprint Cube’s four front corners: A top left, B top right, C bottom left and D bottom right. Drop an audio file on a corner, or click its LOAD, or click CAPTURE to imprint the last 32,768 samples that came in (0.68 s at 48 kHz). CLEAR gives the corner back its own shape. Each corner shows the response it plays.",
         "Imprints play only on the Imprint Cube: click Use the Imprint Cube to switch to it (on it, the button reads Imprint Cube in use). The back corners stay the cube’s own. Imprints are saved with your session and follow A/B and undo.",
       ],
     },

@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/wav.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_graphics/juce_graphics.h>
 
 #include <catch2/catch_approx.hpp>
@@ -58,6 +59,27 @@ TEST_CASE("Dropping WAV detects the second partial and rejects an overlong clip 
     const auto rejected = so::loadImage(wav.getFile());
     CHECK_FALSE(rejected.image);
     CHECK_FALSE(rejected.error.empty());
+}
+
+TEST_CASE("A FLAC drop is read as a WAV is", "[plugin][image]") {
+    juce::TemporaryFile flac(".flac");
+    juce::AudioBuffer<float> tone(1, 48000);
+    for (int i = 0; i < tone.getNumSamples(); ++i) {
+        const double angle = 2 * std::numbers::pi * 123.45 * static_cast<double>(i) / 48000;
+        tone.setSample(0, i, static_cast<float>(.5 * std::sin(angle) + .2 * std::sin(2 * angle)));
+    }
+    {
+        std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::FileOutputStream>(flac.getFile());
+        auto writer = juce::FlacAudioFormat{}.createWriterFor(
+            out, juce::AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(1).withBitsPerSample(24));
+        REQUIRE(writer != nullptr);
+        REQUIRE(writer->writeFromAudioSampleBuffer(tone, 0, tone.getNumSamples()));
+    }
+    const auto result = so::loadImage(flac.getFile());
+    INFO(result.error);
+    REQUIRE(result.image);
+    CHECK(result.image->name == flac.getFile().getFileNameWithoutExtension().toStdString());
+    CHECK(result.image->amplitude(2, .5f) == Catch::Approx(.4f).margin(.015f));
 }
 
 TEST_CASE("Soliton refuses unrecognised, damaged and over-sized pictures before import", "[plugin][image]") {

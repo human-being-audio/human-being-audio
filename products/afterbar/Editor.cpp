@@ -19,6 +19,7 @@
 #include "Transport.h"
 #include <hba/ui/editor_size.h>
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/host/offline_export.h>
 #include <future>
@@ -691,8 +692,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             record(bars, true, false, true);
         };
         sound.load.onClick = [this] {
-            chooser = std::make_unique<FileChooser>(
-                "Pair a WAV with " + String(view.lane().name) + " " + slotName(view.lane().pick), File{}, "*.wav");
+            chooser = std::make_unique<FileChooser>("Pair audio with " + String(view.lane().name) + " " +
+                                                        slotName(view.lane().pick),
+                                                    File{}, hba::host::audioFileWildcards());
             chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                                  [this, original = view](auto& dialog) {
                                      auto file = dialog.getResult();
@@ -1170,7 +1172,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
     }
     std::optional<std::pair<int, int>> printCell(const StringArray& files, int x, int y) const {
-        if (start.isVisible() || files.size() != 1 || !File(files[0]).hasFileExtension(".wav"))
+        if (start.isVisible() || files.size() != 1 || !hba::host::isAudioFile(files[0].toStdString()))
             return {};
         for (int i = 0; i < view.count(); ++i)
             for (int j = 0; j < 6; ++j) {
@@ -1184,7 +1186,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         auto cell = printCell(files, x, y);
         hoverPrint(cell ? &rows[cell->first].cells[cell->second] : nullptr);
         const bool hover = sound.isVisible() && sound.pairs() && sound.getBoundsInParent().contains(x, y) &&
-                           files.size() == 1 && File(files[0]).hasFileExtension(".wav");
+                           files.size() == 1 && hba::host::isAudioFile(files[0].toStdString());
         if (hover != sound.dropping) {
             sound.dropping = hover;
             sound.repaint();
@@ -1217,8 +1219,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 return;
             }
             if (sound.isVisible() && sound.pairs() && sound.getBoundsInParent().contains(x, y)) {
-                if (files.size() != 1 || !File(files[0]).hasFileExtension(".wav"))
-                    throw Error("Drop one instrument WAV on the sound strip.");
+                if (files.size() != 1 || !hba::host::isAudioFile(files[0].toStdString()))
+                    throw Error("Drop one audio file of the instrument on the sound strip.");
                 attachWav(File(files[0]), view);
                 return;
             }
@@ -1541,7 +1543,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                              : slot == int(lane.takes.size()) + 2 ? "Write a new " + String(lane.name) + " take"
                                                                   : String{});
                 if (b.data && !b.data->notes.empty()) {
-                    String print = !b.data->sound                   ? "Drop a WAV here to attach instrument sound"
+                    String print = !b.data->sound                   ? "Drop audio here to attach instrument sound"
                                    : b.data->use == SoundUse::local ? "Print / Local only"
                                    : b.data->use == SoundUse::last  ? "Print / Last bar"
                                                                     : "Full print";
@@ -1861,15 +1863,20 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         return block;
     }
     static Clip loadWave(const File& file, Grid grid) {
-        if (!file.hasFileExtension(".wav"))
-            throw Error("Use MIDI, WAV or an Afterbar project.");
+        if (!hba::host::isAudioFile(file.getFullPathName().toStdString()))
+            throw Error("Use MIDI, an audio file or an Afterbar project.");
+        // JUCE's MP3 reader keeps the encoder's lead-in and counts whole 1152-sample frames, so no MP3 holds whole bars
+        // from beat one.
+        if (file.hasFileExtension(".mp3"))
+            throw Error("An MP3 starts after beat one and pads its end, so its bars never line up. Export the part in "
+                        "another format.");
         Clip clip{grid};
         auto loaded = hba::host::loadAudioFile(file, {.maxFrames = maxFrames + 1});
         if (!loaded.ok())
             throw std::runtime_error(loaded.error);
         clip.sampleRate = loaded.audio.sampleRate;
         if (clip.sampleRate > 192000)
-            throw Error("Use WAV at 8 to 192 kHz.");
+            throw Error("Use audio at 8 to 192 kHz.");
         clip.audio = std::move(loaded.audio.channels.front());
         if (loaded.audio.channels.back() != clip.audio)
             clip.right = std::move(loaded.audio.channels.back());
@@ -1878,7 +1885,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (clip.audio.size() > maxFrames || clip.audio.size() > maxSeconds * clip.sampleRate || clip.bars > 128)
             throw std::runtime_error("Use up to 150 seconds, 18 million frames and 128 bars.");
         if (clip.bars < 1 || std::abs(clip.audio.size() - clip.bars * samples) > 1)
-            throw std::runtime_error("Set file BPM and meter first. WAV must be whole bars starting at beat one.");
+            throw std::runtime_error("Set file BPM and meter first. Audio must be whole bars starting at beat one.");
         return clip;
     }
     void attachWav(const File& file, const Song& original, int lane = -1, int slot = -1) {
@@ -1894,7 +1901,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             throw Error("Select MIDI to attach a recording.");
         auto audio = std::make_shared<Clip>(loadWave(file, c->grid));
         s.lane().setSound(audio, SoundUse::local);
-        const auto message = "WAV attached to " + String(s.lane().name) + " " + slotName(s.lane().pick) + ".";
+        const auto message = "Audio attached to " + String(s.lane().name) + " " + slotName(s.lane().pick) + ".";
         commit(std::move(s), message, false, &original);
     }
     void loadFiles(const StringArray& files, int first, int slot) {
@@ -2000,10 +2007,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         lane.setVoice(Voice::drums);
     }
     void browse(bool project) {
+        const String pattern = project ? String("*.afterbar") : "*.mid;*.midi;" + hba::host::audioFileWildcards();
         chooser = std::make_unique<FileChooser>(project ? String("Open project")
                                                         : "Import into " + String(view.lane().name) + " " +
                                                               slotName(view.lane().pick),
-                                                File{}, project ? "*.afterbar" : "*.mid;*.midi;*.wav");
+                                                File{}, pattern);
         chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles |
                                  (project ? 0 : FileBrowserComponent::canSelectMultipleItems),
                              [this](const FileChooser& dialog) {

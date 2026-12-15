@@ -24,7 +24,7 @@ inline constexpr std::array<hba::core::ParamHelp, 128> kParamHelp{{
     {"subLevel", "Set the level of the clean mono fundamental, independent of the upper spectrum."},
     {"width", "Spread upper partials across the stereo field."},
     {"position", "Read a still frame of the imported sound or picture from left to right."},
-    {"importMix", "Crossfade from the built-in spectrum to an imported WAV or PNG."},
+    {"importMix", "Crossfade from the built-in spectrum to an imported sound or PNG."},
     {"advection", "Push strong partials into their higher neighbours to form steep spectral fronts."},
     {"viscosity", "Diffuse sharp peaks into nearby harmonics."},
     {"prism", "Bend upper partials away from the harmonic series."},

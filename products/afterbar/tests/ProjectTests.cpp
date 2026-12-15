@@ -3,6 +3,9 @@
 
 #include "Helpers.h"
 #include <hba/core/wav.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <cmath>
 
 using namespace afterbar;
 using namespace afterbar::test;
@@ -56,6 +59,42 @@ TEST_CASE("Selecting a WAV loads whole bars only, and a rejected import leaves A
     dynamic_cast<juce::TextEditor*>(test::byId(*editor, "Tempo"))->setText("174", false);
     drop->filesDropped({path}, 0, 0);
     CHECK(p.book.get().lane().a == original);
+}
+
+TEST_CASE("A FLAC or AIFF drop loads whole bars as a WAV does, and an MP3 is refused with the reason") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::AudioBuffer<float> bar(1, 96000);
+    for (int i = 0; i < bar.getNumSamples(); ++i)
+        bar.setSample(0, i, .25f * std::sin(static_cast<float>(i) * .01f));
+    const auto write = [&](juce::AudioFormat&& format, const juce::File& file) {
+        std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::FileOutputStream>(file);
+        auto writer = format.createWriterFor(
+            out, juce::AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(1).withBitsPerSample(24));
+        REQUIRE(writer != nullptr);
+        REQUIRE(writer->writeFromAudioSampleBuffer(bar, 0, bar.getNumSamples()));
+    };
+    juce::TemporaryFile flac(".flac"), aiff(".aiff"), mp3(".mp3");
+    write(juce::FlacAudioFormat{}, flac.getFile());
+    write(juce::AiffAudioFormat{}, aiff.getFile());
+    REQUIRE(mp3.getFile().replaceWithText("frames"));
+    for (auto* file : {&flac, &aiff, &mp3}) {
+        INFO(file->getFile().getFileName());
+        Processor p;
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        dynamic_cast<juce::Button*>(test::byId(*test::byId(*editor, "First phrase"), "Skip to editor"))->onClick();
+        auto* drop = dynamic_cast<juce::FileDragAndDropTarget*>(editor.get());
+        REQUIRE(drop);
+        drop->filesDropped({file->getFile().getFullPathName()}, 0, 0);
+        INFO(editor->getDescription());
+        if (file == &mp3) {
+            CHECK_FALSE(p.book.get().lane().a);
+            CHECK(editor->getDescription().contains("MP3 starts after beat one"));
+            continue;
+        }
+        REQUIRE(p.book.get().lane().a);
+        CHECK(p.book.get().lane().a->bars == 1);
+        CHECK(p.book.get().lane().a->audio.size() == 96000);
+    }
 }
 
 TEST_CASE("Four WAVs enter the grid atomically, and a band file can be dropped back into the editor") {

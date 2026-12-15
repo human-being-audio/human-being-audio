@@ -11,6 +11,7 @@
 
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
+#include <hba/host/audio_files.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
@@ -555,9 +556,9 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.90f));
             canvas.roundedRectangleBorder(ctx_.px(8.0f), ctx_.px(8.0f), w - ctx_.px(16.0f), h - ctx_.px(16.0f), r,
                                           ctx_.px(2.0f));
-            text(canvas, ctx_, "DROP AUDIO SAMPLE TO TESSELLATE", 0.0f, h * 0.44f, w, ctx_.px(28.0f), 16.0f, 0.96f,
+            text(canvas, ctx_, "DROP AN AUDIO FILE TO TESSELLATE", 0.0f, h * 0.44f, w, ctx_.px(28.0f), 16.0f, 0.96f,
                  Weight::semibold, visage::Font::kCenter, iceLight());
-            caps(canvas, ctx_, "WAV · AIFF · FLAC · OGG · MP3 — ANALYZED INTO 2D VORONOI CELLS", 0.0f,
+            caps(canvas, ctx_, hba::host::audioFileTypes() + " — ANALYZED INTO 2D VORONOI CELLS", 0.0f,
                  h * 0.44f + ctx_.px(30.0f), ctx_.px(14.0f), 0.62f, 9.0f, visage::Font::kCenter, w);
         }
 
@@ -572,6 +573,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             ctx_.model.prepareWavBounce(false);
         if (hoverChip_ >= 0) {
             hoveredCell_ = -1;
+            static const std::string kLoadTip = "Load Audio: browse for an audio file (" + hba::host::audioFileTypes() +
+                                                ") to tessellate into Voronoi cells.";
             const char* tips[] = {
                 "Timbre Map: arranges cells by spectral brightness and surface texture.",
                 "Pitch Map: arranges cells by YIN pitch register and spectral brightness.",
@@ -579,7 +582,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 "Touch Play: on, a press on the terrain plays it; Shift-click or the wheel picks the chord.",
                 "Hold Latch: latches the Touch note or chord hands-free while you sculpt, whatever Touch Play says.",
                 "Freeze: locks grain spawning onto the current Voronoi cell (or right-click any tile).",
-                "Load Audio: browse for a WAV, AIFF, FLAC, OGG or MP3 to tessellate into Voronoi cells.",
+                kLoadTip.c_str(),
                 "WAV Drag-Out: renders a stereo stem of the current terrain and drags it into your DAW.",
             };
             ctx_.hoverTip(*this, hoverChip_ == 3 ? static_cast<int>(ParamId::touchPlay) : -1, tips[hoverChip_]);

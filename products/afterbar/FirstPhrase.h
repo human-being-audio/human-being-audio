@@ -378,7 +378,7 @@ class FirstPhrase final : public juce::Component {
         } else if (path == InputPath::file) {
             g.setColour(dropping ? accent : line);
             g.drawRoundedRectangle(95, 330, 1002, 251, 8, 1.5f);
-            label(g, dropping ? "Drop to review" : "Drop WAV or MIDI here", {122, 369, 948, 120}, 32, accent, true,
+            label(g, dropping ? "Drop to review" : "Drop audio or MIDI here", {122, 369, 948, 120}, 32, accent, true,
                   Justification::centred);
             label(g, "BPM", {204, 611, 46, 50}, 15, muted, true);
         } else

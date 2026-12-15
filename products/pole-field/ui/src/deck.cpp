@@ -672,7 +672,7 @@ class ImprintSlots final : public visage::Frame, public Live {
                  ctx_.px(12.0f), 0.5f, 8.5f);
             // What the drop and LOAD take: PluginEditor::isInterestedInFileDrag and PluginModel's file chooser.
             text(canvas, ctx_,
-                 fitText(ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop a WAV, AIFF or FLAC"),
+                 fitText(ctx_, on ? ctx_.model.imprintSlotLabel(s) : std::string("Drop an audio file"),
                          b.w - ctx_.px(20.0f), 13.0f, Weight::medium),
                  b.x + ctx_.px(10.0f), b.y + ctx_.px(26.0f), b.w - ctx_.px(20.0f), ctx_.px(18.0f), 13.0f,
                  on ? 0.95f : 0.4f, Weight::medium);
@@ -823,8 +823,7 @@ std::unique_ptr<Page> imprintPage(Context& ctx) {
         use.setActive(playing);
         return false;
     };
-    p.setNote(
-        "Drop a WAV, AIFF or FLAC on a corner, or\ncapture the last 32,768 samples that came in\n(0.68 s at 48 kHz).");
+    p.setNote("Drop an audio file on a corner, or\ncapture the last 32,768 samples that came in\n(0.68 s at 48 kHz).");
     auto& slots = p.own<ImprintSlots>(ctx);
     p.place(slots, kImprintX, kImprintTop, kImprintW, kImprintH);
     return page;

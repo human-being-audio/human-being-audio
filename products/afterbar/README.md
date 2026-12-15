@@ -1,6 +1,6 @@
-# Afterbar 0.13.0
+# Afterbar 0.13.1
 
-**[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.13.0)
+**[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.13.1)
 
 Experimental. Features and saved projects may change or stop working. Keep your originals and export the MIDI. Analysis and generation send your selected music and brief to OpenAI using your own API key and incur usage charges.
 
@@ -134,7 +134,7 @@ Click the **afterbar** wordmark at the top left, on the first screen or in the e
 
 ## From a recording to a bass part
 
-1. Put an aligned recording on **Chords A**. Set the BPM and meter before dropping a WAV. Choose **Transcribe** and read the request. Click **Transcribe Chords**. Audition the resulting MIDI against the original by selecting each cell and playing the clip.
+1. Put an aligned recording on **Chords A**. Set the BPM and meter before dropping the recording. Choose **Transcribe** and read the request. Click **Transcribe Chords**. Audition the resulting MIDI against the original by selecting each cell and playing the clip.
 2. Click **+ New take** on the empty Bass row. This chooses **New part**. Set the length and describe the bass. The **No extra recording** menu lets you include the original A/B recording alongside the selected MIDI. Leave it unchanged to use the selected clips and their enabled prints. Check this choice for each request.
 3. Click **Write Bass**. The first part also fills an empty A. Choose **Continue** and press **Continue from Take 01** to write the next phrase, or **Replace** to write a different take for that section. Transcribe needs audio. A generated bass already contains MIDI.
 4. Play the **Chain** for the source and reply, or the **Mix** to hear all the checked clips together. Pick an earlier take to branch. **Join** saves the complete MIDI phrase as another take.
@@ -178,7 +178,7 @@ Click an empty A, choose Record audio, set the length to one bar and press Arm i
 
 Silence or missing MIDI keeps the previous clip in place. A stopped transport holds capture at the armed stage.
 
-- **WAV** — Set tempo and meter first. Drop one aligned file on an empty A or B cell, or up to 16 stems together starting on the first part. A WAV dropped on MIDI attaches a print. To replace a filled A or B, right-click it, choose **Record or import over it…** and then **Import file**. The file reader takes the first two channels and treats non-finite samples as silence. For a batch, check file order against the part names. Files start on beat one and must contain whole bars within one sample. Distinct stereo channels survive capture, import, project save, audition and WAV upload. Identical channels use mono storage.
+- **Audio** — Set tempo and meter first. Drop one aligned audio file on an empty A or B cell, or up to 16 stems together starting on the first part. An audio file dropped on MIDI attaches a print. To replace a filled A or B, right-click it, choose **Record or import over it…** and then **Import file**. The file reader takes the first two channels and treats non-finite samples as silence. For a batch, check file order against the part names. Files start on beat one and must contain whole bars within one sample, so an MP3 is refused: it starts after beat one and pads its end. Distinct stereo channels survive capture, import, project save, audition and WAV upload. Identical channels use mono storage.
 - **MIDI** — Drop a single part on its destination. A multitrack or multichannel file fills parts from the top, one part per track/channel pair. Check the roles and channels after import. Files use 960 ticks per quarter, tempo, meter and explicit track ends. Individual exports use SMF type 0 and band exports use type 1. Audio passes through the effect. Channel 10 is interpreted as GM drums on import.
 - **Host capture** — Click an empty A or B, choose Record MIDI or Record audio, enter 1–128 bars and click **Arm**. Start playback before the first notes. Recording starts on a downbeat and requires [host tempo, meter, PPQ and last bar start](https://docs.juce.com/master/classjuce_1_1AudioPlayHead_1_1PositionInfo.html). Stop, seek, loop jump or tempo change interrupts capture. Held notes end at the take boundary. Audio records one stem per pass. The standalone has no DAW transport.
 - **MIDI xN** — Incoming channel numbers must match the parts' distinct channels. Choose **All parts** beside the length. Empty channels leave their parts unchanged. Host routing must preserve those channels. The channel test used a simulated host. Separate MIDI files work for hosts that merge channels.
@@ -316,7 +316,7 @@ The native editor recorded a two-bar stereo quartet at 120 BPM from a simulated 
 
 For transcription, a match requires the correct MIDI pitch within 50 ms of an authored onset, one-to-one. Initially none of the 12 chord tones matched. Spectral pitch analysis recovered the pitches but a review pass split held chords into 96 notes. A longer energy comparison reduced false attacks from 32 to the four actual chords. Across four subsequent runs on the same two bars, all 152 pitched notes matched with no extras. Drums matched 88 of 96 hits with 14 extras. In the last run the mean absolute duration error was 78 ticks on bass, 108 on chords and 30 on lead. At 120 BPM these are about 41, 56 and 16 ms. Real instruments, bleed, effects and full mixes need separate evaluation.
 
-Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. The 0.13.0 packages for macOS, Windows and Ubuntu come from the studio's release workflow. It builds each platform, runs these tests, installs the package and validates the installed plug-in. On Windows it also opens the installed app and checks that the editor's controls are on screen. Physical drag from the floating editor into a Live slot and host channel routing remain unverified.
+Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. The 0.13.1 packages for macOS, Windows and Ubuntu come from the studio's release workflow. It builds each platform, runs these tests, installs the package and validates the installed plug-in. On Windows it also opens the installed app and checks that the editor's controls are on screen. Physical drag from the floating editor into a Live slot and host channel routing remain unverified.
 
 ## Build and check on macOS
 

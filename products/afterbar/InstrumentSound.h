@@ -29,8 +29,8 @@ class ExportButton : public juce::TextButton {
 };
 
 // The selected clip's sound, in one line along the roll's foot: what the clip has, its print and how much of it goes
-// with the notes, Load WAV and Print sound, and whether the previews play the prints. A WAV dropped on it pairs with
-// the notes.
+// with the notes, Load audio and Print sound, and whether the previews play the prints. An audio file dropped on it
+// pairs with the notes.
 class InstrumentSound final : public juce::Component {
     using Button = juce::TextButton;
     using String = juce::String;
@@ -77,7 +77,7 @@ class InstrumentSound final : public juce::Component {
             ++i;
         }
         add(remove, "Remove");
-        add(load, "Load WAV");
+        add(load, "Load audio");
         add(record, "Print sound");
         add(prints, "Use prints");
         prints.setToggleable(true);
@@ -87,7 +87,7 @@ class InstrumentSound final : public juce::Component {
         record.setColour(TextButton::buttonColourId, accent);
         record.setColour(TextButton::textColourOffId, ground);
         record.setTooltip("Record the instrument playing this MIDI. You keep the notes and can undo the print.");
-        load.setTooltip("Load a whole-bar WAV from your instrument, or drop it here.");
+        load.setTooltip("Load a whole-bar audio file from your instrument, or drop it here.");
         remove.setTooltip("Detach this recording from this clip. Undo restores it.");
         hear.setTooltip("Audition the chosen excerpt. Local only plays the whole print.");
         options[0].setTooltip("Keep this recording in the project. Exclude it from generation.");
@@ -95,7 +95,7 @@ class InstrumentSound final : public juce::Component {
             "Include just the final bar with these notes when generating. Useful for drum tone and decay.");
         options[2].setTooltip("Include the entire recording with these notes when generating.");
     }
-    // Whether a dropped WAV has notes to pair with.
+    // Whether a dropped audio file has notes to pair with.
     bool pairs() const { return bool(current); }
     // What the clip has, as the strip's first words say it.
     String state() const {
@@ -124,7 +124,7 @@ class InstrumentSound final : public juce::Component {
         record.setVisible(bool(current));
         load.setVisible(bool(current));
         record.setButtonText(printed ? "Reprint" : "Print sound");
-        load.setButtonText(printed ? "Swap WAV" : "Load WAV");
+        load.setButtonText(printed ? "Swap audio" : "Load audio");
         if (printed) {
             options[1].setEnabled(current->sound->bars > 1);
             for (int i = 0; i < 3; ++i)
