@@ -1123,3 +1123,149 @@ void test("the /email page reads only a status the signup and confirm routes sen
     assert.equal(isSignupStatus(other), false, JSON.stringify(other));
   }
 });
+
+const jsonSignup = (
+  fields: Record<string, string>,
+  headers: Record<string, string> = {}
+) =>
+  signup(fields, {
+    accept: "application/json",
+    host: "site.test",
+    origin: "https://site.test",
+    ...headers,
+  });
+
+void test("enhanced clients accepting JSON get typed replies with no-store caching and distinct empty/format errors", async () => {
+  const ok = listOn();
+  const sent = await runWith(
+    ok.layer,
+    jsonSignup({ email: "  New@Example.TEST ", source: "youtube", website: "" })
+  );
+  assert.equal(sent.status, 200);
+  assert.equal(sent.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await sent.json(), { status: "sent" });
+  assert.deepEqual(ok.counted, [["signup", { source: "youtube" }]]);
+
+  const empty = await runWith(
+    ok.layer,
+    jsonSignup({ email: "   ", website: "" })
+  );
+  assert.equal(empty.status, 422);
+  assert.equal(empty.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await empty.json(), {
+    issue: "empty",
+    message: "Enter your email address.",
+    status: "address",
+  });
+
+  const missingAt = await runWith(
+    ok.layer,
+    jsonSignup({ email: "nope", website: "" })
+  );
+  assert.equal(missingAt.status, 422);
+  assert.deepEqual(await missingAt.json(), {
+    issue: "missing-at",
+    message: "Add an @ and domain name.",
+    status: "address",
+  });
+
+  const bot = await runWith(
+    ok.layer,
+    jsonSignup({ email: "bot@example.test", website: "http://spam.test" })
+  );
+  assert.equal(bot.status, 200);
+  assert.deepEqual(await bot.json(), { status: "sent" });
+  assert.equal(ok.calls.length, 1, "only the genuine signup called Resend");
+
+  const failing = listOn(() =>
+    Response.json({ message: "down" }, { status: 500 })
+  );
+  const failed = await runWith(
+    failing.layer,
+    jsonSignup({ email: "a@example.test", website: "" }).pipe(
+      after("30 seconds")
+    )
+  );
+  assert.equal(failed.status, 502);
+  assert.equal(failed.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await failed.json(), {
+    message: "Couldn’t send right now. Try again.",
+    status: "failed",
+  });
+
+  const off = listOn(undefined, {});
+  const unavailable = await runWith(
+    off.layer,
+    jsonSignup({ email: "a@example.test", website: "" })
+  );
+  assert.equal(unavailable.status, 404);
+  assert.deepEqual(await unavailable.json(), {
+    message: "Not found",
+    status: "failed",
+  });
+});
+
+void test("Schema.fromFormData rejects duplicated keys and file fields, and origin checks honor forwarded hosts and Sec-Fetch-Site", async () => {
+  const list = listOn();
+
+  // Duplicate honeypot field (website=&website=spam) is treated as a bot.
+  const dupBot = new FormData();
+  dupBot.append("email", "bot@example.test");
+  dupBot.append("website", "");
+  dupBot.append("website", "spam");
+  const botResponse = await runWith(
+    list.layer,
+    subscribe(
+      new Request("https://site.test/api/email/subscribe", {
+        body: dupBot,
+        headers: { accept: "application/json" },
+        method: "POST",
+      })
+    )
+  );
+  assert.equal(botResponse.status, 200);
+  assert.deepEqual(await botResponse.json(), { status: "sent" });
+
+  // Duplicate email field or a File value is refused without calling Resend.
+  const dupEmail = new FormData();
+  dupEmail.append("email", "a@example.test");
+  dupEmail.append("email", "b@example.test");
+  dupEmail.append("website", "");
+  const dupResponse = await runWith(
+    list.layer,
+    subscribe(
+      new Request("https://site.test/api/email/subscribe", {
+        body: dupEmail,
+        headers: { accept: "application/json" },
+        method: "POST",
+      })
+    )
+  );
+  assert.equal(dupResponse.status, 422);
+
+  // Sec-Fetch-Site: cross-site is refused even without an Origin header.
+  const crossSite = await runWith(
+    list.layer,
+    signup(
+      { email: "a@example.test", website: "" },
+      { "sec-fetch-site": "cross-site" }
+    )
+  );
+  assert.equal(crossSite.status, 403);
+  assert.equal(list.calls.length, 0);
+
+  // Comma-separated X-Forwarded-Host matches its first host against Origin.
+  const proxied = await runWith(
+    list.layer,
+    jsonSignup(
+      { email: "a@example.test", website: "" },
+      {
+        host: "internal.local",
+        origin: "https://site.test",
+        "x-forwarded-host": "site.test, edge.internal",
+      }
+    )
+  );
+  assert.equal(proxied.status, 200);
+  assert.equal(list.calls.length, 1);
+});

@@ -74,10 +74,11 @@ const STATUS: Record<
 // Where the signup and confirm routes land, saying what happened; with no status, the list's own
 // page. Absent until the list is configured.
 const EmailPage = async ({ searchParams }: EmailPageProps) => {
+  // Read searchParams before gating so runtime env configuration takes effect without a rebuild.
+  const { status } = await searchParams;
   if (!(await run(emailListOn))) {
     notFound();
   }
-  const { status } = await searchParams;
   const shown = isSignupStatus(status) ? STATUS[status] : null;
   return (
     <main className="page" id="main">

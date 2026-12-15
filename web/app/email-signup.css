@@ -1,33 +1,324 @@
 @layer components {
   .signup {
+    --signup-error: light-dark(oklch(0.5 0.19 22), oklch(0.76 0.16 22));
+    --signup-ok: light-dark(oklch(0.45 0.14 155), oklch(0.78 0.14 155));
+    --signup-focus: var(--accent-ink, var(--focus));
+    --signup-border: var(--line-strong);
+    --signup-bg: color-mix(in oklab, var(--paper) 74%, var(--paper-2));
+
+    container-type: inline-size;
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     max-inline-size: 40rem;
     margin-block-start: var(--space-4);
-    & label {
-      font-weight: 620;
+  }
+
+  .offer .signup {
+    margin-block-start: var(--space-1);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--line);
+  }
+
+  .signup__label {
+    font-weight: 620;
+    line-height: 1.35;
+    margin-block-end: var(--space-1);
+  }
+
+  .offer .signup__label {
+    font-size: var(--step--1);
+  }
+
+  .signup__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    align-items: stretch;
+
+    @container (width < 22rem) {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
-  .signup__row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    & input {
-      flex: 1 1 16rem;
-      min-block-size: max(var(--hit), 2.5rem);
-      padding: 0.5rem 0.75rem;
-      border: 1px solid var(--line-strong);
-      border-radius: var(--radius-1);
-      background: transparent;
-      &[aria-invalid="true"] {
-        border-color: currentColor;
-        border-width: 2px;
+
+  .signup__field {
+    position: relative;
+    display: grid;
+    grid-template-columns: 2.35rem minmax(0, 1fr) 2.25rem;
+    align-items: center;
+    min-inline-size: 0;
+    min-block-size: max(var(--hit), 2.75rem);
+    border: 1px solid var(--signup-border);
+    border-radius: var(--radius-2);
+    background: var(--signup-bg);
+    transition:
+      border-color 160ms var(--ease-out),
+      box-shadow 160ms var(--ease-out),
+      background-color 160ms var(--ease-out);
+
+    &:hover {
+      border-color: color-mix(in oklab, var(--ink) 52%, transparent);
+    }
+
+    &:focus-within {
+      border-color: var(--signup-focus);
+      box-shadow: 0 0 0 3px
+        color-mix(in oklab, var(--signup-focus) 18%, transparent);
+    }
+
+    &[data-state="valid"] {
+      border-color: color-mix(
+        in oklab,
+        var(--signup-ok) 58%,
+        var(--line-strong)
+      );
+    }
+
+    &[data-state="sent"] {
+      border-color: var(--signup-ok);
+      background: color-mix(in oklab, var(--signup-ok) 8%, var(--signup-bg));
+    }
+
+    /* Constant 1px border + inset ring keeps text geometry identical when invalid toggles. */
+    &[data-state="error"] {
+      border-color: var(--signup-error);
+      box-shadow: inset 0 0 0 1px var(--signup-error);
+
+      &:focus-within {
+        box-shadow:
+          inset 0 0 0 1px var(--signup-error),
+          0 0 0 3px color-mix(in oklab, var(--signup-error) 20%, transparent);
       }
     }
   }
-  .signup__error {
-    font-weight: 620;
+
+  .signup__leading {
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    pointer-events: none;
+    transition: color 160ms var(--ease-out);
   }
+
+  .signup__field[data-state="valid"] .signup__leading,
+  .signup__field[data-state="sent"] .signup__leading {
+    color: var(--signup-ok);
+  }
+
+  .signup__field[data-state="error"] .signup__leading {
+    color: var(--signup-error);
+  }
+
+  .signup__icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .signup__input-wrap {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-inline-size: 0;
+    block-size: 100%;
+    font-family: var(--font-sans);
+    font-size: var(--step--1);
+    font-weight: 400;
+    font-stretch: 100%;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
+  .signup__mask {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: pre;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .signup__mask-typed {
+    color: transparent;
+  }
+
+  .signup__mask-ghost {
+    color: color-mix(in oklab, var(--ink-2) 55%, transparent);
+  }
+
+  .signup__input {
+    position: relative;
+    z-index: 1;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    caret-color: var(--signup-focus);
+
+    &::placeholder {
+      color: color-mix(in oklab, var(--ink-2) 68%, transparent);
+      opacity: 1;
+    }
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  .signup__trailing {
+    display: grid;
+    place-items: center;
+  }
+
+  .signup__clear {
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-1);
+    background: transparent;
+    color: var(--ink-2);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 120ms var(--ease-out),
+      color 120ms var(--ease-out),
+      background-color 120ms var(--ease-out);
+
+    &[data-visible] {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    &:hover {
+      color: var(--ink);
+      background: color-mix(in oklab, var(--ink) 10%, transparent);
+    }
+  }
+
+  .signup__submit {
+    min-block-size: max(var(--hit), 2.75rem);
+    border-radius: var(--radius-2);
+    padding-inline: 1.1rem;
+    --_bg: color-mix(in oklab, var(--ink) 7%, transparent);
+
+    &:hover {
+      --_bg: color-mix(in oklab, var(--ink) 13%, transparent);
+      --_bd: var(--ink);
+    }
+
+    &[data-state="sent"] {
+      --_bg: color-mix(in oklab, var(--signup-ok) 15%, transparent);
+      --_bd: var(--signup-ok);
+      --_fg: var(--signup-ok);
+    }
+  }
+
+  .signup__submit-stack {
+    display: grid;
+    place-items: center;
+  }
+
+  .signup__submit-label {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 140ms var(--ease-out);
+
+    &[data-active] {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+
+  .signup__status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 1.5rem;
+    font-size: var(--step--2);
+    line-height: 1.35;
+    color: var(--ink-2);
+    overflow: hidden;
+
+    &[data-tone="error"] {
+      color: var(--signup-error);
+      font-weight: 620;
+    }
+
+    &[data-tone="sent"] {
+      color: var(--signup-ok);
+      font-weight: 620;
+    }
+  }
+
+  .signup__status-text {
+    min-inline-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .signup__dot {
+    flex: none;
+    inline-size: 0.45rem;
+    block-size: 0.45rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .signup__status[data-pending] .signup__dot {
+    animation: signup-pulse 900ms ease-in-out infinite;
+  }
+
+  @keyframes signup-pulse {
+    0%,
+    100% {
+      opacity: 0.35;
+      scale: 0.85;
+    }
+    50% {
+      opacity: 1;
+      scale: 1.1;
+    }
+  }
+
+  .signup__action {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.45rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-1);
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+    color: var(--ink);
+    font-size: inherit;
+    font-weight: 620;
+    line-height: 1.25;
+    transition:
+      border-color 140ms var(--ease-out),
+      background-color 140ms var(--ease-out);
+
+    &:hover {
+      border-color: var(--ink);
+      background: color-mix(in oklab, var(--ink) 12%, transparent);
+    }
+  }
+
+  .signup__hint {
+    font-size: var(--step--2);
+    line-height: 1.45;
+  }
+
   .signup__trap {
     position: absolute;
     inline-size: 1px;
@@ -35,5 +326,36 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signup__field,
+  .signup__leading,
+  .signup__clear,
+  .signup__submit-label,
+  .signup__action {
+    transition: none;
+  }
+  .signup__status[data-pending] .signup__dot {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .signup__field {
+    border-color: CanvasText;
+
+    &:focus-within {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+
+    &[data-state="error"] {
+      border-color: Mark;
+      box-shadow: inset 0 0 0 1px Mark;
+    }
   }
 }
