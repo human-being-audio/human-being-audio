@@ -7,16 +7,16 @@ import reel
 
 class Reel(unittest.TestCase):
     def test_chapter_boundaries(self):
-        text = reel.metadata(["Datum", "Strike Body"])
+        text = reel.metadata(["Kick Stencil", "Strike Body"])
         self.assertIn("START=56000\nEND=112000\ntitle=Strike Body", text)
         chapters = [
-            {"start_time": 0, "end_time": 56, "tags": {"title": "Datum"}},
+            {"start_time": 0, "end_time": 56, "tags": {"title": "Kick Stencil"}},
             {"start_time": 56, "end_time": 112, "tags": {"title": "Strike Body"}},
         ]
-        reel.verify_chapters(chapters, ["Datum", "Strike Body"])
+        reel.verify_chapters(chapters, ["Kick Stencil", "Strike Body"])
         chapters[1]["start_time"] = 56.021333
         with self.assertRaisesRegex(ValueError, "chapter"):
-            reel.verify_chapters(chapters, ["Datum", "Strike Body"])
+            reel.verify_chapters(chapters, ["Kick Stencil", "Strike Body"])
 
     def test_caption_offsets_and_numbering(self):
         cues = [{"text": "A", "startMs": 1800, "endMs": 4000}, {"text": "B", "startMs": 51800, "endMs": 53645}]

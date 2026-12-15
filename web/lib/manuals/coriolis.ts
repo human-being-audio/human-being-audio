@@ -1,14 +1,14 @@
-// Coriolis's manual: its pages and every parameter, as products/coriolis's code makes them
+// Orbit Tension's manual: its pages and every parameter, as products/coriolis's code makes them
 // (core/include/co/params.h, field_law.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Coriolis is a four-node cross-feedback modulation, nonlinear resonance and live audio-morphing space effect. Load any of eight hardware-derived engines — Phaser-DDL, Doppler, Van der Pol, Cavity, Octa-Chorus, Vortex, Micro-Pitch and Non-Lin Halo — into Nodes A, B, C and D, wire them through Serial, Dual, Quad or Cross topologies with bipolar cross-feedback regulated by a passive energy tank, and perform live from the Orbital Morph Arena.",
+    "Orbit Tension is a four-node cross-feedback modulation, nonlinear resonance and live audio-morphing space effect. Load any of eight hardware-derived engines — Phaser-DDL, Doppler, Van der Pol, Cavity, Octa-Chorus, Vortex, Micro-Pitch and Non-Lin Halo — into Nodes A, B, C and D, wire them through Serial, Dual, Quad or Cross topologies with bipolar cross-feedback regulated by a passive energy tank, and perform live from the Orbital Morph Arena.",
     "Every response curve in the editor (asymmetric 4–12 stage Phaser-DDL, three-band Tunable Cavity, Van der Pol phase portrait, 3D binaural Doppler orbit, ESP wet bus saturation, LR4 Mono Sub Shield and the 23-model Post Filter with 1 kHz Tilt) is drawn from the shared equations in field_law.h, keeping what you see locked to what plays.",
   ],
   quickStart: [
-    "Insert Coriolis on a Reese bass, drum break, synth pad, cowbell stab, vocal or return bus. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for Env to Morph and wet Duck.",
+    "Insert Orbit Tension on a Reese bass, drum break, synth pad, cowbell stab, vocal or return bus. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for Env to Morph and wet Duck.",
     "Drag the glowing orb inside the Orbital Morph Arena sideways to sweep Morph and up and down to sweep Swirl. Click SPRING to arm critically damped elastic return on mouse-up, toggle SYNC to lock Phaser-DDL, Doppler, Octa-Chorus, Vortex and Non-Lin Halo to host tempo, or click MUTATE for a single-undo curated FX randomization.",
     "Shift-click any Node Orb (A, B, C or D) in the arena to mute or unmute it instantly, right-click a Node Orb to swap its engine without leaving the Stage, or click FREEZE to hold active delay and halo loops indefinitely.",
     "Click any of the seven live stations beneath the arena (Node A, Node B, Node C, Node D, Routing, Tone, Output) to inspect and sculpt its interactive graph, or use the eight loudness-compensated macros along the foot of the window.",
@@ -20,7 +20,7 @@ const manual: ProductManual = {
       title: "Play the growl from a ghost snare",
       preset: "Reese VDP Snarl",
       setup:
-        "Hold a Reese across two bars. Make a separate audio track with a short snare on the last sixteenth of beat two and a quieter one on beat four. Feed that track to Coriolis’s sidechain before its fader and turn the fader down.",
+        "Hold a Reese across two bars. Make a separate audio track with a short snare on the last sixteenth of beat two and a quieter one on beat four. Feed that track to Orbit Tension’s sidechain before its fader and turn the fader down.",
       steps: [
         "Keep Serial routing and Mono Below at 120 Hz with Sub Shield on. On the matrix page set Motion to 0% to stop Mod 1 moving Node A’s Tune.",
         "On Output set Follower to Sidechain and Duck to 0%. Start with Attack at 3 ms and Release at 110 ms. The two snare accents should register separately on the follower graph.",
@@ -35,7 +35,7 @@ const manual: ProductManual = {
       title: "Fold a percussion echo into a pitched fill",
       preset: "Vortex Cycloid Scatter",
       setup:
-        "Insert Coriolis on a track with a clipped metal hit on beat three and a softer copy on beat four. Leave the first beat of the next bar empty so you can hear where the fill ends.",
+        "Insert Orbit Tension on a track with a clipped metal hit on beat three and a softer copy on beat four. Leave the first beat of the next bar empty so you can hear where the fill ends.",
       steps: [
         "Keep Dual routing. Set Node C’s Level and Routing’s Spiral to 0% to hear the Vortex lane without the Doppler part feeding back across it.",
         "Turn Motion and Env to Morph down to 0%. Leave Sync on. Set Node A’s Time to 57% for an eighth-note base at the project tempo. The six taps spread around that timing.",
@@ -54,9 +54,9 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "Coriolis follows the studio layout: top bar, stage, deck of seven stations and the macro bar. The stage pairs the live Orbital Morph Arena on the left with the quick-access Topology, Mutate, Spring, Sync, Freeze, Morph, Swirl, Spiral, Env to Morph and Mix rail on the right.",
+    "Orbit Tension follows the studio layout: top bar, stage, deck of seven stations and the macro bar. The stage pairs the live Orbital Morph Arena on the left with the quick-access Topology, Mutate, Spring, Sync, Freeze, Morph, Swirl, Spiral, Env to Morph and Mix rail on the right.",
     "Inside the Orbital Morph Arena, Nodes A, B, C and D illuminate with their live audio level and orbiting phase markers, linked by glowing violet and cyan feedback filaments showing real-time cross-feedback energy along B to A, D to C and Spiral paths. When Env to Morph is active, a live tether pulls the orb dynamically from its rest anchor.",
-    "Seven live stations run beneath the arena: Node A, Node B, Node C, Node D, Routing, Tone and Output. The source strip at top right holds M1 to M4, Morph, Swirl, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Morph and Swirl open Routing, Env opens Output, and the others open the 32-slot matrix. Coriolis opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
+    "Seven live stations run beneath the arena: Node A, Node B, Node C, Node D, Routing, Tone and Output. The source strip at top right holds M1 to M4, Morph, Swirl, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Morph and Swirl open Routing, Env opens Output, and the others open the 32-slot matrix. Orbit Tension opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
     {
@@ -98,7 +98,7 @@ const manual: ProductManual = {
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each provide Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes with Sync, Retrig, Envelope, Free and Free R modes, plus Follow and Ratio linking and Straight/Dotted/Triplet feel with Swing. Host automation reaches Mod 1–4 Speed and global Motion depth directly.",
         "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Sources are Mod 1 to Mod 4, Morph, Swirl, Env, Key (glided by Glide), Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros. Continuous controls across Morph Field, Nodes A–D, Tone & Space, Output and Motion are destinations.",
-        "Every one of Coriolis’s 36 factory presets ships with eight bespoke, loudness-compensated macros mapped to host parameters 1 to 8 while leaving at least four free matrix slots for your own routes.",
+        "Every one of Orbit Tension’s 36 factory presets ships with eight bespoke, loudness-compensated macros mapped to host parameters 1 to 8 while leaving at least four free matrix slots for your own routes.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

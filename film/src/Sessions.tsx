@@ -7,6 +7,8 @@ import {
   useCurrentFrame,
   useDelayRender,
 } from "remotion";
+import { loadFont } from "@remotion/fonts";
+import { Wordmark } from "./Wordmark";
 import { Video, Audio } from "@remotion/media";
 import { Brand, face, ink, mono, move, paper, ramp } from "./Design";
 import direction from "../series/direction.json";
@@ -14,6 +16,15 @@ import cuts from "../series/takes/cuts.json";
 import effects from "../series/effects/chapters.json";
 import instruments from "../series/instruments/chapters.json";
 import studio from "../../studio.json";
+
+void loadFont({
+  family: "Editor Inter",
+  url: new URL(
+    "../../modules/visage-ui/fonts/Inter-Regular.ttf",
+    import.meta.url,
+  ).href,
+  weight: "400",
+});
 
 type Slug = keyof typeof direction;
 type Props = { slug: Slug };
@@ -280,6 +291,26 @@ const Take = ({ slug, i, trace }: Props & Wave & { i: number }) => {
             height: 1600 * gain,
           }}
         />
+        {!tight && <Wordmark title={title(slug)} gain={gain} />}
+        {!tight && slug === "valence" && i === 2 && (
+          <svg
+            style={{ ...pad(114 * gain, 1143 * gain), background: "#0b0b0d" }}
+            width={612 * gain}
+            height={34 * gain}
+            viewBox="0 0 612 34"
+          >
+            <text
+              x={6}
+              y={26}
+              fontFamily="Editor Inter"
+              fontSize={23}
+              fontWeight={400}
+              fill="#727174"
+            >
+              LFOs and macros to {title(slug)}&apos;s continuous controls.
+            </text>
+          </svg>
+        )}
       </div>
       {tight ? (
         <>

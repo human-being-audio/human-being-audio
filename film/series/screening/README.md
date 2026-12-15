@@ -11,7 +11,7 @@ Open `index.html` directly in a browser. Keep it next to `Sessions/` and `Curren
 Run from `film/` with the prepared mark and fonts in `public/`. The generator uses Python 3.12 and the standard library. To refresh an existing screening, point it at the folder containing `Current/` and `Sessions/`. It replaces `index.html` and leaves both media folders unchanged.
 
 ```sh
-archive="$HOME/Movies/HBA - Product Sessions"
+archive="$HOME/Movies/HBA - Catalogue 2026-12-14/Sessions"
 python3 series/screening/screening.py "$archive"
 ```
 
@@ -31,4 +31,4 @@ python3 -m unittest discover -s series/screening
 node series/screening/verify.cjs "$dest"
 ```
 
-The browser check uses the website’s installed Playwright package and headless Chrome in a fresh browser profile. It needs Datum and at least one other finished draft. It checks every current and available draft source, chapter jumps, position recall, captions, playlist advance, note persistence and export. It does not write notes to the reviewer’s profile.
+The browser check uses the website’s installed Playwright package and headless Chrome in a fresh browser profile. It needs Kick Stencil and at least one other finished draft. It checks every current and available draft source, chapter jumps, position recall, captions, playlist advance, note persistence and export. It does not write notes to the reviewer’s profile.

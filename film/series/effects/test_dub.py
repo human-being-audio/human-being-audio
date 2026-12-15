@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Measure the actual Remanence master, including any returns added in the edit."""
+"""Measure the actual Sendust master, including any returns added in the edit."""
 import unittest
 from pathlib import Path
 

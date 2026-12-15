@@ -1,4 +1,4 @@
-// Valence: a wavetable as a landscape. Across is one cycle of the wave, deep is the frame, and the
+// HBA-2X9: a wavetable as a landscape. Across is one cycle of the wave, deep is the frame, and the
 // table morphs sine → saw → square from front to back. Slice sets how many harmonics the band
 // limit lets through, Formant shifts the morph, Open the amplitude; a playhead scans the frames on
 // the bar.

@@ -11,14 +11,14 @@ The 52 bars of F minor run 72.8 seconds. One beat spans 16,800 samples. Each bar
 | Bar | What to listen for |
 | --- | --- |
 | 0 | Two bass voices trade the hook against the saw motif. |
-| 4 | Datum plays Neuro Core 52. A filtered echo pulls the kick click to the sides. |
+| 4 | Kick Stencil plays Neuro Core 52. A filtered echo pulls the kick click to the sides. |
 | 8 | Strike Body adds Neuro Crack 185Hz, Layered Neuro Clap, Razor Neuro Hat and percussion. |
 | 12 | Tract Form opens and closes the vowel on sustained notes from Throat Formant. |
-| 16 | Lineage answers with Bristol Chest Roller and a moving second filter. |
-| 20 | Valence stretches Saw Stack Cathedral through four chords. |
-| 24, 26 | Play one Valence stab phrase dry, then the same audio through Aperture's Breathing Vault at 69% mix. The source synth delay and reverb are off. |
+| 16 | Subprint answers with Bristol Chest Roller and a moving second filter. |
+| 20 | HBA-2X9 stretches Saw Stack Cathedral through four chords. |
+| 24, 26 | Play one HBA-2X9 stab phrase dry, then the same audio through Lumenverb's Breathing Vault at 69% mix. The source synth delay and reverb are off. |
 | 28, 29, 31 | Play the drum phrase clean, then the Livecut Redux Cutter's wet bus with CutProc11 repeats and gates, then WarpCut Drill. |
-| 32 | A pitched snare roll and reversed Aperture tail lift the chords. |
+| 32 | A pitched snare roll and reversed Lumenverb tail lift the chords. |
 | 36, 40, 44 | Return to the hook, swap the bass voices, then move the melody up and answer it in stereo. |
 | 48 | Resolve to the F minor chord, with space for the brand line. |
 

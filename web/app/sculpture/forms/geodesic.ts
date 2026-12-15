@@ -1,4 +1,4 @@
-// Continuum: optimal transport drawn as light. Strands carry each slice of a source spectrum to its
+// Resolvent: optimal transport drawn as light. Strands carry each slice of a source spectrum to its
 // place in the target along the cheapest path; in one dimension that map is monotone, so no two
 // strands ever cross. Formant warps the target distribution, Open bows the paths, and pulses run
 // from source to target as the spectrum moves.

@@ -90,7 +90,7 @@ def prepare(slug):
     total = np.concatenate(mix)
     gain = min(
         10 ** ((-16 - meter.integrated_loudness(total)) / 20),
-        0.8 / np.max(abs(signal.resample_poly(total, 4, 1))),
+        10 ** (-2 / 20) / np.max(abs(signal.resample_poly(total, 4, 1))),
     )
     total *= gain
     print(slug, meter.integrated_loudness(total), "LUFS", flush=True)

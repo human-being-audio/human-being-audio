@@ -1,26 +1,26 @@
-// Remanence's manual: its pages and every parameter, as products/remanence's code makes them
+// Sendust's manual: its pages and every parameter, as products/remanence's code makes them
 // (core/include/rm/params.h, tape.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Remanence is a tape echo you play. A Jiles–Atherton hysteresis tape head, biased so a quiet echo returns at exactly the Feedback you set, records onto a four-head tape loop with wow, flutter, an in-loop dub filter and Single, Ping-Pong, Multi-Tap or Kronecker 4×4 feedback, held in bounds up to 115% by a passive energy tank.",
+    "Sendust is a tape echo you play. A Jiles–Atherton hysteresis tape head, biased so a quiet echo returns at exactly the Feedback you set, records onto a four-head tape loop with wow, flutter, an in-loop dub filter and Single, Ping-Pong, Multi-Tap or Kronecker 4×4 feedback, held in bounds up to 115% by a passive energy tank.",
     "Around the loop sit a dispersive spring tank, Smear that blurs each repeat toward reverb, Loop Shift that pitches every repeat up or down, Varispeed that bends the whole tape through an inertial motor, and reversed heads. Turn on Tape Bus to run the head on dry tracks, or keep the low end mono with the LR4 Sub Anchor.",
   ],
   quickStart: [
-    "Insert Remanence on a track or Send bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output, with an optional stereo sidechain input. On a Send track, set Mix to 100% and switch on Lock Mix on the Output page so changing presets keeps the return purely wet.",
+    "Insert Sendust on a track or Send bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output, with an optional stereo sidechain input. On a Send track, set Mix to 100% and switch on Lock Mix on the Output page so changing presets keeps the return purely wet.",
     "A new instance opens on Init: Ferric 15 IPS tape and a Dotted 1/8. Ping-Pong echo at 48% Feedback and 36% Mix, Sub Anchor below 110 Hz, and eight macros: Oxide, Dub, Darken, Shimmer, Drift, Spring, Haze and Echo.",
     "Drag the handle in the Echo Field: left and right is the echo time, up and down is Feedback, both in one move. With Sync on it lands on note values; turn Sync off to place it anywhere. The curves behind it show how long the echoes ring, and the band at the top is the bloom, from the lowest Feedback at which the loop can grow on its own: 100%, or lower with the dub filter's RESONANCE up.",
     "Play the pads beside the tape loop: tap Throw, Reverse, Freeze or Brake to latch it, hold it to play it only while held, and hit Kick to crash the spring. Hold the tape loop itself to brake the tape under your thumb, and turn the mouse wheel over it to bend Varispeed a semitone at a time.",
     "Open the library from the preset name to explore all 48 factory presets across Dub Echo, Experimental, Slap & Room, Tape Bus, Multi-Tap and Lo-Fi & Drift.",
-    "To play Remanence from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse: Spring Kick knocks the spring on every note, and the others act while a note is held.",
+    "To play Sendust from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse: Spring Kick knocks the spring on every note, and the others act while a note is held.",
   ],
   examples: [
     {
       title: "Throw one rimshot across the bar line",
       preset: "MIDI Dub Throw",
       setup:
-        "Insert Remanence on a percussion loop with a rim on beat two and a shaker on the following offbeat. Route a separate MIDI track to the effect. Catch only the rim, then decide whether its fourth tap or the kick gets the downbeat.",
+        "Insert Sendust on a percussion loop with a rim on beat two and a shaker on the following offbeat. Route a separate MIDI track to the effect. Catch only the rim, then decide whether its fourth tap or the kick gets the downbeat.",
       steps: [
         "On Dub Loop, change MIDI Door from Freeze to Send Throw. Set Feedback and Resonance to 0%. You can now hear the four playback heads without regeneration.",
         "Turn off Tape Bus for a clean original and set Mix to 35%. Draw one MIDI note starting just before the rim and ending a sixteenth later. Leave Throw off.",
@@ -41,7 +41,7 @@ const manual: ProductManual = {
       title: "Get more note out of a short bass",
       preset: "Ferric Bus Glue",
       setup:
-        "Put Remanence after a bass instrument. Play a held A at 55 Hz, then three short notes on A, C and D. Listen alongside a kick on a separate track. The second harmonic of A at 110 Hz can help that short note carry.",
+        "Put Sendust after a bass instrument. Play a held A at 55 Hz, then three short notes on A, C and D. Listen alongside a kick on a separate track. The second harmonic of A at 110 Hz can help that short note carry.",
       steps: [
         "Keep Tape Bus on and set Mix to 0%. Only the dry path is audible, and it runs through the tape. On Tone, keep Mono Sub Anchor on at 90 Hz so the bottom octave stays centred.",
         "Set Head Bump to 0%. Compare Drive at 20% and 55%, trimming Output to match the apparent level. Listen for the short notes gaining an edge before the attack starts to flatten.",
@@ -56,7 +56,7 @@ const manual: ProductManual = {
   layout: [
     "The window follows the studio layout: the top bar, the stage, the deck of pages and the macro bar. The stage is played live. On its left is the Echo Field, echo time across and Feedback up, with the heads' times marked along its floor and Sync, Pattern and Routing in its header: click one to change it.",
     "In the middle the tape loop turns: the tape carries what has been recorded, the record head writes at the top and the four playback heads sit at their echo times around it, with the time, Feedback and how long the echoes ring at its centre. On the right are the five perform pads: Throw, Kick, Reverse, Freeze and Brake.",
-    "Along the foot of the stage sit six stations: Tape, Heads, Dub Loop, Space, Tone and Output. Click any station to open its page in the deck. The source strip at the top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and the matrix. Remanence opens at 1280 × 800, or scaled to fit smaller screens; the size readout at the top right opens a menu from 70% to 200%, remembered per session.",
+    "Along the foot of the stage sit six stations: Tape, Heads, Dub Loop, Space, Tone and Output. Click any station to open its page in the deck. The source strip at the top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and the matrix. Sendust opens at 1280 × 800, or scaled to fit smaller screens; the size readout at the top right opens a menu from 70% to 200%, remembered per session.",
   ],
   pages: [
     {
@@ -105,7 +105,7 @@ const manual: ProductManual = {
       title: "Output",
       body: [
         "Output combines level staging, equal-power dry/wet MIX, sidechain ducking, peak limiting and MIDI Key glide. Lock Mix (Send mode) preserves Mix when loading presets on a Send track. INPUT trims level before the tape and echo stages; OUTPUT trims the final blend before the limiter.",
-        "The envelope follower listens to either main Input or Sidechain with configurable SENS, ATTACK and RELEASE, driving DUCK to tuck echoes cleanly under kicks or vocals. With Limit on, a constant-latency look-ahead peak limiter holds peaks at CEILING; Remanence reports its latency and accurate −90 dBFS tail length to the host.",
+        "The envelope follower listens to either main Input or Sidechain with configurable SENS, ATTACK and RELEASE, driving DUCK to tuck echoes cleanly under kicks or vocals. With Limit on, a constant-latency look-ahead peak limiter holds peaks at CEILING; Sendust reports its latency and accurate −90 dBFS tail length to the host.",
       ],
       sections: ["Output"],
     },
@@ -135,7 +135,7 @@ const manual: ProductManual = {
       "Up to 115%; the loop’s level is held in bounds however high it goes.",
     dubCutoff: "A 12 dB/oct low-pass, from 120 Hz to 16 kHz.",
     sendThrow: "The input opens and closes over 8 ms, so the tails ring on.",
-    freeze: "While it is on, Remanence tells your host its tail never ends.",
+    freeze: "While it is on, Sendust tells your host its tail never ends.",
     brake: "The echoes fall up to 750 ms behind as the tape slows.",
     dubThrow:
       "With Gated send on it opens the gate; off, it pushes the echo’s input up.",
@@ -147,11 +147,11 @@ const manual: ProductManual = {
     wear: "It also delays the right side very slightly.",
     mix: "With Tape Bus on, 0% plays the dry through the tape.",
     midiMode:
-      "Spring Kick knocks the spring on each note; every other mode acts only while a note is held. In Freeze, Remanence tells your host its tail never ends.",
+      "Spring Kick knocks the spring on each note; every other mode acts only while a note is held. In Freeze, Sendust tells your host its tail never ends.",
     envSource:
       "While the host’s sidechain input is off, Sidechain hears the input.",
     limit:
-      "Its look-ahead is part of the latency Remanence reports to your host, on or off.",
+      "Its look-ahead is part of the latency Sendust reports to your host, on or off.",
     glide: "Not a modulation destination.",
     mixLock: "Presets, undo and A/B leave Mix Lock itself alone.",
     "mod{n}Speed": "The only one of a modulator’s values a host can automate.",

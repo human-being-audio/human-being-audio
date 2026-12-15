@@ -23,6 +23,14 @@ class Sessions(unittest.TestCase):
             self.assertRegex(e["tint"], r"^#[0-9a-f]{6}$")
             self.assertIn(e["metal"], ("pulse", "orbit", "fold", "flare", "drift", "bloom"))
 
+    def test_effect_credits_match_current_names(self):
+        effects = json.loads(Path("series/effects/chapters.json").read_text())
+        credits = {
+            part for episode in effects.values() for row in episode for part in row["source"].split(" + ")
+        }
+        stems = {"drums", "Drums", "lead", "bass", "Full mix", "Modelled guitar"}
+        self.assertFalse(credits - set(s.RELEASED.values()) - stems, "Credit the current product names")
+
     def test_decisions(self):
         items = [{"title": "Early", "detail": "Filtered chords", "source": "Source stem"} for _ in range(4)]
         s.validate(items)

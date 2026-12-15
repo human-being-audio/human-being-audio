@@ -1,4 +1,4 @@
-// Recoil: sixteen accelerating ballistic hit pillars compressing along a parabolic rhythm-to-pitch
+// Hitglide: sixteen accelerating ballistic hit pillars compressing along a parabolic rhythm-to-pitch
 // arc across a glowing cyan 30 Hz fusion horizon, terminating in a vertical Beat-1 lock bar.
 
 import type { FormBuilder } from "./index.ts";

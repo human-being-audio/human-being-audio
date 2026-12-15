@@ -1,4 +1,4 @@
-// Conduit: a cross-track acoustic force field drawn as light. Two phase-locked poles sit on the
+// Phase Weld: a cross-track acoustic force field drawn as light. Two phase-locked poles sit on the
 // central axis while twenty-four Bark field lines part symmetrically into stereo wings around the
 // corridor. Open widens the parting halo, Formant shifts the focus waist, Chaos stirs magnetic
 // shimmer, and a hit locks the equatorial 0° phase ring in emerald fire.
