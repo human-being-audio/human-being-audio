@@ -78,6 +78,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/shape_banks.cpp
         src/kit/shapes.cpp
         src/kit/shell.cpp
+        src/kit/snapshot_main.cpp
         src/kit/text.cpp
         src/kit/tip.cpp
         src/kit/top_bar.cpp
@@ -93,4 +94,7 @@ if(NOT TARGET hba_studio_kit)
         target_compile_options(hba_studio_kit PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
     endif()
     target_link_libraries(hba_studio_kit PUBLIC hba_visage_ui hba_core visage)
+    # The harness's command line (src/kit/snapshot_main.cpp) reads a test preset's HBA_DISPLAY_SCALE with the tests'
+    # helper. Only a harness calls it, so no plug-in's binary takes that object from the archive.
+    target_link_libraries(hba_studio_kit PRIVATE hba_core_testing)
 endif()

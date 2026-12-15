@@ -805,8 +805,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   the Terrain page. The stations under the stage are raw clicks (no AX node) at window y 460: Terrain 86, Grain 215,
   Filter 344, Envelopes 473, Halo 602; the source strip at window y 461: M1 832, M2 868, M3 905, M4 942, Matrix 1234.
   The stage and deck show hover tips: keep the pointer off the editor during a take.
-- `ts-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
-  2560x1600: focus 0 Terrain .. 4 Halo, 5 Motion (tab 0-3 Mod 1-4, 4 Matrix). Use it to plan crops before recording.
+- `ts-ui-snapshot <png> <preset.json> <focus> <tab> --play --display-scale 2` (in the dev build's `ui/`) draws any page
+  offline at 2560x1600: focus 0 Terrain .. 4 Halo, 5 Motion (tab 0-3 Mod 1-4, 4 Matrix). Use it to plan crops before recording.
 - No 1:1 detail is clean on every edge: the deck's left text column reaches x ≈ 660 px and the value tapes start at
   x ≈ 1848, so a 1920-wide crop cuts one of them. Details sit at (640, 440) with covers over what the left edge cuts:
   FILTER's tail `[640, 858, 22, 24]` and the description's `[640, 1117, 26, 28]`; on the Filter page the selected
@@ -845,9 +845,9 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   page every time its window opens. The station strip's tabs are hotspots ("Exciter deck" .. "Morph & Gestures
   deck") at window y 460: Exciter 73, Resonator 174, Body·Form 276, Space 377, Voicing 478, Morph·EG 580. A press on
   the chamber switches to Exciter and drags Strike Pos: change pages only from the strip.
-- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play` (dev build's `ui/`) draws any page at 2560x1600: focus 0
-  Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4, 4 Matrix, 5
-  Responses), 7 Library.
+- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play --display-scale 2` (dev build's `ui/`) draws any page at
+  2560x1600: focus 0 Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4,
+  4 Matrix, 5 Responses), 7 Library.
 - Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's
   bottom), `[640, 520, 552, 312]` (the chamber card), `[640, 846, 10, 72]` (the Body·Form plate's edge), `[640, 1110,
   30, 32]` (the description's first line) and `[640, 1500, 170, 92]` (macro slot 3). After them only the two
@@ -902,8 +902,8 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
     Voicing 583. The source strip's Matrix tab is at (1236, 459).
   - The caliper is playable (a press plays a note; a drag moves the loop window or the clock), so click only the
     station tabs.
-- `vn-ui-snapshot <png> <preset.json> <focus> <tab> --play` (in the dev build's `ui/`) draws any page offline at
-  2560x1600. Focus 0 Source .. 6 Voicing, 7 Motion (tab 0-5 lanes, 6 Matrix, 7 Responses).
+- `vn-ui-snapshot <png> <preset.json> <focus> <tab> --play --display-scale 2` (in the dev build's `ui/`) draws any page
+  offline at 2560x1600. Focus 0 Source .. 6 Voicing, 7 Motion (tab 0-5 lanes, 6 Matrix, 7 Responses).
 - Details. A 1920-wide crop cuts the caliper card's buttons and the selected station at x 640. Cover these:
   - caliper buttons `[640, 750, 32, 60]` (in card colour)
   - the station `[640, 845, 100, 80]`

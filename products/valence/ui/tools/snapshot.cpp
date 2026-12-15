@@ -5,6 +5,7 @@
 
 #include <hba/kit/script.h>
 #include <hba/kit/snapshot_gestures.h>
+#include <hba/kit/snapshot_main.h>
 
 #include <array>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 #include <fstream>
@@ -217,13 +219,14 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
 } // namespace
 
 // Script mode: vl-ui-snapshot --script <file> [preset.json]. The language is the kit's (hba/kit/script.h).
-int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShots) {
+int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShots, float displayScale) {
     std::ifstream in(scriptPath);
     if (!in) {
         std::cerr << "vl-ui-snapshot: failed to open script '" << scriptPath << "'\n";
         return 2;
     }
     vl::ui::Editor editor(model, [] {});
+    editor.shell().setDisplayScale(displayScale);
     editor.shell().openOffscreen(vl::ui::kDefaultWidth, vl::ui::kDefaultHeight);
     editor.shell().advance(30);
     hba::kit::ScriptHooks hooks;
@@ -236,7 +239,11 @@ int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShot
 }
 
 // vl-ui-snapshot <out.png> [preset.json] [focus 0..6] [tab] [route 0..3] [satPost 0|1] [silent 0|1] [width height]
+// Either form takes --display-scale S, the kit harness's (hba/kit/snapshot_main.h).
 int main(int argc, char** argv) {
+    const std::optional<float> displayScale = hba::kit::takeDisplayScale(argc, argv, "vl-ui-snapshot");
+    if (!displayScale)
+        return 2;
     const std::string out = argc > 1 ? argv[1] : "valence-snapshot.png";
     SnapshotModel model;
     if (out == "--script" && argc > 2) {
@@ -249,7 +256,7 @@ int main(int argc, char** argv) {
             model.loadPresetFile(argv[at]);
             model.loadBank(argv[at]);
         }
-        return runScript(argv[2], model, saveShots);
+        return runScript(argv[2], model, saveShots, *displayScale);
     }
     if (argc > 2 && std::string(argv[2]) != "-")
         model.loadPresetFile(argv[2]);
@@ -266,6 +273,7 @@ int main(int argc, char** argv) {
         editor.setFocus(std::atoi(argv[3]), argc > 4 ? std::atoi(argv[4]) : 0);
     const int width = argc > 8 ? std::atoi(argv[8]) : vl::ui::kDefaultWidth;
     const int height = argc > 9 ? std::atoi(argv[9]) : vl::ui::kDefaultHeight;
+    editor.shell().setDisplayScale(*displayScale);
     editor.renderToPng(out, width, height);
     std::cout << "Saved " << out << "\n";
     return 0;

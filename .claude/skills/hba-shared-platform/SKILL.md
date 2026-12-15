@@ -94,7 +94,8 @@ Each step ends when its condition holds.
    - Audio: render every preset with the product's CLI renderer at the base and at the head, and compare the WAVs
      byte for byte. Compare test signals and library fingerprints sample for sample.
    - Pictures: run each product's `<ns>-ui-snapshot` over every script in its `tests/ui/scripts` (what its
-     `ui.script.*` tests run) at the base and at the head, keeping the PNGs. The exit codes must match.
+     `ui.script.*` tests run) at the base and at the head, keeping the PNGs, at `--display-scale 1` and `2`
+     (a change to text or layout can differ at one only). The exit codes must match.
      The only PNG differences allowed are known noise: library fingerprint bars that fill in asynchronously, and
      a 1/255 rounding.
 

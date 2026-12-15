@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The off-screen harness's command line, one for every product's <ns>-ui-snapshot:
-//   <ns>-ui-snapshot --script FILE [--no-shots] [preset.json]
-//   <ns>-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [width height] [--play]
+//   <ns>-ui-snapshot --script FILE [--no-shots] [preset.json] [--display-scale S]
+//   <ns>-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [width height] [--play] [--display-scale S]
 // A script drives the editor at its design size, in the language of script.h, and its exit code is the script's: a
 // UI test. A shot draws one page at the design size (or width x height), the springs settled, a note held through it
 // with --play. A preset loads with the presets beside it as the library's bank, where the model offers loadBank.
-// Exit code 2: no arguments, or a preset or script that cannot be read.
+// Either draws at the display's scale S: 1 unless asked, whatever the machine's screen, so a picture or a test is the
+// same on every machine; 2 draws as a Retina display does (a 1280x800 editor as 2560x1600), 1.25 and 1.5 as Windows'
+// 125 % and 150 %. A test preset asks every ui.script test for one through HBA_DISPLAY_SCALE.
+// Exit code 2: no arguments, a preset or script that cannot be read, or a display's scale that is not one.
 #pragma once
 
 #include "script.h"
@@ -22,6 +25,16 @@
 
 namespace hba::kit {
 
+inline constexpr const char* kDisplayScaleOption = "--display-scale";
+inline constexpr const char* kDisplayScaleVariable = "HBA_DISPLAY_SCALE";
+inline constexpr float kMinDisplayScale = 1.0f;
+inline constexpr float kMaxDisplayScale = 4.0f;
+
+// The display's scale a harness draws at: --display-scale S, which it takes out of argv (every one, the last saying
+// the scale), else HBA_DISPLAY_SCALE, else 1. Nothing, with the reason on stderr, for a scale outside
+// kMinDisplayScale..kMaxDisplayScale or not a number.
+std::optional<float> takeDisplayScale(int& argc, char** argv, const std::string& tool);
+
 // Every field but the name has an initializer, so a product names only the hooks it has: clang warns of a field a
 // designated initializer leaves out otherwise (-Wmissing-designated-field-initializers).
 struct SnapshotTool {
@@ -32,8 +45,9 @@ struct SnapshotTool {
     std::function<std::optional<float>(const std::string& key)> value = {};
     // After a preset and its bank load.
     std::function<void(const std::string& preset)> loaded = {};
-    // A shot with options of the product's own: given the whole command line in place of the standard shot.
-    std::function<int(int argc, char** argv)> shot = {};
+    // A shot with options of the product's own: given the whole command line in place of the standard shot, less the
+    // display's scale, which its shell draws at (Shell::setDisplayScale).
+    std::function<int(int argc, char** argv, float displayScale)> shot = {};
     // How long a held note plays before a shot: longer where a meter or a history must fill first.
     int playFrames = 45;
 };
@@ -46,10 +60,13 @@ template <class M, class Id> Id paramIdOf(void (M::*)(Id, float));
 template <class EditorT, class ModelT>
 int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& tool) {
     using ParamId = decltype(detail::paramIdOf(&ModelT::setParamLive));
+    const std::optional<float> displayScale = takeDisplayScale(argc, argv, tool.name);
+    if (!displayScale)
+        return 2;
     if (argc < 2 || (std::string(argv[1]) == "--script" && argc < 3)) {
         std::fprintf(stderr,
-                     "usage: %s <out.png> [preset.json|-] [focus] [tab] [width height] [--play]\n"
-                     "       %s --script FILE [--no-shots] [preset.json]\n",
+                     "usage: %s <out.png> [preset.json|-] [focus] [tab] [width height] [--play] [--display-scale S]\n"
+                     "       %s --script FILE [--no-shots] [preset.json] [--display-scale S]\n",
                      tool.name.c_str(), tool.name.c_str());
         return 2;
     }
@@ -79,6 +96,7 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
         }
         EditorT editor(model);
         Shell& shell = editor.shell();
+        shell.setDisplayScale(*displayScale);
         shell.showAt(1.0f);
         shell.advance(30);
         ScriptHooks hooks;
@@ -110,7 +128,7 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
         return runScript(in, shell, model, hooks);
     }
     if (tool.shot)
-        return tool.shot(argc, argv);
+        return tool.shot(argc, argv, *displayScale);
     bool play = false;
     std::vector<std::string> args;
     for (int i = 2; i < argc; ++i) {
@@ -128,6 +146,7 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
     if (play && tool.note)
         tool.note(true);
     Shell& shell = editor.shell();
+    shell.setDisplayScale(*displayScale);
     const bool sized = args.size() > 4;
     shell.openOffscreen(sized ? std::max(128, std::atoi(args[3].c_str())) : editor.defaultWidth(),
                         sized ? std::max(128, std::atoi(args[4].c_str())) : editor.defaultHeight());

@@ -89,6 +89,12 @@ runs:
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset assertions
+    # A Retina display lays text out at twice the pixels, and a click at a control's edge can land outside it there.
+    - name: Play the editor at a Retina display's scale with assertions on
+      if: inputs.product == 'diptych'
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset assertions-2x
     - name: Hold the Linux plug-ins to the requirements the website prints
       shell: bash
       working-directory: products/${{ inputs.product }}

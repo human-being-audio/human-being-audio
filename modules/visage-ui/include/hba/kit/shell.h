@@ -38,6 +38,11 @@ class Shell {
     visage::Frame& rootFrame() { return host_.window(); }
 
     enum class Pointer { move, down, drag, up, doubleClick, wheel };
+    // The display's scale the editor draws at off-screen, from the next openOffscreen or showAt: 2 draws a design
+    // pixel as four, as a Retina display does. 1 unless set, never the main screen's, so an editor lays out and draws
+    // the same on every machine.
+    void setDisplayScale(float scale) { displayScale_ = scale; }
+    float displayScale() const { return displayScale_; }
     void openOffscreen(int width, int height);
     // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
     void showAt(float scale);
@@ -79,6 +84,7 @@ class Shell {
   private:
     Context& context_;
     float designWidth_, designHeight_;
+    float displayScale_ = 1.0f;
     hba::ui::StudioEditorWindow<Context> host_;
     EditField field_;
     std::unique_ptr<Panel> overlay_;
