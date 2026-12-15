@@ -57,7 +57,7 @@ void Shell::finish() {
 
 std::optional<TipLayout> Shell::tip() {
     auto& window = host_.window();
-    return placeTip(context_, window.width(), window.height(), window.dpiScale());
+    return placeTip(context_, window.width(), window.height());
 }
 
 void Shell::openOffscreen(int width, int height) {

@@ -49,11 +49,15 @@ inline unsigned scaleRgb(unsigned argb, float gain) {
 
 enum class Weight { regular, medium, semibold };
 
-inline visage::Font fontPx(float pixelSize, Weight weight = Weight::regular) {
+// A font for a display of `displayScale` (2 on a Retina screen). Visage draws a font at round(size x the display's
+// scale) and advances its glyphs by whole pixels at that size, so a width is only the width drawn when it is measured
+// at that scale: taken at 1x it is as much as a tenth off what a 1.25x, 1.5x or 2x display draws. A font is never made
+// without one.
+inline visage::Font fontPx(float pixelSize, float displayScale, Weight weight = Weight::regular) {
     const auto& file = weight == Weight::semibold ? fonts::Inter_SemiBold_ttf
                        : weight == Weight::medium ? fonts::Inter_Medium_ttf
                                                   : fonts::Inter_Regular_ttf;
-    return visage::Font(pixelSize, file);
+    return visage::Font(pixelSize, file, displayScale);
 }
 
 } // namespace hba::ui

@@ -44,8 +44,8 @@ tick 30
 expect cutoff1 2400 1
 expect res1 0.25 0.001
 # Route to Parallel, mid-animation and after.
-down 262 87
-up 262 87
+down 236 87
+up 236 87
 tick 8
 expect filterRouting 2
 shot t1-t1-mid.png

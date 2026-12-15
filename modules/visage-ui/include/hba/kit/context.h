@@ -59,6 +59,13 @@ struct Context {
     // A text size: scaled with the editor, but not below kMinTextPx.
     float textPx(float designSize) const { return std::max(px(designSize), std::min(designSize, kMinTextPx)); }
 
+    // The editor's window, which its host sets (hba::ui::StudioEditorWindow), and its display's scale: what text is
+    // measured at (hba::ui::fontPx).
+    // Read from the window each time, not kept: when a display's scale changes, Visage lays the window's children out
+    // again before it tells the window, and they must measure at the new one.
+    const visage::Frame* window = nullptr;
+    float displayScale() const { return window != nullptr ? window->dpiScale() : 1.0f; }
+
     // Controls a carried source can land on.
     struct ModTarget {
         visage::Frame* frame = nullptr;

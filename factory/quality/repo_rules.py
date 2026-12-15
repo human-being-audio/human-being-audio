@@ -1319,6 +1319,24 @@ def own_message_pump_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_VISAGE_FONT = re.compile(r"\bvisage\s*::\s*Font\b(?!\s*::)")
+STUDIO_FONT = "modules/visage-ui/include/hba/ui/theme.h"
+STUDIO_TEXT = (STUDIO_FONT, "modules/visage-ui/include/hba/kit/text.h", "modules/visage-ui/src/kit/text.cpp")
+
+
+def unscaled_font_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A visage::Font named anywhere but the kit's own text: only hba::ui::fontPx gives a font its display's scale.
+    Its nested names (visage::Font::kLeft, a justification) are no font."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/", "research/", "factory/")):
+        if path in STUDIO_TEXT or "/third_party/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        for match in _VISAGE_FONT.finditer(code):
+            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
 _PROCESSOR_ASYNC_UPDATER = re.compile(r"\bjuce\s*::\s*AsyncUpdater\b")
 
 

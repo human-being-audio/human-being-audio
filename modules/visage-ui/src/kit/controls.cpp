@@ -214,11 +214,13 @@ void ParamFrame::showMenu() {
 }
 
 void TokenStrip::layout(const Context& context, float width) {
-    if (!dirty_ && width == laidOutWidth_ && context.scale == laidOutScale_)
+    if (!dirty_ && width == laidOutWidth_ && context.scale == laidOutScale_ &&
+        context.displayScale() == laidOutDisplay_)
         return;
     dirty_ = false;
     laidOutWidth_ = width;
     laidOutScale_ = context.scale;
+    laidOutDisplay_ = context.displayScale();
     cells_.assign(items_.size(), Cell{});
     glow_.resize(items_.size());
     const float gap = context.px(gap_);
