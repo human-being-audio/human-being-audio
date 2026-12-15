@@ -199,7 +199,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Imprint, Motion and macros",
-        "Stamp the 14th-order Burg LPC resonances of a WAV, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
+        "Stamp the 14th-order Burg LPC resonances of an audio file, or of what just came in, into a corner of the Imprint Cube. Four Motion modulators, the envelope follower, MIDI key, bend, CC1, CC74 and aftertouch, and eight macros per preset move anything through a 32-route matrix, each route with its own curve.",
       ],
     ],
     credits:
@@ -295,7 +295,7 @@ const PRODUCT_DETAILS = {
     features: [
       [
         "Non-destructive Gen-3 Strata resampler & Freeze",
-        "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in WAV/AIFF/FLAC stems with YIN pitch detection and Lanczos resampling.",
+        "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in audio stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
         "8 Reese & digital cores, dual filters & 14 drives",
@@ -372,7 +372,7 @@ const PRODUCT_DETAILS = {
     features: [
       [
         "Saw Stack, 16 IFFT wavetables & User WAV",
-        "Layer 9-saw Saw Stack, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono WAV/AIFF/FLAC FFT resynthesis—with full-voice stereo unison and quadrature LFO phase spread.",
+        "Layer 9-saw Saw Stack, Classic VA, Formant, WavePWM, Grain Complex, TZFM or 16 mipmapped IFFT wavetables—plus drag-and-drop mono FFT resynthesis of any audio file—with full-voice stereo unison and quadrature LFO phase spread.",
       ],
       [
         "Dual filters, Bode FreqShift & 16-mode saturation",
@@ -596,7 +596,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Sample Drop, 4-Slot Hit History & Spectral-Matched Fusion",
-        "Drop WAV/AIFF/FLAC/OGG one-shots (embedded in your DAW session), lock or Pin any of the last four band-filtered live hits, and fuse PSOLA grains into a single-clock harmonic carrier (Pure, Growl, Saw, Metal or live spectral Matched) with quadrature stereo Chords over an LR4 Mono Sub Anchor.",
+        "Drop audio one-shots (embedded in your DAW session), lock or Pin any of the last four band-filtered live hits, and fuse PSOLA grains into a single-clock harmonic carrier (Pure, Growl, Saw, Metal or live spectral Matched) with quadrature stereo Chords over an LR4 Mono Sub Anchor.",
       ],
       [
         "23-Model Studio Filter, ADAA2 Drive & Hadamard Space",
@@ -692,7 +692,7 @@ const PRODUCT_DETAILS = {
     tagline:
       "Loop any sample through a 4–48 kHz converter and a sixteen-model z-plane filter.",
     alt: "Kymogram sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
-    body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped WAV, AIFF or FLAC in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
+    body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped audio file in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
     features: [
       [
         "24 built-in sources, your own sample, four play modes & three ways to play time",

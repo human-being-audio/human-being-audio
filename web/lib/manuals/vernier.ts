@@ -12,7 +12,7 @@ const manual: ProductManual = {
     "Load Kymogram on a MIDI instrument track. A new instance opens on Init: the Minor 9 Stab sample, played chromatically through the Warm Tape LP filter.",
     "Press PLAY on the caliper to hear the audition while you hold it, or HOLD to keep it sounding while you shape the sound. The chip beside them picks what the audition plays from C4: one note, Min 7, Maj 7 or 9th. Or play from a keyboard or MPE controller.",
     "Drag across the waveform to move Start, and up and down to sweep the converter's Clock. Drag the left jaw to move Start while the window's end stays put, drag the right jaw or turn the mouse wheel to set Loop Length. Hold Shift for fine moves; double-click to reset Start and Loop Length.",
-    "Drop a WAV, AIFF or FLAC anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
+    "Drop an audio file anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
     "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
   ],

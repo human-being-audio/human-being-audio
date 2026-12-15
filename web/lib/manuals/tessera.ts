@@ -12,7 +12,7 @@ const manual: ProductManual = {
     "Load Delaunay on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode).",
     "Play from a keyboard or MPE controller and drag on the 2D Voronoi terrain to move the sound. To audition with the mouse, click TOUCH: a press on the terrain then plays the cells under it (Shift-click TOUCH or scroll over it for Note, 5th, Min9 or Maj7; right-click it for its menu). Click HOLD to latch a note hands-free while you sculpt, whether TOUCH is on or not.",
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
-    "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to auto-trim silence and tessellate it immediately.",
+    "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any audio file onto the window to auto-trim silence and tessellate it immediately.",
     "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
     "Open the preset library from the top bar to browse 36 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
   ],

@@ -850,6 +850,39 @@ def _write_tree(root: Path, files: dict[str, str]) -> list[str]:
     return sorted(files)
 
 
+class AudioFileListTests(unittest.TestCase):
+    def test_no_product_lists_the_audio_file_types_by_hand(self):
+        self.assertTrue(repo_rules.audio_file_types(), f"kAudioFileExtensions not found in "
+                                                       f"{repo_rules.AUDIO_FILES_HEADER}")
+        hits = repo_rules.audio_format_list_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail("A hint or message that lists audio file types drifts from what a drop takes. Say \"an audio "
+                      "file\", or build the list with `hba::host::audioFileTypes()` (and a chooser's pattern with "
+                      "`audioFileWildcards()`) from `" + repo_rules.AUDIO_FILES_HEADER + "`:\n" + "\n".join(hits))
+
+    def test_audio_format_list_precision(self):
+        header = ('inline constexpr std::array<std::string_view, 3> kAudioFileExtensions{".wav", ".aiff",\n'
+                  '                                                                 ".flac"};\n'
+                  'const char* names = "WAV, AIFF or FLAC";\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                repo_rules.AUDIO_FILES_HEADER: header,
+                "products/a/ui/src/stage.cpp": 'draw("Drop a WAV, AIFF or FLAC");\n',
+                "modules/m/src/chooser.cpp": 'open("*.wav;*.aiff");\n',
+                "products/a/plugin/src/ok.cpp": ('draw("Drop an audio file");  // a WAV or FLAC both load\n'
+                                                 'label("Load WAV");\n'
+                                                 'tip("Pick a wavetable, then a flacon of wave shapes");\n'
+                                                 '/* "WAV, AIFF" in a comment */\n'),
+                "products/a/tests/x.cpp": 'write("a.wav"); write("b.flac"); check("WAV or FLAC");\n',
+                "products/a/tools/render.cpp": 'usage("render in.wav|in.aiff");\n',
+                "web/lib/manual.ts": 'const text = "Drop a WAV, AIFF or FLAC";\n',
+            })
+            self.assertEqual(repo_rules.audio_file_types(root), ["wav", "aiff", "flac"])
+            self.assertEqual([hit.rsplit(":", 1)[0] for hit in repo_rules.audio_format_list_hits(files, root)],
+                             ["modules/m/src/chooser.cpp:1", "products/a/ui/src/stage.cpp:1"])
+
+
 class EmailListTests(unittest.TestCase):
     def test_the_site_never_sends_a_broadcast(self):
         hits = repo_rules.broadcast_send_hits(repo_rules.tracked_files())

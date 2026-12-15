@@ -29,8 +29,8 @@ class ExportButton : public juce::TextButton {
 };
 
 // The selected clip's sound, in one line along the roll's foot: what the clip has, its print and how much of it goes
-// with the notes, Load WAV and Print sound, and whether the previews play the prints. A WAV dropped on it pairs with
-// the notes.
+// with the notes, Load audio and Print sound, and whether the previews play the prints. An audio file dropped on it
+// pairs with the notes.
 class InstrumentSound final : public juce::Component {
     using Button = juce::TextButton;
     using String = juce::String;

@@ -659,7 +659,8 @@ class Caliper final : public visage::Frame, public Live {
         case kChipMode:
             return "Chromatic, Wavescan, Slice or Loop Synth. Click for the next.";
         default:
-            return "Load an audio file as the source (" + hba::host::audioFileTypes() + "). Or drop one on the caliper.";
+            return "Load an audio file as the source (" + hba::host::audioFileTypes() +
+                   "). Or drop one on the caliper.";
         }
     }
 

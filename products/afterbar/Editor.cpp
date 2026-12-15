@@ -1868,7 +1868,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         // JUCE's MP3 reader keeps the encoder's lead-in and counts whole 1152-sample frames, so no MP3 holds whole bars
         // from beat one.
         if (file.hasFileExtension(".mp3"))
-            throw Error("An MP3 starts after beat one and pads its end. Use WAV or another lossless file.");
+            throw Error("An MP3 starts after beat one and pads its end, so its bars never line up. Export the part in "
+                        "another format.");
         Clip clip{grid};
         auto loaded = hba::host::loadAudioFile(file, {.maxFrames = maxFrames + 1});
         if (!loaded.ok())
@@ -2006,10 +2007,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         lane.setVoice(Voice::drums);
     }
     void browse(bool project) {
+        const String pattern = project ? String("*.afterbar") : "*.mid;*.midi;" + hba::host::audioFileWildcards();
         chooser = std::make_unique<FileChooser>(project ? String("Open project")
                                                         : "Import into " + String(view.lane().name) + " " +
                                                               slotName(view.lane().pick),
-                                                File{}, project ? String("*.afterbar") : "*.mid;*.midi;" + hba::host::audioFileWildcards());
+                                                File{}, pattern);
         chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles |
                                  (project ? 0 : FileBrowserComponent::canSelectMultipleItems),
                              [this](const FileChooser& dialog) {

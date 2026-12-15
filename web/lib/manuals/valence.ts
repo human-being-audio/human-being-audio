@@ -14,7 +14,7 @@ const manual: ProductManual = {
     "On the beam, drag the FILTER 1 plate up and down to sweep its cutoff, and sideways to set its resonance. Drag the SATURATE block up and down for Drive.",
     "Click a station under the beam (SOURCE, MIX, FILTER 1, SATURATE, FILTER 2, SPACE or OUT) to open its page in the deck. On the Source page, pick Osc 1’s mode and table.",
     "Change ROUTE at the top left of the beam to hear the filters in series, in parallel or split between the oscillators.",
-    "Drop a .wav, .aif, .aiff or .flac file on the window to turn it into the User WAV table. Osc 1 switches to it straight away.",
+    "Drop an audio file on the window to turn it into the User WAV table. Osc 1 switches to it straight away.",
   ],
   examples: [
     {

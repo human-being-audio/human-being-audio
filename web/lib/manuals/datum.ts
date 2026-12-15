@@ -72,7 +72,7 @@ const manual: ProductManual = {
       title: "Impact",
       body: [
         "The impact is the transient struck over the core, and Click sets its level. BEATER is the beater: Felt, Wood, Plastic, Leather, Metal or Dirac (a single sine cycle). Hardness shortens it and Beater tone low-passes it, with an FM knock beside it. NOISE adds a filtered noise burst, LP, BP or HP; Air width spreads its right channel away from its left, while the sub stays mono.",
-        "Load sample takes a .wav, .aif, .aiff or .flac, or drop the file on the editor. The sample is summed to mono, normalised and kept with the session, and loading it raises Sample to 65% if it was below 5%. Align moves the sample so its peak lands on the core’s first peak, flipping its polarity if that lines them up better. Clear removes it.",
+        "Load sample takes an audio file, or drop one on the editor. The sample is summed to mono, normalised and kept with the session, and loading it raises Sample to 65% if it was below 5%. Align moves the sample so its peak lands on the core’s first peak, flipping its polarity if that lines them up better. Clear removes it.",
       ],
       sections: ["Impact"],
     },
