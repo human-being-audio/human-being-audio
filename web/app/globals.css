@@ -2916,15 +2916,15 @@
   .product-hero {
     display: grid;
     gap: var(--space-5);
-    grid-template: "copy" auto "stage" 40svh / minmax(0, 1fr);
-    padding-block: var(--space-5) var(--space-6);
+    grid-template: "copy" auto "stage" 36svh / minmax(0, 1fr);
+    padding-block: var(--space-4) var(--space-4);
     @media (width >= 64rem) {
-      grid-template: "copy stage" minmax(min(78svh, 48rem), auto) / minmax(
+      grid-template: "copy stage" minmax(min(68svh, 41rem), auto) / minmax(
           0,
           1fr
         ) minmax(0, 1.05fr);
       column-gap: var(--space-6);
-      padding-block: clamp(var(--space-5), 5vh, var(--space-7)) var(--space-7);
+      padding-block: clamp(var(--space-4), 4vh, var(--space-6)) var(--space-4);
     }
   }
   .product-hero__copy {
@@ -3029,11 +3029,162 @@
   .requirements {
     display: grid;
     gap: var(--space-3);
+    margin-block-end: var(--space-5);
+    padding: var(--space-4) var(--space-4) var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-3);
+    background: var(--surface);
     font-size: var(--step--1);
+  }
+  .requirements__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
   }
   .requirements__title {
     font-size: var(--step-0);
     font-stretch: 115%;
+  }
+  .requirements__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    & legend {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .requirements__tab {
+    padding-inline: 0.75rem;
+    transition:
+      border-color 150ms var(--ease-out),
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
+    &:not(:has(:checked)):hover {
+      border-color: var(--line-strong);
+      background: color-mix(in oklab, var(--ink) 5%, transparent);
+    }
+  }
+  .requirements__panels {
+    display: grid;
+  }
+  .requirements__panel {
+    display: none;
+    gap: var(--space-2);
+    align-content: start;
+    @media (width >= 40rem) {
+      grid-area: 1 / 1;
+      display: grid;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms var(--ease-out);
+    }
+  }
+  .requirements:has(.requirements__tabs [value="macos"]:checked)
+    .requirements__panel[data-platform="macos"],
+  .requirements:has(.requirements__tabs [value="windows"]:checked)
+    .requirements__panel[data-platform="windows"],
+  .requirements:has(.requirements__tabs [value="linux"]:checked)
+    .requirements__panel[data-platform="linux"] {
+    display: grid;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .requirements__system {
+    font-weight: 650;
+  }
+  .requirements__bullets {
+    display: grid;
+    gap: 0.25rem;
+    color: var(--ink-2);
+    & li {
+      position: relative;
+      padding-inline-start: 0.9rem;
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        inset-block-start: 0.62em;
+        inline-size: 0.3rem;
+        block-size: 0.3rem;
+        border-radius: 50%;
+        background: var(--accent-line, var(--line-strong));
+      }
+    }
+  }
+  .requirements__meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: var(--space-3) var(--space-5);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--line);
+    margin: 0;
+    & dt {
+      font-family: var(--font-mono);
+      font-size: var(--step--2);
+      font-stretch: 87.5%;
+      color: var(--ink-2);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-block-end: 0.2rem;
+    }
+    & dd {
+      margin: 0;
+      color: var(--ink-2);
+    }
+  }
+  .requirements__issues {
+    display: grid;
+    gap: 0.25rem;
+    margin-block-end: var(--space-2);
+  }
+  .requirements__details {
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--line);
+    & summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-3);
+      min-block-size: var(--hit);
+      cursor: pointer;
+      list-style: none;
+      font-weight: 650;
+      &::-webkit-details-marker {
+        display: none;
+      }
+      &::after {
+        content: "+";
+        font-family: var(--font-mono);
+        font-weight: 300;
+        font-size: 1.3em;
+        line-height: 1;
+        color: var(--ink-2);
+        transition:
+          rotate 0.2s var(--ease-out),
+          color 150ms var(--ease-out);
+      }
+      &:hover::after {
+        color: var(--ink);
+      }
+    }
+    &[open] summary::after {
+      rotate: 45deg;
+      color: var(--ink);
+    }
+    & p {
+      margin-block-start: var(--space-1);
+      padding-block-end: var(--space-1);
+      color: var(--ink-2);
+    }
   }
   .requirements__list {
     display: grid;
@@ -3058,6 +3209,9 @@
     & > h2 {
       margin-block-end: var(--space-5);
     }
+  }
+  .product-media {
+    padding-block-start: var(--space-3);
   }
   .product-intro {
     display: grid;
@@ -3167,10 +3321,34 @@
     margin-block-end: var(--space-5);
     & summary {
       display: flex;
+      justify-content: space-between;
       align-items: center;
+      gap: var(--space-3);
       min-block-size: var(--hit);
       cursor: pointer;
+      list-style: none;
       font-weight: 650;
+      &::-webkit-details-marker {
+        display: none;
+      }
+      &::after {
+        content: "+";
+        font-family: var(--font-mono);
+        font-weight: 300;
+        font-size: 1.3em;
+        line-height: 1;
+        color: var(--ink-2);
+        transition:
+          rotate 0.2s var(--ease-out),
+          color 150ms var(--ease-out);
+      }
+      &:hover::after {
+        color: var(--ink);
+      }
+    }
+    &[open] summary::after {
+      rotate: 45deg;
+      color: var(--ink);
     }
     & dl {
       display: grid;
@@ -3320,7 +3498,11 @@
     animation: none !important;
   }
   .hero__dock-shell,
-  .grab__chevron {
+  .grab__chevron,
+  .requirements__panel,
+  .requirements__tab,
+  .requirements__details summary::after,
+  .files summary::after {
     transition: none;
   }
   .grab__caption[data-cycling="true"] .grab__progress {
@@ -3331,6 +3513,7 @@
 
 @media (forced-colors: active) {
   .offer,
+  .requirements,
   .features li,
   .pager a,
   .spotlight__row,

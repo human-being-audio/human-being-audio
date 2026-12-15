@@ -291,7 +291,7 @@ test("every plug-in links a full version history page with rewritten links, resp
 
   // macOS install notes document Customize format choices and exact uninstall bundle paths.
   await page
-    .locator("#get details")
+    .locator("#get .faq details")
     .filter({ hasText: "macOS" })
     .locator("summary")
     .click();
