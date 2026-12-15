@@ -955,7 +955,7 @@ namespace {
 double freshTail(const dp::PluginProcessor& proc, double rate) {
     dp::Engine engine;
     const auto params = proc.currentParams();
-    engine.prepare(rate, 256, dp::kQualityFactors[static_cast<std::size_t>(params.choice(dp::ParamId::quality))]);
+    engine.prepare(rate, dp::kQualityFactors[static_cast<std::size_t>(params.choice(dp::ParamId::quality))]);
     return engine.tailSeconds(params, proc.routes());
 }
 
