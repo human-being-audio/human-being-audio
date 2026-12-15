@@ -1,4 +1,4 @@
-# Vernier
+# Kymogram
 
 Twelve-voice sampler synthesizer with a vintage converter and a morphing z-plane filter (`VST3`, `AU`, `CLAP`, `Standalone`).
 

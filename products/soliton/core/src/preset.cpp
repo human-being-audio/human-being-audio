@@ -15,7 +15,7 @@ struct Format {
     static constexpr auto kVia = hba::core::Via::read;
     static constexpr std::string_view kFormat = "soliton-preset";
     static constexpr int kVersion = kPresetSchemaVersion;
-    static constexpr std::string_view kOlder = "not a Soliton preset this version reads";
+    static constexpr std::string_view kOlder = "not an Isotidal preset this version reads";
     static constexpr std::string_view kCategory = "General";
 
     static bool carries(ParamId id) { return presetCarries(id); }
@@ -38,7 +38,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     if (!root)
         return std::nullopt;
     if (hba::core::jsonStringOr(*root, "format", {}) != Format::kFormat) {
-        hba::core::setPresetError(error, "Expected a Soliton preset");
+        hba::core::setPresetError(error, "Expected an Isotidal preset");
         return std::nullopt;
     }
     auto preset = Codec::read<Preset>(*root, error);

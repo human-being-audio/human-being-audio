@@ -10,8 +10,8 @@ Audio Only
     effects are separate. The hook includes the pad. Mute Tape replies
     and Room + lifts to hear how much the returns carry across the gaps.
 
-Stems + Crestline
-    The same arrangement through Crestline VST3 on Main. Start quietly
+Stems + Peak Mantle
+    The same arrangement through Peak Mantle VST3 on Main. Start quietly
     and match levels when you bypass the device. This lets you work
     through the final stage before the recording's last peak trim.
     https://humanbeingaudio.com/plugins/crestline

@@ -9,7 +9,7 @@
 
 namespace cd {
 
-inline constexpr float kLogotypeWidth = 1398.09f;
+inline constexpr float kLogotypeWidth = 1878.38f;
 inline constexpr float kLogotypeHeight = 334.0f;
 
 class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor, PluginModel, ui::Editor> {

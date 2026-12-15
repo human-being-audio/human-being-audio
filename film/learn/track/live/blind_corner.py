@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 
 FILM = Path(__file__).resolve().parents[3]
 ROOT = FILM.parent
+CATALOG = json.loads((ROOT / "studio.json").read_text())["products"]
 BUILD = FILM / "build/learn/track"
 OUT = BUILD / "live"
 MUSIC = BUILD / "music"
@@ -98,7 +99,9 @@ def device(slug, data, ids, directory):
     for name, value in data.get("changes", {}).items():
         if abs(values[name] - float(value)) > .00001:
             raise ValueError(f"{slug} {name} did not restore from {patch.name}")
-    setv(pd, "Annotation", f"{profile['vst3']}  /  {preset}")
+    name = CATALOG[slug]["name"]
+    setv(pd, "PluginDesc/Vst3PluginInfo/Name", name)
+    setv(pd, "Annotation", f"{name}  /  {preset}")
     setv(pd, "IsExpanded", "true")
     return pd, targets
 
@@ -260,10 +263,9 @@ def validate(root):
         path = Path(ref.find("RelativePath").get("Value"))
         if path.parent != Path("Samples/Imported") or ref.find("RelativePathType").get("Value") != "3":
             raise ValueError(f"Invalid project file reference {path}")
-    catalog = json.loads((ROOT / "studio.json").read_text())["products"]
     for pd in root.iter("PluginDevice"):
         info = pd.find("PluginDesc/Vst3PluginInfo")
-        product = next(v for v in catalog.values() if v["name"] == info.find("Name").get("Value"))
+        product = next(v for v in CATALOG.values() if v["name"] == info.find("Name").get("Value"))
         code = [int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")]
         uids = [[int(f.get("Value")) & 0xffffffff for f in uid] for uid in info.iter("Uid")]
         if uids != [[0xABCDEF01, 0x9182FAEB, *code]] * 2:
@@ -325,6 +327,9 @@ def write_set(score, project):
     with tempfile.TemporaryDirectory(dir=project) as tmp:
         patches = Path(tmp)
         for track, (key, data) in zip(tracks.findall("MidiTrack"), score["tracks"].items(), strict=True):
+            # The recording uses Tract Form 3. The editable part follows chapter 06's v4 patch.
+            if key == "sub" and data["preset"] == "warm-analog-sub":
+                data = dict(data, preset="05-black-satin", changes={"subLevel": .8, "ampRelease": 48})
             targets = install(track, data["product"], data, ids, patches)
             for name, points in data.get("lanes", {}).items():
                 automate(track, targets[name], points)
@@ -333,7 +338,7 @@ def write_set(score, project):
             midi_regions(track, clip, data, *PARTS[key])
         for idx, slug in enumerate(("remanence", "aperture")):
             ret = tracks.findall("ReturnTrack")[idx]
-            name_track(ret, slug.title(), 11 + idx)
+            name_track(ret, CATALOG[slug]["name"], 11 + idx)
             setv(ret, VOLUME + "/Manual", (.82, .48)[idx])
             effect = score["effects"][slug]
             install(ret, slug, dict(effect, changes={**effect.get("changes", {}), "mix": 1.0}), ids, patches)
@@ -362,7 +367,7 @@ def write_stems(score, project, stems):
     dry = save(root, ids, project, "Audio Only")
     with tempfile.TemporaryDirectory(dir=project) as tmp:
         install(root.find("LiveSet/MainTrack"), "crestline", score["effects"]["crestline"], ids, Path(tmp))
-    return dry, save(root, ids, project, "Stems + Crestline")
+    return dry, save(root, ids, project, "Stems + " + CATALOG["crestline"]["name"])
 
 
 def archive(project, files, destination):

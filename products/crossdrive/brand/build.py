@@ -19,5 +19,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "crossdrive", "crossdrive", mark, "Crossdrive")
-    print("Crossdrive logos and icons written")
+    brand.build(ROOT / "brand", "crossdrive", "drive braid", mark, "Crossdrive")
+    print("Drive Braid logos and icons written")

@@ -512,7 +512,7 @@ TEST_CASE("Every Strand ARP voice has a matching four-bar MIDI phrase that relea
         for (int i = 0; i < track->getNumEvents(); ++i) {
             const auto& msg = track->getEventPointer(i)->message;
             if (msg.isTrackNameEvent())
-                REQUIRE(msg.getTextFromTextMetaEvent() == "Strand - " + json["name"].toString());
+                REQUIRE(msg.getTextFromTextMetaEvent() == "Shearline - " + json["name"].toString());
             if (!msg.isNoteOnOrOff())
                 continue;
             auto& down = held[static_cast<size_t>(msg.getNoteNumber())];

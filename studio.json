@@ -181,7 +181,7 @@
       "firstEdition": 2027
     },
     "lineage": {
-      "name": "Lineage",
+      "name": "Subprint",
       "artifacts": "plugin/Lineage_artefacts/Release",
       "bundle": "com.humanbeingmusic.lineage",
       "manufacturerCode": "Hbmu",
@@ -192,7 +192,7 @@
       "firstEdition": 2027
     },
     "datum": {
-      "name": "Datum",
+      "name": "Kick Stencil",
       "artifacts": "plugin/Datum_artefacts/Release",
       "bundle": "com.humanbeingmusic.datum",
       "manufacturerCode": "Hbmu",
@@ -212,7 +212,7 @@
       "firstEdition": 2027
     },
     "valence": {
-      "name": "Valence",
+      "name": "HBA-2X9",
       "artifacts": "plugin/Valence_artefacts/Release",
       "bundle": "com.humanbeingmusic.valence",
       "manufacturerCode": "Hbmu",
@@ -223,7 +223,7 @@
       "firstEdition": 2027
     },
     "continuum": {
-      "name": "Continuum",
+      "name": "Resolvent",
       "artifacts": "plugin/Continuum_artefacts/Release",
       "bundle": "com.humanbeingmusic.continuum",
       "manufacturerCode": "Hbmu",
@@ -234,7 +234,7 @@
       "firstEdition": 2027
     },
     "bench": {
-      "name": "Bench",
+      "name": "Backplane",
       "artifacts": "plugin/Bench_artefacts/Release",
       "bundle": "com.humanbeingmusic.bench",
       "manufacturerCode": "Hbmu",
@@ -245,7 +245,7 @@
       "firstEdition": 2027
     },
     "conduit": {
-      "name": "Conduit",
+      "name": "Phase Weld",
       "artifacts": "plugin/Conduit_artefacts/Release",
       "bundle": "com.humanbeingmusic.conduit",
       "manufacturerCode": "Hbmu",
@@ -256,7 +256,7 @@
       "firstEdition": 2027
     },
     "diptych": {
-      "name": "Diptych",
+      "name": "Pairwise",
       "artifacts": "plugin/Diptych_artefacts/Release",
       "bundle": "com.humanbeingmusic.diptych",
       "manufacturerCode": "Hbmu",
@@ -267,7 +267,7 @@
       "firstEdition": 2027
     },
     "crossdrive": {
-      "name": "Crossdrive",
+      "name": "Drive Braid",
       "artifacts": "plugin/Crossdrive_artefacts/Release",
       "bundle": "com.humanbeingmusic.crossdrive",
       "manufacturerCode": "Hbmu",
@@ -277,7 +277,7 @@
       "stage": "development"
     },
     "aperture": {
-      "name": "Aperture",
+      "name": "Lumenverb",
       "artifacts": "plugin/Aperture_artefacts/Release",
       "bundle": "com.humanbeingmusic.aperture",
       "manufacturerCode": "Hbmu",
@@ -288,7 +288,7 @@
       "firstEdition": 2027
     },
     "remanence": {
-      "name": "Remanence",
+      "name": "Sendust",
       "artifacts": "plugin/Remanence_artefacts/Release",
       "bundle": "com.humanbeingmusic.remanence",
       "manufacturerCode": "Hbmu",
@@ -297,7 +297,7 @@
       "tier": "free"
     },
     "crestline": {
-      "name": "Crestline",
+      "name": "Peak Mantle",
       "artifacts": "plugin/Crestline_artefacts/Release",
       "bundle": "com.humanbeingmusic.crestline",
       "manufacturerCode": "Hbmu",
@@ -308,7 +308,7 @@
       "firstEdition": 2027
     },
     "recoil": {
-      "name": "Recoil",
+      "name": "Hitglide",
       "artifacts": "plugin/Recoil_artefacts/Release",
       "bundle": "com.humanbeingmusic.recoil",
       "manufacturerCode": "Hbmu",
@@ -319,7 +319,7 @@
       "firstEdition": 2027
     },
     "tessera": {
-      "name": "Tessera",
+      "name": "Delaunay",
       "artifacts": "plugin/Tessera_artefacts/Release",
       "bundle": "com.humanbeingmusic.tessera",
       "manufacturerCode": "Hbmu",
@@ -330,7 +330,7 @@
       "firstEdition": 2027
     },
     "halide": {
-      "name": "Halide",
+      "name": "Nitride",
       "artifacts": "plugin/Halide_artefacts/Release",
       "bundle": "com.humanbeingmusic.halide",
       "manufacturerCode": "Hbmu",
@@ -341,7 +341,7 @@
       "firstEdition": 2027
     },
     "strand": {
-      "name": "Strand",
+      "name": "Shearline",
       "artifacts": "plugin/Strand_artefacts/Release",
       "bundle": "com.humanbeingmusic.strand",
       "manufacturerCode": "Hbmu",
@@ -351,7 +351,7 @@
       "stage": "development"
     },
     "soliton": {
-      "name": "Soliton",
+      "name": "Isotidal",
       "artifacts": "plugin/Soliton_artefacts/Release",
       "bundle": "com.humanbeingmusic.soliton",
       "manufacturerCode": "Hbmu",
@@ -361,7 +361,7 @@
       "stage": "development"
     },
     "coriolis": {
-      "name": "Coriolis",
+      "name": "Orbit Tension",
       "artifacts": "plugin/Coriolis_artefacts/Release",
       "bundle": "com.humanbeingmusic.coriolis",
       "manufacturerCode": "Hbmu",
@@ -372,7 +372,7 @@
       "firstEdition": 2027
     },
     "vernier": {
-      "name": "Vernier",
+      "name": "Kymogram",
       "artifacts": "plugin/Vernier_artefacts/Release",
       "bundle": "com.humanbeingmusic.vernier",
       "manufacturerCode": "Hbmu",
@@ -404,7 +404,7 @@
       "stage": "development"
     },
     "sistrum": {
-      "name": "Sistrum",
+      "name": "Hatflux",
       "artifacts": "plugin/Sistrum_artefacts/Release",
       "bundle": "com.humanbeingmusic.sistrum",
       "manufacturerCode": "Hbmu",

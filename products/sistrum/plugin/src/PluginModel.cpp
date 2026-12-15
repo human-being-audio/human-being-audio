@@ -119,11 +119,11 @@ void PluginModel::startMidiDrag() {
     };
     const auto bytes = buildGrooveMidiBytes(pat, lens, p.choice(ParamId::grooveRate), p[ParamId::grooveSwing],
                                             processor_.lastBpm(), 2);
-    juce::String safeName(processor_.presets.currentName().empty() ? "Sistrum" : processor_.presets.currentName());
+    juce::String safeName(processor_.presets.currentName().empty() ? "Hatflux" : processor_.presets.currentName());
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())
-        safeName = "Sistrum";
-    const auto midFile = hba::host::writeTempMidiFile("Sistrum", safeName + ".mid", bytes);
+        safeName = "Hatflux";
+    const auto midFile = hba::host::writeTempMidiFile("Hatflux", safeName + ".mid", bytes);
     if (midFile.existsAsFile())
         hba::host::dragExternalFile(midFile, dragSource_);
 }

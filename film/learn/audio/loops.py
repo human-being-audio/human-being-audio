@@ -248,7 +248,7 @@ def aperture():
 
 
 def room_stems(audio):
-    # Sub Shield filters the direct path too. Measure it through Aperture at Mix 0.
+    # Sub Shield filters the direct path too. Measure it through Lumenverb at Mix 0.
     dry = room(audio[0], 0.0, 500.0) * np.cos(np.pi * MIX / 2)
     return [np.zeros_like(dry), audio[1] - dry, audio[2] - dry]
 

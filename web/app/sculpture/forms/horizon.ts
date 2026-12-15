@@ -1,4 +1,4 @@
-// Crestline: a razor ceiling bar bisecting sixteen dispersed glass waveform ridges, with a
+// Peak Mantle: a razor ceiling bar bisecting sixteen dispersed glass waveform ridges, with a
 // translucent shaved peak crest hovering above the horizon as peaks press into the ceiling.
 
 import type { FormBuilder } from "./index.ts";

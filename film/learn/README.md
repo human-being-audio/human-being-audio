@@ -4,7 +4,7 @@
 
 ## Reprinting the original audio
 
-The published listening studies and Blind Corner use the earlier Tract Form engine, including its Warm Analog Sub and Throat Formant Post presets. To reproduce those recordings, run the audio and Live Set recipes from the complete studio checkout at `de890abb7`, including that revision’s preset converter. Build the converter in a separate `HBA_MEDIA_HOME` to keep the current one available. The Tract Form product film has its own score and editor recordings in [Product Sessions](../series/README.md).
+The published listening studies and Blind Corner use the earlier Tract Form engine, including its Warm Analog Sub and Throat Formant Post presets. To reproduce those recordings, run the audio recipes from the complete studio checkout at `de890abb7`, including that revision’s preset converter. Build the converter in a separate `HBA_MEDIA_HOME` to keep the current one available. Build the [editable Live Set](track/live/README.md) from the current checkout using that score. The Tract Form product film has its own score and editor recordings in [Product Sessions](../series/README.md).
 
 ## Foundations · chapters 01–04
 
@@ -38,10 +38,12 @@ for slug in pole-field tract-form cutline aperture; do
   mkdir -p "build/learn/blender/$slug"
   cp "public/learn/$slug/"*.mp4 "build/learn/blender/$slug/"
 done
+cp "$HOME/Movies/HBA - Catalogue 2026-12-14/Learn/Voice/Lumenverb.mp3" public/learn/aperture/4.mp3
+.venv/bin/python learn/teach.py prepare aperture
 npx remotion studio src/Study.tsx --no-open
 ```
 
-The saved public directory is ready for Studio. For a new mix, captions or editor view, run `prepare`. Run `deliver` for the finished master and site media. Both accept more than one slug. They replace that lesson’s generated files. Neither calls ElevenLabs.
+The original archive predates Lumenverb. The last two steps before Studio restore the revised take and rebuild lesson 04 with the current editor and captions. For a new mix, captions or editor view, run `prepare`. Run `deliver` for the finished master and site media. Both accept more than one slug. They replace that lesson’s generated files. Neither calls ElevenLabs.
 
 ```sh
 .venv/bin/python learn/teach.py prepare cutline

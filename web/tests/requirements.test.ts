@@ -155,15 +155,15 @@ void test("known issues are the plug-in's own and the studio-wide ones", () => {
   );
 });
 
-void test("archived names still count and Benchmark is distinct from Bench", () => {
+void test("archived names still count and Backplanes is distinct from Backplane", () => {
   const issues = [
     { title: "Ligature Link fails to pair", url: "https://x/1" },
-    { title: "Benchmark results fail to load", url: "https://x/2" },
-    { title: "Bench and Ligature: timing", url: "https://x/3" },
+    { title: "Backplanes fail to load", url: "https://x/2" },
+    { title: "Backplane and Ligature: timing", url: "https://x/3" },
   ];
   const urls = (name: string) =>
     knownIssuesOf({ name }, issues).map((issue) => issue.url);
-  assert.deepEqual(urls("Bench"), ["https://x/2", "https://x/3"]);
+  assert.deepEqual(urls("Backplane"), ["https://x/2", "https://x/3"]);
   assert.deepEqual(urls("Pole Field"), ["https://x/2"]);
 });
 

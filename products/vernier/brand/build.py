@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Vernier's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Kymogram's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a vernier scale in the 334-unit square: a slide rail across the middle, the main scale's ticks above it
 and the slider's ticks below at nine-tenths of their spacing, so the two drift apart from the one pair that lines
@@ -40,5 +40,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "vernier", "vernier", mark, "Vernier")
-    print("Vernier logos and icons written")
+    brand.build(ROOT / "brand", "vernier", "kymogram", mark, "Vernier")
+    print("Kymogram logos and icons written")

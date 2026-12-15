@@ -296,20 +296,20 @@ test("every plug-in links a full version history page with rewritten links, resp
     .locator("summary")
     .click();
   await expect(page.locator("#get")).toContainText(
-    "/Library/Audio/Plug-Ins/Components/Aperture.component"
+    "/Library/Audio/Plug-Ins/Components/Lumenverb.component"
   );
   await expect(page.locator("#get")).toContainText("Customize");
 
-  // Aperture's full written manual renders every page without the work-in-progress notice.
+  // Lumenverb's full written manual renders every page without the work-in-progress notice.
   await page.goto("/plugins/aperture/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Aperture manual"
+    "Lumenverb manual"
   );
   await expect(page.locator(".manual-note")).toHaveCount(0);
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
-  // Crestline's product page, 34-preset bank and full written manual render cleanly.
+  // Peak Mantle's product page, 34-preset bank and full written manual render cleanly.
   await page.goto("/plugins/crestline");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
   const crestPresets = page.locator("#presets");
@@ -320,13 +320,13 @@ test("every plug-in links a full version history page with rewritten links, resp
 
   await page.goto("/plugins/crestline/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Crestline manual"
+    "Peak Mantle manual"
   );
   await expect(page.locator(".manual-note")).toHaveCount(0);
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
-  // Recoil's product page, 36-preset bank and full written manual render cleanly.
+  // Hitglide's product page, 36-preset bank and full written manual render cleanly.
   await page.goto("/plugins/recoil");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
   const recoilPresets = page.locator("#presets");
@@ -337,7 +337,7 @@ test("every plug-in links a full version history page with rewritten links, resp
 
   await page.goto("/plugins/recoil/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Recoil manual"
+    "Hitglide manual"
   );
   await expect(page.locator(".manual-note")).toHaveCount(0);
   await expect(page.locator("#pages")).toBeVisible();

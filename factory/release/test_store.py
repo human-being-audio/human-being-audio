@@ -419,6 +419,16 @@ class DeliverTests(unittest.TestCase):
             store.open_edition(YEAR, polar, {k: v for k, v in mapping.items() if k != products[0]})
         self.assertEqual(len(fake.requests), before)
 
+    def test_renamed_installers_stay_in_one_series_across_the_cutover(self):
+        self.assertEqual(store.installer("Lineage-2.1.3.pkg"), ("lineage", (2, 1, 3), "macos"))
+        self.assertEqual(store.installer("Subprint-2.1.4.pkg"), ("lineage", (2, 1, 4), "macos"))
+        self.assertIsNone(store.installer("Lineage-2.1.4.pkg"))
+        self.assertIsNone(store.installer("Lineage-2.1.3.pkg.txt"))
+        self.assertIsNone(store.installer("Datum-1.2.3.pkg"))
+        record = dict(product="lineage", version="2.1.3", downloads={"macos": {"file": "Lineage-2.1.3.pkg"}})
+        prior = release.from_record(release.product("lineage"), record)
+        self.assertEqual(release.plugins(prior)[0]["name"], "Lineage")
+
     def test_store_installers_are_recognised_at_any_version(self):
         name = release.PRODUCTS[PAID]["name"].replace(" ", "-")
         for platform, file in release.assets(name + "-10.0.12").items():

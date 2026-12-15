@@ -85,16 +85,16 @@ std::vector<float> renderPhraseStereo(const BounceRequest& req, const hba::host:
 
 } // namespace
 
-juce::File Bouncer::directory() { return hba::host::studioUserDirectory("Recoil", "Bounces"); }
+juce::File Bouncer::directory() { return hba::host::studioUserDirectory("Hitglide", "Bounces"); }
 
 Bouncer::Bouncer()
-    : worker_("Recoil bounce", [](const BounceRequest& req, const hba::host::RenderCancel& cancel) {
+    : worker_("Hitglide bounce", [](const BounceRequest& req, const hba::host::RenderCancel& cancel) {
           return renderPhraseStereo(req, cancel);
       }) {}
 
 bool Bouncer::startWav(const BounceRequest& request, std::uint64_t key) {
     const int note = static_cast<int>(std::lround(request.params[ParamId::targetNote]));
-    const std::string stem = (request.presetName.empty() ? std::string("Recoil") : request.presetName) + "_" +
+    const std::string stem = (request.presetName.empty() ? std::string("Hitglide") : request.presetName) + "_" +
                              hba::core::midiNoteName(note, false) + "_" +
                              std::to_string(static_cast<int>(std::lround(request.bpm))) + "bpm";
     const auto safe = juce::File::createLegalFileName(juce::String::fromUTF8(stem.c_str()));
@@ -149,13 +149,13 @@ juce::File Bouncer::writeMidiClip(const Params& params, double bpm, const std::s
         events.push_back(hba::core::SmfEvent::msg(off, 0, 0x80u, note, 0u));
     }
 
-    const std::string stem = (presetName.empty() ? std::string("Recoil") : presetName) + "_" +
+    const std::string stem = (presetName.empty() ? std::string("Hitglide") : presetName) + "_" +
                              hba::core::midiNoteName(note, false) + "_" + std::to_string(hits.size()) + "hits.mid";
     const auto safe = juce::File::createLegalFileName(juce::String::fromUTF8(stem.c_str()));
     const auto bytes = hba::core::encodeSmf(
-        std::array{hba::core::SmfTrack{presetName.empty() ? "Recoil" : presetName, std::move(events)}}, kPpq, safeBpm,
+        std::array{hba::core::SmfTrack{presetName.empty() ? "Hitglide" : presetName, std::move(events)}}, kPpq, safeBpm,
         endTick);
-    return hba::host::writeTempMidiFile("Recoil", safe, bytes);
+    return hba::host::writeTempMidiFile("Hitglide", safe, bytes);
 }
 
 } // namespace rc

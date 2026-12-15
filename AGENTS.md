@@ -55,7 +55,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `curve.h`
     - `curve_ops.h` (whole-shape curve edits: flip, reverse, mirror, repeat, shift, pencil, line)
     - `denormals.h`
-    - `dual_filter.h`, `dual_response.h`, `dual_shaper.h`, `ensemble_space.h` and `log_spectrum.h` (Halide and Strand share the dual filters and their responses, drive, stereo space and analysis)
+    - `dual_filter.h`, `dual_response.h`, `dual_shaper.h`, `ensemble_space.h` and `log_spectrum.h` (Nitride and Shearline share the dual filters and their responses, drive, stereo space and analysis)
     - `envelope_curve.h`
     - `extrema_ola.h`
     - `filter.h` (the studio's filter as one primitive: `Filter`, `FilterCoefs`, `FilterSpec`, `FilterRate` and the `FilterInfo` table of all 23 models, each naming its own controls; every product's filters are this one)
@@ -115,7 +115,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - the JSON of the player's favourites and saved shapes (`user_library.h`)
     - Mutate's variation drawn from the shares a product's table marks and pulled back until it plays within the level limit (`mutate.h`: `drawMutation`, `mutateWithinLevel`, `measureLevel`, `kMutateMaxRiseDb`)
     - MIDI learn's table, which controller moves which host parameter, decided on the audio thread through atomics alone (`midi_learn.h`: `MidiLearn`, the controllers and parameters never learned and why)
-    - the bass-and-drums material Diptych's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
+    - the bass-and-drums material Pairwise's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
     - What the products' tests share and no plug-in ships is `hba_core_testing`, under `modules/core/testing/include`:
       - the three tests every product runs over its parameter table (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
@@ -150,7 +150,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - hover tooltips (`tip.h`)
       - the one text field (`field.h`)
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
-      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD, the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Halide, Tessera, Vernier and Recoil)
+      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD, the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram and Hitglide)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
@@ -162,7 +162,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`)
     - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices (`text.h`); motion from frame-rate-independent easing (`anim.h`).
-    - Every product is built on it (Valence, Tract Form, Lineage, Strike Body, Datum, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Continuum, Bench, Conduit, Diptych, Crossdrive, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Coriolis, Vernier, Catenary, Varactor and Sistrum); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
+    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Pairwise, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Orbit Tension, Kymogram, Catenary, Varactor and Hatflux); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
@@ -203,11 +203,11 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - MIDI learn on a processor (`midi_learn.h`: `MidiLearn`, which moves a learned parameter to its own steps with the parameter's own `setValue` before the block reads its parameters and tells the host on the message thread, one gesture per burst, refuses those the host does not automate and those the product names, and keeps the table in the session, and `MidiLearnHost`, which the shared processor test finds)
       - `StereoAnalyzerBase` and what an effect's editor reads of its audio and engine composed on it (`stereo_analysis_channel.h`: `StereoAnalysisChannel`, the input and output meters, a spectrum of one side, the engine's report and the latency, filled into the product's `Visuals`, and `pushBypassed`, what a bypassed effect shows: the audio passing on both meters and the engine at rest)
       - a bypassed effect's input held at its latency and the return from a bypass, that input until the effect's own sound fades in, the effect emptied of what it held from before (`dry_delay.h`: `StereoDryDelay`, in `hba_host_core`; each effect's engine `clearAudio()`)
-      - the tail an effect last worked out, kept with every input it came from and found or stored without waiting from any thread (`tail_memo.h`: `TailMemo<Key>`, in `hba_host_core`; Pole Field and Diptych)
+      - the tail an effect last worked out, kept with every input it came from and found or stored without waiting from any thread (`tail_memo.h`: `TailMemo<Key>`, in `hba_host_core`; Pole Field and Pairwise)
       - the host's tempo, position and play state read into an engine's transport (`host_transport.h`: `readHostTransport`)
       - sidechain bus helpers (`sidechain.h`, `getSidechainPointers(..., inputBus)`)
       - the bus layouts every effect plays and a mono track's input widened onto a stereo output with its sidechain kept (`effect_buses.h`: `isEffectLayoutSupported`, `MonoInputWidener`; `effect_bus_probe.h`: `playMonoToStereo`, the test every effect runs)
-      - an audio file the player drops or imports decoded the one way every product does (`audio_file_loader.h`: `loadAudioFile`, its first two channels or their mono fold at the file's own rate, cut at the product's maximum length, a sample that is not a number read as silence, or the reason it did not load; its tests are `modules/plugin-host/tests/AudioFileLoaderTests.cpp`, which Recoil's plug-in tests build)
+      - an audio file the player drops or imports decoded the one way every product does (`audio_file_loader.h`: `loadAudioFile`, its first two channels or their mono fold at the file's own rate, cut at the product's maximum length, a sample that is not a number read as silence, or the reason it did not load; its tests are `modules/plugin-host/tests/AudioFileLoaderTests.cpp`, which Hitglide's plug-in tests build)
       - the audio files a drop or a file chooser takes, every extension that loader decodes on all three systems (`audio_files.h`, in `hba_host_core`: `kAudioFileExtensions`, `isAudioFile`, `audioFileWildcards`; the loader's tests fail when the list and JUCE's formats part)
       - OS file drag-out (`external_file_drag.h`)
 - `products/`:
@@ -215,7 +215,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `pole-field` — 14-pole Z-plane morphing filterbank (JUCE 9 + Visage 1.0)
   - `cutline` — Eight-lane drum machine & sequencer whose grid is what plays: five drum engines per lane through a kit bus, PLAY performance pad & MIDI slicer (JUCE 9 + Visage 1.0)
   - `torus-glide` — Bar-locked Shepard-Risset & polyphonic chord-bend pitch-manifold synth (JUCE 9 + Visage 1.0)
-  - `strike-body` — Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer; kicks are Datum's (JUCE 9 + Visage 1.0)
+  - `strike-body` — Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer; kicks are Kick Stencil's (JUCE 9 + Visage 1.0)
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)

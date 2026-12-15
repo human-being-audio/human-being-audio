@@ -10,10 +10,10 @@
 
 namespace ln {
 
-juce::File Resampler::directory() { return hba::host::studioUserDirectory("Lineage", "Resamples"); }
+juce::File Resampler::directory() { return hba::host::studioUserDirectory("Subprint", "Resamples"); }
 
 Resampler::Resampler()
-    : worker_("Lineage WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
+    : worker_("Subprint WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
           const PrintBuffer* printPtr = req.printBuf && req.printBuf->valid() ? req.printBuf.get() : nullptr;
           if (!Engine::renderOffline(req.params, req.routes, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
@@ -35,7 +35,7 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
-        safe = "Lineage";
+        safe = "Subprint";
     const int soundingNote = soundingMidiFor(safeReq.note, safeReq.params);
     const auto name = safe + " " + juce::String(hba::core::midiNoteName(soundingNote, true)) + " " +
                       juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +

@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Coriolis's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Orbit Tension's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a Coriolis vortex: two opposing logarithmic spiral arms curving around a central
 orbital core, primary arm in full ink and counter-arm stepped back in faded ink.
@@ -54,5 +54,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "coriolis", "coriolis", mark, "Coriolis")
-    print("Coriolis logos and icons written")
+    brand.build(ROOT / "brand", "coriolis", "orbit tension", mark, "Coriolis")
+    print("Orbit Tension logos and icons written")

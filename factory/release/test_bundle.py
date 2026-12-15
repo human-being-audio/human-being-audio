@@ -34,7 +34,7 @@ def record(slug, version, source=SHA, clap=True):
 
 
 class Planned(unittest.TestCase):
-    """A manifest for every paid product at 1.<index>.0, planned from fake releases and records: every other one
+    """A manifest for every paid product at 9.<index>.0, planned from fake releases and records: every other one
     from before CLAP."""
 
     def setUp(self):
@@ -43,7 +43,7 @@ class Planned(unittest.TestCase):
         self.records = Path(self.tmp.name)
         self.releases = []
         for index, slug in enumerate(PAID):
-            version = f"1.{index}.0"
+            version = f"9.{index}.0"
             self.releases.append(published(slug, version))
             (self.records / f"{slug}.json").write_text(json.dumps(record(slug, version, clap=index % 2 == 0)))
         self.manifest = bundle.plan(self.releases, self.records, "2026.12.2")
@@ -87,8 +87,8 @@ class PlanTests(Planned):
         self.assertTrue(PAID)
         for index, item in enumerate(self.manifest["products"]):
             settings = release.PRODUCTS[item["slug"]]
-            self.assertEqual(item["version"], f"1.{index}.0")
-            self.assertEqual(item["tag"], f"{item['slug']}/v1.{index}.0")
+            self.assertEqual(item["version"], f"9.{index}.0")
+            self.assertEqual(item["tag"], f"{item['slug']}/v9.{index}.0")
             self.assertEqual((item["name"], item["bundle"], item["source"]), (settings["name"], settings["bundle"], SHA))
         self.assertEqual(self.manifest["unreleased"], [])
 
@@ -123,7 +123,7 @@ class PlanTests(Planned):
 
     def test_record_must_match_its_tag_and_name_a_full_commit(self):
         slug = PAID[0]
-        for broken in (record(slug, "9.9.9"), record(slug, "1.0.0", source="abc"), record(PAID[1], "1.0.0")):
+        for broken in (record(slug, "9.9.9"), record(slug, "9.0.0", source="abc"), record(PAID[1], "9.0.0")):
             with self.subTest(record=broken):
                 (self.records / f"{slug}.json").write_text(json.dumps(broken))
                 with self.assertRaises(ValueError):
@@ -457,11 +457,11 @@ class CurrentTests(Planned):
 
     def test_a_newer_release_delivers_a_bundle_and_names_what_changed(self):
         slug, name = PAID[1], release.PRODUCTS[PAID[1]]["name"]
-        releases = self.releases + [published(slug, "1.1.1")]
+        releases = self.releases + [published(slug, "9.1.1")]
         due, version, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
         self.assertTrue(due)
         self.assertEqual(version, "2026.12.3")
-        self.assertIn(f"{name} 1.1.0 is now 1.1.1", reason)
+        self.assertIn(f"{name} 9.1.0 is now 9.1.1", reason)
         due, _, reason = bundle.stale(releases[1:], "2026.12.3", "2026.12.2", self.manifest, allow_unreleased=True)
         self.assertTrue(due)
         self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
@@ -480,7 +480,7 @@ class CurrentTests(Planned):
     def test_a_change_is_delivered_the_same_night_under_the_next_free_version(self):
         # A taken day's version once made the nightly wait for the next date, and a hand-started delivery
         # under a later date made it wait again: a paid release sat out of the bundle for days.
-        releases = self.releases + [published(PAID[0], "1.0.1")]
+        releases = self.releases + [published(PAID[0], "9.0.1")]
         for delivered_version, taken, expected in (("2026.12.2", (), "2026.12.3"),
                                                    ("2026.12.1", ["2026.12.2"], "2026.12.3"),
                                                    ("2026.12.3", ["2026.12.3"], "2026.12.4")):

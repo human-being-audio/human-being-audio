@@ -15,7 +15,7 @@ struct Format {
     static constexpr auto kVia = hba::core::Via::read;
     static constexpr std::string_view kFormat = "strand-preset";
     static constexpr int kVersion = kPresetSchemaVersion;
-    static constexpr std::string_view kOlder = "not a Strand preset this version reads";
+    static constexpr std::string_view kOlder = "not a Shearline preset this version reads";
     static constexpr std::string_view kCategory = "General";
 
     static bool carries(ParamId id) { return presetCarries(id); }
@@ -38,7 +38,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     if (!root)
         return std::nullopt;
     if (hba::core::jsonStringOr(*root, "format", {}) != Format::kFormat) {
-        hba::core::setPresetError(error, "Expected a Strand preset");
+        hba::core::setPresetError(error, "Expected a Shearline preset");
         return std::nullopt;
     }
     return Codec::read<Preset>(*root, error);

@@ -1,4 +1,4 @@
-// Halide: a luminous faceted octahedral crystal prism suspended inside dual counter-rotating
+// Nitride: a luminous faceted octahedral crystal prism suspended inside dual counter-rotating
 // refractive filter rings, splitting electric amethyst, glacial cyan, and opal gold light.
 
 import type { FormBuilder } from "./index.ts";

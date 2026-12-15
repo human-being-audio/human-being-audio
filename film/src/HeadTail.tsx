@@ -187,8 +187,7 @@ export const Collection = () => {
   const f = useCurrentFrame();
   const { names } = useMusic();
   const slugs = Object.keys(names);
-  const pull = move(f, 0, 130, 1.87, 1.02) - (0.05 * f) / 168;
-  const screens = [...slugs.slice(0, 9), "mark", ...slugs.slice(9)];
+  const pull = move(f, 0, 130, 1.87, 0.84) - (0.05 * f) / 168;
   return (
     <AbsoluteFill
       style={{ overflow: "hidden", background: "#111314", color: paper }}
@@ -210,7 +209,7 @@ export const Collection = () => {
             ")",
         }}
       >
-        {screens.map((slug, i) => {
+        {slugs.map((slug, i) => {
           const x = i % 6,
             y = Math.floor(i / 6);
           return (
@@ -233,10 +232,8 @@ export const Collection = () => {
               }}
             >
               <Img
-                src={staticFile(
-                  slug === "mark" ? "mark.svg" : "ui/" + slug + ".webp",
-                )}
-                style={{ width: slug === "mark" ? 126 : "100%" }}
+                src={staticFile("ui/" + slug + ".webp")}
+                style={{ width: "100%" }}
               />
             </div>
           );

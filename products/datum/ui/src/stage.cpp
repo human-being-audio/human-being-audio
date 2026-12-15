@@ -368,7 +368,7 @@ class Stage final : public Panel {
 
     void drawReadout(visage::Canvas& canvas) {
         const auto& h = context_.model.visuals().hit;
-        caps(canvas, context_, "Datum", px(kHitX), px(21.0f), px(12.0f), 0.42f);
+        caps(canvas, context_, "Kick", px(kHitX), px(21.0f), px(12.0f), 0.42f);
         if (h.count == 0)
             return;
         char buf[128];

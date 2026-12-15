@@ -1,18 +1,18 @@
-// Vernier's manual: its caliper stage, six deck stations, Motion modulators and every parameter, as
+// Kymogram's manual: its caliper stage, six deck stations, Motion modulators and every parameter, as
 // products/vernier's code makes them (core/include/vn/params.h, sample.h and loop_law.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Vernier is a twelve-voice polyphonic, mono, legato and MPE sampler synthesizer built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Each voice plays one of 24 built-in sources — twelve scan tables of 64 frames and twelve samples — or a sample of your own, in Chromatic, Wavescan, Slice or Loop Synth mode, through a loop window you set with the caliper's jaws.",
+    "Kymogram is a twelve-voice polyphonic, mono, legato and MPE sampler synthesizer built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Each voice plays one of 24 built-in sources — twelve scan tables of 64 frames and twelve samples — or a sample of your own, in Chromatic, Wavescan, Slice or Loop Synth mode, through a loop window you set with the caliper's jaws.",
     "Every voice then runs through a vintage converter, held at a clock from 4 kHz to 48 kHz, quantised to 6 to 24 bits (optionally on a µ-law curve) and smoothed by its output filter, and through a z-plane filter that morphs between two pole-zero shapes in sixteen models. The voices sum into bus drive, a stereo ensemble, a tempo-synced dub delay and a shimmer room, with a protective limiter at the output.",
   ],
   quickStart: [
-    "Load Vernier on a MIDI instrument track. A new instance opens on Init: the Minor 9 Stab sample, played chromatically through the Warm Tape LP filter.",
+    "Load Kymogram on a MIDI instrument track. A new instance opens on Init: the Minor 9 Stab sample, played chromatically through the Warm Tape LP filter.",
     "Press PLAY on the caliper to hear the audition while you hold it, or HOLD to keep it sounding while you shape the sound. The chip beside them picks what the audition plays from C4: one note, Min 7, Maj 7 or 9th. Or play from a keyboard or MPE controller.",
     "Drag across the waveform to move Start, and up and down to sweep the converter's Clock. Drag the left jaw to move Start while the window's end stays put, drag the right jaw or turn the mouse wheel to set Loop Length. Hold Shift for fine moves; double-click to reset Start and Loop Length.",
-    "Drop a WAV, AIFF or FLAC anywhere on the editor, or press LOAD. Vernier reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
+    "Drop a WAV, AIFF or FLAC anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
     "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
   ],
@@ -21,7 +21,7 @@ const manual: ProductManual = {
       title: "Steal the double kick from bar two",
       preset: "Twelve Bit Rollers",
       setup:
-        "Replace beat four of your break with a one-beat fill. Vernier’s Jungle Break runs for two bars at 170 BPM. Its sixteen equal slices start on MIDI note 60, so each key gives you one eighth note of the groove.",
+        "Replace beat four of your break with a one-beat fill. Kymogram’s Jungle Break runs for two bars at 170 BPM. Its sixteen equal slices start on MIDI note 60, so each key gives you one eighth note of the groove.",
       steps: [
         "On TIME set MODE to Beats, FIT TO THE TEMPO to 2 bars and SPEED to 100%. Fit measures the full recording. The slices now follow the project tempo while the hits keep their pitch.",
         "Set SLICE KEYS to One Shot. Tap MIDI note 73. That slice contains two kicks a sixteenth apart in bar two. Note 74 is the snare right after them.",
@@ -45,7 +45,7 @@ const manual: ProductManual = {
         "Leave a gap between vocal phrases for an instrumental answer. Use two bars of the same melody, a held MIDI note 65 sliding up to 68 on beat four of each bar. Overlap the notes for the Legato glide, then leave a sixteenth of silence at each bar line.",
       steps: [
         "On VOICING set MOTION and DRIFT to 0%. In SPACE turn DELAY down to 0%. This takes the slow LFO sweep off Start and clears the repeats for editing.",
-        "In SOURCE leave Loop Synth on. Set START to 20% and LOOP LENGTH to 0.4%. That selects about 3.2 ms of Vocal Chop before Zero lock adjusts the ends. Vernier repeats the window at the played frequency.",
+        "In SOURCE leave Loop Synth on. Set START to 20% and LOOP LENGTH to 0.4%. That selects about 3.2 ms of Vocal Chop before Zero lock adjusts the ends. Kymogram repeats the window at the played frequency.",
         "In ENVELOPES set AMP RELEASE to 30 ms. Automate START to 70% in the second half of the gap before the next phrase. You’re now playing a later vowel from the same source. Try doubling LOOP LENGTH to 0.8% there to hear how the extra waveform detail changes the tone.",
         "Bring MOTION up to 25% over the final glide to let LFO 1 move the window again.",
       ],
@@ -55,7 +55,7 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "Vernier follows the studio layout: top bar, stage, deck and the macro bar. The top bar holds Vernier's mark (click for About), the preset name and its library, the CPU figure, Mutate and its amount, A/B compare, Undo/Redo and the output meter with the limiter's gain reduction. Vernier opens at 1280 × 800, scaled to fit smaller screens.",
+    "Kymogram follows the studio layout: top bar, stage, deck and the macro bar. The top bar holds Kymogram's mark (click for About), the preset name and its library, the CPU figure, Mutate and its amount, A/B compare, Undo/Redo and the output meter with the limiter's gain reduction. Kymogram opens at 1280 × 800, scaled to fit smaller screens.",
     "The caliper fills the left of the stage: the source's whole waveform (or, in Wavescan, a scan table's frames in depth with the one Start picks lit in front), the loop window between its jaws with the vernier slider's tenths engraved beneath, the crossfade drawn where it plays, a playhead for each sounding voice and, in Slice mode, a pill for each slice. Its header names the source and how it plays on the left and the converter's clock, bits, interpolation and output filter on the right; its foot holds PLAY, HOLD, the audition chord, the play mode, LOAD and the WAV drag-out.",
     "On the right of the stage sit three cards. Z-Plane draws the filter's poles and zeros on a polar map (frequency around the circle, low on the right; sharper nearer the rim) beside its response over the live spectrum, with a handle for Frequency across and Morph up. Converter draws each tick held and quantised as stairs and the output filter's line through them, and is a pad for Clock across and Bits up. Voices shows the output's stereo field, the twelve voices with the notes they play, and the stereo correlation.",
     "Below the stage, seven station tabs (Source, Time, Converter, Filter, Envelopes, Space, Voicing) open their deck pages, and the source strip beside them holds L1 to L4, F1, F2, FEnv, Vel, Key, Whl, AT, Sld and Matrix: drag a source onto any control to route it, or click it to open its page.",

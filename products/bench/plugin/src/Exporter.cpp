@@ -9,10 +9,10 @@
 
 namespace bn {
 
-juce::File Exporter::directory() { return hba::host::studioUserDirectory("Bench", "Exports"); }
+juce::File Exporter::directory() { return hba::host::studioUserDirectory("Backplane", "Exports"); }
 
 Exporter::Exporter()
-    : worker_("Bench WAV Export", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
+    : worker_("Backplane WAV Export", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           if (cancel.requested())
               return std::vector<float>{};
           const auto loopChoice = static_cast<AuditionLoop>(req.params.choice(ParamId::auditionLoop));
@@ -37,7 +37,7 @@ void Exporter::start(const ExportRequest& request, const juce::String& presetNam
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
-        safe = "Bench";
+        safe = "Backplane";
     const auto name = safe + " " + juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
     worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));

@@ -5,8 +5,8 @@ Extract the folder, then open Blind Corner - From Scratch.als in Ableton
 Live 12 Standard or Suite. It uses EQ Eight and eight Human Being Audio
 VST3s. Install and scan the VST3 versions before opening the Set.
 
-Datum · Strike Body · Tract Form · Lineage · Valence
-Remanence · Aperture · Crestline
+Kick Stencil · Strike Body · Tract Form · Subprint · HBA-2X9
+Sendust · Lumenverb · Peak Mantle
 https://humanbeingaudio.com
 
 Start with Drop A at bar 33. Press A for Automation Mode with the
@@ -18,16 +18,18 @@ Re-Enable Automation to hear the written moves again.
      then undo. Does the kick feel different?
 
 06   Bass
+     The recording uses the earlier Warm Analog Sub. In this Set, Tract
+     Form 4 plays Black Satin with Sub at 80% and Amp Release at 48 ms.
      Add Sub and Reese. Compare the dips in their volume lanes with the
      kicks. Bypass EQ Eight on Reese to hear why the sub has its own lane.
 
 07   Hook
-     Start at bar 17. Follow Hook send A into Remanence, then mute return A.
+     Start at bar 17. Follow Hook send A into Sendust, then mute return A.
      The last note of each phrase is the one that feeds the tape.
 
 08   Arrangement
-     Jump from bar 33 to 89. Follow the two Lineage macro curves.
-     Turn the monitor level down before bypassing Crestline on Main.
+     Jump from bar 33 to 89. Follow the two Subprint macro curves.
+     Turn the monitor level down before bypassing Peak Mantle on Main.
      Match listening levels before deciding which version hits harder.
 
 This is the editable arrangement. The finished recording also has printed

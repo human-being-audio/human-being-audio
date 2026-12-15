@@ -46,6 +46,13 @@ class FootageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'pre-roll'):
             footage.source_start({'onset': 0.2, 'bar': 1}, 42)
 
+    def test_afterbar_uses_its_numbered_full_editor(self):
+        with patch.object(footage, 'probe', return_value={'width': 2980, 'height': 2050}):
+            footage.validate(footage.OUT / 'afterbar.webp')
+        with patch.object(footage, 'probe', return_value={'width': 1920, 'height': 1080}):
+            with self.assertRaisesRegex(ValueError, 'full Retina editor'):
+                footage.validate(footage.OUT / 'afterbar.webp')
+
     def test_stills_are_full_editors_for_every_released_product(self):
         products = json.loads((footage.ROOT / 'studio.json').read_text())['products']
         self.assertEqual(set(footage.gallery()), {key for key, p in products.items() if not p.get('stage')})

@@ -42,7 +42,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    auto config = context.topBar("vernier", std::move(showAbout));
+    auto config = context.topBar("kymogram", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{hba::ui::linearToDb(v.peakL), hba::ui::linearToDb(v.peakR), v.limiterGrDb};

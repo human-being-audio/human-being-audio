@@ -1,8 +1,8 @@
-# Aperture
+# Lumenverb
 
 A playable non-exponential Dark Velvet Noise and 8x8 Kronecker nonlinear shimmer reverb with a modulation matrix, by Human Being Audio.
 
-Aperture pairs two acoustic chambers that crossfade smoothly via an equal-power balance: a 128-pulse non-exponential Dark Velvet Noise chamber that morphs from tight exponential decay through flat gated plates to reverse suction swells, and an eight-line coprime Feedback Delay Network coupled by a norm-preserving Kronecker Givens scattering matrix (`hba::dsp::KroneckerScattering8`, `modules/dsp/include/hba/dsp/scattering.h`) with in-loop quadrature shimmer, asymmetric harmonic drive, Doppler-inertia virtual walls, and a passive energy tank (`hba::dsp::PassiveEnergyTank`).
+Lumenverb pairs two acoustic chambers that crossfade smoothly via an equal-power balance: a 128-pulse non-exponential Dark Velvet Noise chamber that morphs from tight exponential decay through flat gated plates to reverse suction swells, and an eight-line coprime Feedback Delay Network coupled by a norm-preserving Kronecker Givens scattering matrix (`hba::dsp::KroneckerScattering8`, `modules/dsp/include/hba/dsp/scattering.h`) with in-loop quadrature shimmer, asymmetric harmonic drive, Doppler-inertia virtual walls, and a passive energy tank (`hba::dsp::PassiveEnergyTank`).
 
 ## What it does
 

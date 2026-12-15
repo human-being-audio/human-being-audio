@@ -72,7 +72,7 @@ bool PluginModel::importSampleFile(const juce::File& file) {
 }
 
 void PluginModel::openSampleBrowser() {
-    fileChooser_ = std::make_unique<juce::FileChooser>("Load Audio Sample into Tessera",
+    fileChooser_ = std::make_unique<juce::FileChooser>("Load Audio Sample into Delaunay",
                                                        juce::File::getSpecialLocation(juce::File::userMusicDirectory),
                                                        hba::host::audioFileWildcards());
     constexpr auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;

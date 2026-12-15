@@ -90,7 +90,7 @@ void test("New is the latest launches inside the window, newest first, and never
     launched("datum", 400, 1),
     { ...launched("bench", 0), firstDate: "" },
   ];
-  // Catenary and Vernier launched the same day: the later in the catalogue leads.
+  // Catenary and Kymogram launched the same day: the later in the catalogue leads.
   assert.deepEqual(slugs(newLaunches(releases, NOW)), [
     "catenary",
     "vernier",

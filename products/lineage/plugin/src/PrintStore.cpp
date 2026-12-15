@@ -15,7 +15,7 @@
 namespace ln {
 
 PrintStore::PrintStore(std::function<void(PrintHandle)> onPublish)
-    : juce::Thread("Lineage Print Worker"), onPublish_(std::move(onPublish)) {
+    : juce::Thread("Subprint Print Worker"), onPublish_(std::move(onPublish)) {
     startThread();
 }
 
@@ -177,7 +177,7 @@ bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) 
 }
 
 void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onChosen) {
-    chooser_ = std::make_unique<juce::FileChooser>("Load Audio into Lineage Strata",
+    chooser_ = std::make_unique<juce::FileChooser>("Load Audio into Subprint Strata",
                                                    juce::File::getSpecialLocation(juce::File::userMusicDirectory),
                                                    hba::host::audioFileWildcards());
     const auto alive = alive_;

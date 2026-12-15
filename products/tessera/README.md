@@ -1,4 +1,4 @@
-# Tessera
+# Delaunay
 
 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (`VST3`, `AU`, `Standalone`).
 

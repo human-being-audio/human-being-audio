@@ -36,7 +36,7 @@ async function verify(browser, folder) {
   const drafts = entries.filter((f) => f.ready);
   assert(
     drafts.length >= 2,
-    "Run after rendering at least two drafts including Datum.",
+    "Run after rendering at least two drafts including Kick Stencil.",
   );
   assert.equal(await page.locator(".entry").count(), 23);
   assert.equal(await chapter.count(), 6);
@@ -83,7 +83,8 @@ async function verify(browser, folder) {
   const download = page.waitForEvent("download");
   await page.click("#export");
   const markdown = await readFile(await (await download).path(), "utf8");
-  assert.match(markdown, /\[Draft 0:05.6\] Keep the kick\./);
+  const cut = await page.locator("#draft").textContent();
+  assert(markdown.includes(`[${cut} 0:05.6] Keep the kick.`));
   assert.match(markdown, /Keep the snare\./);
   await page.click("#all");
   await loaded("Sessions/datum.mp4");

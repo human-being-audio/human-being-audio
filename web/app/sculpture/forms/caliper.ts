@@ -1,4 +1,4 @@
-// Vernier: a caliper drawn in light. A long engraved glass beam carries the main scale and a fixed
+// Kymogram: a caliper drawn in light. A long engraved glass beam carries the main scale and a fixed
 // jaw; the vernier slider, ruled ten divisions to nine of the main scale's, glides beneath it in
 // time with the bars and carries the second jaw. Between the jaws a captured waveform loop glows,
 // packed tighter by Slice and swelling with Open, over the faint sample-and-hold staircase a

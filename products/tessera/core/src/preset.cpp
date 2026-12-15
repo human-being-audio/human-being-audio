@@ -108,7 +108,7 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error)
         const int sv = root["schemaVersion"].get<int>();
         if (sv > kPresetSchemaVersion) {
             if (error)
-                *error = "preset requires a newer version of Tessera";
+                *error = "preset requires a newer version of Delaunay";
             return std::nullopt;
         }
     }

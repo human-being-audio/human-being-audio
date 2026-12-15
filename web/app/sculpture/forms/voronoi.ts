@@ -1,4 +1,4 @@
-// Tessera: twenty-four crystalline Voronoi facet prisms tessellating a floating glacial mosaic plane,
+// Delaunay: twenty-four crystalline Voronoi facet prisms tessellating a floating glacial mosaic plane,
 // encircled by a luminous orbital ring whose elevation ripples smoothly as acoustic grains bloom.
 
 import type { FormBuilder } from "./index.ts";

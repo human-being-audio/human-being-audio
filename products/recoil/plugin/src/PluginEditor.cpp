@@ -8,7 +8,7 @@ namespace rc {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/recoil-logotype-on-dark.svg is 1151 x 334 (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1151.0f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1376.99f / 334.0f);
     cfg.wordmarkData = ui::brand::recoil_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::recoil_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::recoil_tile_svg.data;
