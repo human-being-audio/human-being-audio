@@ -234,8 +234,8 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     midi.clear();
     if (channels < 1)
         return;
-    const auto passing = hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1),
-                                                buffer.getNumSamples());
+    const auto passing =
+        hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples());
     // The engine's last report with nothing playing through it: the meters show what passes, nothing is reduced,
     // matched or tamed, and the chord shows as the controls set it.
     TelemetrySnapshot rest = engine_.telemetry();

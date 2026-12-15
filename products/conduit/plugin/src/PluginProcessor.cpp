@@ -177,8 +177,8 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     midi.clear();
     if (channels < 1)
         return;
-    const auto passing = hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1),
-                                                buffer.getNumSamples());
+    const auto passing =
+        hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples());
     // The meter shows what passes and nothing reduces it; the engine shows at rest.
     meterPeakL_.takePeak();
     meterPeakR_.takePeak();
