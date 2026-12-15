@@ -5,14 +5,18 @@ import { test } from "node:test";
 
 import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
 import {
+  COPYRIGHT,
   INTRO_PRICE,
   INTRO_PRICE_KEEPS,
   INTRO_PRICE_NOTE,
   NEXT_EDITION_PROMISE,
   PRICE_PROMISE,
   REFUND_DAYS,
+  STEINBERG_TRADEMARKS,
   UPDATED,
 } from "../lib/legal.ts";
+import { manualDocument } from "../lib/manual-document.ts";
+import { FOUNDER } from "../lib/press.ts";
 import {
   BUNDLE,
   EDITION,
@@ -104,7 +108,7 @@ void test("the terms say the bundle's price is introductory and will go up, and 
   ).replace(/\.$/u, "");
   for (const kept of [
     `every one released in ${EDITION}`,
-    "updates to all of them for good",
+    "every update we release to them for good",
     nextEdition,
     `${REFUND_DAYS}-day refund`,
   ]) {
@@ -147,7 +151,9 @@ const pageText = (page: string): string =>
 
 void test("the founder's note promises nothing for a year beside terms that give updates for good", () => {
   assert.ok(
-    pageText("terms").includes("every update to what you bought, for good"),
+    pageText("terms").includes(
+      "every update we release to what you bought, for good"
+    ),
     "app/terms/page.tsx no longer promises updates for good: check that the founder's note in app/about/page.tsx still agrees"
   );
   assert.ok(
@@ -179,5 +185,46 @@ void test("store.py loyalty quotes the promise the site makes to an edition's ow
   assert.ok(
     NEXT_EDITION_PROMISE.includes(`at least ${floor}% off`),
     "factory/release/store.py LOYALTY_FLOOR must be the percentage NEXT_EDITION_PROMISE names"
+  );
+});
+
+// Steinberg's usage guidelines: a product that names VST or ASIO says whose trademark it is.
+void test("every page and every installed manual says whose trademark a Steinberg format it names is", () => {
+  const layout = readPage("layout.tsx");
+  const sources = execFileSync(
+    "git",
+    ["grep", "-l", "ASIO", "--", "app", "lib"],
+    {
+      cwd: new URL("..", import.meta.url),
+      encoding: "utf-8",
+    }
+  )
+    .split("\n")
+    .filter((file) => file !== "" && file !== "lib/legal.ts");
+  assert.ok(
+    layout.includes("{STEINBERG_TRADEMARKS.VST}"),
+    "app/layout.tsx: the footer of every page must carry STEINBERG_TRADEMARKS.VST, since the site names VST3 throughout"
+  );
+  assert.ok(
+    sources.length === 0 || layout.includes("{STEINBERG_TRADEMARKS.ASIO}"),
+    `${sources.join(", ")} now name ASIO: add {STEINBERG_TRADEMARKS.ASIO} to the footer in app/layout.tsx`
+  );
+  for (const slug of PRODUCT_SLUGS) {
+    const closing = JSON.stringify(manualDocument(slug).install.closing);
+    assert.ok(
+      closing.includes(STEINBERG_TRADEMARKS.VST) && closing.includes(COPYRIGHT),
+      `${slug}'s manual, which its installers carry, must close with the copyright line and Steinberg's VST line (lib/manual-document.ts)`
+    );
+  }
+});
+
+void test("the copyright line names the founder the site names", () => {
+  assert.ok(
+    COPYRIGHT.endsWith(FOUNDER),
+    `lib/legal.ts says ${COPYRIGHT} and lib/press.ts says the founder is ${FOUNDER}`
+  );
+  assert.ok(
+    readPage("layout.tsx").includes("{COPYRIGHT}"),
+    "app/layout.tsx: the footer must carry the copyright line"
   );
 });

@@ -144,9 +144,21 @@ macro(hba_product_tests ns)
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/MidiLearnTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/HostFormatTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/StereoAnalysisTests.cpp"
-                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/UndoTests.cpp")
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/UndoTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ModelEditTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/RenderTests.cpp")
             hba_build_for_host_only(hba_program_tests)
-            target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} Catch2::Catch2WithMain)
+            target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} hba_plugin_host_testing Catch2::Catch2WithMain)
+            hba_realtime_probe(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/RenderTests.cpp")
+            # A product that can be released has a session it must open (factory/release/fixtures).
+            get_filename_component(_hba_key "${PROJECT_SOURCE_DIR}" NAME)
+            set(_hba_fixtures "${HBA_STUDIO_ROOT}/factory/release/fixtures")
+            if(EXISTS "${_hba_fixtures}/${_hba_key}.vststate")
+                target_sources(hba_program_tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/RecallTests.cpp")
+                target_compile_definitions(hba_program_tests PRIVATE HBA_RECALL_KEY="${_hba_key}")
+            endif()
+            unset(_hba_key)
+            unset(_hba_fixtures)
             catch_discover_tests(hba_program_tests DISCOVERY_MODE PRE_TEST)
         endif()
         unset(_hba_plugin)

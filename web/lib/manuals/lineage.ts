@@ -1,4 +1,4 @@
-// Lineage's manual: its pages and every parameter, as products/lineage's code makes them
+// Subprint's manual: its pages and every parameter, as products/lineage's code makes them
 // (core/include/ln/params.h, dsp_law.h and modulation.h, core/src/modulation.cpp, engine/src/engine.cpp, ui/src,
 // plugin/src).
 import type { ProductManual } from "../manuals.ts";
@@ -6,11 +6,11 @@ import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Lineage is a Reese and bass synthesizer that resamples itself. Its core plays up to seven detuned voices in one of eight engines, then a chain of Filter 1, a drive and Filter 2 sculpts it, over a mono sub locked to the note you play. That live sound is the first generation.",
+    "Subprint is a Reese and bass synthesizer that resamples itself. Its core plays up to seven detuned voices in one of eight engines, then a chain of Filter 1, a drive and Filter 2 sculpts it, over a mono sub locked to the note you play. That live sound is the first generation.",
     "Strata prints a pass of it, one to four bars, inside the plug-in, and plays the print back chromatically beside or through the live chain, as a loop or as grains. Stack the print through the chain again for a third generation and more, while every control upstream stays editable.",
   ],
   quickStart: [
-    "Insert Lineage on an instrument track and play a bass line. No keyboard to hand? Hold the note readout at the stage’s top left to hear the Drone Key, or click DRONE to hold it.",
+    "Insert Subprint on an instrument track and play a bass line. No keyboard to hand? Hold the note readout at the stage’s top left to hear the Drone Key, or click DRONE to hold it.",
     "Open the library from the preset name and pick one of the 40 factory presets. Move its eight macros.",
     "Pick an XY world from the tabs above the stage’s canvas, Sculpt, Reese, Strata, Disperse or Abyss, and drag on the canvas. The centre adds nothing; each direction moves that world’s pair of controls, named on the canvas.",
     "Open the Core page from its station, choose an engine, and set Unison and Detune. Then shape it on Filter 1, Drive and Filter 2.",
@@ -24,7 +24,7 @@ const manual: ProductManual = {
       setup:
         "Use a two-bar gap between vocal lines for a bass call and response. Repeat the same syncopated MIDI phrase in both bars. Let the second pass change register above the bass.",
       steps: [
-        "At the track tempo, play MIDI 29 on its own. Set Print Length to 2 bars on Strata and click PRINT. Lineage renders a sustained note at that pitch. Wait for the waveform.",
+        "At the track tempo, play MIDI 29 on its own. Set Print Length to 2 bars on Strata and click PRINT. Subprint renders a sustained note at that pitch. Wait for the waveform.",
         "Choose Reverse and keep Keytrack on. Set Pitch to +12 st and Loop Span to 50%. The octave doubles the print’s playback speed, so it runs through the selected half more quickly.",
         "Keep Parallel and Hi-Strata. Set Band Split to 650 Hz. This leaves the low part of the live Reese in place while the reversed octave comes through above it.",
         "In Live, automate Gen Mix to 0% for the call and 80% for the answer. Make the rise in the gap before the first answering note.",
@@ -63,15 +63,15 @@ const manual: ProductManual = {
   ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. Along the stage’s top are the note readout (hold it to audition), DRONE, the five XY world tabs and the source strip, which holds Mod 1 to 6, Velocity, Note, Wheel, Pressure, Slide, Random and the matrix. On the left is the XY world canvas; on the right, the Strata card. Along the foot are the eight stations, in the order the sound flows: Play, Core, Filter 1, Drive, Filter 2, Strata, Sub and Space. Click one to open its page in the deck.",
-    "Lineage opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. Some values show on more than one page, so each page holds what you need for its part of the sound: Drive and Sub Split sit on Filter 1’s page too, and Width on Core, Filter 2 and Space.",
-    "A new Lineage, and its eight default macros, carry routes in the matrix: Mod 1 moves Filter 1’s cutoff and Mod 2 Filter 2’s; the mod wheel opens Filter 2 and Core Tone; pressure pushes Drive; slide moves Filter 1. Mod 3 and Mod 4 have routes to Core Tone and Strata Pos but start switched off. Change or remove any of them as you would your own.",
+    "Subprint opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. Some values show on more than one page, so each page holds what you need for its part of the sound: Drive and Sub Split sit on Filter 1’s page too, and Width on Core, Filter 2 and Space.",
+    "A new Subprint, and its eight default macros, carry routes in the matrix: Mod 1 moves Filter 1’s cutoff and Mod 2 Filter 2’s; the mod wheel opens Filter 2 and Core Tone; pressure pushes Drive; slide moves Filter 1. Mod 3 and Mod 4 have routes to Core Tone and Strata Pos but start switched off. Change or remove any of them as you would your own.",
   ],
   pages: [
     {
       title: "The stage: XY worlds and the Strata card",
       body: [
         "The XY world is a pad that offsets other controls from where they are set. At the centre it adds nothing; each direction adds or takes away. Sculpt sweeps Filter 1 (and Filter 2 with it) across and adds drive and Filter 1 resonance up. Reese moves Core Tone and Detune across, and Filter 2, its resonance and Width up. Strata moves Strata Pos across and Gen Mix up, shortening the loop span (or, in Freeze, the grains) as it rises. Disperse sweeps Filter 1 across and adds Disperse and Density up. Abyss moves Sub Warmth and Sub Phase across and closes Filter 1 as it rises. A press on the pad moves the notes you play and adds none of its own; turn on Touch play (on the Play page) and a press with no key down plays the last note played, or the Drone Key.",
-        "The Strata card shows the current print as a waveform with its loop window; drag across the waveform to move Strata Pos, and drag the GEN MIX bar to blend the print in. PRINT renders the live sound, Print Length long, as the next generation (and raises Gen Mix to 78% if it was below 5%). STACK +1 sends the current print back through Filter 1, the drive, Filter 2, Disperse and Density for the generation after. BACK steps back a generation and CLEAR removes the print. LOAD WAV takes an audio file of your own, finds its pitch, and plays it as the print. BOUNCE WAV renders Print Length of what Lineage plays now; when it reads DRAG WAV, drag the file onto a track.",
+        "The Strata card shows the current print as a waveform with its loop window; drag across the waveform to move Strata Pos, and drag the GEN MIX bar to blend the print in. PRINT renders the live sound, Print Length long, as the next generation (and raises Gen Mix to 78% if it was below 5%). STACK +1 sends the current print back through Filter 1, the drive, Filter 2, Disperse and Density for the generation after. BACK steps back a generation and CLEAR removes the print. LOAD WAV takes an audio file of your own, finds its pitch, and plays it as the print. BOUNCE WAV renders Print Length of what Subprint plays now; when it reads DRAG WAV, drag the file onto a track.",
       ],
       sections: ["XY World"],
     },
@@ -142,7 +142,7 @@ const manual: ProductManual = {
     {
       title: "Modulators",
       body: [
-        "Mod 1 to Mod 6 each have a page. Mod 1 and 2 are on in a new Lineage, a bar and two bars long; Mod 3 to 6 are off. The shapes are Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift and ADSR. MODE is Sync, Retrig, Envelope, Free or Free R, and in Envelope mode Loop to sustain plays the shape from its start to the sustain point and round again while the note is held. FOLLOW locks a modulator to another at RATIO.",
+        "Mod 1 to Mod 6 each have a page. Mod 1 and 2 are on in a new Subprint, a bar and two bars long; Mod 3 to 6 are off. The shapes are Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift and ADSR. MODE is Sync, Retrig, Envelope, Free or Free R, and in Envelope mode Loop to sustain plays the shape from its start to the sustain point and round again while the note is held. FOLLOW locks a modulator to another at RATIO.",
         "Their values are Length (32 bars to 1/32), Rate in Hz for the Free modes, Feel, Speed, Phase, Swing, Sustain and Depth. None of them is a host parameter a host can automate; a macro or a route moves them. Motion on the Play and Core pages scales all six together.",
       ],
       sections: ["Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6"],

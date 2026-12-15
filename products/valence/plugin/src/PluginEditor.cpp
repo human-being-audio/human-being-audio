@@ -2,11 +2,12 @@
 #include "PluginEditor.h"
 
 #include <embedded/vl_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace vl {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    auto cfg = hba::host::kitAboutConfig(852.0f / 184.0f); // brand/logo/valence-logotype-on-dark.svg
+    auto cfg = hba::host::kitAboutConfig(1511.59f / 334.0f); // brand/logo/valence-logotype-on-dark.svg
     cfg.wordmarkData = ui::brand::valence_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::valence_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::valence_mark_on_dark_svg.data;
@@ -23,23 +24,16 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac")
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
-    }
     return false;
 }
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    for (const auto& path : files) {
-        const juce::File f(path);
-        const auto ext = f.getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") {
-            if (model_.importUserWav(f))
-                break;
-        }
-    }
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.importUserWav(juce::File(path)))
+            break;
 }
 
 } // namespace vl

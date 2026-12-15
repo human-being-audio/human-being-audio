@@ -2,12 +2,13 @@
 #include "PluginEditor.h"
 
 #include <embedded/dt_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace dt {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/datum-logotype-on-dark.svg is 1248.32 x 334: the mark beside "datum" (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1248.32f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1853.23f / 334.0f);
     cfg.wordmarkData = ui::brand::datum_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::datum_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::datum_tile_svg.data; // the app icon's tile, as every kit product's About
@@ -41,21 +42,16 @@ void PluginEditor::presetAction(int index) {
 }
 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
-    for (const auto& path : files) {
-        const auto ext = juce::File(path).getFileExtension().toLowerCase();
-        if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac")
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
-    }
     return false;
 }
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    for (const auto& path : files) {
-        const juce::File f(path);
-        const auto ext = f.getFileExtension().toLowerCase();
-        if ((ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac") && model_.loadClickFile(f))
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.loadClickFile(juce::File(path)))
             break;
-    }
 }
 
 } // namespace dt

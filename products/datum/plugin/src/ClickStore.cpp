@@ -2,6 +2,7 @@
 #include "ClickStore.h"
 
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 
 #include <algorithm>
 #include <cmath>
@@ -41,8 +42,8 @@ bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, con
 }
 
 void ClickStore::browseLoadWavAsync(std::function<void(const juce::File&)> onChosen) {
-    chooser_ =
-        std::make_unique<juce::FileChooser>("Load Click Transient Sample", juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
+    chooser_ = std::make_unique<juce::FileChooser>("Load Click Transient Sample", juce::File{},
+                                                   hba::host::audioFileWildcards());
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [alive, cb = std::move(onChosen)](const juce::FileChooser& fc) {

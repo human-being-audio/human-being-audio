@@ -38,7 +38,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void setSampleDropHover(bool over) { dropHover_ = over; }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
-    void savePreset() override { savePresetAs("Custom Vernier"); }
+    void savePreset() override { savePresetAs("Custom Kymogram"); }
 
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     hba::core::Level noteLevel(const Params& params) const;

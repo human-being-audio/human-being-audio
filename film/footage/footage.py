@@ -43,7 +43,8 @@ def probe(path):
 def validate(path):
     info = probe(path)
     if path.suffix == '.webp':
-        if info['width'] != 2560 or not 1596 <= info['height'] <= 1600:
+        size = info['width'], info['height']
+        if size != (2980, 2050) and not (info['width'] == 2560 and 1596 <= info['height'] <= 1600):
             raise ValueError(f'{path}: select a full Retina editor from the gallery')
         return
     expected = dict(codec_name='h264', width=2560, height=1600, nb_frames=str(4 * BAR),
@@ -102,7 +103,7 @@ def main():
     for slug in images:
         dest = OUT / f'{slug}.webp'
         if not args.check:
-            path, = (ROOT / 'web/public/media' / slug / 'gallery').glob('02-*.webp')
+            path, = (ROOT / 'web/public/media' / slug / 'gallery').glob('02*.webp')
             shutil.copyfile(path, dest)
         validate(dest)
     print(f'{len(images)} full editors', flush=True)

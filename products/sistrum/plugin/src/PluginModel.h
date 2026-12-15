@@ -47,7 +47,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void startMidiDrag() override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
-    void savePreset() override { savePresetAs("Custom Sistrum"); }
+    void savePreset() override { savePresetAs("Custom Hatflux"); }
 
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     hba::core::Level hitLevel(const Params& params) const;

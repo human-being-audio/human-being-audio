@@ -15,7 +15,7 @@ struct Format {
     static constexpr auto kVia = hba::core::Via::read;
     static constexpr std::string_view kFormat{};
     static constexpr int kVersion = kPresetVersion;
-    static constexpr std::string_view kOlder = "not a Continuum preset this version reads";
+    static constexpr std::string_view kOlder = "not a Resolvent preset this version reads";
     static constexpr std::string_view kCategory = "General";
 
     static bool carries(ParamId id) { return presetCarries(id); }

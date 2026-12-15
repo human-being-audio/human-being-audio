@@ -32,7 +32,7 @@ FakeModel::FakeModel()
     : engine_(std::make_unique<Engine>()),
       material_(hba::core::testSignal(hba::core::TestSource::mix, 8 * 48000, kRate, kBpm)), left_(kFrame),
       right_(kFrame) {
-    engine_->prepare(kRate, kFrame, 4);
+    engine_->prepare(kRate, 4);
     // What the processor keeps: an on-render step in the session, and a steady CPU figure.
     renderQuality = [this] { return renderStep_; };
     setRenderQuality = [this](int step) { renderStep_ = step; };
@@ -106,7 +106,7 @@ bool FakeModel::presetPrint(int index, std::uint64_t& key, std::function<std::ar
     job = [preset] { // half a second of the test material, as the plugin measures it
         constexpr int kBlock = 256, kBlocks = 94;
         auto engine = std::make_unique<Engine>();
-        engine->prepare(kRate, kBlock, 2);
+        engine->prepare(kRate, 2);
         engine->setRoutes(preset.routes);
         engine->setModCurves(preset.curves);
         engine->setImprint(preset.imprint);

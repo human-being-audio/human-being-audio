@@ -46,11 +46,11 @@ export const practice = {
     principle:
       "Rate determines how often a gesture repeats. Phase determines where in the gesture playback begins. A half-note cycle lasts two beats. A quarter turn of that cycle moves the accent by half a beat while the groove stays locked.",
     moves: [
-      "Loop the MIDI note through Lineage’s Velvet Analog Reese. Add Pole Field’s Ocean Phase Halo. Centre X, set Y, Z, Spread and Transform to zero, and turn Mix and Motion all the way up.",
+      "Loop the MIDI note through Subprint’s Velvet Analog Reese. Add Pole Field’s Ocean Phase Halo. Centre X, set Y, Z, Spread and Transform to zero, and turn Mix and Motion all the way up.",
       "Turn off Mods 2–4. Route Mod 1 to Morph X at +100% in Matrix. On Mod 1, choose Sine, Sync, 1/2 and full Depth. Compare Phase at 270°, 0° and 180° over the drums.",
       "Now keep 180° but change Length to 1 bar. Count how often the vowel turns. Retune Phase to answer just the second snare, then bring the rest of your track back.",
     ],
-    midi: "Held bass note for Lineage",
+    midi: "Held bass note for Subprint",
     manual: "page-motion-modulators",
     controls: "Motion and sync",
     trace:
@@ -178,15 +178,15 @@ export const practice = {
     principle:
       "A sound can be too wet at the start and still have the right ending. Mix changes the balance between the direct sound and the room. Decay changes how quickly energy leaves the long reverb. Judge those at two different points in the phrase.",
     moves: [
-      "Put the chord MIDI on Valence with Sine Fold Keys. Turn off its delay and reverb. Insert Aperture, load Breathing Vault and set Motion to zero with Freeze off. The listening takes also send a rim snare through the room.",
+      "Put the chord MIDI on HBA-2X9 with Sine Fold Keys. Turn off its delay and reverb. Insert Lumenverb, load Breathing Vault and set Motion to zero with Freeze off. The listening takes also send a rim snare through the room.",
       "Start at 4.6 seconds and 78% Mix. Drop Mix to 32%. Match playback loudness with Output and keep the limiter out of gain reduction. Compare the attacks. Then restore 78% and shorten Decay to 0.5 seconds.",
       "Make the long, quiet version your verse sound. Raise Mix on the last chord only. If the next phrase feels blurred, shorten Decay on a duplicate and compare both transitions with the bass playing.",
     ],
-    midi: "Valence chords only",
+    midi: "HBA-2X9 chords only",
     manual: "page-space",
     controls: "Space and the two chambers",
     trace:
-      "Aperture blends a short chamber with a longer network of delays. Decay shapes the network. The chamber can still ring after a short Decay setting. At the output, two separate gains balance the dry sound and that combined room, then Output scales both together.",
+      "Lumenverb blends a short chamber with a longer network of delays. Decay shapes the network. The chamber can still ring after a short Decay setting. At the output, two separate gains balance the dry sound and that combined room, then Output scales both together.",
     challenge:
       "Ask an agent to isolate the long chamber, feed it one short hit and compare the level lost over half a second. At a 1.5-second decay, expect roughly 20 dB of loss per half second. Repeat at two sample rates. Restore the chamber blend before judging the preset.",
     sources: [

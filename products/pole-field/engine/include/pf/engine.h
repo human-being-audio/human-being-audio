@@ -15,6 +15,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <array>
 #include <memory>
 
 namespace pf {
@@ -36,8 +37,10 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Allocates the oversamplers' and the limiter's buffers. Call outside the audio thread.
-    void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
+    // Sets the rate and the oversampling (2, 4 or 8; anything else plays 4) and allocates the limiter's look-ahead:
+    // call it outside the audio thread. A block may be any length: process() runs sample by sample and holds nothing
+    // sized by a block.
+    void prepare(double sampleRate, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
     // Empties what the effect holds of its input and keeps the notes and controllers: a host's bypass ends
     // with nothing from before it.
@@ -67,8 +70,14 @@ class Engine {
     double sampleRate() const noexcept HBA_NONBLOCKING;
 
     // How long the output keeps sounding once the input falls silent, down to -90 dBFS, at these settings (with
-    // `imprint` on the Imprint cube) and as far as the routes can move them.
+    // `imprint` on the Imprint cube) and as far as the routes can move them. Of the parameters it reads only
+    // kTailParams.
     double tailSeconds(const Params& params, const ModRoutes& routes, const ImprintData& imprint) const noexcept;
+    static constexpr std::array<ParamId, 19> kTailParams{
+        ParamId::cube,    ParamId::topology, ParamId::stages,    ParamId::drivePos,  ParamId::foldType,
+        ParamId::subLock, ParamId::morphX,   ParamId::morphY,    ParamId::morphZ,    ParamId::transform,
+        ParamId::drive,   ParamId::asym,     ParamId::spread,    ParamId::freq,      ParamId::res,
+        ParamId::mix,     ParamId::subSplit, ParamId::inputGain, ParamId::outputGain};
     // What the last block played (pf/telemetry.h).
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 

@@ -7,7 +7,7 @@ namespace xd {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/crossdrive-logotype-on-dark.svg is 1770.57 x 334: the mark beside "crossdrive" (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1770.57f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1791.05f / 334.0f);
     cfg.wordmarkData = ui::brand::crossdrive_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::crossdrive_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::crossdrive_tile_svg.data; // the app icon's tile, as every kit product's About

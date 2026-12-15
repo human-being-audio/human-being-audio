@@ -438,8 +438,8 @@ const Page = async () => {
             <p>
               {nameOf(BUNDLE)} is every paid plugin so far and every one
               released in {EDITION}, paid once, with one installer per platform
-              where you tick the plugins you want. You keep it, and updates to
-              every plugin in it, for good. {NEXT_EDITION_PROMISE}
+              where you tick the plugins you want. You keep it, and every update
+              we release to the plugins in it, for good. {NEXT_EDITION_PROMISE}
             </p>
             <p>
               {INTRO_PRICE} {INTRO_PRICE_KEEPS}

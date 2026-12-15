@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/core/wav.h>
 #include <hba/host/audio_file_loader.h>
+#include <hba/host/audio_files.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -9,6 +10,8 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -100,6 +103,34 @@ TEST_CASE("The loader decodes WAV, AIFF and FLAC exactly and Ogg Vorbis closely,
     CHECK(ogg.audio.frames() >= 44000u);
     CHECK(rms(ogg.audio.channels[0]) == Catch::Approx(0.25 / std::numbers::sqrt2).epsilon(0.05));
     CHECK(rms(ogg.audio.channels[1]) == Catch::Approx(0.5 / std::numbers::sqrt2).epsilon(0.05));
+}
+
+TEST_CASE("A drop and a file chooser take every file the loader decodes on every system, and no other",
+          "[plugin][audio-file]") {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::set<std::string> everywhere;
+    for (auto* format : formats) {
+#if JUCE_MAC || JUCE_IOS
+        if (dynamic_cast<juce::CoreAudioFormat*>(format) != nullptr)
+            continue;
+#endif
+#if JUCE_WINDOWS && JUCE_USE_WINDOWS_MEDIA_FORMAT
+        if (dynamic_cast<juce::WindowsMediaAudioFormat*>(format) != nullptr)
+            continue;
+#endif
+        for (const auto& extension : format->getFileExtensions())
+            everywhere.insert(extension.toLowerCase().toStdString());
+    }
+    const std::set<std::string> listed(hba::host::kAudioFileExtensions.begin(), hba::host::kAudioFileExtensions.end());
+    INFO("hba::host::kAudioFileExtensions (hba/host/audio_files.h) lists exactly the extensions of the formats "
+         "registerBasicFormats registers on macOS, Windows and Linux alike: add or remove the ones named here");
+    CHECK(listed == everywhere);
+    for (const auto& extension : listed) {
+        INFO(extension);
+        CHECK(formats.findFormatForFileExtension(extension) != nullptr);
+        CHECK(hba::host::isAudioFile("Tone" + extension));
+    }
 }
 
 TEST_CASE("The loader folds every channel to their mean, and gives a mono file's one channel as both sides",

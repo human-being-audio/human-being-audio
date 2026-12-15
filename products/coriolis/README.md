@@ -1,4 +1,4 @@
-# Coriolis
+# Orbit Tension
 
 A four-node cross-feedback modulation, nonlinear resonance, and live audio-morphing space effect by Human Being Audio.
 

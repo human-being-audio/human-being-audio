@@ -7,9 +7,9 @@
 # into the All Plugins installer, so both install the same files under the same receipts. ARTIFACTS holds every
 # plug-in's VST3/, AU/, CLAP/ and Standalone/ bundles, as release.py stage and bundle.yml stage them. Needs
 # PRODUCT, NAME and BUNDLE. NOTICES is the directory holding the product's LICENSE (default products/$PRODUCT)
-# and, for a bundle, its manual; the notices package installs both together. PLUGIN_LIST is a file of the
-# plug-ins as release.py plugins prints them, for a bundle the ones its release built (bundle.py
-# product-plugins); by default this checkout's.
+# and, for a bundle, its manual; the notices package installs both together with this checkout's
+# THIRD-PARTY-NOTICES.txt. PLUGIN_LIST is a file of the plug-ins as release.py plugins prints them, for a bundle
+# the ones its release built (bundle.py product-plugins); by default this checkout's.
 set -euo pipefail
 
 usage() {
@@ -86,7 +86,7 @@ mkdir -p "$packages"
 # Before any signing, so a manual that fails to render stops the job early. A bundle's payload holds the manual
 # bundle.py manuals chose for it; a product's own release writes its manual for VERSION from this checkout.
 mkdir "$work/notices"
-cp "$notices/LICENSE" "$work/notices/"
+cp "$notices/LICENSE" "$repo/THIRD-PARTY-NOTICES.txt" "$work/notices/"
 if [[ -f "$notices/$NAME manual.html" ]]; then
     cp "$notices/$NAME manual.html" "$work/notices/"
 else

@@ -1,3 +1,4 @@
+import history from "../../factory/release/installer-history.json" with { type: "json" };
 import { STUDIO } from "./catalog.ts";
 import type { Platform, ProductSlug } from "./catalog.ts";
 
@@ -63,6 +64,8 @@ export const releaseOfTag = (
 export const isNewerVersion = (version: string, than: string): boolean =>
   version.localeCompare(than, "en", { numeric: true }) > 0;
 
+const previousNames = new Map(Object.entries(history));
+
 // The installer a release must hold for `os`, named after its product and version. A retired
 // product's free release holds its final release's record, whose installers keep the names it gave
 // them, whatever studio.json's platforms name a new installer today.
@@ -72,7 +75,10 @@ export const installerFile = (
   os: Platform,
   recorded?: string
 ): string => {
-  const stem = `${name.replaceAll(" ", "-")}-${version}`;
+  const prior = previousNames.get(name);
+  const publishedName =
+    prior && !isNewerVersion(version, prior.through) ? prior.name : name;
+  const stem = `${publishedName.replaceAll(" ", "-")}-${version}`;
   return recorded?.startsWith(stem) === true
     ? recorded
     : `${stem}${SUFFIX[os]}`;

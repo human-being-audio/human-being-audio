@@ -7,6 +7,7 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include "sb/performance.h"
 
@@ -466,22 +467,15 @@ TEST_CASE("The About page draws the logotype at the proportions of the logotype 
           Approx(attribute("width") / attribute("height")).epsilon(1e-4));
 }
 
-TEST_CASE("The release's saved VST3 session restores the parameters the recall check expects", "[plugin][recall]") {
-    // factory/release/verify_recall.py loads this session into the installed plug-in and reads Tension and
-    // Disperser (fixtures/parameters.json); here the same session reaches the processor as the VST3 wrapper hands it.
-    juce::MemoryBlock file;
-    REQUIRE(juce::File(SB_RECALL_FIXTURE).loadFileAsData(file));
-    const auto text =
-        juce::String::fromUTF8(static_cast<const char*>(file.getData()) + 8, static_cast<int>(file.getSize()) - 8);
-    const auto encoded =
-        text.fromFirstOccurrenceOf("<IComponent>", false, false).upToFirstOccurrenceOf("</IComponent>", false, false);
-    juce::MemoryBlock component;
-    REQUIRE(component.fromBase64Encoding(encoded));
+TEST_CASE("The release's saved VST3 session keeps its body's pitch and its preset's name", "[plugin][recall]") {
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
-    proc.setStateInformation(component.getData(), static_cast<int>(component.getSize()));
-    CHECK(proc.state.getParameter("shellTension")->getValue() == Approx(0.78f).margin(1e-6f));
-    CHECK(proc.state.getParameter("disperserAmt")->getValue() == Approx(0.64f).margin(1e-6f));
+    hba::host::openFixture(proc, hba::host::recallFixture("strike-body.vststate"));
+    CHECK(proc.currentParams().real(sb::ParamId::bodyHz) == 185.0f);
+    CHECK(proc.presets.currentName() == "Neuro Crack 185Hz");
+
+    // Strike Body 1.0 saved percentages and time constants: the same session from it opens in today's units.
+    hba::host::openFixture(proc, hba::host::recallFixture("strike-body-1.0.0.vststate"));
     CHECK(proc.currentParams().real(sb::ParamId::bodyHz) == 185.0f);
     CHECK(proc.presets.currentName() == "Neuro Crack 185Hz");
 }

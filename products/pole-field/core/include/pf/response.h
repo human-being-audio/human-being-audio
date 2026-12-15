@@ -123,6 +123,17 @@ struct LatticeSetting {
 };
 Complex latticeResponse(const ResolvedLattice& lattice, const LatticeSetting& setting, double hz,
                         double osRate) noexcept;
+// The same for one lattice read at many frequencies and settings: its sections' coefficients worked out once.
+class LatticeResponse {
+  public:
+    LatticeResponse(const ResolvedLattice& lattice, double osRate) noexcept;
+    Complex at(const LatticeSetting& setting, double hz) const noexcept;
+
+  private:
+    std::array<SectionCoefs, kNumStages> coefs_{};
+    double makeup_ = 1.0;
+    double osRate_ = 192000.0;
+};
 
 // The LR4 split at `split` Hz (two Butterworth sections each way), the all-pass the pair sums to (one section),
 // and the Hilbert rotator that turns the sub by Fit: its reference branch (what the body passes through) and the

@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Aperture's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Lumenverb's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is the aperture itself: an outer circular chamber ring in full ink framing an offset
 inner shutter iris stepped back in faded ink, with a crisp diagonal aperture slit opening the
@@ -54,5 +54,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "aperture", "aperture", mark, "Aperture")
-    print("Aperture logos and icons written")
+    brand.build(ROOT / "brand", "aperture", "lumenverb", mark, "Aperture")
+    print("Lumenverb logos and icons written")

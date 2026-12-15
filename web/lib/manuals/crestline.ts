@@ -1,19 +1,19 @@
-// Crestline's manual: its pages and every parameter, as products/crestline's code makes them
+// Peak Mantle's manual: its pages and every parameter, as products/crestline's code makes them
 // (core/include/cr/params.h, crest.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Crestline is a four-stage mastering and bus dynamics workstation. It cascades a flat-magnitude dispersive allpass chirp stage, a phase-coherent three-band upward-downward OTT compressor, a 24-band Bark perceptual masking clipper with up to 8× oversampled ADAA2 shaping, and a 4× oversampled inter-sample peak safety limiter.",
+    "Peak Mantle is a four-stage mastering and bus dynamics workstation. It cascades a flat-magnitude dispersive allpass chirp stage, a phase-coherent three-band upward-downward OTT compressor, a 24-band Bark perceptual masking clipper with up to 8× oversampled ADAA2 shaping, and a 4× oversampled inter-sample peak safety limiter.",
     "The Waveform Horizon and 24-Band Bark Masking display at the top of the window render live from the engine’s audio path, while every stage’s interactive graph is computed directly from the shared equations in crest.h. Run Precision mode for exact 256-sample latency with 257-tap Blackman–Harris FIR crossovers and 4× lookahead limiting, or switch to Direct mode for 0-sample latency tracking.",
   ],
   quickStart: [
-    "Insert Crestline on a master bus, drum bus, bass group or vocal track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
+    "Insert Peak Mantle on a master bus, drum bus, bass group or vocal track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
     "A new instance opens on Init in Precision mode (256 samples total latency, 8× clipper oversampling) with the safety limiter active at −0.3 dB and eight loudness-compensated macros ready along the foot of the window.",
     "Raise Dispersion on the Chirp page. Compare the cyan trace with the input in Waveform Horizon. Some peaks will fall as their harmonics spread out in time. Others can rise if the harmonics line up.",
     "Open Multiband to dial in upward-downward OTT density without crossover phase smear, then open Clip to push Perceptual Bark Drive — the 24-band display compares the clipping residual with an estimate of what the music can mask. Check the quietest hits by ear.",
-    "Toggle Auto-Gain to audition loudness-matched processing against bypassed audio, or switch on Delta to isolate the exact residual Crestline is removing and shaping.",
+    "Toggle Auto-Gain to audition loudness-matched processing against bypassed audio, or switch on Delta to isolate the exact residual Peak Mantle is removing and shaping.",
     "Open the preset library from the top bar to browse 34 factory presets across Master, Drum Bus, Bass / OTT, Vocal and Creative, every one level-matched and ceiling-safe.",
   ],
   examples: [
@@ -26,7 +26,7 @@ const manual: ProductManual = {
         "Keep Mix at 100% and Auto-Gain off. Turn Chirp off, set Multiband Depth to 0% and leave the clipper and limiter in place. If SHAVE stays dark, raise Input until the bare snare loses about 1 dB. On Output, compare SHAVE and LIM GR on both hits.",
         "Turn Chirp on. Start with Order 8, Focus 340 Hz, Sub Anchor 95 Hz and Dispersion 25%. Follow the cyan peak against the input on the scrolling display. You’re spreading the arrival times of the snare’s harmonics before they reach the clipper.",
         "Increase Dispersion in small moves toward 60%. Stop at the first setting where SHAVE drops on the snare without extra limiting on the combined hit. Check both bars again with Chirp off.",
-        "Compare the two passes at the same perceived volume using a trim after Crestline. Leave Input fixed so the clipper sees the same drive.",
+        "Compare the two passes at the same perceived volume using a trim after Peak Mantle. Leave Input fixed so the clipper sees the same drive.",
       ],
       listen:
         "The stick should still feel locked to the hats. If it turns into a soft double hit, lower Order to 4 or reduce Dispersion. If neither peak improves, leave Chirp off for this group.",
@@ -42,7 +42,7 @@ const manual: ProductManual = {
       title: "Pull a room sound out of the gaps in a break",
       preset: "Room Lift",
       setup:
-        "Loop a break with a quiet room tail, a ghost snare and a full beat of silence. Put Crestline on the break alone. Keep the main kick separate so its decay can’t drive the low band.",
+        "Loop a break with a quiet room tail, a ghost snare and a full beat of silence. Put Peak Mantle on the break alone. Keep the main kick separate so its decay can’t drive the low band.",
       steps: [
         "Turn Chirp and Clipper off. Set Input to 0 dB, Mix to 100%, Multiband Tilt to 0 dB and Depth to 45%. Check Bands as the ghost note passes. The middle band covers 160 Hz to 2.6 kHz here.",
         "Set Low Up and High Up to −55 dB. Start Mid Up at −40 dB and raise it toward −26 dB. As more of the room falls below that threshold, the quiet part of each snare comes forward.",
@@ -55,9 +55,9 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "Crestline follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline summarises the active chain (Chirp order and dispersion, OTT depth, Clipper mode and drive, and Limiter ceiling). On the left sits the Waveform Horizon scrolling over the past three seconds: raw input peak in faint ink, post-Chirp dispersed peak in ice cyan, final limited output in warm amber, and momentary ITU-R BS.1770-4 loudness in emerald, with draggable Clip Threshold and Limiter Ceiling handles right on the trace.",
+    "Peak Mantle follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline summarises the active chain (Chirp order and dispersion, OTT depth, Clipper mode and drive, and Limiter ceiling). On the left sits the Waveform Horizon scrolling over the past three seconds: raw input peak in faint ink, post-Chirp dispersed peak in ice cyan, final limited output in warm amber, and momentary ITU-R BS.1770-4 loudness in emerald, with draggable Clip Threshold and Limiter Ceiling handles right on the trace.",
     "On the right of the stage sits the 24-Band Bark Masking and BS.1770-4 Loudness panel: each bar displays available perceptual masking headroom per critical band from 50 Hz to 14 kHz (emerald when safely masked, amber and crimson tips where clipping residual rises toward audibility), above Short-Term LUFS, Integrated LUFS, PLR (Peak-to-Loudness Ratio), Chirp peak reduction Δ, and the Auto-Gain and Delta switches.",
-    "Five live stations run beneath the stage: Chirp, Multiband, Clip, Limit and Output. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Env opens Output, and the others open the 32-slot matrix. The macro bar’s right readout shows live LUFS, active latency and Key glide time and opens Output. Crestline opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
+    "Five live stations run beneath the stage: Chirp, Multiband, Clip, Limit and Output. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Env opens Output, and the others open the 32-slot matrix. The macro bar’s right readout shows live LUFS, active latency and Key glide time and opens Output. Peak Mantle opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
     {
@@ -100,8 +100,8 @@ const manual: ProductManual = {
       title: "Output",
       body: [
         "Output gathers INPUT and OUTPUT gain staging, dry/wet parallel MIX with session-level Lock Mix, LUFS-matched Auto-Gain, sample-aligned Delta audition, the envelope follower, Peer Bus publishing and MIDI Key GLIDE.",
-        "Turn on Auto-Gain to match momentary BS.1770-4 output loudness back to the post-Input reference so louder processing never tricks your ears during A/B comparisons. Turn on Delta to hear only the difference between Crestline’s processed signal and its latency-matched input — ideal for judging exactly what Chirp, OTT and Bark clipping are touching.",
-        "Lock Mix preserves your dry/wet parallel blend whenever you load or browse presets. Follower Source switches the Env modulator between Input and the external Sidechain bus, and Peer Bus publishes Crestline’s live envelope and band energy to slots Peer 1–4 for cross-track coordination with compatible Human Being Audio plugins.",
+        "Turn on Auto-Gain to match momentary BS.1770-4 output loudness back to the post-Input reference so louder processing never tricks your ears during A/B comparisons. Turn on Delta to hear only the difference between Peak Mantle’s processed signal and its latency-matched input — ideal for judging exactly what Chirp, OTT and Bark clipping are touching.",
+        "Lock Mix preserves your dry/wet parallel blend whenever you load or browse presets. Follower Source switches the Env modulator between Input and the external Sidechain bus, and Peer Bus publishes Peak Mantle’s live envelope and band energy to slots Peer 1–4 for cross-track coordination with compatible Human Being Audio plugins.",
       ],
       sections: ["Output"],
     },
@@ -110,7 +110,7 @@ const manual: ProductManual = {
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each provide Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes with Sync, Retrig, Envelope, Free and Free R modes, plus Follow and Ratio linking and Straight/Dotted/Triplet feel with Swing. Host automation reaches Mod 1–4 Speed and global Motion depth directly.",
         "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Sources are Mod 1 to Mod 4, Env, Key (glided by Glide), Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros. Continuous controls across Chirp, Multiband, Clip, Limit, Output and Motion are destinations.",
-        "Every one of Crestline’s 34 factory presets ships with eight bespoke, loudness-compensated macros mapped to host parameters 1 to 8 while leaving at least four free matrix slots for your own performance routes.",
+        "Every one of Peak Mantle’s 34 factory presets ships with eight bespoke, loudness-compensated macros mapped to host parameters 1 to 8 while leaving at least four free matrix slots for your own performance routes.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

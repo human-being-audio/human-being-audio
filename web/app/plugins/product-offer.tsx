@@ -39,7 +39,7 @@ const offerNotes = ({
   const notes: string[] = [];
   if (buy !== null || bundle !== null) {
     notes.push(
-      `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update in your store library, and support.`
+      `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update we release in your store library, and support.`
     );
   } else if (
     release?.downloads.some(

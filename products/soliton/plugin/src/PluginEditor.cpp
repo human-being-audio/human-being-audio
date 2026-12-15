@@ -7,7 +7,7 @@ namespace so {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/soliton-logotype-on-dark.svg (width / 334).
-    auto cfg = hba::host::kitAboutConfig(1291.42f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1354.11f / 334.0f);
     cfg.wordmarkData = ui::brand::soliton_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::soliton_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::soliton_mark_on_dark_svg.data;

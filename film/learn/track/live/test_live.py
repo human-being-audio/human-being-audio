@@ -28,6 +28,28 @@ def trial():
 
 
 class Ableton(unittest.TestCase):
+    def test_published_set_uses_current_product_names(self):
+        from zipfile import ZipFile
+
+        with ZipFile(live.ROOT / "web/public/learn/blind-corner/session.zip") as session:
+            project = "Blind Corner Project/"
+            raw = session.read(project + "Blind Corner - From Scratch.als")
+            guide = session.read(project + "From Scratch.txt").decode()
+        root = ET.fromstring(gzip.decompress(raw))
+        expected = {live.CATALOG[s]["name"] for s in live.SNAPSHOTS}
+        actual = set()
+        for device in root.iter("PluginDevice"):
+            name = device.find("PluginDesc/Vst3PluginInfo/Name").get("Value")
+            actual.add(name)
+            self.assertTrue(device.find("Annotation").get("Value").startswith(name + "  /  "))
+            self.assertIn(name, guide)
+        self.assertEqual(actual, expected, "Regenerate session.zip after renaming the plug-ins")
+        for track in root.iter("ReturnTrack"):
+            effect = track.find(".//Vst3PluginInfo/Name").get("Value")
+            for key in ("EffectiveName", "UserName"):
+                self.assertEqual(track.find("Name/" + key).get("Value"), effect)
+        live.validate(root)
+
     def test_midi_project(self):
         live.OUT.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=live.OUT) as folder:
@@ -48,6 +70,11 @@ class Ableton(unittest.TestCase):
             state = live.processor(root.find(".//PluginDevice"))
             self.assertEqual(state.tag, "Datum")
             self.assertEqual(float(state.find("PARAM[@id='tuneHz']").get("value")), 49.0)
+            sub = live.processor(root.findall("LiveSet/Tracks/MidiTrack")[2].find(".//PluginDevice"))
+            self.assertEqual(sub.tag, "TractForm4")
+            self.assertEqual(sub.get("TractForm4PresetName"), "Black Satin")
+            self.assertEqual(float(sub.find("PARAM[@id='ampRelease']").get("value")), 48)
+            self.assertAlmostEqual(float(sub.find("PARAM[@id='subLevel']").get("value")), .8)
             reese = root.findall("LiveSet/Tracks/MidiTrack")[3]
             for i in range(2):
                 band = reese.find(f".//Eq8/Bands.{i}/ParameterA")

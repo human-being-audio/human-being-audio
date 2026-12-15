@@ -2,12 +2,13 @@
 #include "PluginEditor.h"
 
 #include <embedded/rc_brand.h>
+#include <hba/host/audio_files.h>
 
 namespace rc {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/recoil-logotype-on-dark.svg is 1151 x 334 (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1151.0f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1376.99f / 334.0f);
     cfg.wordmarkData = ui::brand::recoil_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::recoil_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::recoil_tile_svg.data;
@@ -24,16 +25,9 @@ hba::host::StudioAboutConfig aboutConfig() {
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
-namespace {
-bool isSupportedAudioFile(const juce::File& file) {
-    const auto ext = file.getFileExtension().toLowerCase();
-    return ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac" || ext == ".ogg";
-}
-} // namespace
-
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& path : files)
-        if (isSupportedAudioFile(juce::File(path)))
+        if (hba::host::isAudioFile(path.toStdString()))
             return true;
     return false;
 }
@@ -47,11 +41,9 @@ void PluginEditor::fileDragExit(const juce::StringArray&) { model_.setFileDragAc
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
     model_.setFileDragActive(false);
-    for (const auto& path : files) {
-        const juce::File f(path);
-        if (isSupportedAudioFile(f) && model_.loadSampleFile(f))
+    for (const auto& path : files)
+        if (hba::host::isAudioFile(path.toStdString()) && model_.loadSampleFile(juce::File(path)))
             break;
-    }
 }
 
 } // namespace rc

@@ -45,7 +45,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    auto config = context.topBar("conduit", std::move(showAbout));
+    auto config = context.topBar("phase weld", std::move(showAbout));
     config.meter = [&context] {
         const auto& v = context.model.visuals();
         return hba::kit::TopBarConfig::Meter{v.peakDbLeft, v.peakDbRight, v.gainReductionDb};

@@ -36,13 +36,13 @@
     ]
   },
   "aperture": {
-    "name":"Aperture", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"03-breathing-vault-decay-eq.webp", "focus":[0.81,0.76],
+    "name":"Lumenverb", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"03-breathing-vault-decay-eq.webp", "focus":[0.81,0.76],
     "cards":[
       ["Make room for a chord","Listen between the notes","When the chord stops, how much sound stays behind?"],
       ["Find the gap","Dry  /  No reverb",""],
       ["Add a short tail","Decay  /  0.5 seconds","The sound trails off. There’s still room for the next chord."],
       ["Let the notes overlap","Decay  /  4.6 seconds",""],
-      ["Adjust Decay","Space  /  Decay  /  Keep Mix at 56%","In Aperture, leave the mix alone. Shorten the decay."],
+      ["Adjust Decay","Space  /  Decay  /  Keep Mix at 56%","In Lumenverb, leave the mix alone. Shorten the decay."],
       ["Hear the long tail again","Listen for the first instant of each chord",""],
       ["Choose the gap","Try it with the whole track playing","If the next chord gets buried, shorten the tail."]
     ]

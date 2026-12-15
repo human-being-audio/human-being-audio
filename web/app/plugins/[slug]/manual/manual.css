@@ -17,10 +17,10 @@
     gap: var(--space-3);
     font-size: var(--step-1);
     line-height: 1.45;
-    max-inline-size: 62ch;
+    max-inline-size: calc(62 * var(--anybody-ch-100-400));
   }
   .manual-note {
-    max-inline-size: 62ch;
+    max-inline-size: calc(62 * var(--anybody-ch-100-400));
     padding: var(--space-3) var(--space-4);
     font-size: var(--step--1);
     border-inline-start: 2px solid var(--accent-line);
@@ -59,14 +59,17 @@
       font-size: var(--step-2);
     }
     & p {
-      max-inline-size: 68ch;
+      max-inline-size: calc(68 * var(--anybody-ch-100-400));
       line-height: 1.6;
+      &.mono {
+        max-inline-size: calc(68 * var(--martian-mono-ch-87_5-420));
+      }
     }
   }
   .manual-steps {
     display: grid;
     gap: var(--space-3);
-    max-inline-size: 68ch;
+    max-inline-size: calc(68 * var(--anybody-ch-100-400));
     padding-inline-start: var(--space-5);
     line-height: 1.6;
     & li::marker {
@@ -83,7 +86,10 @@
     border-block-start: 1px solid var(--line);
     padding-block: var(--space-5);
     @media (min-width: 60rem) {
-      grid-template-columns: minmax(0, 68ch) minmax(18rem, 36ch);
+      grid-template-columns: minmax(
+          0,
+          calc(68 * var(--anybody-ch-100-400))
+        ) minmax(18rem, calc(36 * var(--anybody-ch-100-400)));
       column-gap: clamp(2rem, 5vw, 6rem);
     }
     & h3 {
@@ -227,7 +233,7 @@
       }
       & td[data-label] {
         display: grid;
-        grid-template-columns: 9ch 1fr;
+        grid-template-columns: calc(9 * var(--martian-mono-ch-87_5-420)) 1fr;
         &::before {
           content: attr(data-label);
           color: var(--ink-2);

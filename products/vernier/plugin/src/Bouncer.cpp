@@ -11,7 +11,7 @@ namespace vn {
 Bouncer::Bouncer() : worker_("VernierWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto target = hba::host::exportFile("Vernier", juce::String(presetName), ".wav");
+    const auto target = hba::host::exportFile("Kymogram", juce::String(presetName), ".wav");
     if (target == juce::File{})
         return false;
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));

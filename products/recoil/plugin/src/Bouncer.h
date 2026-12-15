@@ -25,7 +25,7 @@ struct BounceRequest {
     UserSample frozenLive{};
     double sampleRate = 48000.0;
     double bpm = 140.0;
-    std::string presetName = "Recoil";
+    std::string presetName = "Hitglide";
 };
 
 class Bouncer {

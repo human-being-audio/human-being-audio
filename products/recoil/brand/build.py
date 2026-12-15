@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Recoil's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Hitglide's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is the ballistic rhythm-to-pitch continuum reduced to geometry: three accelerating vertical
 impact pillars compressing exponentially from left to right (faded to full ink) under a sweeping
@@ -42,5 +42,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "recoil", "recoil", mark, "Recoil")
-    print("Recoil logos and icons written")
+    brand.build(ROOT / "brand", "recoil", "hitglide", mark, "Recoil")
+    print("Hitglide logos and icons written")

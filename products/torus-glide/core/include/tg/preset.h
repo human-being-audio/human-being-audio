@@ -2,7 +2,8 @@
 // Torus Glide presets (JSON, version 2): the parameters under "params" (macro1..macro8 among them), the macros'
 // names, the modulation matrix's routes (with their response maps), the Motion modulators' drawn curves
 // ("mod1Curve".."mod4Curve", written for a modulator whose shape is Custom) and the chord scenes when they are not
-// the voicing pack's.
+// the voicing pack's. A version 1 preset, from Torus Glide 2.0 or earlier, is read in today's units, its two lanes
+// as Mod 1 and Mod 2 with a route each.
 #pragma once
 
 #include "tg/chord_matrix.h"

@@ -1,4 +1,4 @@
-# Soliton
+# Isotidal
 
 A twelve-voice additive instrument in development. Each note has a centred fundamental and up to 511 upper partials. The fundamental starts at zero phase and bypasses spectral processing, stereo movement, ensemble and echo. The output gain and ceiling act on the combined sound.
 
@@ -39,7 +39,7 @@ Analysis runs on a background worker. The most recent valid result can be undone
 
 ## How the sound is made
 
-[Bandwidth-enhanced additive synthesis](https://www.cerlsoundgroup.org/Loris/papers/icmc2002.pre.pdf) informs the combination of a coherent sinusoid and filtered noise on each upper partial. Soliton sets the noise width from the partial's Bark band. [Coupled sinusoidal oscillators](https://www.dsprelated.com/freebooks/pasp/Digital_Sinusoid_Generators.html) run four at a time and are reseeded from accumulated phase at control boundaries.
+[Bandwidth-enhanced additive synthesis](https://www.cerlsoundgroup.org/Loris/papers/icmc2002.pre.pdf) informs the combination of a coherent sinusoid and filtered noise on each upper partial. Isotidal sets the noise width from the partial's Bark band. [Coupled sinusoidal oscillators](https://www.dsprelated.com/freebooks/pasp/Digital_Sinusoid_Generators.html) run four at a time and are reseeded from accumulated phase at control boundaries.
 
 Every spectral frame starts with the oscillator shape or imported amplitudes. Eight [viscous Burgers steps](https://hpc-math-samurai.readthedocs.io/en/latest/tutorial/1d_burgers_amr.html) use a slope-limited upwind flux on adjacent harmonic indices. Higher amplitudes travel faster. Viscosity spreads the crest. The display uses a logarithmic frequency axis. Prism and Stretch set frequencies, then the filter, vowel and phaser masks scale each line before summation. The same mask draws the response curve.
 

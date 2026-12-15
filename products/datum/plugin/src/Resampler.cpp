@@ -7,10 +7,10 @@
 
 namespace dt {
 
-juce::File Resampler::directory() { return hba::host::studioUserDirectory("Datum", "Bounces"); }
+juce::File Resampler::directory() { return hba::host::studioUserDirectory("Kick Stencil", "Bounces"); }
 
 Resampler::Resampler()
-    : worker_("Datum WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
+    : worker_("Kick Stencil WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
           Engine::renderOffline(req.params, req.patch, req.click.valid() ? &req.click : nullptr, req.sampleRate,
                                 req.bpm, req.renderPatternLoop, req.slotIndex, left, right,
@@ -24,7 +24,7 @@ Resampler::Resampler()
       }) {}
 
 bool Resampler::start(const ExportRequest& request, const juce::String& presetName, std::uint64_t renderKey) {
-    const auto safe = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Datum") : presetName);
+    const auto safe = juce::File::createLegalFileName(presetName.isEmpty() ? juce::String("Kick Stencil") : presetName);
     const auto key = juce::String(noteNameForHz(request.params[ParamId::tuneHz])).replace("#", "s");
     const auto tag = request.renderPatternLoop
                          ? (juce::String(juce::roundToInt(request.bpm)) + "bpm_loop")

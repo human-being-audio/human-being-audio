@@ -1,6 +1,6 @@
 # Editor footage
 
-The seven silent plates in `public/ui/` come from the studio’s original Ableton Live 12 product sessions. The 23 WebPs are the full Retina editors from shot 02 of each released product’s web gallery. Both live in the local production archive. The film can be cut and rendered from those assets without running Live, touching a session or opening the raw screen recordings.
+The seven silent plates in `public/ui/` come from the studio’s original Ableton Live 12 product sessions. The 24 WebPs are the full Retina editors from shot 02 of each released product’s web gallery. The silent recordings retain their original headers. `src/Wordmark.tsx` sets the editor name from the current catalog while the performance plays. The recordings and stills live in the local production archive. The film can be cut and rendered from those assets without running Live, touching a session or opening the raw screen recordings.
 
 From `film/`, with Python 3, FFmpeg with libx264, and ffprobe installed, use these commands.
 
@@ -21,12 +21,12 @@ Choose a released slug in `edit.json`, add its take in `footage/cuts.json`, and 
 
 | Editor | Take | Selected motion |
 | --- | --- | --- |
-| Datum | Neuro Core 52 | Click and Boom change while the hits play |
+| Kick Stencil | Neuro Core 52 | Click and Boom change while the hits play |
 | Strike Body | Neuro Crack 185Hz | Punch rises through the backbeat and fill |
 | Tract Form | Throat Formant | Morph X crosses the vocal field |
-| Lineage | Bristol Chest Roller | Open and Detune move on a seven-voice Reese |
-| Valence | Saw Stack Cathedral | Chords light the filter path |
-| Aperture | Breathing Vault | The chamber starts moving at frame 84 |
+| Subprint | Bristol Chest Roller | Open and Detune move on a seven-voice Reese |
+| HBA-2X9 | Saw Stack Cathedral | Chords light the filter path |
+| Lumenverb | Breathing Vault | The chamber starts moving at frame 84 |
 | Livecut Redux | Break 172 Chopper, WarpCut Drill | Slicing starts at frame 42 and switches from CutProc11 to WarpCut at frame 126 |
 
 The soundtrack is a new arrangement with separate engine renders. The displays show the same factory sounds in existing performances, aligned to the film’s beat. The source notes, stems, automation and individual displayed values can differ from the new score.

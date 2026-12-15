@@ -9,10 +9,10 @@
 
 namespace cd {
 
-juce::File Exporter::directory() { return hba::host::studioUserDirectory("Conduit", "Exports"); }
+juce::File Exporter::directory() { return hba::host::studioUserDirectory("Phase Weld", "Exports"); }
 
 Exporter::Exporter()
-    : worker_("Conduit WAV Export", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
+    : worker_("Phase Weld WAV Export", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           if (cancel.requested())
               return std::vector<float>{};
           const auto sceneChoice = static_cast<AuditionScene>(req.params.choice(ParamId::auditionScene));
@@ -38,7 +38,7 @@ void Exporter::start(const ExportRequest& request, const juce::String& presetNam
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
-        safe = "Conduit";
+        safe = "Phase Weld";
     const auto name = safe + " " + juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
     worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));
