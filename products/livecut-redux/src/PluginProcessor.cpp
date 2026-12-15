@@ -526,7 +526,28 @@ void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
             buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
         observeTransport();
         clearSliceDisplay();
+        publishBypassedMeters(buffer);
     }
+}
+
+// What passes the Live bypass is both what comes in and what goes out, and nothing limits it.
+void LivecutAudioProcessor::publishBypassedMeters(const juce::AudioBuffer<float>& buffer) {
+    const int frames = buffer.getNumSamples();
+    if (buffer.getNumChannels() < 1 || frames <= 0)
+        return;
+    const float left = peakOf(buffer.getReadPointer(0), frames);
+    const float right = buffer.getNumChannels() >= 2 ? peakOf(buffer.getReadPointer(1), frames) : left;
+    bypassedPeakL = std::max(bypassedPeakL, left);
+    bypassedPeakR = std::max(bypassedPeakR, right);
+    framesSincePublish += frames;
+    if (framesSincePublish < kPublishFrames)
+        return;
+    framesSincePublish = 0;
+    published.inPeakL = published.outPeakL = bypassedPeakL;
+    published.inPeakR = published.outPeakR = bypassedPeakR;
+    published.limiterGr = 0.0f;
+    bypassedPeakL = bypassedPeakR = 0.0f;
+    telemetry.publish(published);
 }
 
 void LivecutAudioProcessor::clearSliceDisplay() {
