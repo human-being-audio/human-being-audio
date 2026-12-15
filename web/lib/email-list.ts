@@ -2,8 +2,11 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import { EXPERIMENTS, isProductSlug } from "./catalog.ts";
 import { escapeHtml } from "./digest.ts";
+import { normalizeEmail } from "./email-input.ts";
 import { SUPPORT_EMAIL } from "./store.ts";
 import { isName } from "./utm.ts";
+
+export { normalizeEmail } from "./email-input.ts";
 
 // The email list lives in Resend: the site stores nothing. Resend sends the one mail the site
 // sends by itself, the confirmation of a signup here. Every other mail is a draft broadcast that
@@ -23,17 +26,6 @@ export const cronAuthorized = (request: Request, secret: string): boolean => {
   const given = Buffer.from(request.headers.get("authorization") ?? "");
   const expected = Buffer.from(`Bearer ${secret}`);
   return given.length === expected.length && timingSafeEqual(given, expected);
-};
-
-const ADDRESS = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/u;
-
-// A lower-cased address, or null for anything that isn't one.
-export const normalizeEmail = (input: unknown): string | null => {
-  if (typeof input !== "string") {
-    return null;
-  }
-  const email = input.trim().toLowerCase();
-  return email.length <= 254 && ADDRESS.test(email) ? email : null;
 };
 
 const sign = (payload: string, secret: string): string =>

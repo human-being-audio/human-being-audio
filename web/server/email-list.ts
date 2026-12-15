@@ -14,13 +14,19 @@ import type { Cause } from "effect";
 import type { ProductSlug } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import { composeDigest, composeLaunch, previousMonth } from "../lib/digest.ts";
+import type { SubscribeReply } from "../lib/email-input.ts";
+import {
+  classifyEmail,
+  EMAIL_ISSUE_MESSAGES,
+  normalizeEmail,
+  SUBSCRIBE_FAILED_MESSAGE,
+} from "../lib/email-input.ts";
 import type { TokenCheck } from "../lib/email-list.ts";
 import {
   confirmation,
   cronAuthorized,
   DAY_MS,
   LOOK_BACK_DAYS,
-  normalizeEmail,
   optedInEmails,
   signupTags,
   statusPage,
@@ -61,53 +67,112 @@ export const tokenCheck = Effect.fn("tokenCheck")(function* (token: unknown) {
 });
 
 const notFound = () => new Response("Not found", { status: 404 });
+const NO_STORE = { "cache-control": "no-store" } as const;
 
 // An address as the list keeps it, trimmed and lower-cased: normalizeEmail's rule.
 const Address = Schema.String.pipe(
   Schema.decode(SchemaTransformation.trim()),
-  Schema.decode(SchemaTransformation.toLowerCase())
-).check(Schema.makeFilter((email: string) => normalizeEmail(email) === email));
+  Schema.decode(SchemaTransformation.toLowerCase()),
+  Schema.check(
+    Schema.makeFilter((email: string) => normalizeEmail(email) === email)
+  ),
+  Schema.brand("EmailAddress")
+);
 
-// People never see the "website" field: a form that fills it in, or leaves it out, is a bot.
-const Person = Schema.Struct({ website: Schema.Literal("") });
+// People never see the "website" field: a form that fills it in, omits it, or duplicates it is a bot.
+const PersonForm = Schema.fromFormData(
+  Schema.Struct({ website: Schema.Literal("") })
+);
 
 // The tags go no further than the count, and signupTags keeps only the ones the site knows.
-const Signup = Schema.Struct({
-  email: Address,
-  product: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.String),
-});
+const SignupForm = Schema.fromFormData(
+  Schema.Struct({
+    email: Schema.optionalKey(Schema.String),
+    product: Schema.optionalKey(Schema.Unknown),
+    source: Schema.optionalKey(Schema.Unknown),
+  })
+);
 
-const Confirm = Schema.Struct({ token: Schema.String });
+const ConfirmForm = Schema.fromFormData(
+  Schema.Struct({ token: Schema.String })
+);
+
+const decodePerson = Schema.decodeUnknownOption(PersonForm);
+const decodeSignupForm = Schema.decodeUnknownOption(SignupForm);
+const decodeAddress = Schema.decodeUnknownOption(Address);
+const decodeConfirm = Schema.decodeUnknownOption(ConfirmForm);
 
 // A posted form, or None for a body that isn't one.
 const formOf = (request: Request) =>
   Effect.tryPromise(() => request.formData()).pipe(Effect.option);
 
-// A form's text fields as FormData.get reads them, each its first value: a file is no text.
-const textOf = (form: FormData, names: readonly string[]) =>
-  Object.fromEntries(
-    names.flatMap((name) => {
-      const value = form.get(name);
-      return typeof value === "string" ? [[name, value]] : [];
-    })
-  );
+const wantsJson = (headers: Headers): boolean =>
+  headers
+    .get("accept")
+    ?.split(",")
+    .some(
+      (part) => part.split(";")[0]?.trim().toLowerCase() === "application/json"
+    ) === true;
 
-// A browser posting from another site says so in Origin; the host it posted to is this one.
+const firstForwardedHost = (headers: Headers): string | null => {
+  const forwarded = headers.get("x-forwarded-host");
+  if (forwarded !== null) {
+    const first = forwarded.split(",")[0]?.trim() ?? "";
+    if (first.length > 0) {
+      return first;
+    }
+  }
+  return headers.get("host");
+};
+
+// A browser posting from another site says so in Origin or Sec-Fetch-Site.
 const postedFromHere = (headers: Headers): boolean => {
+  if (headers.get("sec-fetch-site") === "cross-site") {
+    return false;
+  }
   const origin = headers.get("origin");
-  const host = headers.get("x-forwarded-host") ?? headers.get("host");
+  const host = firstForwardedHost(headers);
   return (
     origin === null || (URL.canParse(origin) && new URL(origin).host === host)
   );
 };
 
+const subscribeResponse = (
+  url: URL,
+  json: boolean,
+  reply: SubscribeReply
+): Response => {
+  if (!json) {
+    return statusPage(url, reply.status);
+  }
+  switch (reply.status) {
+    case "sent": {
+      return Response.json(reply, { headers: NO_STORE, status: 200 });
+    }
+    case "address": {
+      return Response.json(reply, { headers: NO_STORE, status: 422 });
+    }
+    case "failed": {
+      return Response.json(reply, { headers: NO_STORE, status: 502 });
+    }
+    default: {
+      return reply satisfies never;
+    }
+  }
+};
+
 // POST /api/email/subscribe: mails a link to confirm the address, and adds nothing to the list.
-// Every answer is a redirect to /email, which says what happened.
+// Plain form posts get a 303 to /email; enhanced clients asking for JSON get a typed SubscribeReply.
 export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
+  const json = wantsJson(request.headers);
   const list = yield* listConfig;
   if (Option.isNone(list)) {
-    return notFound();
+    return json
+      ? Response.json(
+          { message: "Not found", status: "failed" } satisfies SubscribeReply,
+          { headers: NO_STORE, status: 404 }
+        )
+      : notFound();
   }
   if (!postedFromHere(request.headers)) {
     return new Response("Forbidden", { status: 403 });
@@ -115,20 +180,38 @@ export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
   const url = new URL(request.url);
   const form = yield* formOf(request);
   if (Option.isNone(form)) {
-    return statusPage(url, "address");
+    return subscribeResponse(url, json, {
+      issue: "empty",
+      message: EMAIL_ISSUE_MESSAGES.empty,
+      status: "address",
+    });
   }
-  const fields = textOf(form.value, ["email", "product", "source", "website"]);
   // A bot is told it worked.
-  if (!Schema.is(Person)(fields)) {
-    return statusPage(url, "sent");
+  if (Option.isNone(decodePerson(form.value))) {
+    return subscribeResponse(url, json, { status: "sent" });
   }
-  const signup = Schema.decodeUnknownOption(Signup)(fields);
-  if (Option.isNone(signup)) {
-    return statusPage(url, "address");
+  const fields = decodeSignupForm(form.value);
+  if (Option.isNone(fields)) {
+    return subscribeResponse(url, json, {
+      issue: "invalid-chars",
+      message: EMAIL_ISSUE_MESSAGES["invalid-chars"],
+      status: "address",
+    });
   }
-  const { email, product, source } = signup.value;
+  const rawEmail = fields.value.email ?? "";
+  const address = decodeAddress(rawEmail);
+  if (Option.isNone(address)) {
+    const checked = classifyEmail(rawEmail);
+    const issue = checked.kind === "error" ? checked.issue : "invalid-chars";
+    return subscribeResponse(url, json, {
+      issue,
+      message: EMAIL_ISSUE_MESSAGES[issue],
+      status: "address",
+    });
+  }
+  const { product, source } = fields.value;
   const { idempotencyKey, mail, to } = confirmation(
-    email,
+    address.value,
     url.origin,
     Redacted.value(list.value.signingSecret),
     yield* Clock.currentTimeMillis
@@ -139,10 +222,13 @@ export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
     Effect.option
   );
   if (Option.isNone(sent)) {
-    return statusPage(url, "failed");
+    return subscribeResponse(url, json, {
+      message: SUBSCRIBE_FAILED_MESSAGE,
+      status: "failed",
+    });
   }
   yield* countSignup("signup", signupTags(product, source));
-  return statusPage(url, "sent");
+  return subscribeResponse(url, json, { status: "sent" });
 });
 
 // POST /api/email/confirm: only a signed, unexpired token from the mail adds its address.
@@ -152,9 +238,7 @@ export const confirm = Effect.fn("confirm")(function* (request: Request) {
     return notFound();
   }
   const url = new URL(request.url);
-  const sent = Option.flatMap(yield* formOf(request), (form) =>
-    Schema.decodeUnknownOption(Confirm)(textOf(form, ["token"]))
-  );
+  const sent = Option.flatMap(yield* formOf(request), decodeConfirm);
   if (Option.isNone(sent)) {
     return statusPage(url, "invalid");
   }
