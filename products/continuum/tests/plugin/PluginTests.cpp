@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/recall_fixture.h>
 
@@ -347,6 +348,23 @@ TEST_CASE("Undo, Redo and A/B outlive the editor's model, and a gesture is one s
     REQUIRE(reopened.canUndo());
     reopened.undo();
     CHECK(reopened.get(ParamId::morph) == Catch::Approx(morph).margin(1e-4f));
+}
+
+TEST_CASE("A bypassed Continuum meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cn::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<cn::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.fftSize == played.fftSize);
+    CHECK(rest.latency == played.latency);
+    CHECK(rest.toneCount == 0);
+    CHECK(rest.arcCount == 0);
+    CHECK(rest.echoLevel == 0.0f);
+    CHECK(rest.duckGain == 1.0f);
 }
 
 TEST_CASE("Continuum on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

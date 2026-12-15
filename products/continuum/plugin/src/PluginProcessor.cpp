@@ -87,6 +87,19 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    // What the engine reports once emptied, as it is when the bypass ends: the target as the controls and the held
+    // notes set it, nothing moving towards it.
+    TelemetrySnapshot rest = engine_.telemetry();
+    rest.active = false;
+    rest.toneCount = 0;
+    rest.arcCount = 0;
+    rest.tonalShare = 0.0f;
+    rest.echoLevel = 0.0f;
+    rest.duckGain = 1.0f;
+    rest.inPeakL = rest.inPeakR = rest.outPeakL = rest.outPeakR = 0.0f;
+    analysis.pushBypassed(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples(), rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
