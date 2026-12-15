@@ -1,6 +1,6 @@
-# Afterbar 0.13.0
+# Afterbar 0.13.1
 
-**[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.13.0)
+**[Download Afterbar free for macOS, Windows or Ubuntu](https://humanbeingaudio.com/plugins/afterbar#offer)** · [Manual](https://humanbeingaudio.com/plugins/afterbar/manual) · [Installers and checksums](https://github.com/human-being-audio/human-being-audio/releases/tag/afterbar/v0.13.1)
 
 Experimental. Features and saved projects may change or stop working. Keep your originals and export the MIDI. Analysis and generation send your selected music and brief to OpenAI using your own API key and incur usage charges.
 
@@ -316,7 +316,7 @@ The native editor recorded a two-bar stereo quartet at 120 BPM from a simulated 
 
 For transcription, a match requires the correct MIDI pitch within 50 ms of an authored onset, one-to-one. Initially none of the 12 chord tones matched. Spectral pitch analysis recovered the pitches but a review pass split held chords into 96 notes. A longer energy comparison reduced false attacks from 32 to the four actual chords. Across four subsequent runs on the same two bars, all 152 pitched notes matched with no extras. Drums matched 88 of 96 hits with 14 extras. In the last run the mean absolute duration error was 78 ticks on bass, 108 on chords and 30 on lead. At 120 BPM these are about 41, 56 and 16 ms. Real instruments, bleed, effects and full mixes need separate evaluation.
 
-Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. The 0.13.0 packages for macOS, Windows and Ubuntu come from the studio's release workflow. It builds each platform, runs these tests, installs the package and validates the installed plug-in. On Windows it also opens the installed app and checks that the editor's controls are on screen. Physical drag from the floating editor into a Live slot and host channel routing remain unverified.
+Live 12.4.17 scanned and loaded the 0.2.0 VST3 on macOS. The editor harness exercised generation, file drops, state recall and MIDI round trips. The 0.13.1 packages for macOS, Windows and Ubuntu come from the studio's release workflow. It builds each platform, runs these tests, installs the package and validates the installed plug-in. On Windows it also opens the installed app and checks that the editor's controls are on screen. Physical drag from the floating editor into a Live slot and host channel routing remain unverified.
 
 ## Build and check on macOS
 

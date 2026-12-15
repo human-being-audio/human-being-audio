@@ -208,7 +208,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - sidechain bus helpers (`sidechain.h`, `getSidechainPointers(..., inputBus)`)
       - the bus layouts every effect plays and a mono track's input widened onto a stereo output with its sidechain kept (`effect_buses.h`: `isEffectLayoutSupported`, `MonoInputWidener`; `effect_bus_probe.h`: `playMonoToStereo`, the test every effect runs)
       - an audio file the player drops or imports decoded the one way every product does (`audio_file_loader.h`: `loadAudioFile`, its first two channels or their mono fold at the file's own rate, cut at the product's maximum length, a sample that is not a number read as silence, or the reason it did not load; its tests are `modules/plugin-host/tests/AudioFileLoaderTests.cpp`, which Hitglide's plug-in tests build)
-      - the audio files a drop or a file chooser takes, every extension that loader decodes on all three systems (`audio_files.h`, in `hba_host_core`: `kAudioFileExtensions`, `isAudioFile`, `audioFileWildcards`; the loader's tests fail when the list and JUCE's formats part)
+      - the audio files a drop or a file chooser takes, every extension that loader decodes on all three systems (`audio_files.h`, in `hba_host_core`: `kAudioFileExtensions`, `isAudioFile`, `audioFileWildcards`, and `audioFileTypes`, the names a hint or tooltip gives them, which a repo rule makes the only list a product's text spells out; the loader's tests fail when the list and JUCE's formats part)
       - OS file drag-out (`external_file_drag.h`)
 - `products/`:
   - `tract-form` — Polyphonic formant synthesizer with eight voiced and eight noise operators, sidechain capture and a 16-step sequencer (JUCE 9 + Visage 1.0)
