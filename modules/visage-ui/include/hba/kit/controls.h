@@ -111,7 +111,7 @@ class TokenStrip {
     std::vector<Cell> cells_;
     std::vector<Smooth> glow_;
     float size_ = 12.0f, gap_ = 14.0f, pitch_ = 24.0f;
-    float laidOutWidth_ = -1.0f, laidOutScale_ = -1.0f;
+    float laidOutWidth_ = -1.0f, laidOutScale_ = -1.0f, laidOutDisplay_ = -1.0f;
     bool dirty_ = true;
     int hover_ = -1;
     Spring lineX_, lineW_, lineY_;

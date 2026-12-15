@@ -137,6 +137,12 @@ macro(hba_product_tests ns)
     if(${ns}_BUILD_TESTS)
         hba_enable_catch2_tests()
         add_subdirectory(tests)
+        # What the `assertions` preset builds: the harness the ui.script tests run.
+        string(TOLOWER "${ns}" _hba_ns)
+        if(TARGET ${_hba_ns}-ui-snapshot)
+            add_custom_target(editor-harness DEPENDS ${_hba_ns}-ui-snapshot)
+        endif()
+        unset(_hba_ns)
         get_property(_hba_plugin DIRECTORY PROPERTY HBA_PLUGIN)
         if(_hba_plugin)
             add_executable(hba_program_tests "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ProgramListTests.cpp"

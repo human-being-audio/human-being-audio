@@ -24,6 +24,7 @@ struct DesignRect {
 template <typename ContextT> class StudioEditorWindow final : public visage::EventTimer {
   public:
     StudioEditorWindow(ContextT& context, float defaultWidth) : context_(context), defaultWidth_(defaultWidth) {
+        context_.window = &window_;
         window_.onDraw() = [this](visage::Canvas& canvas) {
             if (onDrawBackground) {
                 onDrawBackground(canvas, window_.width(), window_.height());
@@ -78,7 +79,10 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         };
     }
 
-    ~StudioEditorWindow() override { detach(); }
+    ~StudioEditorWindow() override {
+        detach();
+        context_.window = nullptr;
+    }
 
     void addPlaced(visage::Frame* child, DesignRect rect) {
         placed_.push_back({child, rect});

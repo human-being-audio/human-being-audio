@@ -19,16 +19,7 @@ bool overlaps(const visage::Bounds& a, const visage::Bounds& b) {
     return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
 }
 
-// A line's width as the canvas draws it. Visage draws a font at round(size x the display's scale), and its glyphs'
-// advances are whole pixels at that size, so a width taken at 1x comes out short on a 2x display at some editor
-// sizes (80 %, 125 %): the plate, sized to it, then cut off the line's last letters.
-float lineWidth(const Context& context, std::string_view line, float dpi) {
-    return font(context, kSize)
-        .withDpiScale(dpi > 0.0f ? dpi : 1.0f)
-        .stringWidth(visage::String::convertToUtf32(std::string(line)));
-}
-
-std::vector<std::string> wrap(const Context& context, std::string_view text, float width, float dpi) {
+std::vector<std::string> wrap(const Context& context, std::string_view text, float width) {
     std::vector<std::string> lines;
     std::string line;
     std::size_t at = 0;
@@ -36,7 +27,7 @@ std::vector<std::string> wrap(const Context& context, std::string_view text, flo
         const std::size_t space = std::min(text.find(' ', at), text.size());
         const std::string word(text.substr(at, space - at));
         const std::string trial = line.empty() ? word : line + " " + word;
-        if (!line.empty() && lineWidth(context, trial, dpi) > width) {
+        if (!line.empty() && textWidth(context, trial, kSize) > width) {
             lines.push_back(line);
             line = word;
         } else {
@@ -50,14 +41,13 @@ std::vector<std::string> wrap(const Context& context, std::string_view text, flo
 }
 } // namespace
 
-TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_view text, float width, float height,
-                     float dpi) {
+TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_view text, float width, float height) {
     TipLayout out;
     out.owner = owner;
-    out.lines = wrap(context, text, context.px(kMaxText), dpi);
+    out.lines = wrap(context, text, context.px(kMaxText));
     float textW = 0.0f;
     for (const auto& line : out.lines)
-        textW = std::max(textW, lineWidth(context, line, dpi));
+        textW = std::max(textW, textWidth(context, line, kSize));
     const float w = std::min(textW + context.px(2.0f * kPadX), width - context.px(2.0f * kMargin));
     const float h = context.px(kLine * static_cast<float>(out.lines.size()) + 2.0f * kPadY);
     const float gap = context.px(kGap), margin = context.px(kMargin);
@@ -83,13 +73,13 @@ TipLayout placePlate(const Context& context, visage::Bounds owner, std::string_v
     return out;
 }
 
-std::optional<TipLayout> placeTip(const Context& context, float width, float height, float dpi) {
+std::optional<TipLayout> placeTip(const Context& context, float width, float height) {
     const auto& tip = context.tip;
     if (!context.tipDue() || !tip.owner->isDrawing())
         return std::nullopt;
     const auto at = tip.owner->positionInWindow();
     auto out = placePlate(context, visage::Bounds(at.x, at.y, tip.owner->width(), tip.owner->height()), tip.text, width,
-                          height, dpi);
+                          height);
     out.param = tip.param;
     return out;
 }
@@ -133,7 +123,7 @@ class TipOverlay final : public Panel {
         const visage::Frame* owner = nullptr;
         visage::Bounds at;
         int param = -1;
-        float width = 0.0f, height = 0.0f, dpi = 0.0f, scale = 0.0f;
+        float width = 0.0f, height = 0.0f, display = 0.0f, scale = 0.0f;
         bool operator==(const Key&) const = default;
     };
 
@@ -145,9 +135,9 @@ class TipOverlay final : public Panel {
             return nullptr;
         const auto at = tip.owner->positionInWindow();
         const visage::Bounds owner(at.x, at.y, tip.owner->width(), tip.owner->height());
-        const Key key{tip.owner, owner, tip.param, width(), height(), dpiScale(), context_.scale};
+        const Key key{tip.owner, owner, tip.param, width(), height(), context_.displayScale(), context_.scale};
         if (!placed_ || !(key == key_) || tip.text != text_) {
-            placed_ = placePlate(context_, key.at, tip.text, key.width, key.height, key.dpi);
+            placed_ = placePlate(context_, key.at, tip.text, key.width, key.height);
             placed_->param = tip.param;
             key_ = key;
             text_ = tip.text;

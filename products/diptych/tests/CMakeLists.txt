@@ -45,7 +45,9 @@ endif()
 # must end with no host gesture left open. Run one with shots to look at it:
 #   build/dev/ui/dp-ui-snapshot --script tests/ui/scripts/stage.txt presets/init.json
 if(TARGET dp_ui)
-    add_executable(dp-ui-tests ui/UiTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
+    # The kit's text measure needs Visage, which the modules job does not build: its tests run here.
+    add_executable(dp-ui-tests ui/UiTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp")
     hba_build_for_host_only(dp-ui-tests)
     target_include_directories(dp-ui-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src" "${PROJECT_SOURCE_DIR}/ui/tools")
     target_link_libraries(dp-ui-tests PRIVATE dp_ui dp_engine Catch2::Catch2WithMain dp_warnings)

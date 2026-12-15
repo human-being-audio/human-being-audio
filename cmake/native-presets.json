@@ -36,6 +36,12 @@
       }
     },
     {
+      "name": "assertions",
+      "inherits": "base",
+      "displayName": "The editor with assertions on (Debug: every other preset defines NDEBUG)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_OSX_ARCHITECTURES": "", "CMAKE_OSX_SYSROOT": "macosx" }
+    },
+    {
       "name": "release",
       "inherits": "base",
       "displayName": "Release build",
@@ -51,6 +57,7 @@
   "buildPresets": [
     { "name": "lint", "configurePreset": "dev", "targets": ["studio-lint"] },
     { "name": "rtsan", "configurePreset": "rtsan", "targets": ["realtime-engine"] },
+    { "name": "assertions", "configurePreset": "assertions", "targets": ["editor-harness"] },
     { "name": "engine", "configurePreset": "engine" },
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
@@ -61,6 +68,8 @@
       "execution": { "timeout": 60 } },
     { "name": "tests-rtsan", "hidden": true, "inherits": "tests", "configurePreset": "rtsan",
       "filter": { "include": { "label": "^realtime$" } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
+    { "name": "tests-assertions", "hidden": true, "inherits": "tests", "configurePreset": "assertions",
+      "filter": { "include": { "name": "^ui\\.script\\." } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
     { "name": "tests-engine", "hidden": true, "inherits": "tests", "configurePreset": "engine" },
     { "name": "tests-dev", "hidden": true, "inherits": "tests", "configurePreset": "dev" },
     { "name": "tests-release", "hidden": true, "inherits": "tests", "configurePreset": "release" },
