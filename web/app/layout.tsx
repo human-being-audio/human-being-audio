@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
+import { COPYRIGHT, STEINBERG_TRADEMARKS } from "../lib/legal.ts";
 import { pageMeta } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 import { onVercel } from "../server/config.ts";
@@ -116,6 +117,10 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <Link href="/terms">Terms of sale</Link>
           <Link href="/privacy">Privacy</Link>
         </div>
+        <p className="wrap site-footer__legal">
+          {COPYRIGHT}. {STEINBERG_TRADEMARKS.VST} Other companies’ product names
+          belong to their owners.
+        </p>
       </footer>
       <AiNote />
       <VercelAnalytics />

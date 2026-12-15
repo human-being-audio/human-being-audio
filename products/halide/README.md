@@ -1,4 +1,4 @@
-# Halide
+# Nitride
 
 Polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer (`VST3`, `AU`, `CLAP`, `Standalone`).
 

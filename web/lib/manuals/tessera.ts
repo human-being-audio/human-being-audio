@@ -1,15 +1,15 @@
-// Tessera's manual: its 2D Voronoi terrain stage, five deck pages, Motion modulators, and every parameter,
+// Delaunay's manual: its 2D Voronoi terrain stage, five deck pages, Motion modulators, and every parameter,
 // matching products/tessera/core/include/ts/params.h, engine/src, ui/src, and plugin/src.
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Tessera is a 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer. Drop any audio file or choose one of six built-in soundscapes to tessellate it into 96 Lloyd-relaxed convex Voronoi facets arranged by spectral brightness, texture, pitch register, or timeline.",
+    "Delaunay is a 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer. Drop any audio file or choose one of six built-in soundscapes to tessellate it into 96 Lloyd-relaxed convex Voronoi facets arranged by spectral brightness, texture, pitch register, or timeline.",
     "Twelve polyphonic voices each run up to eight extrema-locked grains in Silk, Cloud, or Prism mode with YIN fundamental pitch-locking and rate-aware WSOLA phase continuation, feeding 23 studio filter models, ADAA2 warmth, a lowest-note 24 dB/oct mono sub anchor, and an 8×8 Kronecker Halo.",
   ],
   quickStart: [
-    "Load Tessera on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode).",
+    "Load Delaunay on a MIDI instrument track. A new instance opens on Init (Glass Choir in Silk mode).",
     "Play from a keyboard or MPE controller and drag on the 2D Voronoi terrain to move the sound. To audition with the mouse, click TOUCH: a press on the terrain then plays the cells under it (Shift-click TOUCH or scroll over it for Note, 5th, Min9 or Maj7; right-click it for its menu). Click HOLD to latch a note hands-free while you sculpt, whether TOUCH is on or not.",
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
     "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any WAV, AIFF, FLAC, OGG, or MP3 file onto the window to auto-trim silence and tessellate it immediately.",
@@ -61,7 +61,7 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "The top bar holds Tessera’s Voronoi mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
+    "The top bar holds Delaunay’s Voronoi mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
     "The stage centers on the 2D Voronoi Timbre Terrain on the left (96 beveled glacial facets colored by brightness and energy, animated when switching Timbre, Pitch, or Time maps) above a live waveform timeline strip showing each active grain’s real sample position. Active grains illuminate their source tiles with glowing curved tendrils, orbit comet trail, and voice note badges, while hovering any tile reads out its analyzed pitch and brightness.",
     "To the right of the terrain sit the interactive Grain Prism (zoomed active grain waveform overlaid with its C² adaptive window, Silk/Cloud/Prism selector, Size × Smoothness drag, and wheel Density) and the 2D Sculpt pad (Cutoff × Warmth over a live 32-band output spectrum, exact 23-model filter curve, and live Mono Sub correlation indicator).",
     "Below the stage sit five station tabs (Terrain, Grain, Filter, Envelopes, Halo) beside the draggable modulation source strip (M1–M4, Env, Orbit X, Orbit Y, Vel, Slide, Aftertouch, Matrix). Drag any source onto a control to create a route, or click a station to open its page in the deck above the eight-macro bar.",

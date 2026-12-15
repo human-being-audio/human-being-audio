@@ -15,7 +15,7 @@ struct Format {
     static constexpr auto kVia = hba::core::Via::read;
     static constexpr std::string_view kFormat = "crossdrive-preset";
     static constexpr int kVersion = kPresetVersion;
-    static constexpr std::string_view kOlder = "not a Crossdrive preset this version reads";
+    static constexpr std::string_view kOlder = "not a Drive Braid preset this version reads";
     static constexpr std::string_view kCategory = "General";
 
     static bool carries(ParamId id) { return presetCarries(id); }
@@ -48,7 +48,7 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     if (!root)
         return std::nullopt;
     if (hba::core::jsonStringOr(*root, "format") != Format::kFormat) {
-        hba::core::setPresetError(error, "Expected a Crossdrive preset.");
+        hba::core::setPresetError(error, "Expected a Drive Braid preset.");
         return std::nullopt;
     }
     return Codec::read<Preset>(*root, error);

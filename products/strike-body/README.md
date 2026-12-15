@@ -1,6 +1,6 @@
 # Strike Body
 
-**Phase-locked neuro snare, clap, rim, tom, metal and modal percussion synthesizer** — built by **Human Being Audio** with JUCE 9 and Visage 1.0 (VST3, AU, CLAP, Standalone). Kicks are its pair Datum's.
+**Phase-locked neuro snare, clap, rim, tom, metal and modal percussion synthesizer** — built by **Human Being Audio** with JUCE 9 and Visage 1.0 (VST3, AU, CLAP, Standalone). Kicks are its pair Kick Stencil's.
 
 ## Highlights
 

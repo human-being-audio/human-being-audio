@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""One drop in D minor. The series beat is an eighth note here."""
+import json
+
+import numpy as np
+import soundfile as sf
+
+from score_fx import BEAT, CUTS, FILM, SR, bounce, edge, eq, level, master, peak, play, preset, put, shot
+from upstroke import guitar
+
+
+STEMS = FILM / 'build/dub'
+TWO_BARS = 16 * BEAT
+
+
+def tape(i, dry, throws=(), compare=False):
+    name, settings = CUTS['remanence'][i]
+    patch = preset('remanence', 'quarter-note-dub-send', routing='Single', head1Level=1.,
+                   head2Level=0., head3Level=0., head4Level=0., crossFeed=0., motion=0.,
+                   wear=0., wow=.055, flutter=.02, drive=.33, width=.38, duck=0.,
+                   gapLoss=.43, tilt=-1.8, dubHpf=135., dubCutoff=3300., dubRes=.13, **settings)
+    patch.update(name=name, modMatrix=[])
+    events = []
+    if compare:
+        events.append([len(dry), 'mix', settings['mix']])
+        patch['params']['mix'] = 0.
+        dry = np.tile(dry, (2, 1))
+    for at in throws:
+        sample = round(at * BEAT / 64) * 64
+        events.extend([[sample - 960, 'dubThrow', 1.], [sample + 12480, 'dubThrow', 0.]])
+    if compare:
+        take = i + 1
+        (STEMS / f'{take}.json').write_text(json.dumps(patch, indent=2))
+        (STEMS / f'{take}-auto.json').write_text(json.dumps(events))
+        sf.write(STEMS / f'{take}.wav', dry, SR, subtype='FLOAT')
+    return bounce('remanence', patch, beats=len(dry) // BEAT, src=dry, beat_samples=2 * BEAT, automation=events)
+
+
+def kit():
+    rim = shot('strike-body', '35 Side Stick Click', 215, .073)
+    wire = shot('strike-body', '30 Soft Wire Snare', 124, .080)
+    return [peak(np.tanh(eq(x, 7600, 'lowpass') * 1.8), -5) for x in (rim, wire)]
+
+
+def comparisons(rim, wire, chords):
+    stick, guitar_part, snare = np.zeros((3, TWO_BARS, 2))
+    for t, db in [(1, 0), (4.03, -2), (9, -.4), (11.56, -7), (13.04, -1)]:
+        put(stick, t, rim, db)
+    for t, stroke, db in [(1, 'dm1', 0), (3.04, 'dm2', -1.2), (5, 'dm3', 0),
+                          (9, 'c3', -.4), (11.05, 'c4', -1), (13, 'c1', -.5)]:
+        put(guitar_part, t, chords[stroke], db)
+    for t, db in [(1, -5), (3.49, -13), (4.02, 0), (9, -6), (11.03, -9), (12.02, -.4)]:
+        put(snare, t, wire, db)
+    for i, src in enumerate((stick, guitar_part, snare)):
+        perf = tape(i, src, (20, 28) if i == 2 else (), compare=True)
+        sf.write(STEMS / f'{i + 1}-output.wav', perf, SR, subtype='FLOAT')
+        for half in np.split(perf, 2):
+            yield level(half, -17.5)
+
+
+def groove(rim, chords, guitar_echo, snare_throw):
+    kick = shot('datum', '07-liquid-velvet', 30, .099)
+    hat = shot('strike-body', '50 Tight Closed Hat', 4700, .024)
+    shake = shot('strike-body', '52 Grain Shaker', 5200, .033)
+    drum, skank, snare = np.zeros((3, 32 * BEAT, 2))
+    # Reprise the exposed takes on separate bars. Leave the replies their own offbeats.
+    put(skank, 0, edge(guitar_echo[:3 * BEAT].copy(), end=480), -2, .21)
+    put(snare, 8, snare_throw, -2)
+    for bar, chord in enumerate(('dm', 'c', 'dm', 'c')):
+        t = 8 * bar
+        put(drum, t + 4, kick)
+        if bar in (0, 3):
+            put(snare, t + 4.02, rim)
+        for i, db in enumerate((-7, -3, -6, -1, -9, -2, -5, -1)):
+            if (bar == 3 and i == 7) or (bar in (1, 2) and i == 5):
+                continue
+            put(drum, t + i + .028 * (i % 2), hat, db - 14, .23)
+            if i in (1, 3, 5) and not (bar in (1, 2) and i == 3):
+                put(drum, t + i + .54, shake, -23, -.34)
+        for i, db in enumerate((0, -2, -.7, -2.6)):
+            if (bar, i) in ((0, 0), (1, 2), (2, 2), (3, 3)):
+                continue
+            put(skank, t + 1.03 + i * 2, chords[chord + str((i + bar) % 4 + 1)], db, .21)
+    notes = [
+        (0, 2.72, 38), (3.07, .54, 33), (5, 1.28, 38), (6.52, .49, 41), (7.04, .55, 38),
+        (8, 2.59, 36), (11, .58, 31), (13.58, .88, 36), (15, .64, 33),
+        (16, 2.43, 38), (18.57, .51, 41), (19.1, .57, 45), (21.58, .82, 38), (23, .62, 33),
+        (24, 2.6, 36), (27, .57, 31), (29.03, .76, 36), (30.1, .48, 40),
+        (32, 2.45, 38),
+    ]
+    bass = play('lineage', '23-speaker-safe-warm-sub', [(a, b, p, .87) for a, b, p in notes],
+                beats=36, attack=7., decay=280., sustain=.61, release=104., filt1Hz=315.)
+    bass = eq(eq(bass, 31, 'highpass'), 630, 'lowpass')
+    band = np.zeros_like(bass)
+    for part, db, name in [(drum, -23, 'kit'), (snare, -22, 'backbeat'),
+                           (skank, -23, 'guitar'), (bass, -20.5, 'bass')]:
+        stem = level(part, db)
+        sf.write(STEMS / (name + '.wav'), stem, SR, subtype='FLOAT')
+        put(band, 0, stem)
+    put(band, 32, kick, -9)
+    put(band, 32, chords['dm3'], -6)
+    return edge(level(band, -15), end=BEAT)
+
+
+def render_dub():
+    STEMS.mkdir(exist_ok=True, parents=True)
+    rim, wire = kit()
+    chords = guitar()
+    mix = np.zeros((160 * BEAT, 2))
+    parts = list(comparisons(rim, wire, chords))
+    for i, part in enumerate(parts):
+        put(mix, 16 * (i + 1), part)
+    band = groove(rim, chords, parts[3], parts[5])
+    put(mix, 0, edge(band[:TWO_BARS].copy(), end=BEAT))
+    put(mix, 112, band)
+    return master(mix)

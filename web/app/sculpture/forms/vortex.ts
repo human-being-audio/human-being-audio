@@ -1,4 +1,4 @@
-// Coriolis: four orbital glass node rings linked by opposing counter-rotating spiral filaments
+// Orbit Tension: four orbital glass node rings linked by opposing counter-rotating spiral filaments
 // around a glowing central morph core that warps and accelerates with Swirl and Chaos.
 
 import type { FormBuilder } from "./index.ts";

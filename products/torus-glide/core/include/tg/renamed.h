@@ -8,6 +8,14 @@
 
 namespace tg {
 
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedLabels{{{"Buchla Fold", "West Fold"}}};
+inline constexpr std::array<hba::core::Renamed, 4> kRenamedLabels{{
+    {"Buchla Fold", "West Fold"},
+    {"Mobius", "M\xc3\xb6"
+               "bius"},
+    {"Mobius Dim7", "M\xc3\xb6"
+                    "bius Dim7"},
+    {"Mobius Whole-Tone", "M\xc3\xb6"
+                          "bius Whole-Tone"},
+}};
 
 } // namespace tg

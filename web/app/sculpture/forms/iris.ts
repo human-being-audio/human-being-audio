@@ -1,4 +1,4 @@
-// Aperture: eight glass iris blades encircling an acoustic core, opening on the bar as the
+// Lumenverb: eight glass iris blades encircling an acoustic core, opening on the bar as the
 // Dark Velvet Noise suction swells and closing like a raised-cosine Choke door.
 
 import type { Node } from "three/webgpu";

@@ -30,10 +30,10 @@ def playlist(dest, preview):
             if slug in chapters or len(items) != 4:
                 raise ValueError(f"Supply one set of four chapters for {slug}")
             chapters[slug] = (section, items)
-    if set(chapters) != set(direction) or set(direction) != {
-        s for s, p in products.items() if not p.get("stage")
-    }:
-        raise ValueError("Match the screening playlist to all released products")
+    # Afterbar has a separate 58-second edit, outside this series.
+    released = {slug for slug, product in products.items() if not product.get("stage")}
+    if set(chapters) != set(direction) or set(direction) != released - {"afterbar"}:
+        raise ValueError("Match the screening playlist to the 40-bar Product Sessions")
     result = []
     for slug, entry in direction.items():
         kind, items = chapters[slug]

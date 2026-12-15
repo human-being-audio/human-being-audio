@@ -3,6 +3,8 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/model_edits.h>
+#include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
 
@@ -15,25 +17,7 @@
 #include <thread>
 #include <vector>
 
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
-
 namespace {
-void pumpMessageThread() {
-#if JUCE_MAC
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-#else
-    const auto end = juce::Time::getMillisecondCounterHiRes() + 50;
-    while (juce::Time::getMillisecondCounterHiRes() < end)
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
-}
-
 struct GuiSession {
     juce::ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<sn::PluginProcessor> proc = std::make_unique<sn::PluginProcessor>();
@@ -90,6 +74,9 @@ TEST_CASE("Strand state recalls parameters, routes, curves, MPE, and renderQuali
     p1.mpe.set(true);
     p1.renderQuality.set(2);
 
+    const auto edits = hba::host::editModel(m1);
+    REQUIRE(hba::host::missingEdits(m1, edits).empty());
+
     juce::MemoryBlock stateBytes;
     p1.getStateInformation(stateBytes);
     REQUIRE(stateBytes.getSize() > 100u);
@@ -97,6 +84,7 @@ TEST_CASE("Strand state recalls parameters, routes, curves, MPE, and renderQuali
     auto p2 = std::make_unique<sn::PluginProcessor>();
     p2->prepareToPlay(48000.0, 256);
     p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    CHECK(hba::host::missingEdits(sn::PluginModel(*p2), edits).empty());
 
     REQUIRE(std::abs(p2->currentParams()[sn::ParamId::filt1Cutoff] - 1180.0f) < 2.5f);
     REQUIRE(std::abs(p2->currentParams()[sn::ParamId::shear] - 0.54f) < 0.01f);
@@ -257,9 +245,9 @@ TEST_CASE("Strand handles prime/odd block sizes, mono bus downmix, bypass, and o
 
     std::thread worker([&] { p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize())); });
     worker.join();
-    // Latency must stay deferred off the worker thread and update once the message thread dispatches async updates.
+    // Latency stays deferred off the worker thread and changes on the message thread.
     REQUIRE(p.getLatencySamples() == 0);
-    pumpMessageThread();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return p.getLatencySamples() != 0; }));
     REQUIRE(p.renderQuality.step() == 2);
     REQUIRE(p.getLatencySamples() == sn::Engine::latencyForOversampling(4));
 }
@@ -524,7 +512,7 @@ TEST_CASE("Every Strand ARP voice has a matching four-bar MIDI phrase that relea
         for (int i = 0; i < track->getNumEvents(); ++i) {
             const auto& msg = track->getEventPointer(i)->message;
             if (msg.isTrackNameEvent())
-                REQUIRE(msg.getTextFromTextMetaEvent() == "Strand - " + json["name"].toString());
+                REQUIRE(msg.getTextFromTextMetaEvent() == "Shearline - " + json["name"].toString());
             if (!msg.isNoteOnOrOff())
                 continue;
             auto& down = held[static_cast<size_t>(msg.getNoteNumber())];

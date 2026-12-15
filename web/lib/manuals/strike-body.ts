@@ -5,7 +5,7 @@ import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Strike Body is a percussion synthesizer for snares, claps, rims, toms and struck metal. Each hit is three layers locked in phase: a body, a tone that drops in pitch to its note; a shell of 24 resonating modes struck by one of six mallets; and a bed of wire with the stick’s click, ducked under the transient. A punch bus then disperses, scoops, rooms, drives and limits the whole hit. Kicks are left to Datum.",
+    "Strike Body is a percussion synthesizer for snares, claps, rims, toms and struck metal. Each hit is three layers locked in phase: a body, a tone that drops in pitch to its note; a shell of 24 resonating modes struck by one of six mallets; and a bed of wire with the stick’s click, ducked under the transient. A punch bus then disperses, scoops, rooms, drives and limits the whole hit. Kicks are left to Kick Stencil.",
     "Every decay is a time: how long its layer takes to fall 60 dB. Four performance values, Punch, Tight, Metal and Smack, each move a fixed set of the others at once, and the pictures on every page draw the hit from the formulas the engine plays.",
   ],
   quickStart: [

@@ -5,11 +5,14 @@
 #include "MidiExporter.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/core/preset_json.h>
+#include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include "tg/engine.h"
 #include "tg/export.h"
 #include "tg/manifold.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -224,23 +227,52 @@ TEST_CASE("Session state recalls parameters, routes with their maps, macro names
     CHECK(!b.history.canUndo());
 }
 
-TEST_CASE("The release's recall fixture restores its parameters", "[plugin][recall]") {
-    // factory/release/fixtures/torus-glide.vststate: a VST3 host's state, as factory/release/verify_recall.py
-    // reads it from the installed plug-in. Its values were rewritten in 3.0's units:
-    // a session saved by Torus Glide 2.1 or earlier is not converted and does not restore.
-    juce::MemoryBlock file;
-    REQUIRE(juce::File(TG_RECALL_FIXTURE).loadFileAsData(file));
-    const auto text =
-        juce::String::fromUTF8(static_cast<const char*>(file.getData()) + 8, static_cast<int>(file.getSize()) - 8);
-    const auto encoded =
-        text.fromFirstOccurrenceOf("<IComponent>", false, false).upToFirstOccurrenceOf("</IComponent>", false, false);
-    juce::MemoryBlock component;
-    REQUIRE(component.fromBase64Encoding(encoded));
+TEST_CASE("A session Torus Glide 1.0 saved plays as it did: its values, its lanes as routes, its scenes",
+          "[plugin][recall]") {
+    // factory/release/fixtures/torus-glide-1.0.0.vststate as a VST3 host kept it. The shared recall test
+    // (modules/plugin-host/tests/RecallTests.cpp) checks the parameters earlier.json names; here the rest of it.
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
-    proc.setStateInformation(component.getData(), static_cast<int>(component.getSize()));
-    CHECK(proc.state.getParameter("gravity")->getValue() == Approx(0.74f).margin(1e-6f));
-    CHECK(proc.state.getParameter("space")->getValue() == Approx(0.62f).margin(1e-6f));
+    hba::host::openFixture(proc, hba::host::recallFixture("torus-glide-1.0.0.vststate"));
+
+    const auto params = proc.currentParams();
+    CHECK(params.real(tg::ParamId::drive) == Approx(0.56f));
+    CHECK(params.real(tg::ParamId::filterRes) == Approx(0.28f));
+    CHECK(params.real(tg::ParamId::attackMs) == Approx(8.0 * tg::kAttackTimeConstants).epsilon(1e-5));
+    CHECK(params.real(tg::ParamId::releaseMs) == Approx(140.0 * tg::kReleaseTimeConstants).epsilon(1e-5));
+    CHECK(params.real(tg::ParamId::glideMs) == Approx(24.0 * tg::kAttackTimeConstants).epsilon(1e-5));
+    CHECK(params.choice(tg::ParamId::quality) == 1); // the session's own, which no preset carries
+    CHECK(proc.presets.currentName() == "Sidewinder F Bass 4Bar");
+
+    // Lane 1 moved Bell Center by 28 %, lane 2 the filter by 36 %, each along its own drawn curve.
+    const auto routes = proc.routes();
+    const auto from = [&](tg::ModSource source) {
+        return std::count_if(routes.begin(), routes.end(), [&](const tg::ModRoute& r) { return r.source == source; });
+    };
+    CHECK(routes[0].source == tg::ModSource::mod1);
+    CHECK(routes[0].dest == *tg::modDestFor(tg::ParamId::bellCenter));
+    CHECK(routes[0].amount == Approx(0.28f));
+    CHECK(routes[1].source == tg::ModSource::mod2);
+    CHECK(routes[1].dest == *tg::modDestFor(tg::ParamId::filterHz));
+    CHECK(routes[1].amount == Approx(0.36f));
+    CHECK(from(tg::ModSource::mod1) == 1);
+    CHECK(from(tg::ModSource::mod2) == 1);
+    CHECK(params.choice(tg::modParam(0, tg::ModField::shape)) == static_cast<int>(tg::ModShape::custom));
+    CHECK(proc.curves.get(1) ==
+          *hba::core::readCurveJson(hba::core::Json::parse(R"([[0.0,-0.6,0.0,"smooth"],[0.5,0.9,0.0,"smooth"]])")));
+    CHECK(proc.matrix.get().offsets[1][2] == Approx(14.0f));
+
+    // What was converted is gone from the session, and the session it saves now reopens as it is.
+    CHECK(!proc.state.state.getChildWithProperty("id", "lane1Target").isValid());
+    CHECK(!proc.state.state.getChildWithName("TorusGlideCurves").isValid());
+    juce::MemoryBlock saved;
+    proc.getStateInformation(saved);
+    auto againOwned = makeProcessor();
+    auto& again = *againOwned;
+    again.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(again.currentParams().values == params.values);
+    CHECK(again.routes() == routes);
+    CHECK(again.curves.all() == proc.curves.all());
 }
 
 TEST_CASE("The dragged MIDI file keeps five unison voices on separate named tracks", "[plugin][mpe-export]") {
@@ -571,6 +603,30 @@ TEST_CASE("The macros move the sound through their routes, from the host", "[plu
     const auto after = proc.telemetry.read();
     CHECK(after.source[static_cast<std::size_t>(tg::ModSource::macro1)] == 1.0f);
     CHECK(after.route[static_cast<std::size_t>(slot)] == Approx(routes[static_cast<std::size_t>(slot)].amount));
+}
+
+TEST_CASE("A Torus Glide 1.0 session saved again by 2.1 to 2.2.3, its lanes kept beside Motion, opens as it was saved",
+          "[plugin][recall]") {
+    const auto fixture = hba::host::recallFixture("torus-glide-1.0.0.vststate");
+    auto first = makeProcessor();
+    hba::host::openFixture(*first, fixture);
+    // A route the player added in 2.x, which converting the lanes again would replace.
+    auto routes = first->routes();
+    routes.back() = routes[0];
+    routes.back().source = tg::ModSource::mod2;
+    routes.back().amount = -0.4f;
+    first->setRoutes(routes);
+    const auto session = hba::host::savedWithLegacyLanes(*first, fixture);
+    REQUIRE(session->getChildByAttribute("id", "lane1Target") != nullptr);
+
+    auto reopened = makeProcessor();
+    hba::host::openSession(*reopened, *session);
+    const auto params = reopened->currentParams();
+    // Already in today's units: not divided by 100 or turned into time constants a second time.
+    CHECK(params.real(tg::ParamId::drive) == Approx(0.56f));
+    CHECK(params.real(tg::ParamId::attackMs) == Approx(8.0 * tg::kAttackTimeConstants).epsilon(1e-5));
+    CHECK(reopened->routes() == routes);
+    CHECK(reopened->curves.get(1) == first->curves.get(1));
 }
 
 TEST_CASE("A session starts from the defaults: what it does not carry is not left from before", "[plugin][recall]") {

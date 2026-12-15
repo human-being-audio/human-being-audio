@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/recall_fixture.h>
 
 #include <algorithm>
 #include <cmath>
@@ -369,17 +370,9 @@ TEST_CASE("Continuum recall keeps surviving controls and discards the retired Bl
     // Both VST3 fixtures predate echoFeedback. Only a new save can carry that control.
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto open = [](const char* name) {
-        juce::MemoryBlock file;
-        REQUIRE(juce::File(CN_RECALL_FIXTURES).getChildFile(name).loadFileAsData(file));
-        const auto text =
-            juce::String::fromUTF8(static_cast<const char*>(file.getData()) + 8, static_cast<int>(file.getSize()) - 8);
-        const auto encoded = text.fromFirstOccurrenceOf("<IComponent>", false, false)
-                                 .upToFirstOccurrenceOf("</IComponent>", false, false);
-        juce::MemoryBlock component;
-        REQUIRE(component.fromBase64Encoding(encoded));
         auto proc = prepared();
         set(*proc, "echoFeedback", 0.1f);
-        proc->setStateInformation(component.getData(), static_cast<int>(component.getSize()));
+        hba::host::openFixture(*proc, hba::host::recallFixture(name));
         const auto state = proc->state.copyState();
         CHECK_FALSE(state.getChildWithProperty("id", "feedback").isValid());
         CHECK_FALSE(state["modMatrix"].toString().contains("\"feedback\""));

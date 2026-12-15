@@ -1,4 +1,4 @@
-// Bench's manual: its pages and every parameter, as products/bench's code makes them
+// Backplane's manual: its pages and every parameter, as products/bench's code makes them
 // (core/include/bn, engine/src/engine.cpp and modules.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
@@ -26,11 +26,11 @@ const laneParameters = (): Record<string, string> =>
 
 const manual: ProductManual = {
   intro: [
-    "Bench is a multi-effect that splits a sound into three lanes, treats each lane on its own and puts them back together. It splits by character (the steady tones, the transients and the noise), by frequency (low, mid and high), into sub, mid and side, or into three parallel copies. With every slot on Bypass, each split adds back up to the sound you put in.",
+    "Backplane is a multi-effect that splits a sound into three lanes, treats each lane on its own and puts them back together. It splits by character (the steady tones, the transients and the noise), by frequency (low, mid and high), into sub, mid and side, or into three parallel copies. With every slot on Bypass, each split adds back up to the sound you put in.",
     "Each lane runs through two slots chosen from eleven effects: a waveshaper whose curve you draw, a self-modulating delay, a pitch-following oscillator, a metal resonator, a formant filter, a ladder filter, an overdrive and folder, a transient shaper, a frequency shifter, a crusher and a phaser. The lanes can feed each other in a ring, and the whole finishes through a filter, a tilt EQ, a mono sub and a true-peak limiter.",
   ],
   quickStart: [
-    "Insert Bench on an audio track or bus and play audio through it. No audio to hand? Pick a loop from AUD on the stage’s top strip (Neuro Bass, Drum Break, Choir Pad or Pluck Arp): it plays through Bench at the host’s tempo, added to any input.",
+    "Insert Backplane on an audio track or bus and play audio through it. No audio to hand? Pick a loop from AUD on the stage’s top strip (Neuro Bass, Drum Break, Choir Pad or Pluck Arp): it plays through Backplane at the host’s tempo, added to any input.",
     "Choose the split on the top strip: STN, 3-Band, M/S + Sub or Parallel. The three rows under the analyser are the lanes, named for what each holds. Click a row’s S to hear that lane alone.",
     "Click a row, or its station along the bottom, to open the lane’s page. Pick a module for each slot, then drag the handle on the picture: sideways sets slot 1’s Tone, up and down its Amt.",
     "Drag the puck on the analyser. Morph X pushes every slot’s Tone, and Morph Y every slot’s Amt and Char, so one gesture moves all six effects at once.",
@@ -83,8 +83,8 @@ const manual: ProductManual = {
   ],
   layout: [
     "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage’s top strip holds the split, AUD (the audition loop) and the source strip: Mod 1 to 6, Env A, Env B, Env C, Centroid, Flux and the matrix. Below it the analyser draws each lane’s spectrum live, with the Morph puck over it, the mono sub region when Sub Shield is on, and the cross-lane feedback while Bus Feedback is up. Under the analyser are the three lane rows, each with its modules, its level, and M and S to mute and solo it. Along the bottom are the stations, Split, Lane A, Lane B, Lane C, LUT Lab, Master and Motion; click one to open its page in the deck.",
-    "Bench opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. The macro bar’s right end reads the oversampling, the latency and the split, and opens the Master page. Bench’s latency is the same in every split, so a 50% Mix never comb-filters; Quality changes it.",
-    "Bench takes MIDI as well as audio. A held note sets the pitch of Loopback FM, Schumann PLL, Rattle SAV and Key Crush, restarts the Retrig and Envelope modulators, and feeds the Note, Wheel and Pressure sources.",
+    "Backplane opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. The macro bar’s right end reads the oversampling, the latency and the split, and opens the Master page. Backplane’s latency is the same in every split, so a 50% Mix never comb-filters; Quality changes it.",
+    "Backplane takes MIDI as well as audio. A held note sets the pitch of Loopback FM, Schumann PLL, Rattle SAV and Key Crush, restarts the Retrig and Envelope modulators, and feeds the Note, Wheel and Pressure sources.",
   ],
   pages: [
     {
@@ -124,8 +124,8 @@ const manual: ProductManual = {
     {
       title: "Motion",
       body: [
-        "Six modulators, Mod 1 to Mod 6, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, S&H, Custom, Drift or ADSR), a mode (Sync, Retrig, Envelope, Free or Free R), a length or rate, Feel, Speed, Phase, Swing and Depth. Retrig, Envelope and Free R restart on a MIDI note sent to Bench. Follow makes a modulator play another’s shape at a ratio. Mod 1 and Mod 2 are on in a new instance; the rest are off. Motion, on the matrix page, scales what every modulator sends.",
-        "The matrix holds thirty-two routes. Its sources are the six modulators; Env A, Env B and Env C, each lane’s level before its slots; Centroid, the input’s brightness; Flux, how fast its spectrum changes, high on onsets; Wheel (CC1), Pressure (channel or poly aftertouch) and Note (0 at C3, ±1 three octaves away); and the eight macros. Its destinations are Bench’s continuous values. In a new instance the macros are Drive, Punch, Shift, Morph, Split, Space, Filter and Chaos, and Mod 1 and Mod 2 move Lane A’s and Lane C’s second Tone.",
+        "Six modulators, Mod 1 to Mod 6, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, S&H, Custom, Drift or ADSR), a mode (Sync, Retrig, Envelope, Free or Free R), a length or rate, Feel, Speed, Phase, Swing and Depth. Retrig, Envelope and Free R restart on a MIDI note sent to Backplane. Follow makes a modulator play another’s shape at a ratio. Mod 1 and Mod 2 are on in a new instance; the rest are off. Motion, on the matrix page, scales what every modulator sends.",
+        "The matrix holds thirty-two routes. Its sources are the six modulators; Env A, Env B and Env C, each lane’s level before its slots; Centroid, the input’s brightness; Flux, how fast its spectrum changes, high on onsets; Wheel (CC1), Pressure (channel or poly aftertouch) and Note (0 at C3, ±1 three octaves away); and the eight macros. Its destinations are Backplane’s continuous values. In a new instance the macros are Drive, Punch, Shift, Morph, Split, Space, Filter and Chaos, and Mod 1 and Mod 2 move Lane A’s and Lane C’s second Tone.",
       ],
       sections: [
         "Matrix",

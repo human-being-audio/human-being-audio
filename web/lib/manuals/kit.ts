@@ -86,7 +86,7 @@ const playedText = (name: string, ccs: readonly number[]): string =>
 
 // What a drum does once a variation is made: its PluginModel::finishMutation and mutated().
 const MUTATE_AFTER: Partial<Record<ProductSlug, string>> = {
-  datum: " Datum then plays the kick so you hear it.",
+  datum: " Kick Stencil then plays the kick so you hear it.",
   "strike-body":
     " Strike Body then lines the shell and wire up with the body again, as Auto-Align does, adds (Mut) to the preset’s name and strikes the hit so you hear it.",
 };

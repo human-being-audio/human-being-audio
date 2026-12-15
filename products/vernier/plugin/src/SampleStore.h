@@ -69,7 +69,7 @@ class SampleStore {
 
     std::atomic<std::uint32_t> request_{0};
     std::atomic<std::uint32_t> loads_{0};
-    juce::ThreadPool loader_{juce::ThreadPoolOptions{}.withThreadName("Vernier sample loader").withNumberOfThreads(1)};
+    juce::ThreadPool loader_{juce::ThreadPoolOptions{}.withThreadName("Kymogram sample loader").withNumberOfThreads(1)};
     std::unique_ptr<juce::FileChooser> chooser_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };

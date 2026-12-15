@@ -57,6 +57,7 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "$%PAYLOAD%\Standalone\${NAME}.exe"
   File "$%GITHUB_WORKSPACE%\products\$%PRODUCT%\LICENSE"
+  File "$%GITHUB_WORKSPACE%\THIRD-PARTY-NOTICES.txt"
   !ifdef MANUAL
     File "${MANUAL}"
   !endif
@@ -83,6 +84,7 @@ Section "Uninstall"
   Delete "$COMMONFILES64\CLAP\${NAME}.clap"
   Delete "$INSTDIR\${NAME}.exe"
   Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\${NAME} manual.html"
   ; Earlier versions installed the developer README.md here.
   Delete "$INSTDIR\README.md"

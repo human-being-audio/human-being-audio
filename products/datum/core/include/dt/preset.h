@@ -34,7 +34,7 @@ inline constexpr std::array<std::string_view, 5> kPresetCategories{
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 struct Preset {
-    std::string name = "Datum Neuro 52Hz";
+    std::string name = "Kick Stencil Neuro 52Hz";
     std::string category = "Neurofunk";
     Params params = Params::defaults();
     hba::dsp::EnvelopeCurve pitchCurve = hba::dsp::defaultKickPitchCurve();

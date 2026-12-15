@@ -4,6 +4,7 @@
 // and the host hears of it on the message thread, never from inside the block: one gesture per burst, and nothing when
 // nothing moved. The session keeps what was learned, presets do not touch it, and an older session loads with nothing
 // learned.
+#include <hba/host/message_thread.h>
 #include <hba/host/midi_learn.h>
 
 #include <catch2/catch_approx.hpp>
@@ -16,16 +17,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-#if JUCE_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#else
-// JUCE's own dispatch step (juce_Messaging_linux.cpp / juce_Messaging_windows.cpp); the products build with
-// JUCE_MODAL_LOOPS_PERMITTED=0, so runDispatchLoopUntil is not there.
-namespace juce::detail {
-bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
-}
-#endif
 
 namespace {
 using hba::core::MidiLearn;
@@ -64,17 +55,6 @@ void play(juce::AudioProcessor& processor, const std::vector<std::pair<int, int>
     else
         processor.processBlock(buffer, midi);
     inBlock = false;
-}
-
-// The message thread's turn, as a host gives it between blocks, long enough for the MIDI learn timer to run.
-void runMessageThread() {
-#if JUCE_MAC
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
-#else
-    const auto end = juce::Time::getMillisecondCounterHiRes() + 250;
-    while (juce::Time::getMillisecondCounterHiRes() < end)
-        juce::detail::dispatchNextMessageOnSystemQueue(true);
-#endif
 }
 
 // What the parameter holds once moved to `normalised`: its own steps, as a host's automation would land.
@@ -188,14 +168,14 @@ TEST_CASE("A control learns a controller without moving; each later message move
     CHECK(table.armed() == MidiLearn::kNone);
     CHECK(table.paramOf(cc) == param);
     CHECK(parameter.getValue() == before);
-    runMessageThread();
+    hba::host::runMessageThread();
     CHECK(heard.sequence(param).empty());
 
     // The engine hears the move in the block that carries it; the host hears of it once the message thread has run.
     play(*processor, {{cc, 0}});
     CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0.0f)).margin(1.0e-4));
     CHECK(heard.sequence(param).empty());
-    runMessageThread();
+    hba::host::runMessageThread();
     CHECK(heard.sequence(param) == "bce");
     CHECK(heard.of(param) == std::vector<float>{parameter.getValue()});
     play(*processor, {{cc, 127}});

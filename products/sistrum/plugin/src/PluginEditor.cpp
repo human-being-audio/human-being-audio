@@ -7,7 +7,7 @@ namespace ss {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/sistrum-logotype-on-dark.svg (1385.46 / 334).
-    auto cfg = hba::host::kitAboutConfig(1385.46f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1314.8f / 334.0f);
     cfg.wordmarkData = ui::brand::sistrum_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::sistrum_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::sistrum_mark_on_dark_svg.data;

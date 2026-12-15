@@ -1039,7 +1039,7 @@ constexpr bool tableIsValid() {
 static_assert(detail::tableIsValid(), "Lineage parameter table is inconsistent");
 static_assert(detail::automatableCount() == 64 && detail::automatableCount() <= 64 &&
                   detail::automatableCount() % 8 == 0,
-              "Lineage automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
+              "Subprint automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros must occupy Bank 1 (indices 0..7)");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::filt1Hz) == 8 &&

@@ -1,4 +1,4 @@
-// Lineage: stacked obsidian slabs, one per printed generation, shearing against each other on the
+// Subprint: stacked obsidian slabs, one per printed generation, shearing against each other on the
 // bar with resonance veins rippling across them.
 
 import type { Node } from "three/webgpu";

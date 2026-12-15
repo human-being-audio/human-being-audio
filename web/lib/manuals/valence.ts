@@ -1,15 +1,15 @@
-// Valence's manual: its pages and every parameter, as products/valence's code makes them
+// HBA-2X9's manual: its pages and every parameter, as products/valence's code makes them
 // (core/include/vl, engine/src, ui/src, plugin/src, and the shared filters and character stage in modules/dsp).
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Valence is a polyphonic synthesizer of up to sixteen voices. Each voice has two oscillators (saw stacks, classic shapes, wavetables, and pulsar and FM modes that read the tables), a sub an octave below and noise. They run through two filters with a saturation stage between them, and a character stage, phaser, chorus, tape delay and reverb follow.",
+    "HBA-2X9 is a polyphonic synthesizer of up to sixteen voices. Each voice has two oscillators (saw stacks, classic shapes, wavetables, and pulsar and FM modes that read the tables), a sub an octave below and noise. They run through two filters with a saturation stage between them, and a character stage, phaser, chorus, tape delay and reverb follow.",
     "The two filters can run one after the other, side by side, or split between the oscillators, and the saturation can sit between them or after the second. The window draws this signal path as a beam of light whose height is frequency: the light at each stage is the spectrum measured there in the engine, and the filters, the drive, the mix and the output on it are handles.",
   ],
   quickStart: [
-    "Insert Valence on an instrument track and play chords. In Poly 16 it plays up to sixteen notes.",
+    "Insert HBA-2X9 on an instrument track and play chords. In Poly 16 it plays up to sixteen notes.",
     "Open the library from the preset name. Every factory preset has its own eight macros; move them first.",
     "On the beam, drag the FILTER 1 plate up and down to sweep its cutoff, and sideways to set its resonance. Drag the SATURATE block up and down for Drive.",
     "Click a station under the beam (SOURCE, MIX, FILTER 1, SATURATE, FILTER 2, SPACE or OUT) to open its page in the deck. On the Source page, pick Osc 1’s mode and table.",
@@ -21,14 +21,14 @@ const manual: ProductManual = {
       title: "Move the Reese around a steady sub",
       preset: "Split Stereo Wall",
       setup:
-        "In Live, hold MIDI note 41 for six bars over a two-step break in F. Mute the separate sub track. Valence’s Direct Sine supplies the F an octave down, around 44 Hz.",
+        "In Live, hold MIDI note 41 for six bars over a two-step break in F. Mute the separate sub track. HBA-2X9’s Direct Sine supplies the F an octave down, around 44 Hz.",
       steps: [
         "On LFO 1 set DEPTH to 0%. On SATURATE move FILTER BALANCE to each end. Split puts the saw stack through Ladder 24 and the WavePWM oscillator through BP 12. Hear which side carries the rasp.",
         "Centre FILTER BALANCE. Set Cutoff 2 to 4.8 kHz, then enable Follow Filter 1 cutoff. The linked control divides that setting by 2.4 kHz, putting the band-pass centre an octave above the moving ladder cutoff.",
         "Bring LFO 1 DEPTH up to 55%. Keep its dotted quarter and Filter Bal destination. Count eight swells over three bars. Repeat a two-bar drum fill underneath and hear the swell land at a different point in the fill each time.",
       ],
       listen:
-        "Solo Valence in mono. Drop SUB LEVEL to zero briefly, then restore it to 70%. If the middle disappears on each swell even with that low F in place, narrow LFO 1 DEPTH to 30%.",
+        "Solo HBA-2X9 in mono. Drop SUB LEVEL to zero briefly, then restore it to 70%. If the middle disappears on each swell even with that low F in place, narrow LFO 1 DEPTH to 30%.",
       controls: [
         "subLevel",
         "filterBalance",
@@ -41,7 +41,7 @@ const manual: ProductManual = {
       title: "Write acid accents with note endings",
       preset: "Acid Ladder Squelch",
       setup:
-        "Use Valence as a high reply to a half-time bass line. At 170 BPM put MIDI notes 53, 60 and 63 on sixteenth steps 1, 3 and 5. Repeat them on 9, 11 and 13. Set all six velocities to 90.",
+        "Use HBA-2X9 as a high reply to a half-time bass line. At 170 BPM put MIDI notes 53, 60 and 63 on sixteenth steps 1, 3 and 5. Repeat them on 9, 11 and 13. Set all six velocities to 90.",
       steps: [
         "Turn Delay and Reverb down to 0% while writing the gaps. Keep Legato on the OUT page and set GLIDE to 55 ms.",
         "Make the first three notes one sixteenth each. In the second group, extend notes 53 and 60 just past the next attack. A held key carries both envelopes through the pitch change.",
@@ -57,7 +57,7 @@ const manual: ProductManual = {
     "The window is the studio’s: the top bar, the signal path, the deck of pages and the macro bar. The signal path is drawn as a beam from 40 Hz at the bottom to 20 kHz at the top, and the light in it at each stage is measured from the engine. Along the rail under it are the stations, in the order the sound passes them: SOURCE, MIX, FILTER 1, SATURATE, FILTER 2, SPACE and OUT. Click one to open its page. In Parallel and Split the beam divides into two lanes between a SPLIT and a SUM.",
     "ROUTE sits at the top left of the beam, and the source strip, captioned MOTION, at its top right: Vel, Wheel, AT, Slide, Bend, Key, Env A, Env F, LFO 1, LFO 2 and Matrix. Env A, Env F, LFO 1 and LFO 2 open their own pages; the others open the matrix.",
     "The beam’s handles work as controls do. Drag a filter plate up and down for its cutoff (the beam’s height is the whole 40 Hz to 20 kHz) and sideways for its resonance; the resonance moves only once the hand has clearly gone sideways. The wheel over a plate sets its resonance. Drag the SATURATE block, the MIX lens or the OUT meter up and down for Drive, the oscillator balance or the output level. Hold Shift for fine moves, double-click to reset, and right-click for the control’s menu. The OUT meter reads the peak, and LIMITING while the limiter works.",
-    "The macro bar’s right end shows the note held and sums up the voicing, and opens the Output page. Valence opens on the Filter 1 page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. Voice mode, bend range, octave, oversampling, routing, the cutoff link and most LFO settings are setup choices rather than host parameters, so a host can’t automate them.",
+    "The macro bar’s right end shows the note held and sums up the voicing, and opens the Output page. HBA-2X9 opens on the Filter 1 page at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size. Voice mode, bend range, octave, oversampling, routing, the cutoff link and most LFO settings are setup choices rather than host parameters, so a host can’t automate them.",
   ],
   pages: [
     {
@@ -118,7 +118,7 @@ const manual: ProductManual = {
       title: "Output",
       body: [
         `The voicing column: VOICE is how notes play. Poly 16 plays up to sixteen voices, taking the quietest releasing voice, then the oldest, when it runs out. Mono plays one voice and starts the envelopes on every note; releasing a note returns to the one still held. Legato is Mono with overlapping notes tied, so the envelopes carry on. Mono Punch is Mono with a lift on every note: Filter 1’s cutoff up to 1.8 octaves higher and the level up to 55% louder, gone within a few tens of milliseconds. Unison 2x and Unison 4x play two or four voices per note, detuned by Hyper Detune and panned left and right by Hyper Spread. Uni 4x LFO is Unison 4x with each voice reading the LFOs a quarter of a cycle apart. BEND sets the pitch wheel’s range, and an RPN 0 message from your controller can set it too. MPE On plays an MPE controller: a note on each of channels 2 to 16 is its own voice, bent by its own channel (48 semitones either way until an RPN 0 on those channels sets another range) on top of channel 1’s wheel, and pressed and slid by its own channel, so Aftertouch, MPE Slide and Bend move each note on its own. Channel 1’s wheel, the mod wheel, sustain and All Notes Off still reach every voice; a member channel’s own sustain, All Notes Off and polyphonic pressure reach only its notes. Your session keeps it, presets and A/B leave it as it is, and with MPE Off every channel plays as one. OCTAVE shifts the instrument by up to two octaves either way, and QUALITY runs the voices at 1×, 2× or 4× oversampling. ${ON_RENDER} Sustain (CC64) holds notes.`,
-        "Glide slides each new note in from the last note played, in every voice mode, on an RC curve that arrives at the glide time; the graph above shows the curve. OUTPUT sets the level into a true-peak limiter that holds the output under −0.3 dBFS with 1.5 ms of look-ahead. MONO BELOW sums left and right to mono below its crossover; at its lowest it is off. AT THE OUTPUT shows the spectrum leaving Valence, the band summed to mono (drag across to set it) and how much the limiter takes off. VOICES lights one dot per sounding voice.",
+        "Glide slides each new note in from the last note played, in every voice mode, on an RC curve that arrives at the glide time; the graph above shows the curve. OUTPUT sets the level into a true-peak limiter that holds the output under −0.3 dBFS with 1.5 ms of look-ahead. MONO BELOW sums left and right to mono below its crossover; at its lowest it is off. AT THE OUTPUT shows the spectrum leaving HBA-2X9, the band summed to mono (drag across to set it) and how much the limiter takes off. VOICES lights one dot per sounding voice.",
       ],
       sections: ["Output"],
     },
@@ -142,7 +142,7 @@ const manual: ProductManual = {
     {
       title: "Matrix and responses",
       body: [
-        "The matrix holds sixteen routes. Its sources are Velocity, ModWheel (CC1), Aftertouch (channel or polyphonic pressure), MPE Slide (CC74, centred at 64), KeyTrack (0 at C4, reaching ±1 three octaves either side), Env Amp, Env Filt, LFO 1, LFO 2, the eight macros and Bend (the pitch wheel, −1 to +1 of its range). With MPE On, Aftertouch, MPE Slide and Bend are each note’s own channel’s; a route to what every voice shares, such as the LFOs and the effects, follows the newest held note’s, and channel 1’s once no member channel’s note is held. Its fifty-one destinations are Valence’s continuous controls, grouped as Oscillators, Filters, Envelopes, LFOs, Effects and Voice, with Pan and Phaser Hz, which have no control of their own. A route to the Output control moves each voice’s level, by up to 24 dB at full depth.",
+        "The matrix holds sixteen routes. Its sources are Velocity, ModWheel (CC1), Aftertouch (channel or polyphonic pressure), MPE Slide (CC74, centred at 64), KeyTrack (0 at C4, reaching ±1 three octaves either side), Env Amp, Env Filt, LFO 1, LFO 2, the eight macros and Bend (the pitch wheel, −1 to +1 of its range). With MPE On, Aftertouch, MPE Slide and Bend are each note’s own channel’s; a route to what every voice shares, such as the LFOs and the effects, follows the newest held note’s, and channel 1’s once no member channel’s note is held. Its fifty-one destinations are HBA-2X9’s continuous controls, grouped as Oscillators, Filters, Envelopes, LFOs, Effects and Voice, with Pan and Phaser Hz, which have no control of their own. A route to the Output control moves each voice’s level, by up to 24 dB at full depth.",
         "Routes to what a voice plays follow that voice’s own velocity, key and envelopes. The LFOs, the effects and the mono crossover are shared, so routes to them follow the newest note. In the init patch, aftertouch opens Filter 1 by 0.45 and Filter 2 by 0.35 of an octave and moves Wave Morph, and the wheel deepens LFO 1; the factory presets carry their own routes.",
       ],
     },

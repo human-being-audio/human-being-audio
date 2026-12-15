@@ -119,9 +119,9 @@ const Page = async (props: Props) => {
           <p className="mono">171.43 BPM　/　F minor　/　4⁄4</p>
           <p>
             Start empty or open the editable arrangement. The Set uses Live 12
-            Standard or Suite, EQ Eight and the VST3 versions of Datum, Strike
-            Body, Tract Form, Lineage, Valence, Remanence, Aperture and
-            Crestline.
+            Standard or Suite, EQ Eight and the VST3 versions of Kick Stencil,
+            Strike Body, Tract Form, Subprint, HBA-2X9, Sendust, Lumenverb and
+            Peak Mantle.
           </p>
           <div className="guide-download">
             <a href="/learn/blind-corner/session.zip" download>

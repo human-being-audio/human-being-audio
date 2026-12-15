@@ -26,9 +26,9 @@ export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(priceOf(PAID_
 const NEXT_EDITION_OFFER = "All Plugins 2028 for at least 50% off";
 export const NEXT_EDITION_PROMISE =
   "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
-export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, updates to all of them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
+export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, every update we release to them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
 
-export const UPDATED = { privacy: "2026-12-12", terms: "2026-12-10" } as const;
+export const UPDATED = { privacy: "2026-12-12", terms: "2026-12-14" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";
@@ -39,6 +39,16 @@ export const VERCEL_PRIVACY = "https://vercel.com/legal/privacy-notice";
 export const GITHUB_PRIVACY =
   "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement";
 export const TRADEMARKS = `${STUDIO.repository}/blob/main/TRADEMARKS.md`;
+// A person holds the copyright: the studio is not a company. The repository's README and
+// THIRD-PARTY-NOTICES.txt name the same holder (factory/quality/test_repo_rules.py).
+export const COPYRIGHT = "© 2026 Sean Dearnaley";
+export const THIRD_PARTY_NOTICES = `${STUDIO.repository}/blob/main/THIRD-PARTY-NOTICES.txt`;
+// Steinberg's usage guidelines ask for a format's line wherever the format is named: the footer
+// carries the line of each one the site names, and the manual an installer carries the VST line.
+export const STEINBERG_TRADEMARKS = {
+  ASIO: "ASIO is a registered trademark of Steinberg Media Technologies GmbH.",
+  VST: "VST is a registered trademark of Steinberg Media Technologies GmbH.",
+} as const;
 
 // Every earlier wording of a policy page stays readable in the repository's history.
 export const policyHistory = (page: "privacy" | "terms"): string =>

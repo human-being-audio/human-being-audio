@@ -1,4 +1,4 @@
-// Diptych: two glass panels on one hinge, each carrying its own filter's resonance as a ridge that
+// Pairwise: two glass panels on one hinge, each carrying its own filter's resonance as a ridge that
 // sweeps across it on the bar. Formant moves the ridges, Open raises them, Slice adds fine teeth.
 
 import type { Node } from "three/webgpu";

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import json
 import unittest
+from pathlib import Path
 
 import teach
 
@@ -16,6 +18,13 @@ class LessonTest(unittest.TestCase):
                 self.assertLessEqual(len(title), 33)
                 self.assertLessEqual(len(note), 55)
                 self.assertLessEqual(len(narration.split()), 14)
+
+    def test_chapter_names_match_the_catalogue(self):
+        products = json.loads(Path("../studio.json").read_text())["products"]
+        for slug, edit in teach.edits().items():
+            name = products[slug]["name"]
+            self.assertEqual(edit["name"], name)
+            self.assertIn(name, edit["cards"][4][2], "Record the editor cue with the current product name")
 
     def test_voice_guard(self):
         with self.assertRaisesRegex(ValueError, "long"):

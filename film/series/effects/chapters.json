@@ -10,14 +10,14 @@
     {
       "title": "Breathing Vault",
       "detail": "One mono line in a stereo hall",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Nonlinear Cathedral",
       "detail": "Shimmer rises an octave above the chords",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -31,21 +31,21 @@
     {
       "title": "Drum Bus Snap",
       "detail": "Split tone, transients and noise",
-      "source": "Datum + Strike Body",
+      "source": "Kick Stencil + Strike Body",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Reese Z-Plane Furnace",
       "detail": "Drive the middle band through a pedal",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "West Coast Fold",
       "detail": "Fold the chords on a parallel bus",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -59,21 +59,21 @@
     {
       "title": "Kick and sub",
       "detail": "Pull the sub into phase with the kick",
-      "source": "Tract Form + Datum",
+      "source": "Tract Form + Kick Stencil",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Neuro Break Carve",
       "detail": "Carve the bass around the drums",
-      "source": "Lineage + drums",
+      "source": "Subprint + drums",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Chord Curtain",
       "detail": "Move competing mids out to the sides",
-      "source": "Valence + lead",
+      "source": "HBA-2X9 + lead",
       "before": "Dry",
       "after": "Processed"
     },
@@ -87,21 +87,21 @@
     {
       "title": "Chord Snap",
       "detail": "Pull the partials towards a new chord",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Chord Echo",
       "detail": "Retune each repeat of a short stab",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Strummed Glass",
       "detail": "Fan a single melody into staggered voices",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -115,21 +115,21 @@
     {
       "title": "Phaser-DDL",
       "detail": "Sweep moving notches across a reese",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Acid Cavity",
       "detail": "Cross-feed three nodes on open fifths",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Slow Orbit Halo",
       "detail": "Turn short chords into swells",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -143,14 +143,14 @@
     {
       "title": "Dispersive Weight",
       "detail": "Shift each frequency in time",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Neuro Snap",
       "detail": "Compress the break in three bands",
-      "source": "Datum + Strike Body",
+      "source": "Kick Stencil + Strike Body",
       "before": "Dry",
       "after": "Processed"
     },
@@ -171,21 +171,21 @@
     {
       "title": "Hot Ladder",
       "detail": "Run a reese through two ladders in series",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Twin Choir",
       "detail": "A different vowel in each ear",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Halo Sides",
       "detail": "A low-pass on the mid, a comb on the sides",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -199,14 +199,14 @@
     {
       "title": "Break Chopper",
       "detail": "Cut a new phrase from the same drums",
-      "source": "Datum + Strike Body",
+      "source": "Kick Stencil + Strike Body",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "WarpCut Drill",
       "detail": "Short rolls decay into the groove",
-      "source": "Datum + Strike Body",
+      "source": "Kick Stencil + Strike Body",
       "before": "Dry",
       "after": "Processed"
     },
@@ -227,21 +227,21 @@
     {
       "title": "Ocean Phase Halo",
       "detail": "Move a reese through the Phase Razor cube",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Free Drift Choir",
       "detail": "Slow modulation on a held chord",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Side Phase Halo",
       "detail": "Send open fifths through Flange Jaw",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -255,21 +255,21 @@
     {
       "title": "Iridescent Nines",
       "detail": "Ring the bass at the tones of a chord",
-      "source": "Lineage",
+      "source": "Subprint",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Endless Cloud",
       "detail": "Hold a chord in a spectral cloud",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
     {
       "title": "Talking Reese",
       "detail": "Drive a comb on every chord note",
-      "source": "Valence",
+      "source": "HBA-2X9",
       "before": "Dry",
       "after": "Processed"
     },
@@ -281,29 +281,29 @@
   ],
   "remanence": [
     {
-      "title": "Motor Dive Echo",
-      "detail": "Slow the tape under a lead line",
-      "source": "Valence",
-      "before": "Dry",
-      "after": "Processed"
-    },
-    {
-      "title": "Spring Dub Chamber",
-      "detail": "Send rim hits back around the loop",
+      "title": "Rim clicks",
+      "detail": "One head. One beat after each hit.",
       "source": "Strike Body",
       "before": "Dry",
-      "after": "Processed"
+      "after": "Tape · 700 ms"
     },
     {
-      "title": "Reverse Spring Swell",
-      "detail": "Play the echoes backwards through springs",
-      "source": "Valence",
+      "title": "Guitar chucks",
+      "detail": "A dotted eighth slips between chords.",
+      "source": "Modelled guitar",
       "before": "Dry",
-      "after": "Processed"
+      "after": "Tape · 525 ms"
     },
     {
-      "title": "Return to tape",
-      "detail": "Let the three delay lines play together",
+      "title": "Snare throw",
+      "detail": "Open the send only on beat three.",
+      "source": "Strike Body",
+      "before": "Dry",
+      "after": "Throw · 350 ms"
+    },
+    {
+      "title": "One drop",
+      "detail": "Leave a gap for the snare to answer.",
       "source": "Full mix"
     }
   ]

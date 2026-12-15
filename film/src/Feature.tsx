@@ -7,6 +7,7 @@ import {
 import { Video } from "@remotion/media";
 import { face, ink, mono, move, paper, ramp } from "./Design";
 import { Trace, useMusic } from "./Signal";
+import { Wordmark } from "./Wordmark";
 import edit from "../edit.json";
 
 export const Feature = ({ index }: { index: number }) => {
@@ -27,7 +28,10 @@ export const Feature = ({ index }: { index: number }) => {
   const [x, y, w, h] = focus;
   const factor = 1780 / w;
   const slide = move(local, 0, 15, 38, 0);
-  const nameSize = title.length > 7 && !title.includes(" ") ? 98 : 115;
+  const nameSize =
+    title.length > 7 && !title.includes(" ")
+      ? Math.floor(784 / title.length)
+      : 115;
   const pulse = Math.max(...traces[bypass ? "mix" : slug][frame]) / 255;
   const chapter = String(index + 1).padStart(2, "0");
   const meter = (
@@ -150,6 +154,7 @@ export const Feature = ({ index }: { index: number }) => {
             height: close ? 1600 * factor : 847.5,
           }}
         />
+        {!close && <Wordmark title={title} gain={1356 / 2560} />}
       </div>
       {close ? (
         <>

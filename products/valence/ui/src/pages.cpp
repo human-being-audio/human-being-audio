@@ -49,7 +49,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
     hba::kit::TopBarConfig config;
-    config.wordmark = "valence";
+    config.wordmark = "hba-2x9";
     config.showAbout = std::move(showAbout);
     config.toggleLibrary = [&context] { context.toggleLibrary(); };
     config.libraryOpen = [&context] { return context.focus == Focus::library; };

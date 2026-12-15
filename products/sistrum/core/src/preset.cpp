@@ -94,8 +94,11 @@ void parseRouteArray(const hba::core::Json& arr, ModRoutes& out) {
         return;
     int slot = 0;
     for (const auto& item : arr) {
-        if (slot >= kModSlotCount || !item.is_object())
+        if (slot >= kModSlotCount)
             break;
+        const auto at = static_cast<std::size_t>(slot++);
+        if (!item.is_object())
+            continue;
         const auto srcName = hba::core::jsonStringOr(item, "source", "");
         const auto dstName = hba::core::jsonStringOr(item, "dest", "");
         const auto src = findModSource(srcName);
@@ -111,12 +114,11 @@ void parseRouteArray(const hba::core::Json& arr, ModRoutes& out) {
                 via = *v;
         }
         hba::dsp::MapCurve map{};
-        if (const auto it = item.find("map"); it != item.end() && it->is_object()) {
+        if (const auto it = item.find("map"); it != item.end()) {
             if (const auto parsedMap = hba::core::readMapJson(*it))
                 map = *parsedMap;
         }
-        out[static_cast<std::size_t>(slot++)] =
-            ModRoute{.source = *src, .dest = *dst, .amount = amt, .map = map, .via = via};
+        out[at] = ModRoute{.source = *src, .dest = *dst, .amount = amt, .map = map, .via = via};
     }
 }
 
@@ -251,8 +253,10 @@ std::string serialiseRoutes(const ModRoutes& routes) {
     using hba::core::Json;
     Json arr = Json::array();
     for (const auto& r : routes) {
-        if (r.source == ModSource::off || std::abs(r.amount) < 1.0e-5f)
+        if (r.source == ModSource::off || std::abs(r.amount) < 1.0e-5f) {
+            arr.push_back(Json::object());
             continue;
+        }
         Json slot;
         slot["source"] = std::string(modSourceInfo(r.source).name);
         slot["dest"] = std::string(specOf(Matrix::destInfo(r.dest).param).key);

@@ -42,7 +42,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() {
     state.removeParameterListener("quality", this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 void PluginProcessor::syncQualityLatency() {
@@ -262,7 +262,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (tree.hasProperty("spectralImage")) {
         image = parseImage(tree["spectralImage"].toString().toStdString());
         if (!image) {
-            juce::Logger::writeToLog("Soliton rejected a session with damaged spectral data.");
+            juce::Logger::writeToLog("Isotidal rejected a session with damaged spectral data.");
             return;
         }
         tree.removeProperty("spectralImage", nullptr);

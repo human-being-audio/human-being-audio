@@ -13,7 +13,7 @@ namespace sn {
 Bouncer::Bouncer() : worker_("StrandWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto target = hba::host::exportFile("Strand", juce::String(presetName),
+    const auto target = hba::host::exportFile("Shearline", juce::String(presetName),
                                               " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
                                                   juce::String(req.audition.bars) +
                                                   (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));

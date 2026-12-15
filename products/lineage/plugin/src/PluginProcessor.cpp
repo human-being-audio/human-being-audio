@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/legacy_lanes.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -17,6 +18,27 @@ const juce::String kDroneNoteId{"droneNote"};
 const juce::String kPadTouchId{"padTouch"};
 const juce::String kPadHoldId{"padHold"};
 const juce::String kTouchPlayId{"touchPlay"};
+
+// What Lineage 1's lane Targets moved at full depth (its kLaneSpans): the filters three octaves, Sub Phase 180°,
+// Tone, Drive and Disperse 0.55 of their travel, the rest half.
+constexpr std::array<hba::host::LegacyLaneTarget<ModMatrix>, 11> legacyLaneTargets() {
+    const auto move = [](ParamId id, double span) { return hba::host::legacyLaneMove<ModMatrix>(id, span); };
+    using P = ParamId;
+    return {{
+        {move(P::filt1Hz, 3.0)},
+        {move(P::filt2Hz, 3.0)},
+        {move(P::tone, 0.55)},
+        {move(P::drive, 0.55)},
+        {move(P::strataPos, 0.5)},
+        {move(P::strataSpan, 0.5)},
+        {move(P::genMix, 0.5)},
+        {move(P::disperse, 0.55)},
+        {move(P::subPhase, 180.0)},
+        {move(P::width, 0.5)},
+        {move(P::density, 0.5)},
+    }};
+}
+static_assert(hba::host::everyLegacyTargetMoves(legacyLaneTargets()));
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -52,7 +74,7 @@ PluginProcessor::PluginProcessor()
 PluginProcessor::~PluginProcessor() {
     for (const auto& s : kParams)
         state.removeParameterListener(std::string(s.key), this);
-    cancelPendingUpdate();
+    stopUpdates();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -276,10 +298,14 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (!PrintStore::decodeState(session, print))
         return;
     restoringState_.store(true, std::memory_order_release);
+    const auto lanes =
+        hba::host::migrateLegacyLanes<ModMatrix>(session, defaultRoutes(), legacyLaneTargets(), kModCount, false);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     matrix.reloadFromState();
+    if (lanes)
+        matrix.setRoutes(*lanes);
     printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), currentSampleRate());
     resampler.invalidate();
     resetMidiParser_.store(true, std::memory_order_release);

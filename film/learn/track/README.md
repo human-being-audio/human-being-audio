@@ -16,6 +16,7 @@ archive="$HOME/Movies/HBA - Blind Corner/Source"
 mkdir -p build/learn public
 cp -R "$archive/track" build/learn/
 cp -R "$archive/voice" public/track
+cp "$HOME/Movies/HBA - Catalogue 2026-12-14/Learn/Live/session.zip" build/learn/track/live/session.zip
 .venv/bin/python learn/track/direct.py prepare 05 06 07 08
 .venv/bin/python learn/track/direct.py deliver 05 06 07 08
 .venv/bin/python learn/track/direct.py publish

@@ -7,7 +7,7 @@ namespace sn {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/strand-logotype-on-dark.svg (width / 334).
-    auto cfg = hba::host::kitAboutConfig(1256.79f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1606.64f / 334.0f);
     cfg.wordmarkData = ui::brand::strand_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::strand_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::strand_mark_on_dark_svg.data;

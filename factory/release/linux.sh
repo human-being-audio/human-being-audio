@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The product's Ubuntu archive: its plug-in's VST3 and CLAP (release.py plugins) and the app, from PAYLOAD as
-# release.py stage lays it out, with LICENSE, the manual (release.py manual) unless it has none, INSTALL.txt, and
-# install.sh (linux-install.sh) with the install.list it reads.
+# release.py stage lays it out, with LICENSE, THIRD-PARTY-NOTICES.txt, the manual (release.py manual) unless it
+# has none, INSTALL.txt, and install.sh (linux-install.sh) with the install.list it reads.
 set -euo pipefail
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -25,7 +25,7 @@ if [[ -f $root/Standalone/$NAME ]]; then
     places+="
   Standalone/$NAME, the app, into ~/.local/bin/$(printf '%s' "$NAME" | tr '[:upper:] ' '[:lower:]-')"
 fi
-cp "products/$PRODUCT/LICENSE" "$root/"
+cp "products/$PRODUCT/LICENSE" THIRD-PARTY-NOTICES.txt "$root/"
 python3 factory/release/release.py manual "$PRODUCT" "$root" --version "$VERSION"
 manual=
 if [[ -f "$root/$NAME manual.html" ]]; then

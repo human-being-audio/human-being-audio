@@ -1,10 +1,10 @@
-# Continuum
+# Resolvent
 
 **Phase-locked partial mover: every partial glides into the harmony you choose, with echoes that resolve into it.**
 
-Continuum is a real-time stereo audio effect (VST3, AU, CLAP, Standalone; JUCE 9 + Visage 1.0 on `hba_studio_kit`) that retunes what goes through it by moving its partials, not its waveform. Breath, noise and drum hits are not partials, so they stay exactly where they were.
+Resolvent is a real-time stereo audio effect (VST3, AU, CLAP, Standalone; JUCE 9 + Visage 1.0 on `hba_studio_kit`) that retunes what goes through it by moving its partials, not its waveform. Breath, noise and drum hits are not partials, so they stay exactly where they were.
 
-![Continuum Interface](press/screenshots/continuum-interface.png)
+![Resolvent Interface](press/screenshots/continuum-interface.png)
 
 ## How it works
 

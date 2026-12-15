@@ -1,4 +1,4 @@
-// Bench: the three parts its splitter takes a sound apart into, Sines, Transients and Noise, held
+// Backplane: the three parts its splitter takes a sound apart into, Sines, Transients and Noise, held
 // in a triangle. Open spreads them, Slice sharpens the transients' spikes, Chaos stirs the noise;
 // a hit pulls all three back into one sound.
 

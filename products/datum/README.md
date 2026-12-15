@@ -1,4 +1,4 @@
-# Datum
+# Kick Stencil
 
 Phase-locked neurofunk kick drum synthesizer for macOS, Windows, and Linux (VST3, AU, CLAP, Standalone).
 

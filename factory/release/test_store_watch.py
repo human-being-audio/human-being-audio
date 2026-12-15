@@ -83,8 +83,8 @@ class SiteTests(unittest.TestCase):
 
     def test_the_recorded_answer_flags_the_archived_and_the_unconfigured_product(self):
         lineage, unasked, tract_form, required = self.judge(SITE)
-        self.assertRegex(lineage, r"^Lineage: the Polar product the site sells is archived")
-        self.assertRegex(unasked, r"^Lineage: .* doesn't offer the `email-updates` checkbox at checkout")
+        self.assertRegex(lineage, r"^Subprint: the Polar product the site sells is archived")
+        self.assertRegex(unasked, r"^Subprint: .* doesn't offer the `email-updates` checkbox at checkout")
         self.assertRegex(tract_form, r"^Tract Form: Vercel's POLAR_PRODUCT_IDS has no product for `tract-form`")
         self.assertRegex(required, r"^All Plugins 2027: .* requires the `email-updates` checkbox at checkout")
 

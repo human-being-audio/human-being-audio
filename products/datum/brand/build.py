@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Datum's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Kick Stencil's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is the kick on its datum: one decaying cycle that starts on the reference line (a step back) and
 returns to it, with a dot where the phase locks. Run it after changing the mark: brand/build.py
@@ -34,5 +34,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "datum", "datum", mark, "Datum")
-    print("Datum logos and icons written")
+    brand.build(ROOT / "brand", "datum", "kick stencil", mark, "Datum")
+    print("Kick Stencil logos and icons written")

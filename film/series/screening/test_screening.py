@@ -21,9 +21,10 @@ class Review(unittest.TestCase):
                 "products"
             ]
             self.assertEqual(
-                {p["slug"] for p in items},
+                {p["slug"] for p in items} | {"afterbar"},
                 {s for s, p in expected.items() if not p.get("stage")},
             )
+            self.assertNotIn("afterbar", {p["slug"] for p in items})
             self.assertEqual([i["slug"] for i in items if i["ready"]], ["datum"])
             self.assertTrue(all(len(i["chapters"]) == 4 for i in items))
             self.assertTrue(

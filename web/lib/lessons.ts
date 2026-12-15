@@ -35,7 +35,7 @@ export const lessons = [
     visual:
       "The bars run from low tones on the left to high tones on the right. Taller bars mean louder tones.",
     setup:
-      "Lineage plays one low G with the Velvet Analog Reese preset. In Pole Field, Mix is at 100%, Spread and Transform at zero. A and B hold Morph X at opposite ends. C uses a one-bar sine wave on Mod 1 to move X between them.",
+      "Subprint plays one low G with the Velvet Analog Reese preset. In Pole Field, Mix is at 100%, Spread and Transform at zero. A and B hold Morph X at opposite ends. C uses a one-bar sine wave on Mod 1 to move X between them.",
     title: "Make one note talk",
     topic: "Filter movement",
     intro:
@@ -71,7 +71,7 @@ export const lessons = [
   },
   {
     slug: "tract-form",
-    backing: "Cutline drums and Valence chords",
+    backing: "Cutline drums and HBA-2X9 chords",
     mixCue:
       "Switch from A to B. Can you pick out the short bass notes between the chords?",
     visual:
@@ -114,7 +114,7 @@ export const lessons = [
   },
   {
     slug: "cutline",
-    backing: "Tract Form bass and Valence chords",
+    backing: "Tract Form bass and HBA-2X9 chords",
     mixCue:
       "Compare B and C. Listen for the drums taking over the gap at the end of the phrase.",
     visual:
@@ -163,7 +163,7 @@ export const lessons = [
     visual:
       "White bars show the original hits. Blue shows the reverb. New sounds enter on the left.",
     setup:
-      "Valence plays Sine Fold Keys alongside a Liquid Rim Snare from Strike Body. A is the original pair. For B and C both go through Breathing Vault with Motion at zero and Mix at 56%. We matched playback loudness across the three takes.",
+      "HBA-2X9 plays Sine Fold Keys alongside a Liquid Rim Snare from Strike Body. A is the original pair. For B and C both go through Breathing Vault with Motion at zero and Mix at 56%. We matched playback loudness across the three takes.",
     title: "Make room for a chord",
     topic: "Reverb decay",
     intro:
@@ -182,7 +182,7 @@ export const lessons = [
       "Try B when the chords change quickly and C when you want them to blend. Swap them once. If you can still hear each new attack, the longer room may work even in the verse.",
     studio: "Fit the room to the rhythm",
     steps: [
-      "Put Aperture on a track playing short chords. Load Breathing Vault, turn Motion down to zero and leave Freeze off. In Output, set Mix to 56%.",
+      "Put Lumenverb on a track playing short chords. Load Breathing Vault, turn Motion down to zero and leave Freeze off. In Output, set Mix to 56%.",
       "In Space, set Decay to 0.5 seconds, then try 4.6 seconds without touching Mix. Stop on one chord and listen to the tail. Restart the loop and focus on the first instant of the next chord.",
       "Bring back the rest of the track. Shorten Decay until each new chord reads clearly. For a transition, let the final chord ring across the gap before the drums return.",
     ],

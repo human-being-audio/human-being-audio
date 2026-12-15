@@ -208,8 +208,8 @@ const PrivacyPage = async () => {
               check a license, look for updates or report how you use them. They
               keep presets, favorites and settings on your own computer, in the{" "}
               {STUDIO.publisher} folder of your Music folder, and in your
-              projects. Conduit and Crestline instances on a Peer Bus find each
-              other through memory on your computer, never the network. The
+              projects. Phase Weld and Peak Mantle instances on a Peer Bus find
+              each other through memory on your computer, never the network. The
               What’s new, Manual and Source code links on a plugin’s About
               screen open your browser only when you click them; What’s new
               includes the installed version in the page’s URL fragment so the

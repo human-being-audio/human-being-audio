@@ -1,6 +1,6 @@
-# Strand
+# Shearline
 
-Strand is a twelve-voice additive synthesizer in development at Human Being Audio. Two oscillators each have up to 128 harmonics. The first two harmonics stay centred while three groups of higher harmonics can beat at independent rates.
+Shearline is a twelve-voice additive synthesizer in development at Human Being Audio. Two oscillators each have up to 128 harmonics. The first two harmonics stay centred while three groups of higher harmonics can beat at independent rates.
 
 ## Play
 
@@ -28,7 +28,7 @@ Paint **Velocity** below the pitch display. Drag to the floor for a rest, up to 
 
 **Latch** keeps a MIDI chord going when you lift your hands. Play a new chord to replace it. Turn Latch off, stop the transport or send All Notes Off to release it. The sustain pedal holds the input keys independently of each step’s gate. Touch audition uses its own Hold button and plays the whole chord into the arpeggiator, even in Mono.
 
-For the four original **ARP** voices, select the sound and drop its matching [four-bar MIDI clip](midi/) on the instrument track. A held chord alone plays as a chord. You can edit the notes or put a MIDI arpeggiator before Strand.
+For the four original **ARP** voices, select the sound and drop its matching [four-bar MIDI clip](midi/) on the instrument track. A held chord alone plays as a chord. You can edit the notes or put a MIDI arpeggiator before Shearline.
 
 | Sound | Key | Suggested BPM | Feel |
 | --- | --- | ---: | --- |

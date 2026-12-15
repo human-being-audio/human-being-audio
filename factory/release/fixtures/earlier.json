@@ -23,5 +23,26 @@
       "jaw": 0.39,
       "step_1_pitch": 0.625
     }
+  },
+  "torus-glide": {
+    "1.0.0": {
+      "adaa_drive": 0.56,
+      "scale_gravity": 0.74,
+      "stereo_space": 0.62,
+      "stereo_width": 0.76,
+      "sub_anchor": 0.92
+    }
+  },
+  "prism-vein": {
+    "1.0.0": {
+      "color": 0.77,
+      "tame": 0.63
+    }
+  },
+  "strike-body": {
+    "1.0.0": {
+      "disperser": 0.64,
+      "tension": 0.78
+    }
   }
 }
