@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/preset_library.h>
 #include <hba/kit/library.h>
@@ -673,6 +674,19 @@ TEST_CASE("Bus layouts: mono or stereo in and out alike, or mono in and stereo o
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::stereo(), Set::create5point1())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::disabled(), Set::disabled(), Set::disabled())));
+}
+
+TEST_CASE("A bypassed Diptych meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<dp::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<dp::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.oversampling == played.oversampling);
+    CHECK(rest.envLevel == 0.0f);
 }
 
 TEST_CASE("Diptych on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

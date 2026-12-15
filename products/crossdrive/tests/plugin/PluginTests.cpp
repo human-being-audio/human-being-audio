@@ -10,6 +10,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
 
@@ -708,6 +709,21 @@ TEST_CASE("Bus layouts: mono or stereo in and out alike, or mono in and stereo o
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::create5point1(), Set::create5point1(), Set::disabled())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::stereo(), Set::stereo(), Set::create5point1())));
     CHECK_FALSE(proc->isBusesLayoutSupported(layoutOf(Set::disabled(), Set::disabled(), Set::disabled())));
+}
+
+TEST_CASE("A bypassed Crossdrive meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<xd::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<xd::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.oversampling == played.oversampling);
+    CHECK(rest.envLevel == 0.0f);
+    for (const float peak : rest.stemPeaks)
+        CHECK(peak == 0.0f);
 }
 
 TEST_CASE("Crossdrive on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

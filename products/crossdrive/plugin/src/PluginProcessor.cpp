@@ -128,10 +128,12 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     for (int ch = 0; ch < channels; ++ch)
         cleanInput(buffer.getWritePointer(ch), buffer.getNumSamples());
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    TelemetrySnapshot idle{};
-    idle.sampleRate = static_cast<float>(sampleRate_);
-    idle.oversampling = engine_.oversamplingFactor();
-    analysis.setTelemetry(idle);
+    if (channels < 1)
+        return;
+    TelemetrySnapshot rest{};
+    rest.sampleRate = static_cast<float>(sampleRate_);
+    rest.oversampling = engine_.oversamplingFactor();
+    analysis.pushBypassed(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples(), rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {

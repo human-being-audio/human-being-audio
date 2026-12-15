@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
 
@@ -321,6 +322,49 @@ TEST_CASE("Conduit rings out inside the tail it reports to the host", "[plugin][
 
     set("auditionScene", static_cast<float>(cd::AuditionScene::kickSub));
     CHECK(std::isinf(proc.getTailLengthSeconds()));
+}
+
+TEST_CASE("A bypassed Conduit meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cd::PluginProcessor>();
+    cd::PluginModel model(*proc);
+    const auto take = hba::host::meterBypassed(*proc, [&](float) {
+        model.refreshVisuals();
+        const auto& v = model.visuals();
+        hba::host::MeterFrame shown;
+        shown.outLeftDb = v.peakDbLeft;
+        shown.outRightDb = v.peakDbRight;
+        shown.gainReductionDb = v.gainReductionDb;
+        shown.sounding = v.sounding;
+        return shown;
+    });
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& rest = model.visuals();
+    CHECK(rest.sampleRate == 48000.0);
+    CHECK(rest.latencySamples == proc->getLatencySamples());
+    CHECK_FALSE(rest.keyActive);
+    CHECK(rest.collisionPeak == 0.0f);
+}
+
+TEST_CASE("A bypassed Conduit's meter holds a block's peak until the editor reads it", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cd::PluginProcessor>();
+    cd::PluginModel model(*proc);
+    const hba::host::BypassSetup setup;
+    const auto shown = hba::host::meterBypassedBurst(
+        *proc,
+        [&](float) {
+            model.refreshVisuals();
+            hba::host::MeterFrame frame;
+            frame.outLeftDb = model.visuals().peakDbLeft;
+            frame.outRightDb = model.visuals().peakDbRight;
+            return frame;
+        },
+        setup);
+    const float passingDb = 20.0f * std::log10(setup.passingLevel);
+    CHECK(shown.outLeftDb == Catch::Approx(passingDb).margin(0.05));
+    CHECK(shown.outRightDb == Catch::Approx(passingDb).margin(0.05));
 }
 
 TEST_CASE("Conduit on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

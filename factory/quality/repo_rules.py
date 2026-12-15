@@ -611,6 +611,30 @@ def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path
     return gaps
 
 
+def bypass_meter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Effects (built as an AU MusicEffect) whose sources play the host's bypass (processBlockBypassed) with no test
+    under products/<slug>/tests metering it through hba::host::meterBypassed."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        mine = [path for path in sorted(files) if path.startswith(prefix) and (root / path).is_file()]
+        if not any(path.endswith("CMakeLists.txt") and re.search(
+                r"\bAU_MAIN_TYPE\s+kAudioUnitType_MusicEffect\b",
+                (root / path).read_text(encoding="utf-8", errors="replace")) for path in mine):
+            continue
+        sources = [path for path in mine if not path.startswith(f"{prefix}tests/") and path.endswith((".cpp", ".h"))]
+        if not any(re.search(r"\bprocessBlockBypassed\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in sources):
+            continue
+        tests = [path for path in mine if path.startswith(f"{prefix}tests/") and path.endswith(".cpp")]
+        if not any(re.search(r"\bmeterBypassed\s*(?:<[^<>]*>)?\s*\(",
+                             strip_c((root / path).read_text(encoding="utf-8", errors="replace")))
+                   for path in tests):
+            gaps.append(f"{slug}: no test under {prefix}tests meters its host bypass")
+    return gaps
+
+
 MIDI_LEARN_CORE = "modules/core/include/hba/core/midi_learn.h"
 _RESERVED_CONSTANT = re.compile(r"\binline\s+const\s+MidiLearn::Reserved\s+(k\w+)\s*\{\s*(\d+)\s*,")
 _LEARN_MEMBER = re.compile(r"\bMidiLearn\s+learn_\s*\{\s*\*\s*this\s*,\s*\{([^{}]*)\}")

@@ -6,6 +6,7 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <memory>
 #include <catch2/generators/catch_generators.hpp>
@@ -826,6 +827,27 @@ TEST_CASE ("Swing Hold entry release and leased final capture do not allocate in
     CHECK (held);
     CHECK (release);
     REQUIRE (lease);
+}
+
+TEST_CASE("A bypassed Livecut Redux in Live mode meters the audio passing", "[plugin][bypass][meter]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = std::make_unique<LivecutAudioProcessor>();
+    useLayoutDefaults(*proc);
+    REQUIRE(proc->activeMode() == livecut::ProcessingMode::live);
+    const auto db = [](float linear) { return linear > 1.0e-5f ? 20.0f * std::log10(linear) : -100.0f; };
+    const auto take = hba::host::meterBypassed(*proc, [&](float) {
+        const auto v = proc->telemetry.read();
+        hba::host::MeterFrame shown;
+        shown.inLeftDb = db(v.inPeakL);
+        shown.inRightDb = db(v.inPeakR);
+        shown.outLeftDb = db(v.outPeakL);
+        shown.outRightDb = db(v.outPeakR);
+        shown.gainReductionDb = v.limiterGr;
+        shown.sounding = v.cutting;
+        return shown;
+    });
+    REQUIRE(take.played.outLeftDb > -100.0f);
+    CHECK(take.faults() == "");
 }
 
 TEST_CASE("Livecut Redux on a mono track outputs stereo", "[plugin]") {

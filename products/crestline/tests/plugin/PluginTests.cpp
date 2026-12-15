@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
 
@@ -503,6 +504,22 @@ TEST_CASE("Crestline reports its finite engine tail to the host", "[plugin][tail
     CHECK(std::isfinite(tail));
     CHECK(tail >= 0.05);
     CHECK(tail <= 4.0);
+}
+
+TEST_CASE("A bypassed Crestline meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cr::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<cr::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.latencySamples == played.latencySamples);
+    CHECK(rest.envLevel == 0.0f);
+    CHECK(rest.chirpCrestReductionDb == 0.0f);
+    CHECK(rest.clipShaveDb == 0.0f);
+    CHECK(rest.shortTermLufs == -120.0f);
 }
 
 TEST_CASE("Crestline on a mono track outputs stereo, with or without its sidechain", "[plugin]") {

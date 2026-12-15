@@ -170,12 +170,35 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    const auto passing =
+        hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples());
+    // The meter shows what passes and nothing reduces it; the engine shows at rest. What the effect played before
+    // the bypass is dropped once, so the peaks of every bypassed block wait for the editor as played ones do.
+    if (!meteringBypass_) {
+        meterPeakL_.takePeak();
+        meterPeakR_.takePeak();
+        meterGrDb_.takePeak();
+        meteringBypass_ = true;
+    }
+    meterPeakL_.publishPeak(passing.left);
+    meterPeakR_.publishPeak(passing.right);
+    EngineTelemetry rest{};
+    rest.outPeakL = passing.left;
+    rest.outPeakR = passing.right;
+    rest.sampleRate = sampleRate_.load(std::memory_order_relaxed);
+    rest.osFactor = engine_.telemetry().osFactor;
+    rest.latencySamples = engine_.latencySamples();
+    telemetry_.publish(rest);
+    liveTelemetry_.store(true, std::memory_order_release);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     learn_.process(midi);
+    meteringBypass_ = false;
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;

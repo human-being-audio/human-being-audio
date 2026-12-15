@@ -137,6 +137,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void applyRenderSettings(const livecut::engine::Settings& settings);
     void publishDisplay();
     void clearSliceDisplay();
+    void publishBypassedMeters(const juce::AudioBuffer<float>& buffer);
     void publishTransformDisplay();
     // `now`: whatever the throttle says (a fault).
     void publishTelemetry(const juce::AudioBuffer<float>& output, bool now);
@@ -203,6 +204,8 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     std::atomic<bool> editorCutHeld{false};
     // The meters over the last block.
     float inputPeakL = 0.0f, inputPeakR = 0.0f;
+    // The peaks passing the Live bypass since its meters were last published.
+    float bypassedPeakL = 0.0f, bypassedPeakR = 0.0f;
     // The telemetry being built, the phrase heard before the current one (the spectral engine plays a phrase's end
     // after the Cutter has started the next), and its number.
     lc::Telemetry published{};

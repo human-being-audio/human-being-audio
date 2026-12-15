@@ -1179,6 +1179,38 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.mono_to_stereo_gaps(["a", "b", "c"], set(files), root)
         self.assertEqual(gaps, ["b: no test under products/b/tests plays a mono track onto a stereo output"])
 
+    def test_every_effect_meters_the_audio_passing_its_host_bypass(self):
+        gaps = repo_rules.bypass_meter_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail("While a host bypasses an effect its meters must follow the audio passing and its engine show "
+                      "at rest, not freeze or fall silent. In processBlockBypassed, after the dry delay, pass the "
+                      "block to `analysis.pushBypassed(left, right, numSamples, rest)` "
+                      "(`modules/plugin-host/include/hba/host/stereo_analysis_channel.h`) with the report the engine "
+                      "gives once emptied, or publish `hba::host::samplePeaks` of the block where the product keeps "
+                      "its own meters, and test it with `hba::host::meterBypassed` "
+                      "(`modules/plugin-host/testing/include/hba/host/bypass_meter_probe.h`):\n" + "\n".join(gaps))
+
+    def test_bypass_meter_gaps_skip_tested_effects_instruments_and_effects_without_a_bypass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(root, {
+                "products/a/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/a/plugin/src/P.cpp": "void P::processBlockBypassed(Buffer& b) {}",
+                "products/a/tests/plugin/T.cpp": "const auto take = hba::host::meterBypassed<a::ui::Visuals>(*proc);",
+                "products/b/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/b/plugin/src/P.cpp": "void P::processBlockBypassed(Buffer& b) {}",
+                "products/b/tests/plugin/T.cpp": "// meterBypassed(*proc) is not called here",
+                "products/c/plugin/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicDevice",
+                "products/c/plugin/src/P.cpp": "void P::processBlockBypassed(Buffer& b) {}",
+                "products/d/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/d/src/P.cpp": "// processBlockBypassed( is JUCE's default here",
+                "products/e/CMakeLists.txt": "AU_MAIN_TYPE kAudioUnitType_MusicEffect",
+                "products/e/src/P.cpp": "void P::processBlockBypassed(Buffer& b) {}",
+                "products/e/tests/T.cpp": "hba::host::meterBypassed(*proc, frame);",
+            })
+            gaps = repo_rules.bypass_meter_gaps(["a", "b", "c", "d", "e"], set(files), root)
+        self.assertEqual(gaps, ["b: no test under products/b/tests meters its host bypass"])
+
     def test_midi_learn_reserves_exactly_the_controllers_each_product_plays(self):
         gaps = repo_rules.played_controller_gaps(repo_rules.preset_products(), set(repo_rules.tracked_files()))
         if gaps:

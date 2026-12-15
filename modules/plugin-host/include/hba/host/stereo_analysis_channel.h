@@ -69,18 +69,14 @@ class StereoAnalysisChannel {
     void pushBypassed(const float* left, const float* right, int numSamples, Telemetry rest) noexcept {
         push(left, right, left, right, numSamples);
         if constexpr (Input == MeterSource::telemetry || Output == MeterSource::telemetry) {
-            float peakLeft = 0.0f, peakRight = 0.0f;
-            for (int i = 0; i < numSamples; ++i) {
-                peakLeft = std::max(peakLeft, std::abs(left[i]));
-                peakRight = std::max(peakRight, std::abs(right[i]));
-            }
+            const StereoPeaks passing = samplePeaks(left, right, numSamples);
             if constexpr (Input == MeterSource::telemetry) {
-                rest.inPeakL = peakLeft;
-                rest.inPeakR = peakRight;
+                rest.inPeakL = passing.left;
+                rest.inPeakR = passing.right;
             }
             if constexpr (Output == MeterSource::telemetry) {
-                rest.outPeakL = peakLeft;
-                rest.outPeakR = peakRight;
+                rest.outPeakL = passing.left;
+                rest.outPeakR = passing.right;
             }
         }
         rest.gainReductionDb = 0.0f;

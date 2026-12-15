@@ -4,6 +4,7 @@
 #include "PluginEditor.h"
 
 #include <hba/host/host_transport.h>
+#include <hba/host/peak_meter.h>
 #include <hba/host/legacy_lanes.h>
 
 #include <algorithm>
@@ -231,6 +232,25 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    const auto passing =
+        hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples());
+    // The engine's last report with nothing playing through it: the meters show what passes, nothing is reduced,
+    // matched or tamed, and the chord shows as the controls set it.
+    TelemetrySnapshot rest = engine_.telemetry();
+    rest.inPeakL = rest.peakL = passing.left;
+    rest.inPeakR = rest.peakR = passing.right;
+    rest.gainReductionDb = 0.0f;
+    rest.matchDb = 0.0f;
+    rest.crest = 0.0f;
+    rest.shieldMask = 0.0f;
+    rest.tameDb.fill(0.0f);
+    rest.voiceCount = 0;
+    rest.progressing = false;
+    rest.sidechainHeard = false;
+    rest.sounding = false;
+    telemetry.publish(rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {

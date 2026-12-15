@@ -3,9 +3,27 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 
 namespace hba::host {
+
+struct StereoPeaks {
+    float left = 0.0f;
+    float right = 0.0f;
+};
+
+// The sample peaks of a block's two sides: what a meter shows of audio no engine reported on, such as what passes
+// while the host bypasses an effect.
+inline StereoPeaks samplePeaks(const float* left, const float* right, int numSamples) noexcept HBA_NONBLOCKING {
+    StereoPeaks peaks;
+    for (int i = 0; i < numSamples; ++i) {
+        peaks.left = std::max(peaks.left, std::abs(left[i]));
+        peaks.right = std::max(peaks.right, std::abs(right[i]));
+    }
+    return peaks;
+}
 
 class PeakSinceLastRead {
   public:
