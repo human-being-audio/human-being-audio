@@ -3,14 +3,17 @@
 #include "ProcessorTestSupport.h"
 #include "OutputMixer.h"
 #include "PluginProcessor.h"
+#include "engine/Primitives.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -137,6 +140,50 @@ TEST_CASE("The limiter plays the curve the Output page draws", "[v2][limiter]") 
             hba::dsp::softClip(static_cast<double>(x), livecut::engine::kLimiterKnee, livecut::engine::kLimiterCeiling);
         CHECK(left == Catch::Approx(drawn).margin(1.0e-6));
         CHECK(right == left);
+    }
+}
+
+TEST_CASE("The output smoothers play JUCE's linear SmoothedValue bit for bit", "[v2][smoothing]") {
+    const auto sampleRate = GENERATE(44100.0, 48000.0, 96000.0, 192000.0);
+    const auto seconds = GENERATE(0.0, 0.002, 0.01, 0.02);
+    livecut::engine::LinearSmoother ours{1.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> juces{1.0f};
+    ours.reset(sampleRate, seconds);
+    juces.reset(sampleRate, seconds);
+
+    juce::Random random{static_cast<juce::int64>(sampleRate + seconds * 1.0e6)};
+    float target = 1.0f;
+    for (int event = 0; event < 400; ++event) {
+        switch (random.nextInt(6)) {
+        case 0:
+            target = random.nextFloat();
+            break;
+        case 1:
+            target = juce::Decibels::decibelsToGain(random.nextFloat() * 48.0f - 24.0f);
+            break;
+        case 2: // within JUCE's tolerance: ignored by both
+            target = std::nextafter(target, 2.0f);
+            break;
+        case 3: // the same target again
+            break;
+        case 4:
+            target = static_cast<float>(random.nextInt(2));
+            break;
+        default:
+            ours.reset(sampleRate, seconds);
+            juces.reset(sampleRate, seconds);
+            break;
+        }
+        if (random.nextInt(8) == 0) {
+            ours.setCurrentAndTargetValue(target);
+            juces.setCurrentAndTargetValue(target);
+        } else {
+            ours.setTargetValue(target);
+            juces.setTargetValue(target);
+        }
+        for (int i = random.nextInt(1500); i >= 0; --i)
+            REQUIRE(std::bit_cast<std::uint32_t>(ours.getNextValue()) ==
+                    std::bit_cast<std::uint32_t>(juces.getNextValue()));
     }
 }
 
