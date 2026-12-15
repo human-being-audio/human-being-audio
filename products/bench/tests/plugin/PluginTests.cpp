@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <embedded/bn_brand.h>
@@ -247,6 +248,30 @@ TEST_CASE("Bench tells the host the engine's tail at its current settings and ro
     // The default Macro 8 route can open the bus feedback.
     proc.matrix.setRoutes(bn::defaultRoutes());
     CHECK(std::isinf(proc.getTailLengthSeconds()));
+}
+
+TEST_CASE("A bypassed Bench meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<bn::PluginProcessor>();
+    bn::PluginModel model(*proc);
+    const auto take = hba::host::meterBypassed(*proc, [&](float) {
+        model.refreshVisuals();
+        const auto& v = model.visuals();
+        hba::host::MeterFrame shown;
+        shown.outLeftDb = v.peakDbLeft;
+        shown.outRightDb = v.peakDbRight;
+        shown.gainReductionDb = v.gainReductionDb;
+        shown.sounding = v.sounding;
+        return shown;
+    });
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& rest = model.visuals();
+    CHECK(rest.sampleRate == 48000.0);
+    CHECK(rest.latencySamples == proc->getLatencySamples());
+    CHECK(rest.rms == 0.0f);
+    for (const float level : rest.laneLevel)
+        CHECK(level == 0.0f);
 }
 
 TEST_CASE("Bench on a mono track outputs stereo", "[plugin]") {
