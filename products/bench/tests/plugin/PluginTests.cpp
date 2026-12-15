@@ -274,6 +274,26 @@ TEST_CASE("A bypassed Bench meters the audio passing and shows its engine at res
         CHECK(level == 0.0f);
 }
 
+TEST_CASE("A bypassed Bench's meter holds a block's peak until the editor reads it", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<bn::PluginProcessor>();
+    bn::PluginModel model(*proc);
+    const hba::host::BypassSetup setup;
+    const auto shown = hba::host::meterBypassedBurst(
+        *proc,
+        [&](float) {
+            model.refreshVisuals();
+            hba::host::MeterFrame frame;
+            frame.outLeftDb = model.visuals().peakDbLeft;
+            frame.outRightDb = model.visuals().peakDbRight;
+            return frame;
+        },
+        setup);
+    const float passingDb = 20.0f * std::log10(setup.passingLevel);
+    CHECK(shown.outLeftDb == Catch::Approx(passingDb).margin(0.05));
+    CHECK(shown.outRightDb == Catch::Approx(passingDb).margin(0.05));
+}
+
 TEST_CASE("Bench on a mono track outputs stereo", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     bn::PluginProcessor proc;

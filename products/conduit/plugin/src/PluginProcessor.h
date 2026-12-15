@@ -83,6 +83,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<double> lastBpm_{128.0};
     std::atomic<bool> liveTelemetry_{false};
     hba::host::PeakSinceLastRead meterPeakL_, meterPeakR_, meterGrDb_;
+    bool meteringBypass_ = false; // audio thread
     hba::host::TelemetryChannel<EngineTelemetry> telemetry_;
 
   public:

@@ -110,6 +110,36 @@ BypassedTake meterBypassed(juce::AudioProcessor& proc, Frame&& frame, const Bypa
     return take;
 }
 
+// For an effect whose meters hold every block's peak until its editor reads them: bypassed, one block of the setup's
+// quieter sine and then silence until it has left, all before one frame, which must still show that block.
+template <std::invocable<float> Frame>
+MeterFrame meterBypassedBurst(juce::AudioProcessor& proc, Frame&& frame, const BypassSetup& setup = {}) {
+    proc.prepareToPlay(setup.sampleRate, setup.blockSize);
+    const int mainChannels = std::max(1, proc.getMainBusNumInputChannels());
+    const int channels = std::max({2, proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()});
+    juce::AudioBuffer<float> buffer(channels, setup.blockSize);
+    juce::MidiBuffer midi;
+    constexpr double twoPi = 6.283185307179586;
+    const int leaving = std::max(0, proc.getLatencySamples()) / setup.blockSize + 2;
+    const auto bypass = [&](float level) {
+        buffer.clear();
+        for (int i = 0; i < setup.blockSize; ++i)
+            for (int ch = 0; ch < mainChannels; ++ch)
+                buffer.setSample(ch, i, static_cast<float>(level * std::sin(twoPi * setup.hz * i / setup.sampleRate)));
+        midi.clear();
+        proc.processBlockBypassed(buffer, midi);
+    };
+    for (int b = 0; b < leaving; ++b)
+        bypass(0.0f);
+    (void)frame(0.016f);
+    bypass(setup.passingLevel);
+    for (int b = 0; b < leaving; ++b)
+        bypass(0.0f);
+    const MeterFrame shown = frame(0.016f);
+    proc.releaseResources();
+    return shown;
+}
+
 // The take of an effect whose editor reads a StereoAnalysisChannel, with the editor's whole frame of each, for the
 // product's own checks of the report it publishes at rest.
 template <class Visuals> struct AnalysedBypassedTake : BypassedTake {
