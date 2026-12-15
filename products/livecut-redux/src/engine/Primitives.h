@@ -5,8 +5,11 @@
 #include "hba/dsp/control.h"
 #include "hba/dsp/nonblocking.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <numbers>
 
 namespace livecut::engine {
@@ -32,6 +35,62 @@ struct TargetRamp : hba::dsp::Ramp {
     bool restingAtZero() const noexcept HBA_NONBLOCKING {
         return !(value < 0.0 || value > 0.0) && !(target < 0.0 || target > 0.0);
     }
+};
+
+// juce::SmoothedValue<float, Linear>, sample for sample: the same float step, and a new target
+// within float epsilon of the old one ignored, so saved sessions play as they always have. JUCE's
+// setTargetValue keeps a jassert that calls juce::logAssertion, which no nonblocking function may call.
+class LinearSmoother {
+  public:
+    explicit LinearSmoother(float initial) noexcept : current(initial), target(initial) {}
+
+    void reset(double sampleRate, double rampSeconds) noexcept HBA_NONBLOCKING {
+        stepsToTarget = static_cast<int>(std::floor(rampSeconds * sampleRate));
+        setCurrentAndTargetValue(target);
+    }
+
+    void setCurrentAndTargetValue(float value) noexcept HBA_NONBLOCKING {
+        target = current = value;
+        countdown = 0;
+    }
+
+    void setTargetValue(float value) noexcept HBA_NONBLOCKING {
+        if (approximatelyEqual(value, target))
+            return;
+        if (stepsToTarget <= 0) {
+            setCurrentAndTargetValue(value);
+            return;
+        }
+        target = value;
+        countdown = stepsToTarget;
+        step = (target - current) / static_cast<float>(countdown);
+    }
+
+    float getNextValue() noexcept HBA_NONBLOCKING {
+        if (countdown <= 0)
+            return target;
+        --countdown;
+        if (countdown > 0)
+            current += step;
+        else
+            current = target;
+        return current;
+    }
+
+  private:
+    static bool approximatelyEqual(float a, float b) noexcept HBA_NONBLOCKING {
+        if (!(std::isfinite(a) && std::isfinite(b)))
+            return std::equal_to<float>{}(a, b);
+        const float diff = std::abs(a - b);
+        return diff <= std::numeric_limits<float>::min() ||
+               diff <= std::numeric_limits<float>::epsilon() * std::max(std::abs(a), std::abs(b));
+    }
+
+    float current;
+    float target;
+    float step = 0.0f;
+    int countdown = 0;
+    int stepsToTarget = 0;
 };
 
 // Livecut's pan rotates the stereo pair: the input on the far side folds into the

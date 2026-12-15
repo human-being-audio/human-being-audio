@@ -6,6 +6,7 @@
 #include <hba/dsp/nonblocking.h>
 
 #include "engine/EngineSettings.h"
+#include "engine/Primitives.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -137,6 +138,6 @@ private:
   hba::dsp::SvfCoefs subCoefs{};
   hba::dsp::Lr4Split drySplit[2]{};
   hba::dsp::Lr4Split wetSplit[2]{};
-  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> mix{1.0f}, gain{1.0f}, subMix{0.0f};
+  engine::LinearSmoother mix{1.0f}, gain{1.0f}, subMix{0.0f};
 };
 } // namespace livecut
