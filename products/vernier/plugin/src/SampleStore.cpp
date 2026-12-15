@@ -65,7 +65,7 @@ bool SampleStore::load(const juce::File& file) {
 }
 
 void SampleStore::choose() {
-    chooser_ = std::make_unique<juce::FileChooser>("Load a sample into Vernier", juce::File{},
+    chooser_ = std::make_unique<juce::FileChooser>("Load a sample into Kymogram", juce::File{},
                                                    hba::host::audioFileWildcards());
     const auto alive = alive_;
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
@@ -94,7 +94,7 @@ std::string SampleStore::decode(const juce::File& file, Source& out) {
         return loaded.error;
     const std::string name = file.getFileName().toStdString();
     if (loaded.audio.sampleRate > kMaxRate)
-        return name + " has a sample rate above 384 kHz; Vernier plays files from 8 kHz to 384 kHz.";
+        return name + " has a sample rate above 384 kHz; Kymogram plays files from 8 kHz to 384 kHz.";
     std::vector<float>& mono = loaded.audio.channels.front();
     float peak = 0.0f;
     for (const float v : mono)

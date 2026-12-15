@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Continuum's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Resolvent's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a continuous spectral transport geodesic connecting source and target poles with a
 stepped-back conjugate phase mirror and a moving midpoint bead. Run after changing: brand/build.py
@@ -30,5 +30,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "continuum", "continuum", mark, "Continuum")
-    print("Continuum logos and icons written")
+    brand.build(ROOT / "brand", "continuum", "resolvent", mark, "Continuum")
+    print("Resolvent logos and icons written")

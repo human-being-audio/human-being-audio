@@ -21,7 +21,7 @@ def check_size(kind, size):
         raise ValueError(f"{kind} exceeds the site budget at {size} bytes")
 
 
-def video_args(kind, slug):
+def video_args(kind, slug, realtime_vp9=False):
     args = [
         "-threads",
         "4",
@@ -50,16 +50,16 @@ def video_args(kind, slug):
             "-level:v",
             "4.1",
             "-b:v",
-            "1250k" if slug == "lineage" else "1410k",
+            {"lineage": "1250k", "bench": "1380k"}.get(slug, "1410k"),
         ]
     return [
         *args,
         "-c:v",
         "libvpx-vp9",
         "-deadline",
-        "good",
+        "realtime" if realtime_vp9 else "good",
         "-cpu-used",
-        "4",
+        "5" if realtime_vp9 else "4",
         "-row-mt",
         "1",
         "-tile-columns",
@@ -76,7 +76,7 @@ def audio_args(kind, edit):
     return ["-map", "1:a:0", *trim, "-c:a", "libopus", "-b:a", "192k", "-ar", "48000"]
 
 
-def encode(root, slug, kind):
+def encode(root, slug, kind, realtime_vp9=False):
     print("Encoding", slug, kind, flush=True)
     edit = scripts()[slug]
     src = root / "Sessions" / f"{slug}.mp4"
@@ -91,12 +91,15 @@ def encode(root, slug, kind):
         subprocess.run([*FF, "-ss", "3.7", "-i", src, "-frames:v", "1", png], check=True)
         command = ["cwebp", "-quiet", "-m", "5", "-q", "87", "-sharp_yuv", png, "-o", output]
     else:
-        args = ["-map", "0:v:0", *video_args(kind, slug), "-passlogfile", BUILD / name]
+        args = ["-map", "0:v:0", *video_args(kind, slug, realtime_vp9)]
         inputs = [*FF, "-i", src]
-        subprocess.run([*inputs, *args, "-pass", "1", "-an", "-f", "null", "-"], check=True)
+        if kind != "webm" or not realtime_vp9:
+            args.extend(["-passlogfile", BUILD / name])
+            subprocess.run([*inputs, *args, "-pass", "1", "-an", "-f", "null", "-"], check=True)
+            args.extend(["-pass", "2"])
         if kind == "webm":
             inputs += ["-i", DEST / slug / "mix.wav"]
-        command = [*inputs, *args, "-pass", "2", *audio_args(kind, edit), output]
+        command = [*inputs, *args, *audio_args(kind, edit), output]
     subprocess.run(command, check=True)
     check_size(kind, output.stat().st_size)
     output.replace(MEDIA / slug / name)
@@ -110,11 +113,16 @@ if __name__ == "__main__":
     parser.add_argument(
         "--formats", nargs="+", choices=["webp", "mp4", "webm"], default=["webp", "mp4", "webm"]
     )
+    parser.add_argument("--realtime-vp9", action="store_true", help="Encode VP9 in a single real-time pass")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
     BUILD.mkdir(parents=True, exist_ok=True)
     names = scripts() if args.slugs == ["all"] else args.slugs
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        tasks = [pool.submit(encode, args.root, slug, kind) for kind in args.formats for slug in names]
+        tasks = [
+            pool.submit(encode, args.root, slug, kind, args.realtime_vp9)
+            for kind in args.formats
+            for slug in names
+        ]
         for task in tasks:
             task.result()

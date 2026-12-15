@@ -1,15 +1,15 @@
-// Halide's manual: its 3D Wavetable Crystal Ribbon, Dual Filter Refraction stage,
+// Nitride's manual: its 3D Wavetable Crystal Ribbon, Dual Filter Refraction stage,
 // six deck pages, Motion modulators, and every parameter, matching products/halide.
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Halide is a 12-voice polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer. Each voice combines 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation, and six physical or digital Strike transient exciters.",
+    "Nitride is a 12-voice polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer. Each voice combines 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation, and six physical or digital Strike transient exciters.",
     "Signals pass through two nonlinear filter stages offering ten exact small-signal-verified topologies in Series, Parallel, Split, or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, followed by a clean pitch-locked sub anchor and a three-stage Stereo Space chain (3-phase Symphonic Ensemble, 6-stage Stereo Phaser, and 8-tap Hadamard Crystal Echo).",
   ],
   quickStart: [
-    "Load Halide on a MIDI instrument track. A new instance opens on Init (Crystal Glass through parallel Sine LP 24 and Comb+ filters).",
+    "Load Nitride on a MIDI instrument track. A new instance opens on Init (Crystal Glass through parallel Sine LP 24 and Comb+ filters).",
     "Play from a keyboard or MPE controller and drag on the ribbon to move the sound. To audition with the mouse, click TOUCH OFF on the stage: a press on the ribbon then plays a note or chord (Shift-click the chip or scroll over it for Note, Min7, Maj7 or 9th; right-click it for its menu). Click HOLD to latch it hands-free while sculpting, whether Touch Play is on or not.",
     "Drag directly on the 3D Wavetable Crystal Ribbon to scan Wave Position vertically across the 16 slices (Y) and Modifier Warp horizontally (X), hold Shift + drag horizontally for Thru-Zero FM Index, or scroll the wheel over the ribbon to step through the 16 families in the selected bank.",
     "Drag either glowing pole orb (1 or 2) directly across the Dual Filter Refraction spectrum to sweep Cutoff and Resonance, click SERIES / PARALLEL / SPLIT / CROSS-FB to switch filter routing, and drag across the Opal Gold Shaper card for Inter-Stage Drive × Audio-Rate Filter FM.",
@@ -21,7 +21,7 @@ const manual: ProductManual = {
       title: "Get three hits from one chord",
       preset: "Dub Quartz Stab",
       setup:
-        "At 160 BPM, strip the last two beats of a jungle break back to a hat. Put a single sixteenth on beat three in Halide, stacking MIDI notes 56, 60, 63 and 67 over an F bass.",
+        "At 160 BPM, strip the last two beats of a jungle break back to a hat. Put a single sixteenth on beat three in Nitride, stacking MIDI notes 56, 60, 63 and 67 over an F bass.",
       steps: [
         "In ENV, shorten AMP RELEASE to 65 ms. Pull the mod wheel down. The preset sends the wheel to both filter cutoff and echo feedback, which can disguise the rhythm.",
         "In SPACE, keep Sync Echo to Tempo on and change ECHO DIVISION from 1/8D to 1/4. Set ECHO MIX to 38%, DIFFUSE to 0% and ECHO FB to 0%.",
@@ -55,7 +55,7 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "The top bar holds Halide’s octahedral crystal mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
+    "The top bar holds Nitride’s octahedral crystal mark (click for About), the preset selector and library toggle, CPU load, Mutate and its amount, A/B compare, Undo/Redo, window scale, and stereo peak/gain-reduction meters.",
     "The stage pairs the 3D Wavetable Crystal Ribbon on the left (16 isometric slices morphing between electric amethyst and glacial cyan, live modulated crest, voice note badges, TOUCH / HOLD / WAV audition controls) with the Dual Filter Refraction canvas at top right (live 48-band output spectrum overlaid with analytical Filter 1, Filter 2, and Composite response curves and draggable orbs).",
     "Below the filter display sit the interactive ADAA1 Shaper card (exact static transfer curve with CLN / QRT / CUB / WRP / SIN mode selectors and Drive × Filter FM drag) and the Stereo Bloom monitor (live M/S Lissajous vectorscope, 12-voice crystal lattice, and stereo correlation bar).",
     "Below the stage sit six station tabs (OSC A, OSC B, FILTER 1, FILTER 2, ENV, SPACE) beside the draggable modulation source strip (M1–M4, FEnv, MEnv, Vel, Key, Whl, AT, Sld, Matrix). Drag any source onto a control to route it, or click a station to open its deck page above the eight-macro bar.",
@@ -89,7 +89,7 @@ const manual: ProductManual = {
     {
       title: "Envelopes & Voicing",
       body: [
-        `The left column holds Halide’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice HIIR oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
+        `The left column holds Nitride’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice HIIR oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
         "The centre arranges three side-by-side interactive ADSR graphs (Amp, Filter, and Mod) above the live Glide curve, with compact precision tapes and velocity sensitivity on the right.",
       ],
       sections: ["Envelopes", "Voicing"],

@@ -78,8 +78,8 @@ const FaqPage = () => {
           <Question id="what-you-get" question="What do I get?">
             <p>
               The signed installers for macOS, Windows and Linux, every update
-              to what you bought, and support by email. One purchase covers all
-              three platforms:
+              we release to what you bought, and support by email. One purchase
+              covers all three platforms:
             </p>
             <ul>
               <li>
@@ -111,15 +111,15 @@ const FaqPage = () => {
 
           <Question id="updates" question="How long do updates last?">
             <p>
-              For good. Buy a plugin and you get every update to it. Prices are
-              paid once: there is no subscription.
+              For good. Buy a plugin and you get every update we release for it.
+              Prices are paid once: there is no subscription.
             </p>
             <p>
               {bundle} is every paid plugin so far and every one released in{" "}
               {EDITION}, at an introductory {formatPrice(priceOf(BUNDLE))}. You
-              keep it, and updates to every plugin in it, for good. A plugin
-              first released after {EDITION} isn’t part of it. Each of the{" "}
-              {PAID_SLUGS.length} paid plugins is also{" "}
+              keep it, and every update we release to the plugins in it, for
+              good. A plugin first released after {EDITION} isn’t part of it.
+              Each of the {PAID_SLUGS.length} paid plugins is also{" "}
               {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
             </p>
             <p>{NEXT_EDITION_PROMISE}</p>
@@ -153,7 +153,7 @@ const FaqPage = () => {
               <a href={STUDIO.repository}>GitHub ↗</a>, and {free} are free to
               download. Buying gets you what it takes to use a paid plugin
               without building it yourself: signed installers for all three
-              platforms, every update, and support.
+              platforms, every update we release, and support.
             </p>
           </Question>
 

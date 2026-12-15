@@ -45,6 +45,8 @@ def play(track, start=0, length=0, source=None, **changes):
         "preset": patch,
         "events": sorted(events),
         "frames": frames,
+        "beatSamples": BEAT,
+        "automation": [],
         "lanes": lanes,
         "chords": [],
     }

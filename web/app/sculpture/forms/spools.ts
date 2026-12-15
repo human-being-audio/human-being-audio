@@ -1,4 +1,4 @@
-// The four echoes on Remanence's tape loop follow its Dotted pattern at a quarter-note base.
+// The four echoes on Sendust's tape loop follow its Dotted pattern at a quarter-note base.
 import type { FormBuilder, ThreeWebGpuModule } from "./index.ts";
 
 const PITCH = 0.34;

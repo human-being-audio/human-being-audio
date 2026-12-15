@@ -10,7 +10,12 @@ import { FetchHttpClient } from "effect/http";
 
 import { ARCHIVE, EXPERIMENTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
 import type { ArchivedProduct, Platform, ProductSlug } from "../lib/catalog.ts";
-import { api, RELEASE_PLATFORMS, RELEASE_TAG } from "../lib/releases.ts";
+import {
+  api,
+  installerFile,
+  RELEASE_PLATFORMS,
+  RELEASE_TAG,
+} from "../lib/releases.ts";
 import { PAID_SLUGS } from "../lib/store.ts";
 import type { Github } from "../server/github.ts";
 import { GithubLive } from "../server/github.ts";
@@ -132,6 +137,25 @@ const factoryManifests = Schema.decodeSync(FactoryManifests)(
     { encoding: "utf-8" }
   )
 );
+
+void test("signed installers keep their published name across a rename", () => {
+  assert.equal(
+    installerFile("Subprint", "2.1.3", "macos"),
+    "Lineage-2.1.3.pkg"
+  );
+  assert.equal(
+    installerFile("Subprint", "2.1.4", "macos"),
+    "Subprint-2.1.4.pkg"
+  );
+  assert.equal(
+    installerFile("Kick Stencil", "1.2.3", "windows"),
+    "Datum-1.2.3-windows-x64.exe"
+  );
+  assert.equal(
+    installerFile("Kick Stencil", "1.2.10", "windows"),
+    "Kick-Stencil-1.2.10-windows-x64.exe"
+  );
+});
 
 const repo = STUDIO.repository;
 const sha = "a".repeat(40);

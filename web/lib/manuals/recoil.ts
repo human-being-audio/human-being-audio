@@ -1,18 +1,18 @@
-// Recoil's manual: its pages and every parameter, as products/recoil's code makes them
+// Hitglide's manual: its pages and every parameter, as products/recoil's code makes them
 // (core/include/rc/params.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Recoil is a closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect. It accelerates live captured transients, dropped audio samples or six built-in percussion hits across the ~30 Hz human temporal-fusion threshold until discrete rhythmic ratchets fuse seamlessly into phase-locked bass, leads and stereo harmonic chords.",
+    "Hitglide is a closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect. It accelerates live captured transients, dropped audio samples or six built-in percussion hits across the ~30 Hz human temporal-fusion threshold until discrete rhythmic ratchets fuse seamlessly into phase-locked bass, leads and stereo harmonic chords.",
     "At its core sits a closed-loop boundary-value integrator (BallisticSolver) that enforces an exact integer cycle count across any musical span so the final hit always lands sample-exact on Beat 1 while the fused apex locks to any chosen MIDI pitch with 0-sample latency — even as you bend Curve, Apex, Dynamics or Target Pitch live with the mouse.",
   ],
   quickStart: [
-    "Insert Recoil on a drum bus, breakbeat, percussion loop or MIDI instrument track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
-    "A new instance opens on Init in Auto Bar mode (2 Beats span on a 1 Bar cycle) with Auto source capture: Recoil latches the strongest transient from your incoming drum loop automatically — or falls back to its built-in Snare when fed silence — and fires a Beat-1-locked acceleration into F2 every bar.",
+    "Insert Hitglide on a drum bus, breakbeat, percussion loop or MIDI instrument track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
+    "A new instance opens on Init in Auto Bar mode (2 Beats span on a 1 Bar cycle) with Auto source capture: Hitglide latches the strongest transient from your incoming drum loop automatically — or falls back to its built-in Snare when fed silence — and fires a Beat-1-locked acceleration into F2 every bar.",
     "Drop any WAV, AIFF, FLAC or OGG one-shot straight onto the editor (or click LOAD) to fuse your own snares, foley, vocals or percussion, or click slots 1 to 4 in the Last-4 Hit History to lock and PIN any live captured drum hit right into the session.",
     "Grab the glowing pink Apex × Curve handle right inside the Ballistic Stage and drag mid-flight to bend the acceleration live (Shift + wheel tilts Dynamics from gravity decay to crescendo), drag the golden Target Pitch handle vertically to snap to any MIDI note, or engage TOUCH to play the trajectory canvas and 2D Cutoff × Fusion pad like a touch ribbon.",
-    "Switch Trigger to MIDI to play Recoil as a pitched ballistic instrument from a keyboard, or drag the WAV ↗ and MIDI ↗ pills straight out of the stage onto your DAW timeline to print Beat-1-locked stereo fills or exact-hit MIDI patterns.",
+    "Switch Trigger to MIDI to play Hitglide as a pitched ballistic instrument from a keyboard, or drag the WAV ↗ and MIDI ↗ pills straight out of the stage onto your DAW timeline to print Beat-1-locked stereo fills or exact-hit MIDI patterns.",
     "Open the preset library from the top bar to browse 36 factory presets across DnB (Neuro & Jungle), IDM, Club (Tech House), Hip-Hop, Phonk and Wave (Synthwave & Dreamwave), every one level-matched with eight custom macros.",
   ],
   examples: [
@@ -20,7 +20,7 @@ const manual: ProductManual = {
       title: "Save the drummer’s snare for the fourth bar",
       preset: "Break Fusion",
       setup:
-        "Insert Recoil on a four-bar break in 4/4 with an A bass line. Start at the first bar of the song. Keep the kick on another track so you can pull the break back during the fill.",
+        "Insert Hitglide on a four-bar break in 4/4 with an A bass line. Start at the first bar of the song. Keep the kick on another track so you can pull the break back during the fill.",
       steps: [
         "On Capture choose Live and keep Band at Mid. Play the break and click the numbered slots at the foot of the waveform to audition them. Select a snare with a clean attack, press PIN and check Source changes to Sample.",
         "On Trajectory keep Auto Bar, set Cycle to 4 Bars and Span to 2 Beats. The roll starts on beat three of bar four. Keep Release at Cut.",
@@ -35,7 +35,7 @@ const manual: ProductManual = {
       title: "Turn the roll into the bass line",
       preset: "Snare To 808",
       setup:
-        "For a half-time section, put Recoil on an empty audio track and send it notes from a MIDI track. Leave a bar free of other bass. The first beat will be a roll and the next two a sustained low C.",
+        "For a half-time section, put Hitglide on an empty audio track and send it notes from a MIDI track. Leave a bar free of other bass. The first beat will be a roll and the next two a sustained low C.",
       steps: [
         "Choose Internal as Source and Snare as the hit. On Trajectory keep Accel, switch Trigger to MIDI and set Span to 1 Beat. Choose Cut for Release.",
         "Draw MIDI note 36 from beat one to beat four. The held key takes over the target pitch. Keep it down past the end of the acceleration to sustain the note at about 65 Hz.",
@@ -48,10 +48,10 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "Recoil follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
+    "Hitglide follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
     "On the left sits the Playable Ballistic Stage: tactile FIRE (momentary), LATCH, TOUCH (mouse-press performance play), FREEZE and REV pills alongside Shape, Trigger, Span and Pitch pills above an interactive trajectory canvas showing the glowing cyan 30 Hz Temporal-Fusion Horizon, dynamics-contoured hit pillars, oscillating fused harmonic ribbon, Beat-1 lock bar, live sweeping playhead and WAV ↗ / MIDI ↗ drag-out pills.",
     "On the right sits the Fusion Core & Transient Sculptor: clickable Source, Kit/Sample (click to audition) and Carrier Tone pills above a live captured transient waveform (with ▸ audition badge, LOAD button, draggable Hit Offset, Last-4 Hit History chips 1–4 and PIN) and a 2D Cutoff × Fusion performance pad with scroll-wheel Sub Anchor control, tightening cyan phase-lock ring and live Mono Sub correlation badge.",
-    "Five live stations run beneath the stage: Trajectory, Capture, Fusion, Filter and Space. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Fus (live 0..1 fusion progress), Env, Key, Bnd, Whl, Sld, AT and Matrix. Recoil opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
+    "Five live stations run beneath the stage: Trajectory, Capture, Fusion, Filter and Space. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Fus (live 0..1 fusion progress), Env, Key, Bnd, Whl, Sld, AT and Matrix. Hitglide opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
     {
@@ -103,8 +103,8 @@ const manual: ProductManual = {
       title: "Motion and the matrix",
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each provide Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes with Sync, Retrig, Envelope, Free and Free R modes, plus Follow and Ratio linking and Straight/Dotted/Triplet feel with Swing. Host automation reaches Mod 1–4 Speed and global Motion depth directly.",
-        "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Alongside Mod 1 to Mod 4, Env, Key, Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros, Recoil provides a live Fusion source (0..1) that tracks the ballistic trajectory crossing the 30 Hz temporal-fusion horizon in real time.",
-        "Every one of Recoil’s 36 factory presets ships with eight bespoke, loudness-balanced performance macros mapped to host parameters 1 to 8 while leaving free matrix slots for your own routes.",
+        "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Alongside Mod 1 to Mod 4, Env, Key, Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros, Hitglide provides a live Fusion source (0..1) that tracks the ballistic trajectory crossing the 30 Hz temporal-fusion horizon in real time.",
+        "Every one of Hitglide’s 36 factory presets ships with eight bespoke, loudness-balanced performance macros mapped to host parameters 1 to 8 while leaving free matrix slots for your own routes.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },
@@ -115,7 +115,7 @@ const manual: ProductManual = {
     shape:
       "Ballistic kinematic trajectory: Accel (rhythm to pitch), Rebound (pitch to rhythm), Arc (rise-crest-fall), Gravity (bouncing-ball restitution) or Stutter (continuous rate scrub).",
     trigger:
-      "How ballistic phrases launch: Perform (FIRE/LATCH/MIDI with beat quantization), Auto Bar (last Span of every Cycle), MIDI (pitched note trigger + apex sustain) or Audio (transient threshold trigger). In Auto Bar, and while Fire or Latch is on, Recoil tells your host its tail never ends.",
+      "How ballistic phrases launch: Perform (FIRE/LATCH/MIDI with beat quantization), Auto Bar (last Span of every Cycle), MIDI (pitched note trigger + apex sustain) or Audio (transient threshold trigger). In Auto Bar, and while Fire or Latch is on, Hitglide tells your host its tail never ends.",
     span: "Musical length of one ballistic phrase, from 1/4 Beat to 2 Bars.",
     cycle:
       "Repeat period in Auto Bar mode, from 1 Bar to 8 Bars (the phrase occupies the final Span of each cycle).",
@@ -182,7 +182,7 @@ const manual: ProductManual = {
       "Low-pass damping cutoff inside the Hadamard diffusion loop, from 800 Hz to 16.0 kHz.",
     dryDuck:
       "Automatically ducks the dry input audio while a ballistic phrase is sounding, from 0% to 100%.",
-    mix: "Overall wet/dry blend between the dry input and Recoil’s ballistic output, from 0% to 100%.",
+    mix: "Overall wet/dry blend between the dry input and Hitglide’s ballistic output, from 0% to 100%.",
     outputGain: "Post-chain output trim from −24.0 to +12.0 dB.",
     fire: "Momentary performance trigger that launches a ballistic phrase immediately while pressed or automated.",
     latch:

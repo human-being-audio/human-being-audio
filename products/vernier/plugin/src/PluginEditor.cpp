@@ -8,7 +8,7 @@ namespace vn {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/vernier-logotype-on-dark.svg (width / 334).
-    auto cfg = hba::host::kitAboutConfig(1212.8f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1784.35f / 334.0f);
     cfg.wordmarkData = ui::brand::vernier_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::vernier_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::vernier_mark_on_dark_svg.data;

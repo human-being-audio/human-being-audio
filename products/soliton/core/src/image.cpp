@@ -286,7 +286,7 @@ std::string serializeImage(const SpectralImage& image) {
 ImagePtr parseImage(std::string_view data, std::string* error) {
     const auto invalid = [&]() -> ImagePtr {
         if (error)
-            *error = "The embedded Soliton spectrum is damaged or has an unsupported version.";
+            *error = "The embedded Isotidal spectrum is damaged or has an unsupported version.";
         return {};
     };
     if (!data.starts_with(version) || data.size() <= payload + checksumLength ||

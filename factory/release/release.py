@@ -16,6 +16,7 @@ import catalog  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+INSTALLER_HISTORY = json.loads((HERE / "installer-history.json").read_text())
 STUDIO = catalog.studio()
 PRODUCTS = STUDIO["products"]
 # A paid product's installers for these platforms are sold through the store and never
@@ -249,7 +250,7 @@ def manual(slug, directory, version, newest=False):
         raise SystemExit(f"release.py manual needs Node 22.18 or newer on PATH (found {found or 'none'}) to write "
                          f"{manual_name(PRODUCTS[slug]['name'])}; a workflow job that packages installers needs "
                          "`- uses: actions/setup-node@v7` with `node-version: 26` before it")
-    path = Path(directory) / manual_name(PRODUCTS[slug]["name"])
+    path = Path(directory) / manual_name(installer_name(PRODUCTS[slug]["name"], version))
     subprocess.run([node, str(MANUAL_SCRIPT), slug, version, str(path), *(["--newest"] if newest else [])],
                    check=True)
     return path
@@ -262,15 +263,28 @@ def store_files(item):
     return [item["assets"][platform] for platform in STORE_PLATFORMS] if catalog.is_sold(item) else []
 
 
-def is_store_file(slug, name):
-    """Whether a file name is one of the installers a paid product sells through the store, at any
-    version: Tract-Form-2.0.1.pkg is, the product's read-me note is not."""
+def installer_name(name, version):
+    """A signed installer and its payload keep the name they shipped under."""
+    prior = INSTALLER_HISTORY.get(name)
+    if prior and tuple(map(int, version.split("."))) <= tuple(map(int, prior["through"].split("."))):
+        return prior["name"]
+    return name
+
+
+def store_version(slug, name):
+    """The version of this product's store installer, or None for another product or a non-installer."""
     settings = PRODUCTS[slug]
-    prefix = settings["name"].replace(" ", "-")
-    match = re.match(re.escape(prefix) + r"-(\d+\.\d+\.\d+)", name)
+    match = re.search(r"-(\d+\.\d+\.\d+)[.-]", name)
     if not match:
-        return False
-    return name in store_files(dict(settings, slug=slug, assets=assets(prefix + "-" + match[1])))
+        return None
+    version = match[1]
+    prefix = installer_name(settings["name"], version).replace(" ", "-")
+    files = store_files(dict(settings, slug=slug, assets=assets(prefix + "-" + version)))
+    return version if name in files else None
+
+
+def is_store_file(slug, name):
+    return store_version(slug, name) is not None
 
 
 def from_record(item, metadata):
@@ -282,7 +296,8 @@ def from_record(item, metadata):
     unknown = sorted(set(formats) - set(FORMATS))
     if unknown:
         raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
-    return dict(item, version=metadata["version"], formats=formats,
+    return dict(item, name=installer_name(item["name"], metadata["version"]), version=metadata["version"],
+                formats=formats,
                 assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
 
 

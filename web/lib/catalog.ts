@@ -290,7 +290,7 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "strata",
     tagline: "Reese basses you print, stack and replay as stereo generations.",
-    alt: "Lineage 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
+    alt: "Subprint 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
     body: "Sculpt analog, Saw Stack, Formant Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
@@ -315,7 +315,7 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "piston",
     tagline: "Kicks synthesized from pure DSP and lined up against your sub.",
-    alt: "Datum’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
+    alt: "Kick Stencil’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
       [
@@ -367,7 +367,7 @@ const PRODUCT_DETAILS = {
     form: "wavetable",
     tagline:
       "A sixteen-voice Saw Stack and wavetable synth with dual driven filters.",
-    alt: "Valence 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 16-slot Mod Matrix and studio FX rack",
+    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 16-slot Mod Matrix and studio FX rack",
     body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
@@ -393,8 +393,8 @@ const PRODUCT_DETAILS = {
     form: "geodesic",
     tagline:
       "Glides every partial into the harmony you choose, without smearing the sound.",
-    alt: "Continuum’s citrine-gold Field: the spectrum coming in and going out on one frequency axis, the target’s tones as blue lines and every moved partial drawn as an arc to the tone it heads for, over a keyboard of the target’s notes, with the Glide, Target, Echo and Output stations below and eight macros along the bottom",
-    body: "Retune a chord, a vocal, a pad or a whole mix by moving its partials instead of its waveform. Continuum finds every peak in an 85 ms window, pairs it with the nearest tones of a target by 1-D optimal transport and moves its main lobe whole, phases and all, so notes glide into a chord, a scale, a harmonic series or another track’s notes while breath, noise and drum hits stay exactly where they were.",
+    alt: "Resolvent’s citrine-gold Field: the spectrum coming in and going out on one frequency axis, the target’s tones as blue lines and every moved partial drawn as an arc to the tone it heads for, over a keyboard of the target’s notes, with the Glide, Target, Echo and Output stations below and eight macros along the bottom",
+    body: "Retune a chord, a vocal, a pad or a whole mix by moving its partials instead of its waveform. Resolvent finds every peak in an 85 ms window, pairs it with the nearest tones of a target by 1-D optimal transport and moves its main lobe whole, phases and all, so notes glide into a chord, a scale, a harmonic series or another track’s notes while breath, noise and drum hits stay exactly where they were.",
     features: [
       [
         "Phase-locked partial mover",
@@ -423,7 +423,7 @@ const PRODUCT_DETAILS = {
     form: "triad",
     tagline:
       "Splits audio into sines, transients and noise, and patches each one.",
-    alt: "Bench’s blueprint-cobalt 3-way structural workbench with live Sines, Transients, and Noise lane spectra, three dual-slot modular racks, interactive 3-Way Fuzzy STN raised-cosine mask display, compact engraved tapes, six unified Motion modulators, and eight bespoke macros",
+    alt: "Backplane’s blueprint-cobalt 3-way structural workbench with live Sines, Transients, and Noise lane spectra, three dual-slot modular racks, interactive 3-Way Fuzzy STN raised-cosine mask display, compact engraved tapes, six unified Motion modulators, and eight bespoke macros",
     body: "Decompose any audio into Sines, Transients, and Noise—or 3-Band LR4, Mid/Side + Sub, or Parallel—at exact phase-coherent unity reconstruction, route each lane through two oversampled modular slots including a Drawable Poly-ADAA2 LUT lab, and cross-patch lanes with live envelope followers and guarded ring feedback.",
     features: [
       [
@@ -449,8 +449,8 @@ const PRODUCT_DETAILS = {
     form: "dipole",
     tagline:
       "Parts colliding mixes in stereo, locks sub phase to 0°, and links tracks over Peer Bus.",
-    alt: "Conduit’s magnetic-emerald cross-track acoustic force-field interface showing the live 24-band Bark Mix Radar with Main vs Key collision overlay, symmetric Stereo-Azimuth Spectral Parting halos, circular 0-degree Kick-Sub Polar Phase Radar, 4-bus Peer Field Bus matrix, exact analytical station graphs, and eight bespoke macros",
-    body: "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. Conduit couples a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0° Adaptive Kick–Sub Phase Servo, Sympathetic Magnet attraction, 3-way fuzzy STN weighting, and a lock-free 4-bus in-process Peer Field Bus.",
+    alt: "Phase Weld’s magnetic-emerald cross-track acoustic force-field interface showing the live 24-band Bark Mix Radar with Main vs Key collision overlay, symmetric Stereo-Azimuth Spectral Parting halos, circular 0-degree Kick-Sub Polar Phase Radar, 4-bus Peer Field Bus matrix, exact analytical station graphs, and eight bespoke macros",
+    body: "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. Phase Weld couples a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0° Adaptive Kick–Sub Phase Servo, Sympathetic Magnet attraction, 3-way fuzzy STN weighting, and a lock-free 4-bus in-process Peer Field Bus.",
     features: [
       [
         "24-Band Bark Force-Field & Stereo-Azimuth Spectral Parting",
@@ -474,12 +474,12 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "panels",
     tagline: "Pair any two of 45 filters in four circuits.",
-    alt: "Diptych’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
-    body: "Put Halide’s Phase Warp into Vernier’s Neuro Snarl, or let a Valence ladder shape the mid while a Tract Form filter works on the sides. Drag the two handles to hear how the filters interact and see the combined response change.",
+    alt: "Pairwise’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
+    body: "Put Nitride’s Phase Warp into Kymogram’s Neuro Snarl, or let an HBA-2X9 ladder shape the mid while a Tract Form filter works on the sides. Drag the two handles to hear how the filters interact and see the combined response change.",
     features: [
       [
         "Browse by instrument",
-        "Compare response shapes across Valence, Tract Form, Diptych, Halide and Vernier. Pick from 23 studio filters, six Halide models and 16 morphing Z-plane designs. Both slots offer the full collection.",
+        "Compare response shapes across HBA-2X9, Tract Form, Pairwise, Nitride and Kymogram. Pick from 23 studio filters, six Nitride models and 16 morphing Z-plane designs. Both slots offer the full collection.",
       ],
       [
         "Four circuits, drawn true",
@@ -501,7 +501,7 @@ const PRODUCT_DETAILS = {
     form: "iris",
     tagline:
       "Non-exponential Dark Velvet Noise meets an 8×8 Kronecker shimmer chamber.",
-    alt: "Aperture non-exponential Dark Velvet Noise and 8x8 Kronecker FDN reverb interface",
+    alt: "Lumenverb non-exponential Dark Velvet Noise and 8x8 Kronecker FDN reverb interface",
     body: "A hybrid playable reverb built from two acoustic worlds: a 128-pulse Dark Velvet Noise chamber that morphs continuously from tight exponential decay to tempo-synced reverse suction swells, and an 8×8 Kronecker Givens FDN with four acoustic geometries, bilinear Jot multiband Decay Tilt, decorrelated quadrature shimmer and a MIDI-playable acoustic Choke door.",
     features: [
       [
@@ -527,7 +527,7 @@ const PRODUCT_DETAILS = {
     form: "spools",
     tagline:
       "A tape echo you play: time and feedback in one handle, a spring, a reel under your thumb.",
-    alt: "Remanence Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
+    alt: "Sendust Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
     body: "A physical magnetic tape machine and four-head nonlinear dub echo built from a zero-allocation Wave Digital Filter head network coupled to a Jiles–Atherton ferromagnetic hysteresis core. Switch across Ferric, Chrome, Metal and Worn oxide formulations and four tape speeds (3.75 to 30 IPS), use Tape Bus mode for sub-safe dry saturation, or push four fractional Hermite playback heads through Kronecker 4×4 scattering bounded by a passive energy tank.",
     features: [
       [
@@ -561,7 +561,7 @@ const PRODUCT_DETAILS = {
     form: "horizon",
     tagline:
       "Dispersive chirp, phase-coherent OTT, 24-band Bark clipping and 4× safety limiting.",
-    alt: "Crestline Waveform Horizon, 24-band Bark masking headroom meter, Dispersive Chirp group-delay canvas and four-stage dynamics workstation interface",
+    alt: "Peak Mantle Waveform Horizon, 24-band Bark masking headroom meter, Dispersive Chirp group-delay canvas and four-stage dynamics workstation interface",
     body: "A four-stage loudness and crest-control workstation built for masters, drum buses, basses and vocals. Condition transient crest factor with flat-magnitude allpass dispersion while Sub Anchor protects low-end phase, compress cleanly through 257-tap FIR phase-coherent OTT, allocate clipping residual beneath a real-time 24-band Zwicker Bark masking floor, and hold output strictly beneath a 4× inter-sample peak safety ceiling.",
     features: [
       [
@@ -587,7 +587,7 @@ const PRODUCT_DETAILS = {
     form: "pendulum",
     tagline:
       "Boundary-locked ballistic fills that accelerate live drums across 30 Hz into pitched bass.",
-    alt: "Recoil playable ballistic stage showing the 30 Hz temporal-fusion horizon, compressing hit pillars, live captured transient waveform, 2D Cutoff × Fusion sculpt pad and five deck stations",
+    alt: "Hitglide playable ballistic stage showing the 30 Hz temporal-fusion horizon, compressing hit pillars, live captured transient waveform, 2D Cutoff × Fusion sculpt pad and five deck stations",
     body: "A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Accelerate live captured drum transients, dropped audio samples or six built-in studio hits across the ~30 Hz temporal-fusion threshold until rhythmic ratchets melt into phase-locked bass, leads and stereo chords — landing sample-exact on Beat 1 with 0-sample latency.",
     features: [
       [
@@ -613,7 +613,7 @@ const PRODUCT_DETAILS = {
     form: "voronoi",
     tagline:
       "Play any sound as a 2D Voronoi mosaic with Silk WSOLA, 23 filters and Kronecker Halo.",
-    alt: "Tessera 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
+    alt: "Delaunay 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
     body: "Drop any audio file or play six built-in soundscapes tessellated into 96 Lloyd-relaxed Voronoi cells across Timbre, Pitch and Time projections. Twelve polyphonic and MPE voices run Silk, Cloud and Prism extrema-locked grain engines with YIN pitch-locking and rate-aware mid-overlap WSOLA, feeding 23 studio filters, ADAA2 warmth, lowest-note mono sub lock and an 8×8 Kronecker Halo.",
     features: [
       [
@@ -639,7 +639,7 @@ const PRODUCT_DETAILS = {
     form: "octahedron",
     tagline:
       "Crystalline wavetables, thru-zero linear FM, ten nonlinear filters and Hadamard space.",
-    alt: "Halide wavetable and thru-zero linear FM polyphonic synthesizer showing its 3D wavetable crystal ribbon, dual nonlinear filter refraction spectrum, ADAA1 shaper curve, stereo bloom vectorscope and deck controls",
+    alt: "Nitride wavetable and thru-zero linear FM polyphonic synthesizer showing its 3D wavetable crystal ribbon, dual nonlinear filter refraction spectrum, ADAA1 shaper curve, stereo bloom vectorscope and deck controls",
     body: "Twelve polyphonic and MPE voices pair 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation and six Strike transient exciters. Sculpt through ten nonlinear filter topologies in Series, Parallel, Split or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, clean pitch-locked sub anchor and three-stage Stereo Space.",
     features: [
       [
@@ -665,7 +665,7 @@ const PRODUCT_DETAILS = {
     form: "vortex",
     tagline:
       "Four cross-coupled modulation nodes, nonlinear resonance and a live spring-morph arena.",
-    alt: "Coriolis Orbital Morph Arena, cross-feedback routing filaments, Van der Pol phase portrait and four-node modulation workstation interface",
+    alt: "Orbit Tension Orbital Morph Arena, cross-feedback routing filaments, Van der Pol phase portrait and four-node modulation workstation interface",
     body: "A four-node cross-feedback modulation, nonlinear resonance and live audio-morphing effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Load any of eight engines — Phaser-DDL, 3D binaural Doppler, Van der Pol relaxation entrainment, 3-band Tunable Cavity, 8-voice Octa-Chorus, 6-tap Kronecker Vortex, Micro-Pitch and Non-Lin Halo — into nodes A, B, C and D, wire them through Serial, Dual, Quad or Cross topologies stabilized by a passive energy tank, and perform live with Latch or Spring return, Freeze and an LR4 Mono Sub Shield.",
     features: [
       [
@@ -691,7 +691,7 @@ const PRODUCT_DETAILS = {
     form: "caliper",
     tagline:
       "Loop any sample through a 4–48 kHz converter and a sixteen-model z-plane filter.",
-    alt: "Vernier sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
+    alt: "Kymogram sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
     body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped WAV, AIFF or FLAC in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
     features: [
       [

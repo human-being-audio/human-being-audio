@@ -1,4 +1,4 @@
-# JUCE 9.0.6's VST3 Program parameter, made non-automatable: hba_add_juce runs this as JUCE's PATCH_COMMAND, with
+# JUCE 9.0.7's VST3 Program parameter, made non-automatable: hba_add_juce runs this as JUCE's PATCH_COMMAND, with
 # `cmake -P` in JUCE's source directory. Run again on a wrapper it already changed, it changes nothing.
 set(wrapper "${CMAKE_CURRENT_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
 set(automatable "info.flags = Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kCanAutomate;")

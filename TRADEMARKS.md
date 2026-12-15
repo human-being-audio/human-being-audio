@@ -4,7 +4,7 @@ The code in this repository is free software: each product's `LICENSE` (GPL-3.0-
 
 ## The marks
 
-"Human Being Audio", its mark in `design/studio`, and the product names Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Lineage, Datum, Prism Vein, Ligature, Ligature Link, Valence, Continuum, Bench, Conduit, Diptych, Crossdrive, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Strand, Soliton, Coriolis, Vernier, Catenary, Varactor, Sistrum and Afterbar.
+"Human Being Audio", its mark in `design/studio`, and the product names Livecut Redux, Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Subprint, Kick Stencil, Prism Vein, Ligature, Ligature Link, HBA-2X9, Resolvent, Backplane, Phase Weld, Pairwise, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Shearline, Isotidal, Orbit Tension, Kymogram, Catenary, Varactor, Hatflux and Afterbar.
 
 Other companies' product names belong to their owners. We use them only to name what our products work with, such as a host, a plug-in format or a drum library a kit map follows.
 

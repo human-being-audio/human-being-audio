@@ -21,6 +21,12 @@ class FilmTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dry"):
             check_edit(self.edit)
 
+    def test_upload_credits_current_feature_names(self):
+        products = json.loads(Path("../studio.json").read_text())["products"]
+        copy = Path("YouTube.txt").read_text()
+        for shot in self.edit["features"]:
+            self.assertIn(products[shot["slug"]]["name"], copy, "Refresh the credits for the selected features")
+
     def test_caption_round_trip(self):
         self.assertEqual(
             srt([cue("Human Being Audio.", 2040, 96000)]),

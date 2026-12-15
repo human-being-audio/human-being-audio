@@ -62,7 +62,7 @@ export const course: Chapter[] = [
     steps: [
       [
         "Start at the drop",
-        "Open a blank Live Set in Arrangement. Use 4/4, 171.43 BPM and a fixed 1/16 grid. Loop bars 33–34. Put Datum on a MIDI track. Load Neuro Core 52, set Tune to 49 Hz and Length to 124 ms. Place MIDI note 36 on steps 1 and 11 of the first bar at velocities 125 and 116. Count the first square as 1.",
+        "Open a blank Live Set in Arrangement. Use 4/4, 171.43 BPM and a fixed 1/16 grid. Loop bars 33–34. Put Kick Stencil on a MIDI track. Load Neuro Core 52, set Tune to 49 Hz and Length to 124 ms. Place MIDI note 36 on steps 1 and 11 of the first bar at velocities 125 and 116. Count the first square as 1.",
       ],
       [
         "Give the snare a job",
@@ -92,7 +92,7 @@ export const course: Chapter[] = [
       "lengthSec = kick::hitLengthSec",
     ],
     meaning:
-      "The time you place the kick and the time its body occupies are separate decisions. Datum calculates the hit length from Length and the active modifiers when it starts the voice. A longer kick can hide the next bass attack even with identical MIDI timing.",
+      "The time you place the kick and the time its body occupies are separate decisions. Kick Stencil calculates the hit length from Length and the active modifiers when it starts the voice. A longer kick can hide the next bass attack even with identical MIDI timing.",
     spec: "Render two identical downbeats at 48 kHz with humanisation off. Change only Length from 124 to 200 ms. Report the first active sample and the energy from 125 to 200 ms. Does the tail change without moving the attack?",
   },
   {
@@ -102,7 +102,7 @@ export const course: Chapter[] = [
     topic: "Bass",
     intro:
       "Write two bass lines that disagree for a moment. Keep the rub in the middle of the sound and get it out of the sub.",
-    visual: "The straight spine carries the sub. The ribbons follow Lineage.",
+    visual: "The straight spine carries the sub. The ribbons follow Subprint.",
     question: "Can mono fool you?",
     clue: "Listen to the second kick in the first bar. The two bass notes above it are a semitone apart. Fold both versions down to mono. Does the weight still wobble? A signal can sit dead centre and still fight another note.",
     options: ["Both full range", "Reese above 125 Hz", "Reese above 360 Hz"],
@@ -115,15 +115,15 @@ export const course: Chapter[] = [
       ],
       [
         "Let the upper voice disagree",
-        "Add Lineage, Bristol Chest Roller. Set Detune to 28 cents, Filter 1 to 490 Hz and Release to 66 ms. Use 43% resonance, 76% Drive, 94% Width and 57% Sub Level. Play F (29) on steps 1 and 8, A♭ (32) on 11 and G (31) on 15. Give the four notes roughly 6, 2, 3 and 1 sixteenths. Leave a sliver of space at each end. Listen to G against A♭ on step 11.",
+        "Add Subprint, Bristol Chest Roller. Set Detune to 28 cents, Filter 1 to 490 Hz and Release to 66 ms. Use 43% resonance, 76% Drive, 94% Width and 57% Sub Level. Play F (29) on steps 1 and 8, A♭ (32) on 11 and G (31) on 15. Give the four notes roughly 6, 2, 3 and 1 sixteenths. Leave a sliver of space at each end. Listen to G against A♭ on step 11.",
       ],
       [
         "Get the kick back",
-        "Draw a volume dip on the sub at each kick. Start 3 ms ahead, reach about −28 dB relative to the sustained level at the hit, stay low for 34 ms and recover by 133 ms. Start with a shallower 7 dB dip on Lineage. If the kick feels detached, shorten the recovery before adding level.",
+        "Draw a volume dip on the sub at each kick. Start 3 ms ahead, reach about −28 dB relative to the sustained level at the hit, stay low for 34 ms and recover by 133 ms. Start with a shallower 7 dB dip on Subprint. If the kick feels detached, shorten the recovery before adding level.",
       ],
       [
         "Find the lowest useful cut",
-        "Group the bass tracks. On Lineage alone use two 12 dB/octave low cuts in EQ Eight at 125 Hz as a starting point. Try bypass, then 360 Hz. The reference bounce uses a 24 dB/octave Butterworth filter. Match by ear as the two curves differ around the cutoff.",
+        "Group the bass tracks. On Subprint alone use two 12 dB/octave low cuts in EQ Eight at 125 Hz as a starting point. Try bypass, then 360 Hz. The reference bounce uses a 24 dB/octave Butterworth filter. Match by ear as the two curves differ around the cutoff.",
       ],
       [
         "Test a different root",
@@ -141,8 +141,8 @@ export const course: Chapter[] = [
       "std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
     ],
     meaning:
-      "Lineage has its own sub control. This line reads its effective level after modulation and keeps the value between zero and one. Lowering that control removes one source of bass. The high-pass filter also catches lows from the rest of the patch.",
-    spec: "Render the same notes with Lineage Sub Level at zero and with the external high-pass. Keep a third pass unchanged. Measure RMS below 90 Hz and from 150 to 350 Hz for all three. Which move takes away less body for the same reduction down low?",
+      "Subprint has its own sub control. This line reads its effective level after modulation and keeps the value between zero and one. Lowering that control removes one source of bass. The high-pass filter also catches lows from the rest of the patch.",
+    spec: "Render the same notes with Subprint Sub Level at zero and with the external high-pass. Keep a third pass unchanged. Measure RMS below 90 Hz and from 150 to 350 Hz for all three. Which move takes away less body for the same reduction down low?",
   },
   {
     id: "07",
@@ -160,11 +160,11 @@ export const course: Chapter[] = [
     steps: [
       [
         "Leave room in the hook",
-        "At bar 33 add Valence with Comb Resin Pluck. Turn its delay and reverb mix down to zero. Put MIDI notes 77, 72 and 68 on steps 7, 10 and 14 at velocities 113, 101 and 101. Use lengths of 0.35, 0.22 and 0.49 beats. Set amp decay to 0.36 s and release to 0.14 s. In bar 34 answer with 67 on step 5 and 65 on step 8, for 0.32 and 0.55 beats.",
+        "At bar 33 add HBA-2X9 with Comb Resin Pluck. Turn its delay and reverb mix down to zero. Put MIDI notes 77, 72 and 68 on steps 7, 10 and 14 at velocities 113, 101 and 101. Use lengths of 0.35, 0.22 and 0.49 beats. Set amp decay to 0.36 s and release to 0.14 s. In bar 34 answer with 67 on step 5 and 65 on step 8, for 0.32 and 0.55 beats.",
       ],
       [
         "Choose the first reflection",
-        "Put Remanence on Return A with Spring Dub Chamber. Use 100% wet, Feedback 52%, Spring 24%, Tempo Sync on, a dotted quarter division and the Dotted head pattern. At 171.43 BPM a dotted quarter lasts 525 ms. Head one reads three quarters of that interval, so the first repeat arrives around 394 ms later. Listen for it just over a beat away.",
+        "Put Sendust on Return A with Spring Dub Chamber. Use 100% wet, Feedback 52%, Spring 24%, Tempo Sync on, a dotted quarter division and the Dotted head pattern. At 171.43 BPM a dotted quarter lasts 525 ms. Head one reads three quarters of that interval, so the first repeat arrives around 394 ms later. Listen for it just over a beat away.",
       ],
       [
         "Automate the feed",
@@ -172,11 +172,11 @@ export const course: Chapter[] = [
       ],
       [
         "Print an answer",
-        "Create an audio track. In Audio From choose the Remanence return, then Post FX. Set Monitor to Off, leave its sends down, arm it and record two passes into Arrangement. Use the second pass so the first repeat has a history. Mute the live return and balance the recording against the dry hook.",
+        "Create an audio track. In Audio From choose the Sendust return, then Post FX. Set Monitor to Off, leave its sends down, arm it and record two passes into Arrangement. Use the second pass so the first repeat has a history. Mute the live return and balance the recording against the dry hook.",
       ],
       [
         "Change the direction",
-        "Copy a short piece of a printed repeat to a new audio lane. With Warp off, reverse the copy and transpose it down 12 semitones for half speed. Fade both ends. Place it on beat four every other bar. For a separate room, send selected snares and a Valence Velvet Analog Pad to Aperture on Return B, Breathing Vault, 100% wet, 3.25 s decay.",
+        "Copy a short piece of a printed repeat to a new audio lane. With Warp off, reverse the copy and transpose it down 12 semitones for half speed. Fade both ends. Place it on beat four every other bar. For a separate room, send selected snares and an HBA-2X9 Velvet Analog Pad to Lumenverb on Return B, Breathing Vault, 100% wet, 3.25 s decay.",
       ],
     ],
     challenge:
@@ -209,11 +209,11 @@ export const course: Chapter[] = [
     steps: [
       [
         "Block out 128 bars",
-        "Use the ten locators below. Duplicate your eight bars across Drop A at 33–48. Make the switch at 49 by changing the bass rhythm. At 65 remove the backbeat and Reese. Leave the Valence pad and the ends of the hook so the listener can still count.",
+        "Use the ten locators below. Duplicate your eight bars across Drop A at 33–48. Make the switch at 49 by changing the bass rhythm. At 65 remove the backbeat and Reese. Leave the HBA-2X9 pad and the ends of the hook so the listener can still count.",
       ],
       [
         "Give the return a cost",
-        "Bring the full hat pattern back at 81. Reverse a printed snare and slow it to quarter speed. Fade it in towards bar 89. Stop the lift on the downbeat. Change the Lineage movement for Drop B. Check both drops starting four bars early. If B needs more impact, try muting the last kick of the build.",
+        "Bring the full hat pattern back at 81. Reverse a printed snare and slow it to quarter speed. Fade it in towards bar 89. Stop the lift on the downbeat. Change the Subprint movement for Drop B. Check both drops starting four bars early. If B needs more impact, try muting the last kick of the build.",
       ],
       [
         "Work backwards to the intro",
@@ -221,7 +221,7 @@ export const course: Chapter[] = [
       ],
       [
         "Print three passes",
-        "Save the premaster. Put Crestline on Main with Streaming Glue. Our premaster peaks near −5.85 dBFS. Start with less input gain if yours is hotter. Bounce bypass, an exaggerated pass and a restrained pass with identical start and end points and normalisation off. Leave monitoring low while changing gain.",
+        "Save the premaster. Put Peak Mantle on Main with Streaming Glue. Our premaster peaks near −5.85 dBFS. Start with less input gain if yours is hotter. Bounce bypass, an exaggerated pass and a restrained pass with identical start and end points and normalisation off. Leave monitoring low while changing gain.",
       ],
       [
         "Take loudness out of the vote",

@@ -8,7 +8,7 @@ namespace dt {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/datum-logotype-on-dark.svg is 1248.32 x 334: the mark beside "datum" (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1248.32f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1853.23f / 334.0f);
     cfg.wordmarkData = ui::brand::datum_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::datum_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::datum_tile_svg.data; // the app icon's tile, as every kit product's About

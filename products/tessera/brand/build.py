@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Tessera's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Delaunay's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a crystalline Voronoi tessellation inside a precision square frame: three primary facets meeting
 at an asymmetric junction with their acoustic seed nodes, and a stepped-back secondary ridge dividing the
@@ -47,5 +47,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "tessera", "tessera", mark, "Tessera")
-    print("Tessera logos and icons written")
+    brand.build(ROOT / "brand", "tessera", "delaunay", mark, "Tessera")
+    print("Delaunay logos and icons written")

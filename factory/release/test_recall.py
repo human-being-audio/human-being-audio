@@ -46,6 +46,11 @@ class RecallFixtures(unittest.TestCase):
                     for value in expected.values():
                         self.assertGreaterEqual(value, 0)
                         self.assertLessEqual(value, 1)
+        # An earlier session no entry names is one nothing checks: every product's tests open each one and compare
+        # the values here (modules/plugin-host/tests/RecallTests.cpp).
+        named = {f"{key}-{version}.vststate" for key, versions in earlier.items() for version in versions}
+        dated = {path.name for path in fixtures.glob("*-*.*.*.vststate")}
+        self.assertEqual(dated - named, set(), "add each session to fixtures/earlier.json with the values it holds")
 
     def test_fixture_parameter_keys_exist_in_product_parameter_references(self):
         # VST3 synthesizes Bypass and Program parameters that Audio Units do not expose by name;

@@ -1,4 +1,4 @@
-// Datum: a phase-locked drive piston, stroking on the beat, ringed by damped zero-crossing shock
+// Kick Stencil: a phase-locked drive piston, stroking on the beat, ringed by damped zero-crossing shock
 // rings that lift with each stroke.
 
 import type { Node } from "three/webgpu";

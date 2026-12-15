@@ -194,6 +194,11 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
         request.params.values[i] = values[i];
     request.params[ParamId::audition] = 1.0f;
+    // A slicer scene plays the chord held. With none held, a minor triad stands in, so a press is measured as it will
+    // sound when the player plays one, not as silence before and after.
+    if (request.held.count == 0 && request.params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer))
+        for (const int note : {48, 51, 55})
+            request.held.push(note);
     if (!(request.sampleRate > 8000.0))
         request.sampleRate = 48000.0;
     const double beats = std::min(clipBeats(request.params, request.bank), 8.0);

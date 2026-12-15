@@ -1,8 +1,8 @@
-# Remanence
+# Sendust
 
 **Physical Jiles–Atherton WDF magnetic tape machine & 4-head sub-safe nonlinear dub echo matrix.**
 
-Remanence models ferromagnetic magnetic tape from physical first principles: a zero-allocation Wave Digital Filter (WDF) record/play head network coupled directly to a Jiles–Atherton magnetic hysteresis core across four calibrated oxide formulations (**Ferric**, **Chrome**, **Metal**, **Worn**) and four tape speeds (**3.75**, **7.5**, **15**, **30 IPS**).
+Sendust models ferromagnetic magnetic tape from physical first principles: a zero-allocation Wave Digital Filter (WDF) record/play head network coupled directly to a Jiles–Atherton magnetic hysteresis core across four calibrated oxide formulations (**Ferric**, **Chrome**, **Metal**, **Worn**) and four tape speeds (**3.75**, **7.5**, **15**, **30 IPS**).
 
 Behind the magnetic head sits a four-head fractional Catmull-Rom Hermite tape transport with capstan inertia Doppler pitch glide, quadrature wow/flutter/scrape-flutter, oxide wear, and four dub feedback topologies — including an exact 4×4 orthogonal **Kronecker** Givens scattering matrix stabilized by a passive energy tank.
 

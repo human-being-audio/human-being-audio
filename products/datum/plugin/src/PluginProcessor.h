@@ -14,6 +14,7 @@
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
+#include <hba/host/realtime_updater.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/sidechain.h>
 #include <hba/host/studio_processor.h>
@@ -28,7 +29,7 @@ namespace dt {
 
 class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
                               private juce::AudioProcessorValueTreeState::Listener,
-                              private juce::AsyncUpdater {
+                              private hba::host::RealtimeAsyncUpdater {
   public:
     PluginProcessor();
     ~PluginProcessor() override;

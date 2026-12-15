@@ -286,7 +286,7 @@ void test("the manual script runs on plain Node and writes the packaged manual",
 
   const folder = mkdtempSync(path.join(tmpdir(), "manual-"));
   try {
-    const out = path.join(folder, "Remanence manual.html");
+    const out = path.join(folder, "Sendust manual.html");
     execFileSync(process.execPath, [script, "remanence", VERSION, out]);
     assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", OWN));
     execFileSync(process.execPath, [

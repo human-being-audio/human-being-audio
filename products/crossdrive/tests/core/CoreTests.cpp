@@ -81,7 +81,7 @@ TEST_CASE("Only a Crossdrive file identifies a Crossdrive preset", "[core]") {
                              R"({"format":"diptych-preset","version":1,"params":{"mix":0.2}})"}) {
         std::string error;
         CHECK_FALSE(xd::parsePreset(json, &error));
-        CHECK(error.find("Crossdrive") != std::string::npos);
+        CHECK(error.find("Drive Braid") != std::string::npos);
     }
 }
 

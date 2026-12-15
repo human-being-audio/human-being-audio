@@ -17,9 +17,21 @@ class WebEncode(unittest.TestCase):
                 else:
                     self.assertIn("libvpx-vp9", video)
 
-    def test_lineage_fits_the_mp4_budget_without_reencoding_audio(self):
-        args = enc.video_args("mp4", "lineage")
-        self.assertEqual(args[args.index("-b:v") + 1], "1250k")
+    def test_realtime_vp9_is_opt_in_and_leaves_mp4_alone(self):
+        webm = enc.video_args("webm", "datum", realtime_vp9=True)
+        self.assertIn("realtime", webm)
+        self.assertEqual(webm[webm.index("-cpu-used") + 1], "5")
+        self.assertEqual(webm[webm.index("-b:v") + 1], "1490k")
+        self.assertIn("good", enc.video_args("webm", "datum"))
+        self.assertEqual(
+            enc.video_args("mp4", "datum", realtime_vp9=True), enc.video_args("mp4", "datum")
+        )
+
+    def test_mp4_budget_without_reencoding_audio(self):
+        for slug, rate in [("lineage", "1250k"), ("bench", "1380k"), ("datum", "1410k")]:
+            with self.subTest(slug=slug):
+                args = enc.video_args("mp4", slug)
+                self.assertEqual(args[args.index("-b:v") + 1], rate)
         self.assertIn("copy", enc.audio_args("mp4", {}))
 
     def test_exact_audio(self):

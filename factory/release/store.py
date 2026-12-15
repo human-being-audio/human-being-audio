@@ -261,12 +261,12 @@ def installer(name):
         year, version = BUNDLE_NAME.match(name).groups()
         series, stem = release.edition_key(int(year)), bundle.stem(version, int(year))
     else:
-        slug = next((slug for slug in release.PRODUCTS if release.is_store_file(slug, name)), None)
-        if slug is None:
+        for series, product in release.PRODUCTS.items():
+            if version := release.store_version(series, name):
+                stem = release.installer_name(product["name"], version).replace(" ", "-") + "-" + version
+                break
+        else:
             return None
-        prefix = release.PRODUCTS[slug]["name"].replace(" ", "-")
-        version = re.match(re.escape(prefix) + r"-(\d+\.\d+\.\d+)", name)[1]
-        series, stem = slug, prefix + "-" + version
     platform, = [platform for platform, file in release.assets(stem).items() if file == name]
     return series, tuple(map(int, version.split("."))), platform
 

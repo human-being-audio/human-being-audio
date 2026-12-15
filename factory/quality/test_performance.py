@@ -83,13 +83,13 @@ class ProtocolTests(unittest.TestCase):
                     rms=0.1, peak=0.5, residual_rms=0.02, output_fnv64="a123", preset="Factory", role="mix")
 
     def plugin(self, **changes):
-        raw = dict(self.sample(), name="Lineage", program=1, role="bass", vendor=catalog.studio()["publisher"],
+        raw = dict(self.sample(), name=catalog.products()["lineage"]["name"], program=1, role="bass", vendor=catalog.studio()["publisher"],
                    settle_ms=240)
         return dict(raw, **changes)
 
     @staticmethod
     def simulate_run(directory, simulate, repeats=1, tag=None):
-        """Run Lineage's reference and candidate builds, whose paths are their names, against a simulated probe."""
+        """Run Subprint's reference and candidate builds, whose paths are their names, against a simulated probe."""
         def identify(slug, item, directory, program):
             return directory, dict(name=item["name"], program=program, sha256=directory)
 
@@ -129,7 +129,7 @@ class ProtocolTests(unittest.TestCase):
         validate(dict(raw, prime_blocks=3, program=0), expected, 240, 48, 1)
 
     def test_a_plugin_records_how_long_it_took_to_go_idle_and_the_empty_host_records_nothing(self):
-        expected = dict(name="Lineage")
+        expected = dict(name=catalog.products()["lineage"]["name"])
         validate(self.plugin(settle_ms=0), expected, 240, 48, 1)
         for settle in (None, -1, 0.5, True, "240"):
             raw = self.plugin(settle_ms=settle)

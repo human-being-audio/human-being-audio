@@ -156,7 +156,7 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
     Audio audio(2 * frames);
     if constexpr (std::is_same_v<Engine, rc::Engine>)
         if (!std::cin.read(reinterpret_cast<char*>(audio.data()), audio.size() * sizeof(float)))
-            throw std::runtime_error("Recoil needs a stereo input");
+            throw std::runtime_error("Hitglide needs a stereo input");
 
     for (int at = 0; at < frames + latency;) {
         const double ppq = static_cast<double>(at) / beat;

@@ -1,6 +1,6 @@
 # Tract Form
 
-Version 4.1.1 uses the original Tract Form product name and plug-in ID. The 100 factory presets include 44 playable patterns. It reads the preset and session format from the 4.0 and 4.1.0 prototypes. VST3 hosts that implement class migration can replace the numbered prototype. Live 12.4.17 did not automatically replace the prototype during recovery. For prototype projects, save the sound in the numbered build and open it in Tract Form. Earlier engines and their factory bank have been superseded.
+Tract Form uses its original product name and plug-in ID. The 100 factory presets include 44 playable patterns. It reads the preset and session format from the 4.0 and 4.1.0 prototypes. VST3 hosts that implement class migration can replace the numbered prototype. Live 12.4.17 did not automatically replace the prototype during recovery. For prototype projects, save the sound in the numbered build and open it in Tract Form. Earlier engines and their factory bank have been superseded.
 
 ## Play
 

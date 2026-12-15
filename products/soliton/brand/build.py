@@ -20,7 +20,7 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "soliton", "soliton", mark, "Soliton")
+    brand.build(ROOT / "brand", "soliton", "isotidal", mark, "Soliton")
     for svg in (ROOT / "brand" / "logo" / "outlined").glob("*.svg"):
         svg.write_text(svg.read_text().rstrip() + "\n")
-    print("Soliton logos and icons written")
+    print("Isotidal logos and icons written")

@@ -1,15 +1,15 @@
-// Datum's manual: its pages and every parameter, as products/datum's code makes them
+// Kick Stencil's manual: its pages and every parameter, as products/datum's code makes them
 // (core/include/dt/params.h and kick.h, engine/src, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
-    "Datum is a kick drum synthesizer. Each hit is a pitched core swept down to its tune, an impact on top (a beater, an FM knock, noise or a sample of your own), and a shaper and envelope that set how it sits in the mix, with four kit slots to play as one kit.",
-    "It is made to sit with a bass. Tune it to the track’s key, and if the bass comes into Datum’s sidechain, Sub-Link shows how far apart the two are in pitch and phase and lines them up in one click each.",
+    "Kick Stencil is a kick drum synthesizer. Each hit is a pitched core swept down to its tune, an impact on top (a beater, an FM knock, noise or a sample of your own), and a shaper and envelope that set how it sits in the mix, with four kit slots to play as one kit.",
+    "It is made to sit with a bass. Tune it to the track’s key, and if the bass comes into Kick Stencil’s sidechain, Sub-Link shows how far apart the two are in pitch and phase and lines them up in one click each.",
   ],
   quickStart: [
-    "Insert Datum on an instrument track. MIDI notes 36 to 39 (C2 to D#2) strike the four kit slots, A to D. Or click Strike on the stage, or press a pad on the Play page: higher on a pad strikes harder.",
+    "Insert Kick Stencil on an instrument track. MIDI notes 36 to 39 (C2 to D#2) strike the four kit slots, A to D. Or click Strike on the stage, or press a pad on the Play page: higher on a pad strikes harder.",
     "Open the library from the preset name, or right-click the name and pick one of the seven sounds under Start from. Mutate nudges eight parameters for a variation, as one undo step.",
     "Tune it first. Set Tune on the Play page to the track’s key. With a bass on the sidechain, click Tune to root in Sub-Link.",
     "Set how it sits in the groove with Length and Tight, then the click and drive.",
@@ -20,11 +20,11 @@ const manual: ProductManual = {
       title: "Give the kick and bass a common downbeat",
       preset: "Scalpel F1",
       setup:
-        "A kick sounds big alone and disappears when the bass enters. Loop the first two bars of the drop in Live. Send the bass to Datum’s sidechain and keep both tracks audible.",
+        "A kick sounds big alone and disappears when the bass enters. Loop the first two bars of the drop in Live. Send the bass to Kick Stencil’s sidechain and keep both tracks audible.",
       steps: [
         "Start with MIDI 36 at velocity 127 on beat one. Retrigger a simple bass note at 49 Hz on the same beat, with the oscillator phase reset on each attack.",
         "Keep Humanize at 0% and turn off Reference sub on Compose. Watch Bass root in Sub-Link. Once it reads close to 49 Hz, click Tune to root. The kick now settles on G.",
-        "Let the newly tuned kick land again before clicking Match phase. Datum uses the captured hit and bass to choose a Start phase. Compare with Undo and Redo at the same monitor level.",
+        "Let the newly tuned kick land again before clicking Match phase. Kick Stencil uses the captured hit and bass to choose a Start phase. Compare with Undo and Redo at the same monitor level.",
         "Restore the bass line and listen through its first pitch change. That phase setting applies to every kick, even where the bass moves.",
       ],
       listen:
@@ -48,7 +48,7 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Datum opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
+    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Kick Stencil opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "With no routes, velocity changes only a hit’s level. The default routes add more: Velocity lowers Force, Beater tone and Noise tone for softer hits, so a soft hit is struck more gently, not just played quieter. A full-velocity hit plays the values as set.",
   ],
   pages: [
@@ -97,14 +97,14 @@ const manual: ProductManual = {
       body: [
         "Compose is a step pattern for the four slots. Play the pattern runs it. STEPS is 16 or 32, RATE is 1/16, 1/16T or 1/32, and SWING delays every second step, by up to half a step. The grooves 2-step, Half and 4/4 fill the grid, and Clear empties it. On the grid, drag to paint steps, with velocity set by height. Right-click a step to cycle its ratchet from one to three hits, click a slot’s letter to cycle the step through the slots, and double-click to clear. While the host plays, the pattern follows its position; otherwise it runs on its own clock at the host’s tempo.",
         "The slot table sets each slot’s Tune offset (±12 semitones), Length, Click, Drive and Level against the main values. REFERENCE SUB plays a sub-bass line under the pattern so you can judge the kick against one. It plays only while the pattern or the host plays, and it is left out of presets and undo.",
-        "Drag MIDI out for the pattern as a clip (960 PPQ, notes 36 to 39), or Loop WAV for it as audio. Bounces, like the stage’s WAV, render at 16× as 32-bit float stereo WAVs in Music/Human Being Audio/Datum/Bounces.",
+        "Drag MIDI out for the pattern as a clip (960 PPQ, notes 36 to 39), or Loop WAV for it as audio. Bounces, like the stage’s WAV, render at 16× as 32-bit float stereo WAVs in Music/Human Being Audio/Kick Stencil/Bounces.",
       ],
       sections: ["Compose"],
     },
     {
       title: "Sub-Link",
       body: [
-        "Sub-Link compares the kick with the bass on Datum’s sidechain: “In phase, kick and bass add; against each other, they cancel.” Turn on Datum’s Sidechain input in your host (it is off by default) and send the bass to it. The panel then reads the bass’s root (found between 30 and 140 Hz), the kick’s pitch and its distance from that root, and the phase between the two.",
+        "Sub-Link compares the kick with the bass on Kick Stencil’s sidechain: “In phase, kick and bass add; against each other, they cancel.” Turn on Kick Stencil’s Sidechain input in your host (it is off by default) and send the bass to it. The panel then reads the bass’s root (found between 30 and 140 Hz), the kick’s pitch and its distance from that root, and the phase between the two.",
         "Tune to root sets Tune to the nearest octave of the bass’s root within 28 to 120 Hz. Match phase sets Start phase so the kick meets the bass in phase. Both work only while sidechain audio is coming in, and each is one undo step.",
       ],
     },
@@ -112,7 +112,7 @@ const manual: ProductManual = {
       title: "Modulators and the matrix",
       body: [
         "Env 1 and Env 2 are drawn curves that play once from each hit over their time, with the curve editor and shape strip. The LFO has a tempo rate from 8 bars to 1/32 (or Hz in the Free modes), four modes and a shape; drawing on it switches its shape to Custom. Each has a depth.",
-        "The matrix holds sixteen routes. Its sources are Env 1, Env 2, the LFO, Velocity, Note, Random (drawn once per hit) and the eight macros; its destinations are Datum’s continuous values, grouped as Core, Impact, Shape and Master.",
+        "The matrix holds sixteen routes. Its sources are Env 1, Env 2, the LFO, Velocity, Note, Random (drawn once per hit) and the eight macros; its destinations are Kick Stencil’s continuous values, grouped as Core, Impact, Shape and Master.",
       ],
       sections: ["Env 1", "Env 2", "LFO"],
     },
