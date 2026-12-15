@@ -4,6 +4,7 @@
 #include "rm/preset.h"
 
 #include <hba/host/editor_scale.h>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -180,6 +181,23 @@ TEST_CASE("Mix Lock preserves Send/Return mix across preset loads, Undo, and A/B
 
     model.toggleAB();
     CHECK(model.get(rm::ParamId::mix) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("A bypassed Remanence meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<rm::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<rm::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.bpm == played.bpm);
+    CHECK(rest.envLevel == 0.0f);
+    CHECK(rest.springLevel == 0.0f);
+    CHECK(rest.motorSpeed == 1.0f);
+    for (const float level : rest.headLevel)
+        CHECK(level == 0.0f);
 }
 
 TEST_CASE("Effect bus layouts support Stereo, Mono, Mono->Stereo, and Sidechain", "[plugin]") {
