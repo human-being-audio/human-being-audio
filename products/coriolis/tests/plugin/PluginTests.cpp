@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/mutate_probe.h>
 
@@ -81,6 +82,22 @@ TEST_CASE("Coriolis host parameters respect automatable count, text parsing, and
     morph->setValueNotifyingHost(morph->convertTo0to1(0.73f));
     auto restored = saveAndRestore(*proc);
     CHECK(restored->currentParams()[co::ParamId::morph] == Catch::Approx(0.73f).margin(1e-3f));
+}
+
+TEST_CASE("A bypassed Coriolis meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<co::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<co::ui::Visuals>(*proc);
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.bpm == played.bpm);
+    CHECK(rest.envLevel == 0.0f);
+    CHECK(rest.tankGain == 1.0f);
+    for (const float level : rest.nodeLevel)
+        CHECK(level == 0.0f);
 }
 
 TEST_CASE("Coriolis plays mono-to-stereo cleanly with sidechain preserved", "[plugin]") {
