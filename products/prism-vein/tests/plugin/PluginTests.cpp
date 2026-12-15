@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
@@ -507,6 +508,33 @@ TEST_CASE("A handle's value stored through the routes plays at the target, with 
         CAPTURE(target, model.get(ParamId::shift));
         CHECK(model.restParams()[ParamId::shift] == Approx(static_cast<float>(target)).margin(1e-3));
     }
+}
+
+TEST_CASE("A bypassed Prism Vein meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    PluginModel model(*proc);
+    const auto db = [](float linear) { return linear > 1.0e-5f ? 20.0f * std::log10(linear) : -100.0f; };
+    const auto take = hba::host::meterBypassed(*proc, [&](float) {
+        model.refreshVisuals();
+        const auto& v = model.visuals();
+        hba::host::MeterFrame shown;
+        shown.inLeftDb = db(v.inPeakL);
+        shown.inRightDb = db(v.inPeakR);
+        shown.outLeftDb = db(v.peakL);
+        shown.outRightDb = db(v.peakR);
+        shown.gainReductionDb = v.gainReductionDb;
+        shown.sounding = v.sounding;
+        return shown;
+    });
+    REQUIRE(take.played.sounding);
+    CHECK(take.faults() == "");
+    const auto& rest = model.visuals();
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK(rest.voiceCount == 0);
+    CHECK(rest.matchDb == 0.0f);
+    for (const float cut : rest.tameDb)
+        CHECK(cut == 0.0f);
 }
 
 TEST_CASE("Prism Vein on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
