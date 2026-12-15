@@ -175,16 +175,23 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
-
-    // Clear live meters and publish an idle telemetry snapshot so bypassed UI displays don't freeze on stale peaks.
+    if (channels < 1)
+        return;
+    const auto passing = hba::host::samplePeaks(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1),
+                                                buffer.getNumSamples());
+    // The meter shows what passes and nothing reduces it; the engine shows at rest.
     meterPeakL_.takePeak();
     meterPeakR_.takePeak();
     meterGrDb_.takePeak();
-    EngineTelemetry idle{};
-    idle.sampleRate = sampleRate_.load(std::memory_order_relaxed);
-    idle.osFactor = engine_.telemetry().osFactor;
-    idle.latencySamples = engine_.latencySamples();
-    telemetry_.publish(idle);
+    meterPeakL_.publishPeak(passing.left);
+    meterPeakR_.publishPeak(passing.right);
+    EngineTelemetry rest{};
+    rest.outPeakL = passing.left;
+    rest.outPeakR = passing.right;
+    rest.sampleRate = sampleRate_.load(std::memory_order_relaxed);
+    rest.osFactor = engine_.telemetry().osFactor;
+    rest.latencySamples = engine_.latencySamples();
+    telemetry_.publish(rest);
     liveTelemetry_.store(true, std::memory_order_release);
 }
 
