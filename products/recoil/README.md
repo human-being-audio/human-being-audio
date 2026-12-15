@@ -1,8 +1,8 @@
-# Recoil
+# Hitglide
 
 A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect (`VST3`, `AU`, and `Standalone`) by Human Being Audio.
 
-Recoil solves the acoustic bridge between discrete rhythmic hits and pitched harmonic tone across the ~30 Hz human temporal-fusion threshold. A closed-loop boundary-value integrator locks every accelerating, rebounding, arcing, or bouncing-ball trajectory so the final hit lands on Beat 1 (exact integer cycle count $\int_0^T f(t)\,dt = N \in \mathbb{Z}$) while its fused apex locks to any chosen MIDI note with sub-sample precision and 0-sample latency.
+Hitglide solves the acoustic bridge between discrete rhythmic hits and pitched harmonic tone across the ~30 Hz human temporal-fusion threshold. A closed-loop boundary-value integrator locks every accelerating, rebounding, arcing, or bouncing-ball trajectory so the final hit lands on Beat 1 (exact integer cycle count $\int_0^T f(t)\,dt = N \in \mathbb{Z}$) while its fused apex locks to any chosen MIDI note with sub-sample precision and 0-sample latency.
 
 ## What it does
 

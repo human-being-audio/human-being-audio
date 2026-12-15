@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Sistrum's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Hatflux's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a top-down lathed bronze cymbal profile: concentric outer rim and inner bell dome rings
 intersected by a crisp diagonal stick-strike axis and three floating metallic sistrum beads.
@@ -58,5 +58,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "sistrum", "sistrum", mark, "Sistrum")
-    print("Sistrum logos and icons written")
+    brand.build(ROOT / "brand", "sistrum", "hatflux", mark, "Sistrum")
+    print("Hatflux logos and icons written")

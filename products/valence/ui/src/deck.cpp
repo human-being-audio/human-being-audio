@@ -1422,7 +1422,7 @@ std::unique_ptr<Page> lfoPage(Context& ctx, int lane) {
 
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
-    page->setRole("Sixteen routes from your playing, the envelopes, LFOs and macros to Valence's continuous controls.");
+    page->setRole("Sixteen routes from your playing, the envelopes, LFOs and macros to HBA-2X9's continuous controls.");
     hba::kit::addMatrix(*page, 150.0f);
     return page;
 }

@@ -10,7 +10,7 @@ namespace ts {
 Bouncer::Bouncer() : worker_("TesseraWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto target = hba::host::exportFile("Tessera", juce::String(presetName), ".wav");
+    const auto target = hba::host::exportFile("Delaunay", juce::String(presetName), ".wav");
     if (target == juce::File{})
         return false;
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));

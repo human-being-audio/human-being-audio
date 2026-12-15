@@ -15,7 +15,7 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.accessibilitySuffix =
         ". Moves every partial of the sound into the harmony you choose, with echoes that resolve.";
     cfg.headline = "Every partial glides into the harmony you choose";
-    cfg.body = "Continuum finds the partials in what you play through it and moves each one to the nearest tones of "
+    cfg.body = "Resolvent finds the partials in what you play through it and moves each one to the nearest tones of "
                "a target: a chord or scale, a harmonic series, the notes you hold, or another track. Partials keep "
                "their level and phase, so drums stay drums and a mix stays clear. Its echoes move further into the "
                "target with every repeat.";

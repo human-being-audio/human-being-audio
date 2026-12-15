@@ -224,7 +224,7 @@ inline std::vector<std::uint8_t> buildGrooveMidiBytes(const GroovePattern& pat, 
     });
 
     hba::core::SmfTrack track;
-    track.name = "Sistrum Top-Loop";
+    track.name = "Hatflux Top-Loop";
     track.events.reserve(evs.size());
     for (const auto& e : evs) {
         const auto t = static_cast<std::uint32_t>(std::max(0, e.tick));

@@ -23,5 +23,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "strand", "strand", mark, "Strand")
-    print("Strand logos and icons written")
+    brand.build(ROOT / "brand", "strand", "shearline", mark, "Strand")
+    print("Shearline logos and icons written")

@@ -47,7 +47,7 @@ std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
 }
 
 hba::kit::TopBarConfig topBarConfig(Context& context, std::function<void()> showAbout) {
-    auto config = context.topBar("datum", std::move(showAbout));
+    auto config = context.topBar("kick stencil", std::move(showAbout));
     // The output after the ceiling (sample peaks), and the ceiling's own gain reduction.
     config.meter = [&context] {
         const auto& v = context.model.visuals();

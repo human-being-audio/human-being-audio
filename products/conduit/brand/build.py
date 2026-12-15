@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Conduit's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Phase Weld's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a symmetric acoustic force-field: two opposing field arcs parting cleanly around a
 phase-locked 0-degree core ring inside a 334-unit square. Run after changing: brand/build.py
@@ -31,5 +31,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "conduit", "conduit", mark, "Conduit")
-    print("Conduit logos and icons written")
+    brand.build(ROOT / "brand", "conduit", "phase weld", mark, "Conduit")
+    print("Phase Weld logos and icons written")

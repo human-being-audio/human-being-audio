@@ -17,7 +17,7 @@ struct Format {
     static constexpr auto kVia = hba::core::Via::read;
     static constexpr std::string_view kFormat = "diptych-preset";
     static constexpr int kVersion = kPresetVersion;
-    static constexpr std::string_view kOlder = "not a Diptych preset this version reads";
+    static constexpr std::string_view kOlder = "not a Pairwise preset this version reads";
     static constexpr std::string_view kCategory = "General";
     static constexpr std::span<const hba::core::Renamed> kRenamed = kRenamedLabels;
 

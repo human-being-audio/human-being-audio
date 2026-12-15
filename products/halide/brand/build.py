@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Halide's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Nitride's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a faceted octahedral halide crystal touching the 334-unit square at its four cardinal points:
 an outer diamond silhouette, twin internal crystal cleavage ridges giving three-dimensional depth, a stepped-back
@@ -43,5 +43,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "halide", "halide", mark, "Halide")
-    print("Halide logos and icons written")
+    brand.build(ROOT / "brand", "halide", "nitride", mark, "Halide")
+    print("Nitride logos and icons written")

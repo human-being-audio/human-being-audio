@@ -15,11 +15,11 @@ Bouncer::Bouncer() : worker_("SolitonWavBounce", &Bouncer::renderAudio) {}
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
     const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
                          .getChildFile("HumanBeingAudio")
-                         .getChildFile("Soliton");
-    juce::String safeName(presetName.empty() ? "Soliton" : presetName);
+                         .getChildFile("Isotidal");
+    juce::String safeName(presetName.empty() ? "Isotidal" : presetName);
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())
-        safeName = "Soliton";
+        safeName = "Isotidal";
     const auto target =
         dir.getChildFile(safeName + " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
                          juce::String(req.audition.bars) + (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));

@@ -1,10 +1,10 @@
-# Bench
+# Backplane
 
 **Phase-Coherent 3-Way STN + Multiband Modular FX Workstation & Drawable Poly-ADAA2 LUT Lab for Human Being Audio.**
 
-Bench is a real-time stereo Audio FX plugin (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) that splits any signal into three phase-coherent structural lanes (`STN`, `3-Band`, `M/S + Sub`, or `Parallel`), routes each lane through two oversampled modular FX slots, and finishes through a calibrated master bus and 4× true-peak limiter.
+Backplane is a real-time stereo Audio FX plugin (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) that splits any signal into three phase-coherent structural lanes (`STN`, `3-Band`, `M/S + Sub`, or `Parallel`), routes each lane through two oversampled modular FX slots, and finishes through a calibrated master bus and 4× true-peak limiter.
 
-![Bench Interface](press/screenshots/bench-interface.png)
+![Backplane Interface](press/screenshots/bench-interface.png)
 
 ## 4 Phase-Coherent Splitters (Exact Unity Reconstruction)
 

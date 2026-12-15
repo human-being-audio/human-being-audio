@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Remanence's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Sendust's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is a magnetic tape transport reduced to geometry: twin counter-balanced reels (left in full ink,
 right stepped back in faded ink) joined by a taut lower oxide ribbon across the record/play head gap.
@@ -53,5 +53,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "remanence", "remanence", mark, "Remanence")
-    print("Remanence logos and icons written")
+    brand.build(ROOT / "brand", "remanence", "sendust", mark, "Remanence")
+    print("Sendust logos and icons written")

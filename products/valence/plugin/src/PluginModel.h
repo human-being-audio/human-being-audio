@@ -40,7 +40,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     const TelemetrySnapshot& visuals() override { return visuals_; }
 
     bool presetParams(int index, Params& out) const override;
-    void savePreset() override { savePresetAs("Custom Valence"); }
+    void savePreset() override { savePresetAs("Custom HBA-2X9"); }
 
     // A variation is measured as a held note plays.
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;

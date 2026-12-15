@@ -1,8 +1,8 @@
-# Crestline
+# Peak Mantle
 
 A four-stage dispersive peak-conditioning, phase-coherent multiband OTT, 24-band Bark perceptual masking clipper, and 4x oversampled safety limiter with a modulation matrix, by Human Being Audio.
 
-Crestline cascades four dedicated loudness and crest-control engines so buses and masters reach competitive density with dramatically less intermodulation harshness than conventional clip-and-limit chains. Every stage runs cleanly in `Precision` mode (exact 256-sample latency with 257-tap Blackman-Harris FIR crossovers, 65-tap Bark splitting, 8x HIIR ADAA2 clipping, and 4x inter-sample peak lookahead limiting) or `Direct` mode (0-sample latency for live monitoring and tracking).
+Peak Mantle cascades four dedicated loudness and crest-control engines so buses and masters reach competitive density with dramatically less intermodulation harshness than conventional clip-and-limit chains. Every stage runs cleanly in `Precision` mode (exact 256-sample latency with 257-tap Blackman-Harris FIR crossovers, 65-tap Bark splitting, 8x HIIR ADAA2 clipping, and 4x inter-sample peak lookahead limiting) or `Direct` mode (0-sample latency for live monitoring and tracking).
 
 ## What it does
 

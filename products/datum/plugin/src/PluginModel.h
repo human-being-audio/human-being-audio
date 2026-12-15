@@ -62,7 +62,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void dragExport(ui::ExportKind kind) override;
     void dragPatternMidi() override;
 
-    void savePreset() override { savePresetAs("Custom Datum"); }
+    void savePreset() override { savePresetAs("Custom Kick Stencil"); }
 
     // The matrix, the modulators' curves and the macros' names (session state, not host parameters). A matrix
     // or curve edit is one undo step: begin, set as the hand moves, end (which drops the step when nothing

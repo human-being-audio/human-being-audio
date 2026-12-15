@@ -1,14 +1,14 @@
-# Diptych
+# Pairwise
 
-Diptych pairs any two of 45 filters in series, in parallel, left and right or mid and side. Click either model above the response to browse by instrument. The thumbnails compare filters at a common setting. The page below shows the selected model at your settings and stays playable while you browse.
+Pairwise pairs any two of 45 filters in series, in parallel, left and right or mid and side. Click either model above the response to browse by instrument. The thumbnails compare filters at a common setting. The page below shows the selected model at your settings and stays playable while you browse.
 
 ## The filters
 
-- **Studio** covers the original 23 shared models, grouped by their use in Valence, Tract Form and Diptych. Clean state-variable shapes, four ladder taps, Sallen-Key, variable slopes, Vowel, Stagger 5, tuned combs and a frequency shifter use the same `hba::dsp::Filter` as before.
-- **Halide** brings Sine LP 24, Comp LP 24, Edge LP 24, Diode 18, Morph 12 and Phase Warp with their original feedback and saturation. Try Morph 12 at 50% for a notch, then compare Diptych Morph at 50% for a band-pass.
-- **Vernier** brings all 16 Z-plane models in their 12-pole form. Frequency moves the entire map, Transform changes resonance widths, and Morph travels between two designs. Diptych plays Vernier's coefficients through equivalent state-variable sections to keep fast sweeps stable.
+- **Studio** covers the original 23 shared models, grouped by their use in HBA-2X9, Tract Form and Pairwise. Clean state-variable shapes, four ladder taps, Sallen-Key, variable slopes, Vowel, Stagger 5, tuned combs and a frequency shifter use the same `hba::dsp::Filter` as before.
+- **Nitride** brings Sine LP 24, Comp LP 24, Edge LP 24, Diode 18, Morph 12 and Phase Warp with their original feedback and saturation. Try Morph 12 at 50% for a notch, then compare Pairwise Morph at 50% for a band-pass.
+- **Kymogram** brings all 16 Z-plane models in their 12-pole form. Frequency moves the entire map, Transform changes resonance widths, and Morph travels between two designs. Pairwise plays Kymogram's coefficients through equivalent state-variable sections to keep fast sweeps stable.
 
-The original Model parameter keeps its 23 host automation steps. Each filter's new Instrument setting selects a Halide or Vernier model or returns to Studio. It saves with the preset and session. Choosing a Studio model in the browser returns control to Model and its automation.
+The original Model parameter keeps its 23 host automation steps. Each filter's new Instrument setting selects a Nitride or Kymogram model or returns to Studio. It saves with the preset and session. Choosing a Studio model in the browser returns control to Model and its automation.
 
 ## What it does
 

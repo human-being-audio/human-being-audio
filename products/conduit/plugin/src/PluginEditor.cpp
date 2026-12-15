@@ -16,11 +16,12 @@ hba::host::StudioAboutConfig makeAboutConfig() {
         ". Cross-Track Acoustic Force-Field: 24-band Bark stereo-azimuth spectral parting, 0-degree adaptive kick-sub "
         "phase lock, and sympathetic harmonic magnet.";
     cfg.headline = "Cross-Track Acoustic Force-Field & 0\xc2\xb0 Sub Phase Lock";
-    cfg.body = "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. "
-               "Conduit combines a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth "
-               "Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0\xc2\xb0 Adaptive Kick-Sub Phase Servo, "
-               "3-way fuzzy STN structural weighting, Sympathetic Magnet harmonics, and a lock-free 4-bus in-process "
-               "Peer Field Bus.";
+    cfg.body =
+        "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. "
+        "Phase Weld combines a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth "
+        "Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0\xc2\xb0 Adaptive Kick-Sub Phase Servo, "
+        "3-way fuzzy STN structural weighting, Sympathetic Magnet harmonics, and a lock-free 4-bus in-process "
+        "Peer Field Bus.";
     return cfg;
 }
 } // namespace

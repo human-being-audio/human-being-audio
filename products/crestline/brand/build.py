@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools", "uharfbuzz", "picosvg"]
 # ///
-"""Crestline's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Peak Mantle's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is the crestline itself: an un-dispersed peak rising past the horizon in faded ink, a
 crisp horizontal ceiling horizon bar in full ink, and the chirp-dispersed, ceiling-tamed ridge
@@ -46,5 +46,5 @@ def mark(pen: brand.Pen) -> str:
 
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "crestline", "crestline", mark, "Crestline")
-    print("Crestline logos and icons written")
+    brand.build(ROOT / "brand", "crestline", "peak mantle", mark, "Crestline")
+    print("Peak Mantle logos and icons written")

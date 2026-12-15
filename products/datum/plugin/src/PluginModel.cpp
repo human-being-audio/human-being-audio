@@ -353,11 +353,11 @@ void PluginModel::dragPatternMidi() {
     const double bpm = processor_.lastBpm();
     const auto bytes = Engine::encodePatternMidi(p, pat, bpm);
     const auto safe = juce::File::createLegalFileName(processor_.presets.currentName().empty()
-                                                          ? juce::String("Datum")
+                                                          ? juce::String("Kick Stencil")
                                                           : juce::String(processor_.presets.currentName()));
     const auto filename = safe + "_" + juce::String(juce::roundToInt(bpm)) + "bpm_" +
                           juce::Time::getCurrentTime().formatted("%H%M%S") + ".mid";
-    const auto file = hba::host::writeTempMidiFile("Datum", filename, bytes);
+    const auto file = hba::host::writeTempMidiFile("Kick Stencil", filename, bytes);
     if (!file.existsAsFile()) {
         juce::AlertWindow::showMessageBoxAsync(
             juce::MessageBoxIconType::WarningIcon, "MIDI export failed",

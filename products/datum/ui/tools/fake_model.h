@@ -100,7 +100,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::vector<std::string> favourites_;
     std::vector<hba::kit::Shape> shapes_;
     std::vector<Preset> bank_;
-    std::string name_ = "Datum Neuro 52Hz", clickName_;
+    std::string name_ = "Kick Stencil Neuro 52Hz", clickName_;
     TelemetrySnapshot visuals_{};
     std::shared_ptr<const HitPicture> picture_;
     std::vector<float> left_, right_, scLeft_, scRight_;
