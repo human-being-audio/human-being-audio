@@ -7,7 +7,7 @@ namespace hl {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/halide-logotype-on-dark.svg (width / 334).
-    auto cfg = hba::host::kitAboutConfig(1212.8f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1256.03f / 334.0f);
     cfg.wordmarkData = ui::brand::halide_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::halide_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::halide_mark_on_dark_svg.data;

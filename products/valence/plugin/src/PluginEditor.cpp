@@ -7,7 +7,7 @@
 namespace vl {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    auto cfg = hba::host::kitAboutConfig(852.0f / 184.0f); // brand/logo/valence-logotype-on-dark.svg
+    auto cfg = hba::host::kitAboutConfig(1511.59f / 334.0f); // brand/logo/valence-logotype-on-dark.svg
     cfg.wordmarkData = ui::brand::valence_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::valence_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::valence_mark_on_dark_svg.data;

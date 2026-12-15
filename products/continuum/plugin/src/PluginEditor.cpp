@@ -7,7 +7,7 @@ namespace cn {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/continuum-logotype-on-dark.svg is 1779.42 x 334 (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1779.42f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1617.26f / 334.0f);
     cfg.wordmarkData = ui::brand::continuum_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::continuum_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::continuum_tile_svg.data;

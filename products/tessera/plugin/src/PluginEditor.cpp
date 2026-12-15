@@ -8,7 +8,7 @@ namespace ts {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // Aspect ratio of brand/logo/tessera-logotype-on-dark.svg (width / 334).
-    auto cfg = hba::host::kitAboutConfig(1382.04f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1595.14f / 334.0f);
     cfg.wordmarkData = ui::brand::tessera_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::tessera_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::tessera_mark_on_dark_svg.data;

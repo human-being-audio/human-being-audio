@@ -7,7 +7,7 @@ namespace cr {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/crestline-logotype-on-dark.svg is 1530.17 x 334 (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1530.17f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1981.14f / 334.0f);
     cfg.wordmarkData = ui::brand::crestline_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::crestline_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::crestline_tile_svg.data;

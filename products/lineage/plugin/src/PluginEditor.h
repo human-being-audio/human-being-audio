@@ -9,7 +9,7 @@
 
 namespace ln {
 
-inline constexpr int kLogotypeWidth = 1520, kLogotypeHeight = 334;
+inline constexpr int kLogotypeWidth = 1494, kLogotypeHeight = 334;
 
 class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor, PluginModel, ui::Editor>,
                            public juce::FileDragAndDropTarget {
