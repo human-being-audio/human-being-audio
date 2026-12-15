@@ -131,6 +131,18 @@
       "test": "The wire's average spectrum falls 6 dB at the band's edges; the click centres where clickHz says",
       "seconds": 150,
       "reason": "Averages 32 hits for each of nine wire settings, as one hit's noise wanders too far; slowest under RealtimeSanitizer."
+    },
+    {
+      "product": "tract-form",
+      "test": "Dry audition: every factory sound stopped at the voice sum is finite, sounds and stays below full scale",
+      "seconds": 220,
+      "reason": "Renders all 100 factory presets twice, as designed and dry, for eight beats and a two-second tail at 48 kHz: 44 s on an M4, about 110 s estimated on a CI runner. RealtimeSanitizer plays every 25th."
+    },
+    {
+      "product": "tract-form",
+      "test": "Dry audition: stopping at the voice sum plays what Space at zero, its routes removed and Limit off play",
+      "seconds": 120,
+      "reason": "Renders all 100 factory presets twice for three seconds at 48 kHz and compares them sample for sample: 24 s on an M4, about 60 s estimated on a CI runner. RealtimeSanitizer plays every 25th."
     }
   ]
 }

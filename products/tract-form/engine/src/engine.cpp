@@ -165,6 +165,8 @@ struct Engine::Impl {
     std::atomic<double> lastBpm{120.0};
     std::atomic<int> osOverride{0};
     int activeOs = 2;
+    std::atomic<bool> dryAudition{false};
+    bool playingDry = false;
 
     std::array<Voice, kMaxVoices> voices{};
     std::vector<float> combPool;
@@ -676,6 +678,15 @@ struct Engine::Impl {
             activeOs = os;
         }
 
+        // Space left mid-tail would replay it when the audition ends.
+        const bool dry = dryAudition.load(std::memory_order_relaxed);
+        if (dry != playingDry) {
+            ensemble.reset();
+            phaser.reset();
+            echo.reset();
+            playingDry = dry;
+        }
+
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
             (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
@@ -746,7 +757,7 @@ struct Engine::Impl {
         const bool gainComp = params.on(ParamId::filtGainComp);
         const bool echoSync = params.on(ParamId::echoSync);
         const int echoDiv = params.choice(ParamId::echoDiv);
-        const bool limitOn = params.on(ParamId::limit);
+        const bool limitOn = params.on(ParamId::limit) && !dry;
         const double ceilingLin = hba::dsp::dbToGain(static_cast<double>(params[ParamId::ceiling]));
         const double bendRangeSt =
             static_cast<double>(kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))]);
@@ -1081,9 +1092,11 @@ struct Engine::Impl {
                 smoothChorusMix += paramAlpha * (chorusMix - smoothChorusMix);
                 smoothPhaserMix += paramAlpha * (phaserMix - smoothPhaserMix);
                 smoothEchoMix += paramAlpha * (echoMix - smoothEchoMix);
-                ensemble.process(sampleRate, smoothChorusMix, chorusDepth, chorusRate, sampleL, sampleR);
-                phaser.process(sampleRate, smoothPhaserMix, phaserRate, phaserFb, sampleL, sampleR);
-                echo.process(sampleRate, smoothEchoMix, echoSec, echoFb, echoDiff, echoDamp, sampleL, sampleR);
+                if (!dry) {
+                    ensemble.process(sampleRate, smoothChorusMix, chorusDepth, chorusRate, sampleL, sampleR);
+                    phaser.process(sampleRate, smoothPhaserMix, phaserRate, phaserFb, sampleL, sampleR);
+                    echo.process(sampleRate, smoothEchoMix, echoSec, echoFb, echoDiff, echoDamp, sampleL, sampleR);
+                }
 
                 // Sample-rate-invariant smooth output gain trim (~5 ms)
                 smoothOutGain += gainAlpha * (targetOutGain - smoothOutGain);
@@ -1218,6 +1231,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
 void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING {
     impl_->osOverride.store(factor, std::memory_order_relaxed);
+}
+
+void Engine::setDryAudition(bool dry) noexcept HBA_NONBLOCKING {
+    impl_->dryAudition.store(dry, std::memory_order_relaxed);
 }
 
 int Engine::latencyForOversampling(int factor) noexcept HBA_NONBLOCKING {

@@ -59,6 +59,10 @@ class Engine {
     void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
     static int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING;
 
+    // The dry audition, for tests and tf-render: the voices summed at the output level, with no Space (Ensemble,
+    // Phaser, Crystal Echo) and no limiter. Not a parameter, so no host, preset or session can reach it.
+    void setDryAudition(bool dry) noexcept HBA_NONBLOCKING;
+
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setFseq(const Fseq& fseq) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
