@@ -5,6 +5,7 @@
 
 #include <hba/core/wav.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -181,6 +182,21 @@ TEST_CASE("Mix Lock preserves Send/Return mix across preset loads, Undo, and A/B
 
     model.toggleAB();
     CHECK(model.get(rc::ParamId::mix) == Catch::Approx(0.55f));
+}
+
+TEST_CASE("A bypassed Recoil meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<rc::PluginProcessor>();
+    const auto take = hba::host::meterBypassed<rc::ui::Visuals>(*proc);
+    CHECK(take.faults() == "");
+    const auto& played = take.playedFrame.engine;
+    const auto& rest = take.bypassedFrame.engine;
+    CHECK(rest.sampleRate == 48000.0f);
+    CHECK_FALSE(rest.phraseActive);
+    CHECK(rest.fusion == 0.0f);
+    CHECK(rest.envLevel == 0.0f);
+    CHECK(rest.hitSlotCount == played.hitSlotCount);
+    CHECK(rest.activeSourceKind == played.activeSourceKind);
 }
 
 TEST_CASE("Effect bus layouts support Stereo, Mono, Mono->Stereo, and Sidechain", "[plugin]") {

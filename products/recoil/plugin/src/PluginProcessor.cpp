@@ -102,6 +102,19 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
         if (event.numBytes <= 3)
             handleMidi(event.getMessage());
     midi.clear();
+    if (channels < 1)
+        return;
+    // What the engine reports once emptied, as it is when the bypass ends: the captured hits and the dropped sample
+    // stay, nothing plays.
+    TelemetrySnapshot rest = engine_.telemetry();
+    rest.active = false;
+    rest.phraseActive = false;
+    rest.phraseProgress = 0.0f;
+    rest.fusion = 0.0f;
+    rest.envLevel = 0.0f;
+    rest.detectorEnvDb = TelemetrySnapshot{}.detectorEnvDb;
+    rest.outPeakL = rest.outPeakR = 0.0f;
+    analysis.pushBypassed(buffer.getReadPointer(0), buffer.getReadPointer(channels - 1), buffer.getNumSamples(), rest);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
