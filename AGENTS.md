@@ -2,9 +2,9 @@
 
 ## Rule Zero — Originality by Design
 
-**Invent first. Engineer meticulously. Make it musical.**
+**Invent first. Engineer meticulously. Make it worth hearing.**
 
-Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.md#rule-zero). Name the original contribution, compare it with the strongest alternatives and explain what musicians gain. If the difference cannot justify a separate product, recommend a preset, an existing product change, further research or stopping.
+Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.md#rule-zero). Name the original contribution, compare it with the strongest alternatives and explain what it gives anyone who works by ear: producers, musicians, composers, sound designers and engineers, in music, film, television, games or any other audio work. If the difference cannot justify a separate product, recommend a preset, an existing product change, further research or stopping.
 
 ## Product design
 - Apply the [HBA Product Rules](docs/HBA-Product-Rules.md) to instruments and effects. For interaction changes, run the relevant playability checks and state which devices and hosts remain untested.

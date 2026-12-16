@@ -411,6 +411,26 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(repo_rules.long_guide_lines(root),
                              [f"AGENTS.md:3: {cap + 10} characters: - `x.h` " + "b" * 52])
 
+    def test_every_copy_of_the_credo_says_what_the_standard_says(self):
+        drift = repo_rules.credo_drift()
+        if drift:
+            self.fail(f"Rule Zero's motto is {repo_rules.CREDO_SOURCE}'s: reword it there first, then make each copy "
+                      "below say the same words:\n" + "\n".join(drift))
+
+    def test_credo_drift_names_each_copy_that_differs(self):
+        motto = "**Invent first. Engineer meticulously. Make it worth hearing.**\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {repo_rules.CREDO_SOURCE: motto, repo_rules.AGENTS_GUIDE: motto,
+                               "docs/HBA-Product-Brief.md": motto.replace("worth hearing", "musical"),
+                               "docs/HBA-Product-Rules.md": "Rule Zero, reworded.\n"})
+            self.assertEqual(repo_rules.credo_drift(root),
+                             ["docs/HBA-Product-Brief.md: Invent first. Engineer meticulously. Make it musical.",
+                              "docs/HBA-Product-Rules.md: no motto"])
+            (root / repo_rules.CREDO_SOURCE).write_text("No motto here.\n", encoding="utf-8")
+            self.assertEqual(repo_rules.credo_drift(root),
+                             [f"{repo_rules.CREDO_SOURCE}: no 'Invent first. Engineer meticulously. ...' motto"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}},
                              "archive": {"ab": {"name": "Ab", "companions": {"AbLink": {"name": "Ab Link"},
