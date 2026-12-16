@@ -8,7 +8,10 @@ import type { SculptureFormId } from "../../lib/catalog.ts";
 export const TWIST_HINT = "drag to twist · tap to hit";
 
 const GESTURE_HINTS = {
+  chladni: "drag to pull the string · let go to pluck",
+  membrane: "tap to strike · hold to mute",
   monoliths: "swipe to slice · tap to stutter",
+  pendulum: "tap to drop a ball · hold to drop more",
   piston: "hold to load · let go to kick",
   rings: "drag to steer the poles · flick to spin",
   roll: "drag to turn the roll · tap to toggle a note",
