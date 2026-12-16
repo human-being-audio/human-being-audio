@@ -203,6 +203,14 @@ std::vector<TrackFile> splitMidi(std::span<const std::uint8_t> bytes, Grid grid)
     if (!grid.valid())
         throw Error("Unsupported MIDI tempo or meter.");
     const double scale = resolution / double(file.getTimeFormat());
+    bool generalMidi = false;
+    for (int i = 0; i < file.getNumTracks(); ++i)
+        for (auto* e : *file.getTrack(i))
+            if (const auto& m = e->message; m.isSysEx() && m.getSysExDataSize() == 4) {
+                // Universal non-real-time, any device: General MIDI 1 or 2 System On.
+                const auto* d = m.getSysExData();
+                generalMidi |= d[0] == 0x7e && d[2] == 0x09 && (d[3] == 0x01 || d[3] == 0x03);
+            }
     std::vector<TrackFile> result;
     for (int i = 0; i < file.getNumTracks(); ++i) {
         auto* track = file.getTrack(i);
@@ -241,7 +249,7 @@ std::vector<TrackFile> splitMidi(std::span<const std::uint8_t> bytes, Grid grid)
             Clip clip{grid, int(std::ceil(ticks / grid.ticks())), std::move(groups[ch - 1])};
             clip.drums = ch == 10;
             clip.bends = std::move(bends[ch - 1]);
-            result.push_back({std::make_shared<Clip>(std::move(clip)), ch, name});
+            result.push_back({std::make_shared<Clip>(std::move(clip)), ch, name, generalMidi});
         }
     }
     if (result.empty())
