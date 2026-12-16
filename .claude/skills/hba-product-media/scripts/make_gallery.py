@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.5.5", "pillow==13.0.0"]
+# ///
 """Cut the gallery shots and the catalogue card from the stills, encode them to WebP inside the site's budget,
 and print the gallery entries for web/lib/media.ts (labels and alt text are yours to write).
 
@@ -17,9 +21,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from media_common import TITLE_BAR_PX, close_filter, load_json, take, work_dir  # noqa: E402
+from media_common import TITLE_BAR_PX, close_filter, load_json, take, work_dir
 
 BUDGET = 400 * 1024
 REPO = Path(subprocess.run(["git", "-C", str(Path(__file__).parent), "rev-parse", "--show-toplevel"],

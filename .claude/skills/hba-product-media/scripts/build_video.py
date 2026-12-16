@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.5.5"]
+# ///
 """Cut a product video from the Live takes: shots start on downbeats, the lossless take audio is joined at the
 same bar lines, caption PNGs are overlaid. Writes <work>/edit/out/master.mov (ProRes 422 HQ, 1920x1080, 30 fps),
 master-raw.wav (float, unmastered) and edl.json. finish_video.sh masters and encodes it.
@@ -17,9 +21,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from media_common import (SR, close_filter, detail_filter, load_json, take, wide_filter, work_dir,  # noqa: E402
+from media_common import (SR, close_filter, detail_filter, load_json, take, wide_filter, work_dir,
                           write_wav)
 
 FPS = 30

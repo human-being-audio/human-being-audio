@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from delivery import FF, OUTPUT, REMOTION, check
-from sessions import DEST, FRAMES, prepare, scripts, vtt
+from delivery import FF, OUTPUT, REMOTION, check  # noqa: E402  # direct script invocation from film/
+from sessions import DEST, FRAMES, prepare, scripts, vtt  # noqa: E402  # direct script invocation from film/
 
 PROFILE = (dict(OUTPUT[0], width=1920, height=1080, nb_frames=str(FRAMES)), OUTPUT[1])
 BUILD = Path("build/episodes")

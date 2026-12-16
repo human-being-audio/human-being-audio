@@ -19,7 +19,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import macro as m, main, move_routes, own_routes, set_macros  # noqa: E402
+from macros_lib import macro as m, main, move_routes, own_routes, set_macros  # noqa: E402  # standalone CLI bootstrap
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.10"
-# dependencies = ["numpy"]
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.5.5"]
 # ///
 """Audit every factory preset's macros: render each preset at rest and with each macro at half and full
 travel, and check that every macro is audible across its whole travel without jumping the level, that the

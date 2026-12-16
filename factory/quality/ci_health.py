@@ -26,8 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import native  # noqa: E402  (shares the catalogue and the macOS ranking)
+import native
 
 WORKFLOW = "native.yml"
 CACHE_QUOTA = 10 * 1024**3

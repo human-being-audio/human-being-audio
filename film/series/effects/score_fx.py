@@ -15,7 +15,7 @@ from scipy import ndimage, signal
 FILM = Path(__file__).resolve().parents[2]
 BIN = FILM / 'build/effects'
 sys.path.insert(0, str(FILM / 'music'))
-from score import BAR, BEAT, METER, SR, dbfs, edge, eq, gain, peak, put
+from score import BAR, BEAT, METER, SR, dbfs, edge, eq, gain, peak, put  # noqa: E402  # direct script invocation from film/
 
 FOUR = BAR * 4
 CUTS = {

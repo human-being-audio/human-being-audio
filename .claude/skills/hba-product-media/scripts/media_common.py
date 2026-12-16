@@ -2,6 +2,8 @@
 
 Capture geometry: rec/snap capture the whole 2560x1440-pt display at 2x (5120x2880 px). A plug-in window at
 (x, y, w, h) pt has a 19-pt title bar, so its content starts at (2x, 2y + 38) px and is 2w x (2h - 38) px.
+
+Requires numpy (declared by each calling script's PEP 723 header and setup.sh).
 """
 import json
 import re

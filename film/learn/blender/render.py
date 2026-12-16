@@ -10,8 +10,8 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).parent))
-from diagrams import create
-from measure import FRAMES
+from diagrams import create  # noqa: E402  # Blender -P omits script directory
+from measure import FRAMES  # noqa: E402  # Blender -P omits script directory
 
 BUILD = Path(__file__).resolve().parents[2] / "build/learn"
 slug, letters, *preview = sys.argv[sys.argv.index("--") + 1 :]

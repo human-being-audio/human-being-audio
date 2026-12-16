@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["cbor2==6.3.0", "mido==1.3.3"]
+# ///
 """Score Afterbar's saved experiments offline. Dependencies are cbor2 and mido."""
 
 import json

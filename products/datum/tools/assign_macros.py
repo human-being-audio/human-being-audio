@@ -47,7 +47,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros  # noqa: E402
+from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"

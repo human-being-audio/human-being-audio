@@ -17,7 +17,7 @@ from typing import Callable, Collection, Iterable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "factory"))
-import catalog  # noqa: E402
+import catalog  # noqa: E402  # standalone CLI bootstrap
 
 COMMENT_SCOPE = ("products/", "modules/", "research/", "factory/", "cmake/", "design/", ".github/")
 _VENDORED_SEGMENTS = {"third_party", "libs"}

@@ -23,8 +23,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
-from factory import catalog
-from research.performance.metrics import summarize
+from factory import catalog  # noqa: E402  # standalone CLI bootstrap
+from research.performance.metrics import summarize  # noqa: E402  # standalone CLI bootstrap
 
 ROLES = {
     "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand", "varactor"),

@@ -9,7 +9,7 @@ import bpy
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
-from shots import FRAMES, RIBS, camera, rib
+from shots import FRAMES, RIBS, camera, rib  # noqa: E402  # Blender -P omits script directory
 
 OUT = Path(__file__).resolve().parents[1] / "public" / "metal"
 OUT.mkdir(exist_ok=True, parents=True)

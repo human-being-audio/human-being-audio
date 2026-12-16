@@ -11,8 +11,8 @@ import bpy
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "blender")]
-from kinetics import FRAMES
-from sculpture import build
+from kinetics import FRAMES  # noqa: E402  # Blender -P omits script directory
+from sculpture import build  # noqa: E402  # Blender -P omits script directory
 
 base = HERE.parents[2] / "build/learn/track"
 output = base / "blender"

@@ -52,8 +52,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, motion_matrix, motion_problems, parse, parse_routes  # noqa: E402
-from macros_lib import dumps  # noqa: E402,F401  (tools/build_presets.py writes the presets through it)
+from macros_lib import dumps as dumps, main, motion_matrix, motion_problems, parse, parse_routes  # noqa: E402  # standalone CLI bootstrap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"

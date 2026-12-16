@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "factory"))
-import catalog  # noqa: E402
+import catalog  # noqa: E402  # standalone CLI bootstrap
 FIXTURES = Path(__file__).with_name("fixtures") / "released-names"
 _TAG = re.compile(r"([a-z0-9-]+)/v(\d+)\.(\d+)\.(\d+)")
 

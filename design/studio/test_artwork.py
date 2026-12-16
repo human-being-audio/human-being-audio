@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.10"
-# dependencies = ["Pillow"]
+# requires-python = ">=3.11"
+# dependencies = ["pillow==13.0.0"]
 # ///
 """Check the actual artwork loaded by the two installers and About screens."""
 from pathlib import Path

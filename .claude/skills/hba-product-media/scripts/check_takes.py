@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.5.5"]
+# ///
 """Check takes before editing: is the take complete, where is bar 1, is the plug-in window where the edit
 expects it, is there sound everywhere it should be (no dropouts) and nowhere it shouldn't (no drone between
 hits), and how many bars are usable.
@@ -12,9 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from media_common import SR, take  # noqa: E402
+from media_common import SR, take
 
 
 def png_size(path):

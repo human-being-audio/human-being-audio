@@ -3,18 +3,16 @@ import csv
 import gzip
 import io
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from factory import catalog  # noqa: E402
-from research.performance.metrics import summarize  # noqa: E402
-from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial  # noqa: E402
-from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, plan, run, validate  # noqa: E402
+from factory import catalog
+from research.performance.metrics import summarize
+from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial
+from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, plan, run, validate
 
 
 def probe():

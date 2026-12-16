@@ -1,14 +1,12 @@
 import contextlib
 import io
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import macros_lib  # noqa: E402
-from macros_lib import route  # noqa: E402
+from factory import macros_lib
+from factory.macros_lib import route
 
 EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
 NAMES = ["Open", "Bite", "Drive", "Sweep", "Tail", "Weight", "Width", "Space"]

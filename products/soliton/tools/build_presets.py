@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import dumps, macro_problems, non_clamping_dir, rest, route  # noqa: E402
+from macros_lib import dumps, macro_problems, non_clamping_dir, rest, route  # noqa: E402  # standalone CLI bootstrap
 
 BASE = {}
 rest(BASE)

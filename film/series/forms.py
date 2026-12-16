@@ -7,7 +7,7 @@ import bpy
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
-from motion import FAMILIES, camera, form
+from motion import FAMILIES, camera, form  # noqa: E402  # Blender -P omits script directory
 
 root = Path(__file__).resolve().parents[1]
 scene = bpy.context.scene

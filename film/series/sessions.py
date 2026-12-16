@@ -13,8 +13,8 @@ from scipy import signal
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from finish import RATE, RELEASED, SPF, cue, features, srt
-from voice import take
+from finish import RATE, RELEASED, SPF, cue, features, srt  # noqa: E402  # direct script invocation from film/
+from voice import take  # noqa: E402  # direct script invocation from film/
 
 FRAMES = 1680
 DEST = Path("public/sessions")

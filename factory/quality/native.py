@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import catalog  # noqa: E402
+import catalog  # noqa: E402  # standalone CLI bootstrap
 
 ROOT = Path(__file__).resolve().parents[2]
 # native.yml and the actions its Ubuntu, RealtimeSanitizer and Windows jobs run for each product of a batch.

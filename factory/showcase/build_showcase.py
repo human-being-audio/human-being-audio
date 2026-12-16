@@ -26,7 +26,7 @@ WEB_AUDIO_DIR = REPO_ROOT / "web" / "public" / "audio"
 WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
 # One list of the products with clips, shared with the CI planner.
 sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
-from native import SHOWCASE_PRODUCTS, catalog  # noqa: E402
+from native import SHOWCASE_PRODUCTS, catalog  # noqa: E402  # standalone CLI bootstrap
 PEAK_BARS = 64
 
 

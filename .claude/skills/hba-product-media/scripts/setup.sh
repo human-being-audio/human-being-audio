@@ -13,7 +13,7 @@ for tool in rec snap; do
 done
 if [ ! -x "$home/venv/bin/python" ]; then
   python3 -m venv "$home/venv"
-  "$home/venv/bin/pip" install -q numpy pillow
+  "$home/venv/bin/pip" install -q numpy==2.5.5 pillow==13.0.0
 fi
 for t in ffmpeg cwebp node; do command -v $t >/dev/null || echo "missing: $t (brew install ffmpeg webp node)"; done
 echo "bin: $home/bin   python: $home/venv/bin/python"
