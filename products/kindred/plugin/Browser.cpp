@@ -1716,7 +1716,7 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
         for (int f = 0; f < kPadFieldCount; ++f)
             pad.values[static_cast<std::size_t>(f)] = p[padParam(static_cast<int>(i), static_cast<PadField>(f))];
         pad.values[kPadFieldCount] = p[ParamId::tune];
-        pad.values[kPadFieldCount + 1] = p[ParamId::stretch];
+        pad.values[kPadFieldCount + 1] = p[ParamId::speed];
         pad.values[kPadFieldCount + 2] = p[ParamId::bodyLevel];
         pad.values[kPadFieldCount + 3] = p[ParamId::airLevel];
         pad.values[kPadFieldCount + 4] = p[ParamId::matchHits];

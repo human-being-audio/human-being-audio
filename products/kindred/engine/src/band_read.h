@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A file read at any speed without folding back, and the windowed read heads Classic's tape and the interim grain
+// reader are made of.
+#pragma once
+
+#include "convert.h"
+#include <hba/dsp/nonblocking.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <numbers>
+#include <vector>
+
+namespace kd::detail {
+
+inline constexpr double kEndless = std::numeric_limits<double>::infinity();
+
+// The raised-cosine fade, 0 at x = 0 to 1 at x = 1: rise(x) + rise(1 - x) = 1, so a fade in under a fade out of the
+// same length keeps the level.
+inline double rise(double x) noexcept HBA_NONBLOCKING {
+    return .5 - .5 * std::cos(std::numbers::pi * std::clamp(x, 0.0, 1.0));
+}
+
+inline double blackmanHarris(double x) noexcept HBA_NONBLOCKING {
+    const double w = std::numbers::pi * x;
+    return .35875 + .48829 * std::cos(w) + .14128 * std::cos(2 * w) + .01168 * std::cos(3 * w);
+}
+inline double sinc(double x) noexcept HBA_NONBLOCKING {
+    return x == 0 ? 1.0 : std::sin(std::numbers::pi * x) / (std::numbers::pi * x);
+}
+
+// The read's low-pass: a Blackman-Harris windowed sinc `2 Radius` taps wide, tabulated finely enough to interpolate.
+// The window's main lobe spans 8 / Radius of the band, so centred that far below the Nyquist frequency the cutoff
+// stops everything from it on. A read faster than the file widens the kernel by its speed, lowering it to match.
+template <int Radius> struct Kernel {
+    static constexpr int kRadius = Radius, kPerTap = 512;
+    static constexpr double kCutoff = 1 - 4. / Radius;
+    std::array<float, kRadius * kPerTap + 2> table{};
+    Kernel() {
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            const double x = static_cast<double>(i) / kPerTap;
+            table[i] = x < kRadius ? static_cast<float>(kCutoff * sinc(kCutoff * x) * blackmanHarris(x / kRadius)) : 0;
+        }
+    }
+    float at(double x) const noexcept HBA_NONBLOCKING {
+        const double u = std::abs(x) * kPerTap;
+        const auto i = static_cast<std::size_t>(u);
+        if (i + 1 >= table.size())
+            return 0;
+        const auto t = static_cast<float>(u - static_cast<double>(i));
+        return table[i] + t * (table[i + 1] - table[i]);
+    }
+};
+// At 48 kHz the passband reaches 18 kHz; from 96 kHz up, half the taps still pass past 24 kHz.
+inline const Kernel<32> kNarrow;
+inline const Kernel<16> kWide;
+
+// The file one octave lower: low-passed below the lower rate's Nyquist (128 taps) and every other frame kept, so its
+// frame j is the source's frame 2j.
+inline Planes halve(const Planes& in) {
+    constexpr int radius = 64;
+    static const auto taps = [] {
+        // Stopping all from the lower rate's Nyquist frequency on.
+        constexpr double cutoff = .5 - 4. / (radius + 1);
+        std::array<double, 2 * radius + 1> h{};
+        double sum = 0;
+        for (int t = -radius; t <= radius; ++t) {
+            const auto x = static_cast<double>(t);
+            sum += h[static_cast<std::size_t>(t + radius)] =
+                cutoff * sinc(cutoff * x) * blackmanHarris(x / (radius + 1));
+        }
+        for (auto& v : h)
+            v /= sum;
+        return h;
+    }();
+    const auto n = std::ssize(in.left);
+    Planes out;
+    out.left.resize(static_cast<std::size_t>((n + 1) / 2));
+    out.right.resize(out.left.size());
+    for (std::ptrdiff_t j = 0; j < std::ssize(out.left); ++j) {
+        double l = 0, r = 0;
+        for (std::ptrdiff_t t = -radius; t <= radius; ++t) {
+            const auto i = 2 * j + t;
+            if (i < 0 || i >= n)
+                continue;
+            const double w = taps[static_cast<std::size_t>(t + radius)];
+            l += w * in.left[static_cast<std::size_t>(i)];
+            r += w * in.right[static_cast<std::size_t>(i)];
+        }
+        out.left[static_cast<std::size_t>(j)] = static_cast<float>(l);
+        out.right[static_cast<std::size_t>(j)] = static_cast<float>(r);
+    }
+    return out;
+}
+
+// The octave a read `speed` times as fast takes, of the `octaves` below the file: the slowest at which it reads no
+// faster than twice its own rate.
+inline int octaveFor(std::size_t octaves, double speed) noexcept HBA_NONBLOCKING {
+    return speed < 2 ? 0 : std::min(static_cast<int>(std::log2(speed)), static_cast<int>(octaves));
+}
+
+// Two planes' frames [lo, hi) at `q`, read `widen` times as fast as their rate: a frame itself on a whole frame at
+// their own rate, otherwise band-limited. Inside the frames the kernel's weights are scaled to sum to one, so a level
+// passes exactly; outside them is silence.
+template <int Radius>
+Frame read(const Kernel<Radius>& kernel, const float* left, const float* right, std::ptrdiff_t lo, std::ptrdiff_t hi,
+           double q, double widen) noexcept HBA_NONBLOCKING {
+    const double whole = std::floor(q);
+    const auto i = static_cast<std::ptrdiff_t>(whole);
+    widen = std::max(1.0, widen);
+    if (q == whole && widen == 1)
+        return i >= lo && i < hi ? Frame{left[i], right[i]} : Frame{};
+    const double reach = Radius * widen;
+    const auto low = static_cast<std::ptrdiff_t>(std::ceil(q - reach)),
+               high = static_cast<std::ptrdiff_t>(std::floor(q + reach));
+    const auto first = std::max(lo, low), last = std::min(hi - 1, high);
+    double l = 0, r = 0, sum = 0;
+    for (auto k = first; k <= last; ++k) {
+        const double w = kernel.at((static_cast<double>(k) - q) / widen);
+        sum += w;
+        l += w * left[k];
+        r += w * right[k];
+    }
+    const double norm = first == low && last == high && sum > 0 ? 1 / sum : 1 / widen;
+    return {static_cast<float>(l * norm), static_cast<float>(r * norm)};
+}
+
+// One read head: Classic's tape, or a grain. Its window fades in over `in` and out over the last `out` of `len`
+// frames; a cut fades it out from wherever it is.
+struct Reader {
+    bool active = false;
+    int octave = 0;
+    // A reader whose age is below zero waits that many frames before it starts.
+    double pos = 0, age = 0, len = kEndless, in = 0, out = 0;
+    double cutLeft = 0, cutLen = 0, cutFrom = 1;
+    double gain() const noexcept HBA_NONBLOCKING {
+        if (age < 0 || !(age < len))
+            return 0;
+        double g = 1;
+        if (in > 0 && age < in)
+            g *= rise(age / in);
+        if (out > 0 && len - age < out)
+            g *= rise((len - age) / out);
+        if (cutLen > 0)
+            g *= cutFrom * rise(cutLeft / cutLen);
+        return g;
+    }
+    // Ends within `frames`, from the level it has now; never later than it would have.
+    void cut(double frames) noexcept HBA_NONBLOCKING {
+        if (!active)
+            return;
+        if (frames < 1) {
+            active = false;
+            return;
+        }
+        if ((cutLen > 0 && cutLeft <= frames) || len - age <= frames)
+            return;
+        cutFrom = cutLen > 0 ? cutFrom * rise(cutLeft / cutLen) : 1;
+        cutLen = cutLeft = frames;
+    }
+    // One frame on, the head moving `by` frames of the file.
+    void advance(double by) noexcept HBA_NONBLOCKING {
+        if (age < 0) {
+            age += 1;
+            return;
+        }
+        pos += by;
+        age += 1;
+        if (cutLen > 0)
+            cutLeft -= 1;
+        if (!(age < len) || (cutLen > 0 && cutLeft <= 0))
+            active = false;
+    }
+};
+
+inline constexpr std::size_t kReaders = 8;
+
+// The read heads a voice plays with, summed through their windows.
+struct Readers {
+    std::array<Reader, kReaders> all{};
+    int lead = -1; // the tape, or the youngest grain
+
+    // A free reader, else the quietest, reading from `at` in octave `octave`.
+    int spawn(int octave, double at, double len, double in, double out, double delay = 0) noexcept HBA_NONBLOCKING {
+        std::size_t slot = 0;
+        double least = 2;
+        for (std::size_t i = 0; i < kReaders; ++i) {
+            if (!all[i].active) {
+                slot = i;
+                break;
+            }
+            if (const double g = all[i].gain(); g < least) {
+                least = g;
+                slot = i;
+            }
+        }
+        auto& r = all[slot];
+        r = Reader{};
+        r.active = true;
+        r.octave = octave;
+        r.age = -delay;
+        r.pos = at;
+        r.len = std::max(1.0, len);
+        r.in = std::clamp(in, 0.0, r.len);
+        r.out = std::clamp(out, 0.0, r.len - r.in);
+        return static_cast<int>(slot);
+    }
+    Reader* leader() noexcept HBA_NONBLOCKING {
+        return lead >= 0 && all[static_cast<std::size_t>(lead)].active ? &all[static_cast<std::size_t>(lead)] : nullptr;
+    }
+    void cut(double frames) noexcept HBA_NONBLOCKING {
+        for (auto& r : all)
+            r.cut(frames);
+    }
+};
+
+} // namespace kd::detail

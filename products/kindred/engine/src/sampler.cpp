@@ -2,8 +2,8 @@
 #include "kd/sampler.h"
 #include "kd/hit_level.h"
 #include "convert.h"
+#include "interim_grains.h"
 #include <hba/dsp/control.h>
-#include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/sample_exchange.h>
 
@@ -72,7 +72,7 @@ PadPlay PadPlay::of(const Params& p, std::size_t pad, double rate) noexcept HBA_
     out.gain = hba::dsp::dbToGain(v(PadField::level));
     out.pan = std::clamp(v(PadField::pan), -1.0, 1.0);
     out.tune = padTune(p, i);
-    out.stretch = padStretch(p, i);
+    out.speed = padSpeed(p, i);
     out.start = v(PadField::start);
     out.loop = v(PadField::loop);
     out.end = v(PadField::end);
@@ -81,7 +81,8 @@ PadPlay PadPlay::of(const Params& p, std::size_t pad, double rate) noexcept HBA_
     out.times = {std::max(0.0, v(PadField::attack)) * ms, std::max(0.0, v(PadField::hold)) * ms,
                  std::max(0.0, v(PadField::decay)) * ms, std::max(1.0, v(PadField::release) * ms), ms};
     out.mode = padMode(p, i);
-    out.time = timeMode(p, i);
+    out.engine = padEngine(p, i);
+    out.reading = readSpeed(out.engine, out.tune, out.speed);
     out.reverse = p.on(padParam(i, PadField::reverse));
     out.choke = p.choice(padParam(i, PadField::choke));
     out.bus = p.choice(padParam(i, PadField::bus));
@@ -94,174 +95,16 @@ std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBL
 
 namespace {
 using detail::Frame;
+using detail::kEndless;
 using detail::PreparedClip;
+using detail::Readers;
+using detail::rise;
 using hba::dsp::Ramp;
 using Ticket = std::uint64_t;
 
-// Stretch's grains: 40 ms, each fading out over its second half while the next, laid where the time head is and
-// moved within 12 ms onto the waveform playing, fades in. Shorter grains smear a hit's body less; longer ones keep a
-// pitched sound's tone.
-constexpr double kGrainMs = 40, kGrainFade = .5, kSearchMs = 12, kMinGrain = 8;
-constexpr std::size_t kReaders = 8;
-constexpr double kEndless = std::numeric_limits<double>::infinity();
-
-// The raised-cosine fade, 0 at x = 0 to 1 at x = 1: rise(x) + rise(1 - x) = 1, so a fade in under a fade out of the
-// same length keeps the level.
-double rise(double x) noexcept HBA_NONBLOCKING {
-    return .5 - .5 * std::cos(std::numbers::pi * std::clamp(x, 0.0, 1.0));
-}
-
-double blackmanHarris(double x) noexcept HBA_NONBLOCKING {
-    const double w = std::numbers::pi * x;
-    return .35875 + .48829 * std::cos(w) + .14128 * std::cos(2 * w) + .01168 * std::cos(3 * w);
-}
-double sinc(double x) noexcept HBA_NONBLOCKING {
-    return x == 0 ? 1.0 : std::sin(std::numbers::pi * x) / (std::numbers::pi * x);
-}
-
-// The read's low-pass: a Blackman-Harris windowed sinc `2 Radius` taps wide, tabulated finely enough to interpolate.
-// The window's main lobe spans 8 / Radius of the band, so centred that far below the Nyquist frequency the cutoff
-// stops everything from it on. A read faster than the clip widens the kernel by its speed, lowering it to match.
-template <int Radius> struct Kernel {
-    static constexpr int kRadius = Radius, kPerTap = 512;
-    static constexpr double kCutoff = 1 - 4. / Radius;
-    std::array<float, kRadius * kPerTap + 2> table{};
-    Kernel() {
-        for (std::size_t i = 0; i < table.size(); ++i) {
-            const double x = static_cast<double>(i) / kPerTap;
-            table[i] = x < kRadius ? static_cast<float>(kCutoff * sinc(kCutoff * x) * blackmanHarris(x / kRadius)) : 0;
-        }
-    }
-    float at(double x) const noexcept HBA_NONBLOCKING {
-        const double u = std::abs(x) * kPerTap;
-        const auto i = static_cast<std::size_t>(u);
-        if (i + 1 >= table.size())
-            return 0;
-        const auto t = static_cast<float>(u - static_cast<double>(i));
-        return table[i] + t * (table[i + 1] - table[i]);
-    }
-};
-// At 48 kHz the passband reaches 18 kHz; from 96 kHz up, half the taps still pass past 24 kHz.
-const Kernel<32> kNarrow;
-const Kernel<16> kWide;
-
-// The clip one octave lower: low-passed below the lower rate's Nyquist (128 taps) and every other frame kept, so its
-// frame j is the source's frame 2j.
-std::vector<Frame> halve(const std::vector<Frame>& in) {
-    constexpr int radius = 64;
-    static const auto taps = [] {
-        // Stopping all from the lower rate's Nyquist frequency on.
-        constexpr double cutoff = .5 - 4. / (radius + 1);
-        std::array<double, 2 * radius + 1> h{};
-        double sum = 0;
-        for (int t = -radius; t <= radius; ++t) {
-            const auto x = static_cast<double>(t);
-            sum += h[static_cast<std::size_t>(t + radius)] =
-                cutoff * sinc(cutoff * x) * blackmanHarris(x / (radius + 1));
-        }
-        for (auto& v : h)
-            v /= sum;
-        return h;
-    }();
-    const auto n = static_cast<std::ptrdiff_t>(in.size());
-    std::vector<Frame> out(static_cast<std::size_t>((n + 1) / 2));
-    for (std::ptrdiff_t j = 0; j < std::ssize(out); ++j) {
-        double l = 0, r = 0;
-        for (std::ptrdiff_t t = -radius; t <= radius; ++t) {
-            const auto i = 2 * j + t;
-            if (i < 0 || i >= n)
-                continue;
-            const double w = taps[static_cast<std::size_t>(t + radius)];
-            l += w * in[static_cast<std::size_t>(i)].left;
-            r += w * in[static_cast<std::size_t>(i)].right;
-        }
-        out[static_cast<std::size_t>(j)] = {static_cast<float>(l), static_cast<float>(r)};
-    }
-    return out;
-}
-
-// The octave a read `step` frames a frame takes: the slowest at which it reads no faster than twice its own rate.
-int octaveFor(const PreparedClip& c, double step) noexcept HBA_NONBLOCKING {
-    return step < 2 ? 0 : std::min(static_cast<int>(std::log2(step)), static_cast<int>(c.octaves.size()));
-}
-
-// The clip `p` frames into the order it plays, read `step` frames a frame from octave `octave`: the frame itself on a
-// whole frame at the clip's own rate, otherwise band-limited, so a read up to 256 times as fast folds nothing back.
-template <int Radius>
-Frame read(const Kernel<Radius>& kernel, const PreparedClip& c, int octave, double p, double step,
-           bool reverse) noexcept HBA_NONBLOCKING {
-    const auto& a = octave ? c.octaves[static_cast<std::size_t>(octave - 1)] : c.audio;
-    const auto n = std::ssize(a);
-    const double from = reverse ? static_cast<double>(c.audio.size() - 1) - p : p;
-    const double q = std::ldexp(from, -octave);
-    const double whole = std::floor(q);
-    const auto i = static_cast<std::ptrdiff_t>(whole);
-    const double widen = std::max(1.0, std::ldexp(step, -octave));
-    if (q == whole && widen == 1)
-        return i >= 0 && i < n ? a[static_cast<std::size_t>(i)] : Frame{};
-    const double reach = Radius * widen;
-    const auto low = static_cast<std::ptrdiff_t>(std::ceil(q - reach)),
-               high = static_cast<std::ptrdiff_t>(std::floor(q + reach));
-    const auto first = std::max<std::ptrdiff_t>(0, low), last = std::min<std::ptrdiff_t>(n - 1, high);
-    double l = 0, r = 0, sum = 0;
-    for (auto k = first; k <= last; ++k) {
-        const double w = kernel.at((static_cast<double>(k) - q) / widen);
-        sum += w;
-        l += w * a[static_cast<std::size_t>(k)].left;
-        r += w * a[static_cast<std::size_t>(k)].right;
-    }
-    // Inside the clip the weights are scaled to sum to one, so a level passes exactly; past an edge the clip is
-    // silence.
-    const double norm = first == low && last == high && sum > 0 ? 1 / sum : 1 / widen;
-    return {static_cast<float>(l * norm), static_cast<float>(r * norm)};
-}
-
-// One read head on the clip: the tape in Repitch, a grain in Stretch. Its window fades in over `in` and out over the
-// last `out` of `len` frames; a cut fades it out from wherever it is.
-struct Reader {
-    bool active = false;
-    int octave = 0;
-    // A reader whose age is below zero waits that many frames before it starts.
-    double pos = 0, age = 0, len = kEndless, in = 0, out = 0;
-    double cutLeft = 0, cutLen = 0, cutFrom = 1;
-    double gain() const noexcept HBA_NONBLOCKING {
-        if (age < 0 || !(age < len))
-            return 0;
-        double g = 1;
-        if (in > 0 && age < in)
-            g *= rise(age / in);
-        if (out > 0 && len - age < out)
-            g *= rise((len - age) / out);
-        if (cutLen > 0)
-            g *= cutFrom * rise(cutLeft / cutLen);
-        return g;
-    }
-    // Ends within `frames`, from the level it has now; never later than it would have.
-    void cut(double frames) noexcept HBA_NONBLOCKING {
-        if (!active)
-            return;
-        if (frames < 1) {
-            active = false;
-            return;
-        }
-        if ((cutLen > 0 && cutLeft <= frames) || len - age <= frames)
-            return;
-        cutFrom = cutLen > 0 ? cutFrom * rise(cutLeft / cutLen) : 1;
-        cutLen = cutLeft = frames;
-    }
-    void advance(double step) noexcept HBA_NONBLOCKING {
-        if (age < 0) {
-            age += 1;
-            return;
-        }
-        pos += step;
-        age += 1;
-        if (cutLen > 0)
-            cutLeft -= 1;
-        if (!(age < len) || (cutLen > 0 && cutLeft <= 0))
-            active = false;
-    }
-};
+// Classic's tape falls silent as it stops, as a playback head's signal falls with the tape's speed: below this Speed
+// its gain follows Speed down to nothing, so a stopped tape holds no level. Tune alone never quietens it.
+constexpr double kStopSpeed = 1. / 8;
 
 // Where a hit plays, as every engine reads it: the clip, the region in frames in the order it plays, the pad's mode
 // and its Fade, and the frames in a millisecond.
@@ -279,66 +122,20 @@ double wrap(const Span& s, double at) noexcept HBA_NONBLOCKING {
     return s.lo + (into < 0 ? into + span : into);
 }
 
-// The readers an engine plays a clip with, summed through their windows.
-struct Readers {
-    std::array<Reader, kReaders> all{};
-    int lead = -1; // the tape, or the youngest grain
+// The clip `p` frames into the order it plays, read `speed` times as fast as the file, from octave `octave`.
+Frame tapeRead(const Span& s, int octave, double p, double speed) noexcept HBA_NONBLOCKING {
+    const auto& c = *s.clip;
+    const auto& planes = octave ? c.octaves[static_cast<std::size_t>(octave - 1)] : c.planes;
+    const double from = s.reverse ? s.frames - 1 - p : p;
+    const double q = std::ldexp(from, -octave), widen = std::ldexp(speed, -octave);
+    const auto *l = planes.left.data(), *r = planes.right.data();
+    const auto n = std::ssize(planes.left);
+    return s.ms > 50 ? detail::read(detail::kWide, l, r, 0, n, q, widen)
+                     : detail::read(detail::kNarrow, l, r, 0, n, q, widen);
+}
 
-    // A free reader, else the quietest, reading from `at` at `step`.
-    int spawn(const Span& s, double step, double at, double len, double in, double out,
-              double delay = 0) noexcept HBA_NONBLOCKING {
-        std::size_t slot = 0;
-        double least = 2;
-        for (std::size_t i = 0; i < kReaders; ++i) {
-            if (!all[i].active) {
-                slot = i;
-                break;
-            }
-            if (const double g = all[i].gain(); g < least) {
-                least = g;
-                slot = i;
-            }
-        }
-        auto& r = all[slot];
-        r = Reader{};
-        r.active = true;
-        r.octave = octaveFor(*s.clip, step);
-        r.age = -delay;
-        r.pos = at;
-        r.len = std::max(1.0, len);
-        r.in = std::clamp(in, 0.0, r.len);
-        r.out = std::clamp(out, 0.0, r.len - r.in);
-        return static_cast<int>(slot);
-    }
-    Reader* leader() noexcept HBA_NONBLOCKING {
-        return lead >= 0 && all[static_cast<std::size_t>(lead)].active ? &all[static_cast<std::size_t>(lead)] : nullptr;
-    }
-    void cut(double frames) noexcept HBA_NONBLOCKING {
-        for (auto& r : all)
-            r.cut(frames);
-    }
-    // This frame of every reader, then each one frame on. `playing` is whether any reads on.
-    Frame next(const Span& s, double step, bool& playing) noexcept HBA_NONBLOCKING {
-        double l = 0, r = 0;
-        playing = false;
-        for (auto& g : all) {
-            if (!g.active)
-                continue;
-            if (const double w = g.gain(); w > 0) {
-                const auto x = s.ms > 50 ? read(kWide, *s.clip, g.octave, g.pos, step, s.reverse)
-                                         : read(kNarrow, *s.clip, g.octave, g.pos, step, s.reverse);
-                l += w * x.left;
-                r += w * x.right;
-            }
-            g.advance(step);
-            playing |= g.active;
-        }
-        return {static_cast<float>(l), static_cast<float>(r)};
-    }
-};
-
-// Classic: the region read as a tape at 2^(tune / 12) / stretch, its pitch and length moving together. The tape
-// crosses to the octave a new speed reads from, and every seam and moved point crosses over in Fade.
+// Classic: the region read as a tape at Speed x 2^(Tune / 12), its pitch and length moving together. The tape crosses
+// to the octave a new speed reads from, and every seam and moved point crosses over in Fade.
 class Tape {
   public:
     double head() const noexcept HBA_NONBLOCKING { return head_; }
@@ -348,29 +145,53 @@ class Tape {
         readers_ = {};
         wrapped_ = ending_ = false;
         head_ = at;
-        step_ = readSpeed(TimeMode::repitch, p.tune, p.stretch);
-        readers_.lead = readers_.spawn(s, step_, at, kEndless, in, 0);
+        step_ = p.reading.step;
+        stop_.snap(stopGain(p));
+        readers_.lead = readers_.spawn(octave(s), at, kEndless, in, 0);
     }
-    void update(const Span& s, const PadPlay& p) noexcept HBA_NONBLOCKING {
-        step_ = readSpeed(TimeMode::repitch, p.tune, p.stretch);
-        if (auto* tape = readers_.leader(); tape && tape->octave != octaveFor(*s.clip, step_)) {
+    void update(const Span& s, const PadPlay& p, int ramp) noexcept HBA_NONBLOCKING {
+        step_ = p.reading.step;
+        if (const double stop = stopGain(p); stop != stop_.target)
+            stop_.to(stop, ramp);
+        if (auto* tape = readers_.leader(); tape && tape->octave != octave(s)) {
             const double crossing = std::max(s.fade, s.ms);
             tape->cut(crossing);
-            readers_.lead = readers_.spawn(s, step_, tape->pos, kEndless, crossing, 0);
+            readers_.lead = readers_.spawn(octave(s), tape->pos, kEndless, crossing, 0);
         }
     }
     Frame next(const Span& s, bool& playing) noexcept HBA_NONBLOCKING {
         steer(s);
-        return readers_.next(s, step_, playing);
+        double l = 0, r = 0;
+        playing = false;
+        for (auto& g : readers_.all) {
+            if (!g.active)
+                continue;
+            if (const double w = g.gain(); w > 0) {
+                const auto x = tapeRead(s, g.octave, g.pos, step_);
+                l += w * x.left;
+                r += w * x.right;
+            }
+            g.advance(step_);
+            playing |= g.active;
+        }
+        const double stop = stop_.next();
+        return {static_cast<float>(l * stop), static_cast<float>(r * stop)};
     }
 
   private:
+    static double stopGain(const PadPlay& p) noexcept HBA_NONBLOCKING {
+        const double speed = std::isfinite(p.speed) ? std::max(p.speed, 0.0) : 1.0;
+        return std::min(1.0, speed / kStopSpeed);
+    }
+    int octave(const Span& s) const noexcept HBA_NONBLOCKING {
+        return detail::octaveFor(s.clip->octaves.size(), step_);
+    }
     // The old tape fades out over `crossing` frames while a new one fades in from `to`, `delay` frames later.
     void jump(const Span& s, double to, double crossing, double delay = 0) noexcept HBA_NONBLOCKING {
         wrapped_ = true;
         if (auto* tape = readers_.leader())
             tape->cut(delay > 0 ? delay : crossing);
-        readers_.lead = readers_.spawn(s, step_, to, kEndless, crossing, 0, delay);
+        readers_.lead = readers_.spawn(octave(s), to, kEndless, crossing, 0, delay);
         head_ = to;
     }
     void steer(const Span& s) noexcept HBA_NONBLOCKING {
@@ -389,11 +210,11 @@ class Tape {
             return;
         }
         // A seam no longer than half the loop, so the new tape is never at the next seam. A seam may start the new
-        // tape up to its length before the loop.
+        // tape up to its length before the loop. A stopped tape that End passes crosses over in Fade.
         const double reach = std::min(fade * step_, .5 * (hi - lo));
         if (head_ >= hi || (wrapped_ && head_ < lo - reach - 1)) {
             // Past End: the old tape plays on past it where the file goes on.
-            jump(s, wrap(s, head_), reach / step_);
+            jump(s, wrap(s, head_), step_ > 0 ? reach / step_ : fade);
             return;
         }
         const double left = hi - head_;
@@ -405,116 +226,125 @@ class Tape {
         }
     }
     Readers readers_;
+    Ramp stop_;
     double head_ = 0, step_ = 1;
     bool wrapped_{}, ending_{};
 };
 
-// Grains under a time head: the head moves at 1 / stretch while each grain reads at 2^(tune / 12), so length and
-// pitch part. Each grain aligns on the one before it as WSOLA does, except in reverse.
-class Grains {
-  public:
-    double head() const noexcept HBA_NONBLOCKING { return head_; }
-    double headStep() const noexcept HBA_NONBLOCKING { return headStep_; }
-    bool ending() const noexcept HBA_NONBLOCKING { return ending_; }
-    void start(const Span& s, const PadPlay& p, double at, double in) noexcept HBA_NONBLOCKING {
-        readers_ = {};
-        wrapped_ = ending_ = false;
-        head_ = at;
-        speeds(p);
-        readers_.lead = grain(s, at, in);
+// The head the cell moves for an engine behind the seam, read in chunks it splits at a loop's wrap, and the fades it
+// lays over what the engine returns: in over Fade from inside the sound, out over Fade to End.
+template <SampleEngine E> struct Seam {
+    E engine;
+    // In frames of the clip in the order it plays; `now` is the frame last played.
+    double pos = 0, step = 1, pitch = 1, now = 0;
+    double age = 0, in = 0;
+    // Once the end fades, how long it takes and what is left of it.
+    double endLen = 0, endLeft = 0;
+    // The End the view is cut at, which stays while the end fades, and for a crossing after End passes a loop's head.
+    double cut = 0, hold = 0;
+    bool ending = false, wrapped = false;
+    std::array<float, kChunk> left{}, right{};
+    double from = 0, by = 0;
+    int have = 0, at = 0;
+
+    void start(const Span& s, const PadPlay& p, double head, double fadeIn,
+               std::uint32_t seed) noexcept HBA_NONBLOCKING {
+        pos = now = head;
+        update(p);
+        age = 0;
+        in = fadeIn;
+        endLen = endLeft = hold = 0;
+        cut = s.hi;
+        ending = wrapped = false;
+        have = at = 0;
+        engine.start(view(s), fileHead(s, pos), s.ms * 1000, seed);
     }
-    void update(const Span& s, const PadPlay& p) noexcept HBA_NONBLOCKING {
-        speeds(p);
-        // A grain that now reads past End fades out by it.
-        if (s.mode != PadMode::loop)
-            for (auto& g : readers_.all)
-                if (g.active)
-                    g.cut(g.pos < s.hi ? (s.hi - g.pos) / step_ : s.fade);
+    void update(const PadPlay& p) noexcept HBA_NONBLOCKING {
+        step = p.reading.step;
+        pitch = p.reading.pitch;
     }
-    Frame next(const Span& s, bool& playing) noexcept HBA_NONBLOCKING {
-        steer(s);
-        return readers_.next(s, step_, playing);
+    Frame next(const Span& s, const typename E::Params& params, bool& playing) noexcept HBA_NONBLOCKING {
+        playing = true;
+        // The end starts to fade before the engine reads on, so that the view stays cut where it was.
+        if (const double head = at < have ? from + at * by : pos;
+            s.mode != PadMode::loop && !ending && head + s.fade * step >= s.hi) {
+            ending = true;
+            endLen = endLeft = head < s.hi ? (s.hi - head) / step : s.fade;
+            cut = std::max(s.hi, cut);
+        }
+        if (at == have)
+            refill(s, params);
+        const auto i = static_cast<std::size_t>(at++);
+        now = from + static_cast<double>(i) * by;
+        double g = 1;
+        if (in > 0 && age < in)
+            g *= rise(age / in);
+        age += 1;
+        if (ending) {
+            g *= endLeft > 0 ? rise(endLeft / endLen) : 0;
+            endLeft -= 1;
+            playing = endLeft > 0;
+        }
+        return {static_cast<float>(left[i] * g), static_cast<float>(right[i] * g)};
     }
 
   private:
-    void speeds(const PadPlay& p) noexcept HBA_NONBLOCKING {
-        step_ = std::exp2(p.tune / 12);
-        headStep_ = readSpeed(TimeMode::stretch, p.tune, p.stretch);
+    // Reversed, the clip's frame `p` into the order it plays is the file's frame N - 1 - p, read with a negative
+    // step: -0 when held, so that it still reads backwards.
+    SampleHead fileHead(const Span& s, double p) const noexcept HBA_NONBLOCKING {
+        return s.reverse ? SampleHead{s.frames - 1 - p, -step} : SampleHead{p, step};
     }
-    // A grain at `at`, fading in over `in`. Without a loop it reads up to End, starting early enough near it to last
-    // whole, as a stretch repeats what it reads; a loop's reads up to the file's end, as its seam crosses from what
-    // plays on past End.
-    int grain(const Span& s, double at, double in) noexcept HBA_NONBLOCKING {
-        const double whole = std::max(kMinGrain, kGrainMs * s.ms);
-        const double last = s.mode == PadMode::loop ? s.frames : s.hi;
-        if (s.mode != PadMode::loop)
-            at = std::max(std::min(at, s.hi - whole * step_), std::min(at, s.first * s.frames));
-        // At the clip's own pitch, on a whole frame, so that it reads the file's own samples.
-        if (step_ == 1)
-            at = std::floor(at);
-        const double len = std::min(whole, (last - at) / step_);
-        if (len < kMinGrain)
-            return -1;
-        in = std::min(in, .5 * len);
-        return readers_.spawn(s, step_, at, len, in, std::min(kGrainFade * whole, len - in));
-    }
-    void jump(const Span& s, double to, double crossing) noexcept HBA_NONBLOCKING {
-        wrapped_ = true;
-        readers_.cut(crossing);
-        head_ = to;
-        readers_.lead = grain(s, to, crossing);
-    }
-    void steer(const Span& s) noexcept HBA_NONBLOCKING {
-        const double fade = s.fade, lo = s.lo, hi = s.hi;
-        if (!ending_)
-            head_ += headStep_;
+    SampleView view(const Span& s) noexcept HBA_NONBLOCKING {
+        const auto& c = *s.clip;
+        SampleView v;
+        v.channel = {c.planes.left.data(), c.planes.right.data()};
+        v.channels = 2;
+        v.rate = s.ms * 1000;
+        v.levels = static_cast<int>(std::min<std::size_t>(c.octaves.size(), SampleView::kMaxLevels));
+        for (std::size_t k = 0; k < static_cast<std::size_t>(v.levels); ++k)
+            v.level[k] = {c.octaves[k].left.data(), c.octaves[k].right.data()};
+        if (!ending && hold <= 0)
+            cut = s.hi;
+        const auto n = c.planes.size();
+        const auto end = std::min(static_cast<std::size_t>(std::ceil(std::clamp(cut, 0.0, s.frames))), n);
+        v.first = s.reverse ? n - end : 0;
+        v.frames = s.reverse ? n : end;
         if (s.mode == PadMode::loop) {
-            if (head_ >= hi || (wrapped_ && head_ < lo)) {
-                jump(s, wrap(s, head_), std::max(1.0, fade));
-                return;
-            }
-        } else if (!ending_ && head_ >= hi) {
-            ending_ = true;
-            return;
+            const auto first = static_cast<double>(v.first), frames = static_cast<double>(v.frames);
+            v.wrap = LoopWrap::loop;
+            v.loopA = std::clamp(s.reverse ? s.frames - 1 - s.hi : s.lo, first, frames);
+            v.loopB = std::clamp(s.reverse ? s.frames - 1 - s.lo : s.hi, first, frames);
         }
-        if (ending_)
-            return;
-        auto* young = readers_.leader();
-        if ((young && young->age < young->len - young->out) ||
-            (s.mode == PadMode::loop && hi - head_ < kMinGrain * step_))
-            return;
-        // A grain that plays until the head meets End needs no successor: it ends with the head, fading as the
-        // region does.
-        if (const double left = (hi - head_) / headStep_;
-            young && s.mode != PadMode::loop && young->len - young->age >= left) {
-            young->len = young->age + std::max(1.0, left);
-            young->out = std::min(young->out, std::min(fade, young->len - young->age));
-            return;
-        }
-        double at = head_;
-        const double in = young ? young->out : 0;
-        if (young && !s.reverse && !s.clip->mono.empty()) {
-            // The template sits in the middle of the overlap, as Vernier's grains align.
-            const double mid = std::max(0.0, .5 * in - 24.0);
-            at = hba::dsp::bestWsolaAlignedStart(s.clip->mono.data(), s.clip->mono.size(), young->pos + mid * step_,
-                                                 step_, at + mid * step_, step_, kSearchMs * s.ms) -
-                 mid * step_;
-            at = std::clamp(at, std::min(s.first * s.frames, lo), std::max(0.0, hi - 1));
-        }
-        if (const int next = grain(s, at, in); next >= 0)
-            readers_.lead = next;
-        else if (s.mode != PadMode::loop)
-            ending_ = true;
+        return v;
     }
-    Readers readers_;
-    double head_ = 0, step_ = 1, headStep_ = 1;
-    bool wrapped_{}, ending_{};
+    void refill(const Span& s, const typename E::Params& params) noexcept HBA_NONBLOCKING {
+        int n = kChunk;
+        if (s.mode == PadMode::loop) {
+            if (pos >= s.hi || (wrapped && pos < s.lo)) {
+                // End moved behind the head: what plays past it fades over the crossing that the wrap begins.
+                if (cut > s.hi)
+                    hold = std::max(1.0, s.fade);
+                pos = wrap(s, pos);
+                wrapped = true;
+            }
+            if (step > 0)
+                n = static_cast<int>(std::clamp(std::ceil((s.hi - pos) / step), 1.0, static_cast<double>(kChunk)));
+        }
+        engine.render(view(s), fileHead(s, pos), s.ms * 1000, pitch, params, left.data(), right.data(), n);
+        hold -= n;
+        from = pos;
+        by = step;
+        pos += n * step;
+        have = n;
+        at = 0;
+    }
 };
 
-// What turns a pad's file, region and speed into samples, chosen per pad. The voice around it is common to all.
+// What turns a pad's file, region and speed into samples. Classic is the cell's own tape; Granular, Additive and
+// Spectral play the interim grain reader behind the seam until the shared engines land.
 enum class Engine : std::uint8_t { classic, grains };
 Engine engineOf(const PadPlay& p) noexcept HBA_NONBLOCKING {
-    return p.time == TimeMode::stretch ? Engine::grains : Engine::classic;
+    return p.engine == PadEngine::classic ? Engine::classic : Engine::grains;
 }
 
 // A hit: its region, envelope, velocity and matched level around the engine that reads it. A new hit or bank crosses
@@ -524,42 +354,55 @@ struct Voice {
     PadPlay play;
     Engine engine{};
     Tape tape;
-    Grains grains;
+    Seam<detail::InterimGrains> grains;
     float velocity{};
     Ramp strength, sustain;
     Ahdsr env;
+    // Whether the key that struck it is still down.
+    bool held{};
     std::array<Frame, detail::kMaximumRate / 1000> tail{};
     int index{}, length{};
 
     const PreparedClip* clip() const noexcept HBA_NONBLOCKING { return span.clip; }
     bool active() const noexcept HBA_NONBLOCKING { return span.clip || index < length; }
-    double head() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.head() : grains.head(); }
+    double head() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.head() : grains.now; }
+    double headStep() const noexcept HBA_NONBLOCKING {
+        return engine == Engine::classic ? tape.headStep() : grains.step;
+    }
+    bool ending() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.ending() : grains.ending; }
     void match(bool enabled, int ramp) noexcept HBA_NONBLOCKING {
         if (span.clip)
             strength.to(enabled ? velocity * span.clip->matchRatio : velocity, ramp);
     }
-    // Where the region is now, from Start as hit and the rest as set.
+    // Where the region is now, from the rest as set and Start as hit for Classic, as set for every other engine,
+    // whose head moves with it.
     void update(const PadPlay& p, int ramp, double ms) noexcept HBA_NONBLOCKING {
         play = p;
         sustain.to(p.sustain, ramp);
         if (!span.clip)
             return;
-        const auto r =
-            playedRegion(span.first, p.loop, p.end, span.mode == PadMode::loop, minRegionLength(span.frames));
+        const bool classic = engine == Engine::classic;
+        const auto r = playedRegion(classic ? span.first : p.start, p.loop, p.end, span.mode == PadMode::loop,
+                                    minRegionLength(span.frames));
+        if (!classic) {
+            grains.pos += (r.start - span.first) * span.frames;
+            span.first = r.start;
+        }
         span.lo = r.loop * span.frames;
         span.hi = r.end * span.frames;
         span.fade = p.fade;
         span.ms = ms;
-        if (engine == Engine::classic)
-            tape.update(span, p);
+        if (classic)
+            tape.update(span, p, ramp);
         else
-            grains.update(span, p);
+            grains.update(p);
     }
-    void start(const PreparedClip& sound, const PadPlay& p, float v, double ms, bool matched) noexcept HBA_NONBLOCKING {
+    void start(const PreparedClip& sound, const PadPlay& p, float v, double ms, bool matched,
+               std::uint32_t seed) noexcept HBA_NONBLOCKING {
         fade(ms);
         span = {};
         span.clip = &sound;
-        span.frames = static_cast<double>(sound.audio.size());
+        span.frames = static_cast<double>(sound.planes.size());
         span.mode = p.mode;
         span.reverse = p.reverse;
         engine = engineOf(p);
@@ -568,6 +411,7 @@ struct Voice {
         sustain.snap(p.sustain);
         update(p, 0, ms);
         velocity = v;
+        held = true;
         strength.snap(0);
         match(matched, 0);
         env.start();
@@ -577,9 +421,10 @@ struct Voice {
         if (engine == Engine::classic)
             tape.start(span, p, at, in);
         else
-            grains.start(span, p, at, in);
+            grains.start(span, p, at, in, seed);
     }
     void off() noexcept HBA_NONBLOCKING {
+        held = false;
         if (span.clip && span.mode != PadMode::oneShot)
             env.release();
     }
@@ -587,19 +432,23 @@ struct Voice {
         Frame f;
         if (span.clip) {
             bool playing = false;
-            const auto x = engine == Engine::classic ? tape.next(span, playing) : grains.next(span, playing);
+            const auto x =
+                engine == Engine::classic ? tape.next(span, playing) : grains.next(span, grainParams(), playing);
             const double s = sustain.next();
             const auto shape = env.next(play.times, s) * strength.next();
-            // A one shot releases from the next frame so that its release ends at End.
-            const bool ending = engine == Engine::classic ? tape.ending() : grains.ending();
-            if (span.mode == PadMode::oneShot && !env.released() && !ending) {
-                const double step = engine == Engine::classic ? tape.headStep() : grains.headStep();
-                const double left = (span.hi - head()) / step - 1;
-                if (left <= play.times.release)
-                    env.release(std::max(1.0, left));
+            if (span.mode == PadMode::oneShot && !env.released()) {
+                // A one shot releases from the next frame so that its release ends at End; one whose head does not
+                // move never reaches End, so its key holds it.
+                if (const double step = headStep(); step == 0) {
+                    if (!held)
+                        env.release();
+                } else if (!ending()) {
+                    const double left = (span.hi - head()) / step - 1;
+                    if (left <= play.times.release)
+                        env.release(std::max(1.0, left));
+                }
             }
             f = {static_cast<float>(x.left * shape), static_cast<float>(x.right * shape)};
-            // A loop between grains at the file's end dips through silence until its seam.
             if (env.done() || (!playing && span.mode != PadMode::loop))
                 span.clip = nullptr;
         }
@@ -610,6 +459,11 @@ struct Voice {
             f.right = std::lerp(old.right, f.right, t);
         }
         return f;
+    }
+    detail::InterimGrains::Params grainParams() const noexcept HBA_NONBLOCKING {
+        const double start = span.first * span.frames;
+        return {std::max(1.0, span.fade), span.reverse ? span.frames - 1 - start : start,
+                span.clip->mono.empty() ? nullptr : span.clip->mono.data()};
     }
     // Render the outgoing millisecond before a new hit or bank takes the voice.
     void fade(double ms) noexcept HBA_NONBLOCKING {
@@ -634,6 +488,11 @@ struct Sends {
         }
     }
 };
+// What an engine's randomness starts from: the pad alone, so every hit of a pad, live or printed, sounds the same and a
+// hit's variety comes from the matrix's Random.
+std::uint32_t seedOf(std::size_t pad) noexcept HBA_NONBLOCKING {
+    return static_cast<std::uint32_t>(0x9E3779B9u * (pad + 1));
+}
 double busGain(const Params& p, std::size_t bus) noexcept HBA_NONBLOCKING {
     return hba::dsp::dbToGain(static_cast<double>(p[bus ? ParamId::airLevel : ParamId::bodyLevel]));
 }
@@ -644,17 +503,18 @@ std::size_t regionFrames(const PadAudio& a, const Params& params, std::size_t pa
         return 0;
     const int i = static_cast<int>(pad);
     const auto r = padRegion(params, i, static_cast<double>(a.frames));
-    const double speed = readSpeed(timeMode(params, i), padTune(params, i), padStretch(params, i));
-    return static_cast<std::size_t>(std::ceil((r.end - r.start) * static_cast<double>(a.frames) / speed));
+    const double step = readSpeed(padEngine(params, i), padTune(params, i), padSpeed(params, i)).step;
+    const double frames = (r.end - r.start) * static_cast<double>(a.frames) / (step > 0 ? step : 1.0);
+    return static_cast<std::size_t>(std::ceil(std::min(frames, 0x1p52)));
 }
 std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad) {
     std::vector<float> out;
-    if (pad >= kPads || !a.source || a.source->audio.empty() || !(a.rate > 0))
+    if (pad >= kPads || !a.source || a.source->planes.left.empty() || !(a.rate > 0))
         return out;
     const auto p = PadPlay::of(params, pad, a.rate);
     const double ms = a.rate / 1000;
     auto voice = std::make_unique<Voice>();
-    voice->start(*a.source, p, 1, ms, params.on(ParamId::matchHits));
+    voice->start(*a.source, p, 1, ms, params.on(ParamId::matchHits), seedOf(pad));
     // The same products in the same order as Sampler::addTo, so a settled live hit is identical.
     Sends sends;
     sends.route(p, 0);
@@ -663,7 +523,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
                sendR = static_cast<float>(sends.right[group].next());
     const float amount = 1.f * static_cast<float>(busGain(params, group));
     const auto keyUp = regionFrames(a, params, pad);
-    // The slowest read lasts the region 256 times over; a loop's release is at most 3 s.
+    // A print is at most ten minutes long.
     const auto limit = static_cast<std::size_t>(a.rate * 600);
     for (std::size_t n = 0; voice->active() && n < limit; ++n) {
         if (n == keyUp)
@@ -750,7 +610,7 @@ struct Sampler::Impl {
             for (std::size_t j = 0; j < kPads; ++j)
                 if (j != i && plays[j].choke == group)
                     layer[j].fade(ms);
-        layer[i].start(*b.clips[i], plays[i], velocity, ms, matchHits);
+        layer[i].start(*b.clips[i], plays[i], velocity, ms, matchHits, seedOf(i));
     }
     void sound() noexcept HBA_NONBLOCKING {
         const auto& beat = beats.current().beat;
@@ -822,15 +682,24 @@ bool Sampler::publish(Ticket id, const std::array<Audition, kPads>& audio, const
         auto rendered = std::make_shared<PreparedClip>();
         if (!a.converter.decode(*rendered, sound, target, current))
             return false;
-        rendered->mono.resize(rendered->audio.size());
-        for (std::size_t n = 0; n < rendered->audio.size(); ++n)
-            rendered->mono[n] = .5f * (rendered->audio[n].left + rendered->audio[n].right);
-        // Down to the octave a read 256 times as fast takes: Tune and Stretch at their ends, the kit's and a pad's.
+        auto& planes = rendered->planes;
+        const auto frames = rendered->audio.size();
+        planes.left.resize(frames);
+        planes.right.resize(frames);
+        rendered->mono.resize(frames);
+        for (std::size_t n = 0; n < frames; ++n) {
+            const auto f = rendered->audio[n];
+            planes.left[n] = f.left;
+            planes.right[n] = f.right;
+            rendered->mono[n] = .5f * (f.left + f.right);
+        }
+        rendered->audio = {};
+        // Down to the octave a read 256 times as fast takes: Tune and Speed at their ends, the kit's and a pad's.
         while (rendered->octaves.size() < 7 &&
-               (rendered->octaves.empty() ? rendered->audio : rendered->octaves.back()).size() > 64) {
+               (rendered->octaves.empty() ? planes : rendered->octaves.back()).size() > 64) {
             if (!current())
                 return false;
-            rendered->octaves.push_back(halve(rendered->octaves.empty() ? rendered->audio : rendered->octaves.back()));
+            rendered->octaves.push_back(detail::halve(rendered->octaves.empty() ? planes : rendered->octaves.back()));
         }
         // Calculate once, on the worker, from the decoded stereo source as recorded.
         if (sound.gain > 0) {
@@ -846,7 +715,7 @@ bool Sampler::publish(Ticket id, const std::array<Audition, kPads>& audio, const
     if (view) {
         for (std::size_t i = 0; i < kPads; ++i) {
             const auto& sound = bank.clips[i];
-            (*view)[i] = {sound, sound ? sound->audio.size() : 0, target, sound ? sound->matchRatio : 1.f};
+            (*view)[i] = {sound, sound ? sound->planes.size() : 0, target, sound ? sound->matchRatio : 1.f};
         }
     }
     a.banks.publish();

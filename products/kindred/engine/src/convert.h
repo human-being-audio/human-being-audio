@@ -21,12 +21,20 @@ struct Frame {
     bool silent() const noexcept HBA_NONBLOCKING { return left == 0 && right == 0; }
 };
 
+// A clip as two planes, as the sampler reads it and its engines take it (kd::SampleView).
+struct Planes {
+    std::vector<float> left, right;
+    std::size_t size() const noexcept HBA_NONBLOCKING { return left.size(); }
+};
+
 struct PreparedClip {
+    // The player's, frame by frame. The sampler moves it into `planes`.
     std::vector<Frame> audio;
-    // The two sides' mean, which Stretch's grains align on, and the clip an octave lower at a time, each
-    // band-limited below its own Nyquist, which a fast read takes. Only the sampler's clips have them.
+    // The sampler's: the clip in two planes, and an octave lower at a time, each band-limited below its own Nyquist,
+    // which a fast read takes, and the two sides' mean, which the interim grain reader aligns its grains on.
+    Planes planes;
+    std::vector<Planes> octaves;
     std::vector<float> mono;
-    std::vector<std::vector<Frame>> octaves;
     std::uint64_t token = 0;
     float matchRatio = 1.f;
 };
