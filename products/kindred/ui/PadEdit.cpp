@@ -145,7 +145,6 @@ PadEdit::PadEdit(Browser& b, Sampler& engine)
             p.decay = 100;
             p.sustain = 1;
             p.release = 60;
-            p.fadeShot = true;
             p.shape = {};
             p.custom = false;
         } else {
@@ -950,10 +949,8 @@ void PadEdit::paint(Canvas& g) {
             text(g, data[i], {px, 591, 175, 37}, 23, i == 1 || i == 3 ? accent : ink, medium, Align::centredLeft,
                  -.017f);
         }
-        const auto info = pad.mode == Mode::shot
-                              ? (pad.fadeShot ? Text("Release fits the trim.")
-                                              : Text("Legacy shot. Edit Release to enable the fade."))
-                              : "Key up shown at " + millis(real(keyUp - origin) * ms) + ".";
+        const auto info = pad.mode == Mode::shot ? Text("Release fits the trim.")
+                                                 : "Key up shown at " + millis(real(keyUp - origin) * ms) + ".";
         text(g, "Visible audio at full velocity, before the mixer. " + info, {28, 633, 924, 27}, 15, muted);
     }
 }
@@ -1134,7 +1131,6 @@ void PadEdit::gesture(XY pos) {
         p.sustain = level;
     } else {
         p.release = std::clamp(static_cast<float>((real(releaseEnd) - t) * 1000 / audio.rate), 1.f, 3000.f);
-        p.fadeShot = true;
     }
     dragged = write(p, dragged) || dragged;
 }

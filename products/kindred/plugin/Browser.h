@@ -2,6 +2,7 @@
 #pragma once
 #include "Processor.h"
 #include "Maps.h"
+#include <hba/host/preset_save.h>
 #include <optional>
 
 namespace kd {
@@ -44,7 +45,8 @@ class Browser final : private juce::Timer {
     bool canUndoKit() const;
     void redoKit();
     bool canRedoKit() const;
-    void finishMixGesture();
+    // The end of a drag that edited the kit: one undo step, dropped if nothing changed.
+    void finishKitGesture();
     bool hasKit() const;
     bool kitBusy() const;
     PadAudio renderedPad(Id index) const;
@@ -53,7 +55,8 @@ class Browser final : private juce::Timer {
     const Sound* padSource(Id pad) const;
     const Profile* padProfile(Id pad) const;
     bool canRoll(Id pad = none) const;
-    void mix(const Mix& mix, bool continuedDrag = false);
+    // The kit's values and beat, one undo step unless it continues a drag.
+    void edit(const Params& params, const Beat& beat, bool continuedDrag = false);
     void focus(Match mode);
     void filter(const juce::String& query);
     void acceptSearch();
@@ -89,6 +92,39 @@ class Browser final : private juce::Timer {
     bool ranking() const;
     static juce::File starter();
 
+    // Any map sound on any pad, one undo step. A Flex pad takes the sound's family.
+    void assign(Id pad, Id sound);
+    // A dropped file, read and measured on a worker, then placed as one undo step and recalled by reference.
+    void assignFile(Id pad, const juce::File& file);
+    // A Flex pad's family, and the map's most confident sound of it when there is one: one undo step.
+    void setFamily(Id pad, std::uint8_t family);
+    // One of kGrooves (kd/patterns.h): both variations, tempo, swing and chain as one undo step.
+    void groove(std::size_t index);
+    // The player's kits, ~/Music/Human Being Audio/Kindred/Kits, by name.
+    static juce::File kitDirectory();
+    std::vector<juce::String> kits() const;
+    // Never replaces a kit of the same name unless `replace` is set.
+    hba::host::PresetSaveResult saveKit(const juce::String& name, bool replace = false);
+    // One undo step. A sound in neither the map nor the pads' references leaves its pad silent and is reported.
+    bool openKit(const juce::String& name);
+    // To the system's trash, never deleted outright.
+    bool deleteKit(const juce::String& name);
+    struct ExportState {
+        bool running{};
+        std::size_t done{}, count{};
+        juce::File folder;
+        juce::String error;
+    };
+    // A new folder in `parent`, named for the kit: "NN Role - Sound.wav" at 24 bits for every pad with a sound,
+    // the beat's chain as "<kit>.mid" and the kit file. Never writes over a file.
+    void exportKit(const juce::File& parent);
+    void cancelExport();
+    ExportState exportState() const;
+    // Drag-out files, kept current by a worker after every change to the kit. Empty while one is out of date.
+    juce::File padFile(Id pad) const;
+    juce::File patternFile() const;
+    // One pass of the beat's chain as the kit plays it, without the Audition level.
+    juce::File beatFile() const;
     // Stars, the family filter and the results list. The map, the count, keyboard steps and the list show what the
     // search, the families and the starred filter all let through; Nearby's own search sees only the search.
     void star(Id sound, bool starred);
@@ -116,11 +152,11 @@ class Browser final : private juce::Timer {
     void select(Id sound, bool play, bool remember);
     void rank();
     void bank();
-    void applyMix();
+    void applyKit();
     void loadKit();
     void indexKit();
     void switchKit();
-    void replacePads(const std::array<Id, kPads>& next);
+    void replacePads(const std::array<Id, kPads>& next, bool hand = false);
     void rememberKit();
     void stepKit(bool redo);
     void warn(juce::String text);
@@ -135,6 +171,13 @@ class Browser final : private juce::Timer {
     std::uint64_t changed{};
     struct Work;
     std::unique_ptr<Work> work;
+
+    void placePads(const std::array<Id, kPads>& next, bool hand);
+    void reproject();
+    void refreshFiles();
+    struct Files;
+    friend struct Files;
+    std::unique_ptr<Files> files;
     void refilter();
     struct Shelf;
     std::unique_ptr<Shelf> shelf;

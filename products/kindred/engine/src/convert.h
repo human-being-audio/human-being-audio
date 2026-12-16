@@ -23,6 +23,10 @@ struct Frame {
 
 struct PreparedClip {
     std::vector<Frame> audio;
+    // The two sides' mean, which Stretch's grains align on, and the clip an octave lower at a time, each
+    // band-limited below its own Nyquist, which a fast read takes. Only the sampler's clips have them.
+    std::vector<float> mono;
+    std::vector<std::vector<Frame>> octaves;
     std::uint64_t token = 0;
     float matchRatio = 1.f;
 };

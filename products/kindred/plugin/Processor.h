@@ -11,15 +11,11 @@ class Browser;
 struct KitState {
     std::array<juce::String, kPads> hashes{}, references{};
     std::array<bool, kPads> locked{};
-    Mix mix{};
+    Params params{};
+    Beat beat{};
+    Labels labels = defaultLabels();
+    juce::String name;
     bool open = false;
-    KitState() {
-        mix.matchHits = true;
-        for (auto& pad : mix.pads)
-            pad.independent = pad.fadeShot = true;
-        for (auto i : {2u, 3u, 4u})
-            mix.pads[i].bus = 1;
-    }
     bool operator==(const KitState&) const = default;
 };
 struct Session {
@@ -48,10 +44,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     bool isBusesLayoutSupported(const BusesLayout& buses) const override;
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double
-    getTailLengthSeconds() const override { // A held loop can release over every segment after the sustain point.
-        return (AmpShape::capacity - 1) * 10.0 + .01;
-    }
+    double getTailLengthSeconds() const override;
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -71,6 +64,9 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void clearError();
     Browser& browser();
     bool prepared() const { return ready.load(); }
+    // The kit's values as the next block plays them.
+    void publish(const Params& params);
+    Params played() const;
 
   private:
     void handleAsyncUpdate() override;
@@ -79,6 +75,8 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     Session state;
     juce::String failure;
     std::atomic<bool> ready{}, restore{}, kitMidi{};
+    static_assert(std::atomic<float>::is_always_lock_free);
+    std::array<std::atomic<float>, kParamCount> values;
     std::unique_ptr<Browser> instance;
 };
 } // namespace kd

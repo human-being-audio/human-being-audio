@@ -459,10 +459,6 @@ std::shared_ptr<Library> scan(const File& root, const File& dir, const Cancel& c
     // Only a previous local open can authorize silent recall. Check this before touching the session path.
     const auto name = juce::SHA256(root.getFullPathName().toUTF8()).toHexString();
     const auto file = dir.getChildFile("k23-01-" + name + ".index");
-    // Preserve the prior grant for existing sessions without interpreting the old, shorter rows.
-    if (mode == ScanMode::recall && !file.existsAsFile() &&
-        dir.getChildFile("k16-02-" + name + ".index").existsAsFile())
-        mode = ScanMode::open;
     Cache cache(file, mode, cancel);
     if (cancel && cancel())
         return {};

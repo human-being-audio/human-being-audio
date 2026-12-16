@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Browser.h"
-#include "Editor.h"
+#include "KitFile.h"
+#include <hba/host/host_transport.h>
 #include <algorithm>
 #include <cmath>
 
@@ -23,114 +24,6 @@ juce::AudioParameterFloat& addLevel(juce::AudioProcessor& processor) {
     return *param;
 }
 
-constexpr std::array<std::pair<const char*, float Pad::*>, 8> fields{{{"level", &Pad::level},
-                                                                      {"pan", &Pad::pan},
-                                                                      {"tune", &Pad::tune},
-                                                                      {"attack", &Pad::attack},
-                                                                      {"hold", &Pad::hold},
-                                                                      {"decay", &Pad::decay},
-                                                                      {"sustain", &Pad::sustain},
-                                                                      {"release", &Pad::release}}};
-void saveKit(juce::XmlElement& xml, const KitState& k) {
-    if (k == KitState{})
-        return;
-    auto& kit = *xml.createNewChildElement("Kit");
-    kit.setAttribute("open", k.open);
-    kit.setAttribute("editVersion", 2);
-    kit.setAttribute("matchHits", k.mix.matchHits);
-    kit.setAttribute("body", static_cast<double>(k.mix.bus[0]));
-    kit.setAttribute("air", static_cast<double>(k.mix.bus[1]));
-    for (std::size_t i = 0; i < kPads; ++i) {
-        auto& node = *kit.createNewChildElement("Pad");
-        const auto& p = k.mix.pads[i];
-        node.setAttribute("sha256", k.hashes[i]);
-        if (k.references[i].isNotEmpty())
-            node.setAttribute("reference", k.references[i]);
-        node.setAttribute("locked", k.locked[i]);
-        node.setAttribute("mode", static_cast<int>(p.mode));
-        node.setAttribute("bus", p.bus);
-        node.setAttribute("independent", p.independent);
-        node.setAttribute("fadeShot", p.fadeShot);
-        node.setAttribute("duration", static_cast<double>(p.duration));
-        node.setAttribute("start", p.region.start);
-        node.setAttribute("end", p.region.end);
-        node.setAttribute("loopIn", p.region.loopIn);
-        node.setAttribute("loopOut", p.region.loopOut);
-        node.setAttribute("smooth", static_cast<double>(p.region.smoothMs));
-        node.setAttribute("custom", p.custom);
-        node.setAttribute("sustainPoint", static_cast<int>(p.shape.sustain));
-        for (std::size_t j = 0; j < p.shape.count; ++j) {
-            auto& point = *node.createNewChildElement("Segment");
-            const auto& seg = p.shape.points[j];
-            point.setAttribute("ms", static_cast<double>(seg.ms));
-            point.setAttribute("level", static_cast<double>(seg.level));
-            point.setAttribute("bend", static_cast<double>(seg.bend));
-        }
-        for (const auto& [key, member] : fields)
-            node.setAttribute(key, static_cast<double>(p.*member));
-    }
-}
-bool loadKit(const juce::XmlElement& xml, KitState& k) {
-    const auto* kit = xml.getChildByName("Kit");
-    if (!kit)
-        return true;
-    if (kit->getNumChildElements() != static_cast<int>(kPads))
-        return false;
-    const bool legacy = !kit->hasAttribute("editVersion");
-    if (!legacy && kit->getIntAttribute("editVersion") != 2)
-        return false;
-    k.open = kit->getBoolAttribute("open");
-    // Sessions created before Preview 08 keep their original pad levels.
-    k.mix.matchHits = kit->getBoolAttribute("matchHits", false);
-    k.mix.bus[0] = static_cast<float>(kit->getDoubleAttribute("body", -1));
-    k.mix.bus[1] = static_cast<float>(kit->getDoubleAttribute("air", -1));
-    for (std::size_t i = 0; i < kPads; ++i) {
-        const auto& node = *kit->getChildElement(static_cast<int>(i));
-        if (!node.hasTagName("Pad") || !node.hasAttribute("sha256"))
-            return false;
-        auto& hash = k.hashes[i];
-        hash = node.getStringAttribute("sha256");
-        auto& ref = k.references[i];
-        ref = node.getStringAttribute("reference");
-        const auto key = [](const juce::String& text) {
-            return text.length() == 64 && text.containsOnly("0123456789abcdef");
-        };
-        if ((hash.isNotEmpty() && !key(hash)) || (ref.isNotEmpty() && (hash.isEmpty() || !key(ref))))
-            return false;
-        k.locked[i] = node.getBoolAttribute("locked");
-        auto& p = k.mix.pads[i];
-        p.independent = p.fadeShot = false;
-        if (!legacy) {
-            p.independent = node.getBoolAttribute("independent");
-            p.fadeShot = node.getBoolAttribute("fadeShot");
-            p.duration = static_cast<float>(node.getDoubleAttribute("duration", -1));
-            p.region = {node.getDoubleAttribute("start", -1), node.getDoubleAttribute("end", -1),
-                        node.getDoubleAttribute("loopIn", -1), node.getDoubleAttribute("loopOut", -1),
-                        static_cast<float>(node.getDoubleAttribute("smooth", -1))};
-            p.custom = node.getBoolAttribute("custom");
-            auto& shape = p.shape;
-            shape.count = static_cast<std::size_t>(node.getNumChildElements());
-            shape.sustain = static_cast<std::size_t>(node.getIntAttribute("sustainPoint"));
-            if (shape.count > AmpShape::capacity)
-                return false;
-            for (std::size_t j = 0; j < shape.count; ++j) {
-                const auto& point = *node.getChildElement(static_cast<int>(j));
-                if (!point.hasTagName("Segment"))
-                    return false;
-                shape.points[j] = {static_cast<float>(point.getDoubleAttribute("ms", -1)),
-                                   static_cast<float>(point.getDoubleAttribute("level", -1)),
-                                   static_cast<float>(point.getDoubleAttribute("bend", -2))};
-            }
-            if ((shape.count || shape.sustain || p.custom) && !shape.valid())
-                return false;
-        }
-        p.mode = static_cast<Mode>(node.getIntAttribute("mode", -1));
-        p.bus = node.getIntAttribute("bus", -1);
-        for (const auto& [key, member] : fields)
-            p.*member = static_cast<float>(node.getDoubleAttribute(key, -100));
-    }
-    return validMix(k.mix);
-}
 bool valid(const Session& s) {
     return (s.mapId.isEmpty() ||
             (s.mapId.length() == 32 && s.mapId.containsOnly("0123456789abcdef") && s.location.isEmpty())) &&
@@ -143,7 +36,9 @@ bool valid(const Session& s) {
 
 Processor::Processor(juce::File cache)
     : AudioProcessor(BusesProperties().withOutput("Audition", juce::AudioChannelSet::stereo(), true)),
-      level(addLevel(*this)), folder(std::move(cache)) {}
+      level(addLevel(*this)), folder(std::move(cache)) {
+    publish(Params{});
+}
 Processor::~Processor() { cancelPendingUpdate(); }
 
 bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
@@ -174,10 +69,16 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     }
     const auto gain = juce::Decibels::decibelsToGain(level.get(), -60.f);
     const bool kit = kitMidi.load();
+    struct {
+        double bpm = 0, ppq = 0;
+        bool playing = false;
+    } transport;
+    (void)hba::host::readHostTransport(getPlayHead(), transport);
     engine.begin(isNonRealtime());
-    sampler.begin(isNonRealtime()                         ? EditPlayback::offline
-                  : wrapperType == wrapperType_Standalone ? EditPlayback::standalone
-                                                          : EditPlayback::hosted);
+    Params params;
+    for (std::size_t i = 0; i < params.values.size(); ++i)
+        params.values[i] = values[i].load(std::memory_order_relaxed);
+    sampler.begin(params, isNonRealtime(), transport.bpm);
     int offset = 0;
     auto play = [&](int to) {
         if (to > offset) {
@@ -191,11 +92,11 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
             continue;
         const int code = event.data[0] & 0xf0, key = event.data[1];
         if (kit && (code == 0x90 || code == 0x80)) {
-            const auto note = std::find(notes.begin(), notes.end(), key);
-            if (note == notes.end())
+            const auto note = std::find(kPadNotes.begin(), kPadNotes.end(), key);
+            if (note == kPadNotes.end())
                 continue;
             play(std::clamp(event.samplePosition, offset, frames));
-            const auto i = static_cast<std::size_t>(note - notes.begin());
+            const auto i = static_cast<std::size_t>(note - kPadNotes.begin());
             if (code == 0x80 || event.data[2] == 0)
                 sampler.noteOff(i);
             else
@@ -211,6 +112,28 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     }
     play(frames);
     midi.clear();
+}
+
+// An audition plays to its end; a pad's sound, read at its slowest, then releases.
+double Processor::getTailLengthSeconds() const {
+    const auto p = played();
+    double tail = kPreviewSeconds;
+    for (int pad = 0; pad < kPadCount; ++pad) {
+        const auto time = static_cast<TimeMode>(p.choice(padParam(pad, PadField::time)));
+        const auto speed = readSpeed(time, padTune(p, pad), padStretch(p, pad));
+        tail = std::max(tail, kPreviewSeconds / speed + p[padParam(pad, PadField::release)] / 1000.0);
+    }
+    return tail + .01;
+}
+void Processor::publish(const Params& params) {
+    for (std::size_t i = 0; i < values.size(); ++i)
+        values[i].store(params.values[i], std::memory_order_relaxed);
+}
+Params Processor::played() const {
+    Params params;
+    for (std::size_t i = 0; i < values.size(); ++i)
+        params.values[i] = values[i].load(std::memory_order_relaxed);
+    return params;
 }
 
 Session Processor::session() const {
@@ -238,6 +161,7 @@ void Processor::setSession(Session next) {
         changed = changed || state.families != next.families || state.starredOnly != next.starredOnly ||
                   state.sort != next.sort;
         kitMidi.store(next.kitMidi);
+        publish(next.kit.params);
         state = std::move(next);
     }
     if (changed)
@@ -247,7 +171,7 @@ void Processor::setSession(Session next) {
 void Processor::getStateInformation(juce::MemoryBlock& data) {
     const auto s = session();
     juce::XmlElement xml("Kindred");
-    xml.setAttribute("format", 1);
+    xml.setAttribute("format", 2);
     xml.setAttribute("folder", s.location);
     xml.setAttribute("mapId", s.mapId);
     xml.setAttribute("pin", s.pin);
@@ -266,7 +190,8 @@ void Processor::getStateInformation(juce::MemoryBlock& data) {
     xml.setAttribute("families", static_cast<int>(s.families));
     xml.setAttribute("starredOnly", s.starredOnly);
     xml.setAttribute("sort", static_cast<int>(s.sort));
-    saveKit(xml, s.kit);
+    if (s.kit != KitState{})
+        xml.setAttribute("kit", juce::String::fromUTF8(kit::write(s.kit, true).c_str()));
     copyXmlToBinary(xml, data);
 }
 
@@ -278,7 +203,7 @@ void Processor::setStateInformation(const void* data, int bytes) {
     if (data == nullptr || bytes < 8 || bytes > 131072)
         return fail();
     const auto xml = getXmlFromBinary(data, bytes);
-    if (!xml || !xml->hasTagName("Kindred") || xml->getIntAttribute("format") != 1)
+    if (!xml || !xml->hasTagName("Kindred") || xml->getIntAttribute("format") != 2)
         return fail();
     Session s;
     s.kitMidi = xml->getBoolAttribute("kitMidi");
@@ -301,11 +226,13 @@ void Processor::setStateInformation(const void* data, int bytes) {
     if ((s.families & ~kAllFamilies) != 0 || s.families == 0 || s.sort < Sort::map || s.sort > Sort::length)
         return fail();
     const auto db = static_cast<float>(xml->getDoubleAttribute("gain", 1));
-    if (!loadKit(*xml, s.kit) || !valid(s) || !std::isfinite(db) || db < -60.f || db > 0.f)
+    const bool kitRead = !xml->hasAttribute("kit") || kit::read(xml->getStringAttribute("kit").toStdString(), s.kit);
+    if (!kitRead || !valid(s) || !std::isfinite(db) || db < -60.f || db > 0.f)
         return fail();
     {
         std::lock_guard lock(stateLock);
         kitMidi.store(s.kitMidi);
+        publish(s.kit.params);
         state = std::move(s);
         restore.store(true);
         failure.clear();
@@ -339,7 +266,8 @@ void Processor::handleAsyncUpdate() {
     else if (prepared())
         instance->prepare();
 }
-juce::AudioProcessorEditor* Processor::createEditor() { return new Editor(*this); }
+// The studio kit's editor replaces the browser's own at integration.
+juce::AudioProcessorEditor* Processor::createEditor() { return new juce::GenericAudioProcessorEditor(*this); }
 } // namespace kd
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new kd::Processor(); }

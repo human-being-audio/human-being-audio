@@ -28,9 +28,8 @@ juce_add_plugin(Kindred
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${KD_INSTALL_PLUGIN})
 
-target_sources(Kindred PRIVATE Processor.cpp Library.cpp Maps.cpp Browser.cpp ../ui/MapsPanel.cpp ../ui/Header.cpp ../ui/Guide.cpp ../ui/Stage.cpp ../ui/Field.cpp ../ui/Plot.cpp ../ui/Rail.cpp ../ui/Design.cpp ../ui/Symbols.cpp ../ui/Editor.cpp ../ui/KitPage.cpp ../ui/PadEdit.cpp)
-target_sources(Kindred PRIVATE Favourites.cpp Listing.cpp ../ui/Legend.cpp ../ui/SoundList.cpp ../ui/SoundMenu.cpp
-    ../ui/Card.cpp)
+# The studio kit's editor (ui/) joins the plug-in at integration; until then the host shows its generic editor.
+target_sources(Kindred PRIVATE Processor.cpp Library.cpp Maps.cpp Browser.cpp Favourites.cpp Listing.cpp)
 target_include_directories(Kindred PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/ui"
     "${HBA_STUDIO_ROOT}/modules/visage-ui/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/core/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/include")
 target_include_directories(Kindred SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
@@ -38,6 +37,10 @@ target_compile_definitions(Kindred PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUC
     JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${KD_BUILD_TESTS}>)
 target_link_libraries(Kindred PRIVATE juce::juce_audio_utils juce::juce_cryptography
     PUBLIC KindredData hba_studio_ui kd_engine kd_core juce::juce_recommended_config_flags)
+target_sources(Kindred PRIVATE KitFile.cpp "${HBA_STUDIO_ROOT}/modules/plugin-host/src/system_trash.cpp")
+if(WIN32)
+    target_link_libraries(Kindred PRIVATE ole32 shell32) # system_trash.cpp
+endif()
 
 # Local study builds may use the reviewed one-shots. Attach them to bundle targets before signing.
 set(KD_STUDIO_KIT "" CACHE PATH "Kindred Studio sample directory")

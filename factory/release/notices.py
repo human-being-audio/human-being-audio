@@ -58,8 +58,6 @@ SHIPPED_PINS = (
     "nlohmann_json",
     "mts_esp_source",
     "pocketfft_source",
-    "signalsmith_stretch",
-    "signalsmith_linear",
 )
 
 
@@ -305,20 +303,6 @@ def components(cache, found):
             "Kindred offline spectral analysis",
             "BSD-3-Clause",
             read(fft / "pocketfft_hdronly.h").split("*/", 1)[0].removeprefix("/*").strip(),
-        ),
-        (
-            "Signalsmith Stretch",
-            found["signalsmith_stretch"],
-            "Kindred offline time stretching",
-            "MIT",
-            read(source(cache, "signalsmith_stretch", "LICENSE.txt") / "LICENSE.txt"),
-        ),
-        (
-            "Signalsmith Linear",
-            found["signalsmith_linear"],
-            "Kindred offline time stretching",
-            "MIT",
-            read(source(cache, "signalsmith_linear", "LICENSE.txt") / "LICENSE.txt"),
         ),
         (
             "JSON for Modern C++",
