@@ -185,29 +185,39 @@ struct LaneConfig {
 };
 
 // Every modulator's lane as a product's parameters set it, for the products whose modulators share one layout:
-// `modParam(lane, Field::on)` names a lane's switch, and Field's rate, phase, depth, shape, follow, ratio, mode, hz,
-// sustain, loop, feel, speed and swing the rest. `modParam` is the product's, found beside `Field` (argument-dependent
-// lookup); `params` reads a switch with `on`, a choice with `choice` and a value with `[]`. `rates` is the product's
-// rate table. A shape, mode or feel out of range is held to the last one.
+// `modParam(lane, Field::on)` names a lane's switch, and Field's rate, phase, depth, shape, mode, hz, sustain, loop,
+// feel, speed and swing (plus follow and ratio where the product has them) the rest. `modParam` is the product's,
+// found beside `Field` (argument-dependent lookup); `params` reads a switch with `on` or `flag`, a choice with
+// `choice` and a value with `[]`. `rates` is the product's rate table. A shape, mode or feel out of range is held to
+// the last one.
 template <std::size_t Count, typename Field, typename Params>
 inline std::array<LaneConfig, Count> laneConfigs(const Params& params,
                                                  std::span<const double> rates) noexcept HBA_NONBLOCKING {
+    using ParamId = decltype(modParam(0, Field::on));
+    const auto readFlag = [&](ParamId id) noexcept HBA_NONBLOCKING {
+        if constexpr (requires { params.on(id); })
+            return params.on(id);
+        else
+            return params.flag(id);
+    };
     std::array<LaneConfig, Count> lanes{};
     for (std::size_t i = 0; i < Count; ++i) {
         const int lane = static_cast<int>(i);
         auto& cfg = lanes[i];
-        cfg.on = params.on(modParam(lane, Field::on));
+        cfg.on = readFlag(modParam(lane, Field::on));
         cfg.rateIndex = params.choice(modParam(lane, Field::rate));
         cfg.phaseDeg = static_cast<double>(params[modParam(lane, Field::phase)]);
         cfg.depth = static_cast<double>(params[modParam(lane, Field::depth)]);
         cfg.shape = std::clamp(params.choice(modParam(lane, Field::shape)), 0, static_cast<int>(LaneWaveform::adsr));
-        cfg.follow = params.choice(modParam(lane, Field::follow));
-        cfg.ratioIndex = params.choice(modParam(lane, Field::ratio));
+        if constexpr (requires { Field::follow; })
+            cfg.follow = params.choice(modParam(lane, Field::follow));
+        if constexpr (requires { Field::ratio; })
+            cfg.ratioIndex = params.choice(modParam(lane, Field::ratio));
         cfg.mode = static_cast<LaneMode>(
             std::clamp(params.choice(modParam(lane, Field::mode)), 0, static_cast<int>(LaneMode::freeRetrig)));
         cfg.hz = static_cast<double>(params[modParam(lane, Field::hz)]);
         cfg.sustain = static_cast<double>(params[modParam(lane, Field::sustain)]);
-        cfg.loop = params.on(modParam(lane, Field::loop));
+        cfg.loop = readFlag(modParam(lane, Field::loop));
         cfg.rates = rates;
         cfg.feel =
             std::clamp(params.choice(modParam(lane, Field::feel)), 0, static_cast<int>(kLaneFeelFactors.size()) - 1);

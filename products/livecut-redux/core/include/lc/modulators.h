@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Livecut Redux's two Motion modulators, on the shared lane timing (hba/dsp/lane_math.h): a length in note values
-// with a feel, a stepped speed, swing and phase, the nine lane shapes (a drawn curve among them), and the lane modes.
-// For an effect the "note" a lane restarts from is the phrase: Sync follows the host, Retrig restarts at every
-// phrase, Envelope runs once from each, Free and Free R run in Hz (Free R from each phrase).
+// Livecut Redux's two Motion modulators, on the studio's shared Motion (hba/core/motion.h, hba/dsp/lane_math.h): a
+// length in note values with a feel, a stepped speed, swing and phase, the nine lane shapes (a drawn curve among
+// them), and the lane modes. For an effect the "note" a lane restarts from is the phrase: Sync follows the host,
+// Retrig restarts at every phrase, Envelope runs once from each, Free and Free R run in Hz (Free R from each phrase).
 //
 // Where the routes read them: every source is taken at the start of each block of cuts, at the block's own place
 // on the host's timeline (blockSources), so a modulator in Sync mode moves a procedure's settings in step with the
@@ -13,6 +13,7 @@
 #include "lc/modulation.h"
 #include "lc/params.h"
 
+#include <hba/core/motion.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -24,8 +25,21 @@
 
 namespace lc {
 
-using ModCurves = std::array<hba::dsp::Curve, kModCount>;
-using ModConfigs = std::array<hba::dsp::LaneConfig, kModCount>;
+static_assert(modParam(0, ModField::on) == ParamId::mod1On && modParam(0, ModField::swing) == ParamId::mod1Swing &&
+                  modParam(0, ModField::speed) == ParamId::mod1Speed && modParam(1, ModField::on) == ParamId::mod2On &&
+                  modParam(1, ModField::speed) == ParamId::mod2Speed,
+              "Livecut Redux's ModField order must stay aligned with modParam()");
+
+struct Motion {
+    using Matrix = lc::Matrix;
+    static constexpr int count = kModCount;
+    static constexpr auto& rates = kModRateQuarters;
+    using Field = ModField;
+    static constexpr ModSource source(int mod) noexcept { return modulatorSource(mod); }
+};
+
+using ModCurves = hba::core::ModCurves<Motion>;
+using ModConfigs = hba::core::ModConfigs<Motion>;
 
 // The drawn curves a new Livecut starts with: a smooth triangle for both.
 hba::dsp::Curve triangleCurve() noexcept;
@@ -33,50 +47,14 @@ ModCurves defaultModCurves() noexcept;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
 inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
-    ModConfigs mods{};
-    for (int i = 0; i < kModCount; ++i) {
-        auto& cfg = mods[static_cast<std::size_t>(i)];
-        cfg.on = params.flag(modParam(i, ModField::on));
-        cfg.rateIndex = params.choice(modParam(i, ModField::rate));
-        cfg.phaseDeg = static_cast<double>(params[modParam(i, ModField::phase)]);
-        cfg.depth = static_cast<double>(params[modParam(i, ModField::depth)]);
-        cfg.shape = std::clamp(params.choice(modParam(i, ModField::shape)), 0, static_cast<int>(ModShape::adsr));
-        cfg.mode = static_cast<ModMode>(
-            std::clamp(params.choice(modParam(i, ModField::mode)), 0, static_cast<int>(ModMode::freeRetrig)));
-        cfg.hz = static_cast<double>(params[modParam(i, ModField::hz)]);
-        cfg.sustain = static_cast<double>(params[modParam(i, ModField::sustain)]);
-        cfg.loop = params.flag(modParam(i, ModField::loop));
-        cfg.rates = kModRateQuarters;
-        cfg.feel = params.choice(modParam(i, ModField::feel));
-        cfg.speed = static_cast<double>(params[modParam(i, ModField::speed)]);
-        cfg.swing = static_cast<double>(params[modParam(i, ModField::swing)]);
-    }
-    return mods;
+    return hba::core::modConfigs<Motion>(params);
 }
 
 // The modulators as they play: their own settings (phase, depth, rate, sustain, speed, swing) moved by the routes
 // for `sources` (the sources as they stand, the modulators' previous sends included).
 inline ModConfigs liveModConfigs(const Params& params, const ModRoutes& routes,
                                  const ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    ModConfigs live = modConfigs(params);
-    const auto sums = modSums(routes, sources);
-    const auto moved = [&](ParamId id) noexcept HBA_NONBLOCKING {
-        const auto d = modDestFor(id);
-        if (!d)
-            return static_cast<double>(params[id]);
-        return hba::core::applyModulation(modDestInfo(*d), static_cast<double>(params[id]),
-                                          sums[static_cast<std::size_t>(*d)]);
-    };
-    for (int m = 0; m < kModCount; ++m) {
-        auto& cfg = live[static_cast<std::size_t>(m)];
-        cfg.phaseDeg = hba::dsp::frac(moved(modParam(m, ModField::phase)) / 360.0) * 360.0;
-        cfg.depth = moved(modParam(m, ModField::depth));
-        cfg.hz = moved(modParam(m, ModField::hz));
-        cfg.sustain = moved(modParam(m, ModField::sustain));
-        cfg.speed = moved(modParam(m, ModField::speed));
-        cfg.swing = moved(modParam(m, ModField::swing));
-    }
-    return live;
+    return hba::core::liveModConfigs<Motion>(params, routes, sources);
 }
 
 inline hba::dsp::LaneTime modTime(const ModConfigs& mods, int mod) noexcept HBA_NONBLOCKING {
