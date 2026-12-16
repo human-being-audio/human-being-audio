@@ -200,9 +200,9 @@ class TuningChooser final : public visage::Frame, public Live, public hba::ui::A
 
     void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = true;
-        context_.hoverTip(*this, -1, std::string(kTuningHelp));
+        context_.hoverTip(*this, -1, kTuningHelp);
     }
-    void mouseMove(const visage::MouseEvent&) override { context_.hoverTip(*this, -1, std::string(kTuningHelp)); }
+    void mouseMove(const visage::MouseEvent&) override { context_.hoverTip(*this, -1, kTuningHelp); }
     void mouseExit(const visage::MouseEvent&) override {
         hovered_ = false;
         context_.leaveTip(*this);

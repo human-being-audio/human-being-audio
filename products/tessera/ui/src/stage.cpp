@@ -573,16 +573,16 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             ctx_.model.prepareWavBounce(false);
         if (hoverChip_ >= 0) {
             hoveredCell_ = -1;
-            static const std::string kLoadTip = "Load Audio: browse for an audio file (" + hba::host::audioFileTypes() +
-                                                ") to tessellate into Voronoi cells.";
-            const char* tips[] = {
+            const std::string loadTip = "Load Audio: browse for an audio file (" + hba::host::audioFileTypes() +
+                                        ") to tessellate into Voronoi cells.";
+            const std::string_view tips[] = {
                 "Timbre Map: arranges cells by spectral brightness and surface texture.",
                 "Pitch Map: arranges cells by YIN pitch register and spectral brightness.",
                 "Time Map: arranges cells along the sample timeline by brightness.",
                 "Touch Play: on, a press on the terrain plays it; Shift-click or the wheel picks the chord.",
                 "Hold Latch: latches the Touch note or chord hands-free while you sculpt, whatever Touch Play says.",
                 "Freeze: locks grain spawning onto the current Voronoi cell (or right-click any tile).",
-                kLoadTip.c_str(),
+                loadTip,
                 "WAV Drag-Out: renders a stereo stem of the current terrain and drags it into your DAW.",
             };
             ctx_.hoverTip(*this, hoverChip_ == 3 ? static_cast<int>(ParamId::touchPlay) : -1, tips[hoverChip_]);

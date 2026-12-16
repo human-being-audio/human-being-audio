@@ -116,7 +116,7 @@ struct Context {
     struct Tip {
         const visage::Frame* owner = nullptr;
         int param = -1;
-        std::string_view text;
+        std::string text; // a copy: callers build it in the call, and it is drawn frames later
         double restingSince = 0.0;
         bool held = false;
     };
@@ -124,10 +124,11 @@ struct Context {
     bool tipDue() const {
         return tip.owner != nullptr && !tip.held && !tip.text.empty() && now - tip.restingSince >= kTipDelay;
     }
-    // The pointer is over `owner` (entered or moved): until the tip shows, every move starts the wait again.
+    // The pointer is over `owner` (entered or moved): until the tip shows, every move starts the wait again. A frame
+    // that describes several parts (chips, tabs) gives each its own text or parameter, and each is a tip of its own.
     void hoverTip(const visage::Frame& owner, int param, std::string_view text) {
-        if (tip.owner != &owner)
-            tip = {&owner, param, text, now, false};
+        if (tip.owner != &owner || tip.param != param || tip.text != text)
+            tip = {&owner, param, std::string(text), now, false};
         else if (!tipDue())
             tip.restingSince = now;
     }
