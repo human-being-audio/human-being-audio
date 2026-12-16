@@ -179,4 +179,39 @@ void test("POST /api/csp-report logs sanitized legacy and Reporting API payloads
   assert.equal(emptyBody.status, 400);
   const oversized = await post("x".repeat(20_000));
   assert.equal(oversized.status, 413);
+
+  // Chunked requests without Content-Length stop streaming and cancel as soon as 16 KiB is exceeded.
+  let pulls = 0;
+  let cancelled = false;
+  const chunk = new Uint8Array(4096).fill(0x78);
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+    pull(controller) {
+      pulls += 1;
+      if (pulls <= 100) {
+        controller.enqueue(chunk);
+      } else {
+        controller.close();
+      }
+    },
+  });
+  const init: RequestInit & { duplex: "half" } = {
+    body: stream,
+    duplex: "half",
+    headers: { "content-type": "application/csp-report" },
+    method: "POST",
+  };
+  const chunked = await Effect.runPromise(
+    cspReportResponse(
+      new Request("https://humanbeingaudio.com/api/csp-report", init)
+    ).pipe(Effect.provide(capture))
+  );
+  assert.equal(chunked.status, 413);
+  assert.equal(cancelled, true);
+  assert.ok(
+    pulls <= 6,
+    `expected streaming limit to cancel near 16 KiB, pulled ${pulls} chunks`
+  );
 });

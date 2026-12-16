@@ -114,6 +114,8 @@ interface MockAsset {
 
 interface MockRow {
   tag_name: string;
+  draft?: boolean;
+  prerelease?: boolean;
   published_at?: string;
   target_commitish: string;
   html_url?: string;
@@ -1089,7 +1091,7 @@ void test("an installer whose URL can't be decoded withholds only its product, a
   assert.equal(page.unavailable, false);
 });
 
-void test("readProductReleaseHistory collects stable and prerelease publish dates and degrades cleanly on GitHub failure", async () => {
+void test("readProductReleaseHistory collects stable and prerelease publish dates, skips drafts, and leaves stable downloads unchanged", async () => {
   const rows: MockRow[] = [
     {
       assets: [],
@@ -1099,9 +1101,17 @@ void test("readProductReleaseHistory collects stable and prerelease publish date
     },
     {
       assets: [],
+      prerelease: true,
       published_at: "2026-10-01T12:00:00Z",
       tag_name: "cutline/v1.0.0-beta.1",
       target_commitish: "bbbb",
+    },
+    {
+      assets: [],
+      draft: true,
+      published_at: "2026-12-16T00:00:00Z",
+      tag_name: "cutline/v4.0.2",
+      target_commitish: "dddd",
     },
     {
       assets: [],
@@ -1122,7 +1132,23 @@ void test("readProductReleaseHistory collects stable and prerelease publish date
     date: "2026-10-01",
     url: `${STUDIO.repository}/releases/tag/cutline/v1.0.0-beta.1`,
   });
+  assert.equal(history.has("4.0.2"), false);
   assert.equal(history.has("4.1.2"), false);
+
+  // Stable download feed still excludes prereleases and drafts.
+  const stableOnly = fixture("livecut-redux", "2.3.4");
+  const beta = fixture("livecut-redux", "9.0.0-beta.1");
+  beta.row.prerelease = true;
+  const catalog = await readWith((url) => {
+    if (isApi(url)) {
+      return pageOf(url) === "1" ? [beta.row, stableOnly.row] : [];
+    }
+    return url.includes("9.0.0-beta.1") ? beta.record : stableOnly.record;
+  }, readCatalog);
+  assert.deepEqual(
+    catalog.releases.map(({ product, version }) => `${product}@${version}`),
+    ["livecut-redux@2.3.4"]
+  );
 
   const degraded = await readWith(
     () => new Response("Unavailable", { status: 503 }),

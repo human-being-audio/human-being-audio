@@ -358,7 +358,7 @@ export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
   function* (slug: ProductSlug) {
     const github = yield* Github;
     const prefix = `${slug}/v`;
-    return yield* Stream.runCollect(github.releases).pipe(
+    return yield* Stream.runCollect(github.publishedReleases).pipe(
       Effect.map((listed) => {
         const byVersion = new Map<string, ReleaseHistoryEntry>();
         for (const release of listed) {

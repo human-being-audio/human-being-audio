@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 
 const MAX_REPORT_BYTES = 16_384;
 const MAX_LOGGED_REPORTS = 10;
@@ -13,6 +13,11 @@ class CspReportReadError extends Schema.TaggedError<
 >()("CspReportReadError", {
   cause: Schema.optional(Schema.Defect()),
 }) {}
+
+class CspReportTooLargeError extends Schema.TaggedError<
+  CspReportTooLargeError,
+  { readonly brand: unique symbol }
+>()("CspReportTooLargeError", {}) {}
 
 // Legacy browsers (Safari, Firefox) send `application/csp-report` with a top-level `csp-report` object.
 const LegacyCspReport = Schema.Struct({
@@ -109,17 +114,54 @@ const normalizeReports = (
     }));
 };
 
-const readBodyBytes = (request: Request) =>
-  Effect.tryPromise({
-    catch: (cause) => new CspReportReadError({ cause }),
-    try: () => request.arrayBuffer(),
-  });
+const joinChunks = (
+  chunks: readonly Uint8Array[],
+  total: number
+): Uint8Array => {
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+};
+
+// Stream the request body with a running byte cap so chunked POSTs without Content-Length cancel
+// immediately once MAX_REPORT_BYTES is exceeded rather than buffering arbitrary payloads.
+const readBoundedBody = (
+  request: Request
+): Effect.Effect<Uint8Array, CspReportReadError | CspReportTooLargeError> => {
+  const { body } = request;
+  if (body === null) {
+    return Effect.succeed(new Uint8Array(0));
+  }
+  return Stream.fromReadableStream({
+    evaluate: () => body,
+    onError: (cause) => new CspReportReadError({ cause }),
+  }).pipe(
+    Stream.runFoldEffect(
+      (): { chunks: Uint8Array[]; total: number } => ({ chunks: [], total: 0 }),
+      (state, chunk) => {
+        const nextTotal = state.total + chunk.byteLength;
+        if (nextTotal > MAX_REPORT_BYTES) {
+          return Effect.fail(new CspReportTooLargeError());
+        }
+        state.chunks.push(chunk);
+        state.total = nextTotal;
+        return Effect.succeed(state);
+      }
+    ),
+    Effect.map(({ chunks, total }) => joinChunks(chunks, total))
+  );
+};
 
 const empty = (status: number): Response =>
   new Response(null, { headers: NO_STORE, status });
 
 // POST /api/csp-report: accepts legacy `application/csp-report` and Reporting API v1
-// `application/reports+json`, strips query strings/fragments before logging, and answers 204.
+// `application/reports+json`, enforces a streaming 16 KiB cap, strips query strings/fragments
+// before logging, and answers 204.
 export const cspReportResponse = Effect.fn("cspReportResponse")(function* (
   request: Request
 ) {
@@ -127,19 +169,24 @@ export const cspReportResponse = Effect.fn("cspReportResponse")(function* (
   if (Number.isFinite(declaredLength) && declaredLength > MAX_REPORT_BYTES) {
     return empty(413);
   }
-  const buffer = yield* readBodyBytes(request).pipe(
-    Effect.orElseSucceed((): ArrayBuffer | null => null)
+  const bytes = yield* readBoundedBody(request).pipe(
+    Effect.map(
+      (data): { readonly data: Uint8Array } | { readonly status: number } => ({
+        data,
+      })
+    ),
+    Effect.catchTags({
+      CspReportReadError: () => Effect.succeed({ status: 400 }),
+      CspReportTooLargeError: () => Effect.succeed({ status: 413 }),
+    })
   );
-  if (buffer === null) {
+  if ("status" in bytes) {
+    return empty(bytes.status);
+  }
+  if (bytes.data.byteLength === 0) {
     return empty(400);
   }
-  if (buffer.byteLength > MAX_REPORT_BYTES) {
-    return empty(413);
-  }
-  if (buffer.byteLength === 0) {
-    return empty(400);
-  }
-  const text = new TextDecoder().decode(buffer);
+  const text = new TextDecoder().decode(bytes.data);
   const decoded = yield* Schema.decodeEffect(CspReportPayload)(text).pipe(
     Effect.orElseSucceed(() => null)
   );
