@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "Library.h"
+#include <optional>
+
+namespace kd {
+struct Asset {
+    juce::String relative;
+    Clip clip;
+    Digest block{};
+    int slot{};
+};
+struct Source {
+    std::vector<Asset> files;
+    std::vector<juce::String> issues;
+    std::size_t hits{};
+    std::int64_t bytes{};
+};
+struct MapInfo {
+    juce::String id, name;
+    std::vector<juce::File> roots;
+    juce::String revision{};
+    std::size_t count{};
+};
+enum class Update { cached, refresh, rebuild };
+class Maps {
+  public:
+    static juce::File directory();
+    explicit Maps(juce::File home = directory()) : base(std::move(home)) {}
+    std::optional<Source> ingest(const juce::File& root, const Cancel&, const Progress&,
+                                 Update = Update::refresh) const;
+    juce::File baseDirectory() const { return base; }
+    std::vector<MapInfo> list() const;
+    MapInfo info(const juce::String& id) const;
+    void rename(const juce::String& id, juce::String name) const;
+    void remove(const juce::String& id) const;
+    std::shared_ptr<Library> build(MapInfo map, const Cancel&, const Progress&, Update = Update::cached) const;
+    std::shared_ptr<Library> open(const juce::String& id, const Cancel& = {}) const;
+    std::shared_ptr<Library> qualify(const juce::String& id, const Cancel& = {}, const Progress& = {}) const;
+    Source source(const juce::File&) const;
+
+  private:
+    juce::File base;
+};
+} // namespace kd

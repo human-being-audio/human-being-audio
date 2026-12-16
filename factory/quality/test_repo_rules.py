@@ -2147,9 +2147,23 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "builds. Give it another name:\n" + "\n".join(hits)
             )
 
+    def test_browsers_save_library_and_pin_without_a_patch_bank(self):
+        rows = repo_rules.catalog.products()
+        self.assertEqual(rows["kindred"]["kind"], "browser")
+        for slug, row in rows.items():
+            if row.get("kind") == "browser":
+                self.assertNotIn(slug, repo_rules.preset_products())
+                root = repo_rules.ROOT / "products" / slug
+                self.assertFalse((root / "presets").exists())
+                tests = (root / "tests/Tests.cpp").read_text()
+                self.assertIn("PROCESSOR_STATE", tests)
+                self.assertIn("PIN_RECALL", tests)
+
     def test_composers_save_scores_without_preset_banks(self):
         for slug in set(repo_rules.studio_products()) - set(repo_rules.preset_products()):
             item = repo_rules.catalog.products()[slug]
+            if item["kind"] == "browser":
+                continue
             self.assertEqual((item["kind"], item["tier"]), ("composer", "free"))
             root = repo_rules.ROOT / "products" / slug
             self.assertFalse((root / "presets").exists())

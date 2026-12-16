@@ -1,0 +1,53 @@
+# Use Catch's line-based test IDs. LLVM 22 rejects its default __COUNTER__ extension in strict C++20.
+add_compile_definitions(CATCH_CONFIG_NO_COUNTER)
+
+add_executable(kd_core_tests core/FeaturesTests.cpp core/KitSelectorTests.cpp
+    core/LayoutTests.cpp core/OneShotGateTests.cpp core/ModelTests.cpp core/SearchTests.cpp)
+target_compile_definitions(kd_core_tests PRIVATE KD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/Kindred.kdm")
+hba_build_for_host_only(kd_core_tests)
+target_link_libraries(kd_core_tests PRIVATE kd_core Catch2::Catch2WithMain kd_warnings)
+catch_discover_tests(kd_core_tests DISCOVERY_MODE PRE_TEST)
+
+add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp)
+hba_build_for_host_only(kd_engine_tests)
+target_link_libraries(kd_engine_tests PRIVATE kd_engine Catch2::Catch2WithMain kd_warnings)
+if(HBA_RTSAN)
+    hba_realtime_suite(kd_engine_tests "~[benchmark]")
+else()
+    catch_discover_tests(kd_engine_tests DISCOVERY_MODE PRE_TEST)
+endif()
+
+if(KD_BUILD_PLUGIN)
+    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp MapsPanelTests.cpp FieldTests.cpp "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp")
+    hba_build_for_host_only(kd_plugin_tests)
+    target_include_directories(kd_plugin_tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
+    target_link_libraries(kd_plugin_tests PRIVATE Kindred Catch2::Catch2WithMain kd_warnings)
+    catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)
+endif()
+
+if(KD_BUILD_PLUGIN)
+    add_executable(kd-evaluate ../tools/Evaluate.cpp)
+    hba_build_for_host_only(kd-evaluate)
+    target_link_libraries(kd-evaluate PRIVATE Kindred kd_warnings nlohmann_json::nlohmann_json)
+    add_executable(kd-ui-snapshot ../tools/Snapshot.cpp)
+    hba_build_for_host_only(kd-ui-snapshot)
+    target_include_directories(kd-ui-snapshot PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
+    target_link_libraries(kd-ui-snapshot PRIVATE Kindred kd_warnings)
+    add_custom_target(editor-harness DEPENDS kd-ui-snapshot kd_plugin_tests)
+endif()
+
+if(KD_BUILD_PLUGIN AND APPLE)
+    foreach(target IN ITEMS Kindred_Standalone Kindred_VST3 Kindred_AU Kindred_CLAP)
+        add_test(NAME "${target} signature" COMMAND codesign --verify --deep --strict "$<TARGET_BUNDLE_DIR:${target}>")
+        if(KD_STUDIO_KIT)
+            add_test(NAME "${target} studio sounds" COMMAND "${CMAKE_COMMAND}"
+                "-Dbundle=$<TARGET_BUNDLE_DIR:${target}>" "-Dstudio=${KD_STUDIO_KIT}" -P "${CMAKE_CURRENT_LIST_DIR}/Studio.cmake")
+        endif()
+    endforeach()
+endif()
+
+if(KD_BUILD_PLUGIN)
+    add_executable(kd-index ../tools/Index.cpp)
+    hba_build_for_host_only(kd-index)
+    target_link_libraries(kd-index PRIVATE Kindred kd_warnings nlohmann_json::nlohmann_json)
+endif()

@@ -108,7 +108,7 @@ struct Trial {
     const std::string role;
     const int rate, block, warmup, count;
     const bool instrument =
-        role == "bass" || role == "chord" || role == "kick" || role == "snare" || role == "sequence";
+        role == "bass" || role == "chord" || role == "kick" || role == "snare" || role == "sequence" || role == "audition";
     const bool key = role == "sidechain";
     Transport transport;
     AudioBuffer<float> audio{key ? 4 : 2, block};
@@ -136,6 +136,8 @@ struct Trial {
             };
             if (role == "bass")
                 note(std::array{29, 29, 32, 36}[(t / beat) % 4], beat * 7 / 8);
+            if (role == "audition")
+                note(36 + (t / beat) % 9, beat / 4);
             if (role == "kick" || role == "snare")
                 note(role == "kick" ? 36 : 60, beat / 4);
             if ((role == "chord" || role == "midi-fx") && t % (beat * 2) == 0)
@@ -161,12 +163,17 @@ struct Trial {
         require(plugin->setBusesLayout(layout) && plugin->getTotalNumOutputChannels() == 2 &&
                     plugin->getTotalNumInputChannels() == 2 * inputs,
                 "Cannot open requested stereo buses");
-        require(program >= 0 && program < plugin->getNumPrograms(), "Missing factory program");
+        const bool browser = role == "audition";
+        if (browser)
+            require(program == -1 && plugin->getNumPrograms() == 0, "Expected a browser without VST3 programs");
+        else
+            require(program >= 0 && program < plugin->getNumPrograms(), "Missing factory program");
         plugin->setPlayHead(&transport);
         plugin->setNonRealtime(false);
         plugin->prepareToPlay(rate, block);
         const auto select = [&](int index) {
-            plugin->setCurrentProgram(index);
+            if (!browser)
+                plugin->setCurrentProgram(index);
             // JUCE delivers the VST3 program change in process(). Apply it before starting transport.
             audio.clear();
             midi.clear();
@@ -180,13 +187,14 @@ struct Trial {
         select(program);
         settle(report);
         report.setProperty("prime_blocks", primeFirst ? 2 : 1);
-        require(plugin->getCurrentProgram() == program, "Factory program did not take");
+        if (!browser)
+            require(plugin->getCurrentProgram() == program, "Factory program did not take");
         report.setProperty("name", desc.name);
         report.setProperty("version", desc.version);
         report.setProperty("vendor", desc.manufacturerName);
         report.setProperty("instrument", desc.isInstrument);
         report.setProperty("program", program);
-        report.setProperty("preset", plugin->getProgramName(program));
+        report.setProperty("preset", browser ? String{} : plugin->getProgramName(program));
     }
 
     // A program can start work on another thread, such as rendering an asset, that the engine takes in whenever it
@@ -225,6 +233,12 @@ struct Trial {
         const auto* chunk = xml ? xml->getChildByName("IComponent") : nullptr;
         require(chunk && component.fromBase64Encoding(chunk->getAllSubText()), "Missing VST3 component state");
         auto session = AudioProcessor::getXmlFromBinary(component.getData(), static_cast<int>(component.getSize()));
+        if (role == "audition") {
+            require(session && session->hasTagName("Kindred") && session->getStringAttribute("folder").isEmpty() &&
+                        session->getStringAttribute("pin") == String::fromUTF8("Cutline/Snare 18 · Dry.wav"),
+                    "The browser did not load its pinned studio sound");
+            return session;
+        }
         const int program = report.getProperty("program");
         require(session && session->getIntAttribute("hostProgram", -1) == program &&
                     plugin->getCurrentProgram() == program,

@@ -745,6 +745,12 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product29 }}
+      - name: ${{ steps.batch.outputs.product30 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product30 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product30 }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}
