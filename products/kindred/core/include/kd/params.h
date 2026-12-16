@@ -56,7 +56,7 @@ enum class Section : std::uint8_t { macro, sample, envelope, playback, kit, patt
 enum class PadField : std::uint8_t {
     level,
     tune,
-    stretch,
+    speed,
     start,
     end,
     loop,
@@ -68,7 +68,7 @@ enum class PadField : std::uint8_t {
     sustain,
     release,
     mode,
-    time,
+    engine,
     reverse,
     mute,
     solo,
@@ -99,10 +99,10 @@ enum class ModField : std::uint8_t {
 };
 inline constexpr int kModFieldCount = 14;
 
-#define KD_PAD_LIVE_IDS(n) pad##n##Level, pad##n##Tune, pad##n##Stretch, pad##n##Start, pad##n##End, pad##n##Loop
+#define KD_PAD_LIVE_IDS(n) pad##n##Level, pad##n##Tune, pad##n##Speed, pad##n##Start, pad##n##End, pad##n##Loop
 #define KD_PAD_SETUP_IDS(n)                                                                                            \
     pad##n##Pan, pad##n##Fade, pad##n##Attack, pad##n##Hold, pad##n##Decay, pad##n##Sustain, pad##n##Release,          \
-        pad##n##Mode, pad##n##Time, pad##n##Reverse, pad##n##Mute, pad##n##Solo, pad##n##Choke, pad##n##Bus
+        pad##n##Mode, pad##n##Engine, pad##n##Reverse, pad##n##Mute, pad##n##Solo, pad##n##Choke, pad##n##Bus
 #define KD_LANE_IDS(n)                                                                                                 \
     mod##n##On, mod##n##Rate, mod##n##Phase, mod##n##Depth, mod##n##Shape, mod##n##Follow, mod##n##Ratio,              \
         mod##n##Mode, mod##n##Hz, mod##n##Sustain, mod##n##Loop, mod##n##Feel, mod##n##Speed, mod##n##Swing
@@ -141,7 +141,7 @@ enum class ParamId : std::uint16_t {
     KD_PAD_SETUP_IDS(9),
 
     tune,
-    stretch,
+    speed,
     bodyLevel,
     airLevel,
     tempo,
@@ -202,8 +202,9 @@ constexpr ParamId modParam(int mod, ModField field) noexcept {
 
 // How a pad plays its region: once through, while its note is held, or looping [Loop, End) while held.
 enum class PadMode : std::uint8_t { oneShot, gate, loop };
-// How Tune and Stretch move time: Repitch reads the file like tape, Stretch keeps length and pitch apart.
-enum class TimeMode : std::uint8_t { repitch, stretch };
+// What plays a pad's file: Classic reads it like tape; Granular, Additive and Spectral resynthesise it, so Speed and
+// Tune move apart and Start scrubs while it sounds.
+enum class PadEngine : std::uint8_t { classic, granular, additive, spectral };
 // The pad's output bus.
 enum class Bus : std::uint8_t { body, air };
 using ModMode = hba::dsp::LaneMode;
@@ -236,7 +237,7 @@ struct ParamSpec {
 namespace choices {
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 3> mode{"One shot", "Gate", "Loop"};
-inline constexpr std::array<std::string_view, 2> time{"Repitch", "Stretch"};
+inline constexpr std::array<std::string_view, 4> engine{"Classic", "Granular", "Additive", "Spectral"};
 inline constexpr std::array<std::string_view, 5> choke{"Off", "1", "2", "3", "4"};
 inline constexpr std::array<std::string_view, 2> bus{"Body", "Air"};
 
@@ -256,10 +257,12 @@ inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 // A pad's level, as Cutline's lanes have it, and the buses' levels.
 inline constexpr float kLevelMinDb = -48.0f;
 inline constexpr float kLevelMaxDb = 6.0f;
-// Tune and Stretch, a pad's and the kit's: two octaves either way.
+// Tune, a pad's and the kit's: two octaves either way.
 inline constexpr float kTuneSemitones = 24.0f;
-inline constexpr float kStretchMin = 0.25f;
-inline constexpr float kStretchMax = 4.0f;
+// Speed, a pad's and the kit's: 0 (a freeze, or a tape stopped) to four times. Skew 2 puts 100% at the middle of the
+// travel, a quarter speed at a quarter, as Kymogram's Speed has it.
+inline constexpr float kSpeedMax = 4.0f;
+inline constexpr float kSpeedSkew = 2.0f;
 // The output level: silent at its floor.
 inline constexpr float kOutputMinDb = -60.0f;
 // The taper that puts -18 dB at the middle of the output's travel: (42 / 60)^(1 / skew) = 1 / 2.
@@ -312,10 +315,6 @@ constexpr ParamSpec automated(ParamSpec s) {
     s.automatable = true;
     return s;
 }
-constexpr ParamSpec atHit(ParamSpec s) {
-    s.timing = ModTiming::hit;
-    return s;
-}
 constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
@@ -326,8 +325,8 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
 
 using PadText = std::array<std::string_view, kPadFieldCount>;
 
-// A pad's six live rows: what the host automates and what the engine reads while the pad sounds (Start only at the
-// hit).
+// A pad's six live rows: what the host automates and what the engine reads while the pad sounds (Classic takes Start
+// at each hit; the other engines scrub with it).
 constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const PadText& keys, const PadText& names) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
     const auto at = [](PadField f) { return static_cast<std::size_t>(f); };
@@ -337,9 +336,9 @@ constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const P
                          Unit::dB, 1.0f, Section::sample, 24.0f)),
         automated(ranged(id(F::tune), keys[at(F::tune)], names[at(F::tune)], -kTuneSemitones, kTuneSemitones, 0.0f,
                          Unit::semitones, 1.0f, Section::sample, kTuneSemitones)),
-        automated(ranged(id(F::stretch), keys[at(F::stretch)], names[at(F::stretch)], kStretchMin, kStretchMax, 1.0f,
-                         Unit::percent, 0.0f, Section::sample, 2.0f)),
-        automated(atHit(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f))),
+        automated(ranged(id(F::speed), keys[at(F::speed)], names[at(F::speed)], 0.0f, kSpeedMax, 1.0f, Unit::percent,
+                         kSpeedSkew, Section::sample, 1.0f)),
+        automated(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f)),
         automated(amount(id(F::end), keys[at(F::end)], names[at(F::end)], 1.0f, Section::sample, 1.0f)),
         automated(amount(id(F::loop), keys[at(F::loop)], names[at(F::loop)], 0.0f, Section::sample, 1.0f)),
     }};
@@ -371,7 +370,7 @@ constexpr std::array<ParamSpec, kPadSetupFieldCount> padSetupRows(int pad, const
         ranged(id(F::release), keys[at(F::release)], names[at(F::release)], 1.0f, 3000.0f, 60.0f, Unit::ms, 0.0f,
                Section::envelope),
         choice(id(F::mode), keys[at(F::mode)], names[at(F::mode)], choices::mode, 0, Section::playback),
-        choice(id(F::time), keys[at(F::time)], names[at(F::time)], choices::time, 0, Section::playback),
+        choice(id(F::engine), keys[at(F::engine)], names[at(F::engine)], choices::engine, 0, Section::playback),
         toggle(id(F::reverse), keys[at(F::reverse)], names[at(F::reverse)], false, Section::playback),
         toggle(id(F::mute), keys[at(F::mute)], names[at(F::mute)], false, Section::playback),
         toggle(id(F::solo), keys[at(F::solo)], names[at(F::solo)], false, Section::playback),
@@ -464,13 +463,13 @@ constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
 } // namespace detail
 
 #define KD_PAD_TEXT(n, Name)                                                                                           \
-    detail::PadText{"pad" #n "Level",   "pad" #n "Tune",    "pad" #n "Stretch", "pad" #n "Start",  "pad" #n "End",     \
+    detail::PadText{"pad" #n "Level",   "pad" #n "Tune",    "pad" #n "Speed",   "pad" #n "Start",  "pad" #n "End",     \
                     "pad" #n "Loop",    "pad" #n "Pan",     "pad" #n "Fade",    "pad" #n "Attack", "pad" #n "Hold",    \
-                    "pad" #n "Decay",   "pad" #n "Sustain", "pad" #n "Release", "pad" #n "Mode",   "pad" #n "Time",    \
+                    "pad" #n "Decay",   "pad" #n "Sustain", "pad" #n "Release", "pad" #n "Mode",   "pad" #n "Engine",  \
                     "pad" #n "Reverse", "pad" #n "Mute",    "pad" #n "Solo",    "pad" #n "Choke",  "pad" #n "Bus"},    \
-        detail::PadText{Name " level",   Name " tune",    Name " stretch", Name " start",  Name " end",                \
+        detail::PadText{Name " level",   Name " tune",    Name " speed",   Name " start",  Name " end",                \
                         Name " loop",    Name " pan",     Name " fade",    Name " attack", Name " hold",               \
-                        Name " decay",   Name " sustain", Name " release", Name " mode",   Name " time",               \
+                        Name " decay",   Name " sustain", Name " release", Name " mode",   Name " engine",             \
                         Name " reverse", Name " mute",    Name " solo",    Name " choke",  Name " bus"}
 
 namespace detail {
@@ -513,8 +512,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
     constexpr std::array kit{
         ranged(P::tune, "tune", "Kit tune", -kTuneSemitones, kTuneSemitones, 0.0f, Unit::semitones, 1.0f, Section::kit,
                kTuneSemitones),
-        ranged(P::stretch, "stretch", "Kit stretch", kStretchMin, kStretchMax, 1.0f, Unit::percent, 0.0f, Section::kit,
-               2.0f),
+        ranged(P::speed, "speed", "Kit speed", 0.0f, kSpeedMax, 1.0f, Unit::percent, kSpeedSkew, Section::kit, 1.0f),
         ranged(P::bodyLevel, "bodyLevel", "Body level", kLevelMinDb, kLevelMaxDb, 0.0f, Unit::dB, 1.0f, Section::kit,
                24.0f),
         ranged(P::airLevel, "airLevel", "Air level", kLevelMinDb, kLevelMaxDb, 0.0f, Unit::dB, 1.0f, Section::kit,
@@ -804,8 +802,8 @@ inline Region playedRegion(double start, double loop, double end, bool looping,
 inline PadMode padMode(const Params& p, int pad) noexcept HBA_NONBLOCKING {
     return static_cast<PadMode>(p.choice(padParam(pad, PadField::mode)));
 }
-inline TimeMode timeMode(const Params& p, int pad) noexcept HBA_NONBLOCKING {
-    return static_cast<TimeMode>(p.choice(padParam(pad, PadField::time)));
+inline PadEngine padEngine(const Params& p, int pad) noexcept HBA_NONBLOCKING {
+    return static_cast<PadEngine>(p.choice(padParam(pad, PadField::engine)));
 }
 
 // A pad's region as it plays, from the played values, for a file `frames` long.
@@ -816,20 +814,30 @@ inline Region padRegion(const Params& played, int pad, double frames) noexcept H
                         padMode(played, pad) == PadMode::loop, minRegionLength(frames));
 }
 
-// A pad's transposition and length as played: its own and the kit's, added and multiplied.
+// A pad's transposition and speed as played: its own and the kit's, added and multiplied.
 inline double padTune(const Params& played, int pad) noexcept HBA_NONBLOCKING {
     return static_cast<double>(played[padParam(pad, PadField::tune)]) + static_cast<double>(played[ParamId::tune]);
 }
-inline double padStretch(const Params& played, int pad) noexcept HBA_NONBLOCKING {
-    return static_cast<double>(played[padParam(pad, PadField::stretch)]) *
-           static_cast<double>(played[ParamId::stretch]);
+inline double padSpeed(const Params& played, int pad) noexcept HBA_NONBLOCKING {
+    return static_cast<double>(played[padParam(pad, PadField::speed)]) * static_cast<double>(played[ParamId::speed]);
 }
 
-// How fast a pad reads its file, file seconds per second played: Repitch reads it like tape, 2^(tune/12) / stretch;
-// Stretch reads it 1 / stretch as fast and transposes apart.
-inline double readSpeed(TimeMode mode, double tune, double stretch) noexcept HBA_NONBLOCKING {
-    const double s = std::max(stretch, 1.0e-6);
-    return mode == TimeMode::repitch ? std::exp2(tune / 12.0) / s : 1.0 / s;
+// How a pad reads its file, each a ratio to the file's own: how fast its head moves (file seconds per second played;
+// 0 holds it where it is) and the pitch it sounds at.
+struct Reading {
+    double step = 1.0;
+    double pitch = 1.0;
+    bool operator==(const Reading&) const = default;
+};
+
+// Classic is tape: the head moves Speed x 2^(Tune/12) as fast and the pitch goes with it, so a Speed of 0 stops the
+// tape. Granular, Additive and Spectral move the head at Speed and sound 2^(Tune/12) apart, so 0 freezes the sound.
+inline Reading readSpeed(PadEngine engine, double tune, double speed) noexcept HBA_NONBLOCKING {
+    const double ratio = std::exp2(tune / 12.0);
+    const double s = std::isfinite(speed) ? std::max(speed, 0.0) : 1.0;
+    if (engine == PadEngine::classic)
+        return {s * ratio, s * ratio};
+    return {s, ratio};
 }
 
 } // namespace kd

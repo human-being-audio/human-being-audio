@@ -541,7 +541,7 @@ void FakeModel::refreshVisuals() {
         }
         const Region r = playedRegion(p);
         const auto& pad = pads_[i];
-        const double speed = readSpeed(timeMode(played, p), padTune(played, p), padStretch(played, p));
+        const double speed = readSpeed(padEngine(played, p), padTune(played, p), padSpeed(played, p)).step;
         if (v.padPosition[i] >= 0.0f && pad.seconds > 0.0) {
             double at = static_cast<double>(v.padPosition[i]) + dt * speed / pad.seconds;
             if (padMode(played, p) == PadMode::loop && held_[i] && at >= r.end)

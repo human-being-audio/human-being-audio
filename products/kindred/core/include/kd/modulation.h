@@ -4,8 +4,8 @@
 // parameter table, and the routes a new kit starts with.
 //
 // Velocity, Random and Envelope are a pad's own: a route from one of them reads the pad its destination belongs to
-// (padOf), and for one of the kit's own destinations the pad hit last. A destination is read when its pad is hit
-// (ModTiming::hit: Start) or every block while it sounds (the rest).
+// (padOf), and for one of the kit's own destinations the pad hit last. Every destination is read every block while its
+// pad sounds; Classic takes Start at each hit, the other engines scrub with it.
 #pragma once
 
 #include "kd/params.h"
@@ -114,25 +114,15 @@ constexpr bool destinationsAreTheContinuous() {
     }
     return true;
 }
-// Start is read at the hit; everything else live while the pad sounds.
-constexpr bool timingsAsPlayed() {
-    for (const auto& info : Matrix::kDests) {
-        const bool atHit = padOf(info.param) >= 0 && padFieldOf(info.param) == PadField::start;
-        if ((info.timing == ModTiming::hit) != atHit)
-            return false;
-    }
-    return true;
-}
 } // namespace detail
 static_assert(detail::destinationsAreTheContinuous(),
               "every continuous parameter is a matrix destination but the macros and the tempo: give a new one "
               "`mod = ModScale::none` only with a reason");
-static_assert(detail::timingsAsPlayed(),
-              "a pad's Start is read at the hit and every other destination while it sounds");
-static_assert(modDestInfo(*modDestFor(ParamId::pad1Stretch)).scale == ModScale::octaves &&
-                  modDestInfo(*modDestFor(ParamId::stretch)).scale == ModScale::octaves &&
-                  modDestInfo(*modDestFor(ParamId::pad9Release)).scale == ModScale::octaves,
-              "a stretch and a release move in octaves");
+static_assert(modDestInfo(*modDestFor(ParamId::pad1Speed)).scale == ModScale::linear &&
+                  modDestInfo(*modDestFor(ParamId::pad1Speed)).reach == 1.0 &&
+                  modDestInfo(*modDestFor(ParamId::speed)).scale == ModScale::linear,
+              "a full route moves Speed by 100%, in a straight line so it reaches 0 (a freeze or a tape stop)");
+static_assert(modDestInfo(*modDestFor(ParamId::pad9Release)).scale == ModScale::octaves, "a release moves in octaves");
 static_assert(modDestInfo(*modDestFor(ParamId::pad1Tune)).reach == 24.0 &&
                   modDestInfo(*modDestFor(ParamId::pad1Start)).reach == 1.0,
               "a full route moves Tune two octaves and a region point the whole file");
@@ -178,29 +168,29 @@ inline ModSourceValues restingSources(const Params& params) noexcept HBA_NONBLOC
     return s;
 }
 
-// What a new kit's macros do, each from rest (0) where the kit plays as set: the whole kit down an octave, twice as
-// long, swung, a deeper and longer kick, a higher and shorter snare and clap, longer and higher hats, the Air bus (the
+// What a new kit's macros do, each from rest (0) where the kit plays as set: the whole kit down an octave, at half
+// speed, swung, a deeper and slower kick, a higher and faster snare and clap, slower and higher hats, the Air bus (the
 // hats) with the Body bus 12 dB down and the output 3 dB up, and the Body bus with the Air bus 12 dB down.
-inline MacroNames defaultMacroNames() { return {"Drop", "Stretch", "Swing", "Boom", "Crack", "Sizzle", "Air", "Body"}; }
+inline MacroNames defaultMacroNames() { return {"Drop", "Slow", "Swing", "Boom", "Crack", "Sizzle", "Air", "Body"}; }
 
 inline ModRoutes defaultRoutes() noexcept {
     using S = ModSource;
     using P = ParamId;
     const std::array<ModRoute, 14> list{{
-        Matrix::route(S::macro1, P::tune, -0.5f),         // -12 st
-        Matrix::route(S::macro2, P::stretch, 0.5f),       // x2
-        Matrix::route(S::macro3, P::swing, 0.6f),         // 60%
-        Matrix::route(S::macro4, P::pad1Tune, -0.25f),    // -6 st
-        Matrix::route(S::macro4, P::pad1Stretch, 0.25f),  // x1.41
-        Matrix::route(S::macro5, P::pad2Tune, 0.125f),    // +3 st
-        Matrix::route(S::macro5, P::pad3Tune, 0.125f),    // +3 st
-        Matrix::route(S::macro5, P::pad2Stretch, -0.25f), // x0.71
-        Matrix::route(S::macro6, P::pad4Stretch, 0.25f),  // x1.41
-        Matrix::route(S::macro6, P::pad5Stretch, 0.25f),  // x1.41
-        Matrix::route(S::macro6, P::pad4Tune, 0.125f),    // +3 st
-        Matrix::route(S::macro7, P::bodyLevel, -0.5f),    // -12 dB
-        Matrix::route(S::macro7, P::level, 0.125f),       // +3 dB
-        Matrix::route(S::macro8, P::airLevel, -0.5f),     // -12 dB
+        Matrix::route(S::macro1, P::tune, -0.5f),      // -12 st
+        Matrix::route(S::macro2, P::speed, -0.5f),     // 50%
+        Matrix::route(S::macro3, P::swing, 0.6f),      // 60%
+        Matrix::route(S::macro4, P::pad1Tune, -0.25f), // -6 st
+        Matrix::route(S::macro4, P::pad1Speed, -0.3f), // 70%
+        Matrix::route(S::macro5, P::pad2Tune, 0.125f), // +3 st
+        Matrix::route(S::macro5, P::pad3Tune, 0.125f), // +3 st
+        Matrix::route(S::macro5, P::pad2Speed, 0.4f),  // 140%
+        Matrix::route(S::macro6, P::pad4Speed, -0.3f), // 70%
+        Matrix::route(S::macro6, P::pad5Speed, -0.3f), // 70%
+        Matrix::route(S::macro6, P::pad4Tune, 0.125f), // +3 st
+        Matrix::route(S::macro7, P::bodyLevel, -0.5f), // -12 dB
+        Matrix::route(S::macro7, P::level, 0.125f),    // +3 dB
+        Matrix::route(S::macro8, P::airLevel, -0.5f),  // -12 dB
     }};
     ModRoutes routes{};
     std::copy(list.begin(), list.end(), routes.begin());

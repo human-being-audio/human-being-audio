@@ -531,8 +531,7 @@ std::string fieldLabel(int pad, PadField field) {
     return s;
 }
 
-// Whether a field plays as the pad is set: what Stretch reads only in Stretch time, the loop's start only on a Loop
-// pad.
+// Whether a field plays as the pad is set: the loop's start only on a Loop pad.
 bool fieldPlays(Model& model, int pad, PadField field) {
     const auto choice = [&](PadField f) { return std::lround(model.get(padParam(pad, f))); };
     switch (field) {
@@ -591,12 +590,16 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
         const Region r = ctx.model.playedRegion(pad);
         const auto mode = padMode(ctx.model.playedParams(), pad);
         const bool reverse = ctx.model.played(static_cast<int>(id(PadField::reverse))) >= 0.5f;
-        const double speed = readSpeed(timeMode(ctx.model.playedParams(), pad), padTune(ctx.model.playedParams(), pad),
-                                       padStretch(ctx.model.playedParams(), pad));
-        const double plays = s.seconds * (r.end - r.start) / std::max(speed, 1.0e-6);
+        const auto& played = ctx.model.playedParams();
+        const auto engine = padEngine(played, pad);
+        const Reading reading = readSpeed(engine, padTune(played, pad), padSpeed(played, pad));
+        // At Speed 0 the head holds: Classic's tape stops, the other engines freeze the sound at Start.
+        const std::string plays = reading.step > 1.0e-6
+                                      ? "PLAYS " + lengthText(s.seconds * (r.end - r.start) / reading.step)
+                                      : std::string(engine == PadEngine::classic ? "STOPPED" : "FROZEN");
         char buf[160];
-        std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  PLAYS %s%s", s.name.c_str(),
-                      lengthText(s.seconds).c_str(), lengthText(plays).c_str(), reverse ? "  BACKWARDS" : "");
+        std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  %s%s", s.name.c_str(),
+                      lengthText(s.seconds).c_str(), plays.c_str(), reverse ? "  BACKWARDS" : "");
         hba::kit::drawCaption(canvas, graph, buf);
 
         // Seconds of the file along the bottom.
@@ -806,10 +809,10 @@ struct PadTabSpec {
 const PadTabSpec& padTabSpec(PadTab tab) {
     static const std::array<PadTabSpec, kPadTabCount> specs{{
         {"What a hit plays, at what pitch and length.",
-         {PadField::mode, PadField::time},
+         {PadField::mode, PadField::engine},
          {PadField::reverse},
          {PadField::choke, PadField::bus},
-         {PadField::level, PadField::pan, PadField::tune, PadField::stretch, PadField::start, PadField::end,
+         {PadField::level, PadField::pan, PadField::tune, PadField::speed, PadField::start, PadField::end,
           PadField::loop, PadField::fade},
          samplePicture},
         {"How each hit swells and dies away.",
@@ -1128,7 +1131,7 @@ std::unique_ptr<Page> patternPage(Context& ctx) {
     p.valueAt(ParamId::swing, "SWING", 0, 0);
     p.valueAt(ParamId::tempo, "TEMPO", 1, 0).setRelevant([&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; });
     p.valueAt(ParamId::tune, "KIT TUNE", 0, 1);
-    p.valueAt(ParamId::stretch, "KIT STRETCH", 1, 1);
+    p.valueAt(ParamId::speed, "KIT SPEED", 1, 1);
     p.valueAt(ParamId::bodyLevel, "BODY", 0, 2);
     p.valueAt(ParamId::airLevel, "AIR", 1, 2);
     p.valueAt(ParamId::level, "OUTPUT", 0, 3);

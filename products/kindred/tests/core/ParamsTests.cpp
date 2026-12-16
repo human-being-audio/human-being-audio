@@ -24,7 +24,7 @@ TEST_CASE("The 64 automatable parameters are the macros, each pad's live six, th
     for (int k = 1; k <= kMacroCount; ++k)
         expected.push_back("macro" + std::to_string(k));
     for (int p = 1; p <= kPadCount; ++p)
-        for (const char* field : {"Level", "Tune", "Stretch", "Start", "End", "Loop"})
+        for (const char* field : {"Level", "Tune", "Speed", "Start", "End", "Loop"})
             expected.push_back("pad" + std::to_string(p) + field);
     expected.push_back("level");
     expected.push_back("swing");
@@ -57,10 +57,10 @@ TEST_CASE("Every pad and Motion field names its own parameter", "[params]") {
     CHECK(p.choice(ParamId::pad5Bus) == static_cast<int>(Bus::air));
     CHECK(p.choice(ParamId::pad1Bus) == static_cast<int>(Bus::body));
     CHECK(padMode(p, 0) == PadMode::oneShot);
-    CHECK(timeMode(p, 0) == TimeMode::repitch);
+    CHECK(padEngine(p, 0) == PadEngine::classic);
 }
 
-TEST_CASE("Every continuous parameter but the macros and the tempo is a destination, read live but Start",
+TEST_CASE("Every continuous parameter but the macros and the tempo is a destination, read live",
           "[params][modulation]") {
     for (const auto& s : kParams) {
         const bool dest = modDestFor(s.id).has_value();
@@ -70,12 +70,9 @@ TEST_CASE("Every continuous parameter but the macros and the tempo is a destinat
         else
             CHECK(dest);
     }
-    for (int p = 0; p < kPadCount; ++p) {
-        CHECK(modDestInfo(*modDestFor(padParam(p, PadField::start))).timing == ModTiming::hit);
-        for (const auto f :
-             {PadField::end, PadField::loop, PadField::stretch, PadField::tune, PadField::level, PadField::pan})
-            CHECK(modDestInfo(*modDestFor(padParam(p, f))).timing != ModTiming::hit);
-    }
+    INFO("Start too: Classic takes it at the hit itself, the other engines scrub with it");
+    for (const auto& info : Matrix::kDests)
+        CHECK(info.timing == ModTiming::block);
     CHECK(modDestFor(modParam(0, ModField::speed)).has_value());
     CHECK(modDestFor(modParam(3, ModField::depth)).has_value());
     CHECK_FALSE(modDestFor(modParam(0, ModField::rate)).has_value());
@@ -129,16 +126,20 @@ TEST_CASE("Every parameter's text reads back as itself through a host's float ro
              [](const ParamSpec& s, float v) { return formatValue(s, v); },
              [](const ParamSpec& s, const std::string& text) { return parseValueText(s, text); }))
         FAIL_CHECK(problem);
-    CHECK(formatValue(spec(ParamId::pad1Stretch), 1.0f) == "100%");
+    CHECK(formatValue(spec(ParamId::pad1Speed), 1.0f) == "100%");
+    CHECK(formatValue(spec(ParamId::pad1Speed), 0.0f) == "0.0%");
     CHECK(formatValue(spec(ParamId::tempo), 96.0f) == "96.0 BPM");
     CHECK(formatValue(spec(ParamId::pad2Mode), 2.0f) == "Loop");
     CHECK(parseValueText(spec(ParamId::tempo), "120 bpm") == 120.0f);
-    CHECK(parseValueText(spec(ParamId::pad1Stretch), "200%") == 2.0f);
-    CHECK(parseValueText(spec(ParamId::pad1Time), "stretch") == 1.0f);
+    CHECK(parseValueText(spec(ParamId::pad1Speed), "200%") == 2.0f);
+    CHECK(parseValueText(spec(ParamId::pad1Engine), "spectral") == 3.0f);
     CHECK(parseValueText(spec(ParamId::pad4Choke), "3") == 3.0f);
     CHECK_FALSE(parseValueText(spec(ParamId::pad1Tune), "loud").has_value());
     INFO("The output's middle is -18 dB, as the audition level's was");
     CHECK_THAT(fromNormalised(spec(ParamId::level), 0.5f), WithinAbs(-18.0, 0.01));
+    INFO("Speed's middle is 100% and its quarter a quarter speed, as Kymogram's");
+    CHECK_THAT(fromNormalised(spec(ParamId::pad1Speed), 0.5f), WithinAbs(1.0, 1e-6));
+    CHECK_THAT(fromNormalised(spec(ParamId::speed), 0.25f), WithinAbs(0.25, 1e-6));
 }
 
 TEST_CASE("Every parameter has one sentence and every sentence a parameter", "[params]") {
@@ -246,16 +247,27 @@ TEST_CASE("A region is always in order, whatever it is given", "[region]") {
     CHECK(ordered(padRegion(p, 1, 48000), minRegionLength(48000)));
 }
 
-TEST_CASE("Repitch reads like tape and Stretch keeps the pitch apart", "[region]") {
-    CHECK(readSpeed(TimeMode::repitch, 0.0, 1.0) == 1.0);
-    CHECK_THAT(readSpeed(TimeMode::repitch, 12.0, 1.0), WithinAbs(2.0, 1e-12));
-    CHECK_THAT(readSpeed(TimeMode::repitch, 12.0, 2.0), WithinAbs(1.0, 1e-12));
-    CHECK_THAT(readSpeed(TimeMode::stretch, 12.0, 2.0), WithinAbs(0.5, 1e-12));
+TEST_CASE("Classic reads like tape and the other engines keep Speed and pitch apart", "[region]") {
+    CHECK(readSpeed(PadEngine::classic, 0.0, 1.0) == Reading{1.0, 1.0});
+    INFO("Speed is the head's pace, not a length: 2 is twice as fast, where a Stretch of 2 was twice as slow");
+    CHECK_THAT(readSpeed(PadEngine::classic, 12.0, 1.0).step, WithinAbs(2.0, 1e-12));
+    CHECK_THAT(readSpeed(PadEngine::classic, 12.0, 0.5).step, WithinAbs(1.0, 1e-12));
+    CHECK_THAT(readSpeed(PadEngine::classic, 12.0, 0.5).pitch, WithinAbs(1.0, 1e-12));
+    for (const auto engine : {PadEngine::granular, PadEngine::additive, PadEngine::spectral}) {
+        const auto r = readSpeed(engine, 12.0, 0.5);
+        CHECK_THAT(r.step, WithinAbs(0.5, 1e-12));
+        CHECK_THAT(r.pitch, WithinAbs(2.0, 1e-12));
+        INFO("At 0 the resynthesis engines freeze and still sound at their pitch");
+        CHECK(readSpeed(engine, -12.0, 0.0) == Reading{0.0, 0.5});
+    }
+    INFO("At 0 Classic is a stopped tape");
+    CHECK(readSpeed(PadEngine::classic, 7.0, 0.0) == Reading{0.0, 0.0});
+    CHECK(readSpeed(PadEngine::classic, 0.0, std::numeric_limits<double>::quiet_NaN()) == Reading{1.0, 1.0});
     Params p;
     p[ParamId::pad1Tune] = 5.0f;
     p[ParamId::tune] = -2.0f;
-    p[ParamId::pad1Stretch] = 2.0f;
-    p[ParamId::stretch] = 0.5f;
+    p[ParamId::pad1Speed] = 2.0f;
+    p[ParamId::speed] = 0.5f;
     CHECK(padTune(p, 0) == 3.0);
-    CHECK(padStretch(p, 0) == 1.0);
+    CHECK(padSpeed(p, 0) == 1.0);
 }
