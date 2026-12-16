@@ -24,8 +24,8 @@ up 1148 677
 tick 2
 expect starred 8
 # A search that matches nothing: no sound selected, no buttons where they were.
-down 338 80
-up 338 80
+down 540 80
+up 540 80
 type zzzz
 tick 5
 expect results 0

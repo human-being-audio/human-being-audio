@@ -1,0 +1,31 @@
+# The kits: the factory's are recipes, which fill each pad from the open map by its family and keep a locked pad's
+# sound; the player's saved kits name their sounds, and one whose sounds are not all in this map says how many are
+# missing, leaves those pads empty and says which.
+focus 4
+tick 40
+expect presets.in.Kits 5
+expect presets.in.Saved 2
+right 1
+down 924 175
+up 924 175
+right 0
+choose Lock
+expect pad.0.locked 1
+expect pad.0.sound 7
+# Dusty Boom, a recipe: pad 1 keeps its sound, the rest are filled anew.
+down 430 536
+up 430 536
+tick 5
+expect pad.0.sound 7
+expect pad.0.locked 1
+# Old Laptop, saved with three of its sounds missing.
+down 720 566
+up 720 566
+tick 5
+expect pad.0.sound 19
+expect pad.6.sound -1
+expect pad.7.sound -1
+expect pad.8.sound -1
+expect notice 1
+tick 300
+still 20

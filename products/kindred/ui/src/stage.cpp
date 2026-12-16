@@ -39,6 +39,8 @@ constexpr float kPadsY = kBoxY + 32.0f, kPadGap = 6.0f, kPadInset = 10.0f;
 constexpr float kFooterY = kBoxY + kKitH + 12.0f; // the transport and the corner
 constexpr float kFooterH = 38.0f;
 constexpr float kDragW = 104.0f;
+// The header: the open map's name and count, the Maps button, then the search, clear of the source strip at 700.
+constexpr float kMapsButtonX = 330.0f, kSearchX = 418.0f, kSearchW = 262.0f;
 
 void drawBox(visage::Canvas& canvas, const Context& ctx, float x, float y, float w, float h, float lit) {
     const float r = ctx.px(6.0f), th = std::max(1.0f, ctx.px(1.0f));
@@ -804,12 +806,21 @@ class Stage final : public Panel {
         browse_ = &add<Hotspot>(
             ctx, [&ctx] { return std::string("Browse page") + (ctx.focus == Focus::browse ? ", open" : ""); },
             [&ctx] { ctx.setFocus(Focus::browse); });
+        // The maps over the map, opened from the header; what the model has to say over both.
+        mapsButton_ = &add<hba::kit::TextButton>(ctx, "Maps", [this] { showMaps(!sheet_->isVisible()); }, 11.0f);
+        mapsButton_->setLook(hba::kit::TextButton::Look::framed);
+        sheet_ = makeMapsSheet(ctx, [this] { showMaps(false); });
+        sheet_->setVisible(false);
+        addChild(sheet_.get());
+        notice_ = makeNoticeBar(ctx);
+        notice_->setVisible(false);
+        addChild(notice_.get());
         carry_ = &add<CarryLayer>(ctx);
     }
 
     void resized() override {
         search_.restyle(12.0f);
-        search_.setBounds(px(kPlotX), px(kHeaderY), px(260.0f), px(kHeaderH));
+        search_.setBounds(px(kSearchX), px(kHeaderY), px(kSearchW), px(kHeaderH));
         legend_->setBounds(px(kLegendX), px(kLegendY), px(kLegendW), px(kMapH - (kLegendY - kBoxY) - 10.0f));
         map_->setBounds(px(kPlotX), px(kPlotY), px(kMapX + kMapW - 8.0f - kPlotX), px(kBoxY + kMapH - 8.0f - kPlotY));
         browse_->setBounds(px(kMapX), px(kBoxY), px(kLegendW + 14.0f), px(26.0f));
@@ -825,6 +836,10 @@ class Stage final : public Panel {
         transport_.setBounds(px(kKitX), px(kFooterY + 3.0f), px(kKitW - 2.0f * kDragW - 16.0f), px(kFooterH - 6.0f));
         midi_.setBounds(px(kRight - 2.0f * kDragW - 8.0f), px(kFooterY + 3.0f), px(kDragW), px(kFooterH - 6.0f));
         wav_.setBounds(px(kRight - kDragW), px(kFooterY + 3.0f), px(kDragW), px(kFooterH - 6.0f));
+        mapsButton_->setBounds(px(kMapsButtonX), px(kHeaderY), px(64.0f), px(kHeaderH));
+        sheet_->setBounds(px(kMapX), px(kBoxY), px(kMapW), px(kMapH));
+        const float noticeY = kBoxY + kMapH - noticeBarGap() - noticeBarHeight();
+        notice_->setBounds(px(kPlotX), px(noticeY), px(kMapX + kMapW - 10.0f - kPlotX), px(noticeBarHeight()));
         carry_->setBounds(0.0f, 0.0f, width(), height());
     }
 
@@ -841,18 +856,21 @@ class Stage final : public Panel {
         const auto& t = context_.theme;
         const auto& m = context_.model;
         // The map's name and how many sounds it holds, or how far the mapping has come.
+        // Both fit before the Maps button: the count measured, the name given what is left.
         const auto scan = m.scan();
         const std::string name = m.map().name.empty() ? "No folder" : m.map().name;
-        const float nameW = std::min(textWidth(context_, name, 14.0f, Weight::medium), px(150.0f));
-        text(canvas, context_, hba::kit::fitText(context_, name, px(150.0f), 14.0f, Weight::medium), px(kMarginX),
-             px(kHeaderY), nameW, px(kHeaderH), 14.0f, 0.95f, Weight::medium);
         std::string count;
         if (scan.scanning)
             count = scan.stage + "  " + std::to_string(std::lround(scan.done * 100.0f)) + "%";
         else
             count = countText(static_cast<int>(m.map().sounds.size())) + " sounds";
-        text(canvas, context_, count, px(kMarginX) + nameW + px(10.0f), px(kHeaderY) + px(1.0f), px(140.0f),
-             px(kHeaderH), 11.5f, 0.45f);
+        const float countW = textWidth(context_, count, 11.5f);
+        const float nameRoom = px(kMapsButtonX - 14.0f - kMarginX) - countW - px(10.0f);
+        const float nameW = std::min(textWidth(context_, name, 14.0f, Weight::medium), nameRoom);
+        text(canvas, context_, hba::kit::fitText(context_, name, nameW, 14.0f, Weight::medium), px(kMarginX),
+             px(kHeaderY), nameW, px(kHeaderH), 14.0f, 0.95f, Weight::medium);
+        text(canvas, context_, count, px(kMarginX) + nameW + px(10.0f), px(kHeaderY) + px(1.0f), countW, px(kHeaderH),
+             11.5f, 0.45f);
 
         // The map's frame, with its header: the Browse station.
         const bool browsing = context_.focus == Focus::browse;
@@ -889,6 +907,15 @@ class Stage final : public Panel {
     }
 
   private:
+    void showMaps(bool show) {
+        if (sheet_->isVisible() == show)
+            return;
+        sheet_->setVisible(show);
+        mapsButton_->setActive(show);
+        if (show)
+            sheet_->requestKeyboardFocus();
+    }
+
     // The pad under a window point, -1 for none.
     int padAt(visage::Point w) const {
         for (int p = 0; p < kPadCount; ++p) {
@@ -920,6 +947,8 @@ class Stage final : public Panel {
     std::array<PadPlate*, kPadCount> pads_{};
     hba::kit::SourceStrip* sources_ = nullptr;
     Hotspot* browse_ = nullptr;
+    hba::kit::TextButton* mapsButton_ = nullptr;
+    std::unique_ptr<visage::Frame> sheet_, notice_;
     CarryLayer* carry_ = nullptr;
     std::uint64_t drawnHeader_ = 0;
 };

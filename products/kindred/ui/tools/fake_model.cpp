@@ -141,6 +141,9 @@ Variation grooveBroken() {
 
 FakeModel::FakeModel() {
     buildLibrary();
+    maps_ = {{"studio", "Studio", {"Samples/Drums", "Samples/One shots"}, 600, true},
+             {"field", "Field Recordings", {"Field"}, 600, false},
+             {"tape", "Tape Hits", {"Tape Hits", "Archive/Tape"}, 600, false}};
     grooves_ = {{"Four on the floor", grooveFourFloor()},
                 {"Two step", grooveTwoStep()},
                 {"Half time", grooveHalfTime()},
@@ -497,6 +500,7 @@ void FakeModel::setPlaying(bool playing) {
 void FakeModel::refreshVisuals() {
     constexpr double dt = 1.0 / 60.0;
     now_ += dt;
+    followScan();
     auto& v = visuals_;
     const bool host = params_.on(ParamId::followHost);
     v.bpm = host ? 120.0 : static_cast<double>(params_[ParamId::tempo]);
@@ -595,12 +599,19 @@ void FakeModel::refreshVisuals() {
     v.peakDbLeft = v.peakDbRight = peak > 1.0e-4f ? 20.0f * std::log10(peak) : -100.0f;
 }
 
+// The factory's kits are recipes (each pad's family, filled from the open map), the player's are saved kits that
+// name their sounds: Old Laptop's last three are not in this map.
+constexpr int kRecipes = 5;
+constexpr std::array<SoundId, kPadCount> kBasement{12, 47, 88, 131, 140, 205, 266, 301, 377};
+constexpr std::array<SoundId, kPadCount> kOldLaptop{19, 52, 93, 127, 152, 218, kNoSound, kNoSound, kNoSound};
+
 std::vector<PresetInfo> FakeModel::presets() const {
-    return {{"Init", "Kits"},
-            {"Dusty Boom", "Kits"},
-            {"Glass Garage", "Kits"},
-            {"Night Bus", "Kits"},
-            {"Tin Room", "Kits"}};
+    std::vector<PresetInfo> list;
+    for (const auto* name : {"Init", "Dusty Boom", "Glass Garage", "Night Bus", "Tin Room"})
+        list.push_back({name, "Kits", "", "Recipe"});
+    list.push_back({"Basement Take", "Saved"});
+    list.push_back({"Old Laptop", "Saved", "", "3 missing", true});
+    return list;
 }
 
 void FakeModel::loadPreset(int index) {
@@ -609,10 +620,26 @@ void FakeModel::loadPreset(int index) {
     name_ = list[static_cast<std::size_t>(preset_)].name;
     params_ = Params::defaults();
     routes_ = defaultRoutes();
-    for (auto& p : pads_)
-        p.locked = false;
-    fillKit(static_cast<std::uint32_t>(preset_) * 7919u + 1u);
     pattern_.variations[0] = grooves_[static_cast<std::size_t>(preset_) % grooves_.size()].steps;
+    if (preset_ < kRecipes) { // a recipe fills what the player has not locked
+        fillKit(static_cast<std::uint32_t>(preset_) * 7919u + 1u);
+        return;
+    }
+    const auto& sounds = preset_ == kRecipes ? kBasement : kOldLaptop;
+    std::vector<int> empty;
+    for (int p = 0; p < kPadCount; ++p) {
+        const SoundId s = sounds[static_cast<std::size_t>(p)];
+        pads_[static_cast<std::size_t>(p)] = s == kNoSound ? PadSound{} : padFrom(s);
+        if (s == kNoSound)
+            empty.push_back(p + 1);
+    }
+    if (!empty.empty()) {
+        std::string pads;
+        for (std::size_t i = 0; i < empty.size(); ++i)
+            pads += (i == 0 ? "" : i + 1 == empty.size() ? " and " : ", ") + std::to_string(empty[i]);
+        scan_.notice = name_ + ": " + std::to_string(empty.size()) + " of its sounds are not in this map, so pads " +
+                       pads + " are empty.";
+    }
 }
 
 void FakeModel::stepPreset(int delta) {
@@ -654,6 +681,16 @@ std::optional<float> FakeModel::value(const std::string& key) const {
         return static_cast<float>(browse_.match);
     if (key == "chain")
         return static_cast<float>(pattern_.chain);
+    if (key == "maps")
+        return static_cast<float>(maps_.size());
+    if (key == "scanning") // how far the mapping under way has come, -1 when none is
+        return scan_.scanning ? scan_.done : -1.0f;
+    if (key == "notice")
+        return scan_.notice.empty() ? 0.0f : 1.0f;
+    if (key.starts_with("map.open.")) // 1 when the map with this id is the one open
+        for (const auto& m : maps_)
+            if (m.id == key.substr(9))
+                return m.open ? 1.0f : 0.0f;
     if (key.starts_with("pad.")) {
         const auto dot = key.find('.', 4);
         if (dot == std::string::npos)
@@ -879,6 +916,78 @@ std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
                            visuals_.padLevel[i] / static_cast<float>(1 + k), k});
     }
     return out;
+}
+
+MapEntry* FakeModel::mapNamed(const std::string& id) {
+    for (auto& m : maps_)
+        if (m.id == id)
+            return &m;
+    return nullptr;
+}
+
+void FakeModel::startScan(const std::string& id) {
+    scan_.scanning = true;
+    scan_.done = 0.0f;
+    scan_.stage = "Reading";
+    scan_.map = id;
+}
+
+void FakeModel::followScan() {
+    constexpr float kScanSeconds = 3.0f;
+    if (!scan_.scanning)
+        return;
+    scan_.done = std::min(1.0f, scan_.done + 1.0f / (60.0f * kScanSeconds));
+    scan_.stage = scan_.done < 0.35f ? "Reading" : scan_.done < 0.8f ? "Listening" : "Placing";
+    if (scan_.done < 1.0f)
+        return;
+    scan_.scanning = false;
+    if (auto* m = mapNamed(scan_.map)) {
+        m->sounds = static_cast<int>(map_.sounds.size());
+        scan_.notice = "2 files in " + m->name + " could not be read and are left out.";
+        openMap(m->id);
+    }
+    scan_.map.clear();
+}
+
+void FakeModel::chooseFolder() {
+    if (scan_.scanning)
+        return;
+    const std::string id = "folder" + std::to_string(++foldersChosen_);
+    maps_.push_back({id, "New Folder", {"New Folder"}, 0, false});
+    startScan(id);
+}
+
+void FakeModel::rescan() {
+    for (const auto& m : maps_)
+        if (m.open)
+            refreshMap(m.id);
+}
+
+void FakeModel::refreshMap(const std::string& id) {
+    if (!scan_.scanning && mapNamed(id) != nullptr)
+        startScan(id);
+}
+
+void FakeModel::openMap(const std::string& id) {
+    const auto* chosen = mapNamed(id);
+    if (chosen == nullptr || chosen->sounds == 0)
+        return;
+    for (auto& m : maps_)
+        m.open = m.id == id;
+    map_.name = chosen->name;
+    ++map_.revision;
+}
+
+void FakeModel::removeMap(const std::string& id) {
+    std::erase_if(maps_, [&](const MapEntry& m) { return m.id == id && !m.open && scan_.map != id; });
+}
+
+void FakeModel::cancelScan() {
+    if (!scan_.scanning)
+        return;
+    scan_.scanning = false;
+    std::erase_if(maps_, [&](const MapEntry& m) { return m.id == scan_.map && m.sounds == 0; });
+    scan_.map.clear();
 }
 
 } // namespace kd::ui

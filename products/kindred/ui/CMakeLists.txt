@@ -8,6 +8,7 @@ add_library(kd_ui STATIC
     src/kit_model.cpp
     src/map.cpp
     src/map.h
+    src/maps_sheet.cpp
     src/mark.h
     src/pages.cpp
     src/panels.h

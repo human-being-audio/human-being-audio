@@ -80,6 +80,18 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     MapView mapView() const override { return view_; }
     void setMapView(const MapView& view) override { view_ = view; }
 
+    // Maps: three made already, one more from "Map a Folder" (always "New Folder"). A mapping takes three seconds on
+    // the clock and leaves a notice that two files could not be read; every map is the same six hundred sounds.
+    ScanStatus scan() const override { return scan_; }
+    void dismissNotice() override { scan_.notice.clear(); }
+    void chooseFolder() override;
+    void rescan() override;
+    std::vector<MapEntry> maps() const override { return maps_; }
+    void openMap(const std::string& id) override;
+    void refreshMap(const std::string& id) override;
+    void removeMap(const std::string& id) override;
+    void cancelScan() override;
+
     // The pads.
     PadSound padSound(int pad) const override { return pads_[static_cast<std::size_t>(pad)]; }
     Peaks padPeaks(int pad) const override { return soundPeaks(pads_[static_cast<std::size_t>(pad)].sound); }
@@ -134,8 +146,14 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     PadSound padFrom(SoundId sound) const;
     const std::vector<hba::kit::engines::Partial>& partialsOf(SoundId sound) const;
     void followAnalysis();
+    void startScan(const std::string& id);
+    void followScan();
+    MapEntry* mapNamed(const std::string& id);
 
     MapData map_;
+    std::vector<MapEntry> maps_;
+    ScanStatus scan_;
+    int foldersChosen_ = 0;
     std::vector<Sound> sounds_;
     BrowseState browse_;
     std::vector<std::uint8_t> shown_, starred_;

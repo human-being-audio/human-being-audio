@@ -1,0 +1,64 @@
+# The maps, opened over the map from the header. A click on a map opens it and closes the sheet. Map Again maps one
+# again and Stop Mapping ends that; Forget asks once more before it forgets; Map a Folder makes a new map, which opens
+# when its mapping ends and leaves its notice until Dismiss. With the keys: Down and Return open a map.
+focus 0
+tick 30
+expect maps 3
+expect map.open.studio 1
+down 362 81
+up 362 81
+tick 10
+down 300 212
+up 300 212
+tick 10
+expect map.open.field 1
+expect map.open.studio 0
+# Forget asks first: Tape Hits stays after one press and goes after the second.
+down 362 81
+up 362 81
+tick 10
+move 650 260
+tick 5
+down 650 260
+up 650 260
+tick 5
+expect maps 3
+down 650 260
+up 650 260
+tick 5
+expect maps 2
+# Map Again on Studio, then Stop Mapping: it keeps its sounds.
+move 570 164
+tick 5
+down 570 164
+up 570 164
+tick 10
+expect scanning 0.5 0.5
+down 770 430
+up 770 430
+tick 5
+expect scanning -1
+expect maps 2
+# Map a Folder: a new map, open once mapped, and its notice.
+down 135 430
+up 135 430
+tick 5
+expect maps 3
+expect scanning 0.5 0.5
+tick 200
+expect scanning -1
+expect map.open.folder1 1
+expect notice 1
+down 786 429
+up 786 429
+tick 5
+expect notice 0
+# The keys: Down from the map last pressed (Studio), then Return opens it.
+down 300 122
+up 300 122
+key Down
+key Return
+tick 5
+expect map.open.field 1
+tick 300
+still 20

@@ -26,6 +26,18 @@ struct MapHooks {
 std::unique_ptr<visage::Frame> makeSoundMap(Context& context, MapHooks hooks);
 std::unique_ptr<visage::Frame> makeFamilyLegend(Context& context);
 
+// The maps, over the map: every map made so far with its folders and how many sounds it holds (or how far its mapping
+// has come), the open one marked. A click opens one; on hover each offers Map Again and Forget (Forget asks first and
+// keeps the sounds where they are). Map a Folder makes a new map; Stop Mapping ends the one under way. Up and Down
+// step through them, Return opens, Escape closes. `close` hides it.
+std::unique_ptr<visage::Frame> makeMapsSheet(Context& context, std::function<void()> close);
+// What the model has to say until it is dismissed (files a mapping could not read, a kit's sounds that are not in
+// this map), on a bar it shows itself while there is something: noticeBarHeight() high, noticeBarGap() above the
+// bottom of the map's box.
+std::unique_ptr<visage::Frame> makeNoticeBar(Context& context);
+float noticeBarHeight();
+float noticeBarGap();
+
 // A map's pixel transform: the sounds' bounding box fitted to a plot, zoomed about a centre.
 struct MapFrame {
     float minX = 0.0f, minY = 0.0f, spanX = 1.0f, spanY = 1.0f; // the sounds' bounding box
