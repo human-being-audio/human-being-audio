@@ -10,6 +10,10 @@
 
 namespace rm {
 
+namespace {
+const juce::String kQualityId{"quality"};
+} // namespace
+
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -17,9 +21,14 @@ PluginProcessor::PluginProcessor()
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
       state(*this, nullptr, "Remanence", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("RemanenceModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state, kParams) {}
+      presets(state, curves, modulation), values_(state, kParams) {
+    state.addParameterListener(kQualityId, this);
+}
 
-PluginProcessor::~PluginProcessor() = default;
+PluginProcessor::~PluginProcessor() {
+    state.removeParameterListener(kQualityId, this);
+    stopUpdates();
+}
 
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
@@ -36,12 +45,31 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void PluginProcessor::prepareEngine() {
-    engine_.prepare(sampleRate_, blockSize_);
+    const auto quality =
+        static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
+    engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
+}
+
+void PluginProcessor::parameterChanged(const juce::String&, float) {
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
+        if (mm->isThisTheMessageThread())
+            handleAsyncUpdate();
+        else
+            triggerAsyncUpdate();
+    } else {
+        handleAsyncUpdate();
+    }
+}
+
+void PluginProcessor::handleAsyncUpdate() {
+    suspendProcessing(true);
+    prepareEngine();
+    suspendProcessing(false);
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {

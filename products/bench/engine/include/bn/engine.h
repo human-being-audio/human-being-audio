@@ -91,7 +91,8 @@ class Engine {
     void setLutCurve(const MapCurve& curve) noexcept HBA_NONBLOCKING;
 
     void process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
-                 const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING;
+                 const TransportState& transport, const MidiState& midi, const float* scL = nullptr,
+                 const float* scR = nullptr) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
     // How long the output keeps sounding once a full-scale input falls silent, at these settings and as far as the

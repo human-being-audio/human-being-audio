@@ -34,7 +34,7 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     // Allocates all delay rings and limiter buffers. Call outside the audio thread.
-    void prepare(double sampleRate, int maxBlockSize);
+    void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 2);
     void reset() noexcept HBA_NONBLOCKING;
     // Empties what the effect holds of its input and keeps the notes and controllers: a host's bypass ends
     // with nothing from before it.
@@ -57,6 +57,7 @@ class Engine {
                  const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
+    int oversamplingFactor() const noexcept HBA_NONBLOCKING;
     double sampleRate() const noexcept HBA_NONBLOCKING;
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;

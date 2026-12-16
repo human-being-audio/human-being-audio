@@ -58,6 +58,7 @@ inline constexpr std::array<std::string_view, 4> routing{"Single", "Ping-Pong", 
 inline constexpr std::array<std::string_view, 7> midiMode{"Off",   "Send Throw",  "Freeze", "Choke",
                                                           "Brake", "Spring Kick", "Reverse"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
+inline constexpr std::array<std::string_view, 3> quality{"1x", "2x", "4x"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -68,6 +69,7 @@ inline constexpr auto& modRatio = hba::dsp::kLaneRatioLabels;
 inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
 } // namespace choices
 
+inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
 enum class ParamId : std::uint8_t {
@@ -153,6 +155,7 @@ enum class ParamId : std::uint8_t {
     glide,
     mixLock,
     inertia,
+    quality,
 
     // Motion modulators (4 x 13 fields)
     mod1On,
@@ -491,6 +494,7 @@ inline constexpr ParamSpec kFixedRows[]{
     makeToggle(ParamId::mixLock, "mixLock", "Mix Lock", Section::output, false, false),
     makeCont(ParamId::inertia, "inertia", "Motor Inertia", Section::heads, 10.0f, 2000.0f, 220.0f, Unit::ms, 0.0f,
              false, ModScale::none),
+    makeChoice(ParamId::quality, "quality", "Quality", Section::output, choices::quality, 1, false),
 };
 } // namespace detail
 

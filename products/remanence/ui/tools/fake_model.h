@@ -5,6 +5,7 @@
 #include "rm/preset.h"
 #include "rm/ui/model.h"
 
+#include <hba/core/render_quality.h>
 #include <hba/kit/snapshot_gestures.h>
 
 #include <array>
@@ -79,6 +80,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::size_t cursor_ = 0;
     double ppq_ = 0.0;
     bool playing_ = false;
+    int renderQuality_ = hba::core::kRenderAsLive;
 };
 
 } // namespace rm::ui

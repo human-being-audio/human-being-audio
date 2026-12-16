@@ -19,7 +19,8 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
         const auto& v = context.model.visuals();
         return static_cast<float>(v.note) * 31.0f + (v.gate ? 0.5f : 0.0f) +
                context.model.get(ParamId::playMode) * 7.0f + context.model.get(ParamId::quality) * 3.0f +
-               context.model.get(ParamId::glide) * 0.11f + context.model.get(ParamId::bendRange) * 5.0f;
+               context.model.get(ParamId::glide) * 0.11f + context.model.get(ParamId::bendRange) * 5.0f +
+               (context.model.mpe && context.model.mpe() ? 13.0f : 0.0f);
     };
     status.text = [&context] {
         const auto& v = context.model.visuals();

@@ -1569,3 +1569,106 @@ TEST_CASE("A press on the pad plays a note of its own only with Touch Play on", 
         CHECK(peakOver(eng, p, 40) > 0.05f);
     }
 }
+
+TEST_CASE("MPE: two Poly 4 notes on separate member channels bend, press, and slide independently", "[engine][mpe]") {
+    constexpr double fs = 48000.0;
+    const auto dftDb = [&](const std::vector<float>& x, double hz) {
+        double re = 0.0, im = 0.0;
+        const std::size_t n = x.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const double w =
+                0.5 - 0.5 * std::cos(2.0 * hba::dsp::kPi * static_cast<double>(i) / static_cast<double>(n));
+            const double ph = 2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / fs;
+            re += static_cast<double>(x[i]) * w * std::cos(ph);
+            im -= static_cast<double>(x[i]) * w * std::sin(ph);
+        }
+        const double mag = 2.0 * std::hypot(re, im) / static_cast<double>(n);
+        return 20.0 * std::log10(std::max(mag, 1.0e-12));
+    };
+    const auto midiHz = [](double midi) { return 440.0 * std::pow(2.0, (midi - 69.0) / 12.0); };
+    const auto runBlocks = [](ln::Engine& eng, const ln::Params& p, int frames) {
+        std::vector<float> l(static_cast<std::size_t>(frames)), r(static_cast<std::size_t>(frames));
+        for (int pos = 0; pos < frames; pos += 256)
+            eng.process(p, {128.0, 0.0, true}, l.data() + pos, r.data() + pos, std::min(256, frames - pos));
+        for (std::size_t i = 0; i < l.size(); ++i)
+            l[i] = 0.5f * (l[i] + r[i]);
+        return l;
+    };
+
+    ln::Params p = ln::Params::defaults();
+    p[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+    p[ln::ParamId::coreMode] = static_cast<float>(ln::CoreMode::subFold);
+    p[ln::ParamId::tone] = 0.0f;
+    p[ln::ParamId::octave] = 2.0f; // 0 oct
+    p[ln::ParamId::subLevel] = 0.0f;
+    p[ln::ParamId::subSplit] = 55.0f;
+    p[ln::ParamId::unison] = 0.0f;
+    p[ln::ParamId::detune] = 0.0f;
+    p[ln::ParamId::width] = 0.0f;
+    p[ln::ParamId::drive] = 0.0f;
+    p[ln::ParamId::postDrive] = 0.0f;
+    p[ln::ParamId::disperse] = 0.0f;
+    p[ln::ParamId::density] = 0.0f;
+    p[ln::ParamId::filt1Hz] = 16000.0f;
+    p[ln::ParamId::filt1Res] = 0.0f;
+    p[ln::ParamId::filt2Mode] = 2.0f; // LP 12
+    p[ln::ParamId::filt2Hz] = 16000.0f;
+    p[ln::ParamId::filt2Res] = 0.0f;
+    p[ln::ParamId::attack] = 2.0f;
+    p[ln::ParamId::sustain] = 1.0f;
+    p[ln::ParamId::release] = 20.0f;
+    p[ln::ParamId::limit] = 0.0f;
+    p[ln::ParamId::motion] = 0.0f;
+    p[ln::ParamId::outputGain] = 0.0f;
+
+    ln::ModRoutes routes{};
+    routes[0] = {ln::ModSource::pressure, *ln::modDestFor(ln::ParamId::outputGain), -1.0f}; // full pressure: -6 dB
+    routes[1] = {ln::ModSource::slide, *ln::modDestFor(ln::ParamId::outputGain), -1.0f};    // +1 slide: -6 dB
+
+    ln::Engine eng;
+    eng.prepare(fs, 256, 2);
+    eng.setRoutes(routes);
+
+    constexpr int kLow = 55;  // G3 = 196.00 Hz (+2 st = A3 = 220 Hz)
+    constexpr int kHigh = 64; // E4 = 329.63 Hz (coprime to both 196 Hz and 220 Hz harmonics)
+    eng.noteOn(kLow, 0.9f, 2);
+    eng.noteOn(kHigh, 0.9f, 3);
+    runBlocks(eng, p, 8192);
+    const auto before = runBlocks(eng, p, 8192);
+    const double lowBefore = dftDb(before, midiHz(kLow));
+    const double highBefore = dftDb(before, midiHz(kHigh));
+    REQUIRE(lowBefore > -35.0);
+    REQUIRE(highBefore > -35.0);
+
+    // Bend ch 2 up by +2 semitones (C3 -> D3); ch 3 (E4) stays unmoved.
+    eng.setChannelBend(2, 2.0f);
+    runBlocks(eng, p, 4096);
+    const auto bent = runBlocks(eng, p, 8192);
+    CHECK(dftDb(bent, midiHz(kLow + 2)) > dftDb(bent, midiHz(kLow)) + 12.0);
+    CHECK(dftDb(bent, midiHz(kHigh)) == Catch::Approx(highBefore).margin(2.0));
+    eng.setChannelBend(2, 0.0f);
+    runBlocks(eng, p, 4096);
+
+    // Press ch 2 to 1.0 (-6 dB on ch 2); ch 3 stays near its original level.
+    eng.setChannelPressure(2, 1.0f);
+    runBlocks(eng, p, 4096);
+    const auto pressed = runBlocks(eng, p, 8192);
+    CHECK(dftDb(pressed, midiHz(kLow)) < lowBefore - 4.0);
+    CHECK(dftDb(pressed, midiHz(kHigh)) == Catch::Approx(highBefore).margin(1.5));
+    eng.setChannelPressure(2, 0.0f);
+    runBlocks(eng, p, 4096);
+
+    // Slide ch 3 up to 1.0 (-6 dB on ch 3); ch 2 stays near its original level.
+    eng.setChannelSlide(3, 1.0f);
+    runBlocks(eng, p, 4096);
+    const auto slid = runBlocks(eng, p, 8192);
+    CHECK(dftDb(slid, midiHz(kHigh)) < highBefore - 4.0);
+    CHECK(dftDb(slid, midiHz(kLow)) == Catch::Approx(lowBefore).margin(1.5));
+
+    // Releasing member channel 2 leaves member channel 3 sounding.
+    eng.releaseChannel(2);
+    runBlocks(eng, p, 12000);
+    const auto ch3Only = runBlocks(eng, p, 8192);
+    CHECK(dftDb(ch3Only, midiHz(kLow)) < lowBefore - 20.0);
+    CHECK(dftDb(ch3Only, midiHz(kHigh)) > -45.0);
+}

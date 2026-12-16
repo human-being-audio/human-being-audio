@@ -148,6 +148,7 @@ enum class ParamId : std::uint8_t {
     limit,
     ceiling,
     glide,
+    quality,
 
     mod1On,
     mod1Rate,
@@ -277,6 +278,7 @@ inline constexpr std::array<std::string_view, kNodeEngineCount> nodeEngine{
     "Phaser-DDL", "Doppler", "Van der Pol", "Cavity", "Octa-Chorus", "Vortex", "Micro-Pitch", "Non-Lin Halo",
 };
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
+inline constexpr std::array<std::string_view, 3> quality{"1x", "2x", "4x"};
 
 constexpr std::array<std::string_view, hba::dsp::kFilterModelCount> makeFilterLabels() noexcept {
     std::array<std::string_view, hba::dsp::kFilterModelCount> out{};
@@ -296,6 +298,7 @@ inline constexpr auto& modRatio = hba::dsp::kLaneRatioLabels;
 inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
 } // namespace choices
 
+inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
 // Time to travel 90% of a step: ln(10) one-pole time constants.
@@ -583,6 +586,7 @@ inline constexpr ParamSpec kFixedRows[]{
               0.0f,
               ModTiming::block,
               Section::setup},
+    detail::choiceSpec(ParamId::quality, "quality", "Quality", 1, choices::quality, Section::setup, false),
 };
 } // namespace detail
 

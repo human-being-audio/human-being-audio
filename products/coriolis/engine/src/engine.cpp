@@ -9,6 +9,7 @@
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonlinear_mod.h>
+#include <hba/dsp/oversampling.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/scattering.h>
 #include <hba/dsp/tilt.h>
@@ -975,6 +976,11 @@ struct Engine::Impl {
     std::array<hba::dsp::EspBusSaturator, kNodeCount * 2> fbSat;
     hba::dsp::EspBusSaturator wetDriveL;
     hba::dsp::EspBusSaturator wetDriveR;
+    int osFactor = 2;
+    hba::dsp::Oversampler driveOsL{}, driveOsR{};
+    hba::dsp::Oversampler dryOsL{}, dryOsR{};
+    hba::dsp::Oversampler subOsL{}, subOsR{};
+    hba::dsp::Oversampler hiOsL{}, hiOsR{};
     std::array<double, kNodeCount * 2> fbHp{};
     std::array<double, kNodeCount * 2> fbLp{};
     hba::dsp::PassiveEnergyTank energyTank;
@@ -1023,16 +1029,27 @@ struct Engine::Impl {
 
     TelemetrySnapshot telemetry{};
 
-    void prepare(double sampleRate) {
+    void prepare(double sampleRate, int oversamplingFactor = 2) {
         sr = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, kMinSampleRate, kMaxSampleRate);
         dt = 1.0 / sr;
+        osFactor =
+            (oversamplingFactor == 1 || oversamplingFactor == 2 || oversamplingFactor == 4) ? oversamplingFactor : 2;
         filterRate = hba::dsp::FilterRate::make(sr);
         for (int i = 0; i < kNodeCount; ++i)
             nodes[static_cast<std::size_t>(i)].prepare(sr, i);
         for (auto& s : fbSat)
             s.prepare(sr);
-        wetDriveL.prepare(sr);
-        wetDriveR.prepare(sr);
+        wetDriveL.prepare(sr * static_cast<double>(osFactor));
+        wetDriveR.prepare(sr * static_cast<double>(osFactor));
+        const int osPrep = osFactor > 1 ? osFactor : 2;
+        driveOsL.prepare(osPrep);
+        driveOsR.prepare(osPrep);
+        dryOsL.prepare(osPrep);
+        dryOsR.prepare(osPrep);
+        subOsL.prepare(osPrep);
+        subOsR.prepare(osPrep);
+        hiOsL.prepare(osPrep);
+        hiOsR.prepare(osPrep);
         energyTank.prepare(sr);
         postFilterL.prepare(sr);
         postFilterR.prepare(sr);
@@ -1050,6 +1067,14 @@ struct Engine::Impl {
             s.reset();
         wetDriveL.reset();
         wetDriveR.reset();
+        driveOsL.reset();
+        driveOsR.reset();
+        dryOsL.reset();
+        dryOsR.reset();
+        subOsL.reset();
+        subOsR.reset();
+        hiOsL.reset();
+        hiOsR.reset();
         for (auto& x : fbHp)
             x = 0.0;
         for (auto& x : fbLp)
@@ -1116,7 +1141,9 @@ struct Engine::Impl {
 Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
-void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
+    impl_->prepare(sampleRate, oversamplingFactor);
+}
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
@@ -1169,7 +1196,10 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     impl_->activeNote = -1;
 }
 
-int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->limiter.latency(); }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
+    return impl_->limiter.latency() + (impl_->osFactor > 1 ? impl_->driveOsL.latencySamples() : 0);
+}
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
 
@@ -1486,11 +1516,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         } else if (d.subSplitActive) {
             d.subSplitL.reset();
             d.subSplitR.reset();
+            d.subOsL.reset();
+            d.subOsR.reset();
+            d.hiOsL.reset();
+            d.hiOsR.reset();
             d.subSplitActive = false;
         }
         const double feedL = rawL + subLockMix * (hiL - rawL);
         const double feedR = rawR + subLockMix * (hiR - rawR);
-        const double monoSub = 0.5 * (subL + subR);
 
         // Saturating, passively regulated cross-feedback state buses (DP/4 ESP architecture).
         std::array<double, 8> fbState{};
@@ -1626,15 +1659,47 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.fbEnergyDtoC += energyMeterCoef * (eDtoC - d.fbEnergyDtoC);
         d.fbEnergySpiral += energyMeterCoef * (eSp - d.fbEnergySpiral);
 
-        // ESP wet bus asymmetric saturation (bypassed cleanly at drive == 0).
-        if (drive01 > 1.0e-4) {
-            const auto satLaw = EspWetDriveLaw::make(drive01);
-            wet.l = d.wetDriveL.process(wet.l * satLaw.pre, 1.0, satLaw.asym) * satLaw.comp;
-            wet.r = d.wetDriveR.process(wet.r * satLaw.pre, 1.0, satLaw.asym) * satLaw.comp;
-        } else {
+        // ESP wet bus asymmetric saturation (1x/2x/4x HIIR oversampled; unity pass-through at drive == 0 so latency
+        // stays constant). Matched HIIR passes on dry/split keep Mix=50% and Sub Shield notch-free.
+        const auto runDriveOs = [&](hba::dsp::Oversampler& os, hba::dsp::EspBusSaturator& sat, double x, bool active,
+                                    const EspWetDriveLaw& law) noexcept HBA_NONBLOCKING -> double {
+            if (d.osFactor <= 1)
+                return active ? sat.process(x * law.pre, 1.0, law.asym) * law.comp : x;
+            float up[4]{};
+            float dn[4]{};
+            os.up(static_cast<float>(x), up);
+            for (int k = 0; k < d.osFactor; ++k) {
+                dn[k] = active ? static_cast<float>(sat.process(static_cast<double>(up[k]) * law.pre, 1.0, law.asym) *
+                                                    law.comp)
+                               : up[k];
+            }
+            return static_cast<double>(os.down(dn));
+        };
+        const auto passOs = [&](hba::dsp::Oversampler& os, double x) noexcept HBA_NONBLOCKING -> double {
+            if (d.osFactor <= 1)
+                return x;
+            float up[4]{};
+            os.up(static_cast<float>(x), up);
+            return static_cast<double>(os.down(up));
+        };
+        const bool driveOn = drive01 > 1.0e-4;
+        const auto satLaw = driveOn ? EspWetDriveLaw::make(drive01) : EspWetDriveLaw{};
+        if (!driveOn) {
             d.wetDriveL.reset();
             d.wetDriveR.reset();
         }
+        wet.l = runDriveOs(d.driveOsL, d.wetDriveL, wet.l, driveOn, satLaw);
+        wet.r = runDriveOs(d.driveOsR, d.wetDriveR, wet.r, driveOn, satLaw);
+        const double dryAlignedL = passOs(d.dryOsL, rawL);
+        const double dryAlignedR = passOs(d.dryOsR, rawR);
+        double subAlignedL = subL, subAlignedR = subR, hiAlignedL = hiL, hiAlignedR = hiR;
+        if (subLockMix > 1.0e-4) {
+            subAlignedL = passOs(d.subOsL, subL);
+            subAlignedR = passOs(d.subOsR, subR);
+            hiAlignedL = passOs(d.hiOsL, hiL);
+            hiAlignedR = passOs(d.hiOsR, hiR);
+        }
+        const double monoSub = 0.5 * (subAlignedL + subAlignedR);
 
         // Post Filter (23 studio models + Thru) & 1 kHz bilinear Tilt EQ on wet path.
         double wL = d.postFilterL.process(d.postFilterCoefs, wet.l, -1.0);
@@ -1652,12 +1717,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // low and high bands share the exact -180 deg crossover phase (zero cancellation at subShieldHz).
         const double dryG = equalPowerDry(mixNow);
         const double wetG = equalPowerWet(mixNow);
-        const double fullOutL = dryG * rawL + wetG * wL;
-        const double fullOutR = dryG * rawR + wetG * wR;
-        const double lowOutL = (1.0 - mixNow) * subL + mixNow * monoSub;
-        const double lowOutR = (1.0 - mixNow) * subR + mixNow * monoSub;
-        const double splitOutL = lowOutL + (dryG * hiL + wetG * wL);
-        const double splitOutR = lowOutR + (dryG * hiR + wetG * wR);
+        const double fullOutL = dryG * dryAlignedL + wetG * wL;
+        const double fullOutR = dryG * dryAlignedR + wetG * wR;
+        const double lowOutL = (1.0 - mixNow) * subAlignedL + mixNow * monoSub;
+        const double lowOutR = (1.0 - mixNow) * subAlignedR + mixNow * monoSub;
+        const double splitOutL = lowOutL + (dryG * hiAlignedL + wetG * wL);
+        const double splitOutR = lowOutR + (dryG * hiAlignedR + wetG * wR);
         double outL = (fullOutL + subLockMix * (splitOutL - fullOutL)) * outGain;
         double outR = (fullOutR + subLockMix * (splitOutR - fullOutR)) * outGain;
 
