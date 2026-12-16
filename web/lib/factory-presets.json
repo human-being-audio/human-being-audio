@@ -397,6 +397,14 @@
       {
         "category": "Copedent",
         "presets": [
+          "Copedent FreqShift Cluster",
+          "Copedent Glass Bell Quartal",
+          "Copedent Harmonic Choir Glide",
+          "Copedent Hirajoshi Steel",
+          "Copedent Pulse Neuro Cluster",
+          "Copedent Pure Sine Drone",
+          "Copedent Stagger 5 Unison",
+          "Copedent Super Organ Hymnal",
           "Digital Wrap Copedent Slide",
           "Just Intonation Glass",
           "Live Capture Blank Slate",
@@ -414,12 +422,22 @@
       {
         "category": "Möbius",
         "presets": [
+          "Mobius Acid Bandpass Stutter",
+          "Mobius Bandpass Choir Swell",
+          "Mobius Bohlen-Pierce Glass",
+          "Mobius Cathedral Sine Halo",
           "Mobius Dim7 Rise 4Bar",
           "Mobius Falling Choir",
+          "Mobius FreqShift Mirror",
+          "Mobius Hirajoshi Silk",
           "Mobius Neuro Interlude",
           "Mobius Neuro Notch Bass",
+          "Mobius Neuro Post-P1 Dive",
+          "Mobius Pulse Sub Pendulum",
           "Mobius Risset Stutter",
           "Mobius Space Cathedral",
+          "Mobius Super Organ Fifths",
+          "Mobius Tri-Fold Minor 3rd",
           "Mobius Whole-Tone Drift",
           "Stagger 5 Rectifier Mobius",
           "Super Organ Risset Cathedral",
@@ -439,6 +457,12 @@
           "Risset Accelerando 8Bar",
           "Sidewinder F Bass 4Bar",
           "Sidewinder Neuro Notch 4Bar",
+          "Spiral Bohlen-Pierce Rise",
+          "Spiral Fifths Choir Pendulum",
+          "Spiral Hirajoshi Sine Loom",
+          "Spiral Minor 3rd Tension",
+          "Spiral Neuro Cluster Stagger",
+          "Spiral Pulse Sub Fall 2Bar",
           "Sub Abyss Fall 4Bar",
           "Subterranean LP24 Dive 8Bar",
           "Tritone Tension 2Bar",
@@ -446,7 +470,7 @@
         ]
       }
     ],
-    "total": 36
+    "total": 60
   },
   "strike-body": {
     "categories": [
@@ -1493,8 +1517,10 @@
       {
         "category": "Cinema",
         "presets": [
+          "Abyssal Metal Drone",
           "Astral Koto",
           "Bowed Obsidian",
+          "Celestial Glass Organ",
           "Frozen Cathedral",
           "Glacial Choir",
           "Rain on Glass",
@@ -1505,10 +1531,15 @@
       {
         "category": "Club",
         "presets": [
+          "Afterhours Sub Pad",
+          "Berlin Dub Chord",
           "Deep House Plume",
           "Garage Tine Organ",
           "Melodic Techno Lead",
+          "Rave Prism Stab",
+          "UKG Organ Skank",
           "UKG Velvet Chords",
+          "Warehouse Acid Pluck",
           "Warehouse Sub Chord"
         ]
       },
@@ -1519,24 +1550,37 @@
           "Fracture Roller",
           "Halftime Sub Monolith",
           "Jungle Glass Stabs",
+          "Liquid Harp Horizon",
           "Liquid Silk Pad",
-          "Neuro Voronoi Reese"
+          "Neuro Voronoi Reese",
+          "Neuro Vowel Stalker",
+          "Roller Fog Stabs",
+          "Techstep Comb Bass"
         ]
       },
       {
         "category": "Hip-Hop",
         "presets": [
+          "Boombap Harp Chop",
           "Dusty Felt Keys",
+          "Lo-Fi Rain Keys",
           "Midnight Cloud Pad",
           "Neo-Soul Tines",
           "Phonk Iron Bell",
+          "Subterranean 808 Drift",
+          "Tape Tines Bloom",
+          "Trap Glass Bell",
           "Velvet Sub Terrain"
         ]
       },
       {
         "category": "IDM",
         "presets": [
+          "Bode Crystal Chimes",
+          "Clockwork Rain Box",
           "Extrema Polyrhythm",
+          "Fractured Bow Swarm",
+          "Glass Spindle Arp",
           "Metallic Origami",
           "Micro Crystal Loom",
           "Pendulum Droplets",
@@ -1551,16 +1595,20 @@
       {
         "category": "Wave",
         "presets": [
+          "Astral Rain Halo",
           "Aurora Glass Lead",
           "Chrome Arpeggio",
+          "Chrome Choir Swell",
           "Dreamwave Cloud",
+          "Midnight Saw Lead",
           "Neon Horizon Brass",
           "Pastel Tape Bloom",
-          "Starlight Strings"
+          "Starlight Strings",
+          "Vapor Tape Brass"
         ]
       }
     ],
-    "total": 36
+    "total": 60
   },
   "halide": {
     "categories": [

@@ -256,7 +256,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
+      "Includes 60 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",
@@ -630,7 +630,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 60 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   halide: {
     kind: "Wavetable, thru-zero FM & dual nonlinear-filter synthesizer",

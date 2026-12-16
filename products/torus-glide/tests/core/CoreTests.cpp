@@ -292,7 +292,7 @@ TEST_CASE("Every factory preset loads, names eight macros, rests them at 0 and l
         CHECK(again->params.values == preset->params.values);
         CHECK(again->routes == preset->routes);
     }
-    CHECK(count == 36);
+    CHECK(count == 60);
 }
 
 TEST_CASE("captureChordIntoScene captures 1..5 held MIDI notes cleanly and marks custom", "[core][capture]") {

@@ -34,3 +34,27 @@
 30 Super Organ Risset Cathedral.json
 32 Void Mobius Shimmer.json
 35 Stagger 5 Rectifier Mobius.json
+37 Mobius Bohlen-Pierce Glass.json
+38 Mobius Bandpass Choir Swell.json
+39 Mobius Pulse Sub Pendulum.json
+40 Mobius Super Organ Fifths.json
+41 Mobius FreqShift Mirror.json
+42 Mobius Hirajoshi Silk.json
+43 Mobius Neuro Post-P1 Dive.json
+44 Mobius Tri-Fold Minor 3rd.json
+45 Mobius Acid Bandpass Stutter.json
+46 Mobius Cathedral Sine Halo.json
+47 Copedent Super Organ Hymnal.json
+48 Copedent Glass Bell Quartal.json
+49 Copedent Pulse Neuro Cluster.json
+50 Copedent Hirajoshi Steel.json
+51 Copedent Harmonic Choir Glide.json
+52 Copedent Stagger 5 Unison.json
+53 Copedent Pure Sine Drone.json
+54 Copedent FreqShift Cluster.json
+55 Spiral Bohlen-Pierce Rise.json
+56 Spiral Minor 3rd Tension.json
+57 Spiral Fifths Choir Pendulum.json
+58 Spiral Pulse Sub Fall 2Bar.json
+59 Spiral Hirajoshi Sine Loom.json
+60 Spiral Neuro Cluster Stagger.json
