@@ -54,14 +54,16 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_editor_probe_and_research_formats_trigger_their_consumers(self):
         probe = native.plan_checks(self.products, ["factory/release/standalone-linux.py"])
-        self.assertEqual(probe["jobs"], ["ubuntu", "factory"])
+        self.assertEqual(probe["jobs"], ["ubuntu", "python", "factory"])
         self.assertEqual(probe["products"], self.products)
         self.assertEqual((probe["macos"], probe["windows"]), ([], []))
         self.assertEqual(native.plan_checks(self.products, ["research/idea.cpp"])["jobs"], ["format"])
         self.assertEqual(
             native.plan_checks(self.products, ["factory/showcase/clips_cutline.cpp"])["jobs"], ["format", "factory"]
         )
-        self.assertEqual(native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["factory"])
+        self.assertEqual(
+            native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["python", "factory"]
+        )
         for path in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
             plan = native.plan_checks(self.products, [path])
             self.assertEqual(plan["products"], ["livecut-redux"])
@@ -187,7 +189,12 @@ class NativeQualityTests(unittest.TestCase):
         for path in sorted(native.LINUX_TOOLCHAIN):
             with self.subTest(path=path):
                 plan = native.plan_checks(self.products, [path])
-                self.assertEqual(plan["jobs"], ["ubuntu", "factory"] if path.startswith("factory/") else ["ubuntu"])
+                expected = ["ubuntu"]
+                if path.endswith(".py"):
+                    expected.append("python")
+                if path.startswith("factory/"):
+                    expected.append("factory")
+                self.assertEqual(plan["jobs"], expected)
                 self.assertEqual(plan["products"], self.products)
                 self.assertEqual((plan["macos"], plan["windows"]), ([], []))
         for path in ("cmake/apt-install.sh", ".github/actions/apt-packages/action.yml"):
@@ -413,7 +420,7 @@ class NativeQualityTests(unittest.TestCase):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
         self.assertEqual(native.plan_checks(self.products, ["products/datum/LICENSE"])["jobs"], ["website", "factory"])
         self.assertEqual(
-            native.plan_checks(self.products, ["factory/release/release.py"])["jobs"], ["website", "factory"]
+            native.plan_checks(self.products, ["factory/release/release.py"])["jobs"], ["python", "website", "factory"]
         )
         self.assertEqual(
             native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"],
@@ -522,7 +529,7 @@ class NativeQualityTests(unittest.TestCase):
                         jobs += ["realtime", "windows", "macos"]
                     elif selected:
                         jobs.append("windows")
-                    self.assertEqual(set(plan["jobs"]), {*jobs, "website", "factory"})
+                    self.assertEqual(set(plan["jobs"]), {*jobs, "python", "website", "factory"})
             self.assertEqual(plans["merge_group"], plans["main"])
 
     def test_catalogue_needs_complete_comparable_records(self):
@@ -847,6 +854,7 @@ class NativeQualityTests(unittest.TestCase):
             [
                 "ubuntu",
                 "format",
+                "python",
                 "realtime",
                 "modules",
                 "windows-modules",
@@ -927,7 +935,7 @@ class NativeQualityTests(unittest.TestCase):
             (
                 "factory/quality/native.py",
                 CATALOGUE,
-                ["ubuntu", "format", "modules", "website", "factory"],
+                ["ubuntu", "format", "python", "modules", "website", "factory"],
                 False,
                 False,
             ),
@@ -1246,7 +1254,7 @@ class NativeQualityTests(unittest.TestCase):
             (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
             (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
             (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
-            (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 18),
+            (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 19),
         )
         for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):
@@ -1634,27 +1642,53 @@ class NativeQualityTests(unittest.TestCase):
                     with self.subTest(event=event, tests=tests, other=other, product=product):
                         expected = native.plan_checks(CATALOGUE, other + product, event=event)
                         actual = native.plan_checks(CATALOGUE, [tests, *other, *product], event=event)
-                        self.assertEqual(actual, expected)
+                        expected_jobs = [job for job in native.JOB_ORDER if job in {*expected["jobs"], "python"}]
+                        self.assertEqual(actual, {**expected, "jobs": expected_jobs})
                         if not product:
-                            self.assertEqual(actual["jobs"], ["format"] if other else [])
+                            self.assertEqual(actual["jobs"], ["format", "python"] if other else ["python"])
             for name in ("native.py", "test_unknown.py"):
                 plan = native.plan_checks(CATALOGUE, [f"factory/quality/{name}"], event=event)
                 self.assertEqual(plan["products"], CATALOGUE)
                 self.assertIn("modules", plan["jobs"])
+                self.assertIn("python", plan["jobs"])
 
-    def test_files_no_build_reads_select_no_jobs(self):
+    def test_files_no_build_reads_select_no_native_jobs(self):
+        self.assertEqual(native.plan_checks(self.products, [".clangd"])["jobs"], [])
         for path in (
-            ".clangd",
             "factory/quality/ci_health.py",
             "factory/quality/test_ci_health.py",
             "factory/quality/test_ci_summary.py",
             "factory/quality/repo_rules.py",
             "factory/quality/test_repo_rules.py",
             "factory/quality/test_catalog.py",
+            "factory/quality/test_macros_lib.py",
         ):
             with self.subTest(path=path):
-                self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["python"])
+                self.assertEqual(plan["products"], [])
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])
+
+    def test_python_and_config_edits_run_python_gate_without_native_builds(self):
+        for event in native.EVENTS:
+            for path in (
+                "pyproject.toml",
+                "film/pyproject.toml",
+                "film/uv.lock",
+                "film/music/requirements.txt",
+                ".git-blame-ignore-revs",
+                "film/delivery.py",
+                "film/tests/run_ci.py",
+                ".claude/skills/hba-preset-macros/scripts/macro_audit.py",
+            ):
+                with self.subTest(event=event, path=path):
+                    plan = native.plan_checks(CATALOGUE, [path], event=event)
+                    self.assertEqual(plan["jobs"], ["python"])
+                    self.assertEqual((plan["products"], plan["windows"], plan["macos"]), ([], [], []))
+            cpp_plan = native.plan_checks(CATALOGUE, ["products/datum/plugin/src/PluginEditor.cpp"], event=event)
+            self.assertNotIn("python", cpp_plan["jobs"])
+            module_plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event=event)
+            self.assertNotIn("python", module_plan["jobs"])
 
     def test_modules_job_covers_public_headers_and_standalone_sources(self):
         for path in (

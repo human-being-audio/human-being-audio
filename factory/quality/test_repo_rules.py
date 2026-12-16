@@ -791,32 +791,22 @@ class CatalogueNameTests(unittest.TestCase):
 
 
 class FactoryPythonTests(unittest.TestCase):
-    def test_factory_python_imports_on_the_macos_system_python(self):
-        hits = repo_rules.newer_python_fstring_hits(repo_rules.tracked_files())
-        if hits:
-            self.fail(
-                "These f-strings hold a backslash or their own quote inside a {...} field. Python 3.12 reads "
-                "that; the macOS system Python (3.9) cannot import the file, so the whole suite stops there. "
-                "Compute the value before the f-string and put the name in the braces:\n" + "\n".join(hits)
-            )
-
-    @unittest.skipIf(sys.version_info < (3, 12), "the tokenizer splits f-strings from Python 3.12")
-    def test_newer_python_fstring_hits_find_a_backslash_or_a_reused_quote_in_a_field(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            files = _write_tree(
-                root,
-                {
-                    "factory/a.py": (
-                        "x = rf\"{n.replace(r'\\ ', '-')}\"\n"
-                        'y = f"{d["k"]}"\n'
-                        "z = f\"{d['k']!r:>{w}} \\n\"\n"
-                        "q = f'''{d[\"k\"]}'''\n"
-                    ),
-                    "research/b.py": 'x = f"{d["k"]}"\n',
-                },
-            )
-            self.assertEqual(repo_rules.newer_python_fstring_hits(files, root), ["factory/a.py:1", "factory/a.py:2"])
+    def test_factory_python_3_9_contract_is_pinned_in_pyproject_and_ci(self):
+        pyproject = (repo_rules.ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('target-version = "py39"', pyproject)
+        self.assertIn('python-version = "3.9"', pyproject)
+        workflow = (repo_rules.ROOT / ".github/workflows/native.yml").read_text(encoding="utf-8")
+        for required in (
+            "uvx ruff==0.17.7 check",
+            "uvx ruff==0.17.7 format --check",
+            "uvx ty==1.4.0 check",
+            "uv run --project film --locked --with ty==1.4.0 ty check --project film",
+            "uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/quality",
+            "uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/release",
+            "uv run --project film --locked python film/tests/run_ci.py",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, workflow)
 
 
 class PaidVersionTests(unittest.TestCase):

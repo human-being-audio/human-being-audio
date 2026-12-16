@@ -73,9 +73,31 @@ NO_BUILD_INPUTS = {
     "factory/quality/repo_rules.py",
     "factory/quality/test_repo_rules.py",
     "factory/quality/test_catalog.py",
+    "factory/quality/test_macros_lib.py",
     "factory/quality/test_native.py",
     "factory/quality/test_performance.py",
 }
+# Python configuration and lockfiles that trigger the Python checks job without rebuilding C++ products.
+PYTHON_CONFIG_INPUTS = {
+    "pyproject.toml",
+    "film/pyproject.toml",
+    "film/uv.lock",
+    "film/music/requirements.txt",
+    ".git-blame-ignore-revs",
+}
+JOB_ORDER = (
+    "ubuntu",
+    "format",
+    "python",
+    "realtime",
+    "modules",
+    "windows-modules",
+    "windows",
+    "macos",
+    "livecut",
+    "website",
+    "factory",
+)
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -402,6 +424,16 @@ def modules_job_source(path: str) -> bool:
     )
 
 
+def changes_python(paths: Iterable[str] | None) -> bool:
+    """Whether any changed path affects Python code, Python tooling config, or the Python CI gate."""
+    if paths is None:
+        return True
+    return any(
+        p.endswith((".py", ".pyi")) or p in PYTHON_CONFIG_INPUTS or p in {"studio.json", ".github/workflows/native.yml"}
+        for p in paths
+    )
+
+
 def changes_cpp(paths: Iterable[str]) -> bool:
     """Whether any path compiles as C++ (a source/header outside web/, CMake settings, or studio.json)."""
     return any(
@@ -551,6 +583,7 @@ def _selected_checks(
     pull_request: bool,
     base: str | None,
 ) -> Plan:
+    python = changes_python(changes)
     if changes is not None:
         changes = [p for p in changes if p not in NO_BUILD_INPUTS]
     scoped: dict[str, set[str]] = {}
@@ -563,6 +596,7 @@ def _selected_checks(
             print(f"Checking all inputs because {path} cannot be compared: {error}", file=sys.stderr)
             changes = None
             break
+    python = python or changes is None
     paths = set(changes or [])
     full = changes is None or any(p.startswith((*NATIVE_WORKFLOW, "factory/quality/")) for p in paths)
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
@@ -610,6 +644,8 @@ def _selected_checks(
         or any(p.startswith(FORMATTED) and Path(p).suffix in TRANSLATIONS | HEADERS for p in paths)
     ):
         jobs.append("format")
+    if python:
+        jobs.append("python")
     if native or linux_apt:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
@@ -711,19 +747,7 @@ def _selected_checks(
                 kept.add("windows")
             if livecut_cpp:
                 kept.add("livecut")
-            order = (
-                "ubuntu",
-                "format",
-                "realtime",
-                "modules",
-                "windows-modules",
-                "windows",
-                "macos",
-                "livecut",
-                "website",
-                "factory",
-            )
-            jobs = [job for job in order if job in kept]
+            jobs = [job for job in JOB_ORDER if job in kept]
             windows_skip_tests = "windows" in kept or "windows-modules" in kept
         else:
             macos = windows = []
@@ -850,19 +874,7 @@ def main_checks(
     def union(key: ProductListKey) -> list[str]:
         return [p for p in products if p in built[key] or p in fresh[key]]
 
-    order = (
-        "ubuntu",
-        "format",
-        "realtime",
-        "modules",
-        "windows-modules",
-        "windows",
-        "macos",
-        "livecut",
-        "website",
-        "factory",
-    )
-    jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
+    jobs = [job for job in JOB_ORDER if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
     return with_batches(

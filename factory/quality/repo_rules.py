@@ -2581,41 +2581,6 @@ def other_name_hits(
     return hits, stale
 
 
-def _quote(token: str) -> str:
-    body = token.lstrip("rRbBfFuUtT")
-    return body[:3] if body[:3] in ('"""', "'''") else body[:1]
-
-
-def newer_python_fstring_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Each f-string in the factory's Python whose replacement field holds a backslash or the f-string's own
-    quote: Python 3.12 reads those, the macOS system Python (3.9) cannot import the file. Read only by 3.12 and
-    later, whose tokenizer splits an f-string into its parts."""
-    if sys.version_info < (3, 12):
-        return []
-    hits: list[str] = []
-    for path in sorted(files):
-        if not (path.startswith("factory/") and path.endswith(".py")):
-            continue
-        quotes: list[str] = []
-        try:
-            text = (root / path).read_text(encoding="utf-8")
-            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-                name = tokenize.tok_name[tok.type]
-                if (
-                    quotes
-                    and name in ("STRING", "FSTRING_START")
-                    and ("\\" in tok.string or _quote(tok.string) == quotes[-1])
-                ):
-                    hits.append(f"{path}:{tok.start[0]}")
-                if name == "FSTRING_START":
-                    quotes.append(_quote(tok.string))
-                elif name == "FSTRING_END":
-                    quotes.pop()
-        except (OSError, UnicodeDecodeError, tokenize.TokenError, SyntaxError):
-            continue
-    return hits
-
-
 KIT_ALERT_HUE = 28.0
 MIN_ALERT_HUE_GAP = 15.0
 
