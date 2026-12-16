@@ -56,7 +56,7 @@ void test("a sculpture plays its own gesture exactly when it reads the hand, and
       new URL(`../app/sculpture/forms/${form}.ts`, import.meta.url),
       "utf-8"
     );
-    const readsHand = /\bhand\.(?:down|presses|releases|taps)\b/u.test(source);
+    const readsHand = /\bfollowHand\(/u.test(source);
     assert.equal(
       GESTURE_FORMS.includes(form),
       readsHand,
@@ -74,7 +74,7 @@ void test("a sculpture plays its own gesture exactly when it reads the hand, and
     );
     assert.notEqual(gestureHint(form), TWIST_HINT);
   }
-  assert.equal(gestureHint("monoliths"), TWIST_HINT);
+  assert.equal(gestureHint("helix"), TWIST_HINT);
   assert.equal(gestureHint(null), TWIST_HINT);
 });
 

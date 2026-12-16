@@ -11,6 +11,7 @@
 
 import type { Group, Node, UniformNode, Vector3 } from "three/webgpu";
 
+import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
 interface RingDef {
@@ -51,8 +52,6 @@ const PING_WIDTH = 0.38;
 const PING_FADE = 1.5;
 const PING_LIFE = 2.5;
 const MAX_ROLL = 12;
-// The dock's Hit (stage.hit = 1) pings it from the top; a change of form (0.36) doesn't.
-const HIT_PING = 0.5;
 // Friction on a spinning ring (1/s): coasting, braked by a hand held on the field, and frozen.
 const COAST = 0.5;
 const BRAKE = 2.5;
@@ -270,35 +269,20 @@ const rings: FormBuilder = ({
   const goal = new THREE.Vector3();
   const local = new THREE.Vector3();
   const zAxis = new THREE.Vector3(0, 0, 1);
-  let seenPresses = hand.presses;
-  let seenReleases = hand.releases;
-  let seenTaps = hand.taps;
-  let lastHit = stage.hit;
-  let mine = false;
+  const eye = new THREE.Vector3();
+  const follower = followHand(hand, stage, id);
   let reach = 0;
   let spin = 0;
 
   // The hand's point and velocity in the group's frame, the point kept inside the outer ring.
   const readPoint = (): void => {
-    toGroup.copy(group.quaternion).invert();
-    const scale = group.scale.x || 1;
-    point
-      .copy(hand.point)
-      .sub(group.position)
-      .applyQuaternion(toGroup)
-      .divideScalar(scale);
+    handInGroup(hand, group, toGroup, point, flick, eye);
     reach = point.length();
     if (reach > PROBE_REACH) {
       point.multiplyScalar(PROBE_REACH / reach);
       reach = PROBE_REACH;
     }
-    flick.copy(hand.velocity).applyQuaternion(toGroup).divideScalar(scale);
-    aim
-      .copy(hand.eye)
-      .applyQuaternion(toGroup)
-      .multiplyScalar(AIM_DEPTH)
-      .add(point)
-      .normalize();
+    aim.copy(eye).multiplyScalar(AIM_DEPTH).add(point).normalize();
   };
 
   // Let go: the flick's turn about the centre, as an angular velocity, spins each ring about its
@@ -326,35 +310,25 @@ const rings: FormBuilder = ({
       ring.pingFrom.value = Math.atan2(local.y, local.x);
       ring.rollV += i % 2 === 1 ? -0.9 : 0.9;
     }
-    stage.hit = Math.max(stage.hit, 0.45);
+    follower.flash(0.45);
   };
 
   const stepGesture = (): boolean => {
-    if (hand.presses !== seenPresses) {
-      seenPresses = hand.presses;
-      mine = hand.form === id;
-    }
-    const held = mine && hand.down;
-    if (held || hand.releases !== seenReleases) {
+    const { held, released, tapped, hit } = follower.step();
+    if (held || released) {
       readPoint();
     }
-    if (hand.releases !== seenReleases) {
-      seenReleases = hand.releases;
-      if (mine) {
-        release();
-      }
+    if (released) {
+      release();
     }
-    if (hand.taps !== seenTaps) {
-      seenTaps = hand.taps;
-      if (mine) {
-        tap();
-      }
+    if (tapped) {
+      tap();
     }
-    if (stage.hit > lastHit + HIT_PING && !held) {
+    // The dock's Hit pings it from the top.
+    if (hit && !held) {
       point.set(0, 1, 0);
       tap();
     }
-    lastHit = stage.hit;
     return held;
   };
 
@@ -404,7 +378,7 @@ const rings: FormBuilder = ({
 
   return {
     busy: () =>
-      (mine && hand.down) ||
+      follower.holding() ||
       probeOn.value > REST ||
       pingAge.value < PING_LIFE ||
       motions.some(

@@ -6,6 +6,7 @@
 
 import type { Node } from "three/webgpu";
 
+import { followHand } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
 const RING_COUNT = 5;
@@ -25,8 +26,6 @@ const STROKE_C = 11;
 // A kick's envelopes (s): how long it rings, and how fast its pitch falls.
 const KICK_DECAY = 0.3;
 const SWEEP_DECAY = 0.08;
-// The dock's Hit (stage.hit = 1) kicks it; a change of form (0.36) doesn't.
-const HIT_KICK = 0.5;
 const REST = 1e-3;
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -210,9 +209,7 @@ const piston: FormBuilder = ({
   group.add(core, coreWire, shockRings);
   group.rotation.x = 0.42;
 
-  let seenPresses = hand.presses;
-  let seenReleases = hand.releases;
-  let lastHit = stage.hit;
+  const follower = followHand(hand, stage, id);
   let loading = false;
   let charge = 0;
   let strokeX = 0;
@@ -233,27 +230,26 @@ const piston: FormBuilder = ({
     shock.age = 0;
     shock.power = power;
     shock.mesh.visible = true;
-    stage.hit = Math.max(stage.hit, 0.3 + power * 0.5);
+    follower.flash(0.3 + power * 0.5);
   };
 
   const stepGesture = (): void => {
-    if (hand.presses !== seenPresses) {
-      seenPresses = hand.presses;
-      loading = hand.form === id;
+    const now = follower.step();
+    if (now.pressed) {
+      loading = true;
     }
-    if (stage.hit > lastHit + HIT_KICK) {
+    // The dock's Hit kicks it full.
+    if (now.hit) {
       fire(1);
     }
-    if (loading && !hand.down) {
+    if (loading && !now.held) {
       loading = false;
       // Let go: kick. A press the page took for a scroll lets the plunger back without one.
-      if (hand.releases !== seenReleases) {
+      if (now.released) {
         fire(0.3 + 0.7 * charge);
       }
       charge = 0;
     }
-    seenReleases = hand.releases;
-    lastHit = stage.hit;
   };
 
   const stepPlunger = (dt: number): void => {

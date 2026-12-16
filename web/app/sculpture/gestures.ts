@@ -1,5 +1,5 @@
 // What a hand on the grab zone does to each sculpture. A form listed here plays its own gesture from
-// the stage's hand (FormKit.hand) and its hint says what that is; the stage twists every other
+// the stage's hand (FormKit.hand, through forms/hand.ts) and its hint says what that is; the stage twists every other
 // form when it is dragged and hits it when it is tapped. The pages print the hint, and the hero
 // rewrites it as its reel changes form.
 
@@ -8,8 +8,11 @@ import type { SculptureFormId } from "../../lib/catalog.ts";
 export const TWIST_HINT = "drag to twist · tap to hit";
 
 const GESTURE_HINTS = {
+  monoliths: "swipe to slice · tap to stutter",
   piston: "hold to load · let go to kick",
   rings: "drag to steer the poles · flick to spin",
+  roll: "drag to turn the roll · tap to toggle a note",
+  spools: "tap to echo · hold to feed it back",
 } satisfies Partial<Record<SculptureFormId, string>>;
 
 const HINTS: ReadonlyMap<string, string> = new Map(
