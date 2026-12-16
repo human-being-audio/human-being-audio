@@ -94,7 +94,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `modules/core` (`hba_core`):
     - shared serialization, binary export & math primitives:
       - `preset_json.h`
-      - `preset_codec.h` (`PresetCodec<Traits>`: a product's presets and session state on `preset_json.h`, its file layout declared in its traits, with the one `cleanFloat`)
+      - `preset_codec.h` (`PresetCodec<Traits>`: a product's presets and session state on `preset_json.h`, its studio, schema or flat layout declared in its traits, with `cleanFloat` and fixed-decimal rounding)
       - `preset_order.h` (the order of factory presets in the plug-in and the snapshot editor, with `InitFirst`, `CategoryOrder`, `snapshotBank` and `stepPresetIndex`)
       - `preset_canon.h`
       - `hash.h`
@@ -108,7 +108,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - the parameter reference each product's test writes from its table for the website's manual (`param_reference.h`: `products/<product>/docs/parameters.json`)
     - the modulation matrix's routes, scales and sums every engine shares (`modulation.h`: a route's amount, response map and `via`, the second source that scales it)
     - the matrix itself built from a product's parameter and source tables (`matrix.h`: `ModMatrix`, its destinations, routes and sums, and `ends`, the parameters with every route at either end of its travel, which a reported tail covers)
-    - the Motion modulators every engine shares (`motion.h`)
+    - the Motion modulators every engine shares (`motion.h`: `modConfigs`, `modTime`, `liveModConfigs`, and `runModulators`, with or without a `Motion` scale parameter)
     - a Motion lane's parameter rows, written once for every product's table (`lane_params.h`: `laneRows`, whose Swing and Free-rate ranges come from `lane_math.h`, and `joinRows`)
     - how values read and are typed (`value_text.h`: units, formatting, parsing)
     - the Quality step a bounce plays at (`render_quality.h`)

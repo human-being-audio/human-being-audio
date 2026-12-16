@@ -195,3 +195,115 @@ TEST_CASE("A session's routes keep their slots and fall back when the list is un
     CHECK(back[2] == routes[2]);
     CHECK_FALSE(back[3].active());
 }
+
+namespace {
+template <hba::core::Floats F> struct SchemaFormat {
+    static constexpr const auto& kParams = kSpecs;
+    static constexpr int kIndent = 4;
+    static constexpr auto kFloats = F;
+    static constexpr auto kVia = hba::core::Via::read;
+    static constexpr std::string_view kProduct = "sample";
+    static constexpr int kSchemaVersion = 2;
+    static constexpr std::string_view kDisplayName = "Sample";
+
+    static int schemaVersion(const Preset& preset) { return preset.params[Id::mode] < 0.5f ? 1 : 2; }
+    static bool checkSchema(int version, const hba::core::Json& root, std::string* error) {
+        if (version != 2)
+            return true;
+        const auto params = root.find("params");
+        if (params != root.end() && hba::core::jsonStringOr(*params, "mode") == "Hard")
+            return true;
+        hba::core::setPresetError(error, "missing v2 mode");
+        return false;
+    }
+    static bool carries(Id id) { return id != Id::gate; }
+    static bool carries(const Params& params, Id id) {
+        return id != Id::gate && !(id == Id::mode && params[Id::mode] < 0.5f);
+    }
+    static std::optional<Id> findParam(std::string_view key) { return Format<F, hba::core::Via::read>::findParam(key); }
+    static float clamp(const Spec& s, float value) { return std::clamp(value, s.min, s.max); }
+    static std::optional<Source> findSource(std::string_view name) {
+        return Format<F, hba::core::Via::read>::findSource(name);
+    }
+    static std::string_view sourceName(Source s) { return Format<F, hba::core::Via::read>::sourceName(s); }
+    static std::optional<Dest> findDest(std::string_view key) { return Format<F, hba::core::Via::read>::findDest(key); }
+    static std::string_view destKey(Dest d) { return Format<F, hba::core::Via::read>::destKey(d); }
+    static std::string curveKey(int lane) { return hba::core::curveKey(lane); }
+};
+
+using Fixed4 = hba::core::PresetCodec<SchemaFormat<hba::core::Floats::fixed4>>;
+using Fixed6 = hba::core::PresetCodec<SchemaFormat<hba::core::Floats::fixed6>>;
+} // namespace
+
+TEST_CASE("The schema layout writes schemaVersion, product, fixed decimals and a curves object", "[core][preset]") {
+    Preset preset = example();
+    preset.params[Id::drive] = 1.0f / 3.0f;
+    preset.routes[0].map = hba::dsp::maps::make({{0.0f, 0.0f}, {1.0f, 1.0f}});
+    const auto text4 = Fixed4::serialiseSchema(preset);
+    const auto parsed4 = hba::core::Json::parse(text4);
+    CHECK(parsed4["schemaVersion"] == 2);
+    CHECK(parsed4["product"] == "sample");
+    CHECK(parsed4["params"]["drive"] == 0.3333);
+    CHECK(parsed4["curves"].contains("lane1Curve"));
+    CHECK(parsed4["curves"].contains("lane2Curve"));
+    // Schema route keys write "via" before "map".
+    CHECK(text4.find("\"via\": \"Macro\"") < text4.find("\"map\": ["));
+
+    const auto text6 = Fixed6::serialiseSchema(preset);
+    CHECK(hba::core::Json::parse(text6)["params"]["drive"] == 0.333333);
+
+    // Write-time schemaVersion & carries(params, id) drop v2-only fields for v1 patches.
+    Preset v1 = preset;
+    v1.params[Id::mode] = 0.0f;
+    const auto parsedV1 = hba::core::Json::parse(Fixed4::serialiseSchema(v1));
+    CHECK(parsedV1["schemaVersion"] == 1);
+    CHECK_FALSE(parsedV1["params"].contains("mode"));
+
+    std::string error;
+    const auto back = Fixed4::parseSchema<Preset>(text4, &error);
+    REQUIRE(back.has_value());
+    CHECK(back->name == "Grit");
+    CHECK(back->params[Id::drive] == 0.3333f);
+    CHECK(back->routes[0].via == Source::macro);
+    CHECK(back->curves[0] == preset.curves[0]);
+
+    CHECK_FALSE(Fixed4::parseSchema<Preset>(R"({"product":"other"})", &error));
+    CHECK(error == "preset belongs to another product: other");
+    CHECK_FALSE(Fixed4::parseSchema<Preset>(R"({"schemaVersion":3})", &error));
+    CHECK(error == "preset requires a newer version of Sample");
+    CHECK_FALSE(Fixed4::parseSchema<Preset>(R"({"schemaVersion":2,"params":{}})", &error));
+    CHECK(error == "missing v2 mode");
+    CHECK_FALSE(Fixed4::parseSchema<Preset>(
+        R"({"modMatrix":[{"source":"LFO","dest":"drive","amount":0.5,"via":"Bad"}]})", &error));
+}
+
+TEST_CASE("Schema session routes preserve empty slots as null and keep readable fields", "[core][preset]") {
+    Routes routes{};
+    routes[2] = Route{.source = Source::lfo, .dest = Dest::drive, .amount = 0.33334f, .via = Source::macro};
+    const auto text = Fixed4::serialiseSchemaRoutes(routes);
+    const auto arr = hba::core::Json::parse(text);
+    REQUIRE(arr.is_array());
+    REQUIRE(arr.size() == 4);
+    CHECK(arr[0].is_null());
+    CHECK(arr[2]["amount"] == 0.3333);
+    const auto back = Fixed4::parseSchemaRoutes<Routes>(text);
+    CHECK(back[2].source == Source::lfo);
+    CHECK(back[2].via == Source::macro);
+    CHECK(back[2].amount == 0.3333f);
+
+    // Lenient session parse keeps route when via is unknown, and ignores non-array input.
+    const auto kept =
+        Fixed4::parseSchemaRoutes<Routes>(R"([{"source":"LFO","dest":"drive","amount":0.5,"via":"Unknown"}])");
+    CHECK(kept[0].source == Source::lfo);
+    CHECK(kept[0].via == Source::off);
+    CHECK(Fixed4::parseSchemaRoutes<Routes>("not json") == Routes{});
+
+    // Non-empty macro names preserve defaults for empty slots.
+    Names defaults{"M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"};
+    const auto names = Fixed4::parseNonEmptyNames(R"(["Air","","Depth"])", defaults);
+    REQUIRE(names.has_value());
+    CHECK((*names)[0] == "Air");
+    CHECK((*names)[1] == "M2");
+    CHECK((*names)[2] == "Depth");
+    CHECK_FALSE(Fixed4::parseNonEmptyNames("{}", defaults).has_value());
+}

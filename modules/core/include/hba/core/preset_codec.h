@@ -4,6 +4,9 @@
 // either the studio layout (`parse`, `write`, `serialise`):
 //   {"format"?, "version", "name", "category", "params": {key: value, ...}, "macroNames", "modMatrix",
 //    "mod1Curve".. for each modulator that plays its drawn curve}
+// the schema layout (`parseSchema`, `writeSchema`, `serialiseSchema`, `parseSchemaRoutes`, `serialiseSchemaRoutes`):
+//   {"schemaVersion", "product", "name", "category", "params": {key: value, ...}, "macroNames", "modMatrix",
+//    "curves": {"lane1Curve": [...], ...}}
 // or one it composes from the parts below (a flat one reads its keys with `readFlat`). What differs between
 // products' files is declared in `Traits`, and a file's bytes depend on nothing else:
 //
@@ -22,12 +25,20 @@
 //     where the product has them:
 //       static constexpr std::span<const Renamed> kRenamed;   choice labels a release renamed
 //       static bool carries(ParamId id);                      what a preset keeps (the rest is the session's)
+//       static bool carries(const Params& params, ParamId id); optional write-time filter (defaults to carries(id))
 //       static bool playsCurve(const Params& params, int mod); whether a modulator's drawn curve is written
-//     and for the studio layout:
+//       static std::optional<float> parseText(const ParamSpec& spec, std::string_view text); string param parser
+//     for the studio layout:
 //       static constexpr std::string_view kFormat;   "format" ("" writes none)
 //       static constexpr int kVersion;               "version": an older one is refused with kOlder
 //       static constexpr std::string_view kOlder;
 //       static constexpr std::string_view kCategory; the category of a preset that names none
+//     for the schema layout:
+//       static constexpr std::string_view kProduct;      "product" slug
+//       static constexpr int kSchemaVersion;             latest "schemaVersion" accepted
+//       static constexpr std::string_view kDisplayName;  product name in the newer-version error message
+//       static int schemaVersion(const Preset& preset);  optional write-time version (defaults to kSchemaVersion)
+//       static bool checkSchema(int version, const Json& root, std::string* error); optional schema check
 //   };
 #pragma once
 
@@ -40,6 +51,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <optional>
 #include <span>
 #include <string>
@@ -76,8 +88,11 @@ inline void setPresetError(std::string* error, std::string message) {
         *error = std::move(message);
 }
 
-// How a preset writes a number: as the float widened to a double (0.7200000286102295), or as cleanFloat.
-enum class Floats : std::uint8_t { widened, shortest };
+inline double roundFixed(float value, double scale) { return std::round(static_cast<double>(value) * scale) / scale; }
+
+// How a preset writes a number: as the float widened to a double (0.7200000286102295), as cleanFloat, or rounded to
+// four or six decimal places.
+enum class Floats : std::uint8_t { widened, shortest, fixed4, fixed6 };
 
 // A route's "via" (the second source scaling it): read and written; refused by a preset and dropped by a session
 // (preset_json.h's readRouteJson); or read as if absent and never written.
@@ -96,6 +111,13 @@ template <typename Traits> struct PresetCodec {
             return true;
     }
 
+    template <typename Params> static constexpr bool carries(const Params& params, ParamId id) {
+        if constexpr (requires { Traits::carries(params, id); })
+            return Traits::carries(params, id);
+        else
+            return carries(id);
+    }
+
     static constexpr std::span<const Renamed> renamed() {
         if constexpr (requires { Traits::kRenamed; })
             return Traits::kRenamed;
@@ -106,9 +128,16 @@ template <typename Traits> struct PresetCodec {
     // One parameter's value: a choice by its label, a toggle as true or false, a number as Traits::kFloats says.
     template <typename Spec> static Json writeValue(const Spec& spec, float real) {
         Json value = writeParamJson(spec, real, Traits::clamp);
-        if constexpr (Traits::kFloats == Floats::shortest)
+        if constexpr (Traits::kFloats == Floats::shortest) {
             if (value.is_number_float())
                 return cleanFloat(value.get<float>());
+        } else if constexpr (Traits::kFloats == Floats::fixed4) {
+            if (value.is_number_float())
+                return roundFixed(value.get<float>(), 10000.0);
+        } else if constexpr (Traits::kFloats == Floats::fixed6) {
+            if (value.is_number_float())
+                return roundFixed(value.get<float>(), 1000000.0);
+        }
         return value;
     }
 
@@ -119,7 +148,7 @@ template <typename Traits> struct PresetCodec {
     // Every parameter the preset carries into `object`, by key, in table order.
     template <typename Params> static void writeParams(Json& object, const Params& params) {
         for (std::size_t i = 0; i < Traits::kParams.size(); ++i)
-            if (carries(static_cast<ParamId>(i)))
+            if (carries(params, static_cast<ParamId>(i)))
                 object[std::string(Traits::kParams[i].key)] = writeValue(Traits::kParams[i], params.values[i]);
     }
 
@@ -409,6 +438,213 @@ template <typename Traits> struct PresetCodec {
         for (const auto& curve : curves)
             list.push_back(writeCurve(curve));
         return list.dump();
+    }
+
+    // Schema layout ("schemaVersion", "product", "name", "category", "params", "macroNames", "modMatrix", "curves").
+    template <typename Preset> static int schemaVersion(const Preset& preset) {
+        if constexpr (requires { Traits::schemaVersion(preset); })
+            return Traits::schemaVersion(preset);
+        else
+            return Traits::kSchemaVersion;
+    }
+
+    template <typename Route> static Json writeSchemaRoute(const Route& route) {
+        Json slot;
+        slot["source"] = std::string(Traits::sourceName(route.source));
+        slot["dest"] = std::string(Traits::destKey(route.dest));
+        slot["amount"] = roundFixed(route.amount, 10000.0);
+        if constexpr (Traits::kVia == Via::read)
+            if (route.scaled())
+                slot["via"] = std::string(Traits::sourceName(route.via));
+        if (!route.map.empty())
+            slot["map"] = writeMapJson(route.map);
+        return slot;
+    }
+
+    template <typename Routes> static Json writeSchemaRoutes(const Routes& routes, bool everySlot) {
+        Json arr = Json::array();
+        for (const auto& route : routes) {
+            using Source = decltype(route.source);
+            if (!everySlot) {
+                if (!route.active() || std::abs(route.amount) < 1.0e-5f)
+                    continue;
+                arr.push_back(writeSchemaRoute(route));
+            } else if (route.source == Source::off || route.source >= Source::count) {
+                arr.push_back(nullptr);
+            } else {
+                arr.push_back(writeSchemaRoute(route));
+            }
+        }
+        return arr;
+    }
+
+    template <typename Routes> static std::string serialiseSchemaRoutes(const Routes& routes) {
+        return writeSchemaRoutes(routes, true).dump();
+    }
+
+    template <typename Routes> static Routes parseSchemaRoutes(std::string_view jsonText) {
+        Routes out{};
+        const Json arr = Json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
+        if (!arr.is_array())
+            return out;
+        using Route = typename Routes::value_type;
+        using Source = decltype(Route::source);
+        for (std::size_t i = 0; i < std::min(arr.size(), out.size()); ++i) {
+            const auto& item = arr[i];
+            if (!item.is_object())
+                continue;
+            const auto src = Traits::findSource(jsonStringOr(item, "source"));
+            const auto dst = Traits::findDest(jsonStringOr(item, "dest"));
+            if (!src || !dst || *src == Source::off)
+                continue;
+            float amt = 0.0f;
+            if (const auto a = item.find("amount"); a != item.end() && a->is_number()) {
+                const float v = a->template get<float>();
+                if (std::isfinite(v))
+                    amt = std::clamp(v, -1.0f, 1.0f);
+            }
+            Route route{*src, *dst, amt, {}};
+            if constexpr (Traits::kVia == Via::read) {
+                if (const auto viaStr = jsonStringOr(item, "via"); !viaStr.empty())
+                    if (const auto via = Traits::findSource(viaStr))
+                        route.via = *via;
+            }
+            if (const auto m = item.find("map"); m != item.end())
+                if (const auto map = readMapJson(*m))
+                    route.map = *map;
+            out[i] = route;
+        }
+        return out;
+    }
+
+    template <typename Names> static void readNonEmptyNames(const Json& arr, Names& names) {
+        for (std::size_t i = 0; i < std::min(arr.size(), names.size()); ++i) {
+            if (arr[i].is_string()) {
+                const auto name = arr[i].template get<std::string>();
+                if (!name.empty())
+                    names[i] = name;
+            }
+        }
+    }
+
+    template <typename Names> static std::optional<Names> parseNonEmptyNames(std::string_view jsonText, Names out) {
+        const Json arr = Json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
+        if (!arr.is_array())
+            return std::nullopt;
+        readNonEmptyNames(arr, out);
+        return out;
+    }
+
+    static std::optional<Json> parseJson(std::string_view jsonText, std::string* error) {
+        Json root;
+        try {
+            root = Json::parse(jsonText.begin(), jsonText.end());
+        } catch (const std::exception& e) {
+            setPresetError(error, e.what());
+            return std::nullopt;
+        }
+        if (!root.is_object()) {
+            setPresetError(error, "preset JSON must be an object");
+            return std::nullopt;
+        }
+        return root;
+    }
+
+    template <typename Preset> static Json writeSchema(const Preset& preset) {
+        Json root;
+        root["schemaVersion"] = schemaVersion(preset);
+        root["product"] = std::string(Traits::kProduct);
+        root["name"] = preset.name;
+        root["category"] = preset.category;
+
+        Json params = Json::object();
+        writeParams(params, preset.params);
+        root["params"] = std::move(params);
+
+        root["macroNames"] = writeNames(preset.macroNames);
+        root["modMatrix"] = writeSchemaRoutes(preset.routes, false);
+
+        Json curves = Json::object();
+        for (std::size_t lane = 0; lane < preset.curves.size(); ++lane)
+            curves[Traits::curveKey(static_cast<int>(lane))] = writeCurveJson(preset.curves[lane]);
+        root["curves"] = std::move(curves);
+        return root;
+    }
+
+    template <typename Preset> static std::string serialiseSchema(const Preset& preset) {
+        return dump(writeSchema(preset));
+    }
+
+    template <typename Preset> static std::optional<Preset> readSchema(const Json& root, std::string* error) {
+        if (!root.is_object()) {
+            setPresetError(error, "preset JSON must be an object");
+            return std::nullopt;
+        }
+        const auto product = jsonStringOr(root, "product", std::string(Traits::kProduct));
+        if (!product.empty() && product != Traits::kProduct) {
+            setPresetError(error, "preset belongs to another product: " + product);
+            return std::nullopt;
+        }
+        if (root.contains("schemaVersion") && root["schemaVersion"].is_number_integer()) {
+            const int sv = root["schemaVersion"].template get<int>();
+            if (sv > Traits::kSchemaVersion) {
+                setPresetError(error, "preset requires a newer version of " + std::string(Traits::kDisplayName));
+                return std::nullopt;
+            }
+            if constexpr (requires { Traits::checkSchema(sv, root, error); })
+                if (!Traits::checkSchema(sv, root, error))
+                    return std::nullopt;
+        }
+
+        Preset out;
+        out.name = jsonStringOr(root, "name", "Init");
+        out.category = jsonStringOr(root, "category", "User");
+
+        if (const auto it = root.find("params"); it != root.end() && it->is_object()) {
+            for (const auto& [key, val] : it->items()) {
+                const auto id = Traits::findParam(key);
+                if (!id || !carries(*id))
+                    continue;
+                const auto& spec = Traits::kParams[static_cast<std::size_t>(*id)];
+                using Kind = decltype(spec.kind);
+                if (spec.kind == Kind::toggle && val.is_boolean()) {
+                    out.params[*id] = val.template get<bool>() ? 1.0f : 0.0f;
+                } else if (val.is_string()) {
+                    if constexpr (requires { Traits::parseText(spec, val.template get<std::string>()); }) {
+                        if (const auto parsed = Traits::parseText(spec, val.template get<std::string>()))
+                            out.params[*id] = *parsed;
+                    } else if (const auto parsed = readValue(spec, val)) {
+                        out.params[*id] = *parsed;
+                    }
+                } else if (val.is_number()) {
+                    const float num = val.template get<float>();
+                    if (std::isfinite(num))
+                        out.params[*id] = Traits::clamp(spec, num);
+                }
+            }
+        }
+
+        if (const auto it = root.find("macroNames"); it != root.end() && it->is_array())
+            readNonEmptyNames(*it, out.macroNames);
+
+        if (const auto it = root.find("modMatrix"); it != root.end() && !readRoutes(*it, out.routes, error))
+            return std::nullopt;
+
+        if (const auto it = root.find("curves"); it != root.end() && it->is_object()) {
+            for (const auto& [key, val] : it->items()) {
+                const int lane = curveOf(key, out.curves.size());
+                if (lane >= 0)
+                    if (const auto curve = readCurveJson(val))
+                        out.curves[static_cast<std::size_t>(lane)] = *curve;
+            }
+        }
+
+        return out;
+    }
+
+    template <typename Preset> static std::optional<Preset> parseSchema(std::string_view jsonText, std::string* error) {
+        const auto root = parseJson(jsonText, error);
+        return root ? readSchema<Preset>(*root, error) : std::nullopt;
     }
 };
 
