@@ -148,7 +148,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - preset library with search, favourites and product-measured fingerprints (`library.h`)
       - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step)
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
-      - hover tooltips (`tip.h`)
+      - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
       - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
