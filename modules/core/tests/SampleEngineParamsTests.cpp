@@ -17,6 +17,8 @@ inline constexpr auto kStemmed = hba::core::sampleText(-1, {.keyStem = "eng", .n
 TEST_CASE("A sample engine row's key and name come from the product's stem and number", "[core][sample]") {
     STATIC_CHECK(kPads[0].key(SampleField::size) == "pad1Size");
     STATIC_CHECK(kPads[8].key(SampleField::oddEven) == "pad9OddEven");
+    STATIC_CHECK(kPads[1].key(SampleField::taper) == "pad2Taper");
+    STATIC_CHECK(kPads[1].name(SampleField::taper) == "Pad 2 Taper");
     STATIC_CHECK(kPads[2].name(SampleField::formant) == "Pad 3 Formant");
     STATIC_CHECK(kPads[0].name(SampleField::oddEven) == "Pad 1 Odd/Even");
     STATIC_CHECK(kAlone.key(SampleField::size) == "size");
@@ -26,7 +28,7 @@ TEST_CASE("A sample engine row's key and name come from the product's stem and n
     STATIC_CHECK(kStemmed.name(SampleField::low) == "Engine Low");
 }
 
-TEST_CASE("The rows carry the spec's ranges, defaults, tapers and units", "[core][sample]") {
+TEST_CASE("The rows carry the spec's ranges, defaults, skews and units", "[core][sample]") {
     using hba::core::Unit;
     constexpr auto rows = hba::core::sampleRows(kPads[4], 4);
     STATIC_CHECK(rows.size() == hba::core::kSampleFieldCount);
@@ -49,8 +51,8 @@ TEST_CASE("The rows carry the spec's ranges, defaults, tapers and units", "[core
     CHECK(row(SampleField::smooth).def == 1.0f);
     CHECK(row(SampleField::taps).choices.size() == 8);
     CHECK(row(SampleField::taps).max == 7.0f);
-    CHECK(row(SampleField::shape).choices.size() == 4);
-    CHECK(row(SampleField::shape).choices[3] == "Swell");
+    CHECK(row(SampleField::taper).choices.size() == 4);
+    CHECK(row(SampleField::taper).choices[3] == "Swell");
     CHECK(row(SampleField::low).def == 20.0f);
     CHECK(row(SampleField::high).def == 20000.0f);
     CHECK(row(SampleField::high).unit == Unit::hz);
@@ -78,7 +80,7 @@ TEST_CASE("Each row names the engines that read it", "[core][sample]") {
     STATIC_CHECK(readBy(SampleField::formant, hba::core::kAdditiveBit));
     STATIC_CHECK(!readBy(SampleField::formant, hba::core::kGranularBit));
     STATIC_CHECK(readBy(SampleField::noise, hba::core::kAdditiveBit));
-    // 19 continuous destinations and the Taps and Shape choices.
+    // 19 continuous destinations and the Taps and Taper choices.
     int continuous = 0;
     for (const auto& r : hba::core::kSampleRanges)
         continuous += r.choices.empty() ? 1 : 0;
