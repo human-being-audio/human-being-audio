@@ -1074,6 +1074,10 @@ class QueueWatchTests(unittest.TestCase):
             "merges seen late": (WATCH.replace("  push:\n    branches: [main]\n", ""), "a push to main"),
             "daily runs on their timers": (WATCH.replace(" --start-daily", ""), "--start-daily"),
             "no concurrency": (WATCH.replace("concurrency:\n  group: studio-queue-watch\n", ""), "concurrency"),
+            "whitespace-only concurrency block": (
+                WATCH.replace("concurrency:\n  group: studio-queue-watch\n", "concurrency:\n" + "\t\t\n" * 500),
+                "concurrency",
+            ),
             "conflicts found when the first lands": (WATCH.replace(" --comment-conflicts", ""), "--comment-conflicts"),
             "a token that can't comment": (
                 WATCH.replace("pull-requests: write", "pull-requests: read"),

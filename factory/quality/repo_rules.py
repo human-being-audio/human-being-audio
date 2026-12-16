@@ -1321,6 +1321,25 @@ QUEUE_WATCH = ".github/workflows/queue-watch.yml"
 _QUEUE_WATCH_FORBIDDEN = ("pull_request", "pull_request_target", "merge_group")
 
 
+def _has_top_level_concurrency_group(text: str) -> bool:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if not line.startswith("concurrency:"):
+            continue
+        rest = line[len("concurrency:") :].lstrip(" \t")
+        if rest and not rest.startswith("#"):
+            return True
+        for child in lines[index + 1 :]:
+            if not child or child[0] not in " \t":
+                break
+            stripped = child.lstrip(" \t")
+            if stripped.startswith("group:"):
+                val = stripped[len("group:") :].lstrip(" \t")
+                if val and not val.startswith("#"):
+                    return True
+    return False
+
+
 def queue_watch_gaps(text: str) -> list[str]:
     """What keeps queue-watch.yml from being an alarm that sounds and never competes with CI for runners."""
     on = re.search(r"^on:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
@@ -1390,7 +1409,7 @@ def queue_watch_gaps(text: str) -> list[str]:
         "workflow_dispatch are enough"
         for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN))
     )
-    if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
+    if not _has_top_level_concurrency_group(text):
         gaps.append(
             f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
             "issue twice. Add `concurrency: group: studio-queue-watch`"
