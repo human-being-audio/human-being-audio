@@ -348,35 +348,33 @@ inline hba::dsp::TuningTable buildTuningTable(const ScalaScale& scale, const Sca
     table.custom = true;
 
     const int n = scale.noteCount();
-    const int formalDeg = (kbm.formalOctave > 0 && kbm.formalOctave <= n) ? kbm.formalOctave : n;
-    const double periodRatio = (formalDeg > 0 && static_cast<std::size_t>(formalDeg) < scale.ratios.size())
-                                   ? scale.ratios[static_cast<std::size_t>(formalDeg)]
-                                   : 2.0;
+    const double scalePeriod = scale.periodRatio();
+    const int formalDeg = (kbm.formalOctave > 0) ? kbm.formalOctave : n;
+
+    // Resolve any absolute scale degree (positive, zero, or negative) through the scale's own period.
+    const auto ratioForScaleDegree = [&](int absDeg) -> double {
+        if (n <= 0)
+            return 1.0;
+        const int periods = floorDiv(absDeg, n);
+        const int rem = absDeg - periods * n;
+        return std::pow(scalePeriod, static_cast<double>(periods)) * scale.ratios[static_cast<std::size_t>(rem)];
+    };
 
     // Relative ratio from middleNote (degree 0) for a given MIDI key, or nullopt if unmapped.
     const auto relRatioFor = [&](int midiNote) -> std::optional<double> {
         if (n <= 0)
             return 1.0;
         const int step = midiNote - kbm.middleNote;
-        if (kbm.mapSize == 0) {
-            const int oct = floorDiv(step, formalDeg);
-            const int deg = step - oct * formalDeg;
-            const double r = scale.ratios[static_cast<std::size_t>(deg)];
-            return std::pow(periodRatio, static_cast<double>(oct)) * r;
-        }
+        if (kbm.mapSize == 0)
+            return ratioForScaleDegree(step);
         const int oct = floorDiv(step, kbm.mapSize);
         const int idx = step - oct * kbm.mapSize;
         if (idx < 0 || static_cast<std::size_t>(idx) >= kbm.entries.size())
             return std::nullopt;
-        int deg = kbm.entries[static_cast<std::size_t>(idx)];
+        const int deg = kbm.entries[static_cast<std::size_t>(idx)];
         if (deg < 0)
             return std::nullopt;
-        int totalOct = oct;
-        if (deg >= n) {
-            totalOct += deg / n;
-            deg %= n;
-        }
-        return std::pow(periodRatio, static_cast<double>(totalOct)) * scale.ratios[static_cast<std::size_t>(deg)];
+        return ratioForScaleDegree(oct * formalDeg + deg);
     };
 
     // Anchor frequency at middleNote degree 0 using refNote / refFreqHz.
@@ -385,10 +383,7 @@ inline hba::dsp::TuningTable buildTuningTable(const ScalaScale& scale, const Sca
         refRel = *mappedRef;
     } else if (n > 0) {
         // Fallback when a custom .kbm leaves its reference key unmapped: use linear step ratio.
-        const int step = kbm.refNote - kbm.middleNote;
-        const int oct = floorDiv(step, formalDeg);
-        const int deg = step - oct * formalDeg;
-        refRel = std::pow(periodRatio, static_cast<double>(oct)) * scale.ratios[static_cast<std::size_t>(deg)];
+        refRel = ratioForScaleDegree(kbm.refNote - kbm.middleNote);
     }
     const double anchorHz = (refRel > 0.0 && std::isfinite(refRel)) ? (kbm.refFreqHz / refRel) : kbm.refFreqHz;
 

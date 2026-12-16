@@ -193,6 +193,82 @@ TEST_CASE("Scala .kbm maps white keys, unmaps black keys, enforces note range, a
     CHECK(table.noteToHz(72) == Approx(261.6255653 * 2.0).margin(1e-6));
 }
 
+TEST_CASE("Scala .kbm honors formal octave greater than or less than the scale length", "[core][scala]") {
+    constexpr const char* k12TetScl = R"(! 12-tet.scl
+12-TET
+ 12
+!
+ 100.0
+ 200.0
+ 300.0
+ 400.0
+ 500.0
+ 600.0
+ 700.0
+ 800.0
+ 900.0
+ 1000.0
+ 1100.0
+ 2/1
+)";
+    constexpr const char* kDoubleOctaveKbm = R"(! 12-key map repeating every 24 scale degrees (2 octaves)
+12
+0
+127
+60
+60
+261.6255653
+24
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+)";
+    constexpr const char* kFifthRepeatKbm = R"(! 12-key map repeating every 7 scale degrees
+12
+0
+127
+60
+60
+261.6255653
+7
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+)";
+    const auto scl = hba::core::parseScl(k12TetScl);
+    const auto kbm24 = hba::core::parseKbm(kDoubleOctaveKbm);
+    const auto kbm7 = hba::core::parseKbm(kFifthRepeatKbm);
+    REQUIRE(scl.ok());
+    REQUIRE(kbm24.ok());
+    REQUIRE(kbm7.ok());
+
+    const auto t24 = hba::core::buildTuningTable(*scl.value, *kbm24.value);
+    CHECK(t24.noteToHz(72) / t24.noteToHz(60) == Approx(4.0).margin(1e-9));
+    CHECK(t24.noteToHz(48) / t24.noteToHz(60) == Approx(0.25).margin(1e-9));
+
+    const auto t7 = hba::core::buildTuningTable(*scl.value, *kbm7.value);
+    CHECK(t7.noteToHz(72) / t7.noteToHz(60) == Approx(std::exp2(7.0 / 12.0)).margin(1e-9));
+    CHECK(t7.noteToHz(84) / t7.noteToHz(60) == Approx(std::exp2(14.0 / 12.0)).margin(1e-9));
+}
+
 TEST_CASE("Scala parsers reject malformed, zero-denominator, negative, and oversized inputs cleanly", "[core][scala]") {
     CHECK_FALSE(hba::core::parseScl("").ok());
     CHECK_FALSE(hba::core::parseScl("only one line\n").ok());

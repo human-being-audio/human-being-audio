@@ -236,13 +236,13 @@ class TuningHost final : private juce::ValueTree::Listener {
     // Returns the active TuningTable for this block after applying local Scala / MTS-ESP / MTS SysEx / A4 ref pitch.
     [[nodiscard]] const hba::dsp::TuningTable& syncForBlock(double refPitchHz, bool /*mpeOn*/,
                                                             const juce::MidiBuffer& midi) noexcept {
-        localMailbox_.pull(audioLocalTable_);
+        if (localMailbox_.pull(audioLocalTable_))
+            audioLocalDirty_ = true;
         const bool local = hasLocal_.load(std::memory_order_acquire);
         if (local) {
-            const auto rev = localMailbox_.revision();
-            if (rev != audioLocalRevision_ || audioSource_ != AudioSource::localScala) {
+            if (audioLocalDirty_ || audioSource_ != AudioSource::localScala) {
                 audioTable_ = audioLocalTable_;
-                audioLocalRevision_ = rev;
+                audioLocalDirty_ = false;
                 audioSource_ = AudioSource::localScala;
             }
             audioTable_.setRefPitch(refPitchHz);
@@ -250,16 +250,16 @@ class TuningHost final : private juce::ValueTree::Listener {
         }
 
         // Feed incoming MIDI Tuning Standard SysEx to libMTSClient when not overridden by local Scala.
+        // Read raw metadata directly (never meta.getMessage(), which allocates for SysEx > 3 bytes).
         if (mtsProvider_.parseMidi != nullptr && !midi.isEmpty()) {
             for (const auto meta : midi) {
-                const auto msg = meta.getMessage();
-                if (!msg.isSysEx())
-                    continue;
-                const auto* raw = msg.getRawData();
-                const int len = msg.getRawDataSize();
+                const auto* raw = meta.data;
+                const int len = meta.numBytes;
                 // Fast filter: Universal Non-Real-Time (0x7E) or Real-Time (0x7F) MIDI Tuning Standard (sub-ID 0x08).
-                if (len >= 5 && raw[0] == 0xF0 && (raw[1] == 0x7E || raw[1] == 0x7F) && raw[3] == 0x08)
+                if (raw != nullptr && len >= 5 && raw[0] == 0xF0 && (raw[1] == 0x7E || raw[1] == 0x7F) &&
+                    raw[3] == 0x08) {
                     mtsProvider_.parseMidi(mtsProvider_.user, client_, raw, len);
+                }
             }
         }
 
@@ -383,7 +383,7 @@ class TuningHost final : private juce::ValueTree::Listener {
     hba::dsp::TuningTable audioLocalTable_ = hba::dsp::TuningTable::equal12();
     hba::dsp::TuningTable audioTable_ = hba::dsp::TuningTable::equal12();
     AudioSource audioSource_ = AudioSource::equal12;
-    std::uint64_t audioLocalRevision_ = 0;
+    bool audioLocalDirty_ = true;
     std::uint64_t audioMtsRevision_ = 0;
 };
 
