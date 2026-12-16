@@ -1893,7 +1893,7 @@ def touch_audition_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
         if not ref.is_file():
             continue
         params = {str(p.get("id", "")) for p in json.loads(ref.read_text(encoding="utf-8")).get("parameters", [])}
-        if "touchPlay" not in params or "padTouch" in params:
+        if "touchPlay" not in params:
             continue
         sources = sorted((root / f"products/{slug}/ui/src").glob("*.cpp"))
         texts = {path: path.read_text(encoding="utf-8") for path in sources}

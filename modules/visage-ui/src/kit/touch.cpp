@@ -6,8 +6,11 @@
 namespace hba::kit {
 
 void TouchAudition::chipDown(Chip chip, const visage::MouseEvent& e, Context& ctx, visage::Frame& frame) {
-    if (chipPress(chip, e) == Pressed::menu)
-        showControlMenu(ctx, frame, setup_.touchPlay, e.position);
+    if (chipPress(chip, e) == Pressed::menu) {
+        const int param = chip == Chip::play ? setup_.touchPlay : setup_.holdParam;
+        if (param >= 0)
+            showControlMenu(ctx, frame, param, e.position);
+    }
     frame.redraw();
 }
 

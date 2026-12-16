@@ -7,6 +7,8 @@
 #include "vl/mix_law.h"
 
 #include <hba/dsp/pitch.h>
+#include <hba/kit/hotspot.h>
+#include <hba/kit/touch.h>
 #include <visage/graphics.h>
 
 #include <array>
@@ -115,6 +117,17 @@ struct Pt {
     float x, y;
 };
 
+struct ChipRect {
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    bool contains(float px, float py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
+};
+
+using TouchChip = hba::kit::TouchAudition::Chip;
+
+constexpr std::array<const char*, 4> kChordShort{"PLAY", "PLAY \xc2\xb7 MIN7", "PLAY \xc2\xb7 MAJ7",
+                                                 "PLAY \xc2\xb7 9TH"};
+constexpr std::array<const char*, 4> kChordNames{"Single", "Min 7", "Maj 7", "9th"};
+
 class Bench final : public Panel {
   public:
     explicit Bench(Context& ctx)
@@ -125,7 +138,9 @@ class Bench final : public Panel {
                                     static_cast<int>(ModSource::bend), static_cast<int>(ModSource::keyTrack),
                                     static_cast<int>(ModSource::envAmp), static_cast<int>(ModSource::envFilt),
                                     static_cast<int>(ModSource::lfo1), static_cast<int>(ModSource::lfo2),
-                                    hba::kit::kNoSource})) {
+                                    hba::kit::kNoSource})),
+          touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay), .chords = 4, .chord = 1},
+                 [this](bool on, int chord) { context_.model.setTouchPlay(on, 48, chord); }) {
         context_.spectra = &spectra_;
         addChild(&beamLayer_, true);
         addChild(&glassLayer_, true);
@@ -154,18 +169,35 @@ class Bench final : public Panel {
             m.rate = 1.5f + rnd() * 3.5f;
             m.lane = rnd() > 0.5f ? 1 : 0;
         }
-        // Keep the token rows above the drawing layers.
+        // Keep the token rows and touch hotspots above the drawing layers.
         removeChild(&route_);
         removeChild(&motion_);
         addChild(&route_);
         addChild(&motion_);
         route_.setName("Routing");
+
+        playSpot_ = std::make_unique<hba::kit::Hotspot>(
+            context_,
+            [this] {
+                return std::string("Touch Play, ") + (touch_.enabled() ? "on, " : "off, ") +
+                       kChordNames[static_cast<std::size_t>(touch_.chord())];
+            },
+            [this] { touch_.togglePlay(); });
+        holdSpot_ = std::make_unique<hba::kit::Hotspot>(
+            context_, [this] { return std::string("Hold audition chord, ") + (touch_.held() ? "on" : "off"); },
+            [this] { touch_.toggleHold(); });
+        touchRow_ = {playSpot_.get(), holdSpot_.get()};
+        playSpot_->setRow(&touchRow_);
+        holdSpot_->setRow(&touchRow_);
+        addChild(playSpot_.get());
+        addChild(holdSpot_.get());
     }
 
     ~Bench() override {
         // Closing the editor mid-drag must still end the host gesture.
         if (dragElem_ != Elem::none)
             endDrag();
+        context_.leaveTip(*this);
         context_.spectra = nullptr;
         context_.eraseModTargets(this);
     }
@@ -173,13 +205,23 @@ class Bench final : public Panel {
     void resized() override {
         beamLayer_.setBounds(0.0f, 0.0f, width(), height());
         glassLayer_.setBounds(0.0f, 0.0f, width(), height());
-        route_.setBounds(px(92.0f), px(22.0f), px(330.0f), px(26.0f));
+        route_.setBounds(px(92.0f), px(22.0f), px(286.0f), px(26.0f));
         motion_.setBounds(width() - px(40.0f) - px(620.0f), px(22.0f), px(620.0f), px(26.0f));
+        const ChipRect p = playRect(), h = holdRect();
+        if (playSpot_)
+            playSpot_->setBounds(p.x, p.y, p.w, p.h);
+        if (holdSpot_)
+            holdSpot_->setBounds(h.x, h.y, h.w, h.h);
         bloom_.setBloomSize(px(24.0f));
         bloom_.setBloomIntensity(0.85f);
     }
 
     void tick() override {
+        touch_.sync();
+        if (playSpot_)
+            playSpot_->sync();
+        if (holdSpot_)
+            holdSpot_->sync();
         const float dt = context_.dt;
         spectra_.update(context_.model, dt);
         bool moving = updateLayout(dt);
@@ -206,7 +248,8 @@ class Bench final : public Panel {
         float signature = static_cast<float>(context_.focus) * 3.1f + static_cast<float>(context_.dropTarget) * 0.7f +
                           static_cast<float>(context_.dragSource) * 0.3f + tel.effCutoff1 * 0.001f +
                           tel.effCutoff2 * 0.0011f + tel.effDrive + peakL_ * 0.01f + peakR_ * 0.013f +
-                          static_cast<float>(tel.activeNote);
+                          static_cast<float>(tel.activeNote) + (touch_.held() ? 19.0f : 0.0f) +
+                          static_cast<float>(touch_.chord()) * 5.3f + static_cast<float>(hoverChip_) * 2.9f;
         for (std::size_t i = 0; i < kParamCount; ++i)
             signature += context_.model.get(static_cast<ParamId>(i)) * (1.0f + static_cast<float>(i) * 0.37f);
 
@@ -228,24 +271,64 @@ class Bench final : public Panel {
         canvas.rectangle(0.0f, 0.0f, width(), height());
         drawRail(canvas);
         caps(canvas, context_, "ROUTE", px(40.0f), px(22.0f), px(16.0f), 0.45f);
+        drawTouchChips(canvas);
         const float motionW = motion_.contentWidth();
         caps(canvas, context_, "MOTION", width() - px(40.0f) - motionW - px(86.0f), px(22.0f), px(16.0f), 0.45f, 9.5f,
              visage::Font::kRight, px(60.0f));
     }
 
-    void mouseMove(const visage::MouseEvent& e) override { setHover(hit(e.position.x, e.position.y)); }
-    void mouseExit(const visage::MouseEvent&) override { setHover(Elem::none); }
+    void mouseMove(const visage::MouseEvent& e) override {
+        const int chip = chipAt(e.position.x, e.position.y);
+        if (chip != hoverChip_) {
+            hoverChip_ = chip;
+            context_.leaveTip(*this);
+            if (chip == 0) {
+                context_.hoverTip(
+                    *this, static_cast<int>(ParamId::touchPlay),
+                    "Audition while pressing or dragging the bench. Shift-click or scroll to step chord.");
+            } else if (chip == 1) {
+                context_.hoverTip(*this, -1, "Latches the audition chord on without holding the mouse.");
+            }
+            redraw();
+        }
+        if (chip >= 0) {
+            hoverElem_ = Elem::none;
+            context_.hoverParam = -1;
+            setCursorStyle(visage::MouseCursor::Pointing);
+            return;
+        }
+        setHover(hit(e.position.x, e.position.y));
+    }
+    void mouseExit(const visage::MouseEvent&) override {
+        if (hoverChip_ >= 0) {
+            hoverChip_ = -1;
+            context_.leaveTip(*this);
+            redraw();
+        }
+        setHover(Elem::none);
+    }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (const int chip = chipAt(e.position.x, e.position.y); chip >= 0) {
+            touch_.chipDown(chip == 0 ? TouchChip::play : TouchChip::hold, e, context_, *this);
+            redraw();
+            return;
+        }
         if (dragElem_ != Elem::none)
             return; // a second button during a drag must not open the gesture twice
         const Elem el = hit(e.position.x, e.position.y);
-        if (el == Elem::none)
+        if (el == Elem::none) {
+            if (e.position.y >= px(52.0f) && !e.shouldTriggerPopup() && e.isLeftButton())
+                touch_.press();
             return;
+        }
         context_.setFocus(focusFor(el));
         const auto id = dragParam(el);
-        if (!id)
+        if (!id) {
+            if (!e.shouldTriggerPopup() && e.isLeftButton())
+                touch_.press();
             return;
+        }
         if (e.shouldTriggerPopup()) {
             showControlMenu(context_, *this, *id, e.position);
             return;
@@ -263,6 +346,7 @@ class Bench final : public Panel {
         sideTravel_ = 0.0f;
         sideOpen_ = false;
         context_.model.begin(*id);
+        touch_.press();
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -308,7 +392,8 @@ class Bench final : public Panel {
         }
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
+    void mouseUp(const visage::MouseEvent& e) override {
+        touch_.mouseUp(e);
         if (dragElem_ != Elem::none)
             endDrag();
     }
@@ -316,6 +401,11 @@ class Bench final : public Panel {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (e.wheel_delta_y == 0.0f)
             return false;
+        if (chipAt(e.position.x, e.position.y) >= 0) {
+            if (touch_.wheel(e.wheel_delta_y))
+                redraw();
+            return true;
+        }
         if (dragElem_ != Elem::none)
             return true; // the drag owns these parameters until it ends
         const Elem el = hit(e.position.x, e.position.y);
@@ -1457,9 +1547,37 @@ class Bench final : public Panel {
         hline(canvas, 0.0f, height() - 0.5f, width(), 1.0f, colour::inkA(0.07f));
     }
 
+    ChipRect playRect() const { return {px(394.0f), px(23.0f), px(86.0f), px(22.0f)}; }
+    ChipRect holdRect() const { return {px(486.0f), px(23.0f), px(46.0f), px(22.0f)}; }
+    int chipAt(float x, float y) const {
+        if (playRect().contains(x, y))
+            return 0;
+        if (holdRect().contains(x, y))
+            return 1;
+        return -1;
+    }
+
+    void drawTouchChips(visage::Canvas& canvas) const {
+        const auto& t = context_.theme;
+        const auto drawChip = [&](const ChipRect& r, const char* label, bool on, bool hov) {
+            canvas.setColor(on ? t.accentA(0.22f) : t.inkA(hov ? 0.09f : 0.04f));
+            canvas.roundedRectangle(r.x, r.y, r.w, r.h, px(4.0f));
+            canvas.setColor(on ? t.accentA(0.75f) : t.inkA(hov ? 0.24f : 0.12f));
+            canvas.roundedRectangleBorder(r.x, r.y, r.w, r.h, px(4.0f), 1.0f);
+            text(canvas, context_, label, r.x, r.y + px(3.5f), r.w, r.h - px(6.0f), 9.0f,
+                 on ? 0.98f : (hov ? 0.82f : 0.54f), Weight::semibold, visage::Font::kCenter);
+        };
+        drawChip(playRect(), kChordShort[static_cast<std::size_t>(touch_.chord())], touch_.enabled(), hoverChip_ == 0);
+        drawChip(holdRect(), "HOLD", touch_.held(), hoverChip_ == 1);
+    }
+
     StageSpectra spectra_;
     TokenRow& route_;
     SourceStrip& motion_;
+    hba::kit::TouchAudition touch_;
+    std::unique_ptr<hba::kit::Hotspot> playSpot_, holdSpot_;
+    std::vector<hba::kit::Hotspot*> touchRow_;
+    int hoverChip_ = -1;
     visage::BloomPostEffect bloom_; // declared before the layer that uses it, so it outlives it
     visage::Frame beamLayer_, glassLayer_;
 

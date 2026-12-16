@@ -2316,10 +2316,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 "products/d/ui/src/stage.cpp": "bool heldTouch_ = false;\n",
             })
             gaps = repo_rules.touch_audition_gaps(["a", "b", "c", "d"], root)
-        self.assertEqual(len(gaps), 3)
+        self.assertEqual(len(gaps), 5)
         self.assertIn("products/b/ui/src: the stage plays", gaps[0])
         self.assertIn("products/b/ui/src/stage.cpp:1: touching_", gaps[1])
         self.assertIn("products/b/ui/src/stage.cpp:2: touchChord_", gaps[2])
+        self.assertIn("products/c/ui/src: the stage plays", gaps[3])
+        self.assertIn("products/c/ui/src/stage.cpp:1: touching_", gaps[4])
 
 
 class CacheSaveTests(unittest.TestCase):

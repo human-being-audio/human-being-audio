@@ -749,6 +749,21 @@ struct Engine::Impl {
     std::array<Voice, kMaxVoices> voices{};
     std::uint64_t noteCounter = 0;
 
+    // Lock-free bit-packed Touch Play payload: [active:1 | chord:2 | midi:7]
+    static std::uint64_t packTouch(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
+        const auto a = static_cast<std::uint64_t>(active ? 1u : 0u);
+        const auto c = static_cast<std::uint64_t>(std::clamp(chordMode, 0, 3));
+        const auto n = static_cast<std::uint64_t>(std::clamp(midiNote, 24, 96));
+        return a | (c << 1) | (n << 3);
+    }
+    std::atomic<std::uint64_t> touchPacked{packTouch(false, 48, 0)};
+    bool touchWasActive = false;
+    bool lastTouchMono = false;
+    int lastTouchChordMode = -1;
+    int lastTouchMidiNote = -1;
+    std::array<int, 4> touchNotes{-1, -1, -1, -1};
+    int touchNoteCount = 0;
+
     const detail::UserWavetable* currentUserWt() const noexcept HBA_NONBLOCKING {
         const int idx = activeUserWt_.load(std::memory_order_acquire);
         if (idx < 0 || idx >= static_cast<int>(userWtSlots_.size()))
@@ -963,6 +978,14 @@ struct Engine::Impl {
         sharedEasing = false;
         sustainDown = false;
         channelSustain = {};
+        touchPacked.store(packTouch(false, 48, 0), std::memory_order_release);
+        touchWasActive = false;
+        lastTouchMono = false;
+        lastTouchChordMode = -1;
+        lastTouchMidiNote = -1;
+        touchNoteCount = 0;
+        for (auto& x : touchNotes)
+            x = -1;
         noteCounter = 0;
         lfoNote = -1;
         lfoChannel = 0;
@@ -1328,6 +1351,61 @@ struct Engine::Impl {
             lfoRelease();
     }
 
+    void syncTouchPlay(PlayMode playMode) noexcept HBA_NONBLOCKING {
+        const std::uint64_t packed = touchPacked.load(std::memory_order_acquire);
+        const bool touchActive = (packed & 1u) != 0u;
+        const int touchChordMode = static_cast<int>((packed >> 1) & 3u);
+        const int touchMidiNote = static_cast<int>((packed >> 3) & 0x7fu);
+        const bool mono = isMonoPlayMode(playMode);
+
+        auto releaseTouch = [&]() noexcept {
+            for (int i = 0; i < touchNoteCount; ++i) {
+                if (touchNotes[static_cast<std::size_t>(i)] >= 0)
+                    releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0);
+            }
+            touchNoteCount = 0;
+            for (auto& x : touchNotes)
+                x = -1;
+        };
+
+        if (touchActive && (!touchWasActive || touchChordMode != lastTouchChordMode ||
+                            touchMidiNote != lastTouchMidiNote || mono != lastTouchMono)) {
+            if (touchWasActive)
+                releaseTouch();
+            constexpr std::array<std::array<int, 4>, 4> kChords{{
+                {0, -1, -1, -1}, // Single note
+                {0, 3, 7, 10},   // Minor 7th
+                {0, 4, 7, 11},   // Major 7th
+                {0, 7, 12, 14},  // Open 5th + 9th
+            }};
+            touchNoteCount = 0;
+            if (mono) {
+                const int n = std::clamp(touchMidiNote, 0, 127);
+                touchNotes[0] = n;
+                touchNoteCount = 1;
+                triggerNote(n, 0.85f, playMode, 0);
+            } else {
+                const auto& intervals = kChords[static_cast<std::size_t>(std::clamp(touchChordMode, 0, 3))];
+                for (int iv : intervals) {
+                    if (iv < 0)
+                        continue;
+                    const int n = std::clamp(touchMidiNote + iv, 0, 127);
+                    touchNotes[static_cast<std::size_t>(touchNoteCount++)] = n;
+                    triggerNote(n, 0.85f, playMode, 0);
+                }
+            }
+            touchWasActive = true;
+            lastTouchMono = mono;
+            lastTouchChordMode = touchChordMode;
+            lastTouchMidiNote = touchMidiNote;
+        } else if (!touchActive && touchWasActive) {
+            releaseTouch();
+            touchWasActive = false;
+            lastTouchChordMode = -1;
+            lastTouchMidiNote = -1;
+        }
+    }
+
     void updateOsc1Preview(OscMode mode, int bank, double morph01, double shape01,
                            double detune01) noexcept HBA_NONBLOCKING {
         constexpr std::size_t N = TelemetrySnapshot::kOscWavePoints;
@@ -1575,6 +1653,10 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     }
 }
 
+void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
+    impl_->touchPacked.store(Impl::packTouch(active, midiNote, chordMode), std::memory_order_release);
+}
+
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right,
                      int numSamples) noexcept HBA_NONBLOCKING {
     if (numSamples <= 0 || left == nullptr || right == nullptr)
@@ -1624,6 +1706,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const auto lfo2Shape = static_cast<LfoShape>(params.choice(ParamId::lfo2Shape));
     const auto lfo2Dest = static_cast<Lfo2Dest>(params.choice(ParamId::lfo2Dest));
     d.cachedPlayMode = static_cast<PlayMode>(params.choice(ParamId::playMode));
+    d.syncTouchPlay(d.cachedPlayMode);
 
     const double octaveSemi =
         static_cast<double>(kOctaveOffsets[static_cast<std::size_t>(params.choice(ParamId::octave))]);

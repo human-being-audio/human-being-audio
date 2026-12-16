@@ -37,6 +37,17 @@ up 466 226
 down 1100 566
 up 1100 566
 expect touchPlay 0
+# The World canvas's bottom-left PLAY chip (x 70..126, y 320..340) toggles Touch Play directly on the stage.
+down 98 330
+up 98 330
+expect touchPlay 1
+down 466 226
+tick 5
+expect sounding 1
+up 466 226
+down 98 330
+up 98 330
+expect touchPlay 0
 # Shift is fine: from the middle, 101.5 px right goes 16% of 12.5%.
 param padX 0.5
 param padY 0.5

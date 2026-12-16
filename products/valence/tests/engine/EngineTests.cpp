@@ -2415,3 +2415,44 @@ TEST_CASE("MPE: Mono and Legato hand a sounding voice between channels without a
         CHECK(*std::max_element(again.begin(), again.end()) < hzOf(60.5));
     }
 }
+
+TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases to silence", "[engine][touch]") {
+    Played play(vl::ModMatrix{});
+    play.params[vl::ParamId::ampAttack] = 0.002f;
+    play.params[vl::ParamId::ampRelease] = 0.02f;
+
+    const auto rms = [](const std::vector<float>& x) { return rmsOf(x, x, 0u, x.size()); };
+
+    // Silent before Touch Play starts.
+    const auto quiet = play.run(2048);
+    CHECK(rms(quiet) < 1.0e-4);
+
+    // Min7 chord on C3 (48, 51, 55, 58): sounds polyphonically across 4 voices.
+    play.engine.setTouchPlayState(true, 48, 1);
+    const auto min7 = play.run(8192);
+    CHECK(rms(min7) > 0.02);
+    CHECK(play.engine.telemetry().sounding);
+    CHECK(play.engine.telemetry().activeVoices == 4);
+    CHECK(dbAt(min7, hzOf(48)) > -30.0);
+    CHECK(dbAt(min7, hzOf(51)) > -30.0);
+
+    // Stepping to Maj7 (48, 52, 55, 59) replaces the minor third with the major third.
+    play.engine.setTouchPlayState(true, 48, 2);
+    play.run(4096);
+    const auto maj7 = play.run(8192);
+    CHECK(dbAt(maj7, hzOf(52)) > dbAt(maj7, hzOf(51)) + 15.0);
+
+    // Switching to Mono keeps only the root sounding on 1 voice.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.run(4096);
+    const auto mono = play.run(8192);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    CHECK(dbAt(mono, hzOf(48)) > -25.0);
+
+    // Turning Touch Play off releases cleanly to silence.
+    play.engine.setTouchPlayState(false, 48, 2);
+    play.run(24000);
+    const auto tail = play.run(4096);
+    CHECK(rms(tail) < 1.0e-4);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+}

@@ -10,8 +10,10 @@
 
 #include <hba/core/hash.h>
 #include <hba/core/note_name.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/page.h>
+#include <hba/kit/touch.h>
 #include <hba/ui/controls.h>
 
 #include <algorithm>
@@ -97,6 +99,7 @@ struct Rect {
 };
 
 using Hash64 = hba::core::Fnv1a;
+using TouchChip = hba::kit::TouchAudition::Chip;
 
 class Stage final : public Panel {
   public:
@@ -109,8 +112,23 @@ class Stage final : public Panel {
                                     static_cast<int>(ModSource::velocity), static_cast<int>(ModSource::note),
                                     static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::pressure),
                                     static_cast<int>(ModSource::slide), static_cast<int>(ModSource::random),
-                                    hba::kit::kNoSource})) {
+                                    hba::kit::kNoSource})),
+          touch_(ctx.model,
+                 {.touchPlay = static_cast<int>(ParamId::touchPlay), .holdParam = static_cast<int>(ParamId::padHold)},
+                 [this](bool on, int) { context_.model.setAudition(on); }) {
         setName("Stage");
+        droneSpot_ = &add<hba::kit::Hotspot>(
+            ctx, [this] { return std::string(touch_.held() ? "Drone, on" : "Drone, off"); },
+            [this] {
+                touch_.toggleHold();
+                redraw();
+            });
+        playSpot_ = &add<hba::kit::Hotspot>(
+            ctx, [this] { return std::string("Touch Play, ") + (touch_.enabled() ? "on" : "off"); },
+            [this] {
+                touch_.togglePlay();
+                redraw();
+            });
         stations_.fill(Smooth{});
         program_ = activeProgram();
         programBefore_ = program_;
@@ -119,15 +137,25 @@ class Stage final : public Panel {
     }
 
     ~Stage() override {
-        stopAudition();
+        touch_.silence();
         endPadDrag();
         endStrataScrub();
         endGenMixDrag();
+        context_.leaveTip(*this);
     }
 
-    void resized() override { sources_.setBounds(px(562.0f), px(12.0f), px(658.0f), px(26.0f)); }
+    void resized() override {
+        sources_.setBounds(px(562.0f), px(12.0f), px(658.0f), px(26.0f));
+        const Rect dr = droneRect();
+        droneSpot_->setBounds(dr.x, dr.y, dr.w, dr.h);
+        const Rect pr = playRect();
+        playSpot_->setBounds(pr.x, pr.y, pr.w, pr.h);
+    }
 
     void tick() override {
+        touch_.sync();
+        droneSpot_->sync();
+        playSpot_->sync();
         const auto& v = context_.model.visuals();
         bool moving = false;
 
@@ -193,10 +221,13 @@ class Stage final : public Panel {
             .add(hoverWorld_)
             .add(hoverAction_)
             .add(hoverStation_)
+            .add(hoverDrone_)
+            .add(hoverPlay_)
+            .add(touch_.touching())
             .add(printRev);
         for (ParamId id : {ParamId::padX,         ParamId::padY,        ParamId::padProgram, ParamId::padHold,
-                           ParamId::playMode,     ParamId::glide,       ParamId::coreMode,   ParamId::tone,
-                           ParamId::filt1Mode,    ParamId::filt1Hz,     ParamId::filt1Res,   ParamId::driveType,
+                           ParamId::touchPlay,    ParamId::playMode,    ParamId::glide,      ParamId::coreMode,
+                           ParamId::tone,         ParamId::filt1Mode,   ParamId::filt1Hz,    ParamId::filt1Res,
                            ParamId::drive,        ParamId::asym,        ParamId::filt2Mode,  ParamId::filt2Hz,
                            ParamId::filt2Res,     ParamId::genMix,      ParamId::strataDir,  ParamId::strataPos,
                            ParamId::strataSpan,   ParamId::strataRoute, ParamId::grainLen,   ParamId::grainOverlap,
@@ -275,48 +306,64 @@ class Stage final : public Panel {
         const int rawAct = strataActionAt(x, y);
         const int act = rawAct >= 0 && strataActionEnabled(rawAct) ? rawAct : -1;
         const int st = stationAt(x, y);
-        const bool overNote = onReadout(x, y) || droneRect().contains(x, y);
+        const bool overDrone = droneRect().contains(x, y);
+        const bool overPlay = playRect().contains(x, y);
+        const bool overNote = onReadout(x, y) || overDrone || overPlay;
         const bool overInteractive = overNote || wTab >= 0 || act >= 0 || st >= 0 || worldRect().contains(x, y) ||
                                      strataWaveRect().contains(x, y) || genMixBarRect().contains(x, y);
 
         setCursorStyle(overInteractive ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
-        if (wTab != hoverWorld_ || act != hoverAction_ || st != hoverStation_) {
+        if (overPlay) {
+            context_.hoverTip(*this, static_cast<int>(ParamId::touchPlay),
+                              "When on, pressing the world sounds a note while held; right-click for menu.");
+        } else if (overDrone) {
+            context_.hoverTip(*this, static_cast<int>(ParamId::padHold),
+                              "Latch the drone note hands-free; right-click for menu.");
+        } else {
+            context_.leaveTip(*this);
+        }
+        if (wTab != hoverWorld_ || act != hoverAction_ || st != hoverStation_ || overDrone != hoverDrone_ ||
+            overPlay != hoverPlay_) {
             hoverWorld_ = wTab;
             hoverAction_ = act;
             hoverStation_ = st;
+            hoverDrone_ = overDrone;
+            hoverPlay_ = overPlay;
             redraw();
         }
     }
 
     void mouseExit(const visage::MouseEvent&) override {
         setCursorStyle(visage::MouseCursor::Arrow);
-        if (hoverWorld_ != -1 || hoverAction_ != -1 || hoverStation_ != -1) {
+        context_.leaveTip(*this);
+        if (hoverWorld_ != -1 || hoverAction_ != -1 || hoverStation_ != -1 || hoverDrone_ || hoverPlay_) {
             hoverWorld_ = -1;
             hoverAction_ = -1;
             hoverStation_ = -1;
+            hoverDrone_ = false;
+            hoverPlay_ = false;
             redraw();
         }
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.shouldTriggerPopup())
-            return;
-        if (auditioning_ || draggingPad_ || scrubbingStrata_ || draggingGenMix_ || dragWavArmed_)
-            return;
         const float x = e.position.x, y = e.position.y;
-
-        if (onReadout(x, y)) {
-            auditioning_ = true;
-            pressButton_ = e.button_id;
-            context_.model.setAudition(true);
+        if (droneRect().contains(x, y)) {
+            touch_.chipDown(TouchChip::hold, e, context_, *this);
             return;
         }
-        if (droneRect().contains(x, y)) {
-            const bool next = context_.model.get(ParamId::padHold) < 0.5f;
-            context_.model.begin(ParamId::padHold);
-            context_.model.set(ParamId::padHold, next ? 1.0f : 0.0f);
-            context_.model.end(ParamId::padHold);
-            redraw();
+        if (playRect().contains(x, y)) {
+            touch_.chipDown(TouchChip::play, e, context_, *this);
+            return;
+        }
+        if (e.shouldTriggerPopup())
+            return;
+        if (touch_.touching() || draggingPad_ || scrubbingStrata_ || draggingGenMix_ || dragWavArmed_)
+            return;
+
+        if (onReadout(x, y)) {
+            if (e.isLeftButton())
+                touch_.audition();
             return;
         }
         if (const int wTab = worldTabAt(x, y); wTab >= 0) {
@@ -414,10 +461,10 @@ class Stage final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        touch_.mouseUp(e);
         if (pressButton_ != visage::kMouseButtonNone && e.button_id != pressButton_ && !e.isCancelled())
             return;
         pressButton_ = visage::kMouseButtonNone;
-        stopAudition();
         if (draggingPad_)
             endPadDrag();
         if (scrubbingStrata_)
@@ -449,6 +496,10 @@ class Stage final : public Panel {
     }
 
     Rect worldRect() const { return {px(kWorldX), px(kHeroY), px(kWorldW), px(kHeroH)}; }
+    Rect playRect() const {
+        const Rect r = worldRect();
+        return {r.x + px(10.0f), r.y + r.h - px(30.0f), px(56.0f), px(20.0f)};
+    }
     Rect strataCardRect() const { return {px(kStrataX), px(kHeroY), px(kStrataW), px(kHeroH)}; }
     Rect strataWaveRect() const { return {px(kStrataX + 12.0f), px(kHeroY + 34.0f), px(kStrataW - 24.0f), px(112.0f)}; }
     Rect genMixBarRect() const { return {px(kStrataX + 68.0f), px(kHeroY + 151.0f), px(kStrataW - 120.0f), px(20.0f)}; }
@@ -496,13 +547,6 @@ class Stage final : public Panel {
             if (std::abs(x - stationX(i)) < half)
                 return i;
         return -1;
-    }
-
-    void stopAudition() {
-        if (!auditioning_)
-            return;
-        auditioning_ = false;
-        context_.model.setAudition(false);
     }
 
     void updatePadPointer(float x, float y, bool shiftDown) {
@@ -651,10 +695,10 @@ class Stage final : public Panel {
         }
 
         const Rect dr = droneRect();
-        const bool droneOn = context_.model.get(ParamId::padHold) >= 0.5f;
-        canvas.setColor(droneOn ? t.accentA(0.22f) : t.inkA(0.05f));
+        const bool droneOn = touch_.held();
+        canvas.setColor(droneOn ? t.accentA(0.22f) : t.inkA(hoverDrone_ ? 0.09f : 0.05f));
         canvas.roundedRectangle(dr.x, dr.y, dr.w, dr.h, px(4.0f));
-        canvas.setColor(droneOn ? t.accentA(0.75f) : t.inkA(0.14f));
+        canvas.setColor(droneOn ? t.accentA(0.75f) : t.inkA(hoverDrone_ ? 0.24f : 0.14f));
         canvas.roundedRectangleBorder(dr.x, dr.y, dr.w, dr.h, px(4.0f), 1.0f);
         text(canvas, context_, "DRONE", dr.x, dr.y + px(4.0f), dr.w, dr.h - px(6.0f), 9.2f, droneOn ? 1.0f : 0.58f,
              Weight::semibold, visage::Font::kCenter);
@@ -740,6 +784,15 @@ class Stage final : public Panel {
         drawPill(r.x + px(10.0f), r.y + px(10.0f), std::string("Y  ") + yCaption, percentOf(padY));
         drawPill(r.x + r.w - px(168.0f), r.y + r.h - px(30.0f), std::string("X  ") + std::string(capsInfo.xLabel),
                  percentOf(padX));
+
+        const Rect pr = playRect();
+        const bool playOn = touch_.enabled();
+        canvas.setColor(playOn ? t.accentA(0.24f) : (hoverPlay_ ? 0xd014161cu : 0xb809090bu));
+        canvas.roundedRectangle(pr.x, pr.y, pr.w, pr.h, px(4.0f));
+        canvas.setColor(playOn ? t.accentA(0.78f) : t.inkA(hoverPlay_ ? 0.28f : 0.16f));
+        canvas.roundedRectangleBorder(pr.x, pr.y, pr.w, pr.h, px(4.0f), 1.0f);
+        text(canvas, context_, "PLAY", pr.x, pr.y + px(3.0f), pr.w, pr.h - px(4.0f), 9.2f,
+             playOn ? 1.0f : (hoverPlay_ ? 0.85f : 0.60f), Weight::semibold, visage::Font::kCenter);
 
         text(canvas, context_, std::string(capsInfo.subtitle), r.x + r.w - px(290.0f), r.y + px(12.0f), px(278.0f),
              px(16.0f), 9.6f, 0.56f, Weight::regular, visage::Font::kRight);
@@ -1092,7 +1145,8 @@ class Stage final : public Panel {
     int hoverWorld_ = -1;
     int hoverAction_ = -1;
     int hoverStation_ = -1;
-    bool auditioning_ = false;
+    bool hoverDrone_ = false;
+    bool hoverPlay_ = false;
     bool draggingPad_ = false;
     bool touchingPad_ = false;
     bool fineDrag_ = false;
@@ -1107,6 +1161,9 @@ class Stage final : public Panel {
     bool peaksPrimed_ = false;
     std::uint64_t hash_ = 0;
     std::uint64_t printRev_ = 0;
+    hba::kit::Hotspot* droneSpot_ = nullptr;
+    hba::kit::Hotspot* playSpot_ = nullptr;
+    hba::kit::TouchAudition touch_;
 };
 
 } // namespace
