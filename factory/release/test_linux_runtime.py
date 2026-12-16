@@ -75,6 +75,21 @@ class LinuxRuntimeTests(unittest.TestCase):
             linux_runtime.main(["packages"])
         self.assertNotIn("jack", output.getvalue())
 
+    def test_polyphonic_synths_open_mts_esp_only_when_it_is_there(self):
+        # ODDSound MTS-ESP's client (libMTSClient.cpp) dlopens /usr/local/lib/libMTS.so only when an MTS-ESP master
+        # plug-in has installed it, and runs without it when absent: the packages to install stay those of libraries.
+        self.assertIn("libMTS.so", linux_runtime.LINUX["optionalLibraries"])
+        self.assertNotIn("libMTS.so", linux_runtime.LINUX["libraries"])
+        self.check_one({"libc.so.6"}, {"libMTS.so"})
+        with self.assertRaises(SystemExit) as failure:
+            self.check_one({"libc.so.6", "libMTS.so"}, set())
+        self.assertIn("links libMTS.so, which studio.json's platforms.linux.optionalLibraries",
+                      str(failure.exception))
+        output = io.StringIO()
+        with redirect_stdout(output):
+            linux_runtime.main(["packages"])
+        self.assertNotIn("MTS", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
