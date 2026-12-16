@@ -22,6 +22,7 @@ import { pluginPath } from "../lib/structured-data.ts";
 import FaqLink from "./faq-link.tsx";
 import FormGlyph from "./form-glyph.tsx";
 import HeroCaptionLink from "./hero-caption-link.tsx";
+import { gestureHint } from "./sculpture/gestures.ts";
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -117,8 +118,8 @@ const Hero = ({ sales }: { sales: Sales }) => {
         data-zoom="0.92"
       >
         <div className="grab__bar">
-          <span aria-hidden="true" className="grab__hint">
-            drag to twist · tap to hit
+          <span aria-hidden="true" className="grab__hint" data-grab-hint="">
+            {gestureHint(firstProduct.form)}
           </span>
           <button
             className="btn btn--quiet grab__enable"

@@ -21,11 +21,13 @@ import type {
   MacroName,
   RoundedBoxGeometryCtor,
   SculptureStageState,
+  StageHand,
   StageHelpers,
   StageUniforms,
   ThreeTslModule,
   ThreeWebGpuModule,
 } from "./forms/index.ts";
+import { playsOwnGesture } from "./gestures.ts";
 
 export interface StageApi {
   readonly backend: "WebGL 2" | "WebGPU";
@@ -49,6 +51,7 @@ interface FormEntry {
   readonly wire: UniformNode<"float">;
   readonly accent: UniformNode<"color">;
   readonly update: FormUpdate | undefined;
+  readonly busy: (() => boolean) | undefined;
   // Measured the first time the form is shown.
   size: FormSize | null;
   s: number;
@@ -101,6 +104,17 @@ interface DragSpring {
   sTarget: number;
 }
 
+// The hand as the stage keeps it: what the forms read, and the pointer on screen it comes from.
+type HandState = { -readonly [K in keyof StageHand]: StageHand[K] } & {
+  clientX: number;
+  clientY: number;
+  startX: number;
+  startY: number;
+  downAt: number;
+  // A new press: the point jumps to it instead of moving there.
+  fresh: boolean;
+};
+
 const SOFTWARE_GPU_RE = /swiftshader|llvmpipe|software/iu;
 // The camera frames a sphere this wide (world units) to the shot's size, and every form is scaled
 // up to fill it (FIT_RADIUS) by at most MAX_GROW, so a small form stands as tall as a large one.
@@ -119,6 +133,12 @@ const DISPLACE_STEP = 1e-3;
 const REACH_MARGIN = 1.15;
 // Vertices sampled per geometry when measuring a form.
 const MEASURE_SAMPLES = 2048;
+// A press let go within this far (CSS px) and this soon (ms) is a tap.
+const TAP_SLOP = 6;
+const TAP_MS = 400;
+// How fast the hand's velocity follows the pointer (1/s): smooth enough to read a flick, quick
+// enough that a hand that stops before letting go flicks nothing.
+const HAND_VELOCITY_RATE = 14;
 // The canvas covers only the sculpture, with room for its bloom to fade, and its size moves in
 // steps of CANVAS_STEP CSS pixels: the render targets are rebuilt when a shot changes size, never
 // while the page scrolls, which only moves the canvas.
@@ -458,6 +478,7 @@ const buildForms = (
   TSL: ThreeTslModule,
   U: StageUniforms,
   stage: SculptureStageState,
+  hand: StageHand,
   scene: Scene,
   RoundedBoxGeometry: RoundedBoxGeometryCtor,
   helpers: StageHelpers
@@ -469,19 +490,23 @@ const buildForms = (
     const accent = TSL.uniform(new THREE.Color());
     const group = new THREE.Group();
     const wireOpacity = wire.mul(TSL.float(1).sub(solid));
-    const update = build({
+    const built = build({
       THREE,
       TSL,
       U,
       accent,
       addons: { RoundedBoxGeometry },
       group,
+      hand,
       helpers,
+      id: name,
       solid,
       stage,
       wire,
       wireOpacity,
     });
+    const update = typeof built === "function" ? built : built?.update;
+    const busy = typeof built === "object" ? built.busy : undefined;
     const outlines: Object3D[] = [];
     group.traverse((object) => {
       if (
@@ -496,6 +521,7 @@ const buildForms = (
     scene.add(group);
     forms[name] = {
       accent,
+      busy,
       group,
       outlines,
       s: 0,
@@ -695,26 +721,36 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   target.closest("button, a, input, label, select, textarea") !== null;
 
+// A grab zone moves the hand for every form. A form that plays its own gesture reads the hand
+// alone; every other form is twisted and squashed by the springs and hit by a tap.
 const bindGrabZones = (
   zones: readonly HTMLElement[],
   zoneSignal: AbortSignal,
   spring: DragSpring,
+  hand: HandState,
   stage: SculptureStageState
 ): void => {
   for (const zone of zones) {
-    let start: { x: number; y: number; t: number; id: number } | null = null;
+    let pressId: number | null = null;
     zone.addEventListener(
       "pointerdown",
       (e) => {
         if (isInteractiveTarget(e.target)) {
           return;
         }
-        start = {
-          id: e.pointerId,
-          t: performance.now(),
-          x: e.clientX,
-          y: e.clientY,
-        };
+        pressId = e.pointerId;
+        Object.assign(hand, {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          down: true,
+          downAt: performance.now(),
+          form: stage.form,
+          fresh: true,
+          presses: hand.presses + 1,
+          startX: e.clientX,
+          startY: e.clientY,
+          touch: e.pointerType === "touch",
+        });
         spring.held = true;
         stage.wake();
       },
@@ -723,34 +759,49 @@ const bindGrabZones = (
     zone.addEventListener(
       "pointermove",
       (e) => {
-        if (start === null || e.pointerId !== start.id) {
+        if (pressId !== e.pointerId) {
           return;
         }
-        const dx = e.clientX - start.x;
-        const dy = e.clientY - start.y;
-        if (Math.abs(dx) > 6 && !zone.hasPointerCapture(e.pointerId)) {
+        hand.clientX = e.clientX;
+        hand.clientY = e.clientY;
+        const own = playsOwnGesture(stage.form);
+        const dx = e.clientX - hand.startX;
+        const dy = e.clientY - hand.startY;
+        // A finger's vertical drag is the page's scroll (.grab's touch-action: pan-y).
+        const reach = own && !hand.touch ? Math.hypot(dx, dy) : Math.abs(dx);
+        if (reach > TAP_SLOP && !zone.hasPointerCapture(e.pointerId)) {
           zone.setPointerCapture(e.pointerId);
         }
-        spring.tTarget = Math.max(-2.6, Math.min(2.6, dx / 140));
-        spring.sTarget =
-          e.pointerType === "touch"
+        if (!own) {
+          spring.tTarget = Math.max(-2.6, Math.min(2.6, dx / 140));
+          spring.sTarget = hand.touch
             ? 0
             : Math.max(-0.35, Math.min(0.35, -dy / 600));
+        }
         stage.wake();
       },
       { signal: zoneSignal }
     );
     const end = (e: PointerEvent): void => {
-      if (start === null || e.pointerId !== start.id) {
+      if (pressId !== e.pointerId) {
         return;
       }
-      if (
-        Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6 &&
-        performance.now() - start.t < 400
-      ) {
+      const tap =
+        Math.hypot(e.clientX - hand.startX, e.clientY - hand.startY) <
+          TAP_SLOP && performance.now() - hand.downAt < TAP_MS;
+      if (e.type === "pointerup") {
+        hand.clientX = e.clientX;
+        hand.clientY = e.clientY;
+        hand.releases += 1;
+        if (tap) {
+          hand.taps += 1;
+        }
+      }
+      if (tap && !playsOwnGesture(stage.form)) {
         stage.hit = 1;
       }
-      start = null;
+      pressId = null;
+      hand.down = false;
       spring.held = false;
       spring.tTarget = 0;
       spring.sTarget = 0;
@@ -875,6 +926,7 @@ const stepForms = (
         outline.visible = entry.s < 0.995;
       }
       entry.update?.(dt, moving);
+      formsSettled &&= entry.busy?.() !== true;
       entry.size ??= measureForm(THREE, entry.group);
       entry.group.scale.setScalar((0.88 + 0.12 * entry.s) * entry.size.fit);
     }
@@ -943,11 +995,32 @@ export const startStage = async ({
   // ---- Shared uniforms: the console's macros, the bar clock, the drag springs, the hit.
   const U = createUniforms(TSL, stage);
   const helpers = createStageHelpers(THREE, TSL, U);
+  const hand: HandState = {
+    clientX: 0,
+    clientY: 0,
+    down: false,
+    downAt: 0,
+    dragX: 0,
+    dragY: 0,
+    eye: new THREE.Vector3(0, 0, 1),
+    form: null,
+    fresh: false,
+    held: 0,
+    point: new THREE.Vector3(),
+    presses: 0,
+    releases: 0,
+    startX: 0,
+    startY: 0,
+    taps: 0,
+    touch: false,
+    velocity: new THREE.Vector3(),
+  };
   const forms = buildForms(
     THREE,
     TSL,
     U,
     stage,
+    hand,
     scene,
     RoundedBoxGeometry,
     helpers
@@ -1029,7 +1102,8 @@ export const startStage = async ({
     { passive: true, signal }
   );
 
-  // ---- Input: pointer parallax, and drag-to-twist springs on the page's grab zones.
+  // ---- Input: pointer parallax, and the hand on the page's grab zones (drag-to-twist springs for
+  // the forms that don't play their own gesture).
   const pointer = { sx: 0, sy: 0, x: 0, y: 0 };
   globalThis.addEventListener(
     "pointermove",
@@ -1055,7 +1129,7 @@ export const startStage = async ({
     zones: readonly HTMLElement[],
     zoneSignal: AbortSignal
   ): void => {
-    bindGrabZones(zones, zoneSignal, spring, stage);
+    bindGrabZones(zones, zoneSignal, spring, hand, stage);
   };
 
   // ---- The frame loop. Every display frame follows the shot; a frame draws only when the picture
@@ -1154,6 +1228,50 @@ export const startStage = async ({
     );
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
+  };
+
+  // While pressed, the hand's pointer as a ray from the camera through the viewport-sized frame,
+  // which is centred on the sculpture (see draw), met with the plane through the stage's centre
+  // that faces the camera. A tap pressed and let go between two frames is read once, where it
+  // let go.
+  const handRay = new THREE.Vector3();
+  const handForward = new THREE.Vector3();
+  const handNext = new THREE.Vector3();
+  const handStep = new THREE.Vector3();
+  const readHand = (dt: number): void => {
+    if (!hand.down && !hand.fresh) {
+      return;
+    }
+    const radius = Math.max(60, target.size / 2);
+    hand.dragX = (hand.clientX - hand.startX) / radius;
+    hand.dragY = (hand.startY - hand.clientY) / radius;
+    hand.held = hand.down ? (performance.now() - hand.downAt) / 1000 : 0;
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    handRay
+      .set(
+        ((hand.clientX - cam.x) / (width / 2)) * tan * camera.aspect,
+        (-(hand.clientY - cam.y) / (height / 2)) * tan,
+        -1
+      )
+      .transformDirection(camera.matrixWorld);
+    handForward.set(0, 0, -1).transformDirection(camera.matrixWorld);
+    hand.eye.copy(handForward).negate();
+    const facing = handRay.dot(handForward);
+    if (facing < 1e-3) {
+      return;
+    }
+    handNext
+      .copy(camera.position)
+      .addScaledVector(handRay, -camera.position.dot(handForward) / facing);
+    if (hand.fresh || dt <= 0) {
+      hand.fresh = false;
+      hand.point.copy(handNext);
+      hand.velocity.set(0, 0, 0);
+      return;
+    }
+    handStep.subVectors(handNext, hand.point).divideScalar(dt);
+    hand.velocity.lerp(handStep, 1 - Math.exp(-HAND_VELOCITY_RATE * dt));
+    hand.point.copy(handNext);
   };
 
   // The sculpture's rectangle on screen around its centre: the floor's rim and a sphere of the
@@ -1340,6 +1458,7 @@ export const startStage = async ({
       simTime += dt;
     }
     stepTransitionAndLights(still, dt);
+    readHand(dt);
     const springSettled = stepUniformsAndSprings(
       U,
       stage,
