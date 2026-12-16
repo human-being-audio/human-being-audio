@@ -279,3 +279,20 @@ TEST_CASE("Sendust bounces at its on-render Quality and plays live as before", "
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("Sendust updates Quality and reported latency without a MessageManager", "[plugin][render-quality]") {
+    REQUIRE(juce::MessageManager::getInstanceWithoutCreating() == nullptr);
+    auto proc = std::make_unique<rm::PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    auto* quality = proc->state.getParameter("quality");
+    REQUIRE(quality != nullptr);
+
+    quality->setValueNotifyingHost(0.0f); // 1x
+    const int lat1x = proc->getLatencySamples();
+    quality->setValueNotifyingHost(0.5f); // 2x
+    const int lat2x = proc->getLatencySamples();
+    quality->setValueNotifyingHost(1.0f); // 4x
+    const int lat4x = proc->getLatencySamples();
+    CHECK(lat1x < lat2x);
+    CHECK(lat2x < lat4x);
+}

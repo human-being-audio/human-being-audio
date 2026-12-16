@@ -52,11 +52,14 @@ void PluginProcessor::prepareEngine() {
 }
 
 void PluginProcessor::parameterChanged(const juce::String&, float) {
-    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-        mm != nullptr && mm->isThisTheMessageThread())
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
+        if (mm->isThisTheMessageThread())
+            handleAsyncUpdate();
+        else
+            triggerAsyncUpdate();
+    } else {
         handleAsyncUpdate();
-    else
-        triggerAsyncUpdate();
+    }
 }
 
 void PluginProcessor::handleAsyncUpdate() {
