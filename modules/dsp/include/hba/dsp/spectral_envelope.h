@@ -29,8 +29,8 @@ class SpectralEnvelope {
     static constexpr int kBands = kBarkCount;
 
     void clear() noexcept HBA_NONBLOCKING {
-        power_.fill(0.0);
-        log_.fill(0.0);
+        for (int b = 0; b < kBands; ++b)
+            power_[static_cast<std::size_t>(b)] = log_[static_cast<std::size_t>(b)] = 0.0;
         finished_ = false;
     }
 
@@ -49,7 +49,8 @@ class SpectralEnvelope {
             loudest = std::max(loudest, density(b));
         finished_ = loudest > 0.0;
         if (!finished_) {
-            log_.fill(0.0);
+            for (auto& l : log_)
+                l = 0.0;
             return;
         }
         // An empty band would ask for an unbounded gain: fill it from the nearest bands that have power.
