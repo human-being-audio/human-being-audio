@@ -17,11 +17,14 @@ const GESTURE_HINTS = {
   monoliths: "swipe to slice · tap to stutter",
   pendulum: "tap to drop a ball · hold to drop more",
   piston: "hold to load · let go to kick",
+  prisms: "hold to sing · drag to shape the vowel",
   rings: "drag to steer the poles · flick to spin",
   roll: "drag to turn the roll · tap to toggle a note",
   spools: "tap to echo · hold to feed it back",
+  tube: "tap or drag to set steps · they play round the ring",
   voronoi: "hold to scatter grains · drag to sweep the terrain",
   vortex: "pull the core · let go to sling it round",
+  wavetable: "press to play a frame · drag to scan and filter",
 } satisfies Partial<Record<SculptureFormId, string>>;
 
 const HINTS: ReadonlyMap<string, string> = new Map(
