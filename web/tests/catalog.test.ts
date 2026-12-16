@@ -7,6 +7,11 @@ import audioManifest from "../app/audioManifest.json" with { type: "json" };
 import robots from "../app/robots.ts";
 import { FORM_BUILDERS } from "../app/sculpture/forms/index.ts";
 import {
+  GESTURE_FORMS,
+  gestureHint,
+  TWIST_HINT,
+} from "../app/sculpture/gestures.ts";
+import {
   FAMILIES,
   isComposer,
   PRODUCT_SLUGS,
@@ -40,6 +45,37 @@ void test("every released product has its sculpture form, field guide chapter an
     assert.ok(Array.isArray(clips), `No showcase clips for ${product.slug}`);
     assert.equal(clips.length, 6, `${product.slug} needs six showcase clips`);
   }
+});
+
+void test("a sculpture plays its own gesture exactly when it reads the hand, and its hint says so", () => {
+  const released = new Set<string>(
+    RELEASED_PRODUCTS.map((product) => product.form)
+  );
+  for (const form of Object.keys(FORM_BUILDERS)) {
+    const source = readFileSync(
+      new URL(`../app/sculpture/forms/${form}.ts`, import.meta.url),
+      "utf-8"
+    );
+    const readsHand = /\bfollowHand\(/u.test(source);
+    assert.equal(
+      GESTURE_FORMS.includes(form),
+      readsHand,
+      readsHand
+        ? `forms/${form}.ts reads the hand: list it with its hint in app/sculpture/gestures.ts, or the stage twists it as well`
+        : `app/sculpture/gestures.ts lists ${form}, whose form never reads the hand: a drag would do nothing to it`
+    );
+  }
+  for (const form of GESTURE_FORMS) {
+    assert.ok(released.has(form), `${form} is no released plug-in's form`);
+    assert.match(
+      gestureHint(form),
+      /^[a-z ]+ · [a-z ]+$/u,
+      `${form}'s hint: two short lowercase phrases, as "${TWIST_HINT}" is`
+    );
+    assert.notEqual(gestureHint(form), TWIST_HINT);
+  }
+  assert.equal(gestureHint("helix"), TWIST_HINT);
+  assert.equal(gestureHint(null), TWIST_HINT);
 });
 
 void test("each plug-in has its own sculpture, glyph, family and one-line tagline", () => {

@@ -2,7 +2,9 @@
 // binds to it by markup alone:
 //   [data-shot]           where the sculpture stands while that part of the page is in view
 //                         (data-zoom, data-az, data-elv tune the camera), in document order
-//   [data-grab]           a surface that twists the sculpture when dragged and hits it when tapped
+//   [data-grab]           a surface the hand plays the sculpture on: most forms twist when dragged
+//                         and are hit when tapped, some play their own gesture (sculpture/gestures.ts)
+//   [data-grab-hint]      says what the hand does to the form on show
 //   [data-plugin]         a plug-in (data-form, data-hue, data-bpm, data-kind); cards in the
 //                         catalogue show theirs when hovered, focused or scrolled to the centre
 //   [data-stage-plugin]   the plug-in a page pins (its product page)
@@ -12,6 +14,7 @@
 import { HERO_PLUGIN_EVENT } from "./hero-caption-link.tsx";
 import { mountDockControls } from "./sculpture/dock-controls.ts";
 import type { SculptureStageState } from "./sculpture/forms/index.ts";
+import { gestureHint } from "./sculpture/gestures.ts";
 import { startHoberman } from "./sculpture/hoberman.ts";
 import {
   evaluateStagePolicy,
@@ -369,6 +372,9 @@ export const createSculpture = (): SculptureController => {
     const kind = queryEl("[data-window-kind]");
     if (kind !== null) {
       kind.textContent = p.kind.toLowerCase();
+    }
+    for (const hint of queryEls("[data-grab-hint]")) {
+      hint.textContent = gestureHint(p.form);
     }
     globalThis.dispatchEvent(
       new CustomEvent(HERO_PLUGIN_EVENT, {

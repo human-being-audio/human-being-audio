@@ -68,6 +68,7 @@ import {
   ProductGallery,
   ProductVideo,
 } from "../../product-media.tsx";
+import { gestureHint } from "../../sculpture/gestures.ts";
 import ShowcasePlayer from "../../showcase-player.tsx";
 import { ProductFiles, ProductOffer } from "../product-offer.tsx";
 import SystemRequirements from "../system-requirements.tsx";
@@ -240,8 +241,8 @@ const ProductHero = ({
         data-zoom="1"
       >
         <div className="grab__bar">
-          <span aria-hidden="true" className="grab__hint">
-            drag to twist · tap to hit
+          <span aria-hidden="true" className="grab__hint" data-grab-hint="">
+            {gestureHint(product.form)}
           </span>
           <button
             className="btn btn--quiet grab__enable"
