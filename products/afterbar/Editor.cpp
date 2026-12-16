@@ -23,6 +23,7 @@
 #include <hba/host/external_file_drag.h>
 #include <hba/host/offline_export.h>
 #include <future>
+#include <set>
 
 namespace afterbar {
 using namespace juce;
@@ -125,6 +126,65 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     String status, receipt;
     bool problem = false;
+    // What a drop or a recording read through drum parts' kits, each part with the same notes read the other way.
+    struct KitReads {
+        struct Part {
+            int lane, slot;
+            KitRead read;
+        };
+        std::vector<Part> parts;
+        std::string note;
+        void read(Song& s, int lane, int slot, bool named, bool generalMidi = false) {
+            auto r = s.lanes[size_t(lane)].readThroughKit(slot, named, generalMidi);
+            if (r.said.empty())
+                return;
+            note += " " + r.said;
+            parts.push_back({lane, slot, std::move(r)});
+        }
+    };
+    // The other reading the status line offers until the project next changes. Taking it is one undo step, and offers
+    // the first reading back.
+    struct OtherReading {
+        Song now, other;
+        String offer, said, backOffer, backSaid;
+    };
+    std::optional<OtherReading> otherReading;
+    void offerOtherReading(const KitReads& reads) {
+        if (reads.parts.empty())
+            return;
+        OtherReading o{p.book.get(), p.book.get()};
+        std::set<std::string> offers, backs;
+        std::string said, back;
+        for (const auto& part : reads.parts) {
+            auto& lane = o.other.lanes.at(size_t(part.lane));
+            (part.slot ? lane.b : lane.a) = part.read.other;
+            const auto toKit = "Read as " + part.read.kit + " instead";
+            offers.insert(part.read.asGm ? toKit : "Read as GM instead");
+            backs.insert(part.read.asGm ? "Read as GM instead" : toKit);
+            said += (said.empty() ? "" : " ") + part.read.otherSaid;
+            back += (back.empty() ? "" : " ") + part.read.said;
+        }
+        auto one = [](const std::set<std::string>& labels) {
+            return labels.size() == 1 ? String::fromUTF8(labels.begin()->c_str()) : String("Read the other way");
+        };
+        o.offer = one(offers);
+        o.backOffer = one(backs);
+        o.said = String::fromUTF8(said.c_str());
+        o.backSaid = String::fromUTF8(back.c_str());
+        statusLine.offer(o.offer);
+        otherReading = std::move(o);
+    }
+    void takeOtherReading() {
+        if (!otherReading || busy())
+            return;
+        auto o = std::move(*otherReading);
+        guard([&] {
+            if (commit(o.other, o.said, false, &o.now) && p.book.get() == o.other) {
+                statusLine.offer(o.backOffer);
+                otherReading = OtherReading{o.other, o.now, o.backOffer, o.backSaid, o.offer, o.said};
+            }
+        });
+    }
     int midiTick = -1;
     bool reportedOverflow = false, clockWarning = false, toldLive = false;
     int page = 0;
@@ -272,6 +332,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     // The status line: what happened, and when something failed, the one thing to do next.
     void tell(String message, bool error = false) {
+        otherReading.reset();
+        statusLine.withdraw();
         status = message;
         setDescription(message);
         problem = error;
@@ -514,6 +576,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             listening = Listen::context;
             commit(withKit(exampleSong(), p.lastKit.get()), "Example loaded.");
         };
+        statusLine.action.onClick = [this] { takeOtherReading(); };
         undo.onClick = [this] { history(false); };
         redo.onClick = [this] { history(true); };
         account.onClick = [this] { sheet.open(accountSheet, view); };
@@ -849,12 +912,12 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 lane.channel = 10;
             else if (lane.channel == 10)
                 lane.channel = 1;
-            std::string kitNote;
-            if (auto read = lane.readThroughKit(0); !read.empty())
-                kitNote = " " + read;
+            KitReads reads;
+            reads.read(s, s.focus, 0, false, start.generalMidi);
             start.clip.reset();
             p.skipWelcome = true;
-            commit(std::move(s), title + " ready in A." + String::fromUTF8(kitNote.c_str()));
+            if (commit(std::move(s), title + " ready in A." + String::fromUTF8(reads.note.c_str())))
+                offerOtherReading(reads);
             remember(item);
         };
         start.again.onClick = [this] {
@@ -1401,6 +1464,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (snapshot != view && hearingPrint)
             stopPreview();
         view = std::move(snapshot);
+        if (otherReading && view != otherReading->now) {
+            otherReading.reset();
+            statusLine.withdraw();
+        }
         if (sheet.stale(view)) {
             sheet.setVisible(false);
             tell("The project changed. Open it again for the new selection.", true);
@@ -1950,7 +2017,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 }
             if (parts.size() == 1) {
                 auto& part = parts.front();
-                commit(start.review(part.clip, part.name, part.channel), "Phrase imported.");
+                commit(start.review(part.clip, part.name, part.channel, part.generalMidi), "Phrase imported.");
                 return;
             }
             s.lanes.clear();
@@ -1974,9 +2041,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         while (first + int(parts.size()) > s.count())
             s.addPart("Part " + std::to_string(s.count() + 1), Voice::poly);
         s.focus = first;
-        std::string kitNote;
+        KitReads reads;
         for (auto& track : parts) {
-            auto& l = s.lanes[first++];
+            const int index = first++;
+            auto& l = s.lanes[size_t(index)];
             if (!track.clip->bends.empty() && l.bendRange != track.clip->bendRange) {
                 auto imported = std::make_shared<Clip>(*track.clip);
                 imported->bendRange = l.bendRange;
@@ -1992,13 +2060,13 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 becomeDrums(l);
             else
                 l.setVoice(l.voice);
-            if (auto read = l.readThroughKit(slot, parts.size() > 1); !read.empty())
-                kitNote += " " + read;
+            reads.read(s, index, slot, parts.size() > 1, track.generalMidi);
         }
         s.grid = s.lane().selected()->grid;
         listening = Listen::clip;
-        commit(std::move(s), "Imported " + String(parts.size()) + (parts.size() == 1 ? " part." : " parts.") +
-                                 String::fromUTF8(kitNote.c_str()));
+        if (commit(std::move(s), "Imported " + String(parts.size()) + (parts.size() == 1 ? " part." : " parts.") +
+                                     String::fromUTF8(reads.note.c_str())))
+            offerOtherReading(reads);
     }
     // A part that music turns into drums plays the kit chosen last, as a new drum part does, and is read through it.
     void becomeDrums(Lane& lane) {
@@ -2122,7 +2190,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         Song s = p.book.get();
         const int slot = p.captureSlot;
         int filled = 0;
-        std::string kitNote;
+        KitReads reads;
         auto place = [&](int i, Clip clip) {
             auto& lane = s.lanes.at(i);
             if (!filled || i == p.captureLane)
@@ -2136,8 +2204,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (!clip.bends.empty())
                 clip.bendRange = lane.bendRange;
             (slot ? lane.b : lane.a) = std::make_shared<Clip>(std::move(clip));
-            if (auto read = lane.readThroughKit(slot, p.capture.multichannel()); !read.empty())
-                kitNote += " " + read;
+            reads.read(s, i, slot, p.capture.multichannel());
             ++filled;
         };
         bool audio = false;
@@ -2179,7 +2246,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const auto barsRecorded = s.lane().selected()->bars;
         String message = "Recorded " + String(barsRecorded) + (barsRecorded == 1 ? " bar" : " bars") + " into " +
                          (slot ? "B" : "A") + (filled > 1 ? " on " + String(filled) + " parts." : String("."));
-        commit(std::move(s), message + String::fromUTF8(kitNote.c_str()), true);
+        if (commit(std::move(s), message + String::fromUTF8(reads.note.c_str()), true))
+            offerOtherReading(reads);
     }
     void collect() {
         auto state = p.capture.state();

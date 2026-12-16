@@ -31,6 +31,13 @@ template <class Emit> void outputNotes(const Clip& clip, const drums::Map& map, 
 // louder. Returns the keys the kit does not name, which read as the GM hits of their own numbers.
 std::vector<int> inputNotes(Clip& clip, const drums::Map& map);
 using Source = std::shared_ptr<const Clip>;
+// MIDI that has just entered a drum part with a kit, read one way, with the same notes read the other way kept for one
+// click.
+struct KitRead {
+    std::string said, otherSaid, kit;
+    Source other;
+    bool asGm = false;
+};
 enum class Send { off, focus, all };
 enum class Voice { poly, mono, drums };
 inline constexpr int takeLimit = 32;
@@ -74,8 +81,10 @@ struct Lane {
         for (auto& take : takes)
             update(take.clip);
     }
-    // Reads the MIDI that has just entered A or B through the kit of a drum part, and says how for the message.
-    std::string readThroughKit(int slot, bool named = false);
+    // Reads the MIDI that has just entered A or B through the kit of a drum part, and says how for the message. It is
+    // read as GM instead where the file says it is GM: it sends GM System On, or every note is a GM drum and some
+    // note is on a key the kit plays nothing on.
+    KitRead readThroughKit(int slot, bool named = false, bool generalMidi = false);
     Source at(int index) const {
         if (index == 0)
             return a;
@@ -272,6 +281,8 @@ struct TrackFile {
     Source clip;
     int channel;
     std::string name;
+    // The file sends GM System On.
+    bool generalMidi = false;
 };
 Bytes laneMidi(const Lane&, const Clip&);
 Bytes bandMidi(const Song&, bool full = false);
