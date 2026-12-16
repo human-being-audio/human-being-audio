@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { PolarProduct } from "../server/polar.ts";
-import { BUNDLE, PAID_SLUGS, storeKey } from "./store.ts";
+import { BUNDLE, isOffered, PAID_SLUGS, storeKey } from "./store.ts";
 
 export interface PolarPrice {
   amount_type: string;
@@ -47,7 +47,11 @@ export interface StoreStatusReport {
 // for the watch to match it with POLAR_BENEFITS. A checkout field appears as its slug, its type and
 // whether the checkout requires it, which the checkout page shows anyone: the watch looks for the
 // email list's checkbox (OPT_IN_FIELD in email-list.ts) among them.
-export const OFFERED: string[] = [...PAID_SLUGS, BUNDLE].map(storeKey);
+// While lib/listing.ts hides the paid plug-ins it offers nothing, and asks Polar nothing.
+export const OFFERED: string[] = [
+  ...PAID_SLUGS,
+  ...(isOffered(BUNDLE) ? [BUNDLE] : []),
+].map(storeKey);
 
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");

@@ -15,6 +15,7 @@ import {
   SUPPORT_REPLY_DAYS,
   TRADEMARKS,
 } from "../../lib/legal.ts";
+import { PAID_PRODUCTS_LISTED } from "../../lib/listing.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
   ALL_FORMATS,
@@ -29,6 +30,7 @@ import {
   formatPrice,
   nameOf,
   PAID_SLUGS,
+  PLUGIN_PRICE,
   PORTAL,
   priceOf,
   SUPPORT_EMAIL,
@@ -140,38 +142,49 @@ const FaqPage = () => {
               For good. Buy a plugin and you get every update we release for it.
               Prices are paid once: there is no subscription.
             </p>
-            <p>
-              {bundle} is every paid plugin so far and every one released in{" "}
-              {EDITION}, at an introductory {formatPrice(priceOf(BUNDLE))}. You
-              keep it, and every update we release to the plugins in it, for
-              good. A plugin first released after {EDITION} isn’t part of it.
-              Each of the {PAID_SLUGS.length} paid plugins is also{" "}
-              {formatPrice(priceOf(PAID_SLUGS[0]))} on its own.
-            </p>
-            <p>{NEXT_EDITION_PROMISE}</p>
+            {PAID_PRODUCTS_LISTED && (
+              <>
+                <p>
+                  {bundle} is every paid plugin so far and every one released in{" "}
+                  {EDITION}, at an introductory {formatPrice(priceOf(BUNDLE))}.
+                  You keep it, and every update we release to the plugins in it,
+                  for good. A plugin first released after {EDITION} isn’t part
+                  of it. Each of the {PAID_SLUGS.length} paid plugins is also{" "}
+                  {formatPrice(PLUGIN_PRICE)} on its own.
+                </p>
+                <p>{NEXT_EDITION_PROMISE}</p>
+              </>
+            )}
           </Question>
 
-          <Question
-            id="credit"
-            question={`I bought single plugins. Do they count towards ${bundle}?`}
-          >
-            <p>
-              Yes. Email {email} from the address you bought with, and we send
-              you a code worth what you paid for your single plugins, up to{" "}
-              {bundle}’s price. It works once, on {bundle} only, for{" "}
-              {CREDIT_DAYS} days.
-            </p>
-          </Question>
+          {PAID_PRODUCTS_LISTED && (
+            <>
+              <Question
+                id="credit"
+                question={`I bought single plugins. Do they count towards ${bundle}?`}
+              >
+                <p>
+                  Yes. Email {email} from the address you bought with, and we
+                  send you a code worth what you paid for your single plugins,
+                  up to {bundle}’s price. It works once, on {bundle} only, for{" "}
+                  {CREDIT_DAYS} days.
+                </p>
+              </Question>
 
-          <Question id="sales" question="Do you have sales?">
-            <p>{PRICE_PROMISE}</p>
-          </Question>
+              <Question id="sales" question="Do you have sales?">
+                <p>{PRICE_PROMISE}</p>
+              </Question>
 
-          <Question id="bundle-price" question="Will the bundle price go up?">
-            <p>
-              Yes. {INTRO_PRICE} {INTRO_PRICE_KEEPS}
-            </p>
-          </Question>
+              <Question
+                id="bundle-price"
+                question="Will the bundle price go up?"
+              >
+                <p>
+                  Yes. {INTRO_PRICE} {INTRO_PRICE_KEEPS}
+                </p>
+              </Question>
+            </>
+          )}
 
           <Question id="source" question="The source is free. Why buy?">
             <p>

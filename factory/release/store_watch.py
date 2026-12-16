@@ -46,7 +46,10 @@ RERUN = ("Run **Store watch** again once it is fixed (`gh workflow run store-wat
 
 
 def expected_keys():
-    """Every store key the site sells: each sold product's slug and the edition on sale."""
+    """Every store key the site sells: each sold product's slug and the edition on sale, none while the site lists no
+    paid product (catalog.paid_listed)."""
+    if not release.catalog.paid_listed():
+        return []
     return [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)] + [
         release.edition_key(release.EDITION)]
 
@@ -365,6 +368,9 @@ def watch(env, patience, today):
               "the key from the release environment's POLAR_BENEFITS (factory/release/README.md, \"Retire a "
               "product\")." for key in retired]
     mapping = {key: value for key, value in mapping.items() if key not in retired}
+    if not release.catalog.paid_listed():
+        notes.append(f"The site lists no paid plug-in ({release.catalog.LISTING}), so the watch expects it to sell "
+                     "nothing; it still checks every benefit POLAR_BENEFITS names.")
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
         # One retry loop covers network errors, 5xx site responses and Polar blips without nesting tries.

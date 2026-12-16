@@ -9,7 +9,13 @@ import {
   GET as getPng,
   HEAD as headPng,
 } from "../app/press/[slug]/[shot]/route.ts";
-import { PRODUCTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
+import {
+  isReleasedSlug,
+  PRODUCTS,
+  PRODUCT_SLUGS,
+  RELEASED_SLUGS,
+  STUDIO,
+} from "../lib/catalog.ts";
 import { PRODUCT_CREDITS, SHARED_CREDITS } from "../lib/credits.ts";
 import { readEvidence, readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
 import { countTests, parsePluginval, testMacros } from "../lib/evidence.ts";
@@ -290,11 +296,12 @@ void test("the products' shared test macros are found where modules/*/testing de
   }
 });
 
-void test("every listed plug-in's tests are counted from the repository", () => {
-  const evidence = readEvidence();
+void test("every released plug-in's tests are counted from the repository", () => {
+  const evidence = readEvidence(RELEASED_SLUGS);
   assert.equal(evidence.pluginval.strictness, 10);
   assert.ok(evidence.sharedTests > 0);
-  for (const slug of PRODUCT_SLUGS) {
+  assert.deepEqual([...readEvidence().products.keys()], PRODUCT_SLUGS);
+  for (const slug of RELEASED_SLUGS) {
     const counts = evidence.products.get(slug);
     assert.ok(
       counts !== undefined && counts.cases > 0,
@@ -308,7 +315,7 @@ void test("every listed plug-in's tests are counted from the repository", () => 
   for (const { header } of SHARED_CREDITS) {
     assert.ok(
       (evidence.headerUsers[header] ?? []).length > 0,
-      `no listed plug-in includes hba/dsp/${header}: drop its credit`
+      `no released plug-in includes hba/dsp/${header}: drop its credit`
     );
   }
 });
@@ -317,10 +324,7 @@ void test("every credit is cited, in those words, by the file it names", () => {
   const root = repoRoot();
   const credits = [
     ...Object.entries(PRODUCT_CREDITS).flatMap(([slug, list]) => {
-      assert.ok(
-        (PRODUCT_SLUGS as string[]).includes(slug),
-        `${slug} is not a listed plug-in`
-      );
+      assert.ok(isReleasedSlug(slug), `${slug} is not a released plug-in`);
       return list ?? [];
     }),
     ...SHARED_CREDITS,

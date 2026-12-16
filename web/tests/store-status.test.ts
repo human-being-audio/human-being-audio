@@ -10,7 +10,7 @@ import { STUDIO } from "../lib/catalog.ts";
 import { OPT_IN_FIELD } from "../lib/email-list.ts";
 import type { StoreStatusReport } from "../lib/store-status.ts";
 import { OFFERED } from "../lib/store-status.ts";
-import { BUNDLE, PAID_SLUGS, storeKey } from "../lib/store.ts";
+import { BUNDLE, isOffered, PAID_SLUGS, storeKey } from "../lib/store.ts";
 import { PolarLive } from "../server/polar.ts";
 import {
   STORE_STATUS_CACHE_CONTROL,
@@ -18,6 +18,7 @@ import {
   storeStatusResponse,
 } from "../server/store-status.ts";
 import { capturedLogs, environment, fakeFetch, runWith } from "./effect.ts";
+import { PAID_ONLY } from "./listing.ts";
 
 interface PolarFixtureProduct {
   id: string;
@@ -121,7 +122,11 @@ const statusOf = async (
 const products = (): Response => Response.json(rawAnswer);
 
 void test("the store status covers every item the site offers", () => {
-  assert.deepEqual(OFFERED, [...PAID_SLUGS, BUNDLE].map(storeKey));
+  assert.deepEqual(
+    OFFERED,
+    [...PAID_SLUGS, ...(isOffered(BUNDLE) ? [BUNDLE] : [])].map(storeKey)
+  );
+  assert.equal(isOffered(BUNDLE), PAID_SLUGS.length > 0);
   assert.ok(
     OFFERED.length <= 100,
     "one Polar read answers at most 100 products"
@@ -297,45 +302,55 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
   };
 };
 
-void test("GET /api/store caches Polar's answer for 60s and never edge-caches transient blips", async (t) => {
-  const { dynamic } = await import("../app/api/store/route.ts");
-  assert.equal(dynamic, "force-dynamic");
-  const env = services(products, ENV);
-  const runtime = ManagedRuntime.make(env.layer);
-  t.after(async () => {
-    await runtime.dispose();
-  });
-  const [first, second] = await runtime.runPromise(
-    Effect.all([storeStatusResponse(), storeStatusResponse()], {
-      concurrency: "unbounded",
-    })
-  );
-  assert.equal(
-    env.calls.length,
-    1,
-    "concurrent /api/store reads share one Polar request within the 60s TTL"
-  );
-  assert.equal(first.status, 200);
-  assert.equal(first.headers.get("Cache-Control"), STORE_STATUS_CACHE_CONTROL);
-  assert.equal(second.headers.get("Cache-Control"), STORE_STATUS_CACHE_CONTROL);
-  const status = parseStoreStatus(await first.json());
-  assert.deepEqual(Object.keys(status.items), OFFERED);
-  const expectedSite = readFixtureJson("site.json");
-  assert.ok(isRecord(expectedSite) && isRecord(expectedSite.items));
-  assert.deepEqual(status.items.cutline, expectedSite.items.cutline);
+void test(
+  "GET /api/store caches Polar's answer for 60s and never edge-caches transient blips",
+  PAID_ONLY,
+  async (t) => {
+    const { dynamic } = await import("../app/api/store/route.ts");
+    assert.equal(dynamic, "force-dynamic");
+    const env = services(products, ENV);
+    const runtime = ManagedRuntime.make(env.layer);
+    t.after(async () => {
+      await runtime.dispose();
+    });
+    const [first, second] = await runtime.runPromise(
+      Effect.all([storeStatusResponse(), storeStatusResponse()], {
+        concurrency: "unbounded",
+      })
+    );
+    assert.equal(
+      env.calls.length,
+      1,
+      "concurrent /api/store reads share one Polar request within the 60s TTL"
+    );
+    assert.equal(first.status, 200);
+    assert.equal(
+      first.headers.get("Cache-Control"),
+      STORE_STATUS_CACHE_CONTROL
+    );
+    assert.equal(
+      second.headers.get("Cache-Control"),
+      STORE_STATUS_CACHE_CONTROL
+    );
+    const status = parseStoreStatus(await first.json());
+    assert.deepEqual(Object.keys(status.items), OFFERED);
+    const expectedSite = readFixtureJson("site.json");
+    assert.ok(isRecord(expectedSite) && isRecord(expectedSite.items));
+    assert.deepEqual(status.items.cutline, expectedSite.items.cutline);
 
-  const third = await runtime.runPromise(storeStatusResponse());
-  assert.equal(third.status, 200);
-  assert.equal(
-    env.calls.length,
-    1,
-    "subsequent reads within 60s reuse PolarLive's cached product response"
-  );
+    const third = await runtime.runPromise(storeStatusResponse());
+    assert.equal(third.status, 200);
+    assert.equal(
+      env.calls.length,
+      1,
+      "subsequent reads within 60s reuse PolarLive's cached product response"
+    );
 
-  const blip = await runWith(
-    services(() => new Response("bad gateway", { status: 502 }), ENV).layer,
-    storeStatusResponse()
-  );
-  assert.equal(blip.status, 200);
-  assert.equal(blip.headers.get("Cache-Control"), "no-store");
-});
+    const blip = await runWith(
+      services(() => new Response("bad gateway", { status: 502 }), ENV).layer,
+      storeStatusResponse()
+    );
+    assert.equal(blip.status, 200);
+    assert.equal(blip.headers.get("Cache-Control"), "no-store");
+  }
+);

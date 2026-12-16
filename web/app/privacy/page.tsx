@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { STUDIO } from "../../lib/catalog.ts";
+import { isProductSlug, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import {
   formatDate,
@@ -17,6 +17,11 @@ import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { run } from "../../server/runtime.ts";
+
+// The plug-ins that link instances over a Peer Bus, as far as the site lists them.
+const PEER_BUS = (["conduit", "crestline"] as const)
+  .filter((slug) => isProductSlug(slug))
+  .map((slug) => PRODUCTS_BY_SLUG[slug].name);
 
 export const metadata: Metadata = {
   ...pageMeta("/privacy"),
@@ -216,9 +221,10 @@ const PrivacyPage = async () => {
               check a license, look for updates or report how you use them. They
               keep presets, favorites and settings on your own computer, in the{" "}
               {STUDIO.publisher} folder of your Music folder, and in your
-              projects. Phase Weld and Peak Mantle instances on a Peer Bus find
-              each other through memory on your computer, never the network. The
-              What’s new, Manual and Source code links on a plugin’s About
+              projects.
+              {PEER_BUS.length > 0 &&
+                ` ${new Intl.ListFormat("en").format(PEER_BUS)} instances on a Peer Bus find each other through memory on your computer, never the network.`}{" "}
+              The What’s new, Manual and Source code links on a plugin’s About
               screen open your browser only when you click them; What’s new
               includes the installed version in the page’s URL fragment so the
               changelog highlights what is new since it.

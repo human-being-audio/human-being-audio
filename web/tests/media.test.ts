@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 
 import {
   EXPERIMENTS,
-  isProductSlug,
-  PRODUCT_SLUGS,
+  isReleasedSlug,
+  RELEASED_SLUGS,
   PRODUCTS_BY_SLUG,
 } from "../lib/catalog.ts";
 import { LAB_MEDIA } from "../lib/lab.ts";
@@ -194,7 +194,7 @@ void test("every product media entry points at real, correctly sized, budgeted f
     ...LAB_MEDIA,
   })) {
     assert.ok(
-      isProductSlug(slug) || EXPERIMENTS.some((item) => item.slug === slug),
+      isReleasedSlug(slug) || EXPERIMENTS.some((item) => item.slug === slug),
       `Unknown product ${slug}`
     );
     if (media === undefined) {
@@ -277,7 +277,7 @@ void test("every product media entry points at real, correctly sized, budgeted f
 });
 
 void test("Product Sessions have matching titles, poster descriptions and English captions", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const video = PRODUCT_MEDIA[slug]?.video;
     if (video === undefined) {
       continue;
@@ -309,7 +309,7 @@ void test("every product with a demo ships a 30-60 s video and an eight-shot gal
 });
 
 void test("catalogue cards show the editor independently of the film poster", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const video = PRODUCT_MEDIA[slug]?.video;
     if (!video) {
       continue;
@@ -327,7 +327,7 @@ void test("catalogue cards show the editor independently of the film poster", ()
 });
 
 void test("every product page shows a demo video or a standalone interface screenshot", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     assert.ok(
       PRODUCT_MEDIA[slug]?.video !== undefined ||
         PRODUCT_IMAGES[slug] !== undefined,
@@ -335,7 +335,7 @@ void test("every product page shows a demo video or a standalone interface scree
     );
   }
   for (const [slug, image] of Object.entries(PRODUCT_IMAGES)) {
-    assert.ok(isProductSlug(slug), `Unknown product ${slug}`);
+    assert.ok(isReleasedSlug(slug), `Unknown product ${slug}`);
     if (image === undefined) {
       continue;
     }

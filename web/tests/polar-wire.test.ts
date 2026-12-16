@@ -8,7 +8,7 @@ import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { STUDIO } from "../lib/catalog.ts";
-import { BUNDLE, checkoutHref, storeKey } from "../lib/store.ts";
+import { BUNDLE, checkoutHref, isOffered, storeKey } from "../lib/store.ts";
 import { analyticsWith } from "../server/analytics.ts";
 import { completedOrder, startCheckout } from "../server/checkout.ts";
 import { addOptedInBuyers } from "../server/email-list.ts";
@@ -163,9 +163,10 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
     layer,
     startCheckout(new Request(`https://example.test${checkoutHref(BUNDLE)}`))
   );
+  // While lib/listing.ts hides the paid plug-ins, the bundle's checkout is a 404 that asks Polar nothing.
   assert.equal(
     checkout.headers.get("Location"),
-    "https://sandbox.polar.sh/checkout/c1"
+    isOffered(BUNDLE) ? "https://sandbox.polar.sh/checkout/c1" : null
   );
   const order = await runWith(layer, completedOrder(CHECKOUT, NONCE));
   assert.equal(order.portal, PORTAL);
@@ -186,7 +187,7 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
   assert.deepEqual(
     arrivals.map(({ method, path }) => `${method} ${path}`),
     [
-      "POST /v1/checkouts/",
+      ...(isOffered(BUNDLE) ? ["POST /v1/checkouts/"] : []),
       `GET /v1/checkouts/${CHECKOUT}`,
       "GET /v1/orders/",
       "POST /v1/customer-sessions/",

@@ -107,14 +107,17 @@ const productSources = (root: string, slug: ProductSlug): string[] =>
     .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
     .map(read);
 
-export const readEvidence = (): Evidence => {
+// What the site says of the plug-ins it lists, or of `slugs`.
+export const readEvidence = (
+  slugs: readonly ProductSlug[] = PRODUCT_SLUGS
+): Evidence => {
   const root = repoRoot();
   const sources = new Map(
-    PRODUCT_SLUGS.map((slug) => [slug, productSources(root, slug)])
+    slugs.map((slug) => [slug, productSources(root, slug)])
   );
   const headerUsers: Record<string, ProductSlug[]> = {};
   for (const { header } of SHARED_CREDITS) {
-    headerUsers[header] = PRODUCT_SLUGS.filter((slug) =>
+    headerUsers[header] = slugs.filter((slug) =>
       (sources.get(slug) ?? []).some((source) => includesHeader(source, header))
     );
   }
@@ -135,7 +138,7 @@ export const readEvidence = (): Evidence => {
     headerUsers,
     pluginval: parsePluginval(readRepoFile("factory/release/pluginval.sh")),
     products: new Map(
-      PRODUCT_SLUGS.map((slug) => [slug, productTests(root, slug, macros)])
+      slugs.map((slug) => [slug, productTests(root, slug, macros)])
     ),
     sharedTests: countTests(
       shared.map((file) => ({ file, text: read(file) })),

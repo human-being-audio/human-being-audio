@@ -14,9 +14,14 @@ import {
   UNSUBSCRIBE,
 } from "../lib/digest.ts";
 import { PAID_SLUGS, PORTAL } from "../lib/store.ts";
+import { PAID_ONLY } from "./listing.ts";
 
 const ADDRESS = "1 Test Street, Testville";
-const [FIRST, SECOND] = PAID_SLUGS;
+// Two listed plug-ins, paid ones first while any is listed.
+const [FIRST, SECOND] = [
+  ...PAID_SLUGS,
+  ...PRODUCT_SLUGS.filter((slug) => !PAID_SLUGS.includes(slug)),
+];
 
 const note = (
   slug: ProductSlug,
@@ -76,7 +81,7 @@ void test("a month without releases makes no digest", () => {
   assert.equal(composeDigest("2026-11", [], notesOf, ADDRESS), null);
 });
 
-void test("one product's digest names its versions, its headlines, its notes and the portal", () => {
+void test("one product's digest names its versions, its headlines, its notes and, for a paid one, the portal", () => {
   const mail = composeDigest(
     "2026-11",
     [
@@ -103,7 +108,7 @@ void test("one product's digest names its versions, its headlines, its notes and
   assert.ok(!mail.text.includes("Not news"));
   for (const part of [mail.html, mail.text]) {
     assert.ok(part.includes(`${STUDIO.website}/plugins/${FIRST}/changelog`));
-    assert.ok(part.includes(PORTAL));
+    assert.equal(part.includes(PORTAL), PAID_SLUGS.includes(FIRST));
     assert.ok(
       part.includes(UNSUBSCRIBE),
       "every mail carries Resend's unsubscribe link"
@@ -112,12 +117,15 @@ void test("one product's digest names its versions, its headlines, its notes and
   }
 });
 
-void test("a free plug-in's release links its download, and only a paid one sends owners to the portal", () => {
-  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+const FREE = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+const freeNotes = (slug: ProductSlug): ReleaseNoteEntry[] =>
+  slug === FREE ? [note(FREE, "1.0.1", "Fixes.")] : notesOf(slug);
+
+void test("a free plug-in's release links its download, and sends no one to the portal", () => {
+  const free = FREE;
   assert.ok(free !== undefined);
   const { name } = PRODUCTS_BY_SLUG[free];
-  const notes = (slug: ProductSlug): ReleaseNoteEntry[] =>
-    slug === free ? [note(free, "1.0.1", "Fixes.")] : notesOf(slug);
+  const notes = freeNotes;
   const alone = composeDigest(
     "2026-11",
     [{ slug: free, version: "1.0.1" }],
@@ -132,19 +140,27 @@ void test("a free plug-in's release links its download, and only a paid one send
     alone.text
   );
   assert.ok(!alone.text.includes(PORTAL), "nothing free is in the portal");
-  const mixed = composeDigest(
-    "2026-11",
-    [
-      { slug: free, version: "1.0.1" },
-      { slug: FIRST, version: "1.2.0" },
-    ],
-    notes,
-    ADDRESS
-  );
-  assert.ok(mixed !== null);
-  assert.ok(mixed.text.includes("Own one of the paid plugins here?"));
-  assert.ok(mixed.text.includes(PORTAL));
 });
+
+void test(
+  "a paid plug-in's release beside a free one sends its owners to the portal",
+  PAID_ONLY,
+  () => {
+    assert.ok(FREE !== undefined);
+    const mixed = composeDigest(
+      "2026-11",
+      [
+        { slug: FREE, version: "1.0.1" },
+        { slug: FIRST, version: "1.2.0" },
+      ],
+      freeNotes,
+      ADDRESS
+    );
+    assert.ok(mixed !== null);
+    assert.ok(mixed.text.includes("Own one of the paid plugins here?"));
+    assert.ok(mixed.text.includes(PORTAL));
+  }
+);
 
 void test("note text is escaped in the HTML and can't become a Resend variable", () => {
   const mail = composeDigest(
@@ -203,7 +219,7 @@ void test("the digest covers the calendar month before the run, across a year's 
 });
 
 void test("a launch mail comes from the plug-in's newest release note in the repository", () => {
-  const slug = PAID_SLUGS.find(
+  const slug = PRODUCT_SLUGS.find(
     (candidate) => readProductChangelog(candidate).length > 0
   );
   assert.ok(slug !== undefined);

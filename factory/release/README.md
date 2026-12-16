@@ -40,6 +40,11 @@ Each product in `studio.json` has an optional `stage`. It decides what releases 
 | none (released) | yes | yes | when its `tier` is `paid` | its page, manual and changelog |
 | retired (in `studio.json`'s `archive`) | no: its code is deleted | no | no: archived in Polar | on `/archive` |
 
+`PAID_PRODUCTS_LISTED` in `web/lib/listing.ts` decides whether the website lists the released `tier: paid` products at all. It is `false` until 2027: none of them has a page, card, manual, changelog, price or Buy link, nothing links to one, `/api/checkout` refuses them and the All Plugins edition, and **Store watch** expects nothing on sale. They are still built, tested and released, and their installers still reach their Polar benefits. `factory/catalog.py` reads the same line (`paid_listed()`), so the factory scripts follow the site. To list them again:
+
+1. In Polar, under **Products**, show the archived products and unarchive every paid plug-in and the All Plugins edition on sale.
+2. In one pull request, set `PAID_PRODUCTS_LISTED` to `true`. `npm test` in `web/` already runs every test both ways, so the pages, the store and the bundle are tested before the switch moves.
+
 An experiment is always `tier: free`. Only a released product has a `price` and a `firstEdition`. A retired product's slug, name, bundle ID and plug-in codes, and its companions' too, are never used again. A host keys a plug-in's saved state to those identifiers, so a new plug-in using one would open in old sessions in the retired plug-in's place.
 
 ### Add a product in development
@@ -185,7 +190,7 @@ Its downloads count in the benefits' download statistics.
 
 ## Watch the store
 
-**Store watch** (`store-watch.yml`) runs `store_watch.py` every day at 14:23 UTC (Queue watch starts it when GitHub's timer is a day late), and on demand with `gh workflow run store-watch.yml -R human-being-audio/human-being-audio --ref main`. It checks each paid product and the All Plugins edition on sale against `studio.json` and `POLAR_BENEFITS`:
+**Store watch** (`store-watch.yml`) runs `store_watch.py` every day at 14:23 UTC (Queue watch starts it when GitHub's timer is a day late), and on demand with `gh workflow run store-watch.yml -R human-being-audio/human-being-audio --ref main`. It checks each paid product and the All Plugins edition on sale against `studio.json` and `POLAR_BENEFITS`. While `web/lib/listing.ts` hides the paid products, the site sells nothing, so the watch expects nothing from `/api/store` and checks only the benefits:
 
 - The live site's `/api/store` (`web/server/store-status.ts`) reads, with the site's own Polar token, every product named in Vercel's `POLAR_PRODUCT_IDS`, and reports what Polar answers (cached for 60 seconds at the edge and inside `PolarLive` so public traffic cannot spend Polar's rate limit; transient errors answer `no-store`). That shows Polar still accepts the token, and the watch checks that each item has a product, that the product isn't archived, is named as `studio.json` says, sells once at `studio.json`'s price, grants the benefit `POLAR_BENEFITS` names for it, and offers the email list's `email-updates` checkbox at checkout without requiring it ([Email list](#email-list), step 5). The site names no token or product id, gives each benefit only as the SHA-256 of its id, and each checkout field as its slug, type and whether it is required. It never opens a checkout, so the watch leaves nothing in Polar's checkouts or the site's analytics.
 - With the release token, `POLAR_SERVER` and `POLAR_BENEFITS`, the watch reads every benefit `POLAR_BENEFITS` names: each lists a file a buyer can download, and every such file finished uploading and isn't flagged as malicious.

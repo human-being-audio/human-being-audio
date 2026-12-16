@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 
 import { PRODUCTS } from "../lib/catalog.ts";
 import { spell } from "../lib/install-notes.ts";
+import { PAID_PRODUCTS_LISTED } from "../lib/listing.ts";
 import { ALL_FORMATS } from "../lib/requirements.ts";
 import {
   BUNDLE,
@@ -10,7 +11,7 @@ import {
   checkoutHref,
   formatPrice,
   nameOf,
-  PAID_SLUGS,
+  PLUGIN_PRICE,
   PORTAL,
   priceOf,
   sellsHere,
@@ -40,12 +41,21 @@ const Hero = ({ sales }: { sales: Sales }) => {
           <span>Open-source plugins</span> <span className="thin">by</span>{" "}
           <span>Human Being Audio.</span>
         </h1>
-        <p className="hero__lede">
-          Bass synths, drum and kick synths, a drum machine, a break slicer, and
-          chord and spectral effects, made for bass music, breaks and sound
-          design. Every line of source is open, and {spell(free.length)} are
-          free to download.
-        </p>
+        {PAID_PRODUCTS_LISTED ? (
+          <p className="hero__lede">
+            Bass synths, drum and kick synths, a drum machine, a break slicer,
+            and chord and spectral effects, made for bass music, breaks and
+            sound design. Every line of source is open, and {spell(free.length)}{" "}
+            are free to download.
+          </p>
+        ) : (
+          <p className="hero__lede">
+            A break slicer, a kick synth, a filter, a tape echo and a MIDI
+            composer, made for bass music, breaks and sound design. Every line
+            of source is open, and all {spell(free.length)} are free to
+            download.
+          </p>
+        )}
         <div className="hero__actions">
           {bundle ? (
             <>
@@ -88,10 +98,12 @@ const Hero = ({ sales }: { sales: Sales }) => {
           <li>
             <b>{free.length}</b> free
           </li>
-          <li>
-            <b>{formatPrice(priceOf(PAID_SLUGS[0]))}</b> each, or all for{" "}
-            <b>{formatPrice(priceOf(BUNDLE))}</b>
-          </li>
+          {PAID_PRODUCTS_LISTED && (
+            <li>
+              <b>{formatPrice(PLUGIN_PRICE)}</b> each, or all for{" "}
+              <b>{formatPrice(priceOf(BUNDLE))}</b>
+            </li>
+          )}
           <li>{ALL_FORMATS.join(" · ")}</li>
           <li>macOS · Windows · Ubuntu</li>
         </ul>

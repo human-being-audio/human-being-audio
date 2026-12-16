@@ -264,7 +264,7 @@ A product's optional `stage` in `studio.json` decides what builds, releases, sel
 | none: released | built and tested | yes | when `tier: paid` | its page, manual and changelog |
 | in `archive`: retired | its code is gone | no; its final release is given away | archived by hand | `/archive` |
 
-A retired product's slug, name, bundle ID and plug-in codes, its companions' included, are never used again. The four runbooks (add in development, open an experiment, release, retire) are in `factory/release/README.md`, "A product's stage".
+Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website lists and sells no `tier: paid` product, though each is still built, tested and released, and a pull request that sets it to `true` brings them back. A retired product's slug, name, bundle ID and plug-in codes, its companions' included, are never used again. The four runbooks (add in development, open an experiment, release, retire) are in `factory/release/README.md`, "A product's stage".
 
 ## Real-Time Audio Safety & Compiler Rules
 - Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`, Linux only).
