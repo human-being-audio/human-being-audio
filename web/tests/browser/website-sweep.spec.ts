@@ -1,0 +1,335 @@
+import { expect, test } from "@playwright/test";
+
+import { LISTED_COURSE } from "../../lib/blind-corner.ts";
+import {
+  isProductSlug,
+  PRODUCTS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "../../lib/catalog.ts";
+import { BUYER_COOKIE } from "../../lib/checkout.ts";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_TITLE_LENGTH,
+} from "../../lib/metadata.ts";
+import {
+  CSP_REPORT_GROUP,
+  CSP_REPORT_PATH,
+} from "../../lib/security-headers.ts";
+import { fitsTheScreen, runSequentially } from "./helpers.ts";
+
+const INDEXABLE_ROUTES = [
+  "/",
+  "/about",
+  "/faq",
+  "/support",
+  "/press",
+  "/privacy",
+  "/terms",
+  "/how-we-build",
+  "/learn",
+  "/learn/pole-field",
+  ...(LISTED_COURSE.length > 0 ? ["/learn/blind-corner/drums"] : []),
+  ...(isProductSlug("tract-form") ? ["/plugins/tract-form"] : []),
+  "/plugins/livecut-redux",
+];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const parseJsonLd = (rawScripts: string[]): Record<string, unknown>[] => {
+  const records: Record<string, unknown>[] = [];
+  for (const raw of rawScripts) {
+    const parsed: unknown = JSON.parse(raw);
+    const items: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+    for (const item of items) {
+      if (isRecord(item)) {
+        records.push(item);
+      }
+    }
+  }
+  return records;
+};
+
+const channelLuminance = (channel: number): number => {
+  const s = channel / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+
+const relativeLuminance = ([r, g, b]: readonly [
+  number,
+  number,
+  number,
+]): number =>
+  0.2126 * channelLuminance(r) +
+  0.7152 * channelLuminance(g) +
+  0.0722 * channelLuminance(b);
+
+const contrastRatio = (
+  fg: readonly [number, number, number],
+  bg: readonly [number, number, number]
+): number => {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+};
+
+test("every indexable route has og:image, twitter:image, short snippets, icons, manifest and CSP reporting", async ({
+  page,
+  request,
+}) => {
+  await Promise.all(
+    [
+      ["/favicon.ico", "image/"],
+      ["/apple-icon.png", "image/png"],
+      ["/manifest.webmanifest", "application/manifest+json"],
+      ["/opengraph-image", "image/png"],
+    ].map(async ([url, contentType]) => {
+      const response = await request.get(url);
+      expect(response.status(), url).toBe(200);
+      expect(response.headers()["content-type"], url).toContain(contentType);
+    })
+  );
+
+  // Security headers carry Reporting-Endpoints + report-uri / report-to + HSTS includeSubDomains.
+  const home = await request.get("/");
+  expect(home.headers()["reporting-endpoints"]).toBe(
+    `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`
+  );
+  expect(home.headers()["content-security-policy-report-only"]).toContain(
+    `report-uri ${CSP_REPORT_PATH}`
+  );
+  expect(home.headers()["content-security-policy-report-only"]).toContain(
+    `report-to ${CSP_REPORT_GROUP}`
+  );
+  expect(home.headers()["strict-transport-security"]).toBe(
+    "max-age=63072000; includeSubDomains"
+  );
+
+  // CSP reporting endpoint accepts valid reports and rejects invalid or oversized ones.
+  const accepted = await request.post(CSP_REPORT_PATH, {
+    data: JSON.stringify({
+      "csp-report": {
+        "blocked-uri": "https://example.invalid/x.js",
+        "document-uri": "https://humanbeingaudio.com/about",
+        "effective-directive": "script-src",
+      },
+    }),
+    headers: { "content-type": "application/csp-report" },
+  });
+  expect(accepted.status()).toBe(204);
+  expect(accepted.headers()["cache-control"]).toBe("no-store");
+
+  const rejected = await request.post(CSP_REPORT_PATH, {
+    data: "{invalid",
+    headers: { "content-type": "application/csp-report" },
+  });
+  expect(rejected.status()).toBe(400);
+
+  await runSequentially(INDEXABLE_ROUTES, async (route) => {
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    const title = await page.title();
+    expect(title.length, `${route} title "${title}"`).toBeLessThanOrEqual(
+      MAX_TITLE_LENGTH
+    );
+    const description = await page
+      .locator('meta[name="description"]')
+      .getAttribute("content");
+    expect(description, `${route} meta description`).toBeTruthy();
+    expect(
+      description?.length ?? 0,
+      `${route} description "${description}"`
+    ).toBeLessThanOrEqual(MAX_DESCRIPTION_LENGTH);
+
+    const ogImage = await page
+      .locator('meta[property="og:image"]')
+      .first()
+      .getAttribute("content");
+    expect(ogImage, `${route} og:image`).toMatch(/^https?:\/\//u);
+
+    const twitterImage = await page
+      .locator('meta[name="twitter:image"]')
+      .first()
+      .getAttribute("content");
+    expect(twitterImage, `${route} twitter:image`).toMatch(/^https?:\/\//u);
+  });
+});
+
+test("privacy discloses the checkout cookie, support covers troubleshooting and tested hosts, and changelogs carry dates", async ({
+  page,
+}) => {
+  await page.goto("/privacy");
+  await expect(page.locator("#site")).toContainText(BUYER_COOKIE);
+  await expect(page.locator("#site")).toContainText("/thanks");
+  await fitsTheScreen(page);
+
+  await page.goto("/support");
+  await expect(page.locator("#troubleshooting")).toBeVisible();
+  await page
+    .locator("#troubleshooting details")
+    .filter({ hasText: "Reset Logic Pro" })
+    .locator("summary")
+    .click();
+  await expect(page.locator("#troubleshooting")).toContainText(
+    "AudioComponentRegistrar"
+  );
+  await page
+    .locator("#troubleshooting details")
+    .filter({ hasText: "SmartScreen" })
+    .locator("summary")
+    .click();
+  await expect(page.locator("#troubleshooting")).toContainText("More info");
+  await page
+    .locator("#troubleshooting details")
+    .filter({ hasText: "Vulkan" })
+    .locator("summary")
+    .click();
+  await expect(page.locator("#troubleshooting")).toContainText(
+    "vulkaninfo --summary"
+  );
+  await page
+    .locator("#troubleshooting details")
+    .filter({ hasText: "Where hosts look for CLAP" })
+    .locator("summary")
+    .click();
+  await expect(page.locator("#troubleshooting")).toContainText("~/.clap");
+  await expect(page.locator("#hosts")).toContainText("Ableton Live 12");
+  await expect(page.locator("#hosts")).toContainText("clap-validator");
+  await fitsTheScreen(page);
+
+  await page.goto("/faq");
+  await expect(page.locator("#hosts")).toContainText("Ableton Live 12");
+  await expect(page.locator("#hosts")).toContainText("pluginval");
+  await fitsTheScreen(page);
+
+  await page.goto("/plugins/pole-field/changelog");
+  const dated = page.locator(".changelog-entry__date");
+  if ((await dated.count()) > 0) {
+    await expect(dated.first()).toHaveAttribute(
+      "datetime",
+      /^\d{4}-\d{2}-\d{2}$/u
+    );
+  }
+  await fitsTheScreen(page);
+});
+
+test("structured data emits Home breadcrumbs, VideoObject on product and lesson films, and downloadUrl on free plugins", async ({
+  page,
+}) => {
+  await page.goto("/plugins/livecut-redux");
+  const freeScripts = await page
+    .locator('script[type="application/ld+json"]')
+    .allTextContents();
+  const freeRecords = parseJsonLd(freeScripts);
+  const crumbs = freeRecords.find((r) => r["@type"] === "BreadcrumbList");
+  expect(crumbs?.itemListElement).toEqual([
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/#plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/livecut-redux", STUDIO.website).href,
+      name: "Livecut Redux",
+      position: 3,
+    },
+  ]);
+
+  const video = freeRecords.find((r) => r["@type"] === "VideoObject");
+  expect(video?.contentUrl).toContain("/media/livecut-redux/");
+  expect(video?.duration).toBe("PT56S");
+
+  const app = freeRecords.find((r) => r["@type"] === "SoftwareApplication");
+  if (typeof app?.softwareVersion === "string") {
+    expect(app.downloadUrl).toContain("/releases/tag/livecut-redux/");
+  }
+
+  await page.goto("/learn/pole-field");
+  const lessonScripts = await page
+    .locator('script[type="application/ld+json"]')
+    .allTextContents();
+  const lessonVideo = parseJsonLd(lessonScripts).find(
+    (r) => r["@type"] === "VideoObject"
+  );
+  expect(lessonVideo?.contentUrl).toBe(
+    new URL("/learn/pole-field/film.mp4", STUDIO.website).href
+  );
+  expect(lessonVideo?.duration).toBe("PT39S");
+});
+
+test("structured data emits VideoObject on Blind Corner's films", async ({
+  page,
+}) => {
+  test.skip(
+    LISTED_COURSE.length === 0,
+    "Blind Corner plays plug-ins lib/listing.ts hides"
+  );
+  await page.goto("/learn/blind-corner/drums");
+  const bcScripts = await page
+    .locator('script[type="application/ld+json"]')
+    .allTextContents();
+  const bcVideo = parseJsonLd(bcScripts).find(
+    (r) => r["@type"] === "VideoObject"
+  );
+  expect(bcVideo?.contentUrl).toBe(
+    new URL("/learn/blind-corner/05/film.mp4", STUDIO.website).href
+  );
+  expect(bcVideo?.duration).toBe("PT56S");
+});
+
+// Light mode's hardest accent is cyan: the listed plug-in nearest hue 180. Afterbar, which is free,
+// is always listed.
+const CYAN =
+  PRODUCTS.toSorted((a, b) => Math.abs(a.hue - 180) - Math.abs(b.hue - 180)).at(
+    0
+  ) ?? PRODUCTS_BY_SLUG.afterbar;
+
+test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ colorScheme: "light" });
+  try {
+    const page = await context.newPage();
+    await page.goto(`/plugins/${CYAN.slug}`);
+    const pair = await page
+      .locator(".requirements__tabs .chip")
+      .first()
+      .evaluate((element) => {
+        const cs = getComputedStyle(element);
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) {
+          return null;
+        }
+        const readRgb = (color: string): [number, number, number] => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b];
+        };
+        return {
+          bg: readRgb(cs.backgroundColor),
+          fg: readRgb(cs.color),
+        };
+      });
+    expect(pair).not.toBeNull();
+    const ratio = pair ? contrastRatio(pair.fg, pair.bg) : 0;
+    expect(
+      ratio,
+      `light-mode selected chip contrast on ${CYAN.slug} (hue ${String(CYAN.hue)})`
+    ).toBeGreaterThanOrEqual(4.5);
+  } finally {
+    await context.close();
+  }
+});

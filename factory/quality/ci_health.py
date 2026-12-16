@@ -54,7 +54,10 @@ CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 TEST_RUNS = 3
 TESTS_NOTICE = re.compile(r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
                           r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$", re.M)
+ALLOWANCE_NOTICE = re.compile(r"^(?P<product>[^:\n]+): allowance=(?P<took>[\d.]+) (?P<name>[^\n]*)$", re.M)
 TEST_RISE_PCT = 20
+ALLOWANCE_SLACK_RATIO = 3.0
+ALLOWANCE_FILE = native.ROOT / native.TEST_ALLOWANCE
 # The steps that install a Linux job's Ubuntu packages through .github/actions/apt-packages.
 APT_STEPS = ("Install build dependencies", "Install LLVM and engine build dependencies", "Install toolchain")
 
@@ -85,6 +88,8 @@ def percentile(values, q):
 def lane(job_name):
     if job_name.startswith("livecut /"):
         return "livecut-macos" if "macOS" in job_name else "livecut-windows"
+    if "Shared C++ modules" in job_name:
+        return job_name
     for marker, name in (("macOS plugin", "macos"), ("RealtimeSanitizer", "rtsan"), ("Windows", "windows"),
                          ("Ubuntu", "ubuntu")):
         if marker in job_name:
@@ -243,6 +248,77 @@ def test_lines(tests):
     return out
 
 
+def load_allowances(path=ALLOWANCE_FILE):
+    """Entries of cmake/test-budget/allowance.json, or [] when the file is absent (e.g. --caches-only sparse checkout)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return list(data.get("allowance") or [])
+
+
+def allowance_slack(jobs, allowances, threshold=ALLOWANCE_SLACK_RATIO):
+    """Compare each entry in `allowances` against its slowest measured run in `jobs`' `tests` notices (matching both
+    explicit `allowance=` lines and a product's `slowest=` test). Flags any entry with allowance >= threshold * measured."""
+    measured = {}
+    for job in jobs:
+        job_lane = safe(lane(job["name"]))
+        for note in job["annotations"]:
+            if note.get("title") != "tests" or note.get("annotation_level") != "notice":
+                continue
+            message = note.get("message") or ""
+            for match in ALLOWANCE_NOTICE.finditer(message):
+                key = (match["product"].strip(), match["name"].strip())
+                took = float(match["took"])
+                if key not in measured or took > measured[key][0]:
+                    measured[key] = (took, job_lane)
+            for match in TESTS_NOTICE.finditer(message):
+                key = (match["product"].strip(), match["name"].strip())
+                took = float(match["slowest"])
+                if key not in measured or took > measured[key][0]:
+                    measured[key] = (took, job_lane)
+    rows = []
+    for entry in allowances:
+        product = entry["product"]
+        test = entry["test"]
+        seconds = entry["seconds"]
+        hit = measured.get((product, test))
+        took = round(hit[0], 1) if hit else None
+        slowest_lane = hit[1] if hit else None
+        raw_took = hit[0] if hit else None
+        ratio = round(seconds / raw_took, 1) if raw_took and raw_took > 0 else None
+        slack = hit is not None and (raw_took <= 0 or seconds / raw_took >= threshold)
+        rows.append({
+            "product": safe(product, 40),
+            "test": safe(test, 80),
+            "allowance": seconds,
+            "measured": took,
+            "lane": slowest_lane,
+            "ratio": ratio,
+            "slack": slack,
+        })
+    return rows
+
+
+def allowance_lines(rows, threshold=ALLOWANCE_SLACK_RATIO):
+    """The report's test-budget allowance table, flagging entries at or above `threshold` times their measured time."""
+    if not rows:
+        return ["No test budget allowances configured."]
+    flagged = [f"{r['product']} ({r['allowance']} s vs {r['measured']} s, {r['ratio']}x)" for r in rows if r["slack"]]
+    seen = any(r["measured"] is not None for r in rows)
+    header = (f"Over {threshold:g}x slack: " + ", ".join(flagged) + "." if flagged else
+              f"No allowance at or above {threshold:g}x its measured time." if seen else
+              "No measured allowance times from main's builds.")
+    out = [header, "", "| Product | Allowance s | Measured s | Slowest lane | Ratio | Test |",
+           "|---|--:|--:|---|--:|---|"]
+    for r in rows:
+        measured = f"{r['measured']}" if r["measured"] is not None else "—"
+        lane_cell = r["lane"] or "—"
+        ratio = f"{r['ratio']}x" + (" **slack**" if r["slack"] else "") if r["ratio"] is not None else "—"
+        out.append(f"| {r['product']} | {r['allowance']} | {measured} | {lane_cell} | {ratio} | {r['test']} |")
+    return out
+
+
 def dead_caches(caches, open_prs):
     """The cache entries nothing can restore again, each with the reason."""
     dead = []
@@ -389,6 +465,8 @@ def markdown(report):
             + [f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
                for name, s in report["ccache"].items()] if report["ccache"] else ["No ccache notices."]) + [""]
     out += [f"## Test time per product (newest {TEST_RUNS} main builds)", ""] + test_lines(report.get("tests")) + [""]
+    if "allowances" in report:
+        out += ["## Test budget allowances", ""] + allowance_lines(report["allowances"]) + [""]
     steps = report.get("apt_steps")
     out += ["## Ubuntu package installs", ""] + (
         ["| Step | Runs | p50 s | p90 s | max s |", "|---|--:|--:|--:|--:|"]
@@ -432,7 +510,8 @@ def main():
     dead = dead_caches(caches, open_prs)
     report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
               **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
-              "tests": test_times(tested, previous), "apt_steps": step_seconds(runs),
+              "tests": test_times(tested, previous), "allowances": allowance_slack(tested, load_allowances()),
+              "apt_steps": step_seconds(runs),
               "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))}
     if args.delete_dead_caches:
         for cache, _ in dead:

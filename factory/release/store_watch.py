@@ -46,7 +46,10 @@ RERUN = ("Run **Store watch** again once it is fixed (`gh workflow run store-wat
 
 
 def expected_keys():
-    """Every store key the site sells: each sold product's slug and the edition on sale."""
+    """Every store key the site sells: each sold product's slug and the edition on sale, none while the site lists no
+    paid product (catalog.paid_listed)."""
+    if not release.catalog.paid_listed():
+        return []
     return [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)] + [
         release.edition_key(release.EDITION)]
 
@@ -126,6 +129,7 @@ def site_problems(site, mapping, server, keys=None):
         problems.append(f"Polar answered the site's product read with {answer}.")
     items = site.get("items") or {}
     unread_fields = False
+    unread_names = False
     for key in keys or expected_keys():
         name, item = name_of(key), items.get(key)
         if item is None:
@@ -154,10 +158,18 @@ def site_problems(site, mapping, server, keys=None):
                 unread_fields = True
             elif wrong := opt_in_problem(product["checkout_fields"]):
                 problems.append(f"{name}: the Polar product the site sells {wrong}.")
+            if "name" not in product:
+                unread_names = True
+            elif product["name"] != name:
+                problems.append(f"{name}: the Polar product the site sells is named “{product['name']}”, not "
+                                f"“{name}” as studio.json says. Rename it in Polar so buyers see the same name.")
     if unread_fields:
         problems.append("The site doesn't say which checkout fields its Polar products have, so the watch can't "
                         f"check that each checkout offers the `{store.OPT_IN_FIELD}` checkbox. Its deployment may be "
                         "older than the watch: redeploy the site from main.")
+    if unread_names:
+        problems.append("The site doesn't say what its Polar products are named, so the watch can't compare them "
+                        "with studio.json. Its deployment may be older than the watch: redeploy the site from main.")
     return problems
 
 
@@ -356,6 +368,9 @@ def watch(env, patience, today):
               "the key from the release environment's POLAR_BENEFITS (factory/release/README.md, \"Retire a "
               "product\")." for key in retired]
     mapping = {key: value for key, value in mapping.items() if key not in retired}
+    if not release.catalog.paid_listed():
+        notes.append(f"The site lists no paid plug-in ({release.catalog.LISTING}), so the watch expects it to sell "
+                     "nothing; it still checks every benefit POLAR_BENEFITS names.")
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
         # One retry loop covers network errors, 5xx site responses and Polar blips without nesting tries.

@@ -109,13 +109,17 @@ TEST_CASE("A Datum session keeps its routes with their maps, macro names, curves
     source.getStateInformation(blob);
     dt::PluginProcessor restored;
     restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-    CHECK(restored.stateStore.routes() == source.stateStore.routes());
-    CHECK(restored.stateStore.routes()[9] == envRoute());
-    CHECK(restored.stateStore.macroNames()[2] == "Boom");
-    CHECK(restored.stateStore.modCurves()[1] == curve);
+    CHECK(restored.routes() == source.routes());
+    CHECK(restored.routes()[9] == envRoute());
+    CHECK(restored.macroNames()[2] == "Boom");
+    CHECK(restored.curves.all()[1] == curve);
     CHECK(restored.currentParams()[dt::ParamId::macro3] == Approx(0.45f).margin(1e-5f));
-    CHECK(restored.stateStore.all() == source.stateStore.all());
-    // Each part is kept once: the curves and pattern without the routes and curves beside them.
+    CHECK(restored.currentPatch() == source.currentPatch());
+    // Saved under the exact session property keys Datum has always written, each part once.
+    CHECK(source.state.state.hasProperty("DatumStateJson"));
+    CHECK(source.state.state.hasProperty("DatumRoutesJson"));
+    CHECK(source.state.state.hasProperty("DatumModCurvesJson"));
+    CHECK(source.state.state.hasProperty("DatumMacroNamesJson"));
     const auto bundle = source.state.state.getProperty("DatumStateJson").toString();
     CHECK(bundle.contains("pitchCurve"));
     CHECK_FALSE(bundle.contains("modMatrix"));
@@ -137,16 +141,16 @@ TEST_CASE("An older Datum 2 session, a whole preset where the curves and pattern
 
     dt::PluginProcessor restored;
     restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-    CHECK(restored.stateStore.pitchCurve() == older.pitchCurve);
-    CHECK(restored.stateStore.pattern() == older.pattern);
-    CHECK(restored.stateStore.routes() == source.stateStore.routes());
+    CHECK(restored.kick.pitchCurve() == older.pitchCurve);
+    CHECK(restored.kick.pattern() == older.pattern);
+    CHECK(restored.routes() == source.routes());
 }
 
 TEST_CASE("Route, curve and name edits are each one undo step, with their maps", "[plugin][history]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor proc;
     dt::PluginModel model(proc);
-    const auto before = proc.stateStore.routes();
+    const auto before = proc.routes();
 
     model.beginMatrixEdit();
     model.setModRoute(9, envRoute());
@@ -156,10 +160,10 @@ TEST_CASE("Route, curve and name edits are each one undo step, with their maps",
     model.endMatrixEdit();
     REQUIRE(model.canUndo());
     model.undo();
-    CHECK(proc.stateStore.routes() == before);
+    CHECK(proc.routes() == before);
     CHECK_FALSE(model.canUndo());
     model.redo();
-    CHECK(proc.stateStore.routes()[9] == moved);
+    CHECK(proc.routes()[9] == moved);
 
     // A matrix edit that changed nothing leaves no step; an unchanged name records none.
     model.undo();
@@ -274,7 +278,7 @@ TEST_CASE("A Datum 1.x session plays as it did: its velocity laws become routes,
     CHECK(p[dt::ParamId::noiseDecayMs] == Approx(103.62f).margin(0.01f));
     CHECK(p[dt::ParamId::macro1] == 0.0f);
     CHECK(p[dt::ParamId::force] == 1.0f);
-    const auto routes = proc.stateStore.routes();
+    const auto routes = proc.routes();
     CHECK(routes == dt::defaultRoutes(0.4f));
     CHECK(routes[0].amount == Approx(0.22f));
 }

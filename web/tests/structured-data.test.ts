@@ -16,10 +16,13 @@ import { UPDATED } from "../lib/legal.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import {
+  breadcrumbJsonLd,
+  FIELD_GUIDE_UPLOAD_DATE,
   organizationJsonLd,
   organizationSameAs,
   pluginPath,
   productJsonLd,
+  videoJsonLd,
 } from "../lib/structured-data.ts";
 
 void test("a channel listed in STUDIO_CHANNELS is linked in the footer and named in the Organization's sameAs", () => {
@@ -109,6 +112,31 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
     url: STUDIO.website,
   });
 
+  // Paid plug-ins never expose a direct free downloadUrl.
+  assert.equal(released.downloadUrl, undefined);
+
+  // Free plug-ins expose downloadUrl once released.
+  const freeProduct = PRODUCTS_BY_SLUG["livecut-redux"];
+  assert.equal(freeProduct.tier, "free");
+  const freeRelease: ProductRelease = {
+    date: "2026-12-15",
+    downloads: [],
+    firstDate: "2026-10-01",
+    product: "livecut-redux",
+    url: `${STUDIO.repository}/releases/tag/livecut-redux/v2.3.4`,
+    version: "2.3.4",
+  };
+  const freeLd = productJsonLd(
+    freeProduct,
+    freeRelease,
+    "/plugins/livecut-redux/share-card.png"
+  );
+  assert.equal(freeLd.downloadUrl, freeRelease.url);
+  assert.equal(
+    productJsonLd(freeProduct, undefined, undefined).downloadUrl,
+    undefined
+  );
+
   // With no release there is nothing to buy, and nothing is sold as a pre-order.
   const unreleased = productJsonLd(product, undefined, undefined);
   assert.equal(unreleased.datePublished, undefined);
@@ -135,8 +163,8 @@ void test("buildSitemap populates lastModified from each product's newest releas
       date: "2026-12-06",
       downloads: [],
       firstDate: "2026-09-14",
-      product: "tract-form",
-      url: `${STUDIO.repository}/releases/tag/tract-form/v2.1.3`,
+      product: "remanence",
+      url: `${STUDIO.repository}/releases/tag/remanence/v2.1.3`,
       version: "2.1.3",
     },
   ];
@@ -153,9 +181,54 @@ void test("buildSitemap populates lastModified from each product's newest releas
     byPath.get("/plugins/livecut-redux/manual")?.lastModified,
     "2026-12-04"
   );
-  assert.equal(byPath.get("/plugins/tract-form")?.lastModified, "2026-12-06");
+  assert.equal(byPath.get("/plugins/remanence")?.lastModified, "2026-12-06");
   assert.equal(byPath.get("/plugins/pole-field")?.lastModified, undefined);
   assert.equal(byPath.get("/terms")?.lastModified, UPDATED.terms);
   assert.equal(byPath.get("/privacy")?.lastModified, UPDATED.privacy);
   assert.ok(entries.length >= PRODUCTS.length * 2 + 7);
+});
+
+void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duration and absolute URLs", () => {
+  const crumbs = breadcrumbJsonLd(PRODUCTS_BY_SLUG["tract-form"]);
+  assert.deepEqual(crumbs.itemListElement, [
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/#plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/tract-form", STUDIO.website).href,
+      name: "Tract Form",
+      position: 3,
+    },
+  ]);
+
+  const video = videoJsonLd({
+    contentUrl: "/learn/pole-field/film.mp4",
+    description: "Make one note talk.",
+    durationSeconds: 95,
+    name: "Make one note talk · Pole Field",
+    pageUrl: "/learn/pole-field",
+    thumbnailUrl: "/learn/pole-field/poster.webp",
+    uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+  });
+  assert.equal(video["@type"], "VideoObject");
+  assert.equal(video.duration, "PT1M35S");
+  assert.equal(
+    video.contentUrl,
+    new URL("/learn/pole-field/film.mp4", STUDIO.website).href
+  );
+  assert.equal(
+    video.thumbnailUrl,
+    new URL("/learn/pole-field/poster.webp", STUDIO.website).href
+  );
+  assert.equal(video.uploadDate, FIELD_GUIDE_UPLOAD_DATE);
 });

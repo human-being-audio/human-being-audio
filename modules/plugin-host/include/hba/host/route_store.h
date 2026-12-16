@@ -13,6 +13,9 @@
 //       static constexpr auto readRoutes = &product::parseRoutes;                // Routes(std::string_view)
 //       static constexpr auto writeNames = &product::serialiseMacroNames;        // std::string(const Names&)
 //       static constexpr auto readNames = &product::parseMacroNames;             // optional<Names>(std::string_view)
+//       // Optional: override the APVTS property names ("modMatrix" and "macroNames" by default):
+//       // static constexpr const char* routesProperty = "DatumRoutesJson";
+//       // static constexpr const char* namesProperty = "DatumMacroNamesJson";
 //   };
 #pragma once
 
@@ -79,12 +82,22 @@ template <class Codec> class RouteStore {
 
   private:
     static const juce::Identifier& routesProp() {
-        static const juce::Identifier id{"modMatrix"};
-        return id;
+        if constexpr (requires { Codec::routesProperty; }) {
+            static const juce::Identifier id{Codec::routesProperty};
+            return id;
+        } else {
+            static const juce::Identifier id{"modMatrix"};
+            return id;
+        }
     }
     static const juce::Identifier& namesProp() {
-        static const juce::Identifier id{"macroNames"};
-        return id;
+        if constexpr (requires { Codec::namesProperty; }) {
+            static const juce::Identifier id{Codec::namesProperty};
+            return id;
+        } else {
+            static const juce::Identifier id{"macroNames"};
+            return id;
+        }
     }
 
     juce::AudioProcessorValueTreeState& state_;

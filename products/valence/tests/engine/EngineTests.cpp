@@ -2415,3 +2415,89 @@ TEST_CASE("MPE: Mono and Legato hand a sounding voice between channels without a
         CHECK(*std::max_element(again.begin(), again.end()) < hzOf(60.5));
     }
 }
+
+TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases to silence", "[engine][touch]") {
+    Played play(vl::ModMatrix{});
+    play.params[vl::ParamId::ampAttack] = 0.002f;
+    play.params[vl::ParamId::ampRelease] = 0.02f;
+
+    const auto rms = [](const std::vector<float>& x) { return rmsOf(x, x, 0u, x.size()); };
+
+    // Silent before Touch Play starts.
+    const auto quiet = play.run(2048);
+    CHECK(rms(quiet) < 1.0e-4);
+
+    // Min7 chord on C3 (48, 51, 55, 58): sounds polyphonically across 4 voices.
+    play.engine.setTouchPlayState(true, 48, 1);
+    const auto min7 = play.run(8192);
+    CHECK(rms(min7) > 0.02);
+    CHECK(play.engine.telemetry().sounding);
+    CHECK(play.engine.telemetry().activeVoices == 4);
+    CHECK(dbAt(min7, hzOf(48)) > -30.0);
+    CHECK(dbAt(min7, hzOf(51)) > -30.0);
+
+    // Stepping to Maj7 (48, 52, 55, 59) replaces the minor third with the major third.
+    play.engine.setTouchPlayState(true, 48, 2);
+    play.run(4096);
+    const auto maj7 = play.run(8192);
+    CHECK(dbAt(maj7, hzOf(52)) > dbAt(maj7, hzOf(51)) + 15.0);
+
+    // Switching to Mono keeps only the root sounding on 1 voice.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.run(4096);
+    const auto mono = play.run(8192);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    CHECK(dbAt(mono, hzOf(48)) > -25.0);
+
+    // Turning Touch Play off releases cleanly to silence.
+    play.engine.setTouchPlayState(false, 48, 2);
+    play.run(24000);
+    const auto tail = play.run(4096);
+    CHECK(rms(tail) < 1.0e-4);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+
+    // Touch Play owns its voices separately from incoming MIDI on the same pitch: releasing either keeps the other.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    play.run(256);
+    play.engine.noteOn(48, 0.9f);
+    play.run(4096);
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    CHECK(play.engine.telemetry().activeVoices == 2);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(12000);
+    const auto midiStillHeld = play.run(4096);
+    CHECK(rms(midiStillHeld) > 0.02);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+
+    // Conversely, a MIDI note-off on 48 does not cut off a latched Touch Play audition on 48.
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    play.engine.noteOff(48);
+    play.run(12000);
+    const auto touchStillHeld = play.run(4096);
+    CHECK(rms(touchStillHeld) > 0.02);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+
+    // Starting an audition in Mono, switching to Poly before stopping, then returning to Mono and releasing a MIDI
+    // key must not resurrect the stopped audition from monoStack.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.run(256);
+    play.engine.noteOn(60, 0.9f);
+    play.run(4096);
+    play.engine.noteOff(60);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+    CHECK(play.engine.telemetry().activeVoices == 0);
+}

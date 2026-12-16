@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
 
-import { course } from "./blind-corner.ts";
+import { LISTED_COURSE } from "./blind-corner.ts";
 import { PRODUCTS, STUDIO } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 import { changelogPath } from "./changelog.ts";
 import { FAQ_PATH } from "./faq.ts";
 import { UPDATED } from "./legal.ts";
-import { lessons } from "./lessons.ts";
+import { LISTED_LESSONS } from "./lessons.ts";
 import { manualPath } from "./manuals.ts";
 import type { ProductRelease } from "./releases.ts";
 import { pluginPath } from "./structured-data.ts";
@@ -66,12 +66,12 @@ export const buildSitemap = (
     { changeFrequency: "monthly", priority: 0.4, url: url("/press") },
     { changeFrequency: "monthly", priority: 0.5, url: url("/how-we-build") },
     { changeFrequency: "monthly", priority: 0.6, url: url("/learn") },
-    ...course.map(({ slug }) => ({
+    ...LISTED_COURSE.map(({ slug }) => ({
       changeFrequency: "monthly" as const,
       priority: 0.6,
       url: url(`/learn/blind-corner/${slug}`),
     })),
-    ...lessons.map(({ slug }) => ({
+    ...LISTED_LESSONS.map(({ slug }) => ({
       changeFrequency: "monthly" as const,
       priority: 0.6,
       url: url(`/learn/${slug}`),

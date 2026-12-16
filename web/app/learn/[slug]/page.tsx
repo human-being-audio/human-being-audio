@@ -4,17 +4,24 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 
+import { LISTED_COURSE } from "../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../lib/catalog.ts";
-import { lessons } from "../../../lib/lessons.ts";
+import { LISTED_LESSONS } from "../../../lib/lessons.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
 import { practice } from "../../../lib/practice.ts";
+import {
+  FIELD_GUIDE_UPLOAD_DATE,
+  videoJsonLd,
+} from "../../../lib/structured-data.ts";
+import JsonLd from "../../json-ld.tsx";
 import { Film, Loop } from "../player.tsx";
 import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
 
 import "../learn.css";
 
-export const generateStaticParams = () => lessons.map(({ slug }) => ({ slug }));
+export const generateStaticParams = () =>
+  LISTED_LESSONS.map(({ slug }) => ({ slug }));
 export const dynamicParams = false;
 
 interface PageProps {
@@ -22,7 +29,7 @@ interface PageProps {
 }
 const read = async ({ params }: PageProps) => {
   const { slug } = await params;
-  return lessons.find((ch) => ch.slug === slug) ?? notFound();
+  return LISTED_LESSONS.find((ch) => ch.slug === slug) ?? notFound();
 };
 export const generateMetadata = async (props: PageProps): Promise<Metadata> => {
   const { slug, title, intro } = await read(props);
@@ -42,12 +49,23 @@ const Page = async (props: PageProps) => {
     throw new Error(`Select an editor view for ${slug}`);
   }
   const study = practice[slug];
-  const n = lessons.indexOf(guide);
-  const next = lessons.at(n + 1);
+  const n = LISTED_LESSONS.indexOf(guide);
+  const next = LISTED_LESSONS.at(n + 1);
   const style: CSSProperties & { "--hue": number } = { "--hue": hue };
   const source = `${STUDIO.repository}/blob/main/products/${slug}/engine/src/engine.cpp#L${guide.line}`;
   return (
     <main className="wrap guides lesson" id="main" style={style}>
+      <JsonLd
+        data={videoJsonLd({
+          contentUrl: `/learn/${slug}/film.mp4`,
+          description: guide.intro,
+          durationSeconds: 39,
+          name: `${title} · ${name}`,
+          pageUrl: `/learn/${slug}`,
+          thumbnailUrl: `/learn/${slug}/poster.webp`,
+          uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+        })}
+      />
       <header className="guide-opening">
         <div>
           <p className="label">
@@ -237,12 +255,16 @@ const Page = async (props: PageProps) => {
           </Link>
           <Link href={`/plugins/${slug}/manual`}>{name} manual</Link>
         </div>
-        {next === undefined ? (
+        {next !== undefined && (
+          <Link href={`/learn/${next.slug}`}>Next · {next.title} →</Link>
+        )}
+        {next === undefined && LISTED_COURSE.length > 0 && (
           <Link href="/learn/blind-corner/drums">
             Next · Build a drum and bass track →
           </Link>
-        ) : (
-          <Link href={`/learn/${next.slug}`}>Next · {next.title} →</Link>
+        )}
+        {next === undefined && LISTED_COURSE.length === 0 && (
+          <Link href="/learn">All guides →</Link>
         )}
       </footer>
     </main>

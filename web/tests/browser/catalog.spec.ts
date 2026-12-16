@@ -1,11 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 import manifest from "../../app/audioManifest.json" with { type: "json" };
-import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
+import {
+  isProductSlug,
+  PRODUCTS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
+import { productPageTitle, SITE_DESCRIPTION } from "../../lib/metadata.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
   FEATURED,
+  featuredOn,
   newLaunches,
   STOCKED_SHELVES,
 } from "../../lib/storefront.ts";
@@ -51,11 +58,19 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   expect(ogUrl).not.toBeNull();
   expect(new URL(ogUrl ?? "").href).toBe(new URL("/", STUDIO.website).href);
   const studioMark = page.locator(".site-header .wordmark img");
-  const tabIcon = await page.locator('link[rel="icon"]').getAttribute("href");
-  expect(tabIcon).not.toBeNull();
+  const iconHrefs = await page
+    .locator('link[rel="icon"]')
+    .evaluateAll((elements) =>
+      elements
+        .map((el) => el.getAttribute("href"))
+        .filter((href): href is string => href !== null)
+    );
+  expect(iconHrefs.some((href) => href.includes("favicon.ico"))).toBe(true);
   expect(await studioMark.count()).toBe(1);
-  if (tabIcon !== null) {
-    await expect(studioMark).toHaveAttribute("src", tabIcon);
+  const markSrc = await studioMark.getAttribute("src");
+  expect(markSrc).not.toBeNull();
+  if (markSrc !== null) {
+    expect(iconHrefs).toContain(markSrc);
   }
   await page.getByRole("link", { name: "Browse the plugins" }).click();
   const cards = page.locator(".card[data-plugin]");
@@ -73,11 +88,11 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     STOCKED_SHELVES.map(({ shelf }) => shelf.label)
   );
 
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    SITE_DESCRIPTION
+  );
   await runSequentially(PRODUCTS, async ({ slug, name, tagline }) => {
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-      "content",
-      new RegExp(name, "u")
-    );
     const card = page.locator(`#${slug}`);
     await expect(card.getByRole("link", { exact: true, name })).toHaveAttribute(
       "href",
@@ -154,9 +169,11 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
       await expect(detail).toHaveAttribute("open", "");
     }
   );
-  await expect(page.locator("#install")).toContainText(
-    "~/Library/Audio/Plug-Ins"
-  );
+  // Tract Form's note on an older copy, while the site lists Tract Form.
+  const olderCopy = "~/Library/Audio/Plug-Ins";
+  await (isProductSlug("tract-form")
+    ? expect(page.locator("#install")).toContainText(olderCopy)
+    : expect(page.locator("#install")).not.toContainText(olderCopy));
   await noSideScroll(page);
 
   await onceThePageHasTheRelease(page, async () => {
@@ -172,7 +189,8 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
       );
     });
     // The spotlight lists the launches that are new and the catalogue flags the same cards. The
-    // featured plug-in is one of FEATURED and not one the list already shows.
+    // featured plug-in is one of FEATURED and not one the list already shows; with none of them
+    // listed beside it, there is no featured card.
     const fresh = newLaunches(releases, new Date()).map(
       (release) => release.product
     );
@@ -187,9 +205,16 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
         .locator(".card:has(.flag)")
         .evaluateAll((flagged) => flagged.map((card) => card.id).toSorted())
     ).toEqual(fresh.toSorted());
-    const featured = await page
-      .locator(".spotlight__link")
-      .getAttribute("href");
+    const shown = listed.flatMap((href) => {
+      const slug = href?.replace(/^\/plugins\//u, "") ?? "";
+      return isProductSlug(slug) ? [slug] : [];
+    });
+    const spotlit = page.locator(".spotlight__link");
+    if (featuredOn(new Date(), shown) === undefined) {
+      await expect(spotlit).toHaveCount(0);
+      return;
+    }
+    const featured = await spotlit.getAttribute("href");
     expect(FEATURED.map((slug) => `/plugins/${slug}`)).toContain(featured);
     expect(listed).not.toContain(featured);
   });
@@ -296,7 +321,9 @@ test("every plug-in page states its facts, offer, files, structured data and ins
 
   await runSequentially(PRODUCTS, async ({ slug, name, kind, tagline }) => {
     await page.goto(`/plugins/${slug}`);
-    await expect(page).toHaveTitle(`${name} · ${kind} · Human Being Audio`);
+    await expect(page).toHaveTitle(
+      `${productPageTitle({ kind, name, slug })} · Human Being Audio`
+    );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
       new URL(`/plugins/${slug}`, STUDIO.website).href
@@ -377,12 +404,18 @@ test("every plug-in page states its facts, offer, files, structured data and ins
   expect(errors).toEqual([]);
 });
 
+// A free plug-in's page, listed whichever way lib/listing.ts is set.
+const SHOWCASE = "datum";
+
 test("a plug-in page's showcase deck decodes, switches tracks and plays only on request", async ({
   page,
 }) => {
-  await page.goto("/plugins/tract-form");
-  const deck = page.locator('figure[data-showcase="tract-form"]');
-  await expect(deck.locator(".showcase__track")).toHaveCount(6);
+  const [, second] = manifest[SHOWCASE];
+  await page.goto(`/plugins/${SHOWCASE}`);
+  const deck = page.locator(`figure[data-showcase="${SHOWCASE}"]`);
+  await expect(deck.locator(".showcase__track")).toHaveCount(
+    manifest[SHOWCASE].length
+  );
   const example = deck.locator("audio");
   await expect(example).toHaveAttribute("preload", "none");
   expect(
@@ -398,12 +431,9 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
 
   await deck.locator(".showcase__track").nth(1).click();
   await expect(deck.locator(".showcase__title:visible")).toHaveText(
-    "Jungle Telegraph"
+    second?.title ?? ""
   );
-  await expect(example).toHaveAttribute(
-    "src",
-    "/audio/tract-form/02-jungle-telegraph.mp3"
-  );
+  await expect(example).toHaveAttribute("src", second?.src ?? "");
   await expect(deck).toHaveAttribute("data-playing", "true");
   const play = deck.locator(".showcase__play");
   await expect(play).not.toHaveAttribute("aria-pressed");
@@ -420,9 +450,11 @@ test("changing clips and Auto keeps the player controls and Inside in place", as
   page,
   isMobile,
 }) => {
-  await page.goto("/plugins/cutline");
+  await page.goto(`/plugins/${SHOWCASE}`);
   const deck = page.locator('.showcase[data-ready="true"]');
-  const next = deck.getByRole("button", { name: "Next Cutline clip" });
+  const next = deck.getByRole("button", {
+    name: `Next ${PRODUCTS_BY_SLUG[SHOWCASE].name} clip`,
+  });
   const auto = deck.getByRole("button", { name: "Auto-advance clips" });
   const layout = async () =>
     await page
@@ -443,7 +475,7 @@ test("changing clips and Auto keeps the player controls and Inside in place", as
     await expect(next).toBeInViewport();
     await waitForFonts(page);
     const before = await layout();
-    await runSequentially(manifest.cutline, async ({ title, tag, note }) => {
+    await runSequentially(manifest[SHOWCASE], async ({ title, tag, note }) => {
       await expect(deck.locator(".showcase__title:visible")).toHaveText(title);
       await expect(deck.locator(".showcase__badge:visible")).toHaveText(tag);
       await expect(deck.locator(".showcase__note")).toHaveText(note, {
@@ -476,12 +508,15 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
   await noSideScroll(page);
 
   // The bottom-right caption steps through sculptures without triggering a page reload.
+  // The reel's second sculpture: Tract Form, or Pole Field while the site doesn't list it.
+  const reeled =
+    PRODUCTS_BY_SLUG[isProductSlug("tract-form") ? "tract-form" : "pole-field"];
   await expect(page.locator("[data-hero-name]")).toHaveText("Livecut Redux");
   await page.getByRole("button", { name: "Next sculpture" }).click();
-  await expect(page.locator("[data-hero-name]")).toHaveText("Tract Form");
+  await expect(page.locator("[data-hero-name]")).toHaveText(reeled.name);
   await expect(page.locator("[data-hero-link]")).toHaveAttribute(
     "href",
-    "/plugins/tract-form"
+    `/plugins/${reeled.slug}`
   );
 
   // Opening the expander reveals the console cleanly.
@@ -564,10 +599,8 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
   // Clicking the hero caption link after advancing the reel navigates to that displayed plugin
   // (verifying React Link state updated, not just the DOM href attribute).
   await page.locator("[data-hero-link]").click();
-  await expect(page).toHaveURL(/\/plugins\/tract-form$/u);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Tract Form"
-  );
+  await expect(page).toHaveURL(new RegExp(`/plugins/${reeled.slug}$`, "u"));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(reeled.name);
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("link", { name: "Plugins" })

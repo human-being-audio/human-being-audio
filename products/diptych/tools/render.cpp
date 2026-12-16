@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
     const int frames = static_cast<int>(seconds * kRate);
     auto audio = hba::core::testSignal(source, frames, kRate, bpm);
     auto engine = std::make_unique<dp::Engine>();
-    engine->prepare(kRate, kBlock, os);
+    engine->prepare(kRate, os);
     engine->setRoutes(preset->routes);
     engine->setModCurves(preset->curves);
     if (note >= 0)

@@ -411,6 +411,26 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(repo_rules.long_guide_lines(root),
                              [f"AGENTS.md:3: {cap + 10} characters: - `x.h` " + "b" * 52])
 
+    def test_every_copy_of_the_credo_says_what_the_standard_says(self):
+        drift = repo_rules.credo_drift()
+        if drift:
+            self.fail(f"Rule Zero's motto is {repo_rules.CREDO_SOURCE}'s: reword it there first, then make each copy "
+                      "below say the same words:\n" + "\n".join(drift))
+
+    def test_credo_drift_names_each_copy_that_differs(self):
+        motto = "**Invent first. Engineer meticulously. Make it worth hearing.**\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {repo_rules.CREDO_SOURCE: motto, repo_rules.AGENTS_GUIDE: motto,
+                               "docs/HBA-Product-Brief.md": motto.replace("worth hearing", "musical"),
+                               "docs/HBA-Product-Rules.md": "Rule Zero, reworded.\n"})
+            self.assertEqual(repo_rules.credo_drift(root),
+                             ["docs/HBA-Product-Brief.md: Invent first. Engineer meticulously. Make it musical.",
+                              "docs/HBA-Product-Rules.md: no motto"])
+            (root / repo_rules.CREDO_SOURCE).write_text("No motto here.\n", encoding="utf-8")
+            self.assertEqual(repo_rules.credo_drift(root),
+                             [f"{repo_rules.CREDO_SOURCE}: no 'Invent first. Engineer meticulously. ...' motto"])
+
     def test_catalogue_name_gaps_name_each_product_left_out(self):
         studio = json.dumps({"products": {"cd": {"name": "Cd Ef"}, "gh": {"name": "Gh", "tier": "free"}},
                              "archive": {"ab": {"name": "Ab", "companions": {"AbLink": {"name": "Ab Link"},
@@ -2296,10 +2316,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 "products/d/ui/src/stage.cpp": "bool heldTouch_ = false;\n",
             })
             gaps = repo_rules.touch_audition_gaps(["a", "b", "c", "d"], root)
-        self.assertEqual(len(gaps), 3)
+        self.assertEqual(len(gaps), 5)
         self.assertIn("products/b/ui/src: the stage plays", gaps[0])
         self.assertIn("products/b/ui/src/stage.cpp:1: touching_", gaps[1])
         self.assertIn("products/b/ui/src/stage.cpp:2: touchChord_", gaps[2])
+        self.assertIn("products/c/ui/src: the stage plays", gaps[3])
+        self.assertIn("products/c/ui/src/stage.cpp:1: touching_", gaps[4])
 
 
 class CacheSaveTests(unittest.TestCase):
@@ -2437,6 +2459,7 @@ class QueueGuardTests(unittest.TestCase):
                     "  plan:\n" + guarded +
                     "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
                     "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                    "  windows-modules:\n" + guarded +
                     "  windows:\n" + guarded +
                     "  macos:\n    uses: ./.github/workflows/macos-product.yml\n"
                     "  required:\n    steps:\n      - run: jq -e .\n"
@@ -2856,6 +2879,13 @@ class WorkflowPinTests(unittest.TestCase):
                       "`gh api repos/<owner>/<repo>/git/ref/tags/<tag>` gives the SHA (for an annotated tag, "
                       "follow its object to the commit):\n" + "\n".join(hits))
 
+    def test_every_workflow_and_action_takes_every_action_by_commit(self):
+        hits = repo_rules.unpinned_workflow_actions(repo_rules.tracked_files())
+        if hits:
+            self.fail("Every workflow and composite action pins external actions to a 40-hex commit SHA with its "
+                      "version comment (`uses: actions/checkout@<sha> # v7.0.1`), which Dependabot keeps updated:\n"
+                      + "\n".join(hits))
+
     def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
         hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
         if hits:
@@ -2902,6 +2932,8 @@ class WorkflowPinTests(unittest.TestCase):
                 f".github/workflows/release.yml:7: - uses: actions/setup-node@{sha}",
                 ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
                 ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'"])
+            self.assertIn(".github/workflows/native.yml:4: - uses: actions/checkout@v7",
+                          repo_rules.unpinned_workflow_actions(files, root))
             self.assertEqual(repo_rules.windows_pin_hits(files, root), [
                 ".github/workflows/native.yml:6: key: llvm-win64-23.1.6",
                 ".github/workflows/native.yml:7: key: ccache-win64-4.14.4",

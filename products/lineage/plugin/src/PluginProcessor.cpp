@@ -81,7 +81,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    standaloneClock_.reset();
     analysis.setSampleRate(sr);
     cpuLoad.prepare(sr);
     prepareEngine();
@@ -96,7 +96,11 @@ void PluginProcessor::prepareEngine() {
     auditionPlaying_ = false;
     const int bendChoice = std::clamp(p.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     lastBendChoice_ = bendChoice;
+    lastMpe_ = mpe.on();
     midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
+    midiParser_.setMpe(lastMpe_);
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+    engine_.resetChannels();
     resetMidiParser_.store(false, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
 }
@@ -141,53 +145,72 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-Transport PluginProcessor::readTransport(int numSamples) {
-    Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            if (const auto bpm = position->getBpm(); bpm && std::isfinite(*bpm) && *bpm >= 20.0 && *bpm <= 400.0)
-                transport.bpm = *bpm;
-            if (const auto ppq = position->getPpqPosition(); ppq && std::isfinite(*ppq))
-                transport.ppq = *ppq;
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
-    if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / currentSampleRate()) * static_cast<double>(numSamples);
-    }
-    return transport;
-}
-
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
+    // A note on an MPE member channel, and that channel's bend, pressure, slide, pedal and All Notes Off, are its
+    // voice's own. The rest, and every channel while MPE is off, reach every voice, as they always have.
     struct Sink {
         Engine& engine;
         std::atomic<int>& lastNote;
+        int member;
         void onNoteOn(int note, float velocity) noexcept {
-            engine.noteOn(note, velocity);
+            engine.noteOn(note, velocity, member);
             lastNote.store(note, std::memory_order_relaxed);
         }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
-        void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
-        void onPitchBendRange(float) noexcept {}
+        void onNoteOff(int note) noexcept { engine.noteOff(note, member); }
+        void onPitchBend(float semitones) noexcept {
+            if (member > 0)
+                engine.setChannelBend(member, semitones);
+            else
+                engine.pitchBend(semitones);
+        }
+        void onPitchBendRange(float semitones) noexcept {
+            if (member > 0)
+                engine.setMemberBendRange(semitones);
+        }
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { engine.sustain(down); }
-        void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
-        void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
-        void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
+        void onSustain(bool down) noexcept {
+            if (member > 0)
+                engine.setChannelSustain(member, down);
+            else
+                engine.sustain(down);
+        }
+        void onTimbre(float norm01) noexcept {
+            if (member > 0)
+                engine.setChannelSlide(member, norm01);
+            else
+                engine.setTimbre(norm01);
+        }
+        void onChannelPressure(float norm01) noexcept {
+            if (member > 0)
+                engine.setChannelPressure(member, norm01);
+            else
+                engine.setAftertouch(norm01);
+        }
+        void onPolyAftertouch(int note, float norm01) noexcept { engine.setNotePressure(note, norm01); }
         void onResetControllers() noexcept {
+            if (member > 0) {
+                engine.setChannelSustain(member, false);
+                engine.setChannelBend(member, 0.0f);
+                engine.setChannelSlide(member, 0.5f);
+                engine.setChannelPressure(member, 0.0f);
+                return;
+            }
             engine.sustain(false);
             engine.setModWheel(0.0f);
             engine.setTimbre(0.5f);
             engine.setAftertouch(0.0f);
+            engine.clearNotePressures();
             engine.pitchBend(0.0f);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept {
+            if (member > 0)
+                engine.releaseChannel(member);
+            else
+                engine.allNotesOff();
+        }
     };
-    midiParser_.process(message, Sink{engine_, lastNote_});
+    const int channel = message.getChannel();
+    midiParser_.process(message, Sink{engine_, lastNote_, midiParser_.isMemberChannel(channel) ? channel : 0});
 }
 
 // A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
@@ -213,13 +236,24 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Params params = values_.snapshot();
     if (resetMidiParser_.exchange(false, std::memory_order_acq_rel)) {
         lastBendChoice_ = -1;
+        lastMpe_ = mpe.on();
         midiParser_.reset();
+        midiParser_.setMpe(lastMpe_);
+        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+        engine_.resetChannels();
     }
     const int bendChoice =
         std::clamp(params.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     if (bendChoice != lastBendChoice_) {
         lastBendChoice_ = bendChoice;
         midiParser_.setPitchBendRange(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
+    }
+    if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
+        lastMpe_ = mpeOn;
+        midiParser_.setMpe(mpeOn);
+        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+        engine_.allNotesOff();
+        engine_.resetChannels();
     }
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
@@ -238,7 +272,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
-    const Transport transportStart = readTransport(numSamples);
+    Transport transportStart;
+    standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, transportStart,
+                                   currentSampleRate(), numSamples);
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (transportStart.bpm / 60.0) / currentSampleRate();
 

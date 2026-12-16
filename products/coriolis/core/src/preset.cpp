@@ -38,7 +38,7 @@ using Codec = hba::core::PresetCodec<Format>;
 
 std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
 
-bool presetCarries(ParamId id) noexcept { return id != ParamId::mixLock; }
+bool presetCarries(ParamId id) noexcept { return id != ParamId::mixLock && id != ParamId::quality; }
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     return Codec::parse<Preset>(json, error);

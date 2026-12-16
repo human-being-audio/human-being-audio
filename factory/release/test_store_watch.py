@@ -37,10 +37,18 @@ def healthy(keys=KEYS, mapping=MAPPING):
     items = {}
     for key in keys:
         product = copy.deepcopy(cutline)
+        product["name"] = store_watch.name_of(key)
         product["prices"][0]["price_amount"] = store_watch.price_of(key) * 100
         product["benefits"] = [store_watch.benefit_hash(mapping[key])]
         items[key] = {"configured": True, "product": product}
     return dict(SITE, items=items)
+
+
+def selling(test):
+    """Runs `test` with the site listing its paid products, as the store runs once it sells them."""
+    patch = mock.patch.object(release.catalog, "paid_listed", return_value=True)
+    patch.start()
+    test.addCleanup(patch.stop)
 
 
 class FakeStore:
@@ -78,13 +86,17 @@ def polar(fake):
 
 
 class SiteTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def judge(self, site, mapping=MAPPING, server="production"):
         return store_watch.site_problems(site, mapping, server, KEYS)
 
     def test_the_recorded_answer_flags_the_archived_and_the_unconfigured_product(self):
-        lineage, unasked, tract_form, required = self.judge(SITE)
+        lineage, unasked, renamed, tract_form, required = self.judge(SITE)
         self.assertRegex(lineage, r"^Subprint: the Polar product the site sells is archived")
         self.assertRegex(unasked, r"^Subprint: .* doesn't offer the `email-updates` checkbox at checkout")
+        self.assertRegex(renamed, r"^Subprint: the Polar product the site sells is named “Lineage”, not “Subprint”")
         self.assertRegex(tract_form, r"^Tract Form: Vercel's POLAR_PRODUCT_IDS has no product for `tract-form`")
         self.assertRegex(required, r"^All Plugins 2027: .* requires the `email-updates` checkbox at checkout")
 
@@ -169,6 +181,21 @@ class SiteTests(unittest.TestCase):
             del item["product"]["checkout_fields"]
         problem, = self.judge(site)
         self.assertRegex(problem, r"^The site doesn't say which checkout fields its Polar products have")
+        self.assertIn("redeploy the site from main", problem)
+
+    def test_a_product_name_that_drifted_from_studio_json(self):
+        site = healthy()
+        site["items"]["cutline"]["product"]["name"] = "Cutline plug-in"
+        problem, = self.judge(site)
+        self.assertEqual(problem, "Cutline: the Polar product the site sells is named “Cutline plug-in”, not "
+                                  "“Cutline” as studio.json says. Rename it in Polar so buyers see the same name.")
+
+    def test_a_deployment_that_reports_no_product_names_is_named_once(self):
+        site = healthy()
+        for item in site["items"].values():
+            del item["product"]["name"]
+        problem, = self.judge(site)
+        self.assertRegex(problem, r"^The site doesn't say what its Polar products are named")
         self.assertIn("redeploy the site from main", problem)
 
     def test_a_product_polar_doesnt_have(self):
@@ -274,6 +301,9 @@ class BenefitTests(unittest.TestCase):
 
 
 class PublicTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def test_the_public_issue_names_no_polar_id_and_quotes_no_answer(self):
         # The repository is public, and so are its issues and Actions logs.
         ids = {MAPPING["cutline"], *FILES, *BENEFIT["properties"]["files"]}
@@ -343,6 +373,9 @@ def patient(urlopen, clock=None, **kwargs):
 
 
 class PatienceTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def patience(self, *answers, clock=None):
         sent = []
 
@@ -464,6 +497,7 @@ class IssueTests(unittest.TestCase):
 
 class WatchTests(unittest.TestCase):
     def setUp(self):
+        selling(self)
         keys = store_watch.expected_keys()
         self.mapping = {key: BENEFIT["id"] for key in keys}
         self.env = {"POLAR_ACCESS_TOKEN": "polar_oat_test", "POLAR_SERVER": "production",
@@ -534,6 +568,29 @@ class WatchTests(unittest.TestCase):
         problems, (note,) = store_watch.watch(env, patient(FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)
         self.assertEqual(problems, [])
         self.assertIn("POLAR_TOKEN_EXPIRY", note)
+
+
+class HiddenStoreTests(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(release.catalog, "paid_listed", return_value=False)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_site_that_lists_no_paid_product_is_expected_to_sell_nothing(self):
+        self.assertEqual(store_watch.expected_keys(), [])
+        self.assertEqual(store_watch.site_problems({"server": "production", "token": True, "polar": None, "items": {}},
+                                                   MAPPING, "production"), [])
+
+    def test_the_watch_says_it_expects_nothing_and_still_checks_every_benefit(self):
+        env = {"POLAR_ACCESS_TOKEN": "polar_oat_test", "POLAR_SERVER": "production",
+               "POLAR_BENEFITS": json.dumps({"cutline": BENEFIT["id"]}), "POLAR_TOKEN_EXPIRY": '{"vercel": "2027-06-01"}'}
+        site = {"server": "production", "token": True, "polar": None, "items": {}}
+        fake = FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})
+        problems, (note,) = store_watch.watch(env, patient(fake), TODAY)
+        self.assertEqual(problems, [])
+        self.assertIn("The site lists no paid plug-in (web/lib/listing.ts)", note)
+        self.assertIn(("GET", f"{store.APIS['production']}/benefits/{BENEFIT['id']}"),
+                      [request[:2] for request in fake.requests])
 
 
 class WorkflowTests(unittest.TestCase):

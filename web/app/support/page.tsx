@@ -10,6 +10,11 @@ import {
 } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
+  CLAP_FOLDERS,
+  HOST_VERIFICATION,
+  TROUBLESHOOTING_PATH,
+} from "../../lib/requirements.ts";
+import {
   BUNDLE,
   CREDIT_DAYS,
   EDITION,
@@ -101,16 +106,200 @@ const SupportPage = () => (
         </section>
 
         <section aria-labelledby="updates-title" id="updates">
-          <h2 id="updates-title">Updates</h2>
+          <h2 id="updates-title">Updates and older installers</h2>
           <p>
             New versions appear at the top of your order when they are released.
-            The version before the newest stays listed below it, and older ones
-            are taken off the list. File names carry the version: download the
-            newest and install it over the old one. Need an older one? Email{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. The{" "}
-            <Link href="/#notes">release notes</Link> say what changed.
+            Your order in <a href={PORTAL}>your downloads ↗</a> keeps both the
+            newest release and the version right before it ready to download, so
+            you can roll back immediately if a new build misbehaves. File names
+            carry the version: download the one you want and run the installer
+            over the previous copy.
+          </p>
+          <p>
+            Need a paid installer older than the two in your portal? Check the
+            product’s dated version history for the version number and email{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from the
+            address you bought with. Older installers for every free plugin stay
+            directly downloadable from its GitHub releases, linked from its
+            version history page. The <Link href="/#notes">release notes</Link>{" "}
+            say what changed.
           </p>
           <EmailSignup id="updates-signup" />
+        </section>
+
+        <section aria-labelledby="troubleshooting-title" id="troubleshooting">
+          <h2 id="troubleshooting-title">
+            A plugin doesn’t show up in my host
+          </h2>
+          <p className="muted">
+            Most missing-plugin issues come down to host cache, OS security
+            prompts, graphics drivers, or CLAP folder paths.
+          </p>
+          <div className="faq">
+            <details>
+              <summary>Rescan plugins after installing</summary>
+              <div className="faq__body">
+                <p>
+                  Quit your host completely before running an installer, then
+                  reopen it and run a plugin rescan:
+                </p>
+                <ul>
+                  <li>
+                    <b>Ableton Live</b>: Settings → Plug-Ins → confirm the
+                    system VST3 and Audio Unit folders are on, then press Rescan
+                    (hold Option on macOS or Alt on Windows while clicking
+                    Rescan for a full rescan).
+                  </li>
+                  <li>
+                    <b>Logic Pro</b>: Settings → Plug-In Manager → select the
+                    plugin and click Reset &amp; Rescan Selection.
+                  </li>
+                  <li>
+                    <b>REAPER</b>: Preferences → Plug-ins → VST (and CLAP) →
+                    Re-scan.
+                  </li>
+                  <li>
+                    <b>Bitwig Studio, FL Studio &amp; Cubase</b>: open the
+                    plugin manager and trigger a scan of the default system
+                    VST3/CLAP folders.
+                  </li>
+                </ul>
+                <p>
+                  For exact install and uninstall paths on macOS, Windows and
+                  Ubuntu, see the <Link href="/#install">install notes</Link>.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Reset Logic Pro’s Audio Unit cache (macOS)</summary>
+              <div className="faq__body">
+                <p>
+                  macOS caches Audio Unit registrations in{" "}
+                  <code>AudioComponentRegistrar</code>. After installing or
+                  updating a plugin, Logic Pro or GarageBand may not see the new
+                  component until the registrar restarts:
+                </p>
+                <ol>
+                  <li>Quit Logic Pro completely.</li>
+                  <li>
+                    Restart your Mac, or open Terminal and run{" "}
+                    <code>killall -9 AudioComponentRegistrar</code>.
+                  </li>
+                  <li>
+                    Reopen Logic Pro. If a plugin still fails validation, open
+                    Settings → Plug-In Manager, highlight the plugin, and click
+                    Reset &amp; Rescan Selection.
+                  </li>
+                </ol>
+              </div>
+            </details>
+            <details>
+              <summary>Windows SmartScreen warning</summary>
+              <div className="faq__body">
+                <p>
+                  Every Windows installer is digitally signed. Right after a new
+                  version ships, Microsoft Defender SmartScreen can still warn
+                  while reputation builds for the new file:
+                </p>
+                <ol>
+                  <li>
+                    Compare the installer’s SHA-256 checksum against{" "}
+                    <b>Files and checksums</b> on the plugin’s page.
+                  </li>
+                  <li>
+                    In the SmartScreen prompt, click <b>More info</b>, confirm
+                    the signed publisher, and click <b>Run anyway</b>.
+                  </li>
+                </ol>
+              </div>
+            </details>
+            <details>
+              <summary>Missing Vulkan driver or blank editor on Ubuntu</summary>
+              <div className="faq__body">
+                <p>
+                  Every plugin editor draws with Vulkan on Ubuntu. If the plugin
+                  loads as audio but the window opens blank or fails to open,
+                  check that a working Vulkan ICD driver is installed for your
+                  GPU:
+                </p>
+                <pre>
+                  <code>vulkaninfo --summary</code>
+                </pre>
+                <p>
+                  Install the Vulkan driver package for your GPU (for example{" "}
+                  <code>mesa-vulkan-drivers</code> on AMD/Intel or the matching
+                  NVIDIA Vulkan driver), then restart your host. Check the
+                  system library requirements under <b>Install and verify</b> on
+                  the plugin’s page if the bundle refuses to load at all.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Where hosts look for CLAP plugins</summary>
+              <div className="faq__body">
+                <p>
+                  Our installers place CLAP bundles in each platform’s standard
+                  CLAP folder:
+                </p>
+                <ul>
+                  {CLAP_FOLDERS.map(({ platform, paths }) => (
+                    <li key={platform}>
+                      <b>{platform}</b>:{" "}
+                      {paths.map((folder, index) => (
+                        <span key={folder}>
+                          {index > 0 && " or "}
+                          <code>{folder}</code>
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  Hosts that load CLAP natively include Bitwig Studio, REAPER,
+                  FL Studio and Studio One. Ableton Live and Logic Pro do not
+                  load CLAP yet — use VST3 or Audio Unit (macOS) there.
+                </p>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section aria-labelledby="hosts-title" id="hosts">
+          <h2 id="hosts-title">Tested hosts and release validation</h2>
+          <p>
+            Every release runs automated format validation across macOS, Windows
+            and Ubuntu before it ships, and our demo editor footage is recorded
+            directly in Ableton Live 12 on macOS. Other VST3, Audio Unit and
+            CLAP hosts rely on spec compliance and these automated checks:
+          </p>
+          <div className="hosts-table__wrap">
+            <table className="hosts-table">
+              <thead>
+                <tr>
+                  <th scope="col">Check</th>
+                  <th scope="col">Target</th>
+                  <th scope="col">What runs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {HOST_VERIFICATION.map(({ scope, target, detail }) => (
+                  <tr key={scope}>
+                    <td>{scope}</td>
+                    <td className="mono">{target}</td>
+                    <td>{detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            Running into a host-specific quirk? Email{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> or{" "}
+            <a href={`${STUDIO.repository}/issues`}>
+              open an issue on GitHub ↗
+            </a>
+            . Paid plugins carry our {REFUND_DAYS}-day full refund.
+          </p>
         </section>
 
         <section aria-labelledby="help-title" id="help">
@@ -233,7 +422,9 @@ const SupportPage = () => (
               <div className="faq__body">
                 <p>
                   The <Link href="/#install">install notes</Link> cover macOS,
-                  Windows and Ubuntu, and how to verify a download.
+                  Windows and Ubuntu, and how to verify a download. If a plugin
+                  doesn’t appear in your host, see{" "}
+                  <a href={TROUBLESHOOTING_PATH}>troubleshooting above</a>.
                 </p>
               </div>
             </details>

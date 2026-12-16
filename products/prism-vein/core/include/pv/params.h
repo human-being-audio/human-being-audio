@@ -267,6 +267,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::colour;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -354,6 +356,10 @@ constexpr ParamSpec setup(ParamSpec s) {
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
+    return s;
+}
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
     return s;
 }
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
@@ -458,69 +464,79 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::macro(P::macro7, "macro7", "Macro 7"),
         detail::macro(P::macro8, "macro8", "Macro 8"),
 
-        detail::choice(P::engine, "engine", "Engine", choices::engine, 0, S::colour),
+        detail::mutates(0.22f, detail::choice(P::engine, "engine", "Engine", choices::engine, 0, S::colour)),
         // How much of the body is coloured: 0 the dry body, 1 the engine alone (level matched, pv/resonator.h).
         detail::amount(P::color, "color", "Color", 0.7f, S::colour),
         // The resonance's time to -60 dB at the bottom of the spectrum (Damp shortens the top): exact for the
         // Lattice's modes, the Comb's loop and the spectral tail. Three octaves a full route.
-        detail::ranged(P::decay, "decay", "Decay", 30.0f, 12000.0f, 1200.0f, Unit::ms, 0.0f, S::colour, 3.0f),
+        detail::mutates(0.35f, detail::ranged(P::decay, "decay", "Decay", 30.0f, 12000.0f, 1200.0f, Unit::ms, 0.0f,
+                                              S::colour, 3.0f)),
         // Transposes the chord the colour pulls toward, an octave each way a full route.
-        detail::ranged(P::shift, "shift", "Shift", -24.0f, 24.0f, 0.0f, Unit::semitones, 1.0f, S::colour, 12.0f),
+        detail::mutates(0.25f, detail::ranged(P::shift, "shift", "Shift", -24.0f, 24.0f, 0.0f, Unit::semitones, 1.0f,
+                                              S::colour, 12.0f)),
         // The partials' level per octave up the series, relative to the fundamental.
-        detail::ranged(P::tilt, "tilt", "Tilt", -12.0f, 6.0f, -3.0f, Unit::dB, 1.0f, S::colour, 6.0f),
+        detail::mutates(0.32f,
+                        detail::ranged(P::tilt, "tilt", "Tilt", -12.0f, 6.0f, -3.0f, Unit::dB, 1.0f, S::colour, 6.0f)),
         // How much faster the partials ring out an octave higher (pv/resonator.h modeT60).
-        detail::amount(P::damp, "damp", "Damp", 0.35f, S::colour),
+        detail::mutates(0.35f, detail::amount(P::damp, "damp", "Damp", 0.35f, S::colour)),
         // How many partials each chord note rings with (a fraction fades the last one in).
-        detail::ranged(P::partials, "partials", "Partials", 1.0f, 16.0f, 10.0f, Unit::none, 1.0f, S::colour, 6.0f),
+        detail::mutates(0.35f, detail::ranged(P::partials, "partials", "Partials", 1.0f, 16.0f, 10.0f, Unit::none, 1.0f,
+                                              S::colour, 6.0f)),
         // Bends the series: partial n at n^(1 + Stretch/2) of the note (pv/resonator.h partialRatio).
-        detail::amount(P::stretch, "stretch", "Stretch", 0.0f, S::colour, 0.5f),
+        detail::mutates(0.32f, detail::amount(P::stretch, "stretch", "Stretch", 0.0f, S::colour, 0.5f)),
 
-        detail::choice(P::series, "series", "Series", choices::series, 0, S::colour),
+        detail::mutates(0.25f, detail::choice(P::series, "series", "Series", choices::series, 0, S::colour)),
         // Saturation inside the Comb's loop: the resonance growls as it rings.
-        detail::amount(P::drive, "drive", "Drive", 0.0f, S::engine),
+        detail::mutates(0.30f, detail::amount(P::drive, "drive", "Drive", 0.0f, S::engine)),
         // Each chord note's upper and lower voices pulled apart, half of it either way.
-        detail::ranged(P::detune, "detune", "Detune", 0.0f, 50.0f, 8.0f, Unit::cents, 1.0f, S::colour, 25.0f),
+        detail::mutates(0.35f, detail::ranged(P::detune, "detune", "Detune", 0.0f, 50.0f, 8.0f, Unit::cents, 1.0f,
+                                              S::colour, 25.0f)),
         // The Vocoder: 0 the input's envelope on the carrier, 1 a cross of the two.
-        detail::amount(P::morph, "morph", "Morph", 0.35f, S::engine),
+        detail::mutates(0.35f, detail::amount(P::morph, "morph", "Morph", 0.35f, S::engine)),
         // The Vocoder's bands across 80 Hz .. 16 kHz.
-        detail::unrouted(detail::ranged(P::bands, "bands", "Bands", 8.0f, 40.0f, 24.0f, Unit::none, 1.0f, S::engine)),
+        detail::mutates(0.30f, detail::unrouted(detail::ranged(P::bands, "bands", "Bands", 8.0f, 40.0f, 24.0f,
+                                                               Unit::none, 1.0f, S::engine))),
         detail::choice(P::carrier, "carrier", "Carrier", choices::carrier, 1, S::engine),
         // Holds the colour: the Lattice and Comb ring on, the Vocoder keeps its frame, Freeze stops listening.
         detail::toggle(P::freeze, "freeze", "Freeze", false, S::engine),
         // The spectral engines' octave above, folded in.
-        detail::amount(P::shimmer, "shimmer", "Shimmer", 0.15f, S::engine),
+        detail::mutates(0.32f, detail::amount(P::shimmer, "shimmer", "Shimmer", 0.15f, S::engine)),
 
         detail::choice(P::progression, "progression", "Progression", choices::progression, 0, S::chords),
         detail::choice(P::chord, "chord", "Chord", choices::chord, 0, S::chords),
         detail::choice(P::octave, "octave", "Octave", choices::octave, 2, S::chords),
         // The chord's glide to the next: the time to come 90% of the way (a one-pole on pitch).
         detail::ranged(P::glideMs, "glideMs", "Glide", 0.0f, 2000.0f, 60.0f, Unit::ms, 2.0f, S::chords, 500.0f),
-        detail::amount(P::width, "width", "Width", 0.5f, S::space),
+        detail::mutates(0.30f, detail::amount(P::width, "width", "Width", 0.5f, S::space)),
         // Each partial's place in the stereo field turning at its own rate (golden ratios of Spin Rate).
-        detail::amount(P::spin, "spin", "Spin", 0.0f, S::space),
-        detail::ranged(P::spinRate, "spinRate", "Spin Rate", 0.05f, 8.0f, 0.4f, Unit::hz, 0.0f, S::space, 2.0f),
+        detail::mutates(0.35f, detail::amount(P::spin, "spin", "Spin", 0.0f, S::space)),
+        detail::mutates(0.35f, detail::ranged(P::spinRate, "spinRate", "Spin Rate", 0.05f, 8.0f, 0.4f, Unit::hz, 0.0f,
+                                              S::space, 2.0f)),
         // The vowel the formants speak: 0 A, 1 E, 2 I, 3 O, 4 U and every blend between.
-        detail::ranged(P::vowel, "vowel", "Vowel", 0.0f, 4.0f, 0.0f, Unit::none, 1.0f, S::vowel, 2.0f),
+        detail::mutates(0.40f,
+                        detail::ranged(P::vowel, "vowel", "Vowel", 0.0f, 4.0f, 0.0f, Unit::none, 1.0f, S::vowel, 2.0f)),
 
         // How much of the colour speaks through the formants (0: none).
-        detail::amount(P::talk, "talk", "Talk", 0.0f, S::vowel),
+        detail::mutates(0.35f, detail::amount(P::talk, "talk", "Talk", 0.0f, S::vowel)),
         // Moves the formants up or down: a smaller or larger throat.
-        detail::ranged(P::size, "size", "Size", -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f, S::vowel, 6.0f),
-        detail::amount(P::shield, "shield", "Shield", 0.5f, S::shield),
+        detail::mutates(
+            0.30f, detail::ranged(P::size, "size", "Size", -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f, S::vowel, 6.0f)),
+        detail::mutates(0.25f, detail::amount(P::shield, "shield", "Shield", 0.5f, S::shield)),
         detail::amount(P::shieldSens, "shieldSens", "Sensitivity", 0.5f, S::shield),
         // The LR4 crossover under which the sound bypasses the colour (and is mono with Sub Mono), an octave a
         // full route.
         detail::ranged(P::subLockHz, "subLockHz", "Sub Lock", 40.0f, 300.0f, 110.0f, Unit::hz, 0.0f, S::sub, 1.0f),
         detail::ranged(P::subLevelDb, "subLevelDb", "Sub Level", -24.0f, 6.0f, 0.0f, Unit::dB, 1.0f, S::sub, 12.0f),
-        detail::amount(P::tame, "tame", "Tame", 0.4f, S::tame),
-        detail::ranged(P::tameFocusHz, "tameFocusHz", "Tame Focus", 800.0f, 10000.0f, 3400.0f, Unit::hz, 0.0f, S::tame,
-                       1.5f),
+        detail::mutates(0.25f, detail::amount(P::tame, "tame", "Tame", 0.4f, S::tame)),
+        detail::mutates(0.30f, detail::ranged(P::tameFocusHz, "tameFocusHz", "Tame Focus", 800.0f, 10000.0f, 3400.0f,
+                                              Unit::hz, 0.0f, S::tame, 1.5f)),
 
         // How prominent a resonance must be before the tame cuts it.
-        detail::amount(P::tameSelect, "tameSelect", "Select", 0.5f, S::tame),
-        detail::amount(P::grit, "grit", "Grit", 0.12f, S::output),
-        detail::choice(P::gritType, "gritType", "Shaper", choices::gritType, 0, S::output),
-        detail::ranged(P::airDb, "airDb", "Air", -6.0f, 9.0f, 1.0f, Unit::dB, 1.0f, S::output, 6.0f),
+        detail::mutates(0.25f, detail::amount(P::tameSelect, "tameSelect", "Select", 0.5f, S::tame)),
+        detail::mutates(0.28f, detail::amount(P::grit, "grit", "Grit", 0.12f, S::output)),
+        detail::mutates(0.25f, detail::choice(P::gritType, "gritType", "Shaper", choices::gritType, 0, S::output)),
+        detail::mutates(0.25f,
+                        detail::ranged(P::airDb, "airDb", "Air", -6.0f, 9.0f, 1.0f, Unit::dB, 1.0f, S::output, 6.0f)),
         detail::ranged(P::inputDb, "inputDb", "Input", -18.0f, 18.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
         detail::ranged(P::outputDb, "outputDb", "Output", -18.0f, 12.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
         detail::ranged(P::ceilingDb, "ceilingDb", "Ceiling", -6.0f, 0.0f, -0.3f, Unit::dB, 1.0f, S::output, 3.0f),
@@ -531,8 +547,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::modSpeed(P::mod3Speed, "mod3Speed", "Mod 3 Speed"),
         detail::modSpeed(P::mod4Speed, "mod4Speed", "Mod 4 Speed"),
         // The Vocoder carrier's tilt per octave before the input's envelope is laid on it.
-        detail::ranged(P::carrierTilt, "carrierTilt", "Carrier Tilt", -6.0f, 6.0f, 0.0f, Unit::dB, 1.0f, S::engine,
-                       3.0f),
+        detail::mutates(0.30f, detail::ranged(P::carrierTilt, "carrierTilt", "Carrier Tilt", -6.0f, 6.0f, 0.0f,
+                                              Unit::dB, 1.0f, S::engine, 3.0f)),
         // MIDI: the chord stays when the keys are let go, until the next chord.
         detail::toggle(P::hold, "hold", "Hold", false, S::chords),
         detail::choice(P::tuning, "tuning", "Tuning", choices::tuning, 0, S::chords),

@@ -42,12 +42,12 @@ TEST_CASE("PluginProcessor renders every factory preset cleanly", "[plugin]") {
     proc.prepareToPlay(48000.0, 256);
 
     const auto& list = proc.presets.all();
-    REQUIRE(list.size() >= 36);
+    REQUIRE(list.size() >= 60);
     CHECK(proc.presets.all().size() == list.size());
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
-    for (int idx = 0; idx < 36; ++idx) {
+    for (int idx = 0; idx < 60; ++idx) {
         CAPTURE(idx, list[static_cast<std::size_t>(idx)].name);
         proc.presets.load(idx);
         midi.clear();

@@ -231,11 +231,13 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::quality, "quality", "Oversample", "", ParamKind::choice, 0.0f, 2.0f, 1.0f, 1.0f, kQualityLabels, false},
     {ParamId::outputGain, "outputGain", "Output", "dB", ParamKind::continuous, -24.0f, 12.0f, -3.0f, 1.0f},
     {ParamId::monoSubHz, "monoSubHz", "Mono Sub", "Hz", ParamKind::continuous, 20.0f, 180.0f, 95.0f, 0.0f},
+    {ParamId::touchPlay, "touchPlay", "Touch Play", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, kNoChoices, false},
 
 }};
 
-// Whole banks of eight for Push and other controllers, the macros first.
-static_assert(kParamCount == 88, "Valence keeps eleven banks of eight host parameters");
+// Eleven banks of eight musical parameters for Push and other controllers (macros first), plus the non-automatable
+// Touch Play player preference at the end.
+static_assert(kParamCount == 89, "Valence keeps eleven banks of eight musical parameters plus touchPlay");
 static_assert(static_cast<std::size_t>(ParamId::macro1) == 0, "the macros are the first bank");
 static_assert(static_cast<std::size_t>(ParamId::cutoff1) == 8,
               "the eight a controller reaches for next are the second bank");

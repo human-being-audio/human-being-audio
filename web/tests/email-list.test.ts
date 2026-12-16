@@ -744,8 +744,8 @@ void test("the monthly draft is for the calendar month before the run, on either
   assert.equal(await month(Date.UTC(2027, 2, 1)), "2027-02");
 });
 
-void test("the monthly route turns last month's paid releases into one unsent draft", async () => {
-  const slug = PAID_SLUGS.find(
+void test("the monthly route turns last month's releases into one unsent draft", async () => {
+  const slug = PRODUCT_SLUGS.find(
     (candidate) => readProductChangelog(candidate).length > 0
   );
   assert.ok(slug !== undefined);
@@ -792,7 +792,7 @@ void test("the monthly route makes no draft when a release's note can't be read,
       Response.json([
         {
           published_at: "2026-11-15T10:00:00Z",
-          tag_name: `${PAID_SLUGS[0]}/v99.0.0`,
+          tag_name: `${PRODUCT_SLUGS[0]}/v99.0.0`,
         },
       ]),
     () =>

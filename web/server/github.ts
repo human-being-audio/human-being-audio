@@ -89,7 +89,9 @@ export class Github extends Context.Service<
   {
     // Every open issue with this label, a page at a time, without the pull requests.
     readonly openIssues: (label: string) => Stream.Stream<Issue, GithubError>;
-    // Every published release, a page at a time: drafts and pre-releases left out.
+    // Every published release, a page at a time: drafts left out, pre-releases included.
+    readonly publishedReleases: Stream.Stream<GithubRelease, GithubError>;
+    // Every stable published release, a page at a time: drafts and pre-releases left out.
     readonly releases: Stream.Stream<GithubRelease, GithubError>;
     // The release with this tag, a draft included.
     readonly release: (
@@ -165,7 +167,7 @@ export const GithubLive = Layer.effect(
           );
         const published = rows
           .flatMap((row) => Option.toArray(Result.getSuccess(readRelease(row))))
-          .filter(({ draft, prerelease }) => !(draft || prerelease));
+          .filter(({ draft }) => !draft);
         return [
           published,
           rows.length < PER_PAGE ? Option.none() : Option.some(page + 1),
@@ -198,11 +200,16 @@ export const GithubLive = Layer.effect(
       Effect.mapError((cause) => new GithubError({ cause }))
     );
 
+    const publishedReleases = Stream.paginate(1, releasePage);
+
     return Github.of({
       openIssues,
+      publishedReleases,
       release,
       releaseFile,
-      releases: Stream.paginate(1, releasePage),
+      releases: publishedReleases.pipe(
+        Stream.filter(({ prerelease }) => !prerelease)
+      ),
     });
   })
 );

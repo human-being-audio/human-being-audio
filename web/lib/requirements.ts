@@ -102,13 +102,70 @@ export const NOT_OFFERED = list(
   )
 );
 
+export const TROUBLESHOOTING_PATH = "/support#troubleshooting";
+
+const runners = list(
+  Object.values(platforms).map((p) => RUNNER_NAMES[p.runner] ?? p.runner)
+);
+
+export interface HostVerificationRow {
+  readonly scope: string;
+  readonly target: string;
+  readonly detail: string;
+}
+
+// What release.yml actually validates on every release, and which DAW is checked directly.
+// Kept honest: hosts outside Ableton Live 12 rely on spec compliance and the automated validators.
+export const HOST_VERIFICATION: readonly HostVerificationRow[] = [
+  {
+    detail: `Ableton Live 12 on macOS, where every product’s editor footage is recorded.`,
+    scope: "Direct DAW testing",
+    target: "Ableton Live 12 (macOS)",
+  },
+  {
+    detail: `pluginval at strictness 10 on every VST3 and macOS Audio Unit on ${runners}.`,
+    scope: "Automated VST3 & AU",
+    target: "pluginval (strictness 10)",
+  },
+  {
+    detail: `Apple’s auval -strict on every macOS Audio Unit on ${RUNNER_NAMES[platforms.macos.runner] ?? platforms.macos.runner}.`,
+    scope: "Automated Audio Unit",
+    target: "auval (macOS)",
+  },
+  {
+    detail: `clap-validator on every CLAP bundle on ${RUNNER_NAMES[platforms.macos.runner] ?? platforms.macos.runner} and ${RUNNER_NAMES[platforms.linux.runner] ?? platforms.linux.runner}, plus our native CLAP host probe on all three platforms.`,
+    scope: "Automated CLAP",
+    target: "clap-validator & CLAP probe",
+  },
+  {
+    detail: `Every standalone app is launched and checked after installation on ${runners}.`,
+    scope: "Standalone app",
+    target: "macOS, Windows & Ubuntu",
+  },
+];
+
+export const CLAP_FOLDERS: readonly {
+  readonly platform: string;
+  readonly paths: readonly string[];
+}[] = [
+  {
+    paths: ["/Library/Audio/Plug-Ins/CLAP", "~/Library/Audio/Plug-Ins/CLAP"],
+    platform: platforms.macos.name,
+  },
+  {
+    paths: [String.raw`C:\Program Files\Common Files\CLAP`],
+    platform: platforms.windows.name,
+  },
+  {
+    paths: ["~/.clap", "/usr/lib/clap"],
+    platform: PLATFORM_NAMES.linux,
+  },
+];
+
 // What every release runs before it ships (release.yml), and the host used for the editor footage.
 export const testedHosts = (product: Pick<Product, "slug">): string[] => {
-  const runners = list(
-    Object.values(platforms).map((p) => RUNNER_NAMES[p.runner] ?? p.runner)
-  );
   const hosts = [
-    `pluginval at strictness 10 on every VST3 and macOS Audio Unit, auval on the Audio Unit and a launch of the app, on ${runners}, before each release`,
+    `pluginval at strictness 10 on every VST3 and macOS Audio Unit, auval on the Audio Unit, clap-validator on the CLAP and a launch of the app, on ${runners}, before each release`,
   ];
   const host = PRODUCT_MEDIA[product.slug]?.video?.editorHost;
   if (host !== undefined) {

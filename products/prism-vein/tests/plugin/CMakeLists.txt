@@ -1,5 +1,6 @@
 add_executable(pv_plugin_tests
-    PluginTests.cpp)
+    PluginTests.cpp
+    MutateTests.cpp)
 
 if(WIN32)
     target_sources(pv_plugin_tests PRIVATE

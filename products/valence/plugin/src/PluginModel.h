@@ -35,6 +35,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }
     double sampleRate() const override { return processor_.engine().sampleRate(); }
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override {
+        processor_.setTouchPlay(active, midiNote, chordMode);
+    }
 
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }

@@ -13,6 +13,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace pf {
@@ -35,7 +37,11 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
+    // Measures a candidate setting over the studio test signal so Mutate keeps level within bounds.
+    hba::core::Level signalLevel(const Params& params) const;
+
   private:
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     // The Imprint Cube's corners and their names are part of every step.
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;

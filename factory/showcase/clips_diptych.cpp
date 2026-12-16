@@ -33,7 +33,7 @@ std::vector<float> processWithDiptych(const fs::path& presetPath, double bpm, st
 
     dp::Engine engine;
     const int factor = dp::kQualityFactors[static_cast<std::size_t>(params.choice(dp::ParamId::quality))];
-    engine.prepare(kSr, kBlock, factor);
+    engine.prepare(kSr, factor);
     engine.setRoutes(parsed->routes);
     engine.setModCurves(parsed->curves);
     const int latency = engine.latencySamples();

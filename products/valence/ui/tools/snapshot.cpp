@@ -91,6 +91,10 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
 
     const vl::StageScope* stageScope() const override { return engine_ ? &engine_->stageScope() : nullptr; }
     double sampleRate() const override { return 48000.0; }
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) override {
+        if (engine_)
+            engine_->setTouchPlayState(active, midiNote, chordMode);
+    }
 
     float get(vl::ParamId id) const override { return params_[id]; }
     void set(vl::ParamId id, float real) override { params_[id] = vl::clampValue(vl::spec(id), real); }
@@ -234,6 +238,11 @@ int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShot
     hooks.note = [&model](bool on) { model.note(on); };
     hooks.setParam = [&model](int id, float v) { model.setParamLive(static_cast<vl::ParamId>(id), v); };
     hooks.openGestures = [&model] { return model.openGestures(); };
+    hooks.value = [&model](const std::string& key) -> std::optional<float> {
+        if (key == "sounding")
+            return model.sounding() ? 1.0f : 0.0f;
+        return std::nullopt;
+    };
     hooks.saveShots = saveShots;
     return hba::kit::runScript(in, editor.shell(), model, hooks);
 }

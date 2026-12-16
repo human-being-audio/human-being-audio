@@ -20,13 +20,14 @@ void PluginModel::setMacroName(int k, const std::string& name) {
 }
 
 namespace {
-// Quality is not in the snapshot, so a step for it would undo nothing and clear redo.
-bool inHistory(ParamId id) { return id != ParamId::quality; }
+// Quality and Touch Play are player settings, not in the snapshot, so a step for either would undo nothing and clear
+// redo.
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::touchPlay; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
-PluginModel::~PluginModel() = default;
+PluginModel::~PluginModel() { processor_.setTouchPlay(false, 48, 0); }
 
 bool PluginModel::presetParams(int index, Params& out) const {
     const auto& all = processor_.presets.all();

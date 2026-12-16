@@ -4,9 +4,9 @@ Design requirements for every Human Being Audio instrument and effect.
 
 **[Rule Zero — Originality by Design](HBA-Product-Standard.md#rule-zero)**
 
-Invent first. Engineer meticulously. Make it musical. A new product must give musicians a compelling reason to choose it over the strongest existing solution.
+Invent first. Engineer meticulously. Make it worth hearing. A new product must give anyone who works by ear, from producers and musicians to sound designers and post-production engineers, a compelling reason to choose it over the strongest existing solution.
 
-1. **Earn a place in the track.** Demonstrate a new musical possibility or a substantial improvement over the strongest alternative in a few bars.
+1. **Earn a place in the track.** Demonstrate a new possibility or a substantial improvement over the strongest alternative in a few bars or a single scene.
 
 2. **Sound good at the source.** Preserve the character with optional effects bypassed. Ship a varied, distinctive factory bank with eight expressive macros tailored to each preset.
 

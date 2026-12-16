@@ -3,26 +3,72 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 namespace dt {
 
 namespace {
 const juce::String kQualityId{"quality"};
+const juce::Identifier kRoutesProp{RouteCodec::routesProperty};
+const juce::Identifier kCurvesProp{"DatumModCurvesJson"};
+const juce::Identifier kParamType{"PARAM"};
+const juce::Identifier kIdProp{"id"};
+const juce::Identifier kValueProp{"value"};
+
+juce::ValueTree findParamNode(juce::ValueTree& session, std::string_view key) {
+    for (int i = 0; i < session.getNumChildren(); ++i) {
+        auto child = session.getChild(i);
+        if (child.hasType(kParamType) && child.getProperty(kIdProp).toString() == juce::String(std::string(key)))
+            return child;
+    }
+    return {};
+}
+
+// Before a session's tree replaces the parameters: a Datum 1.x session (no routes) has its parameters carried
+// to 2.0's meaning (Vel Punch as the Velocity route on Force, the full-velocity tones, the decays as times to
+// -60 dB) and its routes written.
+void migrateLegacySession(juce::ValueTree& session) {
+    if (session.hasProperty(kRoutesProp))
+        return;
+    const auto carry = [&session](std::string_view key, float lo, float hi, float scale) {
+        auto node = findParamNode(session, key);
+        if (!node.isValid())
+            return;
+        const float old = static_cast<float>(node.getProperty(kValueProp));
+        if (!std::isfinite(old))
+            return;
+        const auto id = findParam(key);
+        node.setProperty(kValueProp, clampValue(spec(*id), std::clamp(old, lo, hi) * scale), nullptr);
+    };
+    carry("beaterTone", 250.0f, 12000.0f, legacy::kBeaterFullVelocity);
+    carry("noiseHz", 400.0f, 14000.0f, legacy::kNoiseFullVelocity);
+    carry("fmDecayMs", 2.0f, 65.0f, legacy::kDecayToT60);
+    carry("noiseDecayMs", 3.0f, 120.0f, legacy::kDecayToT60);
+    float velToPunch = kDefaultVelToPunch;
+    if (auto node = findParamNode(session, "velToPunch"); node.isValid()) {
+        const float v = static_cast<float>(node.getProperty(kValueProp));
+        if (std::isfinite(v))
+            velToPunch = std::clamp(v, 0.0f, 1.0f);
+        session.removeChild(node, nullptr);
+    }
+    session.setProperty(kRoutesProp, juce::String(serializeRoutes(defaultRoutes(velToPunch))), nullptr);
+}
 } // namespace
 
 PluginProcessor::PluginProcessor()
     : StudioProcessor(hba::host::withSynthAndSidechainBuses(BusesProperties())),
       state(*this, nullptr, "Datum", hba::host::makeParameterLayout(kParamSpecs)), values_(state, kParamSpecs),
-      stateStore(state), clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
-                                    [this] { engine_.clearClickSample(); }),
-      presets(state, stateStore) {
+      curves(state, defaultModCurves(), CurveStore::Packed{kCurvesProp, &serializeModCurves, &parseModCurves}, true),
+      modulation(state), kick(state), clickStore([this](const ClickSample& s) { engine_.publishClickSample(s); },
+                                                 [this] { engine_.clearClickSample(); }),
+      presets(state, curves, modulation, kick) {
     state.addParameterListener(kQualityId, this);
 }
 
@@ -34,7 +80,7 @@ PluginProcessor::~PluginProcessor() {
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_.store(sampleRate > 8000.0 ? sampleRate : 48000.0, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    standaloneClock_.reset();
     cpuLoad.prepare(sampleRate_.load(std::memory_order_relaxed));
     prepareEngine();
 }
@@ -43,8 +89,10 @@ void PluginProcessor::prepareEngine() {
     const auto qIdx =
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(engineSampleRate(), blockSize_, kQualityFactors[qIdx]);
-    audioBundle_ = stateStore.all();
-    engine_.setPatch(audioBundle_);
+    audioKick_ = kick.get();
+    audioRoutes_ = modulation.routes();
+    audioCurves_ = curves.all();
+    engine_.setPatch({audioKick_.pitchCurve, audioKick_.ampCurve, audioKick_.pattern, audioRoutes_, audioCurves_});
     setLatencySamples(engine_.latencySamples());
 }
 
@@ -79,19 +127,6 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 void PluginProcessor::requestAudition(int slotIndex, float velocity) noexcept {
     pendingAuditionVel_.store(std::clamp(velocity, 0.05f, 1.0f), std::memory_order_relaxed);
     pendingAuditionSlot_.store(std::clamp(slotIndex, -1, kKitSlots - 1), std::memory_order_release);
-}
-
-Transport PluginProcessor::readTransport(int numSamples) {
-    Transport transport;
-    if (hba::host::readHostTransport(getPlayHead(), transport))
-        return transport;
-    if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / engineSampleRate()) * static_cast<double>(numSamples);
-    }
-    return transport;
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
@@ -132,8 +167,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const bool hasSc = hba::host::getSidechainPointers(*this, buffer, scInL, scInR);
 
     const Params params = values_.snapshot();
-    if (stateStore.pull(audioBundle_))
-        engine_.setPatch(audioBundle_);
+    bool patchChanged = kick.pull(audioKick_);
+    patchChanged = modulation.pull(audioRoutes_) || patchChanged;
+    patchChanged = curves.pull(audioCurves_) || patchChanged;
+    if (patchChanged)
+        engine_.setPatch({audioKick_.pitchCurve, audioKick_.ampCurve, audioKick_.pattern, audioRoutes_, audioCurves_});
 
     const int audSlot = pendingAuditionSlot_.exchange(-2, std::memory_order_acq_rel);
     if (audSlot >= -1) {
@@ -144,7 +182,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int ch = 2; ch < outChannels; ++ch)
         outBus.clear(ch, 0, numSamples);
 
-    const Transport transportStart = readTransport(numSamples);
+    Transport transportStart;
+    standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, transportStart,
+                                   engineSampleRate(), numSamples);
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (transportStart.bpm / 60.0) / engineSampleRate();
 
@@ -181,14 +221,16 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         return;
     // A Datum 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
     // does not have starts from its default (not from what this instance had).
-    StateStore::migrateLegacySession(session);
+    migrateLegacySession(session);
     ClickSample sample;
     // A malformed click child only loses the click: the parameters, curves and pattern still restore.
     ClickStore::decodeState(session, sample);
     state.replaceState(session);
     learn_.restore(session);
     clickStore.replace(std::move(sample));
-    stateStore.reloadFromState();
+    curves.reloadFromState();
+    modulation.reloadFromState();
+    kick.reloadFromState();
     resampler.invalidate();
     history = {};
 }

@@ -5,6 +5,7 @@
 #include "space.h"
 #include "tape_head.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
@@ -561,11 +562,15 @@ TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and
     const auto level = [](const std::vector<float>& x, double fromMs, double toMs) {
         return 20.0 * std::log10(rms(x, ms(fromMs), ms(toMs)) + 1.0e-12);
     };
-    for (const Case c : {Case{rm::DubRouting::single, rm::HeadPattern::quarter, 0.0f},
-                         Case{rm::DubRouting::multiTap, rm::HeadPattern::quarter, 0.0f},
-                         Case{rm::DubRouting::kronecker, rm::HeadPattern::quarter, 0.35f},
-                         Case{rm::DubRouting::kronecker, rm::HeadPattern::cascade, 0.7f},
-                         Case{rm::DubRouting::kronecker, rm::HeadPattern::wide, 0.35f}}) {
+    std::vector<Case> cases{
+        Case{rm::DubRouting::single, rm::HeadPattern::quarter, 0.0f},
+        Case{rm::DubRouting::multiTap, rm::HeadPattern::quarter, 0.0f},
+    };
+    for (const Case c : hba::core::test::sweep({Case{rm::DubRouting::kronecker, rm::HeadPattern::quarter, 0.35f},
+                                                Case{rm::DubRouting::kronecker, rm::HeadPattern::cascade, 0.7f},
+                                                Case{rm::DubRouting::kronecker, rm::HeadPattern::wide, 0.35f}}))
+        cases.push_back(c);
+    for (const Case c : cases) {
         rm::Params p = cleanEcho(250.0);
         p[rm::ParamId::headPattern] = static_cast<float>(c.pattern);
         const auto mode = rm::loopMode(c.routing, c.crossFeed, c.pattern);

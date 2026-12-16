@@ -388,3 +388,61 @@ TEST_CASE("Bench bounces at its on-render Quality and plays live as before", "[p
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("Backplane accepts optional mono/stereo sidechain and Side Env modulates main audio", "[plugin][sidechain]") {
+    bn::PluginProcessor proc;
+
+    juce::AudioProcessor::BusesLayout stereoSc;
+    stereoSc.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoSc.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoSc.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(proc.isBusesLayoutSupported(stereoSc));
+
+    juce::AudioProcessor::BusesLayout monoSc;
+    monoSc.inputBuses.add(juce::AudioChannelSet::mono());
+    monoSc.inputBuses.add(juce::AudioChannelSet::mono());
+    monoSc.outputBuses.add(juce::AudioChannelSet::stereo());
+    REQUIRE(proc.isBusesLayoutSupported(monoSc));
+
+    REQUIRE(proc.setBusesLayout(stereoSc));
+    proc.prepareToPlay(48000.0, 256);
+
+    // Parallel bypass lanes + Side Env -> Output Gain (-100%, i.e. -18 dB ducking when sidechain hits).
+    hba::host::setParameter(proc, "splitMode", 3.0f);
+    hba::host::setParameter(proc, "limit", 0.0f);
+    hba::host::setParameter(proc, "outputGain", 0.0f);
+    for (const auto* id : {"laneAMod1", "laneAMod2", "laneBMod1", "laneBMod2", "laneCMod1", "laneCMod2"})
+        hba::host::setParameter(proc, id, 0.0f);
+    bn::ModRoutes routes{};
+    routes[0] = bn::ModMatrix::route(bn::ModSource::sideEnv, bn::ParamId::outputGain, -1.0f);
+    proc.matrix.setRoutes(routes);
+
+    const auto runBlock = [&](float scAmp) {
+        juce::AudioBuffer<float> buf(4, 256);
+        juce::MidiBuffer midi;
+        double energy = 0.0;
+        for (int b = 0; b < 32; ++b) {
+            for (int i = 0; i < 256; ++i) {
+                const float mainS =
+                    0.4f * std::sin(2.0f * 3.14159265f * 220.0f * static_cast<float>(b * 256 + i) / 48000.0f);
+                const float scS =
+                    scAmp * std::sin(2.0f * 3.14159265f * 100.0f * static_cast<float>(b * 256 + i) / 48000.0f);
+                buf.setSample(0, i, mainS);
+                buf.setSample(1, i, mainS);
+                buf.setSample(2, i, scS);
+                buf.setSample(3, i, scS);
+            }
+            proc.processBlock(buf, midi);
+            if (b >= 24) {
+                for (int i = 0; i < 256; ++i)
+                    energy += static_cast<double>(buf.getSample(0, i)) * static_cast<double>(buf.getSample(0, i));
+            }
+        }
+        return std::sqrt(energy / (8.0 * 256.0));
+    };
+
+    const double silentScRms = runBlock(0.0f);
+    const double hotScRms = runBlock(0.95f);
+    CHECK(silentScRms > 0.15);
+    CHECK(hotScRms < silentScRms * 0.5); // Side Env ducks main output by > 6 dB
+}

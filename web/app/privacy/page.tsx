@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { STUDIO } from "../../lib/catalog.ts";
+import { isProductSlug, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
+import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import {
   formatDate,
   GITHUB_PRIVACY,
@@ -16,6 +17,11 @@ import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { run } from "../../server/runtime.ts";
+
+// The plug-ins that link instances over a Peer Bus, as far as the site lists them.
+const PEER_BUS = (["conduit", "crestline"] as const)
+  .filter((slug) => isProductSlug(slug))
+  .map((slug) => PRODUCTS_BY_SLUG[slug].name);
 
 export const metadata: Metadata = {
   ...pageMeta("/privacy"),
@@ -136,6 +142,13 @@ const PrivacyPage = async () => {
               details.
             </p>
             <p>
+              When you press Buy, our server sets one strictly necessary{" "}
+              <code>HttpOnly</code> cookie (<code>{BUYER_COOKIE}</code>) for 24
+              hours, scoped to <code>/thanks</code>, so only the browser that
+              started the checkout can open your download link when Polar sends
+              you back there.
+            </p>
+            <p>
               Links we post elsewhere carry tags in their address that say where
               they were posted, such as{" "}
               <code>?utm_source=youtube&amp;utm_medium=video</code>. If you
@@ -208,9 +221,10 @@ const PrivacyPage = async () => {
               check a license, look for updates or report how you use them. They
               keep presets, favorites and settings on your own computer, in the{" "}
               {STUDIO.publisher} folder of your Music folder, and in your
-              projects. Phase Weld and Peak Mantle instances on a Peer Bus find
-              each other through memory on your computer, never the network. The
-              What’s new, Manual and Source code links on a plugin’s About
+              projects.
+              {PEER_BUS.length > 0 &&
+                ` ${new Intl.ListFormat("en").format(PEER_BUS)} instances on a Peer Bus find each other through memory on your computer, never the network.`}{" "}
+              The What’s new, Manual and Source code links on a plugin’s About
               screen open your browser only when you click them; What’s new
               includes the installed version in the page’s URL fragment so the
               changelog highlights what is new since it.

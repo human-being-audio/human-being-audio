@@ -9,6 +9,10 @@ inputs:
     description: "'true' when the plan builds only Torus Glide's shared editor target (native.yml's windows_editor_only)."
     required: false
     default: 'false'
+  skip-tests:
+    description: "'true' on C++ pull requests: compiles every target (tests included) without running ctest."
+    required: false
+    default: 'false'
 
 # native.yml's windows job runs this once for each product of its batch, after setting up the runner. A status check
 # here reads this product's steps alone, so a failure stops this product and not the batch.
@@ -32,7 +36,7 @@ runs:
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $env:CCACHE_DIR, $env:CCACHE_STATSLOG
         Add-Content -LiteralPath $env:GITHUB_ENV -Value "HBA_CCACHE_SINCE=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
         Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "## $env:PRODUCT"
-    - uses: actions/cache/restore@v6
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: ccache
       with:
         path: .ccache
@@ -43,18 +47,19 @@ runs:
           ccache-windows-${{ inputs.product }}-
           ccache-windows-
     - id: tests
-      name: Build and test
+      name: ${{ inputs.skip-tests == 'true' && 'Build' || 'Build and test' }}
       shell: pwsh
       env:
         PRODUCT: ${{ inputs.product }}
         PRESET: ${{ inputs.product == 'torus-glide' && inputs.editor-only == 'true' && 'windows-editor' || 'ci' }}
-      run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET
+        SKIP_TESTS: ${{ inputs.skip-tests }}
+      run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET -NoTests:($env:SKIP_TESTS -eq 'true')
     - name: Report the ccache hit rate
       if: ${{ !cancelled() }}
       shell: bash
       run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py ccache'
     - name: Report the tests' times and failures
-      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+      if: ${{ !cancelled() && inputs.skip-tests != 'true' && steps.tests.outcome != 'skipped' }}
       shell: bash
       env:
         PRODUCT: ${{ inputs.product }}
@@ -62,8 +67,8 @@ runs:
       run: >-
         "$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit --outcome "$OUTCOME"
         "products/$PRODUCT/build/*/junit.xml"
-    - if: failure() && steps.tests.outcome == 'failure'
-      uses: actions/upload-artifact@v7
+    - if: failure() && inputs.skip-tests != 'true' && steps.tests.outcome == 'failure'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: junit-windows-${{ inputs.product }}
         path: products/${{ inputs.product }}/build/*/junit.xml
@@ -73,7 +78,7 @@ runs:
     # shared-editor build compiles one target, so its trimmed cache would lose the rest of Torus Glide's objects.
     - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true' &&
         !(inputs.product == 'torus-glide' && inputs.editor-only == 'true')
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .ccache
         key: ${{ steps.ccache.outputs.cache-primary-key }}

@@ -22,7 +22,7 @@ endif()
 
 if(AP_BUILD_PLUGIN)
     # The studio's preset bank needs JUCE and a product's identity, not this product: it is tested here once.
-    add_executable(ap-plugin-tests plugin/PluginTests.cpp
+    add_executable(ap-plugin-tests plugin/PluginTests.cpp plugin/MutateTests.cpp
         "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/PresetBankTests.cpp")
     hba_build_for_host_only(ap-plugin-tests)
     if(APPLE)

@@ -3,13 +3,14 @@ import type { Page } from "@playwright/test";
 
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
+import { LISTED_GUIDE } from "../../lib/guide.ts";
 import { UPDATED } from "../../lib/legal.ts";
 import { MEDIA_CACHE_CONTROL } from "../../lib/media-cache.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { organizationSameAs } from "../../lib/structured-data.ts";
 import { readReleasesForPage } from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
-import { fitsTheScreen, runSequentially } from "./helpers.ts";
+import { fitsTheScreen, paidOnly, runSequentially } from "./helpers.ts";
 
 interface ViolationRecord {
   blockedURI: string;
@@ -39,7 +40,7 @@ test("security headers are served on every route and interactive flows produce z
   request,
 }) => {
   await Promise.all(
-    ["/", "/plugins/tract-form", "/learn/pole-field"].map(async (path) => {
+    ["/", "/plugins/remanence", "/learn/pole-field"].map(async (path) => {
       const response = await request.get(path);
       expect(response.ok(), path).toBe(true);
       const headers = response.headers();
@@ -72,8 +73,8 @@ test("security headers are served on every route and interactive flows produce z
   await expect(page.locator("[data-backend]")).not.toHaveText("3D: loading…");
   expect(await readCspViolations(page)).toEqual([]);
 
-  await page.goto("/plugins/tract-form");
-  const audio = page.locator('figure[data-showcase="tract-form"] audio');
+  await page.goto("/plugins/remanence");
+  const audio = page.locator('figure[data-showcase="remanence"] audio');
   await expect(audio).toHaveCount(1);
   expect(await readCspViolations(page)).toEqual([]);
 
@@ -122,7 +123,7 @@ test("structured data includes Organization logo, Offer availability and dates, 
   const sitemapXml = await sitemapRes.text();
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.terms}</lastmod>`);
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.privacy}</lastmod>`);
-  expect(sitemapXml).toContain("/plugins/tract-form/changelog");
+  expect(sitemapXml).toContain("/plugins/remanence/changelog");
   expect(sitemapXml).toContain("/plugins/livecut-redux/changelog");
 
   await page.goto("/");
@@ -148,7 +149,7 @@ test("structured data includes Organization logo, Offer availability and dates, 
     sameAs: organizationSameAs(),
   });
 
-  await page.goto("/plugins/tract-form");
+  await page.goto("/plugins/remanence");
   const productLdText = await page
     .locator('script[type="application/ld+json"]')
     .textContent();
@@ -274,6 +275,29 @@ test("every plug-in links a full version history page with rewritten links, resp
   ).toBeVisible();
   await fitsTheScreen(page);
 
+  // Home page renders the "Which one should I get?" guide linking all use cases cleanly.
+  await page.goto("/");
+  const guide = page.locator("#guide");
+  await expect(guide.getByRole("heading", { level: 2 })).toHaveText(
+    "Which one should I get?"
+  );
+  await expect(guide.locator(".picker-card")).toHaveCount(LISTED_GUIDE.length);
+  expect(
+    await guide
+      .locator(".picker-item")
+      .evaluateAll((items) => items.map((item) => item.getAttribute("href")))
+  ).toEqual(
+    LISTED_GUIDE.flatMap(({ picks }) =>
+      picks.map(({ slug }) => `/plugins/${slug}`)
+    )
+  );
+  await fitsTheScreen(page);
+});
+
+test("paid plug-in pages before their release show no Buy, and their presets and manuals render whole", async ({
+  page,
+}) => {
+  paidOnly();
   // Unreleased paid product page shows no plain Buy button and links its changelog.
   await page.goto("/plugins/aperture");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
@@ -341,18 +365,6 @@ test("every plug-in links a full version history page with rewritten links, resp
   );
   await expect(page.locator(".manual-note")).toHaveCount(0);
   await expect(page.locator("#pages")).toBeVisible();
-  await fitsTheScreen(page);
-
-  // Home page renders the "Which one should I get?" guide linking all use cases cleanly.
-  await page.goto("/");
-  const guide = page.locator("#guide");
-  await expect(guide.getByRole("heading", { level: 2 })).toHaveText(
-    "Which one should I get?"
-  );
-  await expect(guide.locator(".picker-card")).toHaveCount(5);
-  await expect(
-    guide.locator('.picker-item[href="/plugins/aperture"]')
-  ).toHaveCount(1);
   await fitsTheScreen(page);
 });
 

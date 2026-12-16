@@ -232,7 +232,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     // (a finished render) is let go.
     virtual void restored() {}
 
-    void recordUndoBoundary() {
+    virtual void recordUndoBoundary() {
         if (!this->applyingSnapshot_)
             processor_.history.push(captureSnapshot());
     }

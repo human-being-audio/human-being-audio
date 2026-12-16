@@ -247,6 +247,25 @@ def long_guide_lines(root: Path = ROOT) -> list[str]:
             for number, line in enumerate(lines, 1) if len(line) > GUIDE_LINE_CAP]
 
 
+# Agents meet Rule Zero's motto in AGENTS.md, designers in the brief and the rules: a copy that drifts holds them to a
+# promise the Product Standard no longer makes.
+CREDO_SOURCE = "docs/HBA-Product-Standard.md"
+CREDO_COPIES = (AGENTS_GUIDE, "docs/HBA-Product-Brief.md", "docs/HBA-Product-Rules.md")
+_CREDO = re.compile(r"Invent first\. Engineer meticulously\. [^.*\n]+\.")
+
+
+def credo_drift(root: Path = ROOT) -> list[str]:
+    """Each copy of Rule Zero's motto that is missing or differs from the Product Standard's, with what it says."""
+    def motto(rel: str) -> str | None:
+        found = _CREDO.search((root / rel).read_text(encoding="utf-8"))
+        return found.group(0) if found else None
+
+    source = motto(CREDO_SOURCE)
+    if source is None:
+        return [f"{CREDO_SOURCE}: no 'Invent first. Engineer meticulously. ...' motto"]
+    return [f"{rel}: {said or 'no motto'}" for rel in CREDO_COPIES if (said := motto(rel)) != source]
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 
@@ -1874,7 +1893,7 @@ def touch_audition_gaps(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
         if not ref.is_file():
             continue
         params = {str(p.get("id", "")) for p in json.loads(ref.read_text(encoding="utf-8")).get("parameters", [])}
-        if "touchPlay" not in params or "padTouch" in params:
+        if "touchPlay" not in params:
             continue
         sources = sorted((root / f"products/{slug}/ui/src").glob("*.cpp"))
         texts = {path: path.read_text(encoding="utf-8") for path in sources}
@@ -2474,7 +2493,7 @@ def bare_unzip_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
 # Every merge-queue build starts with plan, and these jobs cover Linux, Windows, macOS and Livecut so no lane keeps
 # runners once the merge queue has dropped the build.
-QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows-modules", "windows")
 QUEUE_GUARD_REUSABLE = (
     ("macos", ".github/workflows/macos-product.yml", "plugin"),
     ("livecut", ".github/workflows/livecut.yml", "build"),
@@ -2947,11 +2966,16 @@ def release_workflows(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return sorted(found)
 
 
-def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
-    version beside it."""
+def _action_files(files: Iterable[str], root: Path) -> list[str]:
+    return sorted(path for path in files
+                  if ((path.startswith(_WORKFLOWS) and path.endswith((".yml", ".yaml")))
+                      or (path.startswith(".github/actions/") and path.endswith(("/action.yml", "/action.yaml"))))
+                  and (root / path).is_file())
+
+
+def _unpinned_actions_in(paths: Iterable[str], root: Path) -> list[str]:
     hits: list[str] = []
-    for path in release_workflows(files, root):
+    for path in paths:
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             use = _USES.match(line)
             if not use or use.group("action").startswith(("./", "docker://")):
@@ -2959,6 +2983,17 @@ def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[st
             if not (_PINNED_ACTION.match(use.group("action")) and _VERSION_COMMENT.match(use.group("comment"))):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
+
+
+def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
+    version beside it."""
+    return _unpinned_actions_in(release_workflows(files, root), root)
+
+
+def unpinned_workflow_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions any workflow or composite action takes by a tag or branch instead of by a commit SHA with its version."""
+    return _unpinned_actions_in(_action_files(files, root), root)
 
 
 WINDOWS_PINS = "cmake/windows-release.ps1"

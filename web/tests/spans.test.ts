@@ -39,6 +39,10 @@ const GITHUB: Calls<(typeof Github)["Service"]> = {
     "Github.issuePage",
     (github) => Stream.runDrain(github.openIssues("known issue")),
   ],
+  publishedReleases: [
+    "Github.releasePage",
+    (github) => Stream.runDrain(github.publishedReleases),
+  ],
   release: ["Github.release", (github) => github.release("datum/v1.0.0")],
   releaseFile: [
     "Github.releaseFile",
@@ -150,7 +154,7 @@ void test("every call a vendor service makes opens a span named for the service 
     ...spansOf(POLAR),
     ...spansOf(RESEND),
   ];
-  assert.equal(expected.length, 14);
+  assert.equal(expected.length, 15);
   for (const span of expected) {
     assert.ok(
       opened.has(span),

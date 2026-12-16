@@ -5,6 +5,7 @@
 
 #include <hba/core/hash.h>
 #include <hba/core/note_name.h>
+#include <hba/core/test_signals.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/kit/library.h>
 
@@ -62,6 +63,78 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         return hba::kit::measurePrint(left, right, kRate);
     };
     return true;
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params params = processor_.currentParams();
+    for (std::size_t i = 0; i < static_cast<std::size_t>(kParamCount) && i < values.size(); ++i) {
+        const auto id = static_cast<ParamId>(i);
+        params[id] = clampValue(spec(id), values[i]);
+    }
+    return signalLevel(params);
+}
+
+hba::core::Level PluginModel::signalLevel(const Params& params) const {
+    constexpr double kRate = 48000.0;
+    constexpr double kBpm = 140.0;
+    constexpr int kBlock = 256;
+    constexpr int kWarmupBlocks = 8;       // ~43 ms to prime Live/Auto transient capture before firing
+    constexpr int kMaxMeasureBlocks = 704; // ~3.75 s: covers a full 2-bar phrase plus Beat-1 release at 140 BPM
+    static const auto kDrums =
+        hba::core::testSignal(hba::core::TestSource::drums, kBlock * (kWarmupBlocks + kMaxMeasureBlocks), kRate, kBpm);
+    // Render long enough to reach the ballistic fusion apex and Beat-1 release for the patch's phrase span.
+    const double spanSec = resolvedSpanBeats(params.choice(ParamId::span)) * (60.0 / kBpm);
+    const double measureSec = std::clamp(spanSec + 0.25, 0.75, 3.75);
+    const int measureBlocks =
+        std::min(kMaxMeasureBlocks, std::max(1, static_cast<int>(std::ceil(measureSec * kRate / kBlock))));
+    const int totalBlocks = kWarmupBlocks + measureBlocks;
+
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(kRate, kBlock);
+    engine->setRoutes(processor_.routes());
+    engine->setModCurves(processor_.curves.all());
+    if (processor_.samples.hasSample())
+        engine->setUserSample(processor_.samples.copySample());
+    UserSample frozen;
+    if (processor_.copyActiveLiveSample(frozen))
+        engine->restoreFrozenLiveSample(frozen);
+
+    std::vector<float> left(static_cast<std::size_t>(kBlock * totalBlocks)), right(left.size());
+    std::vector<float> scL(left.size()), scR(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = kDrums[i * 2];
+        right[i] = kDrums[i * 2 + 1];
+        scL[i] = left[i];
+        scR[i] = right[i];
+    }
+
+    Params pWarm = params;
+    pWarm[ParamId::fire] = 0.0f;
+    pWarm[ParamId::latch] = 0.0f;
+    double ppq = 0.0;
+    for (int b = 0; b < kWarmupBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->process(pWarm, Transport{kBpm, ppq, true}, left.data() + at, right.data() + at, kBlock, scL.data() + at,
+                        scR.data() + at);
+        ppq += kBpm / 60.0 * kBlock / kRate;
+    }
+
+    Params pRun = params;
+    pRun[ParamId::fire] = 1.0f;
+    if (static_cast<TriggerMode>(pRun.choice(ParamId::trigger)) == TriggerMode::midi) {
+        const int note = std::clamp(static_cast<int>(std::lround(pRun[ParamId::targetNote])), 24, 84);
+        engine->noteOn(note);
+    }
+    const auto measureStart = static_cast<std::size_t>(kWarmupBlocks * kBlock);
+    const auto measureLen = static_cast<std::size_t>(measureBlocks * kBlock);
+    for (int b = kWarmupBlocks; b < totalBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->process(pRun, Transport{kBpm, ppq, true}, left.data() + at, right.data() + at, kBlock, scL.data() + at,
+                        scR.data() + at);
+        ppq += kBpm / 60.0 * kBlock / kRate;
+    }
+    return hba::core::measureLevel(std::span<const float>(left).subspan(measureStart, measureLen),
+                                   std::span<const float>(right).subspan(measureStart, measureLen), kRate);
 }
 
 bool PluginModel::loadSampleFile(const juce::File& file) {

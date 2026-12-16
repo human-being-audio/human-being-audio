@@ -1,4 +1,5 @@
 import studio from "../../studio.json" with { type: "json" };
+import { listsTier, PAID_PRODUCTS_LISTED } from "./listing.ts";
 
 export type Platform = "macos" | "windows" | "linux";
 export type ProductFamily = "instrument" | "effect" | "midi";
@@ -30,9 +31,10 @@ export type SculptureFormId =
 
 type CatalogSlug = keyof typeof studio.products;
 
-// A product the site lists: a page, a card, a manual, a changelog and a place in the store. It is
-// every product in studio.json without a "stage", and PRODUCT_DETAILS below is what makes it one, so
-// a product in development or an experiment needs nothing keyed by it anywhere under web/.
+// A released product: a page, a card, a manual, a changelog and a place in the store whenever the
+// site lists it (PRODUCT_SLUGS, below). It is every product in studio.json without a "stage", and
+// PRODUCT_DETAILS below is what makes it one, so a product in development or an experiment needs
+// nothing keyed by it anywhere under web/.
 export type ProductSlug = keyof typeof PRODUCT_DETAILS;
 
 export interface StudioProductMeta {
@@ -256,7 +258,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
+      "Includes 60 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",
@@ -630,7 +632,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 60 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   halide: {
     kind: "Wavetable, thru-zero FM & dual nonlinear-filter synthesizer",
@@ -763,20 +765,36 @@ const PRODUCT_DETAILS = {
   },
 } satisfies Partial<Record<CatalogSlug, ProductDetail>>;
 
-export const isProductSlug = (value: string): value is ProductSlug =>
+export const isReleasedSlug = (value: string): value is ProductSlug =>
   Object.hasOwn(PRODUCT_DETAILS, value);
 
-// In studio.json's order.
-export const PRODUCT_SLUGS: ProductSlug[] = Object.keys(studio.products).filter(
-  isProductSlug
-);
+// Every released product in studio.json's order, listed or not: what the release scripts read, and
+// what the tests holding each product's pages, manual and media to their contracts go through, so
+// a product hidden from the site still meets them when it comes back.
+export const RELEASED_SLUGS: ProductSlug[] = Object.keys(
+  studio.products
+).filter(isReleasedSlug);
+
+// The released products the site lists, with paid products listed or not (lib/listing.ts).
+export const listedSlugs = (paidListed: boolean): ProductSlug[] =>
+  RELEASED_SLUGS.filter((slug) =>
+    listsTier(studio.products[slug].tier, paidListed)
+  );
+
+// The products the site lists, in studio.json's order. Every page, card, feed, link and sale goes
+// through these, so a product left out has no page and nothing links to it.
+export const PRODUCT_SLUGS: ProductSlug[] = listedSlugs(PAID_PRODUCTS_LISTED);
+
+const LISTED = new Set<string>(PRODUCT_SLUGS);
+export const isProductSlug = (value: string): value is ProductSlug =>
+  LISTED.has(value);
 
 const CATALOG: Record<string, StudioProductMeta> = studio.products;
 export const isComposer = (slug: ProductSlug): boolean =>
   CATALOG[slug]?.kind === "composer";
 
 // studio.json's products and their stage, none for a released one: tests/lifecycle.test.ts holds
-// PRODUCT_SLUGS to the released ones.
+// RELEASED_SLUGS to the released ones.
 export const STAGES: ReadonlyMap<string, string | undefined> = new Map(
   Object.entries(CATALOG).map(([slug, { stage }]) => [slug, stage])
 );
@@ -940,7 +958,7 @@ const buildProduct = (slug: ProductSlug): Product => {
 };
 
 const BUILT: Partial<Record<ProductSlug, Product>> = Object.fromEntries(
-  PRODUCT_SLUGS.map((slug) => [slug, buildProduct(slug)])
+  RELEASED_SLUGS.map((slug) => [slug, buildProduct(slug)])
 );
 const isWhole = (
   built: Partial<Record<ProductSlug, Product>>
@@ -951,7 +969,13 @@ if (!isWhole(BUILT)) {
     "A product in PRODUCT_DETAILS is missing from studio.json's products: add it there, or remove its entry"
   );
 }
+// Every released product by its slug, listed or not: a page reaches one only by a slug the site
+// lists (isProductSlug, PRODUCTS).
 export const PRODUCTS_BY_SLUG: Record<ProductSlug, Product> = BUILT;
+
+export const RELEASED_PRODUCTS: Product[] = RELEASED_SLUGS.map(
+  (slug) => PRODUCTS_BY_SLUG[slug]
+);
 
 export const PRODUCTS: Product[] = PRODUCT_SLUGS.map(
   (slug) => PRODUCTS_BY_SLUG[slug]
@@ -986,7 +1010,7 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   roll: "Piano roll",
 };
 
-export const SCULPTURE_FORMS: SculptureForm[] = PRODUCTS.map(
+export const SCULPTURE_FORMS: SculptureForm[] = RELEASED_PRODUCTS.map(
   ({ form, slug }) => ({
     id: form,
     label: FORM_LABELS[form],

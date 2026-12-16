@@ -1,6 +1,7 @@
 // HTTP response security headers attached via next.config.ts. Framing protection is enforced
-// immediately; the broader resource CSP starts in report-only mode so every third-party and
-// interactive path (WebGPU, AudioWorklet blobs, Vercel Analytics, Polar checkout) can be observed
+// immediately; the broader resource CSP reports violations to /api/csp-report (both legacy
+// report-uri and modern Reporting-Endpoints / report-to) so every third-party and interactive
+// path (WebGPU, AudioWorklet blobs, Vercel Analytics, Polar checkout) can be observed cleanly
 // before flipping the header name to Content-Security-Policy.
 
 export interface SecurityHeader {
@@ -11,6 +12,9 @@ export interface SecurityHeader {
 export interface SecurityHeaderOptions {
   readonly isDev?: boolean;
 }
+
+export const CSP_REPORT_PATH = "/api/csp-report";
+export const CSP_REPORT_GROUP = "csp-endpoint";
 
 export const buildCspReportOnly = ({
   isDev = false,
@@ -36,6 +40,8 @@ export const buildCspReportOnly = ({
     "worker-src 'self' blob:",
     "connect-src 'self' https://vitals.vercel-insights.com https://va.vercel-scripts.com",
     "form-action 'self' https://polar.sh https://buy.polar.sh https://sandbox.polar.sh https://sandbox-api.polar.sh",
+    `report-uri ${CSP_REPORT_PATH}`,
+    `report-to ${CSP_REPORT_GROUP}`,
   ].join("; ");
 };
 
@@ -49,6 +55,18 @@ export const buildSecurityHeaders = ({
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
+  {
+    key: "Reporting-Endpoints",
+    value: `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`,
+  },
+  ...(isDev
+    ? []
+    : [
+        {
+          key: "Strict-Transport-Security",
+          value: "max-age=63072000; includeSubDomains",
+        },
+      ]),
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   {
     key: "Content-Security-Policy-Report-Only",

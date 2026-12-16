@@ -75,6 +75,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::size_t cursor_ = 0;
     double ppq_ = 0.0;
     bool playing_ = false;
+    int renderStep_ = -1;
 };
 
 } // namespace co::ui

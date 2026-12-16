@@ -17,6 +17,7 @@
 #include "engine/EngineTelemetry.h"
 #include "engine/ModulationRuntime.h"
 #include "engine/PadGate.h"
+#include "engine/Primitives.h"
 #include "engine/WetHold.h"
 
 #include <hba/core/history.h>
@@ -193,7 +194,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     livecut::spectral::Packet* collectingPacket = nullptr;
     bool collectingAfter = false, haveDelayedDisplay = false;
     livecut::spectral::DisplaySnapshot delayedDisplay, chunkDisplay;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> spectralMix{1.0f};
+    livecut::engine::LinearSmoother spectralMix{1.0f};
     // Lifecycle-only mutex-protected stop handle; audio never acquires this lock.
     mutable std::mutex stopHandleMutex;
     std::shared_ptr<const livecut::spectral::StopHandle> activeStopPublication;

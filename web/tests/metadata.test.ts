@@ -3,9 +3,24 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
-import { lessons } from "../lib/lessons.ts";
-import { lessonCard, pageMeta, pluginCard } from "../lib/metadata.ts";
+import manifest from "../app/manifest.ts";
+import { course } from "../lib/blind-corner.ts";
+import { RELEASED_PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
+import { guidesDescription, lessons } from "../lib/lessons.ts";
+import { manualDocument } from "../lib/manual-document.ts";
+import {
+  lessonCard,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_TITLE_LENGTH,
+  pageMeta,
+  pluginCard,
+  productPageDescription,
+  productPageTitle,
+  ROOT_SHARE_IMAGE,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  TITLE_SUFFIX,
+} from "../lib/metadata.ts";
 
 const app = new URL("../app/", import.meta.url);
 const ROUTE_FILE_PATTERN = /(?:^|\/)(?:page\.tsx|layout\.tsx)$/u;
@@ -23,8 +38,17 @@ const routeFiles = readdirSync(app, { encoding: "utf-8", recursive: true })
   ]);
 
 void test("every route's canonical path comes from pageMeta, so its og:url matches it", () => {
-  const learnMeta = pageMeta("/learn");
+  const learnMeta = pageMeta("/learn", null);
   assert.deepEqual(learnMeta.openGraph?.url, learnMeta.alternates?.canonical);
+  assert.equal(learnMeta.openGraph?.images, undefined);
+
+  const aboutMeta = pageMeta("/about");
+  assert.deepEqual(aboutMeta.openGraph?.images, [ROOT_SHARE_IMAGE]);
+  assert.deepEqual(aboutMeta.twitter, {
+    card: "summary_large_image",
+    images: [{ alt: ROOT_SHARE_IMAGE.alt, url: ROOT_SHARE_IMAGE.url }],
+  });
+
   for (const [file, source] of routeFiles) {
     assert.doesNotMatch(
       source,
@@ -41,17 +65,130 @@ void test("every route's canonical path comes from pageMeta, so its og:url match
   }
 });
 
+void test("favicon.ico, apple-icon.png and web manifest exist with valid formats", () => {
+  const ico = readFileSync(new URL("favicon.ico", app));
+  assert.deepEqual(ico.subarray(0, 4), Buffer.from([0x00, 0x00, 0x01, 0x00]));
+  assert.ok(
+    ico.readUInt16LE(4) >= 2,
+    "favicon.ico should carry multiple sizes"
+  );
+
+  const apple = readFileSync(new URL("apple-icon.png", app));
+  assert.deepEqual(apple.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+  const data = manifest();
+  assert.equal(data.start_url, "/");
+  assert.ok(Array.isArray(data.icons) && data.icons.length >= 2);
+});
+
+const assertSnippetBudgets = (
+  route: string,
+  title: string,
+  description: string
+) => {
+  const rendered = title.includes("Human Being Audio")
+    ? title
+    : `${title}${TITLE_SUFFIX}`;
+  assert.ok(
+    rendered.length > 0 && rendered.length <= MAX_TITLE_LENGTH,
+    `${route}: title is ${rendered.length} chars (max ${MAX_TITLE_LENGTH}): "${rendered}"`
+  );
+  assert.ok(
+    description.length > 0 && description.length <= MAX_DESCRIPTION_LENGTH,
+    `${route}: description is ${description.length} chars (max ${MAX_DESCRIPTION_LENGTH}): "${description}"`
+  );
+};
+
+void test("every indexable page stays within 60-character titles and 160-character descriptions", () => {
+  assertSnippetBudgets("/", SITE_TITLE, SITE_DESCRIPTION);
+
+  for (const product of RELEASED_PRODUCTS) {
+    assertSnippetBudgets(
+      `/plugins/${product.slug}`,
+      productPageTitle(product),
+      productPageDescription(product)
+    );
+    const manual = manualDocument(product.slug);
+    assertSnippetBudgets(
+      `/plugins/${product.slug}/manual`,
+      manual.title,
+      manual.description
+    );
+    assertSnippetBudgets(
+      `/plugins/${product.slug}/changelog`,
+      `${product.name} version history`,
+      `Full version history and release notes for ${product.name} through 9.9.9, rendered directly from the repository release notes.`
+    );
+  }
+
+  for (const lesson of lessons) {
+    const product = PRODUCTS_BY_SLUG[lesson.slug];
+    assertSnippetBudgets(
+      `/learn/${lesson.slug}`,
+      `${lesson.title} · ${product.name}`,
+      lesson.intro
+    );
+  }
+  for (const chapter of course) {
+    assertSnippetBudgets(
+      `/learn/blind-corner/${chapter.slug}`,
+      `${chapter.title} · Blind Corner`,
+      chapter.intro
+    );
+  }
+
+  const staticPages = [
+    "about/page.tsx",
+    "faq/page.tsx",
+    "support/page.tsx",
+    "press/page.tsx",
+    "privacy/page.tsx",
+    "terms/page.tsx",
+    "how-we-build/page.tsx",
+  ];
+  for (let listed = 1; listed <= lessons.length; listed += 1) {
+    for (const chapters of [0, course.length]) {
+      assertSnippetBudgets(
+        `/learn with ${listed} guides and ${chapters} chapters`,
+        "Field Guides",
+        guidesDescription(listed, chapters)
+      );
+    }
+  }
+  for (const file of staticPages) {
+    const source = readFileSync(new URL(file, app), "utf-8");
+    const titleMatch = /\btitle:\s*(?:"(?<dq>[^"]+)"|`(?<bt>[^`]+)`)/u.exec(
+      source
+    );
+    const descMatch =
+      /\bdescription:\s*(?:\n\s*)?(?:"(?<dq>[^"]+)"|`(?<bt>[^`]+)`)/u.exec(
+        source
+      );
+    const title = (
+      titleMatch?.groups?.dq ??
+      titleMatch?.groups?.bt ??
+      ""
+    ).trim();
+    const description = (descMatch?.groups?.dq ?? descMatch?.groups?.bt ?? "")
+      .replaceAll(/\$\{[^}]+\}/gu, "30")
+      .trim();
+    assertSnippetBudgets(`/${file}`, title, description);
+  }
+});
+
 void test("every share image's alt says what that card shows, not the studio in general", () => {
   const images = readdirSync(app, { encoding: "utf-8", recursive: true })
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => OG_IMAGE_PATTERN.test(file));
-  const alts = new Set(PRODUCTS.map((product) => pluginCard(product).alt));
+  const alts = new Set(
+    RELEASED_PRODUCTS.map((product) => pluginCard(product).alt)
+  );
   assert.equal(
     alts.size,
-    PRODUCTS.length,
+    RELEASED_PRODUCTS.length,
     "two plug-ins' share cards have the same alt"
   );
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     assert.ok(pluginCard(product).alt.startsWith(`${product.name}, `));
   }
   for (const file of images) {

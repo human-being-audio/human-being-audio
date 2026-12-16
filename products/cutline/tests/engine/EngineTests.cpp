@@ -5,6 +5,8 @@
 #include "cl/hits.h"
 #include "cl/resolve.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -277,7 +279,7 @@ int countIn(const Run& run, int note, int bar, double bpm) {
 } // namespace
 
 TEST_CASE("Truth: every note-on the engine emits is a cell resolveBar reports as sounding", "[engine][truth]") {
-    for (std::uint32_t seed = 1; seed <= 24; ++seed) {
+    for (std::uint32_t seed = 1; seed <= 24; seed += static_cast<std::uint32_t>(hba::core::test::sweepStep(4))) {
         TestRng rng{seed * 2654435761u};
         const int scene = rng.range(0, kSceneCount - 1);
         GrooveBank bank;

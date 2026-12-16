@@ -81,14 +81,14 @@ TEST_CASE("Datum plugin loads all 36 presets and recalls full state including sp
 
     // Mutate state + splines + pattern, save, and verify exact recall in fresh instance
     proc.presets.load(3);
-    auto pitch = proc.stateStore.pitchCurve();
+    auto pitch = proc.kick.pitchCurve();
     hba::dsp::insertEnvelopeNode(pitch, 0.14f, 0.48f, -0.55f, hba::dsp::EnvSegment::exp);
-    proc.stateStore.setPitchCurve(pitch);
+    proc.kick.setPitchCurve(pitch);
 
-    auto pat = proc.stateStore.pattern();
+    auto pat = proc.kick.pattern();
     pat.slots[1].tuneOffsetSt = -2.5f;
     pat.steps[5] = {102, 2, 3};
-    proc.stateStore.setPattern(pat);
+    proc.kick.setPattern(pat);
 
     juce::MemoryBlock blob;
     proc.getStateInformation(blob);
@@ -98,8 +98,8 @@ TEST_CASE("Datum plugin loads all 36 presets and recalls full state including sp
     restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
 
     CHECK(restored.presets.currentName() == proc.presets.currentName());
-    CHECK(restored.stateStore.pitchCurve() == pitch);
-    CHECK(restored.stateStore.pattern() == pat);
+    CHECK(restored.kick.pitchCurve() == pitch);
+    CHECK(restored.kick.pattern() == pat);
     CHECK(restored.currentParams()[dt::ParamId::tuneHz] ==
           Approx(proc.currentParams()[dt::ParamId::tuneHz]).margin(0.05f));
 }
@@ -145,7 +145,7 @@ TEST_CASE("Datum session recalls the imported click after its source is removed"
     std::array<float, 256> samples{};
     samples[42] = -0.7f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 44100));
-    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.stateStore.all()));
+    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.currentPatch()));
     const auto expected = source.clickStore.copySample();
     juce::MemoryBlock saved;
     source.getStateInformation(saved);
@@ -174,7 +174,7 @@ TEST_CASE("datum loads a dropped click folded to mono, normalised, its NaN silen
     interleaved[2u * 100u] = 0.5f;
     interleaved[2u * 300u + 1u] = std::numeric_limits<float>::quiet_NaN();
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), interleaved, 2, 48000));
-    REQUIRE(proc.clickStore.loadAudioFile(wav.getFile(), proc.currentParams(), proc.stateStore.all()));
+    REQUIRE(proc.clickStore.loadAudioFile(wav.getFile(), proc.currentParams(), proc.currentPatch()));
     const auto click = proc.clickStore.copySample();
     CHECK(click.sampleRate == 48000.0);
     REQUIRE(click.mono.size() > 300u);
@@ -184,7 +184,7 @@ TEST_CASE("datum loads a dropped click folded to mono, normalised, its NaN silen
     juce::TemporaryFile slow(".wav");
     REQUIRE(hba::core::writeWavFloat(slow.getFile().getFullPathName().toStdString(), std::vector<float>(256, 0.5f), 1,
                                      4000));
-    CHECK_FALSE(proc.clickStore.loadAudioFile(slow.getFile(), proc.currentParams(), proc.stateStore.all()));
+    CHECK_FALSE(proc.clickStore.loadAudioFile(slow.getFile(), proc.currentParams(), proc.currentPatch()));
 }
 
 TEST_CASE("datum renders a mono host block beyond the prepared size", "[plugin][oversized]") {
@@ -407,9 +407,9 @@ TEST_CASE("Automation never cancels the WAV export; a change that holds, a new c
         // Steps recalled behind the editor's back (a session or a host preset) are another loop too.
         model.startExport(ExportKind::loop);
         REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
-        auto pattern = processor.stateStore.pattern();
+        auto pattern = processor.kick.pattern();
         pattern.steps[5].velocity = static_cast<std::uint8_t>(pattern.steps[5].velocity == 0 ? 100 : 0);
-        processor.stateStore.setPattern(pattern);
+        processor.kick.setPattern(pattern);
         model.refreshVisuals();
         juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
         CHECK(exportReaches(model, ExportKind::loop, ExportState::idle));

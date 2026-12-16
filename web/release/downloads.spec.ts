@@ -6,11 +6,13 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { Schema } from "effect";
 
 import studio from "../../studio.json" with { type: "json" };
 import { isProductSlug, PLATFORMS, PRODUCT_SLUGS } from "../lib/catalog.ts";
-import type { Platform } from "../lib/catalog.ts";
+import type { Platform, ProductSlug } from "../lib/catalog.ts";
+import { OPT_IN_FIELD } from "../lib/email-list.ts";
 import { ReleaseManifest } from "../server/release-manifest.ts";
 
 // release.json as the site reads it, from a release of a product the site lists.
@@ -31,6 +33,43 @@ const ReleaseAssets = Schema.fromJsonString(
   })
 );
 
+const StoreStatus = Schema.Struct({
+  items: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      configured: Schema.Boolean,
+      product: Schema.NullOr(
+        Schema.Struct({
+          benefits: Schema.Array(Schema.String),
+          checkout_fields: Schema.optional(
+            Schema.Array(
+              Schema.Struct({
+                required: Schema.Boolean,
+                slug: Schema.String,
+                type: Schema.String,
+              })
+            )
+          ),
+          is_archived: Schema.Boolean,
+          is_recurring: Schema.Boolean,
+          name: Schema.optional(Schema.String),
+          prices: Schema.Array(
+            Schema.Struct({
+              amount_type: Schema.String,
+              is_archived: Schema.Boolean,
+              price_amount: Schema.Finite,
+              price_currency: Schema.String,
+            })
+          ),
+        })
+      ),
+    })
+  ),
+  polar: Schema.NullOr(Schema.Int),
+  server: Schema.Literals(["production", "sandbox"]),
+  token: Schema.Boolean,
+});
+
 // The button labels the catalogue renders, in its order.
 const platforms: readonly (readonly [Platform, string])[] = [
   ["macos", PLATFORMS.macos],
@@ -39,7 +78,92 @@ const platforms: readonly (readonly [Platform, string])[] = [
 ];
 const tag = process.env.RELEASE_TAG ?? "";
 const repo = new URL(studio.repository).pathname.slice(1);
-const state: { record: typeof Manifest.Type | null } = { record: null };
+const state: {
+  record: typeof Manifest.Type | null;
+  storeVerified: boolean;
+} = { record: null, storeVerified: false };
+
+const verifyStoreCanSell = async (
+  request: APIRequestContext,
+  product: ProductSlug
+): Promise<void> => {
+  const settings = studio.products[product];
+  const expectedPrice =
+    "price" in settings && typeof settings.price === "number"
+      ? settings.price * 100
+      : null;
+  const currency = studio.store.currency.toUpperCase();
+  const statusUrl = new URL("/api/store", studio.website).href;
+  // /api/store caches Polar's answer for 60 seconds; poll up to 90 seconds so a fresh deployment or
+  // store update is never rejected by a warm edge entry.
+  await expect
+    .poll(
+      async (): Promise<string | null> => {
+        const response = await request.get(statusUrl, {
+          headers: { Accept: "application/json" },
+        });
+        if (response.status() !== 200) {
+          return `${statusUrl} answered ${response.status()}`;
+        }
+        const report = Schema.decodeUnknownSync(StoreStatus)(
+          await response.json()
+        );
+        if (report.server !== "production") {
+          return `${statusUrl} reports server=${report.server}, expected production`;
+        }
+        if (!report.token || report.polar !== 200) {
+          return `${statusUrl} reports token=${report.token}, polar=${report.polar}`;
+        }
+        const item = report.items[product];
+        if (item === undefined || !item.configured || item.product === null) {
+          return `${settings.name} (${product}) is not configured and live in ${statusUrl}`;
+        }
+        const live = item.product;
+        if (live.is_archived || live.is_recurring) {
+          return `${settings.name} is archived=${live.is_archived}, recurring=${live.is_recurring} in Polar`;
+        }
+        const activePrices = live.prices.filter(
+          (price) =>
+            !price.is_archived &&
+            price.price_currency.toUpperCase() === currency
+        );
+        const matchingPrice =
+          expectedPrice !== null &&
+          activePrices.length > 0 &&
+          activePrices.every(
+            (price) =>
+              price.amount_type === "fixed" &&
+              price.price_amount === expectedPrice
+          );
+        if (!matchingPrice) {
+          return `${settings.name} has no matching fixed ${currency} price in Polar`;
+        }
+        if (live.benefits.length === 0) {
+          return `${settings.name} grants no download benefit in Polar`;
+        }
+        const optIn = live.checkout_fields?.find(
+          (field) => field.slug === OPT_IN_FIELD
+        );
+        if (
+          optIn === undefined ||
+          optIn.type !== "checkbox" ||
+          optIn.required
+        ) {
+          return `${settings.name} does not offer an optional ${OPT_IN_FIELD} checkbox at checkout`;
+        }
+        if (live.name !== undefined && live.name !== settings.name) {
+          return `${settings.name} is named "${live.name}" in Polar instead of "${settings.name}"`;
+        }
+        return null;
+      },
+      {
+        intervals: [10_000],
+        message: `Waiting for ${settings.name} to be sellable in ${statusUrl}`,
+        timeout: 90_000,
+      }
+    )
+    .toBeNull();
+};
 
 const ghRelease = (...args: string[]): string =>
   execFileSync("gh", ["release", ...args, "--repo", repo], {
@@ -95,6 +219,7 @@ test.beforeAll(async () => {
 for (const [os, label] of platforms) {
   test(`live ${label} button delivers the immutable release asset, or the store sells it`, async ({
     page,
+    request,
   }, info) => {
     test.setTimeout(5 * 60_000);
     if (state.record === null) {
@@ -156,6 +281,10 @@ for (const [os, label] of platforms) {
       );
       // Each Buy request opens a checkout, so crawlers must not follow it.
       expect(await buy.getAttribute("rel")).toBe("nofollow");
+      if (!state.storeVerified) {
+        await verifyStoreCanSell(request, product);
+        state.storeVerified = true;
+      }
       console.log(
         `${label}: ${file} is sold through the store and absent from the public release`
       );

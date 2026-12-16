@@ -2,7 +2,7 @@
 // is in the spotlight. Nothing here is set by hand per release: a launch is new by its first
 // release's date, and the featured plug-in changes by the week.
 import type { Product, ProductSlug, Shelf } from "./catalog.ts";
-import { PRODUCT_SLUGS, PRODUCTS, SHELVES } from "./catalog.ts";
+import { isProductSlug, PRODUCT_SLUGS, PRODUCTS, SHELVES } from "./catalog.ts";
 import type { ProductRelease } from "./releases.ts";
 
 const DAY_MS = 86_400_000;
@@ -27,8 +27,8 @@ export interface StockedShelf {
   products: Product[];
 }
 
-// Every shelf with its plug-ins, the newest in the catalogue first: studio.json lists products in
-// the order they joined it.
+// Every shelf the site has a plug-in for, with its plug-ins, the newest in the catalogue first:
+// studio.json lists products in the order they joined it.
 export const STOCKED_SHELVES: readonly StockedShelf[] = SHELVES.map(
   (shelf) => ({
     products: PRODUCTS.filter(
@@ -36,7 +36,7 @@ export const STOCKED_SHELVES: readonly StockedShelf[] = SHELVES.map(
     ).toReversed(),
     shelf,
   })
-);
+).filter(({ products }) => products.length > 0);
 
 // Whole days from a release's date (YYYY-MM-DD, UTC) to now; NaN when the date is unknown.
 const daysSince = (day: string, now: Date): number =>
@@ -95,12 +95,15 @@ export const spotlightList = (
   };
 };
 
-// Whose week it is: FEATURED in turn, passing over any the list beside it already shows.
+// Whose week it is: FEATURED in turn, passing over any the list beside it already shows and any the
+// site doesn't list.
 export const featuredOn = (
   now: Date,
   listed: readonly ProductSlug[] = []
 ): ProductSlug | undefined => {
-  const picks = FEATURED.filter((slug) => !listed.includes(slug));
+  const picks = FEATURED.filter(
+    (slug) => isProductSlug(slug) && !listed.includes(slug)
+  );
   if (picks.length === 0) {
     return undefined;
   }

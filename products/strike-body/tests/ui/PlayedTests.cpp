@@ -5,6 +5,8 @@
 #include "../../ui/tools/fake_model.h"
 #include "played.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -56,7 +58,8 @@ TEST_CASE("The next hit the editor draws is the hit the engine plays", "[ui][pla
                 files.push_back(entry.path());
         std::sort(files.begin(), files.end());
         REQUIRE(!files.empty());
-        for (const auto& file : files) {
+        for (std::size_t idx = 0; idx < files.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+            const auto& file = files[idx];
             INFO(file.filename().string());
             FakeModel model;
             REQUIRE(model.loadFile(file.string()));

@@ -38,7 +38,7 @@ class Engine {
     Engine& operator=(const Engine&) = delete;
 
     // Allocates the filters' delay lines and the limiter's buffers. Call outside the audio thread.
-    void prepare(double sampleRate, int maxBlockSize, int oversamplingFactor = 4);
+    void prepare(double sampleRate, int oversamplingFactor = 4);
     void reset() noexcept HBA_NONBLOCKING;
     // Empties what the effect holds of its input and keeps the notes and controllers: a host's bypass ends
     // with nothing from before it.

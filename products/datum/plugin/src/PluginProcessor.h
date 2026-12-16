@@ -2,16 +2,18 @@
 #pragma once
 
 #include "ClickStore.h"
-#include "dt/params.h"
+#include "KickStore.h"
 #include "Presets.h"
 #include "Resampler.h"
-#include "StateStore.h"
+#include "RouteStore.h"
 #include "Telemetry.h"
 #include "dt/engine.h"
+#include "dt/params.h"
 
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
@@ -23,7 +25,6 @@
 #include <array>
 #include <atomic>
 #include <string>
-#include <vector>
 
 namespace dt {
 
@@ -48,6 +49,18 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }
+    Patch currentPatch() const {
+        const auto k = kick.get();
+        return {k.pitchCurve, k.ampCurve, k.pattern, modulation.routes(), curves.all()};
+    }
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) {
+        modulation.setRoutes(routes);
+        resampler.invalidate();
+    }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
+
     double lastBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
     // The rate the engine runs at, for the editor's pictures of its filters and for exports.
     double engineSampleRate() const noexcept { return sampleRate_.load(std::memory_order_relaxed); }
@@ -55,11 +68,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     // Lock-free UI audition request processed on next audio callback.
     void requestAudition(int slotIndex, float velocity) noexcept;
 
-    // One undo step's state: everything a preset carries (the parameters, the patch with its routes, maps
-    // and curves, the macros' names) and the preset's name.
+    // One undo step's state: everything a preset carries (the parameters, the kick's envelopes and pattern, the
+    // routes with their maps, the modulators' curves, the macros' names) and the preset's name.
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
-        AudioStateBundle bundle{};
+        KickState kick{};
+        ModRoutes routes = defaultRoutes();
+        ModCurves curves = defaultModCurves();
         MacroNames macroNames = defaultMacroNames();
         std::string presetName;
 
@@ -77,7 +92,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     Engine engine_;
 
   public:
-    StateStore stateStore;
+    CurveStore curves;
+    RouteStore modulation;
+    KickStore kick;
     ClickStore clickStore;
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { resampler.invalidate(); }};
@@ -89,15 +106,16 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
-    Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::AuxSidechainExtension auxSidechainExt_;
     std::atomic<double> sampleRate_{48000.0}; // written in prepareToPlay, read by the editor and the audio thread
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock standaloneClock_{172.0};
 
-    AudioStateBundle audioBundle_{};
+    KickState audioKick_{};
+    ModRoutes audioRoutes_ = defaultRoutes();
+    ModCurves audioCurves_ = defaultModCurves();
     std::array<float, 1024> monoScratchR_{};
     std::array<float, 1024> scScratchL_{};
     std::array<float, 1024> scScratchR_{};

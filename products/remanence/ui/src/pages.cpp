@@ -19,8 +19,10 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     hba::kit::MacroBarStatus status;
     status.key = [&context] {
         const auto& v = context.model.visuals().engine;
+        const int rq = context.model.renderQuality ? context.model.renderQuality() : -1;
         return static_cast<float>(v.note) * 31.0f + (v.noteHeld ? 0.5f : 0.0f) +
-               context.model.get(ParamId::glide) * 0.11f;
+               context.model.get(ParamId::glide) * 0.11f + context.model.get(ParamId::quality) * 0.23f +
+               static_cast<float>(rq) * 0.37f;
     };
     status.text = [&context] {
         const auto& v = context.model.visuals().engine;

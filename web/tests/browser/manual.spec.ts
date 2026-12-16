@@ -14,12 +14,13 @@ const COPY = { newest: false, version: "9.8.7" };
 test("a track example takes the player straight to a control in the closed reference", async ({
   page,
 }) => {
-  await page.goto("/plugins/diptych");
+  // Sendust: a free plug-in, listed whichever way lib/listing.ts is set.
+  await page.goto("/plugins/remanence");
   await page
     .locator("#presets")
     .getByRole("link", { name: /track examples/iu })
     .click();
-  await expect(page).toHaveURL(/\/plugins\/diptych\/manual#examples$/u);
+  await expect(page).toHaveURL(/\/plugins\/remanence\/manual#examples$/u);
   await expect(
     page
       .getByRole("navigation", { name: "Contents" })
@@ -27,12 +28,12 @@ test("a track example takes the player straight to a control in the closed refer
   ).toHaveAttribute("href", "#examples");
   const examples = page.getByRole("region", { name: "Track examples" });
   await expect(examples.getByRole("heading", { level: 2 })).toBeInViewport();
-  const control = examples.getByRole("link", { name: "Filter 1 Cutoff" });
-  const row = page.locator("tr#param-f1Cutoff");
+  const control = examples.getByRole("link", { name: "Feedback" }).first();
+  const row = page.locator("tr#param-feedback");
   await expect(row).toBeHidden();
   await control.click();
   await expect(row).toBeInViewport();
-  await expect(row.getByRole("rowheader")).toHaveText("Filter 1 Cutoff");
+  await expect(row.getByRole("rowheader")).toHaveText("Feedback");
   await expect(row.getByRole("cell").last()).toBeInViewport({ ratio: 0.9 });
 });
 

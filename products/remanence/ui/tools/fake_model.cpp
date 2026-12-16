@@ -30,6 +30,8 @@ std::string readText(const std::filesystem::path& path) {
 } // namespace
 
 FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    renderQuality = [this] { return renderQuality_; };
+    setRenderQuality = [this](int step) { renderQuality_ = step; };
     engine_->prepare(kSr, kBlock);
     engine_->setRoutes(routes_);
     engine_->setModCurves(curves_);

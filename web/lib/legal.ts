@@ -4,7 +4,7 @@ import {
   EDITION,
   formatPrice,
   nameOf,
-  PAID_SLUGS,
+  PLUGIN_PRICE,
   priceOf,
 } from "./store.ts";
 
@@ -19,7 +19,7 @@ export const REFUND_PROMISE = `Full refund within ${REFUND_DAYS} days, no questi
 // it will.
 export const INTRO_PRICE_NOTE = "an introductory price that will go up later";
 export const INTRO_PRICE = `${nameOf(BUNDLE)} is ${bundlePrice}, ${INTRO_PRICE_NOTE}.`;
-export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year: there are no seasonal sales. ${INTRO_PRICE}`;
+export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(PLUGIN_PRICE)} all year: there are no seasonal sales. ${INTRO_PRICE}`;
 // Binding on every sale of the 2027 edition, so it names its years rather than following the
 // edition on sale. factory/release/store.py quotes the promise word for word and a repo rule
 // compares the two as written, so the promise stays one string literal.
@@ -28,7 +28,7 @@ export const NEXT_EDITION_PROMISE =
   "Owners of All Plugins 2027 get All Plugins 2028 for at least 50% off.";
 export const INTRO_PRICE_KEEPS = `Buying at ${bundlePrice} keeps everything already promised: every paid plugin so far and every one released in ${EDITION}, every update we release to them for good, ${NEXT_EDITION_OFFER}, and the ${REFUND_DAYS}-day refund.`;
 
-export const UPDATED = { privacy: "2026-12-12", terms: "2026-12-14" } as const;
+export const UPDATED = { privacy: "2026-12-15", terms: "2026-12-14" } as const;
 
 export const POLAR_BUYER_TERMS = "https://polar.sh/legal/checkout-buyer-terms";
 export const POLAR_PRIVACY = "https://polar.sh/legal/privacy-policy";

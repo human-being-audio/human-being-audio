@@ -1,0 +1,297 @@
+{
+    "format": "torus-glide-preset",
+    "version": 2,
+    "name": "Copedent Super Organ Hymnal",
+    "category": "Copedent",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "mode": "Copedent",
+        "rootKey": "D",
+        "scale": "Aeolian",
+        "timbre": "Super Organ",
+        "filterHz": 2650.0,
+        "filterRes": 0.22,
+        "drive": 0.34,
+        "space": 0.44,
+        "spiralDir": "Rise",
+        "loopBars": "4 Bars",
+        "spiralRatio": "Octave (2:1)",
+        "spiralStack": "Single Bass",
+        "bellCenter": 440.0,
+        "bellWidth": 0.86,
+        "phaseOffset": 0.0,
+        "rissetGate": 0.0,
+        "voicingPack": "Neo-Riemann PLR",
+        "morph": 0.0,
+        "morphAuto": true,
+        "gravity": 0.66,
+        "gravityMode": "Just Intonation",
+        "stagger": 0.52,
+        "staggerOrder": "Outside In",
+        "anchorSub": false,
+        "detune": 10.0,
+        "width": 0.88,
+        "pulseWidth": 0.5,
+        "subAnchor": 0.72,
+        "subWarmth": 0.3,
+        "subCutoff": 84.0,
+        "driveModel": "Tube",
+        "filterMode": "LP 24",
+        "glideMs": 55.262,
+        "attackMs": 45.0,
+        "releaseMs": 2400.0,
+        "retrig": false,
+        "limiter": true,
+        "outputDb": -1.8,
+        "padProgram": "Copedent",
+        "padX": 0.5,
+        "padY": 0.5,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "mpeOut": true,
+        "mpeRange": "48 st",
+        "keySwitch": true,
+        "mod1On": true,
+        "mod1Rate": "4 bars",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Custom",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": true,
+        "mod2Rate": "2 bars",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Custom",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1 bar",
+        "mod3Phase": 0.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1 bar",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Dark",
+        "Scene",
+        "Steel",
+        "Drawbar",
+        "Stutter",
+        "Chorus",
+        "Weight",
+        "Space"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "morph",
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Mod 2",
+            "dest": "filterHz",
+            "amount": 0.28
+        },
+        {
+            "source": "Wheel",
+            "dest": "morph",
+            "amount": 1.0
+        },
+        {
+            "source": "Slide",
+            "dest": "filterHz",
+            "amount": 0.333333
+        },
+        {
+            "source": "Pressure",
+            "dest": "drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterHz",
+            "amount": -0.7,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "morph",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 3",
+            "dest": "stagger",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 4",
+            "dest": "drive",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputDb",
+            "amount": -0.12
+        },
+        {
+            "source": "Macro 5",
+            "dest": "rissetGate",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "detune",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subAnchor",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subWarmth",
+            "amount": 0.95
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputDb",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 8",
+            "dest": "space",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "detune",
+            "amount": 0.2
+        }
+    ],
+    "mod1Curve": [
+        [
+            0.0,
+            -1.0,
+            -0.35,
+            "smooth"
+        ],
+        [
+            0.33,
+            -0.3,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.67,
+            0.35,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.96,
+            1.0,
+            0.0,
+            "smooth"
+        ]
+    ],
+    "mod2Curve": [
+        [
+            0.0,
+            -0.6,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.5,
+            0.9,
+            0.0,
+            "smooth"
+        ]
+    ]
+}

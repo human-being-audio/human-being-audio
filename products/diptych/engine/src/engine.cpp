@@ -229,7 +229,7 @@ struct Engine::Impl {
     std::uint64_t activeHold = 0;
     TelemetrySnapshot telemetry{};
 
-    void prepare(double sr, int /*maxBlock*/, int factor) {
+    void prepare(double sr, int factor) {
         sampleRate = std::max(sr, 22050.0);
         osFactor = (factor == 2 || factor == 4 || factor == 8) ? factor : 4;
         osRate = sampleRate * static_cast<double>(osFactor);
@@ -579,9 +579,7 @@ struct Engine::Impl {
 Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
-void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor) {
-    impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
-}
+void Engine::prepare(double sampleRate, int oversamplingFactor) { impl_->prepare(sampleRate, oversamplingFactor); }
 
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
@@ -675,67 +673,6 @@ double hilbertDelaySamples(const hba::dsp::HilbertCoefs& hilbert, double hz, dou
     return std::max(chain[0], chain[1]);
 }
 
-// The frequencies loopTau steps through, log-spaced from 10 Hz to just under Nyquist, and a sample's delay at each:
-// the same for every setting at a rate, so a tail works them out once.
-struct LoopGrid {
-    static constexpr int kSteps = 256;
-    std::array<double, kSteps + 1> hz{};
-    std::array<std::complex<double>, kSteps + 1> delay{};
-
-    explicit LoopGrid(double rate) noexcept {
-        const double lowest = 10.0, highest = 0.4999 * rate;
-        hz[0] = lowest;
-        for (int i = 1; i <= kSteps; ++i)
-            hz[static_cast<std::size_t>(i)] = lowest * std::pow(highest / lowest, static_cast<double>(i) / kSteps);
-        for (std::size_t i = 0; i < hz.size(); ++i)
-            delay[i] = std::polar(1.0, -hba::dsp::kTwoPi * hz[i] / rate);
-    }
-};
-
-// The slowest decay of a loop closed through a sample of delay (Vari, Stagger 5) near where it turns over: where
-// the loop L's phase is a half turn at a gain e < 1, a pole sits at s = j w - ln e / (d ln L / ds), to first order.
-// L is read back from the closed response H = open / (1 + fb z^-1 open): L = u / (1 - u), u = fb z^-1 H.
-double loopTau(const hba::dsp::FilterResponse& response, double fb, double rate, const LoopGrid& grid) noexcept {
-    using Complex = std::complex<double>;
-    if (!(fb > 0.0))
-        return 0.0;
-    const auto closed = [fb](Complex delay, Complex h) noexcept {
-        const Complex u = fb * delay * h;
-        return u / (1.0 - u);
-    };
-    const auto loop = [&response, &closed, rate](double hz) noexcept {
-        return closed(std::polar(1.0, -hba::dsp::kTwoPi * hz / rate), response(hz));
-    };
-    double tau = 0.0;
-    Complex prev = closed(grid.delay[0], response(grid.hz[0]));
-    for (std::size_t i = 1; i < grid.hz.size(); ++i) {
-        const Complex now = closed(grid.delay[i], response(grid.hz[i]));
-        if ((prev.imag() < 0.0) != (now.imag() < 0.0) && (prev.real() < 0.0 || now.real() < 0.0)) {
-            double below = grid.hz[i - 1], above = grid.hz[i];
-            const bool belowNegative = prev.imag() < 0.0;
-            for (int step = 0; step < 40; ++step) {
-                const double mid = 0.5 * (below + above);
-                if ((loop(mid).imag() < 0.0) == belowNegative)
-                    below = mid;
-                else
-                    above = mid;
-            }
-            const double crossing = 0.5 * (below + above);
-            const double gain = -loop(crossing).real();
-            if (gain > 0.0 && gain < 1.0) {
-                const double d = 1.0e-4 * crossing;
-                const Complex slope = std::log(loop(crossing + d) / loop(crossing - d)) /
-                                      (Complex{0.0, 1.0} * (2.0 * hba::dsp::kTwoPi * d));
-                const double sigma = (-std::log(gain) / slope).real();
-                if (sigma < 0.0)
-                    tau = std::max(tau, -1.0 / sigma);
-            }
-        }
-        prev = now;
-    }
-    return tau;
-}
-
 // The slowest pole at the oversampled rate. Vernier's bandwidth is exponential in both
 // Morph and Frequency, so the narrowest section lies at one of the travel endpoints.
 Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
@@ -775,7 +712,7 @@ Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
 // How one channel of a model rings at a setting, at the rate the filters run at. `grid` is made at that rate the
 // first time a loop is scanned.
 Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& rate,
-                std::optional<LoopGrid>& grid) noexcept {
+                std::optional<hba::dsp::LoopGrid>& grid) noexcept {
     using hba::dsp::FilterModel;
     const double sr = rate.sampleRate;
     hba::dsp::FilterCoefs c;
@@ -813,21 +750,21 @@ Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& ra
     case FilterModel::variLp:
     case FilterModel::variHp:
     case FilterModel::variBp: {
-        const hba::dsp::FilterResponse response(c);
+        const hba::dsp::FilterResponse response(c, grid ? *grid : grid.emplace(sr));
         if (response.selfOscillates())
             return sings;
         // Three stages at one cutoff, the first the most resonant.
         Ring ring = resonance(c.vari.c1, kLoopBound, 3);
-        ring.tau += loopTau(response, c.vari.fb, sr, grid ? *grid : grid.emplace(sr));
+        ring.tau += response.loopTau();
         return ring;
     }
     case FilterModel::stagger5: {
-        const hba::dsp::FilterResponse response(c);
+        const hba::dsp::FilterResponse response(c, grid ? *grid : grid.emplace(sr));
         if (response.selfOscillates())
             return sings;
         // Five band-passes of one Q, the first the lowest.
         Ring ring = resonance(c.stagger.stages[0], kLoopBound, 1);
-        ring.tau += loopTau(response, c.stagger.fb, sr, grid ? *grid : grid.emplace(sr));
+        ring.tau += response.loopTau();
         return ring;
     }
     case FilterModel::vowel: {
@@ -877,7 +814,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     std::array<Ring, kFilterCount> ring{};
     std::array<double, kFilterCount> post{};
     std::array<bool, kFilterCount> in{};
-    std::optional<LoopGrid> grid;
+    std::optional<hba::dsp::LoopGrid> grid;
     for (int f = 0; f < kFilterCount; ++f) {
         const auto at = [f](FilterField field) noexcept { return filterParam(f, field); };
         const auto fi = static_cast<std::size_t>(f);
