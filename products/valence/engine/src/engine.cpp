@@ -1031,9 +1031,13 @@ struct Engine::Impl {
         lfoReleaseOnPedal = false;
     }
 
+    static constexpr int kTouchChannel = -1; // internal owner tag for stage Touch Play, distinct from MIDI (0, 2..16)
+
     // Whether a pedal holds a note on `channel` let go: the channel-wide pedal, or the member channel's own.
+    // Stage Touch Play voices are never held by a MIDI sustain pedal.
     bool pedalHolds(int channel) const noexcept HBA_NONBLOCKING {
-        return sustainDown || (channel > 0 && channelSustain[static_cast<std::size_t>(channel)]);
+        return (channel != kTouchChannel && sustainDown) ||
+               (channel > 0 && channelSustain[static_cast<std::size_t>(channel)]);
     }
 
     // A key let go: if it is the note the LFOs follow, an Envelope LFO plays on past its sustain (once the
@@ -1111,10 +1115,11 @@ struct Engine::Impl {
         }
     }
 
-    void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel) noexcept HBA_NONBLOCKING {
+    void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel,
+                     bool isTouch = false) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
-        const int ch = memberChannel(channel);
+        const int ch = isTouch ? kTouchChannel : memberChannel(channel);
         // Capture previous note BEFORE overwriting lastNote so Poly 16 glide slides from prev -> new!
         const int prevNote = (noteCounter > 0) ? lastNote : note;
         lastNote = note;
@@ -1240,9 +1245,9 @@ struct Engine::Impl {
         }
     }
 
-    void releaseNote(int midiNote, PlayMode playMode, int channel) noexcept HBA_NONBLOCKING {
+    void releaseNote(int midiNote, PlayMode playMode, int channel, bool isTouch = false) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
-        const int ch = memberChannel(channel);
+        const int ch = isTouch ? kTouchChannel : memberChannel(channel);
 
         if (isMonoPlayMode(playMode)) {
             bool wasTop = false;
@@ -1361,7 +1366,7 @@ struct Engine::Impl {
         auto releaseTouch = [&]() noexcept {
             for (int i = 0; i < touchNoteCount; ++i) {
                 if (touchNotes[static_cast<std::size_t>(i)] >= 0)
-                    releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0);
+                    releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0, true);
             }
             touchNoteCount = 0;
             for (auto& x : touchNotes)
@@ -1383,7 +1388,7 @@ struct Engine::Impl {
                 const int n = std::clamp(touchMidiNote, 0, 127);
                 touchNotes[0] = n;
                 touchNoteCount = 1;
-                triggerNote(n, 0.85f, playMode, 0);
+                triggerNote(n, 0.85f, playMode, 0, true);
             } else {
                 const auto& intervals = kChords[static_cast<std::size_t>(std::clamp(touchChordMode, 0, 3))];
                 for (int iv : intervals) {
@@ -1391,7 +1396,7 @@ struct Engine::Impl {
                         continue;
                     const int n = std::clamp(touchMidiNote + iv, 0, 127);
                     touchNotes[static_cast<std::size_t>(touchNoteCount++)] = n;
-                    triggerNote(n, 0.85f, playMode, 0);
+                    triggerNote(n, 0.85f, playMode, 0, true);
                 }
             }
             touchWasActive = true;
@@ -1607,8 +1612,10 @@ void Engine::resetChannels() noexcept HBA_NONBLOCKING {
             d.followChannel(v, 0, false);
     }
     for (int i = 0; i < d.monoHeldCount; ++i)
-        d.monoChannel[static_cast<std::size_t>(i)] = 0;
-    d.lfoChannel = 0;
+        if (d.monoChannel[static_cast<std::size_t>(i)] > 0)
+            d.monoChannel[static_cast<std::size_t>(i)] = 0;
+    if (d.lfoChannel > 0)
+        d.lfoChannel = 0;
     d.pedalUp();
 }
 

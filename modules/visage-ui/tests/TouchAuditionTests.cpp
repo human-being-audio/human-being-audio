@@ -303,15 +303,25 @@ TEST_CASE("A host-backed holdParam stays in sync with the model, offers a menu, 
     r.model.holdValue = 0.0f;
     CHECK_FALSE(r.touch->held());
 
-    // Pressing audition while hold is off, then turning hold on stops the temporary audition cleanly.
+    // Pressing audition while hold is off, then turning hold on via automation still releases the temporary audition.
     r.touch->audition();
     CHECK(r.heard == std::vector<Played>{{true, 0}});
-    r.touch->toggleHold();
+    r.model.holdValue = 1.0f;
+    r.touch->release();
     CHECK(r.heard == std::vector<Played>{{true, 0}, {false, 0}});
+    CHECK_FALSE(r.touch->touching());
+
+    // Pressing audition while hold is off, then flipping hold via toggleHold also stops the temporary audition.
+    r.model.holdValue = 0.0f;
+    r.touch->audition();
+    CHECK(r.heard.size() == 3);
+    r.touch->toggleHold();
+    CHECK(r.heard.size() == 4);
+    CHECK(r.heard.back() == Played{false, 0});
     CHECK(r.model.holdValue == 1.0f);
 
     // Closing the editor leaves the saved host holdParam intact.
     r.touch.reset();
     CHECK(r.model.holdValue == 1.0f);
-    CHECK(r.heard.size() == 2);
+    CHECK(r.heard.size() == 4);
 }

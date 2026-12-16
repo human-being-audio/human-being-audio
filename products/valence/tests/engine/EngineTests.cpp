@@ -2455,4 +2455,29 @@ TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases 
     const auto tail = play.run(4096);
     CHECK(rms(tail) < 1.0e-4);
     CHECK_FALSE(play.engine.telemetry().sounding);
+
+    // Touch Play owns its voices separately from incoming MIDI on the same pitch: releasing either keeps the other.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    play.engine.noteOn(48, 0.9f);
+    play.run(4096);
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    CHECK(play.engine.telemetry().activeVoices == 2);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(12000);
+    const auto midiStillHeld = play.run(4096);
+    CHECK(rms(midiStillHeld) > 0.02);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+
+    // Conversely, a MIDI note-off on 48 does not cut off a latched Touch Play audition on 48.
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    play.engine.noteOff(48);
+    play.run(12000);
+    const auto touchStillHeld = play.run(4096);
+    CHECK(rms(touchStillHeld) > 0.02);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
 }

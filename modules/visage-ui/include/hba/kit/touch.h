@@ -74,12 +74,13 @@ class TouchAudition {
             sound_(true, chord_);
     }
 
-    // The press ended, by its button or cancelled. HOLD keeps sounding.
+    // The press ended, by its button or cancelled. Local HOLD keeps sounding; host-backed HOLD has its own voice/gate,
+    // so the temporary audition still releases independently of holdParam.
     void release() {
         if (!touching_)
             return;
         touching_ = false;
-        if (!held())
+        if (setup_.holdParam >= 0 || !held_)
             sound_(false, chord_);
     }
 
@@ -92,7 +93,7 @@ class TouchAudition {
     // Each tick: a press sounding because Touch Play was on stops once it is off, however it was turned off (the
     // Setup page, the control menu, a key on the chip).
     void sync() {
-        if (touching_ && gated_ && !held() && !enabled()) {
+        if (touching_ && gated_ && (setup_.holdParam >= 0 || !held_) && !enabled()) {
             touching_ = false;
             sound_(false, chord_);
         }
