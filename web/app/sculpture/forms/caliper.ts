@@ -2,10 +2,14 @@
 // jaw; the vernier slider, ruled ten divisions to nine of the main scale's, glides beneath it in
 // time with the bars and carries the second jaw. Between the jaws a captured waveform loop glows,
 // packed tighter by Slice and swelling with Open, over the faint sample-and-hold staircase a
-// converter makes of it.
+// converter makes of it. A hand plays it as the plug-in's loop window: dragging moves the sliding
+// jaw, opening or closing the loop, which stays where it is left before easing back into the
+// glide; a tap plays the loop, a playhead running from jaw to jaw and wrapping at the seam, pass
+// after pass, as the voice dies away. A short loop goes round faster than a long one.
 
 import type { Node } from "three/webgpu";
 
+import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
 const BEAM_LENGTH = 2.34;
@@ -32,6 +36,20 @@ const STAIR_STEPS = 16;
 const WAVE_Y = -0.15;
 const TWO_PI_RAD = Math.PI * 2;
 const FOLLOW_SECONDS = 2.5;
+// The sliding jaw's reach: it keeps a loop's width from the fixed jaw and stays on the beam.
+const SLIDE_MIN = -0.48;
+const SLIDE_MAX = 0.66;
+// How long a jaw the hand set stays put, and how slowly it then eases back into the glide.
+const SET_HOLD = 3.5;
+const SET_EASE_TAU = 1.2;
+// The playhead: how fast it crosses the wave (units a second), how wide it lights, and how long
+// the voice takes to die away.
+const PLAY_SPEED = 1.1;
+const PLAY_WIDTH = 0.06;
+const VOICE_TAU = 1.3;
+const PLAY_LIFT = 0.6;
+const CURSOR_H = 0.34;
+const REST = 1e-3;
 
 // [x, y, z, width, height, depth]
 type Block = readonly [number, number, number, number, number, number];
@@ -51,10 +69,16 @@ const BODY: readonly Block[] = [
   ],
 ];
 
+const gapOf = (slide: number): number =>
+  slide + SLIDE_JAW_X - JAW_W / 2 - (FIXED_JAW_X + JAW_W / 2);
+
 const caliper: FormBuilder = ({
   THREE,
   TSL,
   U,
+  stage,
+  hand,
+  id,
   group,
   solid,
   wireOpacity,
@@ -73,6 +97,7 @@ const caliper: FormBuilder = ({
     floor,
     step,
     smoothstep,
+    uniform,
     instanceIndex,
     positionLocal,
     TWO_PI,
@@ -84,11 +109,16 @@ const caliper: FormBuilder = ({
   const ice = vec3(0.84, 0.92, 1);
   const idx = instanceIndex.toFloat();
 
-  // The slider's offset along the beam: a four-bar glide, nudged by a hit.
-  const slide = sin(U.bars.mul(TWO_PI.div(4)))
-    .mul(SLIDE_TRAVEL)
-    .add(SLIDE_HOME)
-    .add(U.hit.mul(0.04));
+  // The slider's offset along the beam: a four-bar glide, or where the hand set it, nudged by a hit.
+  const slider = uniform(SLIDE_HOME);
+  const slide = slider.add(U.hit.mul(0.04));
+  // Where the playhead is across the loop (0–1), and how loud the voice still is.
+  const play = uniform(0);
+  const voice = uniform(0);
+  const playheadAt = (t: Node<"float">): Node<"float"> => {
+    const off = abs(fract(t.sub(play).add(0.5)).sub(0.5));
+    return exp(off.div(PLAY_WIDTH).pow(2).negate()).mul(voice);
+  };
   const gapA = float(FIXED_JAW_X + JAW_W / 2);
   const gapB = slide.add(SLIDE_JAW_X - JAW_W / 2);
   const height = mix(float(0.06), float(0.13), U.open);
@@ -189,7 +219,11 @@ const caliper: FormBuilder = ({
   // The captured loop: a ribbon of light across the gap between the jaws, one segment per
   // instance laid from one point of the wave to the next.
   const loopAt = (t: Node<"float">): Node<"vec3"> =>
-    vec3(mix(gapA, gapB, t), waveAt(t).add(WAVE_Y), 0.03);
+    vec3(
+      mix(gapA, gapB, t),
+      waveAt(t).mul(playheadAt(t).mul(PLAY_LIFT).add(1)).add(WAVE_Y),
+      0.03
+    );
   const from = loopAt(idx.div(WAVE_SEGMENTS));
   const to = loopAt(idx.add(1).div(WAVE_SEGMENTS));
   const along = to.sub(from);
@@ -207,6 +241,7 @@ const caliper: FormBuilder = ({
   const crest = abs(from.y.sub(WAVE_Y)).div(height).clamp(0, 1);
   loopMat.emissiveNode = mix(sapphire, ice, crest)
     .mul(float(1.5).add(U.hit.mul(1.2)))
+    .add(ice.mul(playheadAt(idx.add(0.5).div(WAVE_SEGMENTS)).mul(6)))
     .add(accent.mul(printIn(loopMat, solid).mul(1.4)));
   const loop = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 0.016, 0.016),
@@ -236,6 +271,7 @@ const caliper: FormBuilder = ({
   );
   stairMat.emissiveNode = sapphire
     .mul(float(0.42).add(U.hit.mul(0.4)))
+    .add(ice.mul(playheadAt(stepT).mul(1.6)))
     .add(accent.mul(printIn(stairMat, solid)));
   const stairs = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 0.014, 0.03),
@@ -243,11 +279,25 @@ const caliper: FormBuilder = ({
     STAIR_STEPS
   );
 
+  // The playhead's cursor, a line of light across the wave.
+  const cursorMat = new THREE.MeshStandardNodeMaterial({
+    color: 0x05_07_10,
+    metalness: 0,
+    roughness: 0.6,
+  });
+  cursorMat.emissiveNode = ice.mul(voice.mul(4).add(0.5));
+  const cursor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, CURSOR_H, 0.012),
+    cursorMat
+  );
+  cursor.position.set(0, WAVE_Y, 0.045);
+  cursor.visible = false;
+
   // Their shaders move them, so their bounds would lie.
   for (const mesh of [body, bodyWire, ticks, loop, stairs]) {
     mesh.frustumCulled = false;
   }
-  group.add(body, bodyWire, ticks, stairs, loop);
+  group.add(body, bodyWire, ticks, stairs, loop, cursor);
   group.rotation.set(0.18, -0.3, 0);
 
   // A caliper is flat, and the stage's camera orbits without end: seen edge-on it would vanish to
@@ -259,17 +309,90 @@ const caliper: FormBuilder = ({
   };
   let facing = Number.NaN;
   let sway = 0;
-  return (dt, moving) => {
-    if (Number.isNaN(facing) || !moving) {
-      facing = cameraAz;
+
+  const follower = followHand(hand, stage, id);
+  const toGroup = new THREE.Quaternion();
+  const point = new THREE.Vector3();
+  const flick = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  // Where the hand set the jaw, how much of the slider's place that still is, and how long since
+  // the hand let go of it.
+  let setSlide = SLIDE_HOME;
+  let setShare = 0;
+  let sinceSet = 0;
+  let grabX = 0;
+  let grabSlide = 0;
+
+  const readHand = (): number => {
+    handInGroup(hand, group, toGroup, point, flick, eye);
+    return point.x;
+  };
+
+  const startVoice = (): void => {
+    play.value = 0;
+    voice.value = 1;
+    follower.flash(0.08);
+  };
+
+  const stepHand = (dt: number): void => {
+    const now = follower.step();
+    if (now.pressed) {
+      grabX = readHand();
+      grabSlide = slider.value;
+      setSlide = grabSlide;
+      setShare = 1;
     }
-    if (moving) {
-      sway += dt;
-      const lag = cameraAz - facing;
-      const turn = lag - Math.round(lag / TWO_PI_RAD) * TWO_PI_RAD;
-      facing += turn * (1 - Math.exp(-dt / FOLLOW_SECONDS));
+    if (now.held) {
+      setSlide = THREE.MathUtils.clamp(
+        grabSlide + readHand() - grabX,
+        SLIDE_MIN,
+        SLIDE_MAX
+      );
+      sinceSet = 0;
+    } else if (setShare > 0) {
+      sinceSet += dt;
+      if (sinceSet > SET_HOLD) {
+        setShare *= Math.exp(-dt / SET_EASE_TAU);
+        if (setShare < REST) {
+          setShare = 0;
+        }
+      }
     }
-    group.rotation.y = facing - 0.3 + Math.sin(sway * 0.35) * 0.3;
+    if (now.tapped || now.hit) {
+      startVoice();
+    }
+    const glide =
+      Math.sin((U.bars.value * Math.PI) / 2) * SLIDE_TRAVEL + SLIDE_HOME;
+    slider.value = THREE.MathUtils.lerp(glide, setSlide, setShare);
+    if (voice.value > 0) {
+      play.value += (PLAY_SPEED * dt) / gapOf(slider.value);
+      play.value %= 1;
+      voice.value *= Math.exp(-dt / VOICE_TAU);
+      if (voice.value < REST) {
+        voice.value = 0;
+      }
+    }
+    const left = FIXED_JAW_X + JAW_W / 2;
+    cursor.visible = voice.value > 0;
+    cursor.position.x = left + gapOf(slider.value) * play.value;
+    cursor.scale.y = 0.4 + 0.6 * voice.value;
+  };
+
+  return {
+    busy: () => follower.holding() || setShare > 0 || voice.value > 0,
+    update: (dt, moving) => {
+      if (Number.isNaN(facing) || !moving) {
+        facing = cameraAz;
+      }
+      if (moving) {
+        sway += dt;
+        const lag = cameraAz - facing;
+        const turn = lag - Math.round(lag / TWO_PI_RAD) * TWO_PI_RAD;
+        facing += turn * (1 - Math.exp(-dt / FOLLOW_SECONDS));
+      }
+      group.rotation.y = facing - 0.3 + Math.sin(sway * 0.35) * 0.3;
+      stepHand(dt);
+    },
   };
 };
 

@@ -8,6 +8,7 @@ import type { SculptureFormId } from "../../lib/catalog.ts";
 export const TWIST_HINT = "drag to twist · tap to hit";
 
 const GESTURE_HINTS = {
+  caliper: "drag the jaw to set the loop · tap to play it",
   chladni: "drag to pull the string · let go to pluck",
   helix: "stir to glide · let go and it keeps rising",
   horizon: "hold to drive into the ceiling · drag up for more",
@@ -19,6 +20,8 @@ const GESTURE_HINTS = {
   rings: "drag to steer the poles · flick to spin",
   roll: "drag to turn the roll · tap to toggle a note",
   spools: "tap to echo · hold to feed it back",
+  voronoi: "hold to scatter grains · drag to sweep the terrain",
+  vortex: "pull the core · let go to sling it round",
 } satisfies Partial<Record<SculptureFormId, string>>;
 
 const HINTS: ReadonlyMap<string, string> = new Map(
