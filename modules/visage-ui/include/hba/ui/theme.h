@@ -18,7 +18,6 @@ struct Live {
 namespace colour {
 inline constexpr unsigned window = 0xff0a0d12;
 inline constexpr unsigned text = 0xffe6ebf0;
-inline constexpr unsigned textFaint = 0xff566170;
 
 constexpr unsigned withAlpha(unsigned argb, float alpha) {
     const float a = std::clamp(alpha, 0.0f, 1.0f);

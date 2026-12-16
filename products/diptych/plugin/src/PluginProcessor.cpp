@@ -3,6 +3,7 @@
 
 #include "PluginEditor.h"
 
+#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -101,20 +102,6 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return hba::host::isEffectLayoutSupported(layouts);
 }
 
-Transport PluginProcessor::readTransport() const {
-    Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            const double bpm = position->getBpm().orFallback(transport.bpm);
-            const double ppq = position->getPpqPosition().orFallback(0.0);
-            transport.bpm = std::isfinite(bpm) ? std::clamp(bpm, 20.0, 400.0) : transport.bpm;
-            transport.ppq = std::isfinite(ppq) ? ppq : 0.0;
-            transport.playing = position->getIsPlaying();
-        }
-    }
-    return transport;
-}
-
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         Engine& engine;
@@ -180,7 +167,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (modulation.pull(audioRoutes_))
         engine_.setRoutes(audioRoutes_);
 
-    const Transport blockStart = readTransport();
+    Transport blockStart;
+    hba::host::readHostTransport(getPlayHead(), blockStart);
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
     const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), inScratchL_.size(), inScratchR_.size()}));
     if (maxChunk <= 0) {

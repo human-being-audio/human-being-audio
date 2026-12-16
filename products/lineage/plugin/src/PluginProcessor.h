@@ -12,6 +12,7 @@
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
@@ -106,12 +107,11 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void handleAsyncUpdate() override;
     void schedulePrepare();
     void prepareEngine();
-    Transport readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock standaloneClock_{172.0};
 
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();

@@ -2497,13 +2497,13 @@
         },
         "mod-ui": {
           title: "modules/visage-ui (hba_visage_ui + hba_studio_kit)",
-          badge: "39 headers + 26 .cpp · 15,789 LOC",
+          badge: "38 headers + 26 .cpp · 15,736 LOC",
           pillClass: "pill-ui",
           summary: "Two static libraries in one directory: hba_visage_ui (fonts, windowing, size constraints, accessibility contracts, curve gesture math) and hba_studio_kit (the full instrument UI toolkit: TypedModel, Tape, Graph, Mod carry-drop, Matrix, Motion editor, Library, Voicing, TopBar, DeckEditor, StudioContext, Shell, the UI Script runner and runSnapshotMain).",
           thread: "Message/UI thread + 1 background worker thread inside kit::Library for 4096-pt FFT preset fingerprints",
           files: "modules/visage-ui/include/hba/{ui,kit}/*.h, src/kit/*.cpp",
           connects: ["prod-ui", "dep-visage"],
-          note: "26/26 products run on hba_studio_kit and link it alone. The kit's TopBar draws its own wordmark, so nothing includes hba/ui/top_bar.h; colour::textFaint is the one hba/ui colour token with no caller."
+          note: "26/26 products run on hba_studio_kit and link it alone. The kit's TopBar draws its own wordmark; every remaining hba/ui header and theme token has live callers."
         },
         "mod-host": {
           title: "modules/plugin-host (hba_plugin_host) — JUCE Host & Thread Bridges",
@@ -2667,7 +2667,7 @@
             { name: "Windowing & Responsive Sizing", desc: "StudioEditorWindow (60 fps tick, Tab focus cycling, Undo/Redo keys, PNG capture) and consteval EditorDesign fit verification.", files: "editor_window.h, editor_size.h" },
             { name: "Accessibility & Focus Seam", desc: "Visage/JUCE-free abstract interfaces (ParameterControl, DescribedGroup, ActionControl, PresetMenuHost) plus focus ring and X11 drag release.", files: "accessible_controls.h, controls.h, src/x11_file_drag.cpp" },
             { name: "Curve Editing Geometry", desc: "Visage-free point/segment hit testing, grid snapping, and tension bending for Curve and MapCurve alike (unit-tested standalone without a GPU).", files: "movement_edit.h, src/movement_edit.cpp" },
-            { name: "Theme, Fonts & Menus", desc: "Embedded Inter TTFs, ARGB blend math (withAlpha/lerpArgb/scaleRgb), Live interface, the host preset menu's grouping, and wordmark helpers (top_bar.h) that no editor includes.", files: "theme.h, preset_menu.h, top_bar.h" }
+            { name: "Theme, Fonts & Menus", desc: "Embedded Inter TTFs, ARGB blend math (withAlpha/lerpArgb/scaleRgb), Live interface, and the host preset menu's grouping.", files: "theme.h, preset_menu.h" }
           ]
         },
         kit: {
@@ -2692,7 +2692,7 @@
           summary: "Everything connecting a pure DSP engine + Visage editor to JUCE DAW hosts, OS file systems, and background worker threads. Its JUCE-free headers (cpu_load, dry_delay, latest_render, peak_meter, preset_files, preset_save) build as hba_host_core.",
           clusters: [
             { name: "Audio ↔ Message Thread Bridges", desc: "ParameterReadout/Snapshotter, StateMailbox, TelemetryChannel, PeakSinceLastRead, CpuLoad, CurveStore, RouteStore, StereoAnalyzerBase, and StereoAnalysisChannel (an effect's meters, spectrum, engine report and latency).", files: "parameters.h, state_mailbox.h, telemetry_channel.h, peak_meter.h, cpu_load.h, curve_store.h, route_store.h, stereo_analysis.h, stereo_analysis_channel.h" },
-            { name: "MIDI, MPE, Transport, Sidechain & Buses", desc: "MPE/expression parser, host MidiLearn 30 Hz timer, sample-accurate MIDI block slicing, readHostTransport, aux sidechain helper, MonoInputWidener, and StereoDryDelay (a bypassed effect's input held at its latency).", files: "midi_expression.{h,cpp}, midi_learn.h, mpe.h, render_midi_block.h, host_transport.h, sidechain.h, effect_buses.h, dry_delay.h" },
+            { name: "MIDI, MPE, Transport, Sidechain & Buses", desc: "MPE/expression parser, host MidiLearn 30 Hz timer, sample-accurate MIDI block slicing, readHostTransport/readClockTransport/StandaloneClock, aux sidechain helper, MonoInputWidener, and StereoDryDelay (a bypassed effect's input held at its latency).", files: "midi_expression.{h,cpp}, midi_learn.h, mpe.h, render_midi_block.h, host_transport.h, sidechain.h, effect_buses.h, dry_delay.h" },
             { name: "Editor Shell, Surface & Accessibility", desc: "StudioPluginEditor template and StudioAboutPage, VisageSurface (NSView/HWND/XEmbed), JUCE AccessibilityHandler proxies, editor scale persistence, and OS file drag-out.", files: "plugin_editor.h, about_page.h, visage_surface.h, MacSurface.mm, accessible_controls.h, editor_scale.h, external_file_drag.h" },
             { name: "Processor, Model, Presets & Sessions", desc: "StudioProcessor (name, editor, MIDI in, factory presets as host programs, session XML), StudioPluginModel on ParameterGestureModel (diff-safe Undo/Redo and A/B), StudioPresetBank (factory and player banks, load, step, save), atomic non-overwriting preset save/dialog flow, category folder management, OS Trash, HostPrograms, RenderQuality, and MutateAmount.", files: "studio_{processor,plugin_model,preset_bank}.h, parameter_gestures.h, preset_{bank,files,library,save,save_dialog}.h, host_programs.h, user_library.h, system_trash.{h,cpp}, render_quality.h, mutate_amount.h" },
             { name: "Workers, File Loading & Shared Tests", desc: "Coalescing LatestRender, cancellable OfflineWavWorker, loadAudioFile (a dropped or imported file decoded one way), shared host tests (ProgramList, About, MidiLearn, HostFormat, StereoAnalysis, Undo), and 3 probe headers in hba_plugin_host_testing.", files: "latest_render.h, offline_export.h, audio_file_loader.h, testing/include/hba/host/{effect_bus,mutate,render_quality}_probe.h, tests/*.cpp" }
@@ -2732,7 +2732,7 @@
       bridges: [
         { name: "ParameterReadout / Snapshotter", dir: "Host/MIDI → Audio", mech: "Caches each JUCE parameter's underlying atomic float pointer directly at startup (avoiding APVTS copy lag).", rt: "Lock-free atomic read; sees same-block MIDI Learn writes immediately.", adopt: "26/26" },
         { name: "StateMailbox<T>", dir: "Message → Audio", mech: "Trivially-copyable struct guarded by SpinLock + atomic dirty flag (acquire/release).", rt: "Try-lock only (ScopedTryLockType); if UI is writing, audio skips and retries next block.", adopt: "26/26" },
-        { name: "CurveStore<N> / RouteStore<Codec>", dir: "Msg ↔ APVTS → Audio", mech: "Wraps StateMailbox<T> with ValueTree JSON serialization and an atomic revision counter for the UI.", rt: "Try-lock copy on audio thread; UI polls revision counter.", adopt: "25 / 18" },
+        { name: "CurveStore<N> / RouteStore<Codec>", dir: "Msg ↔ APVTS → Audio", mech: "Wraps StateMailbox<T> with ValueTree JSON serialization and an atomic revision counter for the UI.", rt: "Try-lock copy on audio thread; UI polls revision counter.", adopt: "26 / 19" },
         { name: "SampleExchange<T>", dir: "Msg/Worker → Audio", mech: "Wait-free 4-slot atomic swap (writer, middle, current, previous) using acq_rel exchange.", rt: "Strictly wait-free HBA_NONBLOCKING; keeps previous slot so audio crossfades clicklessly.", adopt: "5/26" },
         { name: "TelemetryChannel<T>", dir: "Audio → UI", mech: "Trivially-copyable snapshot struct guarded by SpinLock.", rt: "Try-lock publish; drops frame if UI is mid-read (never stalls audio).", adopt: "25/26" },
         { name: "PeakSinceLastRead", dir: "Audio → UI", mech: "Lock-free atomic CAS-max loop on publish; atomic exchange(0) on UI read (relaxed).", rt: "Wait-free HBA_NONBLOCKING; never misses short drum transients between 60 fps ticks.", adopt: "11/26" },
@@ -2758,7 +2758,7 @@
         { file: "ui/tools/snapshot.cpp", note: "26/26 · 25 call runSnapshotMain", total: 1319, dup3: 549, pct: 57.0, peak: "100.0%" },
         { file: "tests/ParameterReferenceTests", note: "26/26 · 25 name HBA_PARAMETER_REFERENCE_TESTS", total: 1580, dup3: 814, pct: 66.9, peak: "90.0%" },
         { file: "plugin/Parameters.{h,cpp}", note: "1/26 · livecut-redux; 26 use makeParameterLayout", total: 119, dup3: 0, pct: 0.0, peak: "—" },
-        { file: "plugin/RouteStore + Matrix", note: "24/26 · 18× RouteStore + 6× legacy Matrix", total: 985, dup3: 574, pct: 94.4, peak: "100.0%" },
+        { file: "plugin/RouteStore + Matrix", note: "25/26 · 19× RouteStore + 6× legacy Matrix", total: 985, dup3: 574, pct: 94.4, peak: "100.0%" },
         { file: "plugin/Analysis.{h,cpp}", note: "2/26 · lineage & tract-form; 9 on StereoAnalysisChannel", total: 253, dup3: 0, pct: 0.0, peak: "27.3%" }
       ],
 
@@ -2837,12 +2837,12 @@
         },
         {
           cat: "module",
-          pill: "Half-Migrated",
-          pillClass: "pill-build",
-          title: "hba/ui and hba/kit hold separate layers; hba/ui keeps two helpers no one calls",
-          body: "The host preset menu is the one JUCE menu. The kit's TopBar draws its own wordmark, so nothing includes hba/ui/top_bar.h and setupWordmarkButton and drawBrandWordmark have no caller; colour::textFaint is the one ui/theme.h token without one.",
-          files: "modules/visage-ui/include/hba/ui/{theme.h, top_bar.h}, modules/visage-ui/src/kit/top_bar.cpp",
-          count: null, total: null, color: "var(--build)"
+          pill: "Landed",
+          pillClass: "pill-ok",
+          title: "hba/ui and hba/kit hold separate layers with no dead ui helpers",
+          body: "The host preset menu is the one JUCE menu. The kit's TopBar draws its own wordmark, unused hba/ui/top_bar.h and colour::textFaint are removed, and every remaining ui/theme.h token has live callers.",
+          files: "modules/visage-ui/include/hba/ui/theme.h, modules/visage-ui/src/kit/top_bar.cpp",
+          count: null, total: null, color: "var(--ok)"
         },
         {
           cat: "module",
@@ -2884,7 +2884,7 @@
           cat: "kept",
           pill: "Intentionally Separate",
           pillClass: "pill-ok",
-          title: "RouteStore (18/26) vs legacy Matrix.{h,cpp} (6/26) — session recall safety",
+          title: "RouteStore (19/26) vs legacy Matrix.{h,cpp} (6/26) — session recall safety",
           body: "6 older products keep Matrix.{h,cpp} because they serialise macro names as newline-joined text and recall default routes when a legacy session omits routes; folding them in would alter existing user sessions.",
           files: "bench, conduit, cutline, lineage, strike-body, tract-form",
           count: null, total: null, color: "var(--ok)"
@@ -2985,9 +2985,9 @@
           tier: "tier2",
           badge: "Tier 2 · Landed",
           pill: "pill-ok",
-          title: "hba::host::StudioProcessor + StereoDryDelay + readHostTransport + StereoAnalysisChannel",
-          saving: "26/26 · 541 L shared",
-          summary: "StudioProcessor gives every PluginProcessor its name, editor, MIDI in, factory presets as host programs and session XML; StereoDryDelay holds a bypassed effect's input at its latency in 11 products; readHostTransport reads the host's tempo and position in 19; StereoAnalysisChannel replaces Analysis.{h,cpp} in 9 effects; makeParameterLayout builds every product's host parameters from its table, so Parameters.{h,cpp} remains only in Livecut Redux.",
+          title: "hba::host::StudioProcessor + StereoDryDelay + readHostTransport/StandaloneClock + StereoAnalysisChannel",
+          saving: "26/26 · 625 L shared",
+          summary: "StudioProcessor gives every PluginProcessor its name, editor, MIDI in, factory presets as host programs and session XML; StereoDryDelay holds a bypassed effect's input at its latency in 11 products; readHostTransport/readClockTransport and StandaloneClock read the host's tempo and position in 23 (every kit product except Livecut Redux's richer loop-point transport); StereoAnalysisChannel replaces Analysis.{h,cpp} in 9 effects; makeParameterLayout builds every product's host parameters from its table, so Parameters.{h,cpp} remains only in Livecut Redux.",
           seam: "PluginProcessor composition helpers in modules/plugin-host",
           fixes: "StereoAnalyzerBase runs hba::dsp::RealFft, so only Livecut Redux links juce::juce_dsp, for its spectral engine."
         },
@@ -3043,11 +3043,11 @@
         },
         {
           tier: "hygiene",
-          badge: "Graph Hygiene · Partly landed",
-          pill: "pill-build",
+          badge: "Graph Hygiene · Landed",
+          pill: "pill-ok",
           title: "Live ui/theme.h tokens & movement_edit edits MapCurve directly",
-          saving: "1 dead token · 0 Curve↔MapCurve copies",
-          summary: "Every ui/theme.h colour token but textFaint has a caller, the host preset menu is the one menu, and movement_edit's gestures edit any EditableShape, so kit/mapping.cpp edits a MapCurve without converting it on every mouse move.",
+          saving: "0 dead tokens · 0 Curve↔MapCurve copies",
+          summary: "Unused hba/ui/top_bar.h and colour::textFaint are removed so every ui/theme.h colour token has a caller, the host preset menu is the one menu, and movement_edit's gestures edit any EditableShape, so kit/mapping.cpp edits a MapCurve without converting it on every mouse move.",
           seam: "modules/visage-ui/include/hba/ui/ & src/kit/mapping.cpp",
           fixes: "One breakpoint editor for Motion curves and response curves."
         },
@@ -3071,7 +3071,7 @@
         { slug:"torus-glide", name:"Torus Glide", family:"Instrument", tier:"paid", hue:198, kind:"Pitch-manifold synth", loc:13771, params:113, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"strike-body", name:"Strike Body", family:"Instrument", tier:"paid", hue:350, kind:"Percussion synth", loc:11434, params:73, presets:100, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"lineage", name:"Lineage", family:"Instrument", tier:"paid", hue:166, kind:"Resampling bass synth", loc:14900, params:157, presets:40, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
-        { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Custom", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
+        { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:11020, params:112, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"valence", name:"Valence", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },

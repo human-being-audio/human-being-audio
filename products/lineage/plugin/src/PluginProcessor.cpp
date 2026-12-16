@@ -81,7 +81,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    standaloneClock_.reset();
     analysis.setSampleRate(sr);
     cpuLoad.prepare(sr);
     prepareEngine();
@@ -139,27 +139,6 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
         return false;
     const auto& out = layouts.getMainOutputChannelSet();
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
-}
-
-Transport PluginProcessor::readTransport(int numSamples) {
-    Transport transport;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto position = playHead->getPosition()) {
-            if (const auto bpm = position->getBpm(); bpm && std::isfinite(*bpm) && *bpm >= 20.0 && *bpm <= 400.0)
-                transport.bpm = *bpm;
-            if (const auto ppq = position->getPpqPosition(); ppq && std::isfinite(*ppq))
-                transport.ppq = *ppq;
-            transport.playing = position->getIsPlaying();
-            return transport;
-        }
-    }
-    if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / currentSampleRate()) * static_cast<double>(numSamples);
-    }
-    return transport;
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
@@ -238,7 +217,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
-    const Transport transportStart = readTransport(numSamples);
+    Transport transportStart;
+    standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, transportStart,
+                                   currentSampleRate(), numSamples);
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (transportStart.bpm / 60.0) / currentSampleRate();
 

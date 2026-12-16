@@ -35,7 +35,7 @@ std::uint64_t exportKey(std::uint64_t stateKey, double bpm, ui::ExportKind kind,
 // Loads a click into the processor (see PluginModel::loadClickFile); `settle` lets go of a control gliding on the
 // Sample mix first, when an editor is open.
 bool loadClick(PluginProcessor& processor, const juce::File& file, const std::function<void(ParamId)>& settle) {
-    if (!processor.clickStore.loadAudioFile(file, processor.currentParams(), processor.stateStore.all()))
+    if (!processor.clickStore.loadAudioFile(file, processor.currentParams(), processor.currentPatch()))
         return false;
     processor.resampler.invalidate();
     if (auto* p = processor.state.getParameter(std::string(spec(ParamId::clickWavMix).key))) {
@@ -100,7 +100,7 @@ void PluginModel::beginJoinedPatternEdit() {
 void PluginModel::refreshVisuals() {
     visuals_ = processor_.telemetry.read();
     const Params params = processor_.currentParams();
-    const Patch patch = processor_.stateStore.all();
+    const Patch patch = processor_.currentPatch();
     const double rate = processor_.engineSampleRate();
     const std::uint64_t key = hitKey(params, patch, rate, processor_.clickStore.version());
     requestHitPicture(params, patch, rate, key);
@@ -125,21 +125,21 @@ void PluginModel::keepExportCurrent(std::uint64_t stateKey, const ComposePattern
 void PluginModel::setPitchCurve(const hba::dsp::EnvelopeCurve& curve) {
     if (!applyingSnapshot_ && editing_ == 0) // inside an edit, its begin recorded the step
         processor_.history.pushCoalesced(captureSnapshot(), 201u, juce::Time::currentTimeMillis());
-    processor_.stateStore.setPitchCurve(curve);
+    processor_.kick.setPitchCurve(curve);
     processor_.resampler.invalidate();
 }
 
 void PluginModel::setAmpCurve(const hba::dsp::EnvelopeCurve& curve) {
     if (!applyingSnapshot_ && editing_ == 0) // inside an edit, its begin recorded the step
         processor_.history.pushCoalesced(captureSnapshot(), 202u, juce::Time::currentTimeMillis());
-    processor_.stateStore.setAmpCurve(curve);
+    processor_.kick.setAmpCurve(curve);
     processor_.resampler.invalidate();
 }
 
 void PluginModel::setPattern(const ComposePattern& pat) {
     if (!applyingSnapshot_ && editing_ == 0) // inside an edit, its begin recorded the step
         processor_.history.pushCoalesced(captureSnapshot(), 203u, juce::Time::currentTimeMillis());
-    processor_.stateStore.setPattern(pat);
+    processor_.kick.setPattern(pat);
     processor_.resampler.invalidate();
 }
 
@@ -245,13 +245,13 @@ void PluginModel::applyArchetype(int archetypeIndex) {
         if (open[i])
             params_[i]->endChangeGesture();
     // A starting point: its curves, the default routes and modulator curves, unnamed macros.
-    auto bundle = processor_.stateStore.all();
-    bundle.pitchCurve = pitch;
-    bundle.ampCurve = amp;
-    bundle.routes = defaultRoutes();
-    bundle.curves = defaultModCurves();
-    processor_.stateStore.setAll(bundle);
-    processor_.stateStore.setMacroNames(defaultMacroNames());
+    auto kick = processor_.kick.get();
+    kick.pitchCurve = pitch;
+    kick.ampCurve = amp;
+    processor_.kick.set(kick);
+    processor_.modulation.setRoutes(defaultRoutes());
+    processor_.curves.setAll(defaultModCurves());
+    processor_.modulation.setMacroNames(defaultMacroNames());
     processor_.presets.setCurrentName(label);
     processor_.resampler.invalidate();
     applyingSnapshot_ = false;
@@ -264,7 +264,7 @@ hba::core::Level PluginModel::hitLevel(const Params& params) const {
     const double rate = processor_.engineSampleRate() > 8000.0 ? processor_.engineSampleRate() : 48000.0;
     const ClickSample click = processor_.clickStore.copySample();
     std::vector<float> left, right;
-    renderHitSum(params, processor_.stateStore.all(), click.valid() ? &click : nullptr, rate, kSeconds, left, right);
+    renderHitSum(params, processor_.currentPatch(), click.valid() ? &click : nullptr, rate, kSeconds, left, right);
     return hba::core::measureLevel(left, right, rate);
 }
 
@@ -293,7 +293,7 @@ void PluginModel::browseClickSample() {
 bool PluginModel::loadClickFile(const juce::File& file) { return loadClick(processor_, file, settle); }
 
 void PluginModel::alignClickSample() {
-    const auto bundle = processor_.stateStore.all();
+    const auto bundle = processor_.currentPatch();
     processor_.clickStore.alignCurrent(processor_.currentParams(), bundle);
     processor_.resampler.invalidate();
 }
@@ -307,7 +307,7 @@ void PluginModel::clearClickSample() {
 void PluginModel::matchSubLinkPhase() {
     if (!visuals_.scActive)
         return;
-    const auto bundle = processor_.stateStore.all();
+    const auto bundle = processor_.currentPatch();
     float bestCorr = 0.0f;
     const float bestDeg =
         Engine::solveSubLinkPhase(processor_.currentParams(), bundle, visuals_.scScope, visuals_.scopeHit, &bestCorr);
@@ -323,7 +323,7 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 }
 
 void PluginModel::startExport(ui::ExportKind kind) {
-    const auto bundle = processor_.stateStore.all();
+    const auto bundle = processor_.currentPatch();
     ExportRequest req;
     req.params = processor_.currentParams();
     req.patch = bundle;
@@ -349,7 +349,7 @@ void PluginModel::dragPatternMidi() {
     if (dragSource_ == nullptr)
         return;
     const auto p = processor_.currentParams();
-    const auto pat = processor_.stateStore.pattern();
+    const auto pat = processor_.kick.pattern();
     const double bpm = processor_.lastBpm();
     const auto bytes = Engine::encodePatternMidi(p, pat, bpm);
     const auto safe = juce::File::createLegalFileName(processor_.presets.currentName().empty()
@@ -367,53 +367,11 @@ void PluginModel::dragPatternMidi() {
     hba::host::dragExternalFile(file, dragSource_);
 }
 
-ModRoute PluginModel::modRoute(int slot) const {
-    return slot >= 0 && slot < kModSlotCount ? processor_.stateStore.routes()[static_cast<std::size_t>(slot)]
-                                             : ModRoute{};
-}
-
-void PluginModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot < 0 || slot >= kModSlotCount)
-        return;
-    auto routes = processor_.stateStore.routes();
-    if (routes[static_cast<std::size_t>(slot)] == route)
-        return;
-    routes[static_cast<std::size_t>(slot)] = route;
-    processor_.stateStore.setRoutes(routes);
-    processor_.resampler.invalidate();
-}
-
-hba::dsp::Curve PluginModel::modCurve(int modulator) const {
-    return modulator >= 0 && modulator < kModulatorCount
-               ? processor_.stateStore.modCurves()[static_cast<std::size_t>(modulator)]
-               : hba::dsp::Curve{};
-}
-
 void PluginModel::setModCurve(int modulator, const hba::dsp::Curve& curve) {
-    if (modulator < 0 || modulator >= kModulatorCount)
+    if (modulator < 0 || modulator >= kModulatorCount || processor_.curves.get(modulator) == curve)
         return;
-    auto curves = processor_.stateStore.modCurves();
-    if (curves[static_cast<std::size_t>(modulator)] == curve)
-        return;
-    curves[static_cast<std::size_t>(modulator)] = curve;
-    processor_.stateStore.setModCurves(curves);
+    processor_.curves.set(modulator, curve);
     processor_.resampler.invalidate();
-}
-
-std::string PluginModel::macroName(int k) const {
-    return k >= 0 && k < kMacroCount ? processor_.stateStore.macroNames()[static_cast<std::size_t>(k)] : std::string{};
-}
-
-// Renaming a macro is one undo step; an unchanged name records none.
-void PluginModel::setMacroName(int k, const std::string& name) {
-    if (k < 0 || k >= kMacroCount)
-        return;
-    auto names = processor_.stateStore.macroNames();
-    if (names[static_cast<std::size_t>(k)] == name)
-        return;
-    recordUndoBoundary();
-    names[static_cast<std::size_t>(k)] = name;
-    processor_.stateStore.setMacroNames(names);
 }
 
 void PluginModel::recordUndoBoundary() {
@@ -423,17 +381,14 @@ void PluginModel::recordUndoBoundary() {
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     auto s = StudioPluginModel::captureSnapshot();
-    s.bundle = processor_.stateStore.all();
-    s.macroNames = processor_.stateStore.macroNames();
+    s.kick = processor_.kick.get();
     return s;
 }
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     StudioPluginModel::applySnapshot(snapshot);
-    if (!(processor_.stateStore.all() == snapshot.bundle))
-        processor_.stateStore.setAll(snapshot.bundle);
-    if (processor_.stateStore.macroNames() != snapshot.macroNames)
-        processor_.stateStore.setMacroNames(snapshot.macroNames);
+    if (!(processor_.kick.get() == snapshot.kick))
+        processor_.kick.set(snapshot.kick);
 }
 
 // After a preset or a restored snapshot: the export no longer plays what is set, and the next pattern edit is a step

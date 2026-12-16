@@ -41,7 +41,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    standaloneClock_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
     notes_.clear();
@@ -97,33 +97,6 @@ void PluginProcessor::servicePendingTasks() {
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return hba::host::isEffectLayoutSupported(layouts);
-}
-
-TransportState PluginProcessor::readTransport(int numSamples) {
-    TransportState tr;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
-            const double rawBpm = pos->getBpm().orFallback(tr.bpm);
-            tr.bpm = std::isfinite(rawBpm) ? std::clamp(rawBpm, 20.0, 320.0) : 128.0;
-            const auto ppq = pos->getPpqPosition();
-            const double rawPpq = ppq.orFallback(0.0);
-            tr.hasPpq = ppq.hasValue() && std::isfinite(rawPpq);
-            tr.ppq = tr.hasPpq ? rawPpq : 0.0;
-            tr.playing = pos->getIsPlaying();
-            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-            return tr;
-        }
-    }
-    if (wrapperType == wrapperType_Standalone) {
-        tr.bpm = 128.0;
-        tr.ppq = standalonePpq_;
-        tr.hasPpq = true;
-        tr.playing = true;
-        standalonePpq_ +=
-            (tr.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed)) * static_cast<double>(numSamples);
-        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-    }
-    return tr;
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
@@ -223,8 +196,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Params params = values_.snapshot();
     engine_.setParams(params);
 
-    const TransportState baseTr = readTransport(numSamples);
     const double sr = sampleRate_.load(std::memory_order_relaxed);
+    TransportState baseTr;
+    if (standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, baseTr, sr, numSamples))
+        lastBpm_.store(baseTr.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
 
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);

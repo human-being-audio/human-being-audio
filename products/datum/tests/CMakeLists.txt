@@ -22,7 +22,8 @@ endif()
 
 if(DT_BUILD_PLUGIN)
     add_executable(dt_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp plugin/OfflineExportTests.cpp
-                                   plugin/SessionTests.cpp)
+                                   plugin/SessionTests.cpp
+                                   "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/HostTransportTests.cpp")
     hba_build_for_host_only(dt_plugin_tests)
     if(APPLE)
         target_sources(dt_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")
