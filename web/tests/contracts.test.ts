@@ -64,7 +64,7 @@ const StudioProduct = Schema.Struct({
   artifacts: Text,
   bundle: Text,
   firstEdition: Schema.optionalKey(Schema.Int),
-  kind: Schema.optionalKey(Schema.Literal("composer")),
+  kind: Schema.optionalKey(Schema.Literals(["browser", "composer"])),
   license: Text,
   manufacturerCode: Text,
   name: Text,

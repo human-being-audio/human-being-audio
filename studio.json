@@ -414,6 +414,17 @@
       "tier": "paid",
       "stage": "development"
     },
+    "kindred": {
+      "name": "Kindred",
+      "kind": "browser",
+      "artifacts": "plugin/Kindred_artefacts/Release",
+      "bundle": "com.humanbeingmusic.kindred",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Kndr",
+      "license": "AGPL-3.0-or-later",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",

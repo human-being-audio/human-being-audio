@@ -211,7 +211,7 @@ MACOS_LONGEST_FIRST = (
 # an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
 # Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
 # product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
-BATCH: dict[Lane, int] = {"ubuntu": 10, "realtime": 29, "windows": 15, "macos": 10}
+BATCH: dict[Lane, int] = {"ubuntu": 10, "realtime": 30, "windows": 15, "macos": 10}
 # A pull request runs no macOS, Windows or RealtimeSanitizer jobs unless it changes their CI, so its Ubuntu batches are
 # its whole wait: on 2026-12-14 a pull request that changed a shared header waited 41 to 61 minutes for three Ubuntu
 # batches of nine or ten products. It deals them into batches of this many. The merge queue keeps BATCH: its macOS
