@@ -1,0 +1,173 @@
+# Repository-wide Python linting, formatting, and type-checking configuration.
+# Pinned tool versions enforced in CI: ruff==0.17.7, ty==1.4.0.
+# factory/ maintains a bare stdlib-only Python 3.9 contract; film/ is a separate
+# Python 3.12 uv project with its own pyproject.toml and uv.lock.
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+include = ["*.py", "*.pyi"]
+exclude = [
+    ".cpm-cache",
+    ".worktrees",
+    "build",
+    "build-*",
+    "cmake-build-*",
+    "**/third_party",
+    "**/libs",
+    "web/node_modules",
+    "film/node_modules",
+]
+
+[tool.ruff.per-file-target-version]
+"film/**/*.py" = "py312"
+"products/*/brand/build.py" = "py311"
+"design/studio/brand.py" = "py311"
+"design/studio/test_artwork.py" = "py311"
+"products/afterbar/measure_phrases.py" = "py311"
+".claude/skills/**/*.py" = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint]
+# Curated high-signal correctness, bugbear, import, upgrade, future-annotations,
+# comprehension, simplify, perf, and Ruff-specific rules.
+select = [
+    "F",       # Pyflakes (undefined names, unused imports/vars, redefinitions)
+    "E",       # pycodestyle errors (including E402 module-level import order)
+    "W",       # pycodestyle warnings
+    "I",       # isort import sorting
+    "B",       # flake8-bugbear (real runtime/logic traps)
+    "UP",      # pyupgrade (zone-aware via target-version / per-file-target-version)
+    "FA",      # flake8-future-annotations (prevents runtime PEP 604 crashes on Python 3.9)
+    "C4",      # flake8-comprehensions
+    "PIE",     # flake8-pie (duplicate keys, unnecessary pass, etc.)
+    "PERF",    # perflint (real allocation/loop performance pitfalls)
+    "PLE",     # Pylint errors
+    "PLW1510", # subprocess.run without explicit check=
+    "ISC",     # implicit string concatenation in collections
+    "RUF",     # Ruff-specific correctness & unused-noqa (RUF100) checks
+    "ANN",     # Type annotations (scoped below to core/boundary modules)
+]
+ignore = [
+    "E501",    # Formatter enforces line-length; long regexes/error messages stay readable
+    "ISC001",  # Conflicts with Ruff formatter
+    "C408",    # dict(k=v, ...) is used deliberately for keyword-record construction
+    "RUF001",  # Typographic unicode (×, –, —, ’) is intentional in studio prose/UI strings
+    "RUF002",  # Typographic unicode in docstrings is intentional
+    "RUF003",  # Typographic unicode in comments is intentional
+    "PERF203", # try/except inside loops is unavoidable for per-item filesystem/subprocess probes
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Scope ANN strictly to core/boundary modules (factory/*.py, factory/quality/*.py,
+# factory/release/*.py, design/studio/brand.py, research/performance/metrics.py),
+# excluding tests, data-heavy preset generators, film scripts, and one-off skill CLIs.
+"**/test_*.py" = ["ANN"]
+"products/**/*.py" = ["ANN"]
+"film/**/*.py" = ["ANN"]
+".claude/**/*.py" = ["ANN"]
+"web/**/*.py" = ["ANN"]
+"design/studio/test_artwork.py" = ["ANN"]
+"factory/manuals/*.py" = ["ANN"]
+"factory/showcase/*.py" = ["ANN"]
+"factory/release/macos-welcome.py" = ["ANN"]
+"factory/release/notices.py" = ["ANN"]
+"factory/release/standalone-linux.py" = ["ANN"]
+"factory/release/verify_windows_editor.py" = ["ANN"]
+"research/performance/report.py" = ["ANN"]
+"research/performance/run.py" = ["ANN"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "archive",
+    "brand",
+    "bundle",
+    "catalog",
+    "ci_health",
+    "ci_summary",
+    "design",
+    "factory",
+    "linux_runtime",
+    "macros_lib",
+    "media_common",
+    "native",
+    "notices",
+    "publish",
+    "queue_status",
+    "release",
+    "released_names",
+    "repo_rules",
+    "research",
+    "store",
+    "store_watch",
+    "verify_product",
+    "verify_recall",
+]
+
+[tool.ty.src]
+# film/ is type-checked as its own Python 3.12 project against film/uv.lock.
+exclude = ["film"]
+
+[tool.ty.environment]
+python-version = "3.9"
+extra-paths = [
+    "factory/release",
+    "factory",
+    "factory/quality",
+    "design/studio",
+    ".claude/skills/hba-product-media/scripts",
+]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+blanket-ignore-comment = "error"
+division-by-zero = "error"
+disjoint-cast = "error"
+redundant-cast = "error"
+redundant-condition = "error"
+unused-coroutine = "error"
+unresolved-global = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+
+# Explicit third-party / OS-package boundaries outside the bare Python 3.9 stdlib contract.
+[[tool.ty.overrides]]
+include = [
+    "factory/release/standalone-linux.py",
+    "factory/release/test_linux_window.py",
+    "design/studio/test_artwork.py",
+]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["PIL", "PIL.**", "Xlib", "Xlib.**"]
+
+[[tool.ty.overrides]]
+include = ["factory/release/verify_recall.py"]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["pedalboard", "pedalboard.**"]
+
+[[tool.ty.overrides]]
+include = ["design/studio/brand.py", "products/*/brand/build.py"]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["fontTools", "fontTools.**", "picosvg", "picosvg.**", "uharfbuzz"]
+
+[[tool.ty.overrides]]
+include = ["products/afterbar/measure_phrases.py"]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["cbor2", "mido"]
+
+[[tool.ty.overrides]]
+include = [".claude/skills/**/*.py"]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["numpy", "PIL", "PIL.**"]

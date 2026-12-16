@@ -12,3 +12,98 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+extend = "../pyproject.toml"
+target-version = "py312"
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "arrange",
+    "backing",
+    "blind_corner",
+    "deliver_sessions",
+    "delivery",
+    "diagrams",
+    "direct",
+    "dub",
+    "finish",
+    "footage",
+    "forms",
+    "kinetics",
+    "learn",
+    "loops",
+    "measure",
+    "motion",
+    "parts",
+    "practice",
+    "reel",
+    "render",
+    "review",
+    "score",
+    "score_fx",
+    "screening",
+    "sculpture",
+    "sessions",
+    "shots",
+    "sound",
+    "stage",
+    "takes",
+    "teach",
+    "upstroke",
+    "voice",
+    "web_encode",
+]
+
+[tool.ty.environment]
+python-version = "3.12"
+root = [
+    "footage",
+    "blender",
+    "series/instruments",
+    "learn/audio",
+    "learn/track/score",
+    "learn/blender",
+    "learn/track/blender",
+    "learn/track/live",
+    "learn/track",
+    "learn",
+    "series/effects",
+    "series/screening",
+    "series/takes",
+    "series",
+    ".",
+]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+blanket-ignore-comment = "error"
+division-by-zero = "error"
+disjoint-cast = "error"
+redundant-cast = "error"
+redundant-condition = "error"
+unused-coroutine = "error"
+unresolved-global = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+
+# Explicit Blender-embedded Python boundary (bpy/bmesh/mathutils only exist inside Blender).
+[[tool.ty.overrides]]
+include = [
+    "blender/studio.py",
+    "learn/blender/render.py",
+    "learn/blender/stage.py",
+    "learn/track/blender/render.py",
+    "learn/track/blender/sculpture.py",
+    "series/forms.py",
+]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["bpy", "bpy.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]
