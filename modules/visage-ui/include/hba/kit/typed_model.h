@@ -105,8 +105,9 @@ namespace detail {
 
 // The parameter and source tables a ModMatrix was built from.
 template <typename M> struct MatrixTables;
-template <typename P, typename S, const auto& kParamTable, const auto& kSourceTable, std::size_t kSlots, typename A>
-struct MatrixTables<hba::core::ModMatrix<P, S, kParamTable, kSourceTable, kSlots, A>> {
+template <typename P, typename S, const auto& kParamTable, const auto& kSourceTable, std::size_t kSlots, typename A,
+          typename I>
+struct MatrixTables<hba::core::ModMatrix<P, S, kParamTable, kSourceTable, kSlots, A, I>> {
     static constexpr const auto& params = kParamTable;
     static constexpr const auto& sources = kSourceTable;
 };

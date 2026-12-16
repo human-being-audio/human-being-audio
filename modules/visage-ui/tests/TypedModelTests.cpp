@@ -116,6 +116,11 @@ inline constexpr std::array<SourceSpec, 5> kSources{
     {{"Off", ""}, {"Macro 1", "M1"}, {"Mod 1", "1", true}, {"Mod 2", "2", true}, {"Mod 3", "3", true}}};
 
 using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kSources, 4>;
+// A matrix on a wider destination index (past 256 destinations) reads back the same tables.
+using WideMatrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kSources, 4, hba::core::KeepDests, std::uint16_t>;
+static_assert(&hba::kit::detail::MatrixTables<WideMatrix>::params == &kParams &&
+                  &hba::kit::detail::MatrixTables<WideMatrix>::sources == &kSources,
+              "the studio kit reads a product's tables whatever index its matrix takes");
 
 struct Params {
     std::array<float, kParamCount> values{};

@@ -87,7 +87,9 @@ constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
 }
 
 inline constexpr int kModSlotCount = 32;
-using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount>;
+// Nine pads of engine rows take the destinations past 256: the matrix indexes them in 16 bits.
+using Matrix =
+    hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kModSlotCount, hba::core::KeepDests, std::uint16_t>;
 using ModDest = Matrix::Dest;
 using ModDestInfo = Matrix::DestInfo;
 using ModRoute = Matrix::Route;
@@ -97,7 +99,6 @@ using ModSourceValues = Matrix::SourceValues;
 using ModSums = Matrix::Sums;
 using MacroNames = std::array<std::string, kMacroCount>;
 inline constexpr int kModDestCount = Matrix::kDestCount;
-static_assert(kModDestCount < 256, "ModDest is a byte");
 
 constexpr std::optional<ModDest> modDestFor(ParamId id) noexcept { return Matrix::destFor(id); }
 constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }

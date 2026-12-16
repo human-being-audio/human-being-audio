@@ -9,7 +9,7 @@
 
 namespace kd {
 
-inline constexpr std::array<hba::core::ParamHelp, 44> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"macro{n}", "Moves everything this macro is routed to; the kit names what it does."},
     {"pad{n}Level", "How loud the pad plays, in decibels."},
     {"pad{n}Tune", "Transposes the pad in semitones, on top of the kit's tune."},
@@ -34,6 +34,29 @@ inline constexpr std::array<hba::core::ParamHelp, 44> kParamHelp{{
     {"pad{n}Solo", "Plays only the soloed pads."},
     {"pad{n}Choke", "Pads in the same group cut each other off, as a closed hat cuts an open one."},
     {"pad{n}Bus", "Sends the pad to the Body bus or the Air bus, each with its own level."},
+    {"pad{n}Size", "Granular: how long each grain lasts."},
+    {"pad{n}Density", "Granular: how many grains overlap; a new one starts every Size divided by Density."},
+    {"pad{n}Jitter", "Granular: moves each grain's read point at random, for a looser, grainier sound."},
+    {"pad{n}Spread", "Granular: places each grain at random across the stereo field."},
+    {"pad{n}Smooth",
+     "Granular: 0 splices the grains as they fall; 100% lines each up with the last for a clean stretch."},
+    {"pad{n}Spacing", "Granular: how far apart in the sound the taps read."},
+    {"pad{n}Taps",
+     "Granular: how many streams of grains play, each further along the sound and quieter than the last."},
+    {"pad{n}Taper", "Granular: the window each grain fades in and out with: smooth, sharp, plucked or swelling."},
+    {"pad{n}Fill", "Spectral: from the sound's own phases, which keep its tone, to noise in every band."},
+    {"pad{n}Blur", "Spectral: how long each frequency's level lingers, smearing the sound in time."},
+    {"pad{n}Sift", "Spectral: keeps only the strongest frequencies, from all of them at 0 to a few peaks at 100%."},
+    {"pad{n}Low", "Spectral: nothing below this frequency sounds."},
+    {"pad{n}High", "Spectral: nothing above this frequency sounds."},
+    {"pad{n}Comb", "Spectral: a comb across the frequencies at the played pitch, for a metallic ring."},
+    {"pad{n}Partials", "Additive: how many partials sound, strongest first."},
+    {"pad{n}Wobble", "Additive: 0 holds every partial at its steady pitch; 100% follows how it moves in the sound."},
+    {"pad{n}OddEven", "Additive: tips the balance toward the odd partials or toward the even ones."},
+    {"pad{n}Inharmonic", "Additive: squeezes or stretches the spacing of the partials."},
+    {"pad{n}Shift", "Additive: moves every partial by the same number of hertz, so harmonics part from each other."},
+    {"pad{n}Noise", "Additive: the level of the sound's noisy part, played beside the partials."},
+    {"pad{n}Formant", "Spectral and Additive: moves the sound's formants in semitones without moving its pitch."},
     {"level", "The level of the whole kit after both buses."},
     {"swing", "Delays every second sixteenth of the pattern."},
     {"tune", "Transposes every pad in semitones, on top of each pad's own tune."},
