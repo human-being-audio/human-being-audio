@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What every sample engine reads with: the view and its loop, the band-limited read, the onsets and the attack law,
+// and the spectral envelope Formant moves.
+#include "SampleHits.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <hba/dsp/sample_onsets.h>
+#include <hba/dsp/sample_reader.h>
+#include <hba/dsp/sample_view.h>
+#include <hba/dsp/spectral_envelope.h>
+
+#include <cmath>
+#include <complex>
+#include <limits>
+#include <vector>
+
+using Catch::Approx;
+using namespace hba::dsp;
+using namespace hba::dsp::test;
+
+namespace {
+
+constexpr double kTau = 2.0 * 3.14159265358979323846;
+
+// The level of a sine at `hz` in y (a least-squares fit), in dB re `amplitude`.
+double toneDb(const std::vector<float>& y, double hz, double rate, double amplitude) {
+    std::complex<double> acc{};
+    for (std::size_t i = 0; i < y.size(); ++i)
+        acc += static_cast<double>(y[i]) * std::polar(1.0, -kTau * hz * static_cast<double>(i) / rate);
+    return toDb(2.0 * std::abs(acc) / static_cast<double>(y.size()) / amplitude);
+}
+
+} // namespace
+
+TEST_CASE("A view's direction is the sign of its step, -0 reading backwards", "[dsp][sample]") {
+    CHECK(readDirection({0.0, 1.0}) == 1);
+    CHECK(readDirection({0.0, 0.0}) == 1);
+    CHECK(readDirection({0.0, -0.0}) == -1);
+    CHECK(readDirection({0.0, -2.0}) == -1);
+}
+
+TEST_CASE("A loop folds positions round itself, or mirrored for ping-pong", "[dsp][sample]") {
+    std::vector<float> x(1000, 0.0f);
+    SampleView v = monoView(x, 48000.0);
+    v.first = 100;
+    v.loopA = 50.0; // clipped to first
+    v.loopB = 300.0;
+    v.wrap = LoopWrap::loop;
+    const LoopSpan loop = loopSpan(v);
+    REQUIRE(loop.active());
+    CHECK(loop.a == 100.0);
+    CHECK(loop.b == 300.0);
+    CHECK(foldIntoLoop(loop, 350.0) == Approx(150.0));
+    CHECK(foldIntoLoop(loop, 90.0) == Approx(290.0));
+
+    v.wrap = LoopWrap::pingPong;
+    const LoopSpan pp = loopSpan(v);
+    CHECK(foldIntoLoop(pp, 350.0) == Approx(250.0));
+    CHECK(foldIntoLoop(pp, 520.0) == Approx(120.0));
+    CHECK(foldIntoLoop(pp, 90.0) == Approx(110.0));
+
+    v.wrap = LoopWrap::none;
+    CHECK_FALSE(loopSpan(v).active());
+    CHECK(foldIntoLoop(loopSpan(v), 350.0) == 350.0);
+}
+
+TEST_CASE("The reader gives a whole frame exactly and a constant as itself anywhere", "[dsp][sample]") {
+    SampleReader reader;
+    reader.prepare();
+    std::vector<float> x(400);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = static_cast<float>(std::sin(0.37 * static_cast<double>(i)));
+    const SampleView v = monoView(x, 48000.0);
+    float l = 0, r = 0;
+    for (const std::size_t i : {0u, 1u, 57u, 399u}) {
+        reader.read(v, static_cast<double>(i), 1.0, l, r);
+        CHECK(l == x[i]);
+        CHECK(r == x[i]);
+    }
+
+    std::vector<float> ones(400, 0.25f);
+    const SampleView c = monoView(ones, 48000.0);
+    for (const double at : {100.25, 200.5, 300.875})
+        for (const double rate : {0.3, 1.0, 1.7, 3.0}) {
+            reader.read(c, at, rate, l, r);
+            CHECK(l == Approx(0.25).margin(1.0e-6));
+        }
+}
+
+TEST_CASE("The reader passes the band and stops what would fold back", "[dsp][sample]") {
+    SampleReader reader;
+    reader.prepare();
+    constexpr double rate = 48000.0;
+    // A fractional read of a tone well inside the band keeps its level.
+    const std::vector<float> pass = sine(9000.0, rate, 0.5, 0.5);
+    const SampleView pv = monoView(pass, rate);
+    std::vector<float> y(8000);
+    float l = 0, r = 0;
+    for (std::size_t i = 0; i < y.size(); ++i) {
+        reader.read(pv, 4000.0 + 0.37 + static_cast<double>(i), 1.0, l, r);
+        y[i] = l;
+    }
+    CHECK(std::abs(toneDb(y, 9000.0, rate, 0.5)) < 0.05);
+
+    // Read three times as fast, a tone at 0.4 of the file's rate would fold back to 0.2: it is stopped.
+    const std::vector<float> stop = sine(19200.0, rate, 1.0, 0.5);
+    const SampleView sv = monoView(stop, rate);
+    for (std::size_t i = 0; i < y.size(); ++i) {
+        reader.read(sv, 1000.0 + 3.0 * static_cast<double>(i) + 0.21, 3.0, l, r);
+        y[i] = l;
+    }
+    const double folded = std::abs(19200.0 * 3.0 - rate * 1.0); // 9600 Hz at the output rate
+    CHECK(toneDb(y, folded, rate, 0.5) < -60.0);
+}
+
+TEST_CASE("The reader takes an octave level when reading fast", "[dsp][sample]") {
+    std::vector<float> base(1024, 1.0f), half(512, 2.0f), quarter(256, 4.0f);
+    SampleView v = monoView(base, 48000.0);
+    v.level[0] = {half.data(), nullptr};
+    v.level[1] = {quarter.data(), nullptr};
+    v.levels = 2;
+    CHECK(SampleReader::levelFor(v, 1.0) == 0);
+    CHECK(SampleReader::levelFor(v, 2.5) == 1);
+    CHECK(SampleReader::levelFor(v, 4.0) == 2);
+    CHECK(SampleReader::levelFor(v, 40.0) == 2);
+    SampleReader reader;
+    reader.prepare();
+    float l = 0, r = 0;
+    reader.read(v, 300.3, 5.0, l, r);
+    CHECK(l == Approx(4.0f).margin(1.0e-5));
+    reader.read(v, 300.3, 2.0, l, r);
+    CHECK(l == Approx(2.0f).margin(1.0e-5));
+}
+
+TEST_CASE("The reader never reads outside the view, and a short loop reads only itself", "[dsp][sample]") {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> x(600, nan);
+    for (std::size_t i = 200; i < 400; ++i)
+        x[i] = 0.5f;
+    SampleView v = monoView(x, 48000.0);
+    v.first = 200;
+    v.frames = 400;
+    SampleReader reader;
+    reader.prepare();
+    float l = 0, r = 0;
+    for (double at = 150.0; at < 450.0; at += 0.731) {
+        reader.read(v, at, 1.6, l, r);
+        REQUIRE(std::isfinite(l));
+    }
+
+    // A loop of 6 frames inside a ramp: the kernel's taps continue round it, never into the frames beside it.
+    std::vector<float> ramp(100);
+    for (std::size_t i = 0; i < ramp.size(); ++i)
+        ramp[i] = i >= 40 && i < 46 ? 1.0f : 100.0f;
+    SampleView lv = monoView(ramp, 48000.0);
+    lv.loopA = 40.0;
+    lv.loopB = 46.0;
+    lv.wrap = LoopWrap::loop;
+    reader.read(lv, 42.4, 1.0, loopSpan(lv), l, r);
+    CHECK(l == Approx(1.0f).margin(1.0e-5));
+    lv.wrap = LoopWrap::pingPong;
+    reader.read(lv, 45.5, 2.0, loopSpan(lv), l, r);
+    CHECK(l == Approx(1.0f).margin(1.0e-5));
+}
+
+TEST_CASE("The attack law rises over the lead, holds and falls", "[dsp][sample]") {
+    CHECK(attackGain(-kAttackLeadSeconds - 1.0e-4, false) == 0.0);
+    CHECK(attackGain(-0.5 * kAttackLeadSeconds, false) == Approx(0.5));
+    CHECK(attackGain(0.0, false) == 1.0);
+    CHECK(attackGain(kAttackHoldSeconds - 1.0e-6, false) == 1.0);
+    CHECK(attackGain(kAttackHoldSeconds + 0.5 * kAttackFadeSeconds, false) == Approx(0.5));
+    CHECK(attackGain(kAttackHoldSeconds + kAttackFadeSeconds, false) == 0.0);
+    CHECK(attackGain(-0.5 * kAttackLeadSeconds, true) == 1.0);
+}
+
+TEST_CASE("Onsets are found within a millisecond, a frame at a time as at once", "[dsp][sample]") {
+    const Loop loop = hitLoop(48000.0);
+    const SampleView v = stereoView(loop.left, loop.right, loop.rate);
+    OnsetFinder once;
+    once.prepare();
+    std::vector<double> found;
+    double from = -1.0;
+    while (true) {
+        const double at = once.next(v, from, static_cast<double>(v.frames));
+        if (at == OnsetFinder::kNone)
+            break;
+        found.push_back(at);
+        from = at;
+    }
+    REQUIRE(found.size() == loop.onsets.size());
+    for (std::size_t i = 0; i < found.size(); ++i)
+        CHECK(std::abs(found[i] - static_cast<double>(loop.onsets[i])) < 0.001 * loop.rate);
+
+    // The head moving one frame a call finds the same onsets.
+    OnsetFinder walk;
+    walk.prepare();
+    std::vector<double> walked;
+    for (std::size_t i = 0; i + 1 < v.frames; ++i) {
+        const double at = walk.next(v, static_cast<double>(i), static_cast<double>(i + 1));
+        if (at != OnsetFinder::kNone)
+            walked.push_back(at);
+    }
+    CHECK(walked == found);
+
+    // Backwards, the largest onset below where it is asked.
+    OnsetFinder back;
+    back.prepare();
+    CHECK(back.next(v, static_cast<double>(loop.onsets[3]) - 1.0, 0.0) == found[2]);
+    CHECK(back.next(v, found[3] + 1.0, 0.0) == found[3]);
+
+    // A view cut short finds none past its end.
+    SampleView cut = v;
+    cut.frames = loop.onsets[2] - 100;
+    CHECK(back.next(cut, static_cast<double>(loop.onsets[1]) + 10.0, static_cast<double>(v.frames)) ==
+          OnsetFinder::kNone);
+}
+
+TEST_CASE("A held low tone's own swing is no onset", "[dsp][sample]") {
+    constexpr double rate = 48000.0;
+    std::vector<float> x(static_cast<std::size_t>(2.0 * rate));
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double t = static_cast<double>(i) / rate;
+        x[i] = static_cast<float>(0.4 * std::sin(kTau * 45.0 * t) + 0.3 * std::sin(kTau * 61.0 * t) +
+                                  0.05 * std::sin(kTau * 1500.0 * t));
+    }
+    OnsetFinder f;
+    f.prepare();
+    const SampleView v = monoView(x, rate);
+    const double start = f.next(v, -1.0, 10.0);
+    CHECK((start >= 0.0 && start <= 2.0));
+    CHECK(f.next(v, 10.0, static_cast<double>(x.size())) == OnsetFinder::kNone);
+}
+
+TEST_CASE("A flat spectrum has no formant to move; a resonance moves with the ratio", "[dsp][sample]") {
+    SpectralEnvelope flat;
+    flat.clear();
+    for (double hz = 10.0; hz < 22000.0; hz += 10.0)
+        flat.add(hz, 1.0);
+    flat.finish();
+    for (const double hz : {1000.0, 5000.0, 10000.0})
+        CHECK(flat.formantGain(hz, 1.5) == Approx(1.0).margin(0.03));
+
+    SpectralEnvelope peak;
+    peak.clear();
+    for (double hz = 10.0; hz < 22000.0; hz += 10.0) {
+        const double d = std::log2(hz / 1000.0);
+        peak.add(hz, std::exp(-d * d / 0.05) + 1.0e-3);
+    }
+    peak.finish();
+    // Up an octave: what was at 1 kHz is now at 2 kHz.
+    const double up = peak.formantGain(2000.0, 2.0);
+    CHECK(up > 10.0);
+    CHECK(peak.formantGain(1000.0, 2.0) < 1.0);
+    CHECK(peak.formantGain(1000.0, 1.0) == 1.0);
+    CHECK(20.0 * std::log10(up) <= kFormantLimitDb + 1.0e-9);
+
+    SpectralEnvelope none;
+    none.clear();
+    none.finish();
+    CHECK(none.formantGain(1000.0, 2.0) == 1.0);
+}
