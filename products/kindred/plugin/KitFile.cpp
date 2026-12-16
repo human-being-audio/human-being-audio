@@ -128,7 +128,7 @@ bool readPad(const Json& pad, KitState& k, std::size_t i, juce::String& name) {
     std::size_t mode{};
     const auto* region = find(pad, "region");
     const auto* segments = find(pad, "segments");
-    if (!flag(pad, "locked", k.locked[i]) || !whole(pad, "family", p.family, static_cast<long long>(kFamilies - 1)) ||
+    if (!flag(pad, "locked", k.locked[i]) || !whole(pad, "family", p.family, static_cast<long long>(kLabels - 1)) ||
         !whole(pad, "choke", p.choke, static_cast<long long>(kChokeGroups)) || !flag(pad, "mute", p.mute) || !flag(pad, "solo", p.solo) ||
         !flag(pad, "reverse", p.reverse) || !choice(pad, "mode", modes, mode) || !whole(pad, "group", p.bus, 1) ||
         !flag(pad, "independent", p.independent) || !real(pad, "duration", p.duration) || !region ||

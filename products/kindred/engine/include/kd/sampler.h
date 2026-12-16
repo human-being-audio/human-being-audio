@@ -7,7 +7,7 @@
 #include <vector>
 namespace kd {
 // Kick, snare, clap, closed hat, open hat and tom, then three Flex pads that hold any family.
-inline constexpr std::size_t kPads = 9, kFlex = 6, kSteps = 16, kFamilies = 17, kChokeGroups = 4;
+inline constexpr std::size_t kPads = 9, kFlex = 6, kSteps = 16, kLabels = 17, kChokeGroups = 4;
 inline constexpr std::uint8_t kOtherDrum = 6;
 inline constexpr std::array<int, kPads> notes{36, 38, 39, 42, 46, 43, 37, 40, 41};
 // Nonzero content hashes allow the worker to reuse unchanged rendered sounds.

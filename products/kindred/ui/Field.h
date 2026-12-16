@@ -3,6 +3,8 @@
 #include "Design.h"
 
 namespace kd::ui {
+// The family captions on the map, in the caption voice a size up.
+inline constexpr float labelSize = 12;
 struct Label {
     Rect area;
     Region group;

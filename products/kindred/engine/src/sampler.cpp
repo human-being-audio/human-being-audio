@@ -57,7 +57,7 @@ bool validMix(const Mix& m) {
               p.attack <= 1000 && p.hold >= 0 && p.hold <= 2000 && p.decay >= 0 && p.decay <= 3000 && p.sustain >= 0 &&
               p.sustain <= 1 && p.release >= 1 && p.release <= 3000 && p.mode >= Mode::shot && p.mode <= Mode::loop &&
               (p.bus == 0 || p.bus == 1) && p.choke <= kChokeGroups &&
-              (i < kFlex ? p.family == i : p.family < kFamilies)))
+              (i < kFlex ? p.family == i : p.family < kLabels)))
             return false;
     }
     return true;

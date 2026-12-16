@@ -84,13 +84,13 @@ struct Density {
                 if (t <= 0)
                     continue;
                 const auto prior = pixels.getPixelColour(x, y);
-                pixels.setPixelColour(x, y, prior.interpolatedWith(colour, .21f * t));
+                pixels.setPixelColour(x, y, prior.interpolatedWith(colour, .15f * t));
             }
     }
     void trace(std::vector<Contour>& lines, Colour colour) const {
         for (float level : {.026f, .070f, .165f, .31f, .52f, .76f}) {
             const float target = level * peak;
-            const auto stroke = colour.withAlpha(.15f + .12f * level);
+            const auto stroke = colour.withAlpha(.11f + .10f * level);
             for (int y = 0; y < ny - 1; ++y)
                 for (int x = 0; x < nx - 1; ++x) {
                     const float a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), d = at(x, y + 1);
@@ -118,7 +118,7 @@ struct Density {
 void place(std::vector<Label>& placed, const Density& density, Region group, const std::vector<XY>& points,
            const Grid& occupancy, bool dense) {
     const auto title = Text(regionNames[static_cast<Id>(group)]);
-    const float w = length(title.toUpperCase(), dense ? 15.f : 18.f, bold) + 26.f;
+    const float w = capsWidth(title, labelSize) + 16.f;
     if (dense) {
         if (placed.size() >= 8)
             return;
@@ -130,7 +130,7 @@ void place(std::vector<Label>& placed, const Density& density, Region group, con
                 const auto p = density.mode.getPointOnCircumference(static_cast<float>(distance),
                                                                     static_cast<float>(direction) *
                                                                         juce::MathConstants<float>::pi * .25f);
-                const Rect label{p.x - w * .5f, p.y - 16.f, w, 32};
+                const Rect label{p.x - w * .5f, p.y - 11.f, w, 22};
                 if (!safe.contains(label) || std::ranges::any_of(placed, [&](const Label& prior) {
                         return prior.area.expanded(40).intersects(label);
                     }))
@@ -149,7 +149,7 @@ void place(std::vector<Label>& placed, const Density& density, Region group, con
             const auto d = p.getDistanceFrom(density.mode);
             if (d > 345.f)
                 continue;
-            const Rect label{p.x - w * .5f, p.y - 18, w, 36};
+            const Rect label{p.x - w * .5f, p.y - 11, w, 22};
             if (label.getX() < 26 || label.getRight() > split - 26)
                 continue;
             if (std::any_of(placed.begin(), placed.end(),

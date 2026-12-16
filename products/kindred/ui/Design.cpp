@@ -1,24 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Design.h"
+#include "Brand.h"
 #include "KindredData.h"
 #include <algorithm>
 #include <cmath>
 
 namespace kd::ui {
-Region region(const Sound& s) {
-    using enum Region;
-    static constexpr std::array groups{kicks,  snares, claps, hats, hats, toms,   percussion, bass,   synths,
-                                       synths, synths, piano, harp, wind, guitar, bass,       pitched};
-    return groups[s.label()];
-}
+Region region(const Sound& s) { return family(s); }
 
-Colour paintFor(Region family) {
-    static constexpr std::array palette{0xffffa063u, 0xffff80a4u, 0xffc19affu, 0xff60ebd2u, 0xff6dbbffu,
-                                        0xffb1cbdeu, 0xffef89eeu, 0xff969affu, 0xffc8e9ffu, 0xffffcddeu,
-                                        0xffbcda88u, 0xffe9c26au, 0xffb0b7c0u};
-    return Colour(palette[static_cast<Id>(family)]);
+// One lightness and chroma for every family, OKLCH L 0.80 C 0.13, so no family shouts over another; the melodic
+// families sit lower in chroma and Pitched is nearly neutral. Hue keeps each family's identity.
+Colour paintFor(Region f) {
+    static constexpr std::array palette{
+        0xffffa571u, // Kicks, h 50
+        0xffff9eaau, // Snares, h 12
+        0xffd1a9ffu, // Claps, h 305
+        0xff2fd8d0u, // Hats, h 190
+        0xff85c4ffu, // Toms, h 248
+        0xffa5ce6fu, // Percussion, h 128
+        0xfff59cd8u, // Bass, h 340
+        0xffaeb8feu, // Synths, h 278
+        0xff82cae3u, // Piano, h 222, C 0.08
+        0xff89d0aau, // Harp, h 160, C 0.09
+        0xffc7c274u, // Winds, h 105, C 0.10
+        0xffe3b667u, // Guitar, h 80, C 0.11
+        0xffb3bfceu  // Pitched, h 255, C 0.025
+    };
+    static_assert(palette.size() == kFamilies);
+    return Colour(palette[static_cast<Id>(f)]);
 }
-Colour paintFor(const Sound* s) { return s ? paintFor(region(*s)) : muted; }
+Colour paintFor(const Sound* s) { return s ? paintFor(region(*s)) : secondary; }
 Text labelFor(const Sound* s) { return s ? s->role() + (s->confidence() < .6f ? " ?" : "") : Text{}; }
 Text middle() { return " " + Text::charToString(0xb7) + " "; }
 
@@ -80,76 +91,166 @@ void glow(Canvas& g, XY point, float radius, Colour c) {
     g.setGradientFill({c, point, c.withAlpha(0.f), point.translated(radius, 0), true});
     g.fillEllipse(point.x - radius, point.y - radius, 2 * radius, 2 * radius);
 }
-void caption(Canvas& g, const Text& title, Rect r, Colour c, int align) {
-    text(g, title.toUpperCase(), r, 13.5f, c, bold, align, .12f);
+float capsWidth(const Text& s, float size) {
+    return std::ceil(juce::GlyphArrangement::getStringWidth(font(size, medium, .12f), s.toUpperCase())) + 1;
+}
+float caps(Canvas& g, const Text& s, Rect r, Colour c, int align, float size) {
+    const auto word = s.toUpperCase();
+    const auto f = font(size, medium, .12f);
+    g.setColour(c);
+    g.setFont(f);
+    g.drawText(word, r, align, false);
+    return juce::GlyphArrangement::getStringWidth(f, word);
+}
+void caption(Canvas& g, const Text& title, Rect r, Colour c, int align) { caps(g, title, r, c, align); }
+float value(Canvas& g, const Text& number, const Text& unit, Rect r, Colour c, float size) {
+    const auto big = font(size, medium, -.01f);
+    const auto small = font(type::unit, regular);
+    const float wn = juce::GlyphArrangement::getStringWidth(big, number);
+    const float wu = unit.isEmpty() ? 0.f : juce::GlyphArrangement::getStringWidth(small, unit) + 5.f;
+    const float baseline = r.getY() + big.getAscent();
+    const float x = r.getX();
+    g.setColour(c);
+    g.setFont(big);
+    g.drawSingleLineText(number, juce::roundToInt(x), juce::roundToInt(baseline));
+    if (wu > 0) {
+        g.setColour(tertiary);
+        g.setFont(small);
+        g.drawSingleLineText(unit, juce::roundToInt(x + wn + 5.f), juce::roundToInt(baseline));
+    }
+    return wn + wu;
 }
 void rule(Canvas& g, float x, float y, float w, Colour c) {
     g.setColour(c);
     g.fillRect(x, y, w, 1.f);
 }
+void hairlineAt(Canvas& g, float x, float y, float h, Colour c) {
+    g.setColour(c);
+    g.fillRect(x, y, 1.f, h);
+}
 void focusRing(Canvas& g, Rect r) {
-    g.setColour(iris);
-    g.drawRoundedRectangle(r.reduced(1.25f), 8, 1.6f);
+    g.setColour(ink.withAlpha(.7f));
+    g.drawRoundedRectangle(r.reduced(.5f), 3, 1.f);
+}
+void textButton(Canvas& g, Rect r, const Text& word, bool over, bool down, std::optional<Shape> icon, bool on,
+                float size) {
+    if (over || down)
+        panel(g, r, 3, down ? pressedWash : hoverWash);
+    const auto c = over || down || on ? ink : secondary;
+    if (word.isEmpty()) {
+        if (icon)
+            symbol(g, *icon, r.withSizeKeepingCentre(16, 16), c);
+        return;
+    }
+    const float wordWidth = length(word, size, medium);
+    const float iconWidth = icon ? 22.f : 0.f;
+    const float x = r.getCentreX() - (wordWidth + iconWidth) * .5f;
+    if (icon)
+        symbol(g, *icon, {x, r.getCentreY() - 8, 16, 16}, c);
+    text(g, word, {x + iconWidth, r.getY(), wordWidth + 2, r.getHeight()}, size, c, medium);
+}
+void primaryButton(Canvas& g, Rect r, const Text& word, bool over, bool down, float size) {
+    panel(g, r, 3, down ? ink.withAlpha(.82f) : over ? ink.withAlpha(.92f) : ink);
+    text(g, word, r, size, ground, medium, Align::centred);
+}
+void fieldWell(Canvas& g, Rect r, bool focused) { panel(g, r, 3, well, focused ? hairlineStrong : hairline); }
+void card(Canvas& g, Rect r) { panel(g, r, 4, well, hairlineStrong); }
+void ring(Canvas& g, XY c, float radius, Colour colour, float stroke) {
+    g.setColour(colour);
+    g.drawEllipse(c.x - radius, c.y - radius, radius * 2, radius * 2, stroke);
 }
 
-void playIcon(Canvas& g, Rect r, Colour accent, bool stopping, bool glow) {
+Rect tapeRail(Rect r, bool compact) {
+    return compact ? Rect{r.getX(), r.getBottom() - 6, r.getWidth(), 1}
+                   : Rect{r.getX(), r.getBottom() - 8, r.getWidth(), 1};
+}
+void tape(Canvas& g, Rect r, const TapeLook& t) {
+    const float alpha = t.enabled ? 1.f : .45f;
+    if (!t.compact) {
+        caps(g, t.caption, {r.getX(), r.getY(), r.getWidth(), 14}, secondary.withMultipliedAlpha(alpha));
+        value(g, t.number, t.unit, {r.getX(), r.getY() + 18, r.getWidth(), 30}, ink.withMultipliedAlpha(alpha));
+    } else {
+        caps(g, t.caption, {r.getX(), r.getY(), r.getWidth() * .5f, r.getHeight() - 10},
+             secondary.withMultipliedAlpha(alpha));
+        text(g, t.number + (t.unit.isEmpty() ? Text{} : " " + t.unit),
+             {r.getX(), r.getY(), r.getWidth(), r.getHeight() - 10}, type::small,
+             (t.over ? ink : secondary).withMultipliedAlpha(alpha), medium, Align::centredRight);
+    }
+    const auto rail = tapeRail(r, t.compact);
+    g.setColour((t.over ? hairlineStrong : hairline).withMultipliedAlpha(alpha));
+    g.fillRect(rail);
+    const float at = rail.getX() + rail.getWidth() * std::clamp(t.position, 0.f, 1.f);
+    const float from = rail.getX() + rail.getWidth() * std::clamp(t.origin, 0.f, 1.f);
+    g.setColour(t.light.withMultipliedAlpha(alpha));
+    g.fillRect(Rect{std::min(at, from), rail.getY() - .5f, std::abs(at - from), 2});
+    g.setColour(ink.withMultipliedAlpha(alpha));
+    g.fillRect(Rect{at - .5f, rail.getY() - 4, 1, 9});
+}
+
+void Light::aim(Colour target, bool animate) {
+    if (target == to)
+        return;
+    from = current;
+    to = target;
+    elapsed = animate ? 0 : duration;
+    if (!animate)
+        current = to;
+}
+bool Light::step(double seconds) {
+    if (elapsed >= duration)
+        return false;
+    elapsed = std::min(duration, elapsed + seconds);
+    const auto t = static_cast<float>(elapsed / duration);
+    current = from.interpolatedWith(to, t * t * (3 - 2 * t));
+    return elapsed < duration;
+}
+
+void playIcon(Canvas& g, Rect r, Colour accent, bool stopping, bool) {
     const float size = std::min(r.getWidth(), r.getHeight());
     const auto centre = r.getCentre();
     const auto circle = r.withSizeKeepingCentre(size, size);
-    if (glow) {
-        g.setGradientFill(
-            {accent.withAlpha(.68f), centre, accent.withAlpha(0.f), centre.translated(size * .96f, 0.f), true});
-        g.fillEllipse(circle.expanded(size * .48f));
-    }
-    g.setGradientFill(
-        {accent.interpolatedWith(ink, .18f), circle.getTopLeft(), accent, circle.getBottomRight(), false});
-    g.fillEllipse(circle);
-    g.setColour(black);
+    g.setColour(accent);
+    g.drawEllipse(circle.reduced(.75f), 1.5f);
     if (stopping) {
-        g.fillRoundedRectangle(circle.reduced(size * .32f), size * .035f);
+        g.fillRect(circle.withSizeKeepingCentre(size * .3f, size * .3f));
         return;
     }
     juce::Path p;
-    p.addTriangle(centre.x - size * .135f, centre.y - size * .214f, centre.x - size * .135f, centre.y + size * .214f,
-                  centre.x + size * .22f, centre.y);
-    g.fillPath(p.createPathWithRoundedCorners(size * .027f));
+    p.addTriangle(centre.x - size * .12f, centre.y - size * .19f, centre.x - size * .12f, centre.y + size * .19f,
+                  centre.x + size * .2f, centre.y);
+    g.fillPath(p.createPathWithRoundedCorners(size * .03f));
 }
 
 void wave(Canvas& g, Rect r, const Sound& s, Colour colour, float progress) {
     progress = s.clip.wavePosition(progress);
     const auto& bins = s.clip.wave;
-    const int bars = std::clamp(juce::roundToInt(r.getWidth() / 2.3f), 1, static_cast<int>(bins.size()));
+    const int bars = std::clamp(juce::roundToInt(r.getWidth() / 2.f), 1, static_cast<int>(bins.size()));
     const float step = r.getWidth() / static_cast<float>(bars);
     const auto mid = r.getCentreY();
     const float played = r.getX() + r.getWidth() * progress;
-    rule(g, r.getX(), mid - .5f, r.getWidth(), colour.withAlpha(.64f));
     for (int i = 0; i < bars; ++i) {
         auto begin = bins.begin() + i * static_cast<int>(bins.size()) / bars;
         auto end = bins.begin() + (i + 1) * static_cast<int>(bins.size()) / bars;
         const float h = std::max(1.f, r.getHeight() * static_cast<float>(*std::max_element(begin, end)) / 255.f);
-        if (h <= 1.f)
-            continue;
         const float x = r.getX() + static_cast<float>(i) * step;
-        g.setColour(x < played ? ink : colour);
-        g.fillRoundedRectangle(x, mid - h * .5f, step * .71f, h, .6f);
+        g.setColour(progress > 0 && x < played ? ink : colour);
+        g.fillRect(x, mid - h * .5f, std::max(1.f, step - 1.f), h);
     }
     if (progress > 0 && progress < 1) {
         g.setColour(ink);
-        g.fillRect(played, r.getY(), 1.3f, r.getHeight());
+        g.fillRect(played, r.getY(), 1.f, r.getHeight());
     }
 }
 
 void cap(Canvas& g, Rect r, const Text& s) {
-    panel(g, r, 6, raised, line);
-    text(g, s, r, 14, ink, medium, Align::centred);
+    panel(g, r, 3, well, hairlineStrong);
+    text(g, s, r, type::small, ink, medium, Align::centred);
 }
 
 juce::Image mark() {
-    const auto src = juce::ImageFileFormat::loadFrom(KindredData::orbit_png, KindredData::orbit_pngSize);
-    juce::Image img(juce::Image::ARGB, src.getWidth(), src.getHeight(), true);
-    for (int y = 0; y < src.getHeight(); ++y)
-        for (int x = 0; x < src.getWidth(); ++x)
-            img.setPixelAt(x, y, ink.withAlpha(src.getPixelAt(x, y).getBrightness()));
+    juce::Image img(juce::Image::ARGB, 160, 160, true);
+    Canvas g(img);
+    brand::drawMark(g, {0, 0, 160, 160}, ink);
     return img;
 }
 
@@ -175,11 +276,9 @@ void Action::label(const Text& title) {
 void Action::paintButton(Canvas& g, bool over, bool down) {
     const auto r = getLocalBounds().toFloat();
     if (!isEnabled())
-        g.beginTransparencyLayer(.42f);
+        g.beginTransparencyLayer(.4f);
     if (draw)
         draw(g, r, over || down);
-    if (down)
-        panel(g, r.reduced(2), 6, black.withAlpha(.15f));
     if (!isEnabled())
         g.endTransparencyLayer();
 }
@@ -193,42 +292,38 @@ void Action::mouseExit(const juce::MouseEvent& e) {
     if (hover)
         hover(false);
 }
+void Action::mouseDown(const juce::MouseEvent& e) {
+    dragged = false;
+    if (context && e.mods.isPopupMenu()) {
+        context(e);
+        return;
+    }
+    Navigable::mouseDown(e);
+}
+void Action::mouseDrag(const juce::MouseEvent& e) {
+    if (dragOut && !dragged && e.mods.isLeftButtonDown() && e.getDistanceFromDragStart() > 6 &&
+        !getLocalBounds().contains(e.getPosition())) {
+        dragged = true;
+        setState(buttonNormal);
+        dragOut(e);
+        return;
+    }
+    Navigable::mouseDrag(e);
+}
 
-void Segments::setup(std::initializer_list<Choice> words, std::function<void(int)> action, bool views, int rows) {
+void Segments::setup(std::initializer_list<Choice> choices, std::function<void(int)> action, bool, int rows) {
     rowCount = rows;
-    withIcon = views;
-    for (const auto& choice : words) {
+    for (const auto& choice : choices) {
         const auto& word = choice.name;
+        words.push_back(word);
         auto& button = *buttons.emplace_back(std::make_unique<Action>());
         const int index = static_cast<int>(buttons.size() - 1);
         button.setup(
-            *this, word.toLowerCase(), word,
-            [this, word, index](Canvas& g, Rect r, bool over) {
-                const bool on = index == selected;
-                const auto c = on ? (withIcon ? iris : ink) : over ? ink : muted;
-                if (withIcon) {
-                    if (on || over) {
-                        wash(g, r.withTrimmedTop(4), iris.withAlpha(0.f), iris.withAlpha(on ? .12f : .055f));
-                        if (on)
-                            panel(g, {r.getX() + 10, r.getBottom() - 3, r.getWidth() - 20, 3}, 1.5f, iris);
-                    }
-                } else if (on || over) {
-                    auto area = r.reduced(3);
-                    if (on) {
-                        wash(g, area, Colour(0xff3e415cu), Colour(0xff2d314au), 7);
-                        panel(g, area, 7, ink.withAlpha(0.f), iris.withAlpha(.28f));
-                    } else
-                        panel(g, area, 7, soft);
-                }
-                const auto pad = withIcon || tools ? 31.f : 0.f;
-                if (pad > 0) {
-                    auto x = r.getCentreX() - (length(word, 17, on ? bold : medium) + pad) * .5f;
-                    constexpr std::array navigation{Shape::map, Shape::nearby, Shape::kit};
-                    constexpr std::array pages{Shape::pads, Shape::sample, Shape::envelope};
-                    symbol(g, (withIcon ? navigation : pages)[static_cast<Id>(index)],
-                           {x, r.getCentreY() - 11.f, 22, 22}, on ? iris : c);
-                }
-                text(g, word, r.withTrimmedLeft(pad), 17, c, on ? bold : medium, Align::centred);
+            *this, choice.key.isNotEmpty() ? choice.key : word.toLowerCase(), word,
+            [this, index](Canvas& g, Rect r, bool over) {
+                const bool on = index == chosen;
+                const auto c = on ? ink : over ? secondary : tertiary;
+                text(g, words[static_cast<Id>(index)], r, size, c, medium, Align::centred);
             },
             [action, index] { action(index); });
         button.setDescription(choice.help);
@@ -238,31 +333,88 @@ void Segments::setup(std::initializer_list<Choice> words, std::function<void(int
     }
     buttons.front()->setToggleState(true, juce::dontSendNotification);
 }
-
-void Segments::select(int index) {
-    if (selected == index)
+void Segments::label(int index, const Text& word) {
+    auto& current = words[static_cast<Id>(index)];
+    if (current == word)
         return;
-    selected = index;
+    current = word;
+    resized();
+    repaint();
+}
+void Segments::setLight(Colour c) {
+    if (light == c)
+        return;
+    light = c;
+    repaint();
+}
+void Segments::setTextSize(float s) {
+    size = s;
+    resized();
+}
+float Segments::naturalWidth(float gap) const {
+    float w = 0;
+    for (const auto& word : words)
+        w += length(word, size, medium) + gap;
+    return w;
+}
+Rect Segments::underline(int index) const {
+    const auto b = buttons[static_cast<Id>(index)]->getBounds().toFloat();
+    const float w = length(words[static_cast<Id>(index)], size, medium);
+    return {b.getCentreX() - w * .5f, b.getBottom() - 2, w, 2};
+}
+void Segments::select(int index) {
+    if (chosen == index)
+        return;
+    slideFrom = slide.isEmpty() ? underline(chosen) : slide;
+    chosen = index;
     buttons[static_cast<Id>(index)]->setToggleState(true, juce::dontSendNotification);
+    if (motion && isShowing()) {
+        slideStart = juce::Time::getMillisecondCounterHiRes();
+        startTimerHz(60);
+    } else
+        slide = underline(chosen);
+    repaint();
+}
+void Segments::timerCallback() {
+    const auto t = std::clamp((juce::Time::getMillisecondCounterHiRes() - slideStart) / 140.0, 0.0, 1.0);
+    const auto ease = static_cast<float>(1 - (1 - t) * (1 - t) * (1 - t));
+    const auto target = underline(chosen);
+    slide = {slideFrom.getX() + (target.getX() - slideFrom.getX()) * ease, target.getY(),
+             slideFrom.getWidth() + (target.getWidth() - slideFrom.getWidth()) * ease, 2};
+    if (t >= 1) {
+        stopTimer();
+        slide = target;
+    }
     repaint();
 }
 void Segments::paint(Canvas& g) {
-    const auto r = getLocalBounds().toFloat();
-    if (withIcon)
+    if (buttons.empty())
         return;
-    const auto columns = static_cast<int>(buttons.size()) / rowCount;
-    for (int row = 0; row < rowCount; ++row) {
-        const auto area = buttons[static_cast<Id>(row * columns)]->getBounds().toFloat().withWidth(r.getWidth());
-        panel(g, area, 10, inset, ink.withAlpha(.055f));
-    }
+    if (!isTimerRunning())
+        slide = underline(chosen);
+    g.setColour(light);
+    g.fillRect(slide);
 }
 void Segments::resized() {
+    if (buttons.empty())
+        return;
     const auto cols = static_cast<int>(buttons.size()) / rowCount;
-    const int height = (getHeight() - 4 * (rowCount - 1)) / rowCount;
-    for (int i = 0; i < cols * rowCount; ++i) {
-        const int column = i % cols;
-        buttons[static_cast<Id>(i)]->setBounds(column * getWidth() / cols, (i / cols) * (height + 4),
-                                               (column + 1) * getWidth() / cols - column * getWidth() / cols, height);
+    const int rowHeight = (getHeight() - 4 * (rowCount - 1)) / rowCount;
+    for (int row = 0; row < rowCount; ++row) {
+        float total = 0;
+        for (int c = 0; c < cols; ++c)
+            total += length(words[static_cast<Id>(row * cols + c)], size, medium);
+        const float gap = cols > 1 ? (static_cast<float>(getWidth()) - total) / static_cast<float>(cols) : 0.f;
+        float x = 0;
+        for (int c = 0; c < cols; ++c) {
+            const auto i = static_cast<Id>(row * cols + c);
+            const float w = length(words[i], size, medium) + gap;
+            buttons[i]->setBounds(juce::roundToInt(x), row * (rowHeight + 4),
+                                  juce::roundToInt(x + w) - juce::roundToInt(x), rowHeight);
+            x += w;
+        }
     }
+    if (!isTimerRunning())
+        slide = underline(chosen);
 }
 } // namespace kd::ui

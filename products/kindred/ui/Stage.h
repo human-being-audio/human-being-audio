@@ -30,6 +30,11 @@ class Stage final : public juce::Component {
     Id hit(XY point) const;
     Id cursor() const { return keyboard ? key : state.hover; }
     bool showing(Visibility mask) const { return std::ranges::equal(filter, mask); }
+    // The sound whose card shows, and where; none while no card does.
+    Id carded() const { return card; }
+    Rect cardArea() const;
+    // Where the map's dots may be drawn: above the legend.
+    static Rect mapArea();
     void hover(Id id);
     void reveal(Id id);
     bool ready() const { return art && completed == requested && art->source.lock().get() == browser.library(); }
@@ -70,8 +75,9 @@ class Stage final : public juce::Component {
     std::optional<Camera> camera;
     std::vector<std::uint8_t> filter;
     Dots dots;
-    Id down = none, pinned = none, last = none, key = none;
-    bool sliding = false, dragging = false, keyboard = false, wasNearby = false;
+    Id down = none, pinned = none, last = none, key = none, card = none;
+    bool sliding = false, dragging = false, keyboard = false, wasNearby = false, carrying = false;
+    double hoverSince = 0;
     XY origin;
     void chart(Canvas& g);
     void orbit(Canvas& g);
@@ -80,5 +86,7 @@ class Stage final : public juce::Component {
     float radius() const;
     void step(int x, int y);
     void chooseKey(Id id);
+    void showCard(Id id);
+    void rings(Canvas& g);
 };
 } // namespace kd::ui

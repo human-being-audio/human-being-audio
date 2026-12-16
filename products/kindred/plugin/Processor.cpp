@@ -135,6 +135,8 @@ void Processor::setSession(Session next) {
         changed = state.kit != next.kit || state.kitMidi != next.kitMidi || state.mapId != next.mapId ||
                   state.pin != next.pin || state.query != next.query || state.match != next.match ||
                   state.location != next.location;
+        changed = changed || state.families != next.families || state.starredOnly != next.starredOnly ||
+                  state.sort != next.sort;
         kitMidi.store(next.kitMidi);
         state = std::move(next);
     }
@@ -161,6 +163,9 @@ void Processor::getStateInformation(juce::MemoryBlock& data) {
     xml.setAttribute("highContrast", s.highContrast);
     xml.setAttribute("gain", static_cast<double>(level.get()));
     xml.setAttribute("kitMidi", s.kitMidi);
+    xml.setAttribute("families", static_cast<int>(s.families));
+    xml.setAttribute("starredOnly", s.starredOnly);
+    xml.setAttribute("sort", static_cast<int>(s.sort));
     if (s.kit != KitState{})
         xml.setAttribute("kit", juce::String::fromUTF8(kit::write(s.kit, true).c_str()));
     copyXmlToBinary(xml, data);
@@ -191,6 +196,11 @@ void Processor::setStateInformation(const void* data, int bytes) {
     s.height = xml->getIntAttribute("height");
     s.reduceMotion = xml->getBoolAttribute("reduceMotion");
     s.highContrast = xml->getBoolAttribute("highContrast");
+    s.families = static_cast<std::uint32_t>(xml->getIntAttribute("families", static_cast<int>(kAllFamilies)));
+    s.starredOnly = xml->getBoolAttribute("starredOnly");
+    s.sort = static_cast<Sort>(xml->getIntAttribute("sort"));
+    if ((s.families & ~kAllFamilies) != 0 || s.families == 0 || s.sort < Sort::map || s.sort > Sort::length)
+        return fail();
     const auto db = static_cast<float>(xml->getDoubleAttribute("gain", 1));
     const bool kitRead = !xml->hasAttribute("kit") || kit::read(xml->getStringAttribute("kit").toStdString(), s.kit);
     if (!kitRead || !valid(s) || !std::isfinite(db) || db < -60.f || db > 0.f)

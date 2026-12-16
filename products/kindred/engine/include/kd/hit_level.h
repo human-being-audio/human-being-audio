@@ -10,9 +10,9 @@ namespace kd {
 // cannot accumulate gain changes. The fader, velocity and envelope stay downstream.
 inline float matchedGain(Audition hit, std::size_t family) {
     // The six drum pads keep their own targets. Percussion sits with the clap; pitched one-shots near the tom.
-    constexpr std::array<float, kFamilies> targetsDb{-25.f, -28.5f, -31.f, -35.f, -33.f, -27.f, -31.f, -27.f, -30.f,
+    constexpr std::array<float, kLabels> targetsDb{-25.f, -28.5f, -31.f, -35.f, -33.f, -27.f, -31.f, -27.f, -30.f,
                                                      -32.f, -30.f,  -30.f, -31.f, -31.f, -30.f, -27.f, -31.f};
-    if (family >= kFamilies || hit.left.empty() || !(hit.sourceRate >= 8000 && hit.sourceRate <= 768000))
+    if (family >= kLabels || hit.left.empty() || !(hit.sourceRate >= 8000 && hit.sourceRate <= 768000))
         return hit.gain;
     if (hit.right.empty())
         hit.right = hit.left;
@@ -47,7 +47,7 @@ inline float matchedGain(Audition hit, std::size_t family) {
     // -18 to +6 dB from the recording, with source peak headroom taking priority.
     // Leave extra room for coincident claps and hats. A high-crest snare
     // needs more peak room than a pad that plays underneath it.
-    constexpr std::array<float, kFamilies> ceiling{.56f, .64f, .4f, .36f, .45f, .5f, .4f,  .56f, .5f,
+    constexpr std::array<float, kLabels> ceiling{.56f, .64f, .4f, .36f, .45f, .5f, .4f,  .56f, .5f,
                                                    .5f,  .5f,  .5f, .5f,  .5f,  .5f, .56f, .5f};
     return std::min(std::clamp(scale, .12589254f, 1.9952623f), ceiling[family] / peak);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Stage.h"
+#include "SoundList.h"
 #include "PadEdit.h"
 #include "MapsPanel.h"
 #include "Editor.h"
@@ -91,7 +92,12 @@ void drive(const juce::File& path, const juce::File& dest, bool demo) {
     hba::host::runMessageThread(.04);
     editor->setSize(983, 655);
     shot(*editor, dest, "compact");
+    b.view(true);
+    hba::host::runMessageThread(.04);
+    shot(*editor, dest, "compact-nearby");
+    b.view(false);
     editor->setSize(1536, 1024);
+    hba::host::runMessageThread(.04);
     auto press = [&](juce::String id) {
         auto* c = dynamic_cast<juce::Button*>(find(*editor, id));
         if (!c || !c->isVisible() || !c->isEnabled())
@@ -99,10 +105,75 @@ void drive(const juce::File& path, const juce::File& dest, bool demo) {
         c->onClick();
         hba::host::runMessageThread(.04);
     };
+    auto settle = [&] {
+        check(hba::host::runMessageThreadUntil([&] { return !b.ranking() && !b.sorting() && stage->ready(); }),
+              "Browser did not settle");
+        hba::host::runMessageThread(.05);
+    };
+    // The legend with one family soloed, then a search and two families together.
+    press("familyHats");
+    settle();
+    shot(*editor, dest, "legend-solo");
+    b.families(kAllFamilies);
+    b.filter("dry");
+    b.families(familyBit(Family::snares) | familyBit(Family::claps));
+    settle();
+    shot(*editor, dest, "search-family");
+    b.families(kAllFamilies);
+    b.filter({});
+    settle();
+    // A few stars, so the map's rings, the legend's count and the Starred page have something to show.
+    for (Id i = 1; i <= 4; ++i)
+        b.star(b.group()[i], true);
+    b.star(b.selected(), true);
+    settle();
+    const auto hovered = b.group()[3];
+    stage->hover(hovered);
+    hba::host::runMessageThread(.35);
+    shot(*editor, dest, "hover-card");
+    stage->hover(none);
+    press("railResults");
+    b.sort(Sort::name);
+    settle();
+    shot(*editor, dest, "results-name");
+    b.sort(Sort::family);
+    settle();
+    shot(*editor, dest, "results-family");
+    if (auto* list = dynamic_cast<ui::SoundList*>(find(*editor, "soundList"))) {
+        const auto began = Clock::now();
+        const int frames = 60;
+        for (int i = 0; i < frames; ++i) {
+            list->box().scrollToEnsureRowIsOnscreen((i * 37) % list->box().getListBoxModel()->getNumRows());
+            [[maybe_unused]] const auto img = list->createComponentSnapshot(list->getLocalBounds(), true, 2.f);
+        }
+        std::cout << "results list: "
+                  << std::chrono::duration<double, std::milli>(Clock::now() - began).count() / frames
+                  << " ms a scrolled frame at 2x" << std::endl;
+    }
+    b.sort(Sort::map);
+    press("railStarred");
+    settle();
+    shot(*editor, dest, "starred");
+    press("railNearby");
+    press("about");
+    shot(*editor, dest, "about");
+    press("closeAbout");
+    press("folder");
+    hba::host::runMessageThread(.2);
+    shot(*editor, dest, "maps-sheet");
+    press("closeMaps");
+    settle();
+    b.rescan();
+    check(hba::host::runMessageThreadUntil([&] { return b.progress().has_value(); }, 5), "Rescan did not start");
+    hba::host::runMessageThread(.02);
+    shot(*editor, dest, "scanning");
+    check(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }, 60), "Rescan did not finish");
+    settle();
+
     press("help");
     shot(*editor, dest, "guide");
     press("dismiss");
-    press("library");
+    press("info");
     shot(*editor, dest, "detail");
     press("dismiss");
     for (auto mode : {"instrument", "variety"}) {
@@ -116,6 +187,30 @@ void drive(const juce::File& path, const juce::File& dest, bool demo) {
     stage->zoom(2.25f, stage->project(b.selected()));
     hba::host::runMessageThread(.05);
     shot(*editor, dest, "zoom");
+    {
+        // Paints over two idle seconds, counted by a transparent layer above everything: any repaint reaches it.
+        struct Count final : juce::Component {
+            int paints = 0;
+            void paint(juce::Graphics&) override { ++paints; }
+        } count;
+        count.setInterceptsMouseClicks(false, false);
+        editor->addAndMakeVisible(count);
+        count.setBounds(editor->getLocalBounds());
+        editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        editor->setVisible(true);
+        hba::host::runMessageThread(1.);
+        count.paints = 0;
+        hba::host::runMessageThread(2.);
+        std::cout << "idle: " << count.paints << " paints in 2 s" << std::endl;
+        b.pin(b.group()[2], false);
+        hba::host::runMessageThread(.3);
+        std::cout << "after a pin: " << count.paints << " paints" << std::endl;
+
+        editor->removeChildComponent(&count);
+        editor->removeFromDesktop();
+        editor->setSize(1536, 1024);
+        settle();
+    }
     press("kit");
     check(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }), "Kit did not prepare");
     hba::host::runMessageThread(.05);

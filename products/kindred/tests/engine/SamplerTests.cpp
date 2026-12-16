@@ -1327,7 +1327,7 @@ TEST_CASE("A Flex pad matches its level to its family's target and validates its
     bad.pads[2].family = 6;
     CHECK_FALSE(kd::validMix(bad));
     bad = a.mix;
-    bad.pads[8].family = kd::kFamilies;
+    bad.pads[8].family = kd::kLabels;
     CHECK_FALSE(kd::validMix(bad));
     bad = a.mix;
     bad.pads[8].choke = kd::kChokeGroups + 1;
