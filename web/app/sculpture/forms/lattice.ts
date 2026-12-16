@@ -11,6 +11,8 @@ const VEINS = 9;
 // Where a vein runs, from the prism's axis along its own direction.
 const VEIN_FROM = 0.58;
 const VEIN_LENGTH = 0.8;
+// The swing bends a vein along its length, so the vein needs vertices along it, not only at its ends.
+const VEIN_SEGMENTS = 24;
 // How close across the eye's line the hand must pass a vein to strum it.
 const STRUM_REACH = 0.11;
 // A struck vein: how fast it swings (the lowest; each partial up swings faster), how far, and how
@@ -135,7 +137,13 @@ const lattice: FormBuilder = ({
     .mul(float(0.75).add(U.hit.mul(0.8)).add(vein.x.mul(4)))
     .add(accent.mul(veinSeam));
   // The partials leave the prism in a rising spiral, the lowest cool at the bottom, the top warm.
-  const veinGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.8, 16, 1)
+  const veinGeo = new THREE.CylinderGeometry(
+    0.02,
+    0.02,
+    VEIN_LENGTH,
+    16,
+    VEIN_SEGMENTS
+  )
     .rotateX(Math.PI / 2)
     .translate(0, 0, VEIN_FROM + VEIN_LENGTH / 2);
   const veins = new THREE.InstancedMesh(veinGeo, veinMat, veinCount);
