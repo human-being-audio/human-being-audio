@@ -85,6 +85,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)
     - `transient_split.h`
     - `triangular_shaper.h` (centred integration of a drawn transfer curve)
+    - `tuning.h` (`TuningTable`: per-key Hz, MIDI pitch, unmapped flags, and A4 reference scaling for microtuning)
     - `unison.h`
     - `va_filter.h`
     - `voice_allocator.h` (`chooseVoice`: the voice a note takes, the one already playing it, else a free one, else the cheapest to steal by the product's own cost)
@@ -104,6 +105,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - `param_math.h`
       - `param_help.h`
       - `note_name.h`
+      - `scala.h` (Scala `.scl` / `.kbm` parser, `TuningTable` builder, and A4 reference pitch formatter)
     - the Undo/Redo every processor owns (`history.h`: `History`, with per-slot A/B histories and `pushCoalesced` + `parameterTag(id)` coalescing)
     - the parameter reference each product's test writes from its table for the website's manual (`param_reference.h`: `products/<product>/docs/parameters.json`)
     - the modulation matrix's routes, scales and sums every engine shares (`modulation.h`: a route's amount, response map and `via`, the second source that scales it)
@@ -179,6 +181,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - the test every instrument with a Mutate runs (`mutate_probe.h`: `probeMutate`, and `HBA_MUTATE_TESTS`, which makes it one test case a sound)
       - `MidiExpressionParser`
       - `mpe.h`
+      - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, and `ParameterSnapshotter`)
       - `render_midi_block.h`
       - `accessible_controls.h`

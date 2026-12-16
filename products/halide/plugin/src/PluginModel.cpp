@@ -50,6 +50,7 @@ void PluginModel::prepareWavBounce(bool force) {
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
     req.curves = processor_.curves.all();
+    req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
     const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
@@ -153,6 +154,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->setOversamplingOverride(1);
     engine->setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),
                        static_cast<GlideMode>(params.choice(ParamId::glideMode)));
+    engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->noteOn(kNote, 0.88f);
     const auto frames = static_cast<std::size_t>(std::lround(kSeconds * rate));
     std::vector<float> left(frames), right(frames);

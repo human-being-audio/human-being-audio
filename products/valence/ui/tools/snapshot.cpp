@@ -29,6 +29,10 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
         setRenderQuality = [this](int step) { renderStep_ = step; };
         mpe = [this] { return mpe_; };
         setMpe = [this](bool on) { mpe_ = on; };
+        tuning.label = [] { return std::string("12-TET"); };
+        tuning.status = [] { return std::string("MTS-ESP: No master (12-TET)"); };
+        tuning.hasCustom = [] { return false; };
+        tuning.mtsOnline = [] { return false; };
         cpuLoad = [] { return 0.064f; };
         render();
     }

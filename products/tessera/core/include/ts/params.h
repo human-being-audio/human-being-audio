@@ -182,6 +182,9 @@ enum class ParamId : std::uint8_t {
     mod4Feel,
     mod4Swing,
 
+    // Non-automatable session concert pitch reference (A4 = 415..466 Hz, default 440 Hz)
+    refPitch,
+
     count
 };
 
@@ -645,7 +648,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRow
     std::to_array(detail::kFixedRows),
     // Non-automatable 4 Motion Modulators
     detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
-    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}));
+    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
+    std::array<ParamSpec, 1>{detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f, Unit::hz,
+                                         1.0f, Section::voicing, 0.0f, 0.0f, false, ModScale::none)});
 
 static_assert(
     [] {

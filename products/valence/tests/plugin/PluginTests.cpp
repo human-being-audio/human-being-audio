@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 #include <memory>
 
 #include <catch2/catch_approx.hpp>
@@ -1303,4 +1304,9 @@ TEST_CASE("Valence with MPE: a member channel's pedal, All Notes Off and polypho
         return out;
     };
     CHECK(render(2, 3) == render(1, 1));
+}
+
+TEST_CASE("HBA-2X9 plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
+          "[plugin][tuning]") {
+    hba::host::test::probeMicrotuning<vl::PluginProcessor>([](vl::PluginProcessor& proc) { mpeProbePatch(proc); });
 }

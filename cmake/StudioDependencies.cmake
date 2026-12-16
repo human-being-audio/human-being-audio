@@ -186,6 +186,24 @@ function(hba_add_clap_juce_extensions)
     )
 endfunction()
 
+function(hba_add_mts_esp)
+    # ODDSound MTS-ESP Client (0BSD licence, verified against LICENSE at this commit).
+    CPMAddPackage(
+        NAME mts_esp_source
+        URL "https://github.com/ODDSound/MTS-ESP/archive/f214739b8832e7f297cb9970d0c0efbf783f1462.tar.gz"
+        URL_HASH SHA256=216914517b235b8c8dc3d70784bd4645f71373800a044d77745a9c95e10fe5a4
+        DOWNLOAD_ONLY YES
+    )
+    if(NOT TARGET hba_mts_esp_client)
+        add_library(hba_mts_esp_client STATIC "${mts_esp_source_SOURCE_DIR}/Client/libMTSClient.cpp")
+        target_include_directories(hba_mts_esp_client SYSTEM PUBLIC "${mts_esp_source_SOURCE_DIR}/Client")
+        target_compile_features(hba_mts_esp_client PUBLIC cxx_std_20)
+        if(NOT WIN32)
+            target_link_libraries(hba_mts_esp_client PUBLIC ${CMAKE_DL_LIBS})
+        endif()
+    endif()
+endfunction()
+
 function(hba_add_catch2)
     CPMAddPackage(
         NAME Catch2

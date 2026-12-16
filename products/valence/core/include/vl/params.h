@@ -395,6 +395,7 @@ enum class ParamId : std::size_t {
     outputGain,
     monoSubHz,
     touchPlay,
+    refPitch,
 
     count
 };

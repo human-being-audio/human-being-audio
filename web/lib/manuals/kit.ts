@@ -101,6 +101,10 @@ const MOD = "⌘ (Ctrl on Windows and Linux)";
 export const ON_RENDER =
   "ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.";
 
+// Microtuning on the polyphonic synths (hba/host/tuning.h): ODDSound MTS-ESP, MTS SysEx, Scala .scl/.kbm, and A4.
+export const MICROTUNING =
+  "A4 sets concert reference pitch from 415 to 466 Hz (440.0 Hz by default), scaling 12-TET, MTS-ESP and Scala tunings alike. TUNING follows a connected MTS-ESP master live (including notes already held) or incoming MIDI Tuning Standard SysEx, and opens a menu to load local Scala .scl scale and .kbm keyboard mapping files. A local Scala file overrides MTS-ESP until you choose Reset; your session embeds loaded .scl/.kbm files and A4 pitch, while presets, Undo and A/B leave tuning as it is.";
+
 export const kitSections = (
   product: Pick<Product, "name" | "slug">
 ): KitSection[] => {

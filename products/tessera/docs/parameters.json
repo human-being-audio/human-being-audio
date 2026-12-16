@@ -124,6 +124,7 @@
     {"id": "mod4Sustain", "name": "Mod 4 Sustain", "section": "Mod 4", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "100%", "automatable": false, "description": "Sets the hold level of this modulator when running as an Envelope."},
     {"id": "mod4Loop", "name": "Mod 4 Loop", "section": "Mod 4", "kind": "toggle", "choices": ["Off", "On"], "default": "Off", "automatable": false, "description": "Loops this modulator from start to sustain while a note is held."},
     {"id": "mod4Feel", "name": "Mod 4 Feel", "section": "Mod 4", "kind": "choice", "choices": ["Straight", "Dotted", "Triplet"], "default": "Straight", "automatable": false, "description": "Sets Straight, Dotted or Triplet timing feel for this synced modulator."},
-    {"id": "mod4Swing", "name": "Mod 4 Swing", "section": "Mod 4", "kind": "continuous", "unit": "%", "min": "50%", "max": "75%", "default": "50%", "automatable": false, "description": "Applies rhythmic swing displacement to this synced modulator."}
+    {"id": "mod4Swing", "name": "Mod 4 Swing", "section": "Mod 4", "kind": "continuous", "unit": "%", "min": "50%", "max": "75%", "default": "50%", "automatable": false, "description": "Applies rhythmic swing displacement to this synced modulator."},
+    {"id": "refPitch", "name": "A4 Pitch", "section": "Voicing", "kind": "continuous", "unit": "Hz", "min": "415.0 Hz", "max": "466.0 Hz", "default": "440.0 Hz", "automatable": false, "description": "Sets concert reference pitch for A4 (415 to 466 Hz), scaling 12-TET, MTS-ESP and Scala tunings."}
   ]
 }

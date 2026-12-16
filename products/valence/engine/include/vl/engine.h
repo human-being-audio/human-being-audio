@@ -6,6 +6,7 @@
 
 #include <hba/dsp/filter.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/tuning.h>
 
 #include <algorithm>
 #include <array>
@@ -172,6 +173,8 @@ class Engine {
     // MIDI & expression controls (all audio-thread nonblocking). The bend, aftertouch and slide here are channel-wide:
     // every note follows them, except a note on an MPE member channel (below).
     void setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;

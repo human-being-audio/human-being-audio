@@ -17,6 +17,7 @@ import {
 import {
   HISTORY_DEPTH,
   kitSections,
+  MICROTUNING,
   MUTATE,
   MUTATES,
   ON_RENDER,
@@ -348,6 +349,14 @@ void test("the kit's sections say what the shared code does", () => {
       rendersHigher
         ? `${slug} offers ON RENDER: say ON_RENDER (web/lib/manuals/kit.ts) where its manual describes its Quality`
         : `${slug} offers no ON RENDER, but its manual says it does`
+    );
+    const microtuned = /hba::host::TuningHost tuning\{/u.test(header);
+    assert.equal(
+      JSON.stringify(MANUALS[slug] ?? {}).includes(MICROTUNING),
+      microtuned,
+      microtuned
+        ? `${slug} offers microtuning: say MICROTUNING (web/lib/manuals/kit.ts) where its manual describes its Voicing`
+        : `${slug} offers no microtuning, but its manual says it does`
     );
     const presets = read(`${source}/Presets.h`);
     const onBank =

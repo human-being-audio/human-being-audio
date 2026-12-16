@@ -30,6 +30,7 @@ inline hba::kit::Voicing voicing() {
     v.glide = static_cast<int>(ParamId::glideMs);
     v.bend = static_cast<int>(ParamId::bendRange);
     v.octave = static_cast<int>(ParamId::octave);
+    v.refPitch = static_cast<int>(ParamId::refPitch);
     v.quality = static_cast<int>(ParamId::quality);
     v.glideProgress = [](float seconds, float time) {
         if (!(time > 1.0e-6f))

@@ -1,7 +1,7 @@
 // Kymogram's manual: its caliper stage, six deck stations, Motion modulators and every parameter, as
 // products/vernier's code makes them (core/include/vn/params.h, sample.h and loop_law.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MICROTUNING, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -124,7 +124,7 @@ const manual: ProductManual = {
     {
       title: "Voicing",
       body: [
-        `The left column holds the studio's voicing: VOICE (Poly, Mono or Legato), PORTAMENTO (Always or Legato), GLIDE, BEND up to ±48 semitones, MPE, OCTAVE and QUALITY, which runs the voices and filters at 1×, 2× or 4× the host rate. ${ON_RENDER}`,
+        `The left column holds the studio's voicing: VOICE (Poly, Mono or Legato), PORTAMENTO (Always or Legato), GLIDE, BEND up to ±48 semitones, MPE, OCTAVE and QUALITY, which runs the voices and filters at 1×, 2× or 4× the host rate. ${ON_RENDER} ${MICROTUNING}`,
         "The centre draws the keyboard from C2 to C7 as it plays the source, lighting the keys that sound: in Slice mode the slices' keys are marked from C4 up, and in Chromatic mode the caption names the source's root. The glide curve sits below it, with Drift and Motion on the right.",
       ],
       sections: ["Voicing"],

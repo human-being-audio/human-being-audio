@@ -1,7 +1,7 @@
 // Delaunay's manual: its 2D Voronoi terrain stage, five deck pages, Motion modulators, and every parameter,
 // matching products/tessera/core/include/ts/params.h, engine/src, ui/src, and plugin/src.
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MICROTUNING, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -94,7 +94,7 @@ const manual: ProductManual = {
     {
       title: "Envelopes and Voicing",
       body: [
-        `The left column holds the studio’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice filter oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
+        `The left column holds the studio’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice filter oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER} ${MICROTUNING}`,
         "The centre holds interactive Amp and Mod ADSR graphs above the live Glide curve. Drag any envelope node directly or dial the compact values on the right.",
       ],
       sections: ["Envelopes", "Voicing"],

@@ -6,6 +6,7 @@
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -329,4 +330,34 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     CHECK(p.currentParams()[hl::ParamId::oscBFmAmt] == Catch::Approx(0.77f).margin(0.01f));
     CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
           Catch::Approx(hl::spec(hl::ParamId::filt1Cutoff).def).margin(2.0f));
+}
+
+TEST_CASE("Nitride plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
+          "[plugin][tuning]") {
+    hba::host::test::probeMicrotuning<hl::PluginProcessor>([](hl::PluginProcessor& proc) {
+        using hba::host::test::tuning_detail::setHostParam;
+        setHostParam(proc.state, "oscATable", 0.0f);
+        setHostParam(proc.state, "oscAPos", 0.0f);
+        setHostParam(proc.state, "oscAWarp", 0.0f);
+        setHostParam(proc.state, "oscALevel", 0.85f);
+        setHostParam(proc.state, "oscBLevel", 0.0f);
+        setHostParam(proc.state, "oscBFmAmt", 0.0f);
+        setHostParam(proc.state, "oscBRingAmt", 0.0f);
+        setHostParam(proc.state, "subLevel", 0.0f);
+        setHostParam(proc.state, "strikeLevel", 0.0f);
+        setHostParam(proc.state, "unisonVoices", 0.0f);
+        setHostParam(proc.state, "unisonDetune", 0.0f);
+        setHostParam(proc.state, "glideMs", 0.0f);
+        setHostParam(proc.state, "filt1Cutoff", 18000.0f);
+        setHostParam(proc.state, "filt1Res", 0.0f);
+        setHostParam(proc.state, "filt2Cutoff", 18000.0f);
+        setHostParam(proc.state, "filt2Res", 0.0f);
+        setHostParam(proc.state, "chorusMix", 0.0f);
+        setHostParam(proc.state, "phaserMix", 0.0f);
+        setHostParam(proc.state, "echoMix", 0.0f);
+        setHostParam(proc.state, "ampAttack", 2.0f);
+        setHostParam(proc.state, "ampSustain", 1.0f);
+        setHostParam(proc.state, "ampRelease", 15.0f);
+        proc.modulation.setRoutes(hl::ModRoutes{});
+    });
 }

@@ -36,6 +36,7 @@ PluginProcessor::PluginProcessor()
         triggerAsyncUpdate();
         bouncer.invalidate();
     };
+    tuning.onChange = [this] { bouncer.invalidate(); };
     state.addParameterListener("quality", this);
 }
 
@@ -68,6 +69,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setRoutes(modulation.routes());
     engine_.setModCurves(curves.all());
+    engine_.setTuning(tuning.currentTable(static_cast<double>(currentParams()[ParamId::refPitch])));
     engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
     const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
@@ -205,6 +207,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.allNotesOff();
     }
+    engine_.setTuning(tuning.syncForBlock(static_cast<double>(params[ParamId::refPitch]), lastMpe_, midi));
 
     const Transport transportStart = readTransport(numSamples);
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;

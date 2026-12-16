@@ -73,6 +73,7 @@ void PluginModel::prepareWavBounce(bool force) {
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
     req.curves = processor_.curves.all();
+    req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
     req.userSample = processor_.samples.current();
@@ -173,6 +174,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->prepare(rate, kBlock);
     engine->setRoutes(processor_.modulation.routes());
     engine->setModCurves(processor_.curves.all());
+    engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->setOversamplingOverride(1);
     engine->setNoteParams(params);
     // The player's own sample, held for the whole measurement; Slice mode's keys start at the first slice.

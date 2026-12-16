@@ -178,6 +178,7 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp{{
     {"mod4Feel", "Selects straight, triplet, or dotted timing feel for Motion modulator 4."},
     {"mod4Swing", "Applies rhythmic swing timing offset to Motion modulator 4."},
     {"oscABank", "Switches Osc A between the Original and Contrast versions of each wavetable family."},
+    {"refPitch", "Sets the A4 concert reference pitch in hertz (415 to 466 Hz, default 440 Hz)."},
 }};
 
 } // namespace hl

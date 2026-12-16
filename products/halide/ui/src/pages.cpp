@@ -23,7 +23,10 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
         k.add(context.model.get(ParamId::glideMs));
         k.add(context.model.get(ParamId::bendRange));
         k.add(context.model.get(ParamId::quality));
+        k.add(context.model.get(ParamId::refPitch));
         k.add(context.model.mpe && context.model.mpe() ? 1.0f : 0.0f);
+        if (context.model.tuning.available())
+            k.add(static_cast<float>(std::hash<std::string>{}(context.model.tuning.label()) & 0xFFFFu));
         return k.asFloat();
     };
     status.text = [&context] {

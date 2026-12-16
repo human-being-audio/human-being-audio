@@ -18,7 +18,11 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
         return static_cast<float>(tel.activeNote) * 31.0f + static_cast<float>(tel.activeVoices) +
                context.model.get(ParamId::playMode) * 7.0f + context.model.get(ParamId::quality) * 3.0f +
                context.model.get(ParamId::glide) * 11.0f + context.model.get(ParamId::bendRange) * 5.0f +
-               (context.model.mpe && context.model.mpe() ? 13.0f : 0.0f);
+               context.model.get(ParamId::refPitch) * 0.1f +
+               (context.model.mpe && context.model.mpe() ? 13.0f : 0.0f) +
+               (context.model.tuning.available()
+                    ? static_cast<float>(std::hash<std::string>{}(context.model.tuning.label()) & 0xFFFFu) * 0.01f
+                    : 0.0f);
     };
     status.text = [&context] {
         const auto& tel = context.model.visuals();

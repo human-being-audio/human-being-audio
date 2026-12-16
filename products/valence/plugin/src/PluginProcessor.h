@@ -17,6 +17,7 @@
 #include <hba/host/render_quality.h>
 #include <hba/host/state_mailbox.h>
 #include <hba/host/studio_processor.h>
+#include <hba/host/tuning.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -81,6 +82,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     // After `state`, whose tree keeps it.
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::MpeSwitch mpe{state.state};
+    hba::host::TuningHost tuning{state.state};
     hba::host::CpuLoad cpuLoad;
 
   private:

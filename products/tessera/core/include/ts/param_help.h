@@ -8,7 +8,7 @@
 
 namespace ts {
 
-inline constexpr std::array<hba::core::ParamHelp, 75> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 76> kParamHelp{{
     {"macro{n}", "Drives whatever the modulation matrix routes this macro to, scaled by each slot's depth."},
     {"cursorX", "Moves the primary playhead horizontally across the 2D Voronoi timbre terrain."},
     {"cursorY", "Moves the primary playhead vertically across the 2D Voronoi timbre terrain."},
@@ -87,6 +87,7 @@ inline constexpr std::array<hba::core::ParamHelp, 75> kParamHelp{{
     {"mod{n}Loop", "Loops this modulator from start to sustain while a note is held."},
     {"mod{n}Feel", "Sets Straight, Dotted or Triplet timing feel for this synced modulator."},
     {"mod{n}Swing", "Applies rhythmic swing displacement to this synced modulator."},
+    {"refPitch", "Sets concert reference pitch for A4 (415 to 466 Hz), scaling 12-TET, MTS-ESP and Scala tunings."},
 }};
 
 } // namespace ts

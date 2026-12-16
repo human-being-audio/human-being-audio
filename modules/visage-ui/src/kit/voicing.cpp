@@ -57,25 +57,224 @@ std::unique_ptr<SessionChooser> makeMpeChooser(Context& ctx) {
         std::string(kMpeHelp));
 }
 
-// The QUALITY with ON RENDER beside it, on the one line of the column.
-class QualityRow final : public visage::Frame {
+// Two 22px controls placed side by side on a single row of the voicing column.
+class SplitRow final : public visage::Frame {
   public:
-    QualityRow(Context& ctx, int quality, std::unique_ptr<SessionChooser> render)
-        : ctx_(ctx), quality_(ctx, quality, "QUALITY"), render_(std::move(render)) {
-        addChild(&quality_);
-        addChild(render_.get());
+    SplitRow(Context& ctx, std::unique_ptr<visage::Frame> left, std::unique_ptr<visage::Frame> right,
+             float leftWidth = 132.0f)
+        : ctx_(ctx), left_(std::move(left)), right_(std::move(right)), leftWidth_(leftWidth) {
+        addChild(left_.get());
+        addChild(right_.get());
     }
     void resized() override {
-        const float split = std::min(ctx_.px(kQualityWidth), width());
-        quality_.setBounds(0.0f, 0.0f, split, height());
-        render_->setBounds(split, 0.0f, width() - split, height());
+        const float split = std::min(ctx_.px(leftWidth_), width());
+        left_->setBounds(0.0f, 0.0f, split, height());
+        right_->setBounds(split, 0.0f, width() - split, height());
     }
 
   private:
-    static constexpr float kQualityWidth = 132.0f;
     Context& ctx_;
-    Chooser quality_;
-    std::unique_ptr<SessionChooser> render_;
+    std::unique_ptr<visage::Frame> left_;
+    std::unique_ptr<visage::Frame> right_;
+    float leftWidth_;
+};
+
+// A compact inline numeric parameter matching Chooser's 22px height (used for A4 reference pitch beside OCTAVE):
+// vertical drag (Shift for fine), mouse wheel, arrow keys, click without drag or Return to type, double-click resets.
+class InlineValue final : public ParamFrame {
+  public:
+    InlineValue(Context& context, int id, std::string caption) : ParamFrame(context, id), caption_(std::move(caption)) {
+        setCursorStyle(visage::MouseCursor::VerticalResize);
+    }
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        hover_.target = active() ? 1.0f : 0.0f;
+        if (hover_.step(context_.dt, 0.05f))
+            redraw();
+        ParamFrame::tick();
+    }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        moved_ = false;
+        downPos_ = e.position;
+        ParamFrame::mouseDown(e);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (std::abs(e.position.x - downPos_.x) > context_.px(2.5f) ||
+            std::abs(e.position.y - downPos_.y) > context_.px(2.5f)) {
+            moved_ = true;
+        }
+        ParamFrame::mouseDrag(e);
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        const bool wasClick = !moved_ && !e.shouldTriggerPopup() && e.repeatClickCount() < 2;
+        ParamFrame::mouseUp(e);
+        if (wasClick)
+            typeValue();
+    }
+
+    bool keyPress(const visage::KeyEvent& key) override {
+        if (!key.isMainModifier() && !key.isShiftDown() && key.keyCode() == visage::KeyCode::Return) {
+            if (!key.isRepeat()) {
+                keyboardUsed();
+                typeValue();
+            }
+            return true;
+        }
+        return ParamFrame::keyPress(key);
+    }
+
+  private:
+    void typeValue() {
+        if (!context_.editText)
+            return;
+        const float valX = valueX_;
+        const float boxW = std::max(context_.px(64.0f), width() - valX);
+        context_.editText(*this, valX - context_.px(4.0f), -context_.px(1.0f), boxW, height() + context_.px(2.0f),
+                          this->text(), 12.0f, [this](const std::string& typed) {
+                              if (const auto parsed = context_.model.parse(id(), typed)) {
+                                  context_.settle(id());
+                                  commit(*parsed);
+                                  redraw();
+                              }
+                          });
+    }
+
+    void paint(visage::Canvas& canvas) override {
+        const auto& ctx = context_;
+        const float h = height();
+        const float cw = caps(canvas, ctx, caption_, 0.0f, (h - ctx.px(12.0f)) * 0.5f, ctx.px(12.0f), 0.5f);
+        valueX_ = cw + ctx.px(10.0f);
+        const std::string shown = this->text();
+        const float vw = textWidth(ctx, shown, 12.5f, Weight::medium);
+        hba::kit::text(canvas, ctx, shown, valueX_, 0.0f, std::max(vw + ctx.px(6.0f), width() - valueX_), h, 12.5f,
+                       0.92f + 0.08f * hover_.value, Weight::medium);
+    }
+
+    std::string caption_;
+    visage::Point downPos_{};
+    float valueX_ = 0.0f;
+    bool moved_ = false;
+    Smooth hover_;
+};
+
+constexpr std::string_view kTuningHelp =
+    "Microtuning: follows a connected ODDSound MTS-ESP master automatically, or load a Scala .scl scale and optional "
+    ".kbm keyboard map (saved inside your session and overriding MTS-ESP until reset).";
+
+// Microtuning selector row in the voicing column: displays active scale / MTS-ESP state and opens a menu
+// to load Scala .scl / .kbm files or reset to 12-TET / MTS-ESP.
+class TuningChooser final : public visage::Frame, public Live, public hba::ui::ActionControl {
+  public:
+    explicit TuningChooser(Context& ctx) : context_(ctx) {
+        setAcceptsKeystrokes(true);
+        context_.live.push_back(this);
+        sync();
+    }
+    ~TuningChooser() override {
+        context_.leaveTip(*this);
+        std::erase(context_.live, static_cast<Live*>(this));
+    }
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        hover_.target = hovered_ ? 1.0f : 0.0f;
+        if (hover_.step(context_.dt, 0.05f))
+            redraw();
+        if (sync())
+            redraw();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        Chooser::paintChooser(canvas, context_, "TUNING", shown_, height(), hover_.value);
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
+    }
+
+    void activate() override { showMenu(); }
+
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        context_.hoverTip(*this, -1, std::string(kTuningHelp));
+    }
+    void mouseMove(const visage::MouseEvent&) override { context_.hoverTip(*this, -1, std::string(kTuningHelp)); }
+    void mouseExit(const visage::MouseEvent&) override {
+        hovered_ = false;
+        context_.leaveTip(*this);
+    }
+    void mouseDown(const visage::MouseEvent& e) override {
+        context_.hideTip();
+        if (!e.shouldTriggerPopup())
+            showMenu();
+    }
+    bool keyPress(const visage::KeyEvent& key) override {
+        context_.hideTip();
+        if (key.isMainModifier())
+            return false;
+        const auto code = key.keyCode();
+        if (code == visage::KeyCode::Return || code == visage::KeyCode::Space) {
+            if (!focusCue_.visible) {
+                focusCue_.keyboardUsed();
+                redraw();
+            }
+            if (!key.isRepeat())
+                showMenu();
+            return true;
+        }
+        return false;
+    }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
+
+  private:
+    bool sync() {
+        const auto& t = context_.model.tuning;
+        std::string next = t.label ? t.label() : std::string("12-TET");
+        if (next == shown_)
+            return false;
+        shown_ = std::move(next);
+        setName("TUNING, " + shown_);
+        return true;
+    }
+
+    void showMenu() {
+        const auto& t = context_.model.tuning;
+        visage::PopupMenu menu;
+        if (t.status)
+            menu.addOption(100, t.status()).enable(false);
+        menu.addBreak();
+        menu.addOption(1, "Load Scala scale (.scl)\xe2\x80\xa6").enable(static_cast<bool>(t.loadScl));
+        menu.addOption(2, "Load keyboard map (.kbm)\xe2\x80\xa6").enable(static_cast<bool>(t.loadKbm));
+        const bool custom = t.hasCustom && t.hasCustom();
+        const bool mts = t.mtsOnline && t.mtsOnline();
+        menu.addBreak();
+        menu.addOption(3, mts ? "Use MTS-ESP (clear Scala)" : "Reset to 12-TET").enable(custom && static_cast<bool>(t.reset));
+        menu.onSelection() = [this](int choice) {
+            const auto& actions = context_.model.tuning;
+            if (choice == 1 && actions.loadScl)
+                actions.loadScl();
+            else if (choice == 2 && actions.loadKbm)
+                actions.loadKbm();
+            else if (choice == 3 && actions.reset)
+                actions.reset();
+            if (sync())
+                redraw();
+        };
+        context_.showMenu(menu, *this, {0.0f, height()});
+    }
+
+    Context& context_;
+    std::string shown_;
+    Smooth hover_;
+    bool hovered_ = false;
+    hba::ui::FocusVisibility focusCue_;
 };
 } // namespace
 
@@ -85,23 +284,45 @@ SessionChooser* renderQualityChooser(Page& page, int quality) {
 }
 
 void voicingColumn(Page& page, const Voicing& v) {
+    Context& ctx = page.context();
     if (v.mode >= 0)
         page.chooser(v.mode, "VOICE");
     if (v.keys >= 0)
         page.chooser(v.keys, "KEYS");
     if (v.glideMode >= 0)
         page.chooser(v.glideMode, "PORTAMENTO");
-    if (v.bend >= 0)
-        page.chooser(v.bend, "BEND");
-    if (auto mpe = makeMpeChooser(page.context()))
+    if (v.bend >= 0) {
+        if (auto mpe = makeMpeChooser(ctx)) {
+            page.leftFrame(
+                page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.bend, "BEND"), std::move(mpe), 132.0f),
+                22.0f);
+        } else {
+            page.chooser(v.bend, "BEND");
+        }
+    } else if (auto mpe = makeMpeChooser(ctx)) {
         page.leftFrame(*page.adopt(std::move(mpe)), 22.0f);
-    if (v.octave >= 0)
-        page.chooser(v.octave, "OCTAVE");
+    }
+    if (v.octave >= 0) {
+        if (v.refPitch >= 0) {
+            page.leftFrame(page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.octave, "OCTAVE"),
+                                              std::make_unique<InlineValue>(ctx, v.refPitch, "A4"), 132.0f),
+                           22.0f);
+        } else {
+            page.chooser(v.octave, "OCTAVE");
+        }
+    } else if (v.refPitch >= 0) {
+        page.leftFrame(page.own<InlineValue>(ctx, v.refPitch, "A4"), 22.0f);
+    }
+    if (ctx.model.tuning.available())
+        page.leftFrame(page.own<TuningChooser>(ctx), 22.0f);
     if (v.quality >= 0) {
-        if (auto render = makeRenderQualityChooser(page.context(), v.quality))
-            page.leftFrame(page.own<QualityRow>(page.context(), v.quality, std::move(render)), 22.0f);
-        else
+        if (auto render = makeRenderQualityChooser(ctx, v.quality)) {
+            page.leftFrame(
+                page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.quality, "QUALITY"), std::move(render), 132.0f),
+                22.0f);
+        } else {
             page.chooser(v.quality, "QUALITY");
+        }
     }
 }
 
@@ -177,6 +398,16 @@ std::string voicingSummary(const Context& ctx, const Voicing& v) {
         add(choiceName(ctx, v.bend));
     if (ctx.model.mpe && ctx.model.mpe())
         add("MPE");
+    if (ctx.model.tuning.available()) {
+        const auto label = ctx.model.tuning.label();
+        if (!label.empty() && label != "12-TET")
+            add(label);
+    }
+    if (v.refPitch >= 0) {
+        const float hz = ctx.model.get(v.refPitch);
+        if (std::abs(hz - ctx.model.param(v.refPitch).def) >= 0.05f)
+            add("A4 " + ctx.model.format(v.refPitch, hz));
+    }
     if (v.quality >= 0)
         add(choiceName(ctx, v.quality));
     return out;

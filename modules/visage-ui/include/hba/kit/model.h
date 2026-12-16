@@ -324,6 +324,20 @@ class Model {
     std::function<bool()> mpe;
     std::function<void(bool on)> setMpe;
 
+    // Set by the plug-in's editor where the processor keeps microtuning (hba/host/tuning.h): ODDSound MTS-ESP client
+    // and session-persisted Scala .scl / .kbm import, offered in the voicing column. Unset, it is not shown.
+    struct TuningActions {
+        std::function<std::string()> label;
+        std::function<std::string()> status;
+        std::function<bool()> hasCustom;
+        std::function<bool()> mtsOnline;
+        std::function<void()> loadScl;
+        std::function<void()> loadKbm;
+        std::function<void()> reset;
+        [[nodiscard]] bool available() const { return static_cast<bool>(label); }
+    };
+    TuningActions tuning;
+
     // So a product can write model.get(ParamId::cutoff) with its own enum.
     template <ParamEnum E> float get(E id) const { return get(static_cast<int>(id)); }
     template <ParamEnum E> void begin(E id) { begin(static_cast<int>(id)); }

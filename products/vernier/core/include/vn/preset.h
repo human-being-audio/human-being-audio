@@ -21,8 +21,10 @@ struct Preset {
     MacroNames macroNames = defaultMacroNames();
 };
 
-// Session-level workflow & CPU preferences stay outside preset recall.
-constexpr bool presetCarries(ParamId id) noexcept { return id != ParamId::quality && id != ParamId::touchPlay; }
+// Session-level workflow, tuning & CPU preferences stay outside preset recall.
+constexpr bool presetCarries(ParamId id) noexcept {
+    return id != ParamId::quality && id != ParamId::touchPlay && id != ParamId::refPitch;
+}
 
 inline ModRoutes defaultRoutes() noexcept { return ModRoutes{}; }
 

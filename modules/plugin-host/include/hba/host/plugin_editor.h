@@ -6,6 +6,7 @@
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_scale.h>
 #include <hba/host/preset_library.h>
+#include <hba/host/tuning.h>
 #include <hba/host/visage_surface.h>
 #include <hba/kit/model.h>
 #include <hba/ui/editor_size.h>
@@ -89,6 +90,12 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             programRoute_.emplace(owner.programs, [this](int index) { model_.loadPreset(index); });
             presetLibrary_.emplace(owner.programs, model_, *this);
         }
+        if constexpr (requires {
+                          owner.tuning.reset();
+                          model_.tuning;
+                      }) {
+            tuningFiles_.emplace(owner.tuning, model_, *this);
+        }
         setOpaque(true);
         setResizable(true, true);
         const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
@@ -107,6 +114,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             model_.editorScale = {};
             model_.openEditorSizeMenu = {};
         }
+        tuningFiles_.reset();
         presetLibrary_.reset();
         programRoute_.reset();
         detachView();
@@ -313,6 +321,16 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             model.setMpe = [&owner](bool on) { owner.mpe.set(on); };
         }
         if constexpr (requires {
+                          model.tuning;
+                          owner.tuning.activeLabel();
+                      }) {
+            model.tuning.label = [&owner] { return owner.tuning.activeLabel(); };
+            model.tuning.status = [&owner] { return owner.tuning.statusSummary(); };
+            model.tuning.hasCustom = [&owner] { return owner.tuning.hasLocalScala(); };
+            model.tuning.mtsOnline = [&owner] { return owner.tuning.hasMtsMaster(); };
+            model.tuning.reset = [&owner] { owner.tuning.reset(); };
+        }
+        if constexpr (requires {
                           model.cpuLoad;
                           owner.cpuLoad.load();
                       })
@@ -326,6 +344,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     // the library's file actions are on offer.
     std::optional<ProgramRoute> programRoute_;
     std::optional<PresetLibrary> presetLibrary_;
+    std::optional<TuningFiles> tuningFiles_;
     VisageSurface nativeHost_; // The embedded renderer must be destroyed before its native parent.
     ViewT view_;
     AccessibleControls controls_;

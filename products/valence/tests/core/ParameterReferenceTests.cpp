@@ -29,7 +29,7 @@ const std::array<Section, 10> kSections{{
     {"Saturate", {"satType", "satPost", "drive", "filterBalance", "vintageAir"}},
     {"Filter 2", {"filt2Type", "cutoff2", "res2", "cutoffLink"}},
     {"Space", {"phaserMix", "phaserRate", "chorusMix", "delayMix", "delayTime", "reverbMix", "reverbDecay"}},
-    {"Output", {"playMode", "glide", "bendRange", "octave", "quality", "outputGain", "monoSubHz", "touchPlay"}},
+    {"Output", {"playMode", "glide", "bendRange", "octave", "refPitch", "quality", "outputGain", "monoSubHz", "touchPlay"}},
     {"Env A", {"ampAttack", "ampDecay", "ampSustain", "ampRelease"}},
     {"Env F", {"filtAttack", "filtDecay", "filtSustain", "filtRelease", "filtEnvAmt"}},
 }};

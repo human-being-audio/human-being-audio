@@ -30,8 +30,6 @@ namespace ts {
 
 namespace {
 
-inline double midiToHz(double midi) noexcept HBA_NONBLOCKING { return 440.0 * std::pow(2.0, (midi - 69.0) / 12.0); }
-
 inline double expCoefFromMs(double ms, double sr) noexcept HBA_NONBLOCKING {
     const double sec = std::max(0.0005, ms * 0.001);
     return 1.0 - std::exp(-2.302585092994046 / (sec * sr));
@@ -171,6 +169,7 @@ struct Engine::Impl {
 
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     ModSends lastSends{};
     ModSourceValues modSources{};
 
@@ -194,6 +193,7 @@ struct Engine::Impl {
     double subHz = 65.406;
     double subEnv = 0.0;
     double lastSubMidi = -1000.0;
+    double lastSubRefPitch = 440.0;
     double cachedTargetSubHz = 65.406;
 
     // Smooth orbit & modulator timeline state.
@@ -332,6 +332,7 @@ struct Engine::Impl {
         subPhase = 0.0;
         subEnv = 0.0;
         lastSubMidi = -1000.0;
+        lastSubRefPitch = 440.0;
         cachedTargetSubHz = 65.406;
         orbitPhase = 0.0;
         modFreeSeconds = 0.0;
@@ -510,8 +511,9 @@ struct Engine::Impl {
         const double shimSemi = isShimmer ? shimmerSemitones(shimMode, voice.spawnedCount) : 0.0;
 
         // Exact YIN Pitch-Lock playback ratio (log-pitch blended cleanly between raw & cell-F0 normalized!).
-        const double playedMidi = voice.currentMidi + octaveShift + totalBendSemi + grainPitchSemi + shimSemi;
-        const double targetHz = midiToHz(playedMidi);
+        const double offsetSemi =
+            (voice.currentMidi - voice.targetMidi) + octaveShift + totalBendSemi + grainPitchSemi + shimSemi;
+        const double targetHz = tuning.noteToHz(voice.note, offsetSemi);
         const double cellF0 = (cell.pitchConf > 0.25f && cell.f0Hz > 30.0f) ? static_cast<double>(cell.f0Hz)
                                                                             : static_cast<double>(terrain.medianF0Hz);
         const double lockedRate = std::clamp(targetHz / std::max(25.0, cellF0), 0.125, 6.0);
@@ -738,6 +740,8 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/) {
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
+void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING { impl_->tuning = table; }
+const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { return impl_->tuning; }
 void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING {
     impl_->oversamplingOverride.store(factor, std::memory_order_relaxed);
 }
@@ -764,6 +768,8 @@ void Engine::setTouchPlayState(bool active, float x, float y, int midiNote, int 
 void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
     const int ch = std::clamp(channel, 1, 16);
     const int note = std::clamp(midiNote, 0, 127);
+    if (!impl_->tuning.isMapped(note))
+        return;
     const float vel = std::clamp(velocity, 0.05f, 1.0f);
 
     // Capture previous MIDI note BEFORE updating lastMidiNote so Always portamento glides cleanly!
@@ -792,9 +798,9 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     v.channel = ch;
     v.velocity = vel;
     v.age = ++impl_->voiceCounter;
-    v.targetMidi = static_cast<double>(note);
+    v.targetMidi = impl_->tuning.keyMidi(note);
     if (!wasActive) {
-        v.currentMidi = (impl_->lastGlideMode == GlideMode::always) ? static_cast<double>(prevMidi) : v.targetMidi;
+        v.currentMidi = (impl_->lastGlideMode == GlideMode::always) ? impl_->tuning.keyMidi(prevMidi) : v.targetMidi;
         v.spawnCountdown = 0.0;
         v.spawnedCount = 0;
         for (auto& g : v.grains)
@@ -827,7 +833,7 @@ void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
             if (v.note == midiNote) {
                 const int prev = impl_->monoStack.top();
                 v.note = prev;
-                v.targetMidi = static_cast<double>(prev);
+                v.targetMidi = impl_->tuning.keyMidi(prev);
                 v.age = ++impl_->voiceCounter;
                 impl_->lastMidiNote = prev;
                 if (impl_->lastVoiceMode == VoiceMode::mono) {
@@ -916,6 +922,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     // Pull any newly published user sample terrain wait-free.
     userTerrainExchange_.pull();
+    impl_->tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
 
     // Release sustained voices when sustain pedal lifts.
     if (impl_->lastSustain && !expr.sustain) {
@@ -965,6 +972,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             if (ivs[static_cast<std::size_t>(slot)] < 0)
                 continue;
             const int n = std::clamp(tNote + ivs[static_cast<std::size_t>(slot)], 24, 108);
+            if (!impl_->tuning.isMapped(n))
+                continue;
             const int idx = impl_->allocateVoice(n, 1, VoiceMode::poly, true, slot);
             auto& v = impl_->voices[static_cast<std::size_t>(idx)];
             v.active = true;
@@ -976,7 +985,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.channel = 1;
             v.velocity = chordVel;
             v.age = ++impl_->voiceCounter;
-            v.currentMidi = static_cast<double>(n);
+            v.currentMidi = impl_->tuning.keyMidi(n);
             v.targetMidi = v.currentMidi;
             v.spawnCountdown = static_cast<double>(slot) * 16.0;
             v.spawnedCount = 0;
@@ -1244,7 +1253,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 continue;
             }
 
-            // Smooth pitch glide (Always or Legato).
+            // Live microtuning target refresh + smooth pitch glide (Always or Legato).
+            v.targetMidi = impl_->tuning.keyMidi(v.note);
             const bool doGlide = (glideMode == GlideMode::always) || (v.spawnedCount > 0);
             if (doGlide)
                 v.currentMidi += glideCoef * (v.targetMidi - v.currentMidi);
@@ -1384,9 +1394,11 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         if (lowestMidi < 500.0) {
             const double octOff = (subOct == SubOctave::down) ? -12.0 : (subOct == SubOctave::up ? 12.0 : 0.0);
             const double subMidi = lowestMidi + octOff;
-            if (std::abs(subMidi - impl_->lastSubMidi) > 1.0e-6) {
+            if (std::abs(subMidi - impl_->lastSubMidi) > 1.0e-6 ||
+                std::abs(impl_->tuning.refPitchHz - impl_->lastSubRefPitch) > 1.0e-6) {
                 impl_->lastSubMidi = subMidi;
-                impl_->cachedTargetSubHz = std::clamp(midiToHz(subMidi), 24.0, 260.0);
+                impl_->lastSubRefPitch = impl_->tuning.refPitchHz;
+                impl_->cachedTargetSubHz = std::clamp(impl_->tuning.pitchToHz(subMidi), 24.0, 260.0);
             }
             impl_->subHz += subGlideCoef * (impl_->cachedTargetSubHz - impl_->subHz);
         }
@@ -1583,7 +1595,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             orbOut.x = static_cast<float>(v.cursorX);
             orbOut.y = static_cast<float>(v.cursorY);
             orbOut.env = static_cast<float>(v.ampEnv.level());
-            orbOut.pitchHz = static_cast<float>(midiToHz(v.currentMidi));
+            orbOut.pitchHz = static_cast<float>(impl_->tuning.pitchToHz(v.currentMidi));
 
             for (int gi = 0; gi < Voice::kMaxGrains && grainCursor < kTelemetryMaxGrains; ++gi) {
                 const auto& g = v.grains[static_cast<std::size_t>(gi)];

@@ -2,6 +2,7 @@
 #include "vl/params.h"
 
 #include <hba/core/param_math.h>
+#include <hba/core/scala.h>
 #include <hba/core/value_text.h>
 
 #include <algorithm>
@@ -232,12 +233,14 @@ const std::array<ParamSpec, kParamCount> kParams{{
     {ParamId::outputGain, "outputGain", "Output", "dB", ParamKind::continuous, -24.0f, 12.0f, -3.0f, 1.0f},
     {ParamId::monoSubHz, "monoSubHz", "Mono Sub", "Hz", ParamKind::continuous, 20.0f, 180.0f, 95.0f, 0.0f},
     {ParamId::touchPlay, "touchPlay", "Touch Play", "", ParamKind::toggle, 0.0f, 1.0f, 0.0f, 1.0f, kNoChoices, false},
+    {ParamId::refPitch, "refPitch", "A4 Pitch", "Hz", ParamKind::continuous, 415.0f, 466.0f, 440.0f, 1.0f, kNoChoices,
+     false},
 
 }};
 
 // Eleven banks of eight musical parameters for Push and other controllers (macros first), plus the non-automatable
-// Touch Play player preference at the end.
-static_assert(kParamCount == 89, "Valence keeps eleven banks of eight musical parameters plus touchPlay");
+// Touch Play and A4 reference pitch settings at the end.
+static_assert(kParamCount == 90, "Valence keeps eleven banks of eight musical parameters plus touchPlay and refPitch");
 static_assert(static_cast<std::size_t>(ParamId::macro1) == 0, "the macros are the first bank");
 static_assert(static_cast<std::size_t>(ParamId::cutoff1) == 8,
               "the eight a controller reaches for next are the second bank");
@@ -345,6 +348,8 @@ std::string formatValue(const ParamSpec& s, float real) {
         const int idx = std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1);
         return std::string(s.choices[static_cast<std::size_t>(idx)]);
     }
+    if (s.id == ParamId::refPitch)
+        return hba::core::formatRefPitch(v);
     if (s.id == ParamId::lfo1Speed || s.id == ParamId::lfo2Speed)
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v))); // the step it plays
     if (s.id == ParamId::monoSubHz && v <= 22.0f)

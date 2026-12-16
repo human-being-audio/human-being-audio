@@ -10,6 +10,7 @@
 #include "hl/telemetry.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/tuning.h>
 
 #include <cstdint>
 #include <memory>
@@ -49,6 +50,8 @@ class Engine {
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
