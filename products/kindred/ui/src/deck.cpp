@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -38,9 +39,8 @@ using hba::kit::kRightW;
 using hba::kit::kRightX;
 using Page = hba::kit::PageOf<Context>;
 
-constexpr int kSampleBase = 1;
-constexpr int kEnvelopeBase = kSampleBase + kPadCount;
-constexpr int kPatternPage = kEnvelopeBase + kPadCount;
+constexpr int kPadBase = 1; // then each tab's nine pages, tab by tab
+constexpr int kPatternPage = kPadBase + kPadTabCount * kPadCount;
 constexpr int kMotionBase = kPatternPage + 1;
 
 // Adds to a page's layout: Page::place chains itself onto onLayout, so a page's own placing must too.
@@ -484,6 +484,46 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
 
 // ---- A pad
 
+// A pad's pages: one for each of its tabs (kPadTabNames), every one the same grammar. The left column, the values
+// beside the picture and their captions come from the parameter table (kd/params.h), each field named as the host
+// names it less the pad's role, so a tab is its PadTabSpec and its picture.
+std::string padTitle(int pad) {
+    return std::to_string(pad + 1) + "  " + std::string(kPadNames[static_cast<std::size_t>(pad)]);
+}
+
+// A pad's field as the host names it, less the pad's role: "Kick level" is "level".
+std::string fieldName(int pad, PadField field) {
+    const std::string name(spec(padParam(pad, field)).name);
+    const std::string role = std::string(kPadNames[static_cast<std::size_t>(pad)]) + " ";
+    return name.starts_with(role) ? name.substr(role.size()) : name;
+}
+std::string fieldCaption(int pad, PadField field) {
+    std::string s = fieldName(pad, field);
+    for (auto& c : s)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string fieldLabel(int pad, PadField field) {
+    std::string s = fieldName(pad, field);
+    if (!s.empty())
+        s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+    return s;
+}
+
+// Whether a field plays as the pad is set: what Stretch reads only in Stretch time, the loop's start only on a Loop
+// pad.
+bool fieldPlays(Model& model, int pad, PadField field) {
+    const auto choice = [&](PadField f) { return std::lround(model.get(padParam(pad, f))); };
+    switch (field) {
+    case PadField::stretch:
+        return choice(PadField::time) == static_cast<long>(TimeMode::stretch);
+    case PadField::loop:
+        return choice(PadField::mode) == static_cast<long>(PadMode::loop);
+    default:
+        return true;
+    }
+}
+
 // The region handles store where they put the region as played, through the routes, as Diptych's do.
 void throughRoutesX(Context& ctx, Graph::Handle& h, ParamId id, float y) {
     h.place = [&ctx, id, y](bool played) {
@@ -495,38 +535,10 @@ void throughRoutesX(Context& ctx, Graph::Handle& h, ParamId id, float y) {
     };
 }
 
-void padTabs(Page& p, Context& ctx) {
-    p.setTabs(
-        {"Sample", "Envelope"}, [&ctx] { return static_cast<int>(ctx.padTab); },
-        [&ctx](int i) { ctx.padTab = static_cast<PadTab>(i); });
-}
-
-std::string padTitle(int pad) {
-    return std::to_string(pad + 1) + "  " + std::string(kPadNames[static_cast<std::size_t>(pad)]);
-}
-
-std::unique_ptr<Page> samplePage(Context& ctx, int pad) {
+void samplePicture(Graph& g, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
-    auto page = std::make_unique<Page>(ctx, "PAD", [pad] { return padTitle(pad); });
-    Page& p = *page;
-    padTabs(p, ctx);
-    p.setRole("What a hit plays, at what pitch and length.");
-    p.tokens(id(PadField::mode), "PLAYS", 11.5f, 12.0f);
-    p.tokens(id(PadField::time), "LENGTH", 11.5f, 12.0f);
-    auto& reverse = p.toggle(id(PadField::reverse), "Reverse");
-    (void)reverse;
-    auto& choke = p.own<hba::kit::Chooser>(ctx, id(PadField::choke), "CHOKE");
-    auto& bus = p.own<hba::kit::Chooser>(ctx, id(PadField::bus), "BUS");
-    alsoLayout(p, [&p, &choke, &bus] {
-        const float y = p.leftBottom() + p.px(2.0f);
-        const float half = (kLeftW - 16.0f) * 0.5f;
-        choke.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
-        bus.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
-    });
-
     // The file, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop pad, the
     // play head while it sounds, and the region's three points as handles.
-    auto& g = p.display();
     g.setInsets(6.0f, 26.0f, 6.0f, 18.0f);
     Graph::Handle start = hba::kit::handleX(ctx.model, "Start", id(PadField::start));
     throughRoutesX(ctx, start, id(PadField::start), 0.06f);
@@ -536,9 +548,7 @@ std::unique_ptr<Page> samplePage(Context& ctx, int pad) {
     g.addHandle(std::move(end));
     Graph::Handle loop = hba::kit::handleX(ctx.model, "Loop", id(PadField::loop));
     throughRoutesX(ctx, loop, id(PadField::loop), 0.94f);
-    loop.shown = [&ctx, id] {
-        return std::lround(ctx.model.get(id(PadField::mode))) == static_cast<long>(PadMode::loop);
-    };
+    loop.shown = [&ctx, pad] { return fieldPlays(ctx.model, pad, PadField::loop); };
     g.addHandle(std::move(loop));
     g.watch = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
@@ -615,20 +625,6 @@ std::unique_ptr<Page> samplePage(Context& ctx, int pad) {
         if (at >= 0.0f && at <= 1.0f)
             vline(canvas, graph.toX(at), graph.plotY(), graph.plotH(), std::max(1.0f, graph.px(1.4f)), t.ink);
     };
-
-    p.valueAt(id(PadField::level), "LEVEL", 0, 0);
-    p.valueAt(id(PadField::pan), "PAN", 1, 0);
-    p.valueAt(id(PadField::tune), "TUNE", 0, 1);
-    p.valueAt(id(PadField::stretch), "STRETCH", 1, 1).setRelevant([&ctx, id] {
-        return std::lround(ctx.model.get(id(PadField::time))) == static_cast<long>(TimeMode::stretch);
-    });
-    p.valueAt(id(PadField::start), "START", 0, 2);
-    p.valueAt(id(PadField::end), "END", 1, 2);
-    p.valueAt(id(PadField::loop), "LOOP", 0, 3).setRelevant([&ctx, id] {
-        return std::lround(ctx.model.get(id(PadField::mode))) == static_cast<long>(PadMode::loop);
-    });
-    p.valueAt(id(PadField::fade), "FADE", 1, 3);
-    return page;
 }
 
 // A hit's amplitude envelope, drawn in true time on an axis that holds still while a handle is held: a straight rise
@@ -646,15 +642,8 @@ double niceSeconds(double s) {
     return 20.0;
 }
 
-std::unique_ptr<Page> envelopePage(Context& ctx, int pad) {
+void envelopePicture(Graph& g, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
-    auto page = std::make_unique<Page>(ctx, "PAD", [pad] { return padTitle(pad); });
-    Page& p = *page;
-    padTabs(p, ctx);
-    p.setRole("How each hit swells and dies away.");
-    p.tokens(id(PadField::mode), "PLAYS", 11.5f, 12.0f);
-
-    auto& g = p.display();
     g.setInsets(30.0f, 26.0f, 10.0f, 18.0f);
     const auto axis = std::make_shared<EnvelopeAxis>();
     const auto ms = [&ctx, id](PadField f, bool played) {
@@ -777,13 +766,70 @@ std::unique_ptr<Page> envelopePage(Context& ctx, int pad) {
              visage::Font::kCenter, x1 - x0);
         (void)t;
     };
+}
 
-    p.valueAt(id(PadField::attack), "ATTACK", 0, 0);
-    p.valueAt(id(PadField::hold), "HOLD", 1, 0);
-    p.valueAt(id(PadField::decay), "DECAY", 0, 1);
-    p.valueAt(id(PadField::sustain), "SUSTAIN", 1, 1);
-    p.valueAt(id(PadField::release), "RELEASE", 0, 2);
-    p.valueAt(id(PadField::level), "LEVEL", 1, 2);
+struct PadTabSpec {
+    std::string_view role;
+    std::vector<PadField> tokens;   // choice rows down the left
+    std::vector<PadField> toggles;  // under them
+    std::vector<PadField> choosers; // side by side under those
+    std::vector<PadField> values;   // beside the picture, two to a row
+    void (*picture)(Graph&, Context&, int pad);
+};
+
+const PadTabSpec& padTabSpec(PadTab tab) {
+    static const std::array<PadTabSpec, kPadTabCount> specs{{
+        {"What a hit plays, at what pitch and length.",
+         {PadField::mode, PadField::time},
+         {PadField::reverse},
+         {PadField::choke, PadField::bus},
+         {PadField::level, PadField::pan, PadField::tune, PadField::stretch, PadField::start, PadField::end,
+          PadField::loop, PadField::fade},
+         samplePicture},
+        {"How each hit swells and dies away.",
+         {PadField::mode},
+         {},
+         {},
+         {PadField::attack, PadField::hold, PadField::decay, PadField::sustain, PadField::release, PadField::level},
+         envelopePicture},
+    }};
+    return specs[static_cast<std::size_t>(tab)];
+}
+
+std::unique_ptr<Page> padPage(Context& ctx, int pad, PadTab tab) {
+    const PadTabSpec& spec = padTabSpec(tab);
+    auto page = std::make_unique<Page>(ctx, "PAD", [pad] { return padTitle(pad); });
+    Page& p = *page;
+    std::vector<std::string> tabs;
+    for (const auto name : kPadTabNames)
+        tabs.emplace_back(name);
+    p.setTabs(
+        std::move(tabs), [&ctx] { return static_cast<int>(ctx.padTab); },
+        [&ctx](int i) { ctx.padTab = static_cast<PadTab>(i); });
+    p.setRole(std::string(spec.role));
+    for (const auto f : spec.tokens)
+        p.tokens(padParam(pad, f), fieldCaption(pad, f).c_str(), 11.5f, 12.0f);
+    for (const auto f : spec.toggles)
+        p.toggle(padParam(pad, f), fieldLabel(pad, f).c_str());
+    if (!spec.choosers.empty()) {
+        std::vector<hba::kit::Chooser*> choosers;
+        for (const auto f : spec.choosers)
+            choosers.push_back(&p.own<hba::kit::Chooser>(ctx, padParam(pad, f), fieldCaption(pad, f)));
+        alsoLayout(p, [&p, choosers] {
+            constexpr float kGap = 16.0f;
+            const auto n = static_cast<float>(choosers.size());
+            const float w = (kLeftW - kGap * (n - 1.0f)) / n, y = p.leftBottom() + p.px(2.0f);
+            for (std::size_t i = 0; i < choosers.size(); ++i)
+                choosers[i]->setBounds(p.px(kLeftX + static_cast<float>(i) * (w + kGap)), y, p.px(w), p.px(22.0f));
+        });
+    }
+    spec.picture(p.display(), ctx, pad);
+    for (std::size_t i = 0; i < spec.values.size(); ++i) {
+        const PadField f = spec.values[i];
+        auto& tape =
+            p.valueAt(padParam(pad, f), fieldCaption(pad, f).c_str(), static_cast<int>(i % 2), static_cast<int>(i / 2));
+        tape.setRelevant([&ctx, pad, f] { return fieldPlays(ctx.model, pad, f); });
+    }
     return page;
 }
 
@@ -1107,10 +1153,9 @@ class Deck final : public hba::kit::DeckPages<Panel> {
   public:
     explicit Deck(Context& ctx) : DeckPages(ctx) {
         addPage(browsePage(ctx));
-        for (int p = 0; p < kPadCount; ++p)
-            addPage(samplePage(ctx, p));
-        for (int p = 0; p < kPadCount; ++p)
-            addPage(envelopePage(ctx, p));
+        for (int tab = 0; tab < kPadTabCount; ++tab)
+            for (int p = 0; p < kPadCount; ++p)
+                addPage(padPage(ctx, p, static_cast<PadTab>(tab)));
         addPage(patternPage(ctx));
         for (int m = 0; m < kModCount; ++m)
             addPage(modPage(ctx, m));
@@ -1132,7 +1177,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         case Focus::browse:
             return 0;
         case Focus::pad:
-            return static_cast<std::size_t>((context_.padTab == PadTab::envelope ? kEnvelopeBase : kSampleBase) +
+            return static_cast<std::size_t>(kPadBase + static_cast<int>(context_.padTab) * kPadCount +
                                             std::clamp(context_.pad, 0, kPadCount - 1));
         case Focus::pattern:
             return kPatternPage;

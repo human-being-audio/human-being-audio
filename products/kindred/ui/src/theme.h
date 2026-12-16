@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace kd::ui {
 
@@ -50,7 +51,11 @@ inline constexpr int kStationCount = 3;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
+// A pad's tabs, in the order the Pad page shows them; the deck makes a page of each for every pad (deck.cpp's
+// PadTabSpec).
 enum class PadTab { sample, envelope };
+inline constexpr std::array<std::string_view, 2> kPadTabNames{"Sample", "Envelope"};
+inline constexpr int kPadTabCount = static_cast<int>(kPadTabNames.size());
 enum class ListTab { nearby, results, starred };
 
 // "C1" for a pad's note.

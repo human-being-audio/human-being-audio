@@ -21,7 +21,8 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // For screenshots and scripted tests: 0 Browse; 1 a pad, with `tab` the pad (0..8) plus 9 for its Envelope;
+    // For screenshots and scripted tests: 0 Browse; 1 a pad, with `tab` the pad (0..8) plus 9 for each of its tabs
+    // after Sample (9..17 its Envelope);
     // 2 the Pattern; 3 Motion (tab 0..3 the modulators, 4 the matrix, 5 the responses); 4 the kits.
     void setFocus(int focus, int tab = 0);
     int currentFocus() const;

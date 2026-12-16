@@ -61,8 +61,9 @@ Editor::~Editor() { detach(); }
 void Editor::setFocus(int focus, int tab) {
     auto& ctx = impl_->context;
     if (focus == static_cast<int>(Focus::pad)) {
-        ctx.pad = std::clamp(tab % kPadCount, 0, kPadCount - 1);
-        ctx.padTab = tab >= kPadCount ? PadTab::envelope : PadTab::sample;
+        const int t = std::max(tab, 0);
+        ctx.pad = t % kPadCount;
+        ctx.padTab = static_cast<PadTab>(std::min(t / kPadCount, kPadTabCount - 1));
     }
     ctx.show(focus, tab);
 }
