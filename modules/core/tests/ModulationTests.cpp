@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/core/matrix.h>
 #include <hba/core/modulation.h>
 #include <hba/core/preset_json.h>
 #include <hba/core/value_text.h>
@@ -296,4 +297,49 @@ TEST_CASE("A route's via source round-trips through JSON, written only when set"
     REQUIRE(lenient.has_value());
     CHECK(!lenient->scaled());
     CHECK(lenient->amount == 0.5f);
+}
+
+namespace {
+// A table past what a byte indexes: 300 destinations on a 16-bit index.
+enum class WideId : std::uint16_t { count = 302 };
+constexpr std::array<Spec, 302> kWideTable = [] {
+    std::array<Spec, 302> t{};
+    for (std::size_t i = 0; i < t.size(); ++i)
+        t[i] = {"p", Kind::continuous, 0.0f, 1.0f, 0.5f, Unit::percent};
+    t[0].kind = Kind::choice; // two that are not destinations, at either end
+    t[0].max = 2.0f;
+    t[301].mod = ModScale::none;
+    return t;
+}();
+using WideMatrix = hba::core::ModMatrix<WideId, Source, kWideTable, kSources, 4, hba::core::KeepDests, std::uint16_t>;
+static_assert(WideMatrix::kDestCount == 300 && sizeof(WideMatrix::Dest) == 2);
+static_assert(static_cast<int>(*WideMatrix::destFor(static_cast<WideId>(300))) == 299);
+static_assert(!WideMatrix::destFor(static_cast<WideId>(301)) && !WideMatrix::destFor(static_cast<WideId>(0)));
+// A table within a byte keeps the byte every saved route was written with.
+using NarrowMatrix = hba::core::ModMatrix<Id, Source, kTable, kSources, 4>;
+static_assert(sizeof(NarrowMatrix::Dest) == 1);
+
+struct WideParams {
+    std::array<float, 302> values{};
+    float& operator[](WideId id) noexcept { return values[static_cast<std::size_t>(id)]; }
+    float operator[](WideId id) const noexcept { return values[static_cast<std::size_t>(id)]; }
+};
+} // namespace
+
+TEST_CASE("A matrix past 256 destinations routes its last ones on a wider index", "[core][modulation]") {
+    WideMatrix::Routes routes{};
+    routes[0] = WideMatrix::route(Source::velocity, static_cast<WideId>(300), 0.25f);
+    routes[1] = WideMatrix::route(Source::lfo, static_cast<WideId>(257), -0.5f);
+    REQUIRE(routes[0].source == Source::velocity);
+    CHECK(WideMatrix::destInfo(routes[0].dest).param == static_cast<WideId>(300));
+    CHECK(WideMatrix::destInfo(routes[1].dest).param == static_cast<WideId>(257));
+    WideMatrix::SourceValues values{};
+    values[static_cast<std::size_t>(Source::velocity)] = 1.0;
+    values[static_cast<std::size_t>(Source::lfo)] = 1.0;
+    WideParams params;
+    params.values.fill(0.5f);
+    const auto played = WideMatrix::apply(params, WideMatrix::sums(routes, values));
+    CHECK(played[static_cast<WideId>(300)] == Catch::Approx(0.625f)); // half the range at full depth
+    CHECK(played[static_cast<WideId>(257)] == Catch::Approx(0.25f));
+    CHECK(played[static_cast<WideId>(256)] == 0.5f);
 }

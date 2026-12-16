@@ -10,6 +10,9 @@
 //   routes[0] = Matrix::route(ModSource::mod1, ParamId::cutoff, 0.5f);
 //   const Params played = Matrix::apply(params, Matrix::sums(routes, sourceValues));
 //
+// A destination is a byte unless the product names a wider index: a table with more than 256 destinations passes
+// std::uint16_t last (ModMatrix<ParamId, ModSource, kParams, kModSources, 16, KeepDests, std::uint16_t>).
+//
 // Header-only; what an engine calls on the audio thread allocates nothing and is HBA_NONBLOCKING.
 #pragma once
 
@@ -21,7 +24,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace hba::core {
@@ -32,18 +37,28 @@ struct KeepDests {
 };
 
 // `Adjust` may edit the derived destinations (a parameter that plays past its set range, say): a default-
-// constructible type with a constexpr operator()(std::array<ModDestInfo<ParamId>, N>&).
+// constructible type with a constexpr operator()(std::array<ModDestInfo<ParamId>, N>&). `DestIndex` is the unsigned
+// type a destination is stored in, a route's size with it.
 template <typename ParamIdT, typename SourceT, const auto& kParamTable, const auto& kSourceTable, std::size_t kSlots,
-          typename Adjust = KeepDests>
+          typename Adjust = KeepDests, typename DestIndex = std::uint8_t>
 struct ModMatrix {
     using ParamId = ParamIdT;
     using Source = SourceT;
+    static_assert(std::is_integral_v<DestIndex> && std::is_unsigned_v<DestIndex>,
+                  "ModMatrix's DestIndex is an unsigned integer type: std::uint8_t, or std::uint16_t for a larger "
+                  "table");
     // A destination: an index into kDests.
-    enum class Dest : std::uint8_t {};
+    enum class Dest : DestIndex {};
     using DestInfo = ModDestInfo<ParamId>;
     using Route = ModRoute<Source, Dest>;
 
     static constexpr int kDestCount = countModDests(kParamTable);
+    static_assert(static_cast<unsigned long long>(kDestCount) <=
+                      static_cast<unsigned long long>(std::numeric_limits<DestIndex>::max()) + 1ULL,
+                  "the parameter table has more modulation destinations than ModMatrix's Dest index holds: pass a "
+                  "wider index as ModMatrix's last template argument (Adjust first, KeepDests if the product has "
+                  "none), e.g. ModMatrix<ParamId, ModSource, kParams, kModSources, kSlots, hba::core::KeepDests, "
+                  "std::uint16_t>");
     static constexpr auto kDests = [] {
         auto dests = makeModDests<kDestCount, ParamId>(kParamTable);
         Adjust{}(dests);
