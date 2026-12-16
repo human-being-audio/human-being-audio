@@ -9,7 +9,10 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/pads.h>
+#include <hba/kit/sample_engine.h>
 #include <hba/kit/text.h>
+
+#include "kd/ui/engine_laws.h"
 
 #include <visage/ui.h>
 
@@ -797,19 +800,162 @@ void envelopePicture(Graph& g, Context& ctx, int pad) {
     };
 }
 
+// ---- A pad's engine
+
+// The Engine tab: the chosen engine's picture as its control, and only what that engine reads (kd::engineReads):
+// its values beside the picture, its choices down the left. Classic reads none of them and says what it does.
+namespace engines = hba::kit::engines;
+
+engines::Wave waveOf(const Peaks& peaks) {
+    engines::Wave w;
+    const std::size_t bins = peaks.bins();
+    w.low.resize(bins);
+    w.high.resize(bins);
+    for (std::size_t i = 0; i < bins; ++i) {
+        w.low[i] = peaks.minMax[2 * i];
+        w.high[i] = peaks.minMax[2 * i + 1];
+    }
+    return w;
+}
+
+void classicPicture(Graph& g, Context& ctx) {
+    g.setInsets(6.0f, 26.0f, 6.0f, 18.0f);
+    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
+        hba::kit::drawCaption(canvas, graph, "CLASSIC  \xc2\xb7  TAPE");
+        const float y = graph.plotY() + graph.plotH() * 0.5f;
+        text(canvas, ctx, "Classic reads the sound as tape: Speed carries its pitch with it.", graph.plotX(),
+             y - graph.px(22.0f), graph.plotW(), graph.px(20.0f), 11.5f, 0.55f, Weight::regular, visage::Font::kCenter);
+        text(canvas, ctx, "Granular, Additive and Spectral resynthesise it, keeping Speed and Tune apart.",
+             graph.plotX(), y + graph.px(2.0f), graph.plotW(), graph.px(20.0f), 11.5f, 0.38f, Weight::regular,
+             visage::Font::kCenter);
+    };
+}
+
+void engineTab(Page& p, Context& ctx, int pad) {
+    const auto id = [pad](PadField f) { return static_cast<int>(padParam(pad, f)); };
+    const auto sound = [&ctx, pad] {
+        const PadSound s = ctx.model.padSound(pad);
+        const Region r = ctx.model.playedRegion(pad);
+        return engines::Sound{.seconds = s.empty() ? 0.0 : s.seconds,
+                              .start = static_cast<float>(r.start),
+                              .end = static_cast<float>(r.end),
+                              .head = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]};
+    };
+    const auto analysed = [&ctx, pad] {
+        const PadSound s = ctx.model.padSound(pad);
+        Key k;
+        k(s.sound)(s.name)(ctx.model.analysisRevision());
+        return k.asFloat();
+    };
+
+    engines::GranularSetup granular;
+    granular.size = id(PadField::size);
+    granular.spacing = id(PadField::spacing);
+    granular.taps = id(PadField::taps);
+    granular.density = id(PadField::density);
+    granular.sound = sound;
+    granular.grains = [&ctx, pad] { return ctx.model.padGrains(pad); };
+    granular.wave = [&ctx, pad] { return waveOf(ctx.model.padPeaks(pad)); };
+    granular.key = [&ctx, pad] {
+        const PadSound s = ctx.model.padSound(pad);
+        Key k;
+        k(s.sound)(s.name)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins());
+        return k.asFloat();
+    };
+    granular.tapSeconds = laws::tapSeconds;
+
+    engines::AdditiveSetup additive;
+    additive.partials = id(PadField::partials);
+    additive.shift = id(PadField::shift);
+    additive.sound = sound;
+    additive.model = [&ctx, pad] { return ctx.model.padPartials(pad); };
+    additive.key = analysed;
+
+    engines::SpectralSetup spectral;
+    spectral.low = id(PadField::low);
+    spectral.high = id(PadField::high);
+    spectral.sift = id(PadField::sift);
+    spectral.sound = sound;
+    spectral.spectrum = [&ctx, pad] { return ctx.model.padSpectrum(pad); };
+    spectral.key = analysed;
+    spectral.keptWithinDb = laws::siftWithinDb;
+    spectral.hue = kHue;
+
+    // One picture, and one set of values and choices, for each engine, in PadEngine's order.
+    struct Shown {
+        std::vector<visage::Frame*> frames;
+    };
+    auto shown = std::make_shared<std::array<Shown, 4>>();
+    Graph& classic = p.display();
+    classicPicture(classic, ctx);
+    (*shown)[0].frames.push_back(&classic);
+    visage::Frame* pictures[] = {&p.own<engines::GranularPicture>(ctx, std::move(granular)),
+                                 &p.own<engines::AdditivePicture>(ctx, std::move(additive)),
+                                 &p.own<engines::SpectralPicture>(ctx, std::move(spectral))};
+    for (int e = 1; e < 4; ++e) {
+        visage::Frame& picture = *pictures[e - 1];
+        p.place(picture, kCentreX, kPlotTop, kCentreW, kPlotH);
+        auto& mine = (*shown)[static_cast<std::size_t>(e)].frames;
+        mine.push_back(&picture);
+        std::vector<hba::kit::Chooser*> choosers;
+        int value = 0;
+        for (int f = kPadOwnFieldCount; f < kPadFieldCount; ++f) {
+            const auto field = static_cast<PadField>(f);
+            if (!engineReads(static_cast<PadEngine>(e), field))
+                continue;
+            if (spec(padParam(pad, field)).kind == ParamKind::continuous) {
+                auto& tape = p.valueAt(padParam(pad, field), fieldCaption(pad, field).c_str(), value % 2, value / 2);
+                mine.push_back(&tape);
+                ++value;
+            } else {
+                choosers.push_back(&p.own<hba::kit::Chooser>(ctx, padParam(pad, field), fieldCaption(pad, field)));
+                mine.push_back(choosers.back());
+            }
+        }
+        if (!choosers.empty())
+            alsoLayout(p, [&p, choosers] {
+                constexpr float kGap = 16.0f;
+                const auto n = static_cast<float>(choosers.size());
+                const float w = (kLeftW - kGap * (n - 1.0f)) / n, y = p.leftBottom() + p.px(2.0f);
+                for (std::size_t i = 0; i < choosers.size(); ++i)
+                    choosers[i]->setBounds(p.px(kLeftX + static_cast<float>(i) * (w + kGap)), y, p.px(w), p.px(22.0f));
+            });
+    }
+    // Only the chosen engine's show.
+    const auto show = [&ctx, pad, shown](int& showing) {
+        const int e = static_cast<int>(padEngine(ctx.model.restParams(), pad));
+        if (e == showing)
+            return false;
+        showing = e;
+        for (int i = 0; i < 4; ++i)
+            for (auto* frame : (*shown)[static_cast<std::size_t>(i)].frames)
+                frame->setVisible(i == e);
+        return true;
+    };
+    int first = -1;
+    show(first);
+    auto before = std::move(p.onTick);
+    p.onTick = [before = std::move(before), show, showing = first]() mutable {
+        const bool dirty = before && before();
+        return show(showing) || dirty;
+    };
+}
+
 struct PadTabSpec {
     std::string_view role;
     std::vector<PadField> tokens;   // choice rows down the left
     std::vector<PadField> toggles;  // under them
     std::vector<PadField> choosers; // side by side under those
     std::vector<PadField> values;   // beside the picture, two to a row
-    void (*picture)(Graph&, Context&, int pad);
+    void (*picture)(Graph&, Context&, int pad) = nullptr;
+    // A tab whose page is more than a picture and its values composes the rest itself.
+    void (*compose)(Page&, Context&, int pad) = nullptr;
 };
 
 const PadTabSpec& padTabSpec(PadTab tab) {
     static const std::array<PadTabSpec, kPadTabCount> specs{{
         {"What a hit plays, at what pitch and length.",
-         {PadField::mode, PadField::engine},
+         {PadField::mode},
          {PadField::reverse},
          {PadField::choke, PadField::bus},
          {PadField::level, PadField::pan, PadField::tune, PadField::speed, PadField::start, PadField::end,
@@ -821,6 +967,13 @@ const PadTabSpec& padTabSpec(PadTab tab) {
          {},
          {PadField::attack, PadField::hold, PadField::decay, PadField::sustain, PadField::release, PadField::level},
          envelopePicture},
+        {"How the pad reads its sound: as tape, or resynthesised so Speed and Tune part.",
+         {PadField::engine},
+         {},
+         {},
+         {},
+         nullptr,
+         engineTab},
     }};
     return specs[static_cast<std::size_t>(tab)];
 }
@@ -852,7 +1005,10 @@ std::unique_ptr<Page> padPage(Context& ctx, int pad, PadTab tab) {
                 choosers[i]->setBounds(p.px(kLeftX + static_cast<float>(i) * (w + kGap)), y, p.px(w), p.px(22.0f));
         });
     }
-    spec.picture(p.display(), ctx, pad);
+    if (spec.picture)
+        spec.picture(p.display(), ctx, pad);
+    if (spec.compose)
+        spec.compose(p, ctx, pad);
     for (std::size_t i = 0; i < spec.values.size(); ++i) {
         const PadField f = spec.values[i];
         auto& tape =

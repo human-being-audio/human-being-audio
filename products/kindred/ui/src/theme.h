@@ -53,8 +53,8 @@ inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 // A pad's tabs, in the order the Pad page shows them; the deck makes a page of each for every pad (deck.cpp's
 // PadTabSpec).
-enum class PadTab { sample, envelope };
-inline constexpr std::array<std::string_view, 2> kPadTabNames{"Sample", "Envelope"};
+enum class PadTab { sample, envelope, engine };
+inline constexpr std::array<std::string_view, 3> kPadTabNames{"Sample", "Envelope", "Engine"};
 inline constexpr int kPadTabCount = static_cast<int>(kPadTabNames.size());
 enum class ListTab { nearby, results, starred };
 

@@ -142,3 +142,38 @@ TEST_CASE("Low and High sit at their frequencies; Shift on the strongest partial
     CHECK(at.x == Catch::Approx(1.5f / 4.0f));
     CHECK(at.y == Catch::Approx(freq.unit(220.0f + 150.0f)));
 }
+
+TEST_CASE("Each picture's caption reads only the parameters it was given", "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[taps] = 2.0f;
+    engines::GranularSetup bare; // a product without Size or Density
+    bare.taps = taps;
+    bare.sound = [] { return engines::Sound{.seconds = 1.0}; };
+    engines::GranularPicture granular(ctx, bare);
+    granular.refresh();
+    CHECK(granular.caption() == "3 taps");
+    bare.size = size;
+    engines::GranularPicture sized(ctx, bare);
+    sized.refresh();
+    CHECK(sized.caption() == "Size " + model.format(size, 40.0f) + "  \xc2\xb7  3 taps");
+
+    engines::AdditiveSetup additive;
+    additive.partials = partials;
+    additive.sound = [] { return engines::Sound{.seconds = 1.0}; };
+    additive.model = [] {
+        engines::PartialModel m;
+        m.analysing = true;
+        return m;
+    };
+    engines::AdditivePicture analysing(ctx, additive);
+    analysing.refresh();
+    CHECK(analysing.caption().empty()); // the picture says it is analysing instead
+
+    engines::SpectralSetup spectral;
+    spectral.sift = sift;
+    spectral.sound = [] { return engines::Sound{.seconds = 1.0}; };
+    engines::SpectralPicture sifted(ctx, spectral);
+    sifted.refresh();
+    CHECK(sifted.caption() == "sift " + model.format(sift, 0.0f));
+}

@@ -1,0 +1,83 @@
+# A pad's Engine tab: each engine's picture is its control, and shows only what that engine reads.
+focus 1 18
+tick 40
+still 20
+lacks Pluck
+# Granular: Size measured from Start along the top, Spacing (the second tap's first grain) along the bottom.
+param pad1Engine 1
+tick 60
+still 20
+down 408 537
+drag 440 537
+drag 470 537
+up 470 537
+expect pad1Size 116.75 2
+param pad1Taps 2
+tick 5
+down 375 689
+drag 430 689
+drag 497 689
+up 497 689
+expect pad1Spacing 0.302 0.01
+# Its own choices: the window's taper and the taps.
+down 290 661
+up 290 661
+offers Pluck
+choose Pluck
+expect pad1Taper 2
+down 112 661
+up 112 661
+choose 4
+expect pad1Taps 3
+# A hit's grains move while it sounds; at rest nothing redraws.
+note on
+tick 14
+note off
+tick 300
+still 20
+# Spectral: Low and High on the frequency axis, Sift up the right edge.
+param pad1Engine 3
+tick 60
+still 20
+down 430 718
+drag 430 680
+drag 430 649
+up 430 649
+expect pad1Low 249 8
+down 430 507
+drag 430 540
+drag 430 559
+up 430 559
+expect pad1High 4058 120
+down 840 718
+drag 840 650
+drag 840 600
+up 840 600
+expect pad1Sift 0.557 0.01
+# Additive: Shift carries the strongest partial, Partials is how many sound.
+param pad1Engine 2
+tick 60
+still 20
+down 413 664
+drag 413 650
+drag 413 640
+up 413 640
+expect pad1Shift 175 10
+down 840 560
+drag 840 600
+drag 840 640
+up 840 640
+expect pad1Partials 8 0
+# A new sound is analysed into partials before Additive can play it, and the picture says so.
+expect pad.0.analysing -1 0
+down 516 288
+drag 700 240
+drag 930 180
+up 930 180
+expect pad.0.analysing 0 0.05
+tick 20
+expect pad.0.analysing 0.44 0.05
+tick 40
+expect pad.0.analysing -1 0
+tick 300
+still 20

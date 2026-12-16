@@ -10,6 +10,7 @@
 #pragma once
 
 #include <hba/dsp/lane_math.h>
+#include <hba/kit/sample_engine.h>
 #include <hba/kit/typed_model.h>
 
 #include "kd/model.h"
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -239,6 +241,17 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual PadSound padSound(int pad) const = 0;
     // The pad's file's peaks: the Sample page and the plates draw the region over these.
     virtual Peaks padPeaks(int pad) const = 0;
+    // What the Engine tab's pictures draw (hba/kit/sample_engine.h); each has a default so a model can come before
+    // its engine reports it. The grains a Granular pad plays now, from the engine's report: empty while it is silent.
+    virtual std::vector<hba::kit::engines::Grain> padGrains(int /*pad*/) const { return {}; }
+    // Additive's model of the pad's sound, analysed when a sound is assigned or Additive chosen: `analysing`, with
+    // its progress, until it is made.
+    virtual hba::kit::engines::PartialModel padPartials(int /*pad*/) const { return {}; }
+    // The pad's sound measured as frequency over time (hba/dsp/hit_grid.h: measure, then toDb re its loudest cell)
+    // over its whole length; null while it is measured.
+    virtual std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int /*pad*/) const { return nullptr; }
+    // Changes whenever any pad's padPartials or padSpectrum does, an analysis's progress included.
+    virtual std::uint64_t analysisRevision() const { return 0; }
     // Each is one undo step. assign and assignFile refuse a locked pad (false); a file is decoded as every product
     // decodes one (hba/host/audio_file_loader.h).
     virtual bool assign(int pad, SoundId sound) = 0;
