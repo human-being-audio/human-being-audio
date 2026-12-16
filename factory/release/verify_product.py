@@ -1,4 +1,5 @@
 """Check an installed VST3's factory and class identities against the studio catalog."""
+
 import argparse
 import json
 from pathlib import Path

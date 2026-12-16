@@ -15,6 +15,7 @@ on a font being installed. Needs `resvg` (brew install resvg)
 to rasterise and macOS `iconutil` for the .icns. `--screenshots` needs a built
 `tf-ui-snapshot` (cmake --build --preset dev).
 """
+
 from __future__ import annotations
 
 import math
@@ -38,14 +39,14 @@ RESVG = shutil.which("resvg") or "/opt/homebrew/bin/resvg"
 
 # The palette is the editor's own (the studio kit's theme, hba/kit/context.h; ui/src/theme.h):
 # ink on near-black, and one light.
-INK = "#09090b"      # the window
-PANEL = "#141417"    # a field's well
+INK = "#09090b"  # the window
+PANEL = "#141417"  # a field's well
 RAISED = "#18181b"
 EDGE = "#2a2a2e"
-TEXT = "#f3f1ec"     # the ink: every line of type and line work
+TEXT = "#f3f1ec"  # the ink: every line of type and line work
 DIM = "#a9a7a2"
-LIGHT = "#1dbbba"    # Tract Form's light: kit::oklchArgb(194), the selected thing
-SECOND = 0.55        # the second voice's stroke steps back, as in the editor's mark
+LIGHT = "#1dbbba"  # Tract Form's light: kit::oklchArgb(194), the selected thing
+SECOND = 0.55  # the second voice's stroke steps back, as in the editor's mark
 PAPER = "#f3f5f7"
 
 NAME = "Tract Form"
@@ -95,8 +96,10 @@ INK_HEIGHT = INK_BOTTOM - INK_TOP
 
 def stroke(d: str, colour: str, opacity: float = 1.0) -> str:
     fade = f' stroke-opacity="{opacity:g}"' if opacity < 1.0 else ""
-    return (f'<path d="{d}" fill="none" stroke="{colour}"{fade} stroke-width="{STROKE:g}" '
-            f'stroke-linecap="round" stroke-linejoin="round"/>')
+    return (
+        f'<path d="{d}" fill="none" stroke="{colour}"{fade} stroke-width="{STROKE:g}" '
+        f'stroke-linecap="round" stroke-linejoin="round"/>'
+    )
 
 
 def glyph_t(x: float) -> list[str]:
@@ -113,7 +116,7 @@ def bar(x0: float, x1: float) -> str:
     return f"M{x0:g},{-X_HEIGHT:g} H{x1:g}"
 
 
-MARK_STEMS = 132.0    # between the t and the f of the mark
+MARK_STEMS = 132.0  # between the t and the f of the mark
 MARK_OVERHANG = 78.0  # how far the bar runs past each stem
 
 SCHEMES = {
@@ -133,8 +136,11 @@ NAME_GAP = 8.0 / 20.0 * 334.0
 def mark_strokes(scheme: str, t_stem: float) -> str:
     colour, second = SCHEMES[scheme]
     f_stem = t_stem + MARK_STEMS
-    return (stroke(glyph_t(t_stem)[0], colour) + stroke(glyph_f(f_stem)[0], colour, second)
-            + stroke(bar(t_stem - MARK_OVERHANG, f_stem + MARK_OVERHANG), colour))
+    return (
+        stroke(glyph_t(t_stem)[0], colour)
+        + stroke(glyph_f(f_stem)[0], colour, second)
+        + stroke(bar(t_stem - MARK_OVERHANG, f_stem + MARK_OVERHANG), colour)
+    )
 
 
 MARK_WIDTH = MARK_STEMS + 2 * MARK_OVERHANG + STROKE  # ink width of the mark alone
@@ -170,7 +176,7 @@ def svg(width: float, height: float, body: str, defs: str = "") -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
         f'width="{width:g}" height="{height:g}" viewBox="0 0 {width:g} {height:g}">'
-        f'{"<defs>" + defs + "</defs>" if defs else ""}{body}</svg>\n'
+        f"{'<defs>' + defs + '</defs>' if defs else ''}{body}</svg>\n"
     )
 
 
@@ -210,7 +216,9 @@ def tile(size: float, x: float = 0.0, y: float = 0.0) -> str:
     radius = size * 0.2237  # the macOS icon corner
     edge = max(size / 256, 0.75)
     mark_height = size * 0.652
-    group, width = placed_mark("on-dark", x + (size - mark_height * MARK_WIDTH / INK_HEIGHT) / 2, y + (size - mark_height) / 2, mark_height)
+    group, width = placed_mark(
+        "on-dark", x + (size - mark_height * MARK_WIDTH / INK_HEIGHT) / 2, y + (size - mark_height) / 2, mark_height
+    )
     return (
         f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{radius}" fill="url(#tile)"/>'
         f'<rect x="{x + edge / 2}" y="{y + edge / 2}" width="{size - edge}" height="{size - edge}" '
@@ -249,8 +257,10 @@ def build_logos() -> None:
     """Each logo three ways: stroked SVG (editable), filled outlines (for print), and PNG."""
     logo = BRAND / "logo"
     for scheme in SCHEMES:
-        for name, text, width in ((f"tract-form-logotype-{scheme}", logotype_svg(scheme), 2400),
-                                  (f"tract-form-mark-{scheme}", mark_svg(scheme), 1024)):
+        for name, text, width in (
+            (f"tract-form-logotype-{scheme}", logotype_svg(scheme), 2400),
+            (f"tract-form-mark-{scheme}", mark_svg(scheme), 1024),
+        ):
             source = write(logo / f"{name}.svg", text)
             write(logo / "outlined" / f"{name}.svg", SVG.parse(source).topicosvg().tostring(pretty_print=True) + "\n")
             rasterise(source, logo / "png" / f"{name}.png", width=width)
@@ -288,10 +298,17 @@ def build_brand_sheet() -> None:
     body.append(label(DESCRIPTOR, 142, 470, 34, DIM, "Regular"))
 
     body.append(label("Logotype", 140, 620))
-    cards = [("on-dark", INK, EDGE), ("on-light", PAPER, PAPER), ("mono-white", "#1f1f23", "#1f1f23"), ("mono-black", "#ffffff", "#ffffff")]
+    cards = [
+        ("on-dark", INK, EDGE),
+        ("on-light", PAPER, PAPER),
+        ("mono-white", "#1f1f23", "#1f1f23"),
+        ("mono-black", "#ffffff", "#ffffff"),
+    ]
     for i, (scheme, fill, edge) in enumerate(cards):
         x = 140 + i * 540
-        body.append(f'<rect x="{x}" y="650" width="500" height="230" rx="20" fill="{fill}" stroke="{edge}" stroke-width="2"/>')
+        body.append(
+            f'<rect x="{x}" y="650" width="500" height="230" rx="20" fill="{fill}" stroke="{edge}" stroke-width="2"/>'
+        )
         group, logo_width = placed_logotype(scheme, 0, 0, 70)
         body.append(f'<g transform="translate({x + (500 - logo_width) / 2:.2f},{650 + 80})">{group}</g>')
 
@@ -302,15 +319,19 @@ def build_brand_sheet() -> None:
     clear_x, clear_y, clear_height = 900.0, 1080.0, 130.0
     group, logo_width = placed_logotype("on-dark", clear_x, clear_y, clear_height)
     pad = clear_height * X_HEIGHT / INK_HEIGHT  # one x-height on every side
-    body.append(f'<rect x="{clear_x - pad}" y="{clear_y - pad}" width="{logo_width + 2 * pad}" height="{clear_height + 2 * pad}" '
-                f'rx="6" fill="none" stroke="{LIGHT}" stroke-width="2" stroke-dasharray="8 8" opacity="0.7"/>')
+    body.append(
+        f'<rect x="{clear_x - pad}" y="{clear_y - pad}" width="{logo_width + 2 * pad}" height="{clear_height + 2 * pad}" '
+        f'rx="6" fill="none" stroke="{LIGHT}" stroke-width="2" stroke-dasharray="8 8" opacity="0.7"/>'
+    )
     body.append(group)
 
     body.append(label("Colour", 140, 1400))
     swatches = [("Window", INK), ("Field", PANEL), ("Ink", TEXT), ("Dim", DIM), ("Light", LIGHT)]
     for i, (name, colour) in enumerate(swatches):
         x = 140 + i * 250
-        body.append(f'<rect x="{x}" y="1430" width="220" height="120" rx="16" fill="{colour}" stroke="{EDGE}" stroke-width="2"/>')
+        body.append(
+            f'<rect x="{x}" y="1430" width="220" height="120" rx="16" fill="{colour}" stroke="{EDGE}" stroke-width="2"/>'
+        )
         body.append(label(name, x, 1595, 26, TEXT))
         body.append(label(colour.upper(), x, 1632, 22, DIM, "Regular"))
 
@@ -319,7 +340,9 @@ def build_brand_sheet() -> None:
     body.append(label("SemiBold, Medium, Regular", 1700, 1558, 28, DIM, "Regular"))
     body.append(label("SIL Open Font License", 1700, 1598, 22, DIM, "Regular"))
 
-    rasterise(write(BRAND / "brand-sheet.svg", svg(width, height, "".join(body), TILE_GRADIENT)), BRAND / "brand-sheet.png")
+    rasterise(
+        write(BRAND / "brand-sheet.svg", svg(width, height, "".join(body), TILE_GRADIENT)), BRAND / "brand-sheet.png"
+    )
 
 
 def screenshot_href(name: str, relative_to: Path) -> str | None:
@@ -334,8 +357,10 @@ def backdrop(width: float, height: float) -> tuple[str, str]:
         f'<radialGradient id="glowa" cx="0.95" cy="0.9" r="0.9"><stop offset="0" stop-color="{TEXT}" stop-opacity="0.05"/>'
         f'<stop offset="0.55" stop-color="{TEXT}" stop-opacity="0"/></radialGradient>'
     )
-    body = (f'<rect width="{width}" height="{height}" fill="{INK}"/>'
-            f'<rect width="{width}" height="{height}" fill="url(#glowc)"/><rect width="{width}" height="{height}" fill="url(#glowa)"/>')
+    body = (
+        f'<rect width="{width}" height="{height}" fill="{INK}"/>'
+        f'<rect width="{width}" height="{height}" fill="url(#glowc)"/><rect width="{width}" height="{height}" fill="url(#glowa)"/>'
+    )
     return defs, body
 
 
@@ -352,11 +377,15 @@ def build_press_images() -> None:
         shot_width = 2100
         shot_height = shot_width * 10 / 16
         x, y = (width - shot_width) / 2, 470
-        defs += (f'<clipPath id="shot"><rect x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" rx="28"/></clipPath>'
-                 f'<filter id="lift" x="-10%" y="-10%" width="120%" height="130%"><feGaussianBlur stdDeviation="40"/></filter>')
-        body += (f'<rect x="{x + 20}" y="{y + 50}" width="{shot_width - 40}" height="{shot_height}" rx="28" fill="#000" opacity="0.55" filter="url(#lift)"/>'
-                 f'<image href="{href}" xlink:href="{href}" x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" clip-path="url(#shot)" preserveAspectRatio="xMidYMid slice"/>'
-                 f'<rect x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" rx="28" fill="none" stroke="{EDGE}" stroke-width="3"/>')
+        defs += (
+            f'<clipPath id="shot"><rect x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" rx="28"/></clipPath>'
+            f'<filter id="lift" x="-10%" y="-10%" width="120%" height="130%"><feGaussianBlur stdDeviation="40"/></filter>'
+        )
+        body += (
+            f'<rect x="{x + 20}" y="{y + 50}" width="{shot_width - 40}" height="{shot_height}" rx="28" fill="#000" opacity="0.55" filter="url(#lift)"/>'
+            f'<image href="{href}" xlink:href="{href}" x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" clip-path="url(#shot)" preserveAspectRatio="xMidYMid slice"/>'
+            f'<rect x="{x}" y="{y}" width="{shot_width}" height="{shot_height}" rx="28" fill="none" stroke="{EDGE}" stroke-width="3"/>'
+        )
     rasterise(write(images / "tract-form-hero.svg", svg(width, height, body, defs)), images / "tract-form-hero.png")
 
     # Social card (also GitHub's social preview size).
@@ -393,8 +422,7 @@ def build_screenshots() -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         patch = ROOT / "presets" / f"{preset}.json"
         subprocess.run([tool, target, patch, str(page), "0", "1280", "800", "--play"], check=True)
-        subprocess.run(["sips", "-s", "format", "png", target, "--out", target],
-                       check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["sips", "-s", "format", "png", target, "--out", target], check=True, stdout=subprocess.DEVNULL)
 
 
 def main() -> None:

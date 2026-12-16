@@ -9,6 +9,7 @@ Usage:
   python3 products/sistrum/tools/assign_macros.py --rewrite
   python3 products/sistrum/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -24,7 +25,14 @@ PRESETS_DIR = ROOT / "presets"
 
 SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
     "Init": [
-        ["Clutch"], ["Metal"], ["Shimmer"], ["Tone"], ["Shaker"], ["Crunch"], ["Decay"], ["Room"],
+        ["Clutch"],
+        ["Metal"],
+        ["Shimmer"],
+        ["Tone"],
+        ["Shaker"],
+        ["Crunch"],
+        ["Decay"],
+        ["Room"],
     ],
     "Closed Hats": [
         ["Clutch", "Open", "Slosh", "Lift", "Release"],
@@ -215,8 +223,8 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         if abs(amt) >= 0.025:
             routes.append(rounded_route(f"Macro {m}", dest, clamp_amt(amt)))
 
-    is_shaker = (cat == "Shakers & Cabasa")
-    is_cymbal = (cat == "Cymbals & Rides")
+    is_shaker = cat == "Shakers & Cabasa"
+    is_cymbal = cat == "Cymbals & Rides"
 
     # ---- Macro 1: Clutch / Strike / Shaker Tone ----
     if is_shaker:
@@ -269,7 +277,7 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         add(2, "hpCutoff", octave_amt(cur_hp, 2900.0 if cur_hp < 1200.0 else 260.0, 3.0))
     else:
         cur_bp = float(p.get("metalBpFreq", 7200.0))
-        sweep_down = (cur_bp >= 4800.0)
+        sweep_down = cur_bp >= 4800.0
         tgt_bp = 1750.0 if sweep_down else 14200.0
         add(2, "metalBpFreq", octave_amt(cur_bp, tgt_bp, 3.0))
         cur_mf = float(p.get("metalFreq", 360.0))
@@ -311,7 +319,7 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
             is_bright_alloy = p.get("plateAlloy") in ("Titanium", "Bell Dome")
             add(3, "outputGain", -0.40 if (is_bright_alloy and cur_sh < 0.45) else (-0.24 if cur_sh < 0.58 else -0.10))
         elif cur_sh < 0.68 or cur_rv < 0.45:
-            is_ti = (p.get("plateAlloy") == "Titanium")
+            is_ti = p.get("plateAlloy") == "Titanium"
             add(3, "platePitch", -0.48 if float(p.get("plateLevel", 0.65)) < 0.60 else -0.40)
             add(3, "outputGain", -0.34 if is_ti else (-0.22 if float(p.get("shakerLevel", 0.0)) >= 0.70 else -0.16))
         else:
@@ -328,7 +336,7 @@ def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
         add(4, "outputGain", -0.28)
     elif cur_hp < 1400.0:
         add(4, "hpCutoff", octave_amt(cur_hp, min(5200.0, cur_hp * 5.0), 3.0))
-        tilt_up = (cur_tl < 0.15)
+        tilt_up = cur_tl < 0.15
         add(4, "toneTilt", linear_amt(cur_tl, 0.68 if tilt_up else -0.68, 1.2))
         if tilt_up:
             add(4, "outputGain", -0.26)

@@ -34,6 +34,7 @@ Reads POLAR_ACCESS_TOKEN (scopes files:write, benefits:read, benefits:write; for
 ("production" or "sandbox") and POLAR_BENEFITS, a JSON object mapping each paid
 product slug and each edition-<year> to its benefit id. Standard library only.
 """
+
 import argparse
 import base64
 import datetime
@@ -80,8 +81,10 @@ KEPT_STATUSES = ("paid", "partially_refunded")
 OPT_IN_FIELD = "email-updates"
 # Letters and digits a buyer can't misread when typing a code.
 CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-BUNDLE_NAME = re.compile(re.escape(f"{release.STUDIO['publisher']} {bundle.STORE['bundle']['name']}".replace(" ", "-"))
-                         + r"-(\d{4})-(\d+\.\d+\.\d+)")
+BUNDLE_NAME = re.compile(
+    re.escape(f"{release.STUDIO['publisher']} {bundle.STORE['bundle']['name']}".replace(" ", "-"))
+    + r"-(\d{4})-(\d+\.\d+\.\d+)"
+)
 
 
 def b64sha256(data):
@@ -111,8 +114,7 @@ def parts(size, part_bytes=None):
     part_bytes = part_bytes or PART_BYTES
     if size <= 0:
         raise ValueError("Cannot upload an empty file")
-    return [(index + 1, start, min(start + part_bytes, size))
-            for index, start in enumerate(range(0, size, part_bytes))]
+    return [(index + 1, start, min(start + part_bytes, size)) for index, start in enumerate(range(0, size, part_bytes))]
 
 
 class PolarError(RuntimeError):
@@ -150,8 +152,12 @@ class Polar:
                 return error.code, dict(error.headers or {}), error.read()
 
     def call(self, method, path, payload=None):
-        headers = {"Authorization": "Bearer " + self.token, "Polar-Version": POLAR_VERSION,
-                   "Accept": "application/json", "User-Agent": USER_AGENT}
+        headers = {
+            "Authorization": "Bearer " + self.token,
+            "Polar-Version": POLAR_VERSION,
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        }
         body = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -170,29 +176,44 @@ class Polar:
         else:
             size, whole_digest, checksums = prepared
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        created = self.call("POST", "/files/", {
-            "service": "downloadable", "name": path.name, "mime_type": mime, "size": size,
-            "checksum_sha256_base64": base64.b64encode(whole_digest).decode(),
-            "upload": {"parts": [{"number": n, "chunk_start": start, "chunk_end": end,
-                                  "checksum_sha256_base64": checksum}
-                                 for (n, start, end), checksum in checksums.items()]},
-        })
+        created = self.call(
+            "POST",
+            "/files/",
+            {
+                "service": "downloadable",
+                "name": path.name,
+                "mime_type": mime,
+                "size": size,
+                "checksum_sha256_base64": base64.b64encode(whole_digest).decode(),
+                "upload": {
+                    "parts": [
+                        {"number": n, "chunk_start": start, "chunk_end": end, "checksum_sha256_base64": checksum}
+                        for (n, start, end), checksum in checksums.items()
+                    ]
+                },
+            },
+        )
         done = []
         with path.open("rb") as stream:
             for part in sorted(created["upload"]["parts"], key=lambda p: p["number"]):
                 span = (part["number"], part["chunk_start"], part["chunk_end"])
                 number, start, end = span
                 if span not in checksums:
-                    raise RuntimeError(f"Polar asked for part {number} of {path.name} as bytes {start}-{end}, "
-                                       "which is not a part it was given")
+                    raise RuntimeError(
+                        f"Polar asked for part {number} of {path.name} as bytes {start}-{end}, "
+                        "which is not a part it was given"
+                    )
                 chunk = read_part(stream, start, end)
                 status, headers, body = self.send("PUT", part["url"], dict(part.get("headers") or {}), chunk)
                 etag = next((value for key, value in headers.items() if key.lower() == "etag"), None)
                 if not 200 <= status < 300 or not etag:
                     raise RuntimeError(f"Part {number} of {path.name} failed with {status}: {body[:300]!r}")
                 done.append({"number": number, "checksum_etag": etag, "checksum_sha256_base64": checksums[span]})
-        finished = self.call("POST", f"/files/{created['id']}/uploaded", {
-            "id": created["upload"]["id"], "path": created["upload"]["path"], "parts": done})
+        finished = self.call(
+            "POST",
+            f"/files/{created['id']}/uploaded",
+            {"id": created["upload"]["id"], "path": created["upload"]["path"], "parts": done},
+        )
         if not finished.get("is_uploaded") or finished.get("flagged_malicious_at"):
             raise RuntimeError(f"Polar did not accept {path.name}: {finished!r}")
         return created["id"]
@@ -202,8 +223,9 @@ class Polar:
         ids = list(dict.fromkeys(file_ids))
         records = {}
         for start in range(0, len(ids), FILES_PAGE):
-            query = urllib.parse.urlencode([("ids", file_id) for file_id in ids[start:start + FILES_PAGE]]
-                                           + [("limit", FILES_PAGE)])
+            query = urllib.parse.urlencode(
+                [("ids", file_id) for file_id in ids[start : start + FILES_PAGE]] + [("limit", FILES_PAGE)]
+            )
             records |= {item["id"]: item for item in self.call("GET", "/files/?" + query).get("items") or []}
         return records
 
@@ -216,8 +238,12 @@ class Polar:
             raise RuntimeError(f"Benefit {benefit_id} is {benefit.get('type')!r}, not downloadables")
         properties = benefit.get("properties") or {}
         files, archived = properties.get("files"), properties.get("archived")
-        if (not isinstance(files, list) or not all(isinstance(key, str) and key for key in files)
-                or not isinstance(archived, dict) or not all(isinstance(flag, bool) for flag in archived.values())):
+        if (
+            not isinstance(files, list)
+            or not all(isinstance(key, str) and key for key in files)
+            or not isinstance(archived, dict)
+            or not all(isinstance(flag, bool) for flag in archived.values())
+        ):
             raise RuntimeError(f"Polar did not confirm files and archive status for benefit {benefit_id}")
         return properties
 
@@ -237,19 +263,27 @@ class Polar:
             files, retired = arranged(files, archived, records, file_ids)
             archived |= dict.fromkeys(retired, True)
             for file_id in retired:
-                print(f"Benefit {benefit_id}: archived {(records.get(file_id) or {}).get('name')}, "
-                      f"Polar file {file_id}", file=sys.stderr)
+                print(
+                    f"Benefit {benefit_id}: archived {(records.get(file_id) or {}).get('name')}, Polar file {file_id}",
+                    file=sys.stderr,
+                )
         # Never drop a file id: that may withdraw it from past buyers. Archiving hides it instead.
-        self.call("PATCH", f"/benefits/{benefit_id}", {
-            "type": "downloadables", "properties": {"files": files, "archived": archived}})
+        self.call(
+            "PATCH",
+            f"/benefits/{benefit_id}",
+            {"type": "downloadables", "properties": {"files": files, "archived": archived}},
+        )
         listed = self.downloadables(benefit_id).get("files") or []
         missing = [file_id for file_id in file_ids if file_id not in listed]
         if missing:
-            raise RuntimeError(f"Benefit {benefit_id} does not list {', '.join(missing)} after the update: "
-                               "another write may have replaced its files")
+            raise RuntimeError(
+                f"Benefit {benefit_id} does not list {', '.join(missing)} after the update: "
+                "another write may have replaced its files"
+            )
         if arrange and listed != files:
-            print(f"::warning::Benefit {benefit_id} lists its files in another order than store.py wrote",
-                  file=sys.stderr)
+            print(
+                f"::warning::Benefit {benefit_id} lists its files in another order than store.py wrote", file=sys.stderr
+            )
         return retired
 
 
@@ -267,7 +301,7 @@ def installer(name):
                 break
         else:
             return None
-    platform, = [platform for platform, file in release.assets(stem).items() if file == name]
+    (platform,) = [platform for platform, file in release.assets(stem).items() if file == name]
     return series, tuple(map(int, version.split("."))), platform
 
 
@@ -287,8 +321,11 @@ def arranged(files, archived, records, new_ids):
         if kind := kinds[file_id]:
             versions.setdefault(kind[0], set()).add(kind[1])
     kept = {series: sorted(found, reverse=True)[:KEEP_VERSIONS] for series, found in versions.items()}
-    retired = [file_id for file_id in active if (kind := kinds[file_id]) and file_id not in new_ids
-               and kind[1] not in kept[kind[0]]]
+    retired = [
+        file_id
+        for file_id in active
+        if (kind := kinds[file_id]) and file_id not in new_ids and kind[1] not in kept[kind[0]]
+    ]
     shown = [file_id for file_id in active if file_id not in retired]
     recency = {}
     for file_id in shown:
@@ -348,19 +385,27 @@ def upload_once(files, polar, targets, prepared_by_path=None):
     for benefit_id in targets:
         properties = polar.downloadables(benefit_id)
         archived = properties.get("archived") or {}
-        listed += [file_id for file_id in properties.get("files") or []
-                   if not archived.get(file_id) and file_id not in listed]
+        listed += [
+            file_id for file_id in properties.get("files") or [] if not archived.get(file_id) and file_id not in listed
+        ]
     records = polar.files(listed) if listed else {}
     file_ids = []
     for path in map(Path, files):
         prepared = prepared_by_path[path] if prepared_by_path and path in prepared_by_path else hash_for_upload(path)
         digest = prepared[1]
         digests = {digest.hex(), base64.b64encode(digest).decode()}
-        reused = next((file_id for file_id in listed
-                       if (record := records.get(file_id)) and record.get("name") == path.name
-                       and record.get("is_uploaded") and not record.get("flagged_malicious_at")
-                       and {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests),
-                      None)
+        reused = next(
+            (
+                file_id
+                for file_id in listed
+                if (record := records.get(file_id))
+                and record.get("name") == path.name
+                and record.get("is_uploaded")
+                and not record.get("flagged_malicious_at")
+                and {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests
+            ),
+            None,
+        )
         if reused:
             print(f"{path.name}: already in the store as Polar file {reused}", file=sys.stderr)
         file_ids.append(reused or polar.upload(path, prepared=prepared))
@@ -371,8 +416,9 @@ def deliver(slug, files, polar, mapping):
     if not release.catalog.is_sold(release.PRODUCTS[slug]):
         if not release.catalog.is_releasable(release.PRODUCTS[slug]):
             raise ValueError(f"{slug} is in development: remove its stage in studio.json when ready to release")
-        raise ValueError(f"{slug} is not sold in the store (free, or an experiment): its installers are published "
-                         "on GitHub")
+        raise ValueError(
+            f"{slug} is not sold in the store (free, or an experiment): its installers are published on GitHub"
+        )
     targets = benefits_for(slug, mapping)
     file_ids = upload_once(files, polar, targets)
     for benefit_id in targets:
@@ -388,10 +434,12 @@ def listed_files(benefit_id, polar):
 
 def bundle_versions(polar, mapping, edition=release.EDITION):
     """The versions of the bundles the edition's benefit lists, archived ones included."""
-    target, = require(mapping, [release.edition_key(edition)])
+    (target,) = require(mapping, [release.edition_key(edition)])
     names = [record.get("name") or "" for record in listed_files(target, polar).values()]
-    return sorted({re.search(r"-(\d+\.\d+\.\d+)", name)[1] for name in names if bundle.is_bundle_file(name, edition)},
-                  key=lambda version: tuple(map(int, version.split("."))))
+    return sorted(
+        {re.search(r"-(\d+\.\d+\.\d+)", name)[1] for name in names if bundle.is_bundle_file(name, edition)},
+        key=lambda version: tuple(map(int, version.split("."))),
+    )
 
 
 def deliver_bundle(files, polar, mapping, edition=release.EDITION):
@@ -401,7 +449,7 @@ def deliver_bundle(files, polar, mapping, edition=release.EDITION):
     strays = [Path(path).name for path in files if not bundle.is_bundle_file(Path(path).name, edition)]
     if strays:
         raise ValueError(f"Not {bundle.title(edition)} installers: " + ", ".join(strays))
-    target, = require(mapping, [release.edition_key(edition)])
+    (target,) = require(mapping, [release.edition_key(edition)])
     records = listed_files(target, polar).values()
     prepared_by_path = {}
     for path in map(Path, files):
@@ -409,11 +457,15 @@ def deliver_bundle(files, polar, mapping, edition=release.EDITION):
         prepared_by_path[path] = prepared
         digest = prepared[1]
         digests = {digest.hex(), base64.b64encode(digest).decode()}
-        if any(record.get("name") == path.name
-               and not {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests
-               for record in records):
-            raise ValueError(f"{bundle.title(edition)}'s benefit already lists a different {path.name}: "
-                             "give the rebuilt bundle a version of its own (bundle.yml -f version=...)")
+        if any(
+            record.get("name") == path.name
+            and not {record.get("checksum_sha256_hex"), record.get("checksum_sha256_base64")} & digests
+            for record in records
+        ):
+            raise ValueError(
+                f"{bundle.title(edition)}'s benefit already lists a different {path.name}: "
+                "give the rebuilt bundle a version of its own (bundle.yml -f version=...)"
+            )
     file_ids = upload_once(files, polar, [target], prepared_by_path=prepared_by_path)
     polar.attach(target, file_ids)
     return file_ids
@@ -430,11 +482,15 @@ def open_edition(edition, polar, mapping):
     for slug, benefit_id in zip(products, sources):
         properties = polar.downloadables(benefit_id)
         archived = properties.get("archived") or {}
-        listed = [file_id for file_id in properties.get("files") or []
-                  if not archived.get(file_id) and file_id not in file_ids]
+        listed = [
+            file_id
+            for file_id in properties.get("files") or []
+            if not archived.get(file_id) and file_id not in file_ids
+        ]
         records = polar.files(listed) if listed else {}
-        file_ids += [file_id for file_id in listed
-                     if release.is_store_file(slug, (records.get(file_id) or {}).get("name") or "")]
+        file_ids += [
+            file_id for file_id in listed if release.is_store_file(slug, (records.get(file_id) or {}).get("name") or "")
+        ]
     polar.attach(target, file_ids)
     return file_ids
 
@@ -452,28 +508,39 @@ def note(key, path, polar, mapping):
     path = Path(path)
     if path.suffix != ".txt":
         raise ValueError(f"{path.name}: a note is a .txt file, so no installer can share its name")
-    benefit_id, = require(mapping, [key])
+    (benefit_id,) = require(mapping, [key])
     before = polar.downloadables(benefit_id)
     listed, archived = before.get("files") or [], archived_ids(before)
     records = polar.files(listed)
-    namesakes = [file_id for file_id in listed
-                 if file_id not in archived and (records.get(file_id) or {}).get("name") == path.name]
+    namesakes = [
+        file_id
+        for file_id in listed
+        if file_id not in archived and (records.get(file_id) or {}).get("name") == path.name
+    ]
     if not namesakes:
-        raise ValueError(f"Benefit {benefit_id} lists no unarchived {path.name}: "
-                         "name the file as the note it replaces")
-    file_id, = upload_once([path], polar, [benefit_id])
+        raise ValueError(f"Benefit {benefit_id} lists no unarchived {path.name}: name the file as the note it replaces")
+    (file_id,) = upload_once([path], polar, [benefit_id])
     polar.attach(benefit_id, [file_id], arrange=False)
     stale = [namesake for namesake in namesakes if namesake != file_id]
     if stale:
         properties = polar.downloadables(benefit_id)
-        polar.call("PATCH", f"/benefits/{benefit_id}", {
-            "type": "downloadables",
-            "properties": {"files": properties.get("files") or [],
-                           "archived": (properties.get("archived") or {}) | dict.fromkeys(stale, True)}})
+        polar.call(
+            "PATCH",
+            f"/benefits/{benefit_id}",
+            {
+                "type": "downloadables",
+                "properties": {
+                    "files": properties.get("files") or [],
+                    "archived": (properties.get("archived") or {}) | dict.fromkeys(stale, True),
+                },
+            },
+        )
     after = polar.downloadables(benefit_id)
     if set(after.get("files") or []) != set(listed) | {file_id} or archived_ids(after) != archived | set(stale):
-        raise RuntimeError(f"Benefit {benefit_id}'s files are not its earlier files with {path.name} replaced: "
-                           "another write may have changed them")
+        raise RuntimeError(
+            f"Benefit {benefit_id}'s files are not its earlier files with {path.name} replaced: "
+            "another write may have changed them"
+        )
     return file_id, stale
 
 
@@ -500,15 +567,18 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
     `edition`, and the orders it counts as (order, slug, cents). Polar can't limit a discount to one
     customer, so the code is one redemption on the edition's product alone, ending after
     CREDIT_DAYS; whoever holds it can use it, so it goes only to the purchase email."""
-    target_benefit, = require(mapping, [release.edition_key(edition)])
-    singles = {mapping[slug]: slug for slug, settings in release.PRODUCTS.items()
-               if release.catalog.is_sold(settings) and mapping.get(slug)}
+    (target_benefit,) = require(mapping, [release.edition_key(edition)])
+    singles = {
+        mapping[slug]: slug
+        for slug, settings in release.PRODUCTS.items()
+        if release.catalog.is_sold(settings) and mapping.get(slug)
+    }
     editions = {benefit_id for key, benefit_id in mapping.items() if EDITION_KEY.fullmatch(key)}
     target_product = edition_product(polar, mapping, edition)
     customers = all_items(polar, "/customers/", [("email", email)])
     if len(customers) != 1:
         raise ValueError(f"Polar has no customer with the email {email}: credit goes to the address that bought")
-    customer, = customers
+    (customer,) = customers
     benefits_of = {}
     counted = []
     for order in all_items(polar, "/orders/", [("customer_id", customer["id"])]):
@@ -530,18 +600,23 @@ def credit(email, polar, mapping, edition=release.EDITION, now=None, code=None):
         if slug is None or cents <= 0:
             continue
         if order.get("currency", "").upper() != release.STUDIO["store"]["currency"]:
-            raise ValueError(f"Order {order['id']} was paid in {order.get('currency')}, but a credit code takes "
-                             f"{release.STUDIO['store']['currency']} off: work this one out by hand")
+            raise ValueError(
+                f"Order {order['id']} was paid in {order.get('currency')}, but a credit code takes "
+                f"{release.STUDIO['store']['currency']} off: work this one out by hand"
+            )
         counted.append((order, slug, cents))
     if not counted:
         raise ValueError(f"{email} has no paid single plug-in orders to credit")
     cents = min(sum(cents for *_, cents in counted), release.STUDIO["store"]["bundle"]["price"] * 100)
     now = now or datetime.datetime.now(datetime.timezone.utc)
     discount = {
-        "type": "fixed", "duration": "once", "name": f"Credit towards {bundle.title(edition)}",
+        "type": "fixed",
+        "duration": "once",
+        "name": f"Credit towards {bundle.title(edition)}",
         "code": code or "CREDIT" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
         "amounts": {release.STUDIO["store"]["currency"].lower(): cents},
-        "products": [target_product["id"]], "max_redemptions": 1,
+        "products": [target_product["id"]],
+        "max_redemptions": 1,
         "ends_at": (now + datetime.timedelta(days=CREDIT_DAYS)).isoformat(),
         "metadata": {"customer_id": customer["id"]},
     }
@@ -554,10 +629,16 @@ def issue_credit(email, polar, mapping, dry_run=False, **options):
     discount, counted = credit(email, polar, mapping, **options)
     currency = release.STUDIO["store"]["currency"]
     for order, slug, cents in counted:
-        print(f"{order['created_at'][:10]}  {release.PRODUCTS[slug]['name']}: {cents / 100:.2f} {currency} "
-              f"(order {order['id']})", file=sys.stderr)
-    print(f"{discount['name']}: {discount['amounts'][currency.lower()] / 100:.2f} {currency}, one use, "
-          f"until {discount['ends_at'][:10]}", file=sys.stderr)
+        print(
+            f"{order['created_at'][:10]}  {release.PRODUCTS[slug]['name']}: {cents / 100:.2f} {currency} "
+            f"(order {order['id']})",
+            file=sys.stderr,
+        )
+    print(
+        f"{discount['name']}: {discount['amounts'][currency.lower()] / 100:.2f} {currency}, one use, "
+        f"until {discount['ends_at'][:10]}",
+        file=sys.stderr,
+    )
     if dry_run:
         print("Dry run: would create this discount\n" + json.dumps(discount, indent=2), file=sys.stderr)
         return None
@@ -568,11 +649,12 @@ def issue_credit(email, polar, mapping, dry_run=False, **options):
 
 def edition_product(polar, mapping, edition):
     """The one live Polar product that sells `edition`."""
-    benefit_id, = require(mapping, [release.edition_key(edition)])
+    (benefit_id,) = require(mapping, [release.edition_key(edition)])
     products = all_items(polar, "/products/", [("benefit_id", benefit_id), ("is_archived", "false")])
     if len(products) != 1:
-        raise ValueError(f"{bundle.title(edition)}: Polar has {len(products)} live products granting its benefit, "
-                         "not one")
+        raise ValueError(
+            f"{bundle.title(edition)}: Polar has {len(products)} live products granting its benefit, not one"
+        )
     return products[0]
 
 
@@ -581,7 +663,7 @@ def edition_owners(polar, mapping, edition):
     while it is paid or only partly refunded, whatever it totalled, as in credit(); every product that
     ever granted the edition's benefit counts, archived ones included, since an edition's product may
     be archived once the next edition is on sale."""
-    benefit_id, = require(mapping, [release.edition_key(edition)])
+    (benefit_id,) = require(mapping, [release.edition_key(edition)])
     owners = {}
     for product in all_items(polar, "/products/", [("benefit_id", benefit_id)]):
         # A filter Polar ignored would make every buyer an owner, so each answer is checked too.
@@ -593,8 +675,9 @@ def edition_owners(polar, mapping, edition):
             if order.get("status") not in KEPT_STATUSES or not customer_id or order.get("product_id") != product["id"]:
                 continue
             if customer_id not in owners:
-                email = (order.get("customer") or {}).get("email") \
-                    or polar.call("GET", f"/customers/{customer_id}").get("email")
+                email = (order.get("customer") or {}).get("email") or polar.call(
+                    "GET", f"/customers/{customer_id}"
+                ).get("email")
                 owners[customer_id] = (email, [])
             owners[customer_id][1].append(order)
     return owners
@@ -604,8 +687,10 @@ def loyalty_percent(percent):
     """`percent` if the promise allows it: every sale of the 2027 edition promised its owners at
     least LOYALTY_FLOOR percent off the next one."""
     if not LOYALTY_FLOOR <= int(percent) <= 100:
-        raise ValueError(f"{percent}% off breaks the promise \"{NEXT_EDITION_PROMISE}\" (web/lib/legal.ts): "
-                         f"give --percent from {LOYALTY_FLOOR} to 100")
+        raise ValueError(
+            f'{percent}% off breaks the promise "{NEXT_EDITION_PROMISE}" (web/lib/legal.ts): '
+            f"give --percent from {LOYALTY_FLOOR} to 100"
+        )
     return int(percent)
 
 
@@ -634,13 +719,23 @@ def loyalty(old, new, polar, mapping, ends, percent=LOYALTY_FLOOR, now=None, cod
         if customer_id in issued:
             plan.append((email, issued[customer_id]))
             continue
-        plan.append((email, {
-            "type": "percentage", "duration": "once", "basis_points": percent * 100,
-            "name": f"{bundle.title(old)} owners: {percent}% off {bundle.title(new)}",
-            "code": next(codes, None) or f"OWNER{new}" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
-            "products": [product["id"]], "max_redemptions": 1, "ends_at": ends_at.isoformat(),
-            "metadata": {"customer_id": customer_id, **tag},
-        }))
+        plan.append(
+            (
+                email,
+                {
+                    "type": "percentage",
+                    "duration": "once",
+                    "basis_points": percent * 100,
+                    "name": f"{bundle.title(old)} owners: {percent}% off {bundle.title(new)}",
+                    "code": next(codes, None)
+                    or f"OWNER{new}" + "".join(secrets.choice(CODE_CHARACTERS) for _ in range(8)),
+                    "products": [product["id"]],
+                    "max_redemptions": 1,
+                    "ends_at": ends_at.isoformat(),
+                    "metadata": {"customer_id": customer_id, **tag},
+                },
+            )
+        )
     return plan
 
 
@@ -650,9 +745,12 @@ def issue_loyalty(old, new, polar, mapping, ends, percent=LOYALTY_FLOOR, dry_run
     Returns the codes created."""
     plan = loyalty(old, new, polar, mapping, ends, percent, **options)
     fresh = sum(isinstance(discount, dict) for _, discount in plan)
-    print(f"{bundle.title(old)}: {len(plan)} owners, {len(plan) - fresh} with a code already; "
-          f"{'would create' if dry_run else 'creating'} {fresh} codes for {percent}% off {bundle.title(new)}, "
-          f"one use each, until the end of {ends.isoformat()} UTC", file=sys.stderr)
+    print(
+        f"{bundle.title(old)}: {len(plan)} owners, {len(plan) - fresh} with a code already; "
+        f"{'would create' if dry_run else 'creating'} {fresh} codes for {percent}% off {bundle.title(new)}, "
+        f"one use each, until the end of {ends.isoformat()} UTC",
+        file=sys.stderr,
+    )
     width = max([len("Email"), *(len(email or "?") for email, _ in plan)])
     print(f"{'Email'.ljust(width)}  Code", flush=True)
     created = []
@@ -695,10 +793,20 @@ def main():
     loyal = commands.add_parser("loyalty", help="one code per owner of edition OLD, off edition NEW")
     loyal.add_argument("old", type=int, metavar="OLD", help="the edition whose owners get a code")
     loyal.add_argument("new", type=int, metavar="NEW", help="the edition the codes take off")
-    loyal.add_argument("--ends", required=True, type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
-                       help="the last day (UTC) a code works")
-    loyal.add_argument("--percent", type=percent_argument, default=LOYALTY_FLOOR, metavar="N",
-                       help=f"percent off, at least {LOYALTY_FLOOR} (default)")
+    loyal.add_argument(
+        "--ends",
+        required=True,
+        type=datetime.date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the last day (UTC) a code works",
+    )
+    loyal.add_argument(
+        "--percent",
+        type=percent_argument,
+        default=LOYALTY_FLOOR,
+        metavar="N",
+        help=f"percent off, at least {LOYALTY_FLOOR} (default)",
+    )
     loyal.add_argument("--dry-run", action="store_true", help="print who would get a code and create nothing")
     args = parser.parse_args()
     mapping = json.loads(os.environ.get("POLAR_BENEFITS") or "{}")
@@ -711,19 +819,25 @@ def main():
             print(code)
         return
     if args.command == "note":
-        benefit_id, = require(mapping, [args.key])
+        (benefit_id,) = require(mapping, [args.key])
         before = polar.downloadables(benefit_id)
         file_id, stale = note(args.key, args.file, polar, mapping)
         after = polar.downloadables(benefit_id)
         for when, properties in (("Before", before), ("After", after)):
             files = properties.get("files") or []
-            print(f"{when}: benefit {benefit_id} lists {len(files)} files, "
-                  f"{len(files) - len(archived_ids(properties))} of them active", file=sys.stderr)
+            print(
+                f"{when}: benefit {benefit_id} lists {len(files)} files, "
+                f"{len(files) - len(archived_ids(properties))} of them active",
+                file=sys.stderr,
+            )
         records = polar.files([file_id, *stale])
         for listed, state in ([file_id], "active"), (stale, "archived"):
             for record_id in listed:
-                print(f"{state}: {records[record_id]['name']}, Polar file {record_id}, "
-                      f"{records[record_id].get('size')} bytes", file=sys.stderr)
+                print(
+                    f"{state}: {records[record_id]['name']}, Polar file {record_id}, "
+                    f"{records[record_id].get('size')} bytes",
+                    file=sys.stderr,
+                )
         return
     if args.command == "bundle-versions":
         print("\n".join(bundle_versions(polar, mapping, args.edition)))

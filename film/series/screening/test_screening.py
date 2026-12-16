@@ -17,9 +17,7 @@ class Review(unittest.TestCase):
             for suffix in ["mp4", "jpg", "srt", "vtt"]:
                 (new / f"datum.{suffix}").write_text("WEBVTT\n\n")
             items = screening.playlist(dest, preview=True)
-            expected = json.loads((screening.ROOT / "studio.json").read_text())[
-                "products"
-            ]
+            expected = json.loads((screening.ROOT / "studio.json").read_text())["products"]
             self.assertEqual(
                 {p["slug"] for p in items} | {"afterbar"},
                 {s for s, p in expected.items() if not p.get("stage")},
@@ -27,9 +25,7 @@ class Review(unittest.TestCase):
             self.assertNotIn("afterbar", {p["slug"] for p in items})
             self.assertEqual([i["slug"] for i in items if i["ready"]], ["datum"])
             self.assertTrue(all(len(i["chapters"]) == 4 for i in items))
-            self.assertTrue(
-                all(i["name"] == expected[i["slug"]]["name"] for i in items)
-            )
+            self.assertTrue(all(i["name"] == expected[i["slug"]]["name"] for i in items))
             with self.assertRaisesRegex(ValueError, "strike-body"):
                 screening.playlist(dest, preview=False)
 
@@ -40,9 +36,7 @@ class ComparisonArchive(unittest.TestCase):
         self.dest = root / "Review"
         self.originals = root / "Archive/Current"
         self.originals.mkdir(parents=True)
-        (root / "studio.json").write_bytes(
-            (screening.ROOT / "studio.json").read_bytes()
-        )
+        (root / "studio.json").write_bytes((screening.ROOT / "studio.json").read_bytes())
         self.enterContext(patch.object(screening, "ROOT", root))
         self.enterContext(patch.object(screening, "FILM", root / "film"))
         public = screening.FILM / "public"
@@ -70,9 +64,7 @@ class ComparisonArchive(unittest.TestCase):
         for item in screening.playlist(self.dest, preview=True):
             slug = item["slug"]
             for ext in ("mp4", "webp"):
-                self.assertEqual(
-                    (current / f"{slug}.{ext}").read_text(), f"original {slug} {ext}"
-                )
+                self.assertEqual((current / f"{slug}.{ext}").read_text(), f"original {slug} {ext}")
         page = (self.dest / "index.html").read_text()
         self.assertIn("data:font/woff2;base64,", page)
         self.assertNotIn("https://", page)
@@ -84,9 +76,7 @@ class ComparisonArchive(unittest.TestCase):
         self.assertFalse((self.dest / "Current").exists())
         screening.build(self.dest, preview=True, originals=self.originals)
         for f in self.originals.iterdir():
-            self.assertEqual(
-                (self.dest / "Current" / f.name).read_bytes(), f.read_bytes()
-            )
+            self.assertEqual((self.dest / "Current" / f.name).read_bytes(), f.read_bytes())
         with self.assertRaisesRegex(FileExistsError, "Current"):
             screening.build(self.dest, preview=True, originals=self.originals)
 

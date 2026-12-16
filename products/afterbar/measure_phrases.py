@@ -57,10 +57,7 @@ for arm in ("full", "vary", "final"):
             vectors.add((row["fixture"], pitches))
             changes = sum(n[1] != o[1] for n, o in zip(notes, original, strict=True))
             changed[j].append(changes / len(notes))
-            kept += sum(
-                (n[0], *n[2:]) == (o[0], *o[2:])
-                for n, o in zip(notes, original, strict=True)
-            )
+            kept += sum((n[0], *n[2:]) == (o[0], *o[2:]) for n, o in zip(notes, original, strict=True))
             if row["fixture"] < 2:
                 hooks += notes[:2] == original[:2]
             sentences += p["idea"].strip().endswith((".", "!", "?"))

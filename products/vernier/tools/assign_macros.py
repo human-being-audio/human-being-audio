@@ -661,8 +661,10 @@ def lane_destinations(text: str, value) -> dict:
         out.update({f"mod{int(m.group(1)) + 1}{field}": row for field, row in rows.items()})
     lanes = int(re.search(r"inline constexpr int kModCount = (\d+);", text).group(1))
     if len(out) != 5 * lanes:
-        sys.exit(f"assign_macros.py: read {len(out) // 5} of params.h's {lanes} Motion lanes; "
-                 "write each as detail::lane(N, {...}) or teach lane_destinations its new form")
+        sys.exit(
+            f"assign_macros.py: read {len(out) // 5} of params.h's {lanes} Motion lanes; "
+            "write each as detail::lane(N, {...}) or teach lane_destinations its new form"
+        )
     return out
 
 

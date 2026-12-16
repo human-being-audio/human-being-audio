@@ -47,8 +47,13 @@ class FakeGitHub:
         record = self.releases.setdefault(tag, dict({"id": 100 + len(self.releases), "assets": {}}, **fields))
         for name, data in files.items():
             asset_id = 1_000_000 + len(self.blobs)
-            record["assets"][name] = {"id": asset_id, "name": name, "size": len(data), "state": "uploaded",
-                                      "digest": digest(data)}
+            record["assets"][name] = {
+                "id": asset_id,
+                "name": name,
+                "size": len(data),
+                "state": "uploaded",
+                "digest": digest(data),
+            }
             self.blobs[asset_id] = data
         return record
 
@@ -73,31 +78,45 @@ class FakeGitHub:
             assert int(headers["Content-Length"]) == len(body), headers
             if name in assets:
                 return 422, {}, b'{"message": "already_exists"}'
-            assets[name] = {"id": 1000 + len(self.requests), "name": name, "size": len(body),
-                            "state": "uploaded", "digest": digest(body)}
+            assets[name] = {
+                "id": 1000 + len(self.requests),
+                "name": name,
+                "size": len(body),
+                "state": "uploaded",
+                "digest": digest(body),
+            }
             self.blobs[assets[name]["id"]] = body
             return 201, {}, json.dumps(assets[name]).encode()
         if method == "GET" and path == "/releases":
             listed = [self.shown(tag) for tag in self.releases]
             page, size = int(query["page"][0]), int(query["per_page"][0])
-            return 200, {}, json.dumps(listed[(page - 1) * size:page * size]).encode()
+            return 200, {}, json.dumps(listed[(page - 1) * size : page * size]).encode()
         if method == "GET" and path.startswith("/releases/tags/"):
             name = urllib.parse.unquote(path.removeprefix("/releases/tags/"))
             found = self.releases.get(name)
-            return ((200, {}, json.dumps(self.shown(name)).encode())
-                    if found and not found.get("draft") else (404, {}, b"{}"))
+            return (
+                (200, {}, json.dumps(self.shown(name)).encode())
+                if found and not found.get("draft")
+                else (404, {}, b"{}")
+            )
         if method == "GET" and path.startswith("/git/ref/tags/"):
             sha = self.commits.get(urllib.parse.unquote(path.removeprefix("/git/ref/tags/")))
-            return (200, {}, json.dumps({"object": {"type": "commit", "sha": sha}}).encode()) if sha else (404, {}, b"{}")
+            return (
+                (200, {}, json.dumps({"object": {"type": "commit", "sha": sha}}).encode()) if sha else (404, {}, b"{}")
+            )
         if method == "POST" and path == "/releases":
             payload = json.loads(body)
             if self.repository == archive.PUBLIC and payload.get("target_commitish", "main") != "main":
                 # As GitHub answers a workflow's token that tags a commit whose workflow files are not main's.
                 return 403, {}, b'{"message": "Resource not accessible by integration"}'
             release_id = max([r["id"] for r in self.releases.values()] + [0]) + 1
-            self.releases[payload["tag_name"]] = {"id": release_id, "assets": {}, "created": payload,
-                                                  "draft": payload.get("draft", False),
-                                                  "target": payload.get("target_commitish")}
+            self.releases[payload["tag_name"]] = {
+                "id": release_id,
+                "assets": {},
+                "created": payload,
+                "draft": payload.get("draft", False),
+                "target": payload.get("target_commitish"),
+            }
             return 201, {}, json.dumps(self.shown(payload["tag_name"])).encode()
         if method == "PATCH" and path.startswith("/releases/"):
             record = self.by_id(int(path.rsplit("/", 1)[1]))
@@ -110,7 +129,7 @@ class FakeGitHub:
         if method == "GET" and path.endswith("/assets"):
             assets = list(self.by_id(int(path.split("/")[2]))["assets"].values())
             page, size = int(query["page"][0]), int(query["per_page"][0])
-            return 200, {}, json.dumps(assets[(page - 1) * size:page * size]).encode()
+            return 200, {}, json.dumps(assets[(page - 1) * size : page * size]).encode()
         if method == "DELETE" and path.startswith("/releases/assets/"):
             asset_id = int(path.rsplit("/", 1)[1])
             for record in self.releases.values():
@@ -120,12 +139,16 @@ class FakeGitHub:
 
     def shown(self, tag):
         record = self.releases[tag]
-        return {"id": record["id"], "tag_name": tag, "draft": record.get("draft", False),
-                "immutable": record.get("immutable", False), "target_commitish": record.get("target", "main")}
+        return {
+            "id": record["id"],
+            "tag_name": tag,
+            "draft": record.get("draft", False),
+            "immutable": record.get("immutable", False),
+            "target_commitish": record.get("target", "main"),
+        }
 
     def methods(self):
-        return [(method, urllib.parse.urlsplit(url).netloc) for method, url, *_ in self.requests
-                if method != "GET"]
+        return [(method, urllib.parse.urlsplit(url).netloc) for method, url, *_ in self.requests if method != "GET"]
 
     def open_url(self, request):
         """A release asset's download, which GitHub redirects to a signed address the token must never reach."""
@@ -168,7 +191,9 @@ class TagTests(unittest.TestCase):
         self.assertIsNotNone(command, "bundle.yml writes SHA256SUMS from the installers named in platform order")
         names = re.findall(r'"\$(\w+)_FILE"', command[1])
         self.assertEqual([name.lower() for name in names], list(release.assets("x")))
-        self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), list(release.assets(bundle.stem("2026.12.6", YEAR)).values()))
+        self.assertEqual(
+            archive.installers(archive.tag(BUNDLE[0])), list(release.assets(bundle.stem("2026.12.6", YEAR)).values())
+        )
 
     def test_the_backfill_accepts_the_former_repository_only_as_a_fallback(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
@@ -243,8 +268,16 @@ class KeepTests(unittest.TestCase):
         self.assertEqual(sorted(fake.releases[TAG]["assets"]), sorted([INSTALLERS[0], "SHA256SUMS"]))
 
     def test_a_half_uploaded_asset_is_replaced(self):
-        fake = FakeGitHub({TAG: {"id": 1, "assets": {INSTALLERS[0]: {
-            "id": 7, "name": INSTALLERS[0], "size": 0, "state": "starter", "digest": None}}}})
+        fake = FakeGitHub(
+            {
+                TAG: {
+                    "id": 1,
+                    "assets": {
+                        INSTALLERS[0]: {"id": 7, "name": INSTALLERS[0], "size": 0, "state": "starter", "digest": None}
+                    },
+                }
+            }
+        )
         archive.keep(self.files, archive.GitHub("t", send=fake))
         self.assertIn(("DELETE", "api.github.com"), fake.methods())
         self.assertEqual(self.held(fake), self.expected())
@@ -257,6 +290,7 @@ class KeepTests(unittest.TestCase):
                 body = body.read()[:-1]
                 headers = dict(headers, **{"Content-Length": str(len(body))})
             return fake(method, url, headers, body)
+
         with self.assertRaisesRegex(RuntimeError, "does not hold"):
             archive.keep(self.files, archive.GitHub("t", send=lossy))
 
@@ -291,20 +325,42 @@ class FakeStore(FakePolar):
         if method == "POST" and path == "/customer-sessions/":
             self.requests.append((method, url, headers, body))
             assert headers["Authorization"] == "Bearer polar_oat_test"
-            return 201, {}, json.dumps({"token": "polar_cst_test", "customer_id": json.loads(body)["customer_id"]}).encode()
+            return (
+                201,
+                {},
+                json.dumps({"token": "polar_cst_test", "customer_id": json.loads(body)["customer_id"]}).encode(),
+            )
         if method == "GET" and path.startswith("/customer-portal/downloadables/"):
             self.requests.append((method, url, headers, body))
             assert headers["Authorization"] == "Bearer polar_cst_test"
             query = urllib.parse.parse_qs(path.split("?", 1)[1])
             page, limit = int(query["page"][0]), int(query["limit"][0])
-            items = [{"id": "d-" + file_id, "benefit_id": "b",
-                      "file": {"id": file_id, "name": self.files[file_id]["name"],
-                               "download": {"url": "https://s3.test/" + file_id, "headers": {},
-                                            "expires_at": "2026-12-05T00:00:00Z"}}}
-                     for file_id in self.offered]
-            return 200, {}, json.dumps({"items": items[(page - 1) * limit:page * limit],
-                                        "pagination": {"total_count": len(items),
-                                                       "max_page": max(1, -(-len(items) // limit))}}).encode()
+            items = [
+                {
+                    "id": "d-" + file_id,
+                    "benefit_id": "b",
+                    "file": {
+                        "id": file_id,
+                        "name": self.files[file_id]["name"],
+                        "download": {
+                            "url": "https://s3.test/" + file_id,
+                            "headers": {},
+                            "expires_at": "2026-12-05T00:00:00Z",
+                        },
+                    },
+                }
+                for file_id in self.offered
+            ]
+            return (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "items": items[(page - 1) * limit : page * limit],
+                        "pagination": {"total_count": len(items), "max_page": max(1, -(-len(items) // limit))},
+                    }
+                ).encode(),
+            )
         return super().__call__(method, url, headers, body)
 
     def open_url(self, request):
@@ -321,21 +377,37 @@ class FetchTests(unittest.TestCase):
         for index, name in enumerate([*INSTALLERS, *BUNDLE, f"{NAME} - read me.txt"]):
             self.add(f"f{index}", name, f"{name} bytes".encode())
         self.mapping = {PAID: "benefit-product", EDITION: "benefit-edition"}
-        self.benefits = {"benefit-product": ["f0", "f1", "f2", "f6"], "benefit-edition": ["f0", "f1", "f2", "f3", "f4", "f5"]}
+        self.benefits = {
+            "benefit-product": ["f0", "f1", "f2", "f6"],
+            "benefit-edition": ["f0", "f1", "f2", "f3", "f4", "f5"],
+        }
 
     def add(self, file_id, name, data, **fields):
         self.content[file_id] = data
-        self.records[file_id] = dict({"name": name, "is_uploaded": True, "checksum_sha256_base64": None,
-                                      "checksum_sha256_hex": hashlib.sha256(data).hexdigest(),
-                                      "created_at": f"2026-12-05T0{len(self.records) % 10}:00:00Z",
-                                      "flagged_malicious_at": None}, **fields)
+        self.records[file_id] = dict(
+            {
+                "name": name,
+                "is_uploaded": True,
+                "checksum_sha256_base64": None,
+                "checksum_sha256_hex": hashlib.sha256(data).hexdigest(),
+                "created_at": f"2026-12-05T0{len(self.records) % 10}:00:00Z",
+                "flagged_malicious_at": None,
+            },
+            **fields,
+        )
 
     def fetch(self, offered=None, archived=None):
-        fake = FakeStore(offered=self.records if offered is None else offered, content=self.content,
-                         benefit_files=self.benefits, archived=archived, files=self.records)
+        fake = FakeStore(
+            offered=self.records if offered is None else offered,
+            content=self.content,
+            benefit_files=self.benefits,
+            archived=archived,
+            files=self.records,
+        )
         with mock.patch.object(archive, "open_url", fake.open_url):
-            return archive.fetch("cus-1", self.directory, store.Polar("polar_oat_test", "production", send=fake),
-                                 self.mapping)
+            return archive.fetch(
+                "cus-1", self.directory, store.Polar("polar_oat_test", "production", send=fake), self.mapping
+            )
 
     def test_downloads_every_installer_into_its_tags_folder_and_leaves_notes_out(self):
         old = store.FILES_PAGE
@@ -363,8 +435,9 @@ class FetchTests(unittest.TestCase):
         with mock.patch.object(release.catalog, "archive", return_value=GONE):
             folders, problems = self.fetch()
         self.assertEqual(problems, [])
-        self.assertEqual(sorted(path.name for path in folders["gone/v1.1.0"].iterdir()),
-                         sorted([*retired, "SHA256SUMS"]))
+        self.assertEqual(
+            sorted(path.name for path in folders["gone/v1.1.0"].iterdir()), sorted([*retired, "SHA256SUMS"])
+        )
 
     def test_reports_each_installer_it_could_not_copy_and_copies_the_rest(self):
         self.records["f1"]["flagged_malicious_at"] = "2026-12-05T10:00:00Z"
@@ -373,13 +446,18 @@ class FetchTests(unittest.TestCase):
         self.benefits["benefit-product"].append("f7")
         folders, problems = self.fetch(offered=[file_id for file_id in self.records if file_id != "f3"])
         self.assertEqual(len(problems), 4, problems)
-        for file_id, reason in (("f1", "malware scan"), ("f2", "not the checksum Polar records"),
-                                ("f3", "grant them the benefit"), ("f7", "shares its name")):
+        for file_id, reason in (
+            ("f1", "malware scan"),
+            ("f2", "not the checksum Polar records"),
+            ("f3", "grant them the benefit"),
+            ("f7", "shares its name"),
+        ):
             self.assertTrue(any(file_id in line and reason in line for line in problems), (file_id, problems))
         self.assertEqual([path.name for path in folders[TAG].iterdir()], [INSTALLERS[0]])
         self.assertEqual((folders[TAG] / INSTALLERS[0]).read_bytes(), self.content["f0"])
-        self.assertEqual(sorted(path.name for path in folders[f"all-plugins-{YEAR}/v2026.12.6"].iterdir()),
-                         sorted(BUNDLE[1:]))
+        self.assertEqual(
+            sorted(path.name for path in folders[f"all-plugins-{YEAR}/v2026.12.6"].iterdir()), sorted(BUNDLE[1:])
+        )
 
     def test_a_failed_download_is_reported_and_the_rest_still_copied(self):
         fake = FakeStore(offered=self.records, content=self.content, benefit_files=self.benefits, files=self.records)
@@ -388,14 +466,18 @@ class FetchTests(unittest.TestCase):
             if request.full_url.endswith("/f4"):
                 raise urllib.error.URLError("link expired")
             return fake.open_url(request)
+
         with mock.patch.object(archive, "open_url", flaky):
-            folders, problems = archive.fetch("cus-1", self.directory, store.Polar("polar_oat_test", "production", send=fake),
-                                              self.mapping)
+            folders, problems = archive.fetch(
+                "cus-1", self.directory, store.Polar("polar_oat_test", "production", send=fake), self.mapping
+            )
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("f4", problems[0])
         self.assertIn("SHA256SUMS", [path.name for path in folders[TAG].iterdir()])
-        self.assertEqual(sorted(path.name for path in folders[f"all-plugins-{YEAR}/v2026.12.6"].iterdir()),
-                         sorted([BUNDLE[0], BUNDLE[2]]))
+        self.assertEqual(
+            sorted(path.name for path in folders[f"all-plugins-{YEAR}/v2026.12.6"].iterdir()),
+            sorted([BUNDLE[0], BUNDLE[2]]),
+        )
 
     def test_skips_files_archived_in_every_benefit_when_omitted_from_portal(self):
         older = list(release.assets(f"{NAME}-1.0.0").values())
@@ -444,7 +526,7 @@ class FetchTests(unittest.TestCase):
 
 def jobs(workflow):
     text = workflow.read_text()
-    body = text[text.index("\njobs:\n"):]
+    body = text[text.index("\njobs:\n") :]
     return {match[1]: match[2] for match in re.finditer(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", body, re.S)}
 
 
@@ -468,9 +550,12 @@ class FreeTests(unittest.TestCase):
         for name, commit in COMMITS.items():
             version = name.rsplit("/v", 1)[1]
             files = {file: f"{file} as built".encode() for file in release.assets(f"Gone-{version}").values()}
-            records = {"SHA256SUMS": "".join(f"{hashlib.sha256(data).hexdigest()}  {file}\n"
-                                             for file, data in files.items()).encode(),
-                       "release.json": json.dumps({"product": "gone", "version": version, "source": commit}).encode()}
+            records = {
+                "SHA256SUMS": "".join(
+                    f"{hashlib.sha256(data).hexdigest()}  {file}\n" for file, data in files.items()
+                ).encode(),
+                "release.json": json.dumps({"product": "gone", "version": version, "source": commit}).encode(),
+            }
             self.installers[name] = files
             self.archived.add(name, {**files, **records})
             self.public.add(name, records, immutable=True, target=commit)
@@ -479,18 +564,27 @@ class FreeTests(unittest.TestCase):
         def open_url(request):
             fake = self.public if f"/repos/{archive.PUBLIC}/" in request.full_url else self.archived
             return fake.open_url(request)
-        with mock.patch.object(release.catalog, "archive", return_value=archived), \
-                mock.patch.object(archive, "open_url", open_url):
-            return archive.free(name, archive.GitHub("t", send=self.archived),
-                                archive.GitHub("t", archive.PUBLIC, send=self.public), Path(self.tmp.name))
+
+        with (
+            mock.patch.object(release.catalog, "archive", return_value=archived),
+            mock.patch.object(archive, "open_url", open_url),
+        ):
+            return archive.free(
+                name,
+                archive.GitHub("t", send=self.archived),
+                archive.GitHub("t", archive.PUBLIC, send=self.public),
+                Path(self.tmp.name),
+            )
 
     def held(self, tag):
         return {file: asset["digest"] for file, asset in self.public.releases[tag]["assets"].items()}
 
     def expected(self, name):
         original = self.public.releases[name]["assets"]
-        return {**{file: digest(data) for file, data in self.installers[name].items()},
-                **{file: original[file]["digest"] for file in ("SHA256SUMS", "release.json")}}
+        return {
+            **{file: digest(data) for file, data in self.installers[name].items()},
+            **{file: original[file]["digest"] for file in ("SHA256SUMS", "release.json")},
+        }
 
     def test_the_final_release_is_given_away_as_a_release_of_its_own_tagged_on_main(self):
         before = self.held("gone/v1.1.0")
@@ -500,9 +594,10 @@ class FreeTests(unittest.TestCase):
         self.assertEqual(self.held(target), self.expected("gone/v1.1.0"))
         self.assertEqual(self.held("gone/v1.1.0"), before)
         record = self.public.releases[target]
-        self.assertEqual({key: record["created"].get(key) for key in ("target_commitish", "draft", "prerelease", "name")},
-                         {"target_commitish": None, "draft": True, "prerelease": False,
-                          "name": "Gone 1.1.0 (archived)"})
+        self.assertEqual(
+            {key: record["created"].get(key) for key in ("target_commitish", "draft", "prerelease", "name")},
+            {"target_commitish": None, "draft": True, "prerelease": False, "name": "Gone 1.1.0 (archived)"},
+        )
         self.assertIn("Gone is retired: 1.1.0 is its final version", record["created"]["body"])
         self.assertIn("/releases/tag/gone/v1.1.0", record["created"]["body"])
         self.assertEqual(record["published"], {"draft": False, "prerelease": False, "make_latest": "false"})
@@ -517,10 +612,12 @@ class FreeTests(unittest.TestCase):
         self.assertNotIn("archive/gone/v1.1.0", self.public.releases)
         self.assertIn("1.1.0 is its final version", self.public.releases[target]["created"]["body"])
         self.public.requests.clear()
-        for name, message in (("gone/v1.2.0", "newer than gone/v1.1.0"),
-                              (f"{PAID}/v1.2.3", "not a release of a product in studio.json's archive"),
-                              ("archive/gone/v1.1.0", "not a release of a product"),
-                              ("gone/v0.9.0", "has no published release gone/v0.9.0")):
+        for name, message in (
+            ("gone/v1.2.0", "newer than gone/v1.1.0"),
+            (f"{PAID}/v1.2.3", "not a release of a product in studio.json's archive"),
+            ("archive/gone/v1.1.0", "not a release of a product"),
+            ("gone/v0.9.0", "has no published release gone/v0.9.0"),
+        ):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
                 self.free(name)
         self.assertEqual(self.public.methods(), [])
@@ -552,8 +649,11 @@ class FreeTests(unittest.TestCase):
         stored = self.archived.releases["gone/v1.1.0"]["assets"]
         self.archived.blobs[stored["Gone-1.1.0.pkg"]["id"]] = b"rebuilt"
         del stored["Gone-1.1.0-ubuntu-26.04-x86_64.tar.gz"]
-        with self.assertRaisesRegex(RuntimeError, r"(?s)Nothing was published.*Gone-1\.1\.0\.pkg .*is not the one "
-                                                  r"its SHA256SUMS lists.*copy it into the archive"):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"(?s)Nothing was published.*Gone-1\.1\.0\.pkg .*is not the one "
+            r"its SHA256SUMS lists.*copy it into the archive",
+        ):
             self.free()
         self.assertEqual(self.public.methods(), [])
         self.assertNotIn("archive/gone/v1.1.0", self.public.releases)
@@ -567,8 +667,11 @@ class FreeTests(unittest.TestCase):
     def test_the_summary_says_how_anyone_checks_each_installer(self):
         text = archive.summary(*self.free())
         for file in self.installers["gone/v1.1.0"]:
-            self.assertIn(f"gh attestation verify {file} --repo {archive.PUBLIC} --signer-workflow "
-                          f"{archive.PUBLIC}/.github/workflows/release.yml", text)
+            self.assertIn(
+                f"gh attestation verify {file} --repo {archive.PUBLIC} --signer-workflow "
+                f"{archive.PUBLIC}/.github/workflows/release.yml",
+                text,
+            )
         self.assertNotIn("gh attestation verify SHA256SUMS", text)
         self.assertIn(f"gh release verify archive/gone/v1.1.0 --repo {archive.PUBLIC}", text)
         self.assertIn("| Gone-1.1.0.pkg | published |", text)
@@ -594,21 +697,25 @@ class WorkflowTests(unittest.TestCase):
                 for delete in deletes:
                     with self.subTest(workflow=workflow.name, job=job, at=delete):
                         last = max((p for p in delivers if p < delete), default=None)
-                        self.assertTrue(last is not None and 0 <= keep < last,
-                                        "Before a job delivers installers to the store and deletes them from "
-                                        "GitHub, run factory/release/archive.py keep on them, so the store "
-                                        "never holds the only copy")
+                        self.assertTrue(
+                            last is not None and 0 <= keep < last,
+                            "Before a job delivers installers to the store and deletes them from "
+                            "GitHub, run factory/release/archive.py keep on them, so the store "
+                            "never holds the only copy",
+                        )
                 step = next(block for block in re.split(r"\n      - ", text) if KEEP in block)
                 line = next(line for line in step.splitlines() if KEEP in line)
-                command = step[step.index(line):].split("\n")
-                command = command[:next(i for i, part in enumerate(command) if not part.endswith("\\")) + 1]
+                command = step[step.index(line) :].split("\n")
+                command = command[: next(i for i, part in enumerate(command) if not part.endswith("\\")) + 1]
                 with self.subTest(workflow=workflow.name, job=job, step="archive"):
-                    message = ("Let a failed copy stop the job: run `python3 factory/release/archive.py keep ...` as "
-                               "a command of its own, with no if:, continue-on-error or || around it")
+                    message = (
+                        "Let a failed copy stop the job: run `python3 factory/release/archive.py keep ...` as "
+                        "a command of its own, with no if:, continue-on-error or || around it"
+                    )
                     self.assertRegex(line, r"^\s*python3 factory/release/archive\.py keep ", message)
                     self.assertNotIn("||", "\n".join(command), message)
-                    self.assertNotRegex(step[:step.index("run:")], r"(?m)^\s*(if|continue-on-error):", message)
-                    self.assertNotIn("continue-on-error", text[:text.index("\n    steps:")], message)
+                    self.assertNotRegex(step[: step.index("run:")], r"(?m)^\s*(if|continue-on-error):", message)
+                    self.assertNotIn("continue-on-error", text[: text.index("\n    steps:")], message)
                 self.assertIn("INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}", text)
                 self.assertIn("environment: release", text)
         self.assertIn(("bundle.yml", "deliver"), checked)
@@ -619,14 +726,18 @@ class WorkflowTests(unittest.TestCase):
             for job, text in jobs(workflow).items():
                 if KEEP in text or "factory/release/publish.py" in text:
                     found.append((workflow.name, job))
-                    header = text[:text.index("\n    steps:")]
+                    header = text[: text.index("\n    steps:")]
                     with self.subTest(workflow=workflow.name, job=job):
-                        self.assertIn("group: studio-polar-benefits", header,
-                                      "A job that writes the installer archive waits in the queue of every job "
-                                      "that writes the store: concurrency: group: studio-polar-benefits, queue: max")
+                        self.assertIn(
+                            "group: studio-polar-benefits",
+                            header,
+                            "A job that writes the installer archive waits in the queue of every job "
+                            "that writes the store: concurrency: group: studio-polar-benefits, queue: max",
+                        )
                         self.assertIn("queue: max", header)
-        self.assertEqual(sorted(found), [("archive-backfill.yml", "backfill"), ("bundle.yml", "deliver"),
-                                         ("publish.yml", "publish")])
+        self.assertEqual(
+            sorted(found), [("archive-backfill.yml", "backfill"), ("bundle.yml", "deliver"), ("publish.yml", "publish")]
+        )
 
     def test_a_retirement_runs_on_main_by_dispatch_and_only_adds_files_to_public_releases(self):
         text = (WORKFLOWS / "retire.yml").read_text()
@@ -640,8 +751,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('python3 factory/release/archive.py free "$TAG"', text)
         self.assertNotRegex(text, r"store\.py|archive\.py keep|gh release (delete|edit|create)")
         # The inputs reach the shell through the environment alone, never pasted into a script.
-        self.assertEqual([line.strip() for line in text.splitlines() if "${{ inputs." in line][1:],
-                         ["PRODUCT: ${{ inputs.product }}", "TAG: ${{ inputs.tag }}"])
+        self.assertEqual(
+            [line.strip() for line in text.splitlines() if "${{ inputs." in line][1:],
+            ["PRODUCT: ${{ inputs.product }}", "TAG: ${{ inputs.tag }}"],
+        )
 
     def test_the_backfill_runs_on_main_by_dispatch_and_copies_only_when_asked(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
@@ -649,7 +762,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
         self.assertIn('test "$GITHUB_REF" = refs/heads/main', text)
         self.assertRegex(text, r"(?m)^      copy:\n(?:        .*\n)*?        default: false")
-        self.assertIn('[[ $result == checked && $COPY == true ]]', text)
+        self.assertIn("[[ $result == checked && $COPY == true ]]", text)
         self.assertNotRegex(text, r"store\.py|gh release (delete|upload|edit|create)")
 
 

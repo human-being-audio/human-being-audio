@@ -11,6 +11,7 @@ far it has gone:
 `products` may take their slug, name, bundle ID or plug-in codes again. factory/release/README.md ("A product's
 stage") walks through each step. Standard library only, Python 3.9.
 """
+
 import json
 from pathlib import Path
 
@@ -37,8 +38,10 @@ def stage(item):
         return RELEASED
     found = item["stage"]
     if found not in STAGES:
-        raise ValueError(f"{item.get('name')}'s stage is {found!r}: set it to {' or '.join(STAGES)}, or remove it "
-                         "for a released product")
+        raise ValueError(
+            f"{item.get('name')}'s stage is {found!r}: set it to {' or '.join(STAGES)}, or remove it "
+            "for a released product"
+        )
     return found
 
 

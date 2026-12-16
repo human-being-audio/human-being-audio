@@ -10,6 +10,7 @@ colour (stroked, as outlines and as PNG), the app icon (the mark on the kit's ti
 Needs `resvg` (brew install resvg) and macOS `iconutil`; Python dependencies are declared by the caller's
 uv script header: fonttools, uharfbuzz, picosvg.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -60,13 +61,17 @@ class Pen:
 
     def stroke(self, d: str, width: float, faded: bool = False) -> str:
         fade = f' stroke-opacity="{self.second:g}"' if faded and self.second < 1.0 else ""
-        return (f'<path d="{d}" fill="none" stroke="{self.colour}"{fade} stroke-width="{width:g}" '
-                f'stroke-linecap="round" stroke-linejoin="round"/>')
+        return (
+            f'<path d="{d}" fill="none" stroke="{self.colour}"{fade} stroke-width="{width:g}" '
+            f'stroke-linecap="round" stroke-linejoin="round"/>'
+        )
 
     def ring(self, cx: float, cy: float, r: float, width: float, faded: bool = False) -> str:
         fade = f' stroke-opacity="{self.second:g}"' if faded and self.second < 1.0 else ""
-        return (f'<circle cx="{cx:g}" cy="{cy:g}" r="{r:g}" fill="none" stroke="{self.colour}"{fade} '
-                f'stroke-width="{width:g}"/>')
+        return (
+            f'<circle cx="{cx:g}" cy="{cy:g}" r="{r:g}" fill="none" stroke="{self.colour}"{fade} '
+            f'stroke-width="{width:g}"/>'
+        )
 
     def dot(self, cx: float, cy: float, r: float, faded: bool = False) -> str:
         fade = f' fill-opacity="{self.second:g}"' if faded and self.second < 1.0 else ""
@@ -101,8 +106,10 @@ def outline(text: str, weight: str = "Medium", size: float = 100.0) -> tuple[str
 
 
 def svg(width: float, height: float, body: str, defs: str = "") -> str:
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:g}" height="{height:g}" '
-            f'viewBox="0 0 {width:g} {height:g}">{"<defs>" + defs + "</defs>" if defs else ""}{body}</svg>\n')
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:g}" height="{height:g}" '
+        f'viewBox="0 0 {width:g} {height:g}">{"<defs>" + defs + "</defs>" if defs else ""}{body}</svg>\n'
+    )
 
 
 def logotype_body(mark: Mark, name: str, scheme: str) -> tuple[str, float]:
@@ -115,7 +122,9 @@ def logotype_body(mark: Mark, name: str, scheme: str) -> tuple[str, float]:
     baseline = MARK / 2 + (ascender - descender) / 2  # the line box centred on the mark
     x = MARK + NAME_GAP
     path, width = outline(name, "Medium", NAME_SIZE)
-    body = mark(Pen(colour, second)) + f'<path transform="translate({x:.2f},{baseline:.2f})" d="{path}" fill="{colour}"/>'
+    body = (
+        mark(Pen(colour, second)) + f'<path transform="translate({x:.2f},{baseline:.2f})" d="{path}" fill="{colour}"/>'
+    )
     return body, x + width
 
 
@@ -126,14 +135,18 @@ def tile(mark: Mark, size: float, x: float = 0.0, y: float = 0.0) -> str:
     inner = size * 0.6
     scale = inner / MARK
     offset = (size - inner) / 2
-    return (f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{radius}" fill="url(#tile)"/>'
-            f'<rect x="{x + edge / 2}" y="{y + edge / 2}" width="{size - edge}" height="{size - edge}" '
-            f'rx="{radius - edge / 2}" fill="none" stroke="{EDGE}" stroke-width="{edge}"/>'
-            f'<g transform="translate({x + offset:.3f},{y + offset:.3f}) scale({scale:.5f})">{mark(Pen(*SCHEMES["on-dark"]))}</g>')
+    return (
+        f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{radius}" fill="url(#tile)"/>'
+        f'<rect x="{x + edge / 2}" y="{y + edge / 2}" width="{size - edge}" height="{size - edge}" '
+        f'rx="{radius - edge / 2}" fill="none" stroke="{EDGE}" stroke-width="{edge}"/>'
+        f'<g transform="translate({x + offset:.3f},{y + offset:.3f}) scale({scale:.5f})">{mark(Pen(*SCHEMES["on-dark"]))}</g>'
+    )
 
 
-TILE_GRADIENT = (f'<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{RAISED}"/>'
-                 f'<stop offset="1" stop-color="{WINDOW}"/></linearGradient>')
+TILE_GRADIENT = (
+    f'<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{RAISED}"/>'
+    f'<stop offset="1" stop-color="{WINDOW}"/></linearGradient>'
+)
 
 
 def write(path: Path, text: str) -> Path:
@@ -153,8 +166,10 @@ def build(brand: Path, slug: str, name: str, mark: Mark, icns_name: str) -> None
     for scheme in SCHEMES:
         colour, second = SCHEMES[scheme]
         body, width = logotype_body(mark, name, scheme)
-        for stem, text, pixels in ((f"{slug}-logotype-{scheme}", svg(width, MARK, body), 2400),
-                                   (f"{slug}-mark-{scheme}", svg(MARK, MARK, mark(Pen(colour, second))), 1024)):
+        for stem, text, pixels in (
+            (f"{slug}-logotype-{scheme}", svg(width, MARK, body), 2400),
+            (f"{slug}-mark-{scheme}", svg(MARK, MARK, mark(Pen(colour, second))), 1024),
+        ):
             source = write(logo / f"{stem}.svg", text)
             write(logo / "outlined" / f"{stem}.svg", SVG.parse(source).topicosvg().tostring(pretty_print=True) + "\n")
             rasterise(source, logo / "png" / f"{stem}.png", pixels)

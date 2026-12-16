@@ -114,7 +114,14 @@ TABLE = {
     "22-warehouse-piston": [BITE, PITCH, "Punch: punchAmt 0.52", BOOM, "Drive: drive 0.64", SKIN, WEIGHT, TAIL],
     "23-berlin-sub-lock": [CLICK, PITCH, "Punch: punchAmt 0.68", BOOM, BITE, CHIRP, WEIGHT, TAIL],
     "24-industrial-fold": [
-        AIR, PITCH, KNOCK, BOOM, "Bite: shaperGlue 0.8, outputDb 0.3", "Skin: tension 0.56", WEIGHT, TAIL,
+        AIR,
+        PITCH,
+        KNOCK,
+        BOOM,
+        "Bite: shaperGlue 0.8, outputDb 0.3",
+        "Skin: tension 0.56",
+        WEIGHT,
+        TAIL,
     ],
     "25-minimal-micro": [CLICK, PITCH, KNOCK, BOOM, BITE, "Punch: punchAmt 0.8", WEIGHT, SWEEP],
     "26-hard-schranz": [AIR, PITCH, KNOCK, BOOM, GRIT, SHORT, WEIGHT, TAIL],
@@ -137,17 +144,17 @@ def destinations():
     how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in
     octaves, degrees or the parameter's units (hba::core::modReachOf)."""
     text = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", PARAMS_H.read_text()))
-    table = text[text.index("makeParamTable()"):]
+    table = text[text.index("makeParamTable()") :]
     out = {}
     for m in re.finditer(r"detail::(amount|bipolar|ranged)\(", table):
-        before = table[max(0, m.start() - 24):m.start()]
+        before = table[max(0, m.start() - 24) : m.start()]
         if "unrouted(" in before or "setup(" in before:
             continue
         depth, end = 1, m.end()
         while depth:
             depth += {"(": 1, ")": -1}.get(table[end], 0)
             end += 1
-        args = [a.strip() for a in table[m.end():end - 1].split(",")]
+        args = [a.strip() for a in table[m.end() : end - 1].split(",")]
         key = args[1].strip('"')
         if m.group(1) in ("amount", "bipolar"):  # (id, key, name, def, section[, timing]): a percentage
             lo = -1.0 if m.group(1) == "bipolar" else 0.0
@@ -170,8 +177,10 @@ def problems(stem, preset):
     for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1):
         flat = goes_flat(routes, preset, destinations(), RESPONSES)
         if flat is not None:
-            out.append(f"macro {k} ({name}): every route reaches the end of its range by {flat:.0%} of the travel, "
-                       "so the rest does nothing")
+            out.append(
+                f"macro {k} ({name}): every route reaches the end of its range by {flat:.0%} of the travel, "
+                "so the rest does nothing"
+            )
     return out
 
 

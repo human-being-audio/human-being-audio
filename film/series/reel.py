@@ -19,9 +19,7 @@ SAMPLES = SECONDS * RATE
 
 def metadata(names):
     template = "[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n"
-    return ";FFMETADATA1\n" + "".join(
-        template.format(i * 56000, (i + 1) * 56000, name) for i, name in enumerate(names)
-    )
+    return ";FFMETADATA1\n" + "".join(template.format(i * 56000, (i + 1) * 56000, name) for i, name in enumerate(names))
 
 
 def captions(blocks):

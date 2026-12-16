@@ -3,6 +3,7 @@
 # dependencies = ["pillow==13.0.0"]
 # ///
 """Check the actual artwork loaded by the two installers and About screens."""
+
 from pathlib import Path
 import unittest
 
@@ -11,8 +12,12 @@ from PIL import Image
 
 class StudioArtworkTests(unittest.TestCase):
     def test_native_artwork_preserves_the_mark(self):
-        assets = {"mark.png": ((192, 192), 192), "welcome.png": ((150, 180), 112),
-                  "header.bmp": ((150, 57), 46), "welcome.bmp": ((164, 314), 118)}
+        assets = {
+            "mark.png": ((192, 192), 192),
+            "welcome.png": ((150, 180), 112),
+            "header.bmp": ((150, 57), 46),
+            "welcome.bmp": ((164, 314), 118),
+        }
         for filename, (size, mark_width) in assets.items():
             with self.subTest(filename=filename), Image.open(Path(__file__).with_name(filename)) as image:
                 self.assertEqual(image.size, size)

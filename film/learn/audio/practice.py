@@ -33,9 +33,7 @@ def diagrams():
     hits = []
     for fill in FILLS:
         grid = drum_grid(fill)
-        hits.append(
-            ["".join("1" if v else "0" for v in grid[k][-8:]) for k in ("kick", "snare", "hat", "ghost")]
-        )
+        hits.append(["".join("1" if v else "0" for v in grid[k][-8:]) for k in ("kick", "snare", "hat", "ghost")])
     room = []
     for key in "xyz":
         samples, _ = sf.read(loops.WEB / "aperture/audio" / f"{key}.flac")

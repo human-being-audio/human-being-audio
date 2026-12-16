@@ -110,9 +110,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Screening folder containing Sessions and Checks")
     parser.add_argument("slugs", nargs="+", choices=[*scripts(), "all"])
-    parser.add_argument(
-        "--formats", nargs="+", choices=["webp", "mp4", "webm"], default=["webp", "mp4", "webm"]
-    )
+    parser.add_argument("--formats", nargs="+", choices=["webp", "mp4", "webm"], default=["webp", "mp4", "webm"])
     parser.add_argument("--realtime-vp9", action="store_true", help="Encode VP9 in a single real-time pass")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
@@ -120,9 +118,7 @@ if __name__ == "__main__":
     names = scripts() if args.slugs == ["all"] else args.slugs
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         tasks = [
-            pool.submit(encode, args.root, slug, kind, args.realtime_vp9)
-            for kind in args.formats
-            for slug in names
+            pool.submit(encode, args.root, slug, kind, args.realtime_vp9) for kind in args.formats for slug in names
         ]
         for task in tasks:
             task.result()

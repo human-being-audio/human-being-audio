@@ -15,6 +15,7 @@ pluginval, macOS ccache-tool and Ubuntu package caches) once their inputs have c
 branch that GitHub has since deleted (it does once the entry merges or leaves the queue) can't be restored either; the
 report counts them on a line of their own and nothing deletes them yet.
 """
+
 import argparse
 import json
 import math
@@ -39,9 +40,11 @@ PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # the newest. Only a branch that predates the change still asks for the older entry, by its exact key, and without it
 # that run fills the cache again. A family is everything before the hash, so another OS, architecture or runner image
 # is another family, except for the Ubuntu packages, whose hash holds the image's version.
-CONTENT_HASHED = re.compile(r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
-                            r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-)"
-                            r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$")
+CONTENT_HASHED = re.compile(
+    r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
+    r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-)"
+    r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$"
+)
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.
 LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-windows")
 # Every job that compiles prints its ccache hit rate as a notice (ci_summary.py). Reading them costs one API call per
@@ -51,8 +54,11 @@ CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 # Every test step prints its product's test count and times as a notice (ci_summary.py), and the RealtimeSanitizer job
 # its batch's as one notice, a line each. The table compares builds of main, which run at full depth.
 TEST_RUNS = 3
-TESTS_NOTICE = re.compile(r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
-                          r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$", re.M)
+TESTS_NOTICE = re.compile(
+    r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
+    r"slowest=(?P<slowest>[\d.]+) (?P<name>[^\n]*)$",
+    re.M,
+)
 ALLOWANCE_NOTICE = re.compile(r"^(?P<product>[^:\n]+): allowance=(?P<took>[\d.]+) (?P<name>[^\n]*)$", re.M)
 TEST_RISE_PCT = 20
 ALLOWANCE_SLACK_RATIO = 3.0
@@ -89,8 +95,12 @@ def lane(job_name):
         return "livecut-macos" if "macOS" in job_name else "livecut-windows"
     if "Shared C++ modules" in job_name:
         return job_name
-    for marker, name in (("macOS plugin", "macos"), ("RealtimeSanitizer", "rtsan"), ("Windows", "windows"),
-                         ("Ubuntu", "ubuntu")):
+    for marker, name in (
+        ("macOS plugin", "macos"),
+        ("RealtimeSanitizer", "rtsan"),
+        ("Windows", "windows"),
+        ("Ubuntu", "ubuntu"),
+    ):
         if marker in job_name:
             return name
     return job_name
@@ -102,19 +112,35 @@ def macos_product(job_name):
 
 
 # The step a lane's batch job runs for each of its products: "<product> · <suffix>".
-PRODUCT_STEP = {"macos": " · macOS", "ubuntu": " · Ubuntu x64", "rtsan": " · RealtimeSanitizer",
-                "windows": " · Windows x64"}
+PRODUCT_STEP = {
+    "macos": " · macOS",
+    "ubuntu": " · Ubuntu x64",
+    "rtsan": " · RealtimeSanitizer",
+    "windows": " · Windows x64",
+}
 
 
 def builds(job):
     """(product, minutes) for each product a job built: each product's own step of a batch, or else the whole job, as
     a lane's job was when it built one product."""
     suffix = PRODUCT_STEP.get(lane(job["name"]))
-    steps = [step for step in job.get("steps") or [] if suffix and step.get("name", "").endswith(suffix)
-             and step.get("conclusion") in ("success", "failure") and step.get("started_at") and step.get("completed_at")]
+    steps = [
+        step
+        for step in job.get("steps") or []
+        if suffix
+        and step.get("name", "").endswith(suffix)
+        and step.get("conclusion") in ("success", "failure")
+        and step.get("started_at")
+        and step.get("completed_at")
+    ]
     if steps:
-        return [(step["name"].removesuffix(suffix),
-                 minutes(parse_time(step["started_at"]), parse_time(step["completed_at"]))) for step in steps]
+        return [
+            (
+                step["name"].removesuffix(suffix),
+                minutes(parse_time(step["started_at"]), parse_time(step["completed_at"])),
+            )
+            for step in steps
+        ]
     return [(macos_product(job["name"]), minutes(parse_time(job["started_at"]), parse_time(job["completed_at"])))]
 
 
@@ -122,11 +148,15 @@ def summarize_runs(runs, products):
     """runs: [{"id", "event", "branch", "jobs": [GitHub job objects]}] for completed runs, oldest first."""
     lane_minutes, mac_minutes, waits, summaries = {}, {}, [], []
     for run in runs:
-        jobs = [j for j in run["jobs"] if j.get("started_at") and j.get("completed_at") and j["conclusion"] != "skipped"]
+        jobs = [
+            j for j in run["jobs"] if j.get("started_at") and j.get("completed_at") and j["conclusion"] != "skipped"
+        ]
         if not jobs:
             continue
-        built = {name: [build for j in jobs if lane(j["name"]) == name for build in builds(j)]
-                 for name in ("ubuntu", "macos")}
+        built = {
+            name: [build for j in jobs if lane(j["name"]) == name for build in builds(j)]
+            for name in ("ubuntu", "macos")
+        }
         # A full run builds (nearly) every product; 80 % tolerates a product added mid-window.
         full = len(built["ubuntu"]) >= 0.8 * len(products)
         # Rank only runs that cover nearly the entire catalogue on macOS.
@@ -141,21 +171,42 @@ def summarize_runs(runs, products):
                 waits.append(minutes(parse_time(job["created_at"]), parse_time(job["started_at"])))
         start = min(parse_time(j["started_at"]) for j in jobs)
         end = max(parse_time(j["completed_at"]) for j in jobs)
-        summaries.append({
-            "id": run["id"], "event": safe(run["event"]), "branch": safe(run["branch"]),
-            "full": full,
-            "wall": round(minutes(start, end), 1),
-            "runner_minutes": round(sum(minutes(parse_time(j["started_at"]), parse_time(j["completed_at"]))
-                                        for j in jobs), 1),
-        })
-    stats = {name: {"n": len(v), "p50": round(statistics.median(v), 1), "p90": round(percentile(v, 0.9), 1),
-                    "max": round(max(v), 1)} for name, v in lane_minutes.items() if name in LANES}
-    queue = {"jobs": len(waits), "over_1_min": sum(w > 1 for w in waits),
-             "p90": round(percentile(waits, 0.9), 1) if waits else 0.0, "max": round(max(waits), 1) if waits else 0.0}
+        summaries.append(
+            {
+                "id": run["id"],
+                "event": safe(run["event"]),
+                "branch": safe(run["branch"]),
+                "full": full,
+                "wall": round(minutes(start, end), 1),
+                "runner_minutes": round(
+                    sum(minutes(parse_time(j["started_at"]), parse_time(j["completed_at"])) for j in jobs), 1
+                ),
+            }
+        )
+    stats = {
+        name: {
+            "n": len(v),
+            "p50": round(statistics.median(v), 1),
+            "p90": round(percentile(v, 0.9), 1),
+            "max": round(max(v), 1),
+        }
+        for name, v in lane_minutes.items()
+        if name in LANES
+    }
+    queue = {
+        "jobs": len(waits),
+        "over_1_min": sum(w > 1 for w in waits),
+        "p90": round(percentile(waits, 0.9), 1) if waits else 0.0,
+        "max": round(max(waits), 1) if waits else 0.0,
+    }
     # Only catalogue products can be ranked: a pull request's own workflow file can name jobs anything.
     known = {p: v for p, v in mac_minutes.items() if p in products}
-    return {"runs": summaries, "lanes": stats, "macos_queue": queue,
-            "macos_ranking": ranking(known, native.MACOS_LONGEST_FIRST)}
+    return {
+        "runs": summaries,
+        "lanes": stats,
+        "macos_queue": queue,
+        "macos_ranking": ranking(known, native.MACOS_LONGEST_FIRST),
+    }
 
 
 def step_seconds(runs, names=APT_STEPS):
@@ -164,12 +215,24 @@ def step_seconds(runs, names=APT_STEPS):
     for run in runs:
         for job in run["jobs"]:
             for step in job.get("steps") or []:
-                if step.get("name") in names and step.get("conclusion") == "success" and step.get("started_at") \
-                        and step.get("completed_at"):
+                if (
+                    step.get("name") in names
+                    and step.get("conclusion") == "success"
+                    and step.get("started_at")
+                    and step.get("completed_at")
+                ):
                     took.setdefault(step["name"], []).append(
-                        (parse_time(step["completed_at"]) - parse_time(step["started_at"])).total_seconds())
-    return {name: {"n": len(v), "p50": round(statistics.median(v), 1), "p90": round(percentile(v, 0.9), 1),
-                   "max": round(max(v), 1)} for name, v in sorted(took.items())}
+                        (parse_time(step["completed_at"]) - parse_time(step["started_at"])).total_seconds()
+                    )
+    return {
+        name: {
+            "n": len(v),
+            "p50": round(statistics.median(v), 1),
+            "p90": round(percentile(v, 0.9), 1),
+            "max": round(max(v), 1),
+        }
+        for name, v in sorted(took.items())
+    }
 
 
 def ranking(mac_minutes, current, min_samples=3):
@@ -178,9 +241,13 @@ def ranking(mac_minutes, current, min_samples=3):
     measured = {p: statistics.median(v) for p, v in mac_minutes.items() if len(v) >= min_samples}
     suggested = sorted(measured, key=lambda p: -measured[p])
     ranked = [p for p in current if p in measured]
-    return {"medians": {p: round(measured[p], 1) for p in suggested}, "suggested": suggested,
-            "current": list(current), "unranked": sorted(set(mac_minutes) - set(current)),
-            "drift": bool(suggested) and set(suggested[:5]) != set(ranked[:5])}
+    return {
+        "medians": {p: round(measured[p], 1) for p in suggested},
+        "suggested": suggested,
+        "current": list(current),
+        "unranked": sorted(set(mac_minutes) - set(current)),
+        "drift": bool(suggested) and set(suggested[:5]) != set(ranked[:5]),
+    }
 
 
 def ccache_rates(jobs):
@@ -194,8 +261,15 @@ def ccache_rates(jobs):
                 hits, lookups = int(match.group(1)), int(match.group(2))
                 if lookups:
                     rates.setdefault(safe(lane(job["name"])), []).append((100 * hits / lookups, safe(job["name"])))
-    return {name: {"jobs": len(v), "p50": round(statistics.median(r for r, _ in v), 1),
-                   "lowest": round(min(v)[0], 1), "lowest_job": min(v)[1]} for name, v in sorted(rates.items())}
+    return {
+        name: {
+            "jobs": len(v),
+            "p50": round(statistics.median(r for r, _ in v), 1),
+            "lowest": round(min(v)[0], 1),
+            "lowest_job": min(v)[1],
+        }
+        for name, v in sorted(rates.items())
+    }
 
 
 def test_times(jobs, previous=None):
@@ -217,9 +291,14 @@ def test_times(jobs, previous=None):
             before = (((previous or {}).get(lane_name) or {}).get(product) or {}).get("real")
             change = round(100 * (real - before) / before, 1) if before else None
             table.setdefault(lane_name, {})[product] = {
-                "runs": len(notes), "tests": int(notes[-1]["tests"]), "real": round(real, 1),
-                "slowest": float(worst["slowest"]), "slowest_test": safe(worst["name"].strip(), 80),
-                "change_pct": change, "rose": change is not None and change > TEST_RISE_PCT}
+                "runs": len(notes),
+                "tests": int(notes[-1]["tests"]),
+                "real": round(real, 1),
+                "slowest": float(worst["slowest"]),
+                "slowest_test": safe(worst["name"].strip(), 80),
+                "change_pct": change,
+                "rose": change is not None and change > TEST_RISE_PCT,
+            }
     return table
 
 
@@ -233,17 +312,33 @@ def test_lines(tests):
     """The report's test table: what rose, then each lane's products."""
     if not tests:
         return ["No tests notices from main's builds."]
-    rose = [f"{name} {product} {row['change_pct']:+.1f} %" for name, rows in tests.items()
-            for product, row in rows.items() if row["rose"]]
+    rose = [
+        f"{name} {product} {row['change_pct']:+.1f} %"
+        for name, rows in tests.items()
+        for product, row in rows.items()
+        if row["rose"]
+    ]
     compared = any(row["change_pct"] is not None for rows in tests.values() for row in rows.values())
-    out = [f"Rose over {TEST_RISE_PCT} %: " + ", ".join(rose) + "." if rose else
-           f"No product's test time rose over {TEST_RISE_PCT} %." if compared else
-           "No earlier report to compare with (--previous)."]
+    out = [
+        f"Rose over {TEST_RISE_PCT} %: " + ", ".join(rose) + "."
+        if rose
+        else f"No product's test time rose over {TEST_RISE_PCT} %."
+        if compared
+        else "No earlier report to compare with (--previous)."
+    ]
     for name, rows in tests.items():
-        out += ["", f"### {name}", "", "| Product | Tests | Real s | Slowest s | Slowest test | Change |",
-                "|---|--:|--:|--:|---|--:|"]
-        out += [f"| {product} | {row['tests']} | {row['real']} | {row['slowest']} | {row['slowest_test']} | "
-                f"{change_cell(row)} |" for product, row in rows.items()]
+        out += [
+            "",
+            f"### {name}",
+            "",
+            "| Product | Tests | Real s | Slowest s | Slowest test | Change |",
+            "|---|--:|--:|--:|---|--:|",
+        ]
+        out += [
+            f"| {product} | {row['tests']} | {row['real']} | {row['slowest']} | {row['slowest_test']} | "
+            f"{change_cell(row)} |"
+            for product, row in rows.items()
+        ]
     return out
 
 
@@ -287,15 +382,17 @@ def allowance_slack(jobs, allowances, threshold=ALLOWANCE_SLACK_RATIO):
         raw_took = hit[0] if hit else None
         ratio = round(seconds / raw_took, 1) if raw_took and raw_took > 0 else None
         slack = hit is not None and (raw_took <= 0 or seconds / raw_took >= threshold)
-        rows.append({
-            "product": safe(product, 40),
-            "test": safe(test, 80),
-            "allowance": seconds,
-            "measured": took,
-            "lane": slowest_lane,
-            "ratio": ratio,
-            "slack": slack,
-        })
+        rows.append(
+            {
+                "product": safe(product, 40),
+                "test": safe(test, 80),
+                "allowance": seconds,
+                "measured": took,
+                "lane": slowest_lane,
+                "ratio": ratio,
+                "slack": slack,
+            }
+        )
     return rows
 
 
@@ -305,11 +402,19 @@ def allowance_lines(rows, threshold=ALLOWANCE_SLACK_RATIO):
         return ["No test budget allowances configured."]
     flagged = [f"{r['product']} ({r['allowance']} s vs {r['measured']} s, {r['ratio']}x)" for r in rows if r["slack"]]
     seen = any(r["measured"] is not None for r in rows)
-    header = (f"Over {threshold:g}x slack: " + ", ".join(flagged) + "." if flagged else
-              f"No allowance at or above {threshold:g}x its measured time." if seen else
-              "No measured allowance times from main's builds.")
-    out = [header, "", "| Product | Allowance s | Measured s | Slowest lane | Ratio | Test |",
-           "|---|--:|--:|---|--:|---|"]
+    header = (
+        f"Over {threshold:g}x slack: " + ", ".join(flagged) + "."
+        if flagged
+        else f"No allowance at or above {threshold:g}x its measured time."
+        if seen
+        else "No measured allowance times from main's builds."
+    )
+    out = [
+        header,
+        "",
+        "| Product | Allowance s | Measured s | Slowest lane | Ratio | Test |",
+        "|---|--:|--:|---|--:|---|",
+    ]
     for r in rows:
         measured = f"{r['measured']}" if r["measured"] is not None else "—"
         lane_cell = r["lane"] or "—"
@@ -355,18 +460,35 @@ def gone_line(gone):
 def summarize_caches(caches, dead, gone=()):
     by_ref = {}
     for cache in caches:
-        kind = "main" if cache["ref"] == "refs/heads/main" else "pull request" if PR_REF.match(cache["ref"]) else "other"
+        kind = (
+            "main" if cache["ref"] == "refs/heads/main" else "pull request" if PR_REF.match(cache["ref"]) else "other"
+        )
         by_ref[kind] = by_ref.get(kind, 0) + cache["size_in_bytes"]
     total = sum(c["size_in_bytes"] for c in caches)
-    return {"count": len(caches), "total_mb": round(total / 2**20), "quota_pct": round(100 * total / CACHE_QUOTA),
-            "by_ref_mb": {k: round(v / 2**20) for k, v in by_ref.items()},
-            "largest": [(safe(c["key"]), round(c["size_in_bytes"] / 2**20)) for c in
-                        sorted(caches, key=lambda c: -c["size_in_bytes"])[:5]],
-            "dead": [{"id": c["id"], "key": safe(c["key"]), "ref": safe(c["ref"]), "mb": round(c["size_in_bytes"] / 2**20),
-                      "why": why} for c, why in dead],
-            "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20),
-            "queue_gone": None if gone is None else {"count": len(gone),
-                                                     "mb": round(sum(c["size_in_bytes"] for c in gone) / 2**20)}}
+    return {
+        "count": len(caches),
+        "total_mb": round(total / 2**20),
+        "quota_pct": round(100 * total / CACHE_QUOTA),
+        "by_ref_mb": {k: round(v / 2**20) for k, v in by_ref.items()},
+        "largest": [
+            (safe(c["key"]), round(c["size_in_bytes"] / 2**20))
+            for c in sorted(caches, key=lambda c: -c["size_in_bytes"])[:5]
+        ],
+        "dead": [
+            {
+                "id": c["id"],
+                "key": safe(c["key"]),
+                "ref": safe(c["ref"]),
+                "mb": round(c["size_in_bytes"] / 2**20),
+                "why": why,
+            }
+            for c, why in dead
+        ],
+        "dead_mb": round(sum(c["size_in_bytes"] for c, _ in dead) / 2**20),
+        "queue_gone": None
+        if gone is None
+        else {"count": len(gone), "mb": round(sum(c["size_in_bytes"] for c in gone) / 2**20)},
+    }
 
 
 def gh(*args, attempts=4):
@@ -386,26 +508,56 @@ def gh_lines(*args):
 
 def collect(repo, days):
     since = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
-    listed = gh_lines("api", "-X", "GET", f"repos/{repo}/actions/workflows/{WORKFLOW}/runs", "-f", f"created=>={since}",
-                      "-f", "per_page=100", "--paginate", "--jq", ".workflow_runs[]")
+    listed = gh_lines(
+        "api",
+        "-X",
+        "GET",
+        f"repos/{repo}/actions/workflows/{WORKFLOW}/runs",
+        "-f",
+        f"created=>={since}",
+        "-f",
+        "per_page=100",
+        "--paginate",
+        "--jq",
+        ".workflow_runs[]",
+    )
     # Runs from forks carry the fork's own workflow file and branch name: leave them out of every statistic.
-    finished = [r for r in listed if r["status"] == "completed" and r["conclusion"] in ("success", "failure")
-                and (r.get("head_repository") or {}).get("full_name") == repo]
+    finished = [
+        r
+        for r in listed
+        if r["status"] == "completed"
+        and r["conclusion"] in ("success", "failure")
+        and (r.get("head_repository") or {}).get("full_name") == repo
+    ]
     runs = []
     for r in sorted(finished, key=lambda r: r["created_at"]):
         try:
-            jobs = gh_lines("api", f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100", "--paginate", "--jq",
-                            ".jobs[]")
+            jobs = gh_lines(
+                "api", f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100", "--paginate", "--jq", ".jobs[]"
+            )
         except RuntimeError as error:
             print(f"warning: skipped run {r['id']}: {error}", file=sys.stderr)
             continue
-        runs.append({"id": r["id"], "event": r["event"], "branch": r["head_branch"], "jobs": jobs,
-                     "attempt": r["run_attempt"], "conclusion": r["conclusion"]})
+        runs.append(
+            {
+                "id": r["id"],
+                "event": r["event"],
+                "branch": r["head_branch"],
+                "jobs": jobs,
+                "attempt": r["run_attempt"],
+                "conclusion": r["conclusion"],
+            }
+        )
     flaky = []
     for r in runs:
         if r["attempt"] > 1 and r["conclusion"] == "success":
-            first = gh_lines("api", f"repos/{repo}/actions/runs/{r['id']}/attempts/1/jobs?per_page=100", "--paginate",
-                             "--jq", ".jobs[]")
+            first = gh_lines(
+                "api",
+                f"repos/{repo}/actions/runs/{r['id']}/attempts/1/jobs?per_page=100",
+                "--paginate",
+                "--jq",
+                ".jobs[]",
+            )
             failed = sorted(safe(j["name"]) for j in first if j["conclusion"] == "failure" and j["name"] != AGGREGATOR)
             if failed:
                 flaky.append({"run": r["id"], "branch": safe(r["branch"]), "failed_then_passed": failed})
@@ -416,13 +568,15 @@ def collect(repo, days):
         for job in (j for r in sample for j in r["jobs"] if j["conclusion"] in ("success", "failure")):
             if job["id"] not in noted:
                 try:
-                    noted[job["id"]] = gh_lines("api", f"repos/{repo}/check-runs/{job['id']}/annotations", "--paginate",
-                                                "--jq", ".[]")
+                    noted[job["id"]] = gh_lines(
+                        "api", f"repos/{repo}/check-runs/{job['id']}/annotations", "--paginate", "--jq", ".[]"
+                    )
                 except RuntimeError as error:
                     print(f"warning: skipped the annotations of job {job['id']}: {error}", file=sys.stderr)
                     continue
             jobs.append({"name": job["name"], "annotations": noted[job["id"]]})
         return jobs
+
     compiled = annotated(runs[-CCACHE_RUNS:])
     tested = annotated([r for r in runs if r["branch"] == "main" and r["event"] != "merge_group"][-TEST_RUNS:])
     return (runs, flaky, compiled, tested, *collect_caches(repo))
@@ -430,11 +584,17 @@ def collect(repo, days):
 
 def collect_caches(repo):
     caches = gh_lines("api", f"repos/{repo}/actions/caches?per_page=100", "--paginate", "--jq", ".actions_caches[]")
-    open_prs = {p["number"] for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500",
-                                                   "--json", "number"))}
+    open_prs = {
+        p["number"]
+        for p in json.loads(gh("pr", "list", "-R", repo, "--state", "open", "--limit", "500", "--json", "number"))
+    }
     try:
-        queue_refs = {r["ref"] for r in gh_lines("api", f"repos/{repo}/git/matching-refs/heads/gh-readonly-queue/",
-                                                  "--paginate", "--jq", ".[]")}
+        queue_refs = {
+            r["ref"]
+            for r in gh_lines(
+                "api", f"repos/{repo}/git/matching-refs/heads/gh-readonly-queue/", "--paginate", "--jq", ".[]"
+            )
+        }
     except RuntimeError as error:
         print(f"warning: could not read the merge queue's branches: {error}", file=sys.stderr)
         queue_refs = None
@@ -445,37 +605,77 @@ def markdown(report):
     out = [f"# Studio checks health: last {report['days']} days ({report['generated']})", ""]
     runs = report["runs"]
     full = [r for r in runs if r["full"]]
-    out += [f"Completed runs: {len(runs)} ({len(full)} full). "
-            + (f"Full-run wall time: p50 {statistics.median(r['wall'] for r in full):.1f} min, "
-               f"max {max(r['wall'] for r in full):.1f} min." if full else "No full runs."), "",
-            "| Lane | Jobs | p50 min | p90 min | max min |", "|---|---|---|---|---|"]
-    out += [f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in sorted(report["lanes"].items())]
+    out += [
+        f"Completed runs: {len(runs)} ({len(full)} full). "
+        + (
+            f"Full-run wall time: p50 {statistics.median(r['wall'] for r in full):.1f} min, "
+            f"max {max(r['wall'] for r in full):.1f} min."
+            if full
+            else "No full runs."
+        ),
+        "",
+        "| Lane | Jobs | p50 min | p90 min | max min |",
+        "|---|---|---|---|---|",
+    ]
+    out += [
+        f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in sorted(report["lanes"].items())
+    ]
     q = report["macos_queue"]
-    out += ["", f"macOS queueing: {q['over_1_min']} of {q['jobs']} macOS jobs waited over 1 min "
-            f"(p90 {q['p90']} min, max {q['max']} min).", ""]
+    out += [
+        "",
+        f"macOS queueing: {q['over_1_min']} of {q['jobs']} macOS jobs waited over 1 min "
+        f"(p90 {q['p90']} min, max {q['max']} min).",
+        "",
+    ]
     r = report["macos_ranking"]
-    out += ["macOS medians, longest first: " + ", ".join(f"{p} {m}" for p, m in r["medians"].items()),
-            f"MACOS_LONGEST_FIRST drift: {'YES' if r['drift'] else 'no'}"
-            + (f"; unranked products: {', '.join(r['unranked'])}" if r["unranked"] else ""), ""]
-    out += ["## Flaky re-runs", ""] + ([f"- run {f['run']} ({f['branch']}): {', '.join(f['failed_then_passed'])}"
-                                        for f in report["flaky"]] or ["None."]) + [""]
+    out += [
+        "macOS medians, longest first: " + ", ".join(f"{p} {m}" for p, m in r["medians"].items()),
+        f"MACOS_LONGEST_FIRST drift: {'YES' if r['drift'] else 'no'}"
+        + (f"; unranked products: {', '.join(r['unranked'])}" if r["unranked"] else ""),
+        "",
+    ]
+    out += (
+        ["## Flaky re-runs", ""]
+        + (
+            [f"- run {f['run']} ({f['branch']}): {', '.join(f['failed_then_passed'])}" for f in report["flaky"]]
+            or ["None."]
+        )
+        + [""]
+    )
     out += [f"## ccache hit rates (newest {CCACHE_RUNS} runs)", ""]
-    out += (["| Lane | Jobs | p50 % | lowest % | lowest job |", "|---|---|---|---|---|"]
-            + [f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
-               for name, s in report["ccache"].items()] if report["ccache"] else ["No ccache notices."]) + [""]
+    out += (
+        ["| Lane | Jobs | p50 % | lowest % | lowest job |", "|---|---|---|---|---|"]
+        + [
+            f"| {name} | {s['jobs']} | {s['p50']} | {s['lowest']} | {s['lowest_job']} |"
+            for name, s in report["ccache"].items()
+        ]
+        if report["ccache"]
+        else ["No ccache notices."]
+    ) + [""]
     out += [f"## Test time per product (newest {TEST_RUNS} main builds)", ""] + test_lines(report.get("tests")) + [""]
     if "allowances" in report:
         out += ["## Test budget allowances", ""] + allowance_lines(report["allowances"]) + [""]
     steps = report.get("apt_steps")
-    out += ["## Ubuntu package installs", ""] + (
-        ["| Step | Runs | p50 s | p90 s | max s |", "|---|--:|--:|--:|--:|"]
-        + [f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in steps.items()]
-        if steps else ["No package install steps."]) + [""]
+    out += (
+        ["## Ubuntu package installs", ""]
+        + (
+            ["| Step | Runs | p50 s | p90 s | max s |", "|---|--:|--:|--:|--:|"]
+            + [f"| {name} | {s['n']} | {s['p50']} | {s['p90']} | {s['max']} |" for name, s in steps.items()]
+            if steps
+            else ["No package install steps."]
+        )
+        + [""]
+    )
     c = report["caches"]
-    out += ["## Actions cache", "", f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
-            f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
-            "Largest: " + ", ".join(f"`{k}` {mb} MB" for k, mb in c["largest"]) + ".",
-            f"Dead: {len(c['dead'])} entries, {c['dead_mb']} MB.", gone_line(c["queue_gone"])]
+    out += [
+        "## Actions cache",
+        "",
+        f"{c['count']} entries, {c['total_mb']} MB ({c['quota_pct']} % of 10 GB). "
+        f"By ref: " + ", ".join(f"{k} {v} MB" for k, v in c["by_ref_mb"].items()) + ".",
+        "Largest: " + ", ".join(f"`{k}` {mb} MB" for k, mb in c["largest"]) + ".",
+        f"Dead: {len(c['dead'])} entries, {c['dead_mb']} MB.",
+        gone_line(c["queue_gone"]),
+    ]
     if report.get("deleted") is not None:
         out.append(f"Deleted: {report['deleted']} dead entries.")
     return "\n".join(out) + "\n"
@@ -487,8 +687,9 @@ def main():
     parser.add_argument("--repo", help="owner/name (default: this checkout's GitHub repository)")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--json-out", type=Path, help="also write the JSON report to this file")
-    parser.add_argument("--previous", type=Path, help="an earlier --json-out report: each product's test time is "
-                        "compared with its")
+    parser.add_argument(
+        "--previous", type=Path, help="an earlier --json-out report: each product's test time is compared with its"
+    )
     parser.add_argument("--delete-dead-caches", action="store_true")
     parser.add_argument("--caches-only", action="store_true", help="report (and sweep) the caches alone, not the runs")
     args = parser.parse_args()
@@ -507,11 +708,18 @@ def main():
     previous = json.loads(args.previous.read_text(encoding="utf-8")).get("tests") if args.previous else None
     runs, flaky, compiled, tested, caches, open_prs, queue_refs = collect(repo, args.days)
     dead = dead_caches(caches, open_prs)
-    report = {"repo": repo, "days": args.days, "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-              **summarize_runs(runs, products), "flaky": flaky, "ccache": ccache_rates(compiled),
-              "tests": test_times(tested, previous), "allowances": allowance_slack(tested, load_allowances()),
-              "apt_steps": step_seconds(runs),
-              "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))}
+    report = {
+        "repo": repo,
+        "days": args.days,
+        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        **summarize_runs(runs, products),
+        "flaky": flaky,
+        "ccache": ccache_rates(compiled),
+        "tests": test_times(tested, previous),
+        "allowances": allowance_slack(tested, load_allowances()),
+        "apt_steps": step_seconds(runs),
+        "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead)),
+    }
     if args.delete_dead_caches:
         for cache, _ in dead:
             gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")

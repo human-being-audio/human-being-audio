@@ -78,9 +78,7 @@ class TimingTest(unittest.TestCase):
         played = list(echoes(notes, [129]))
         self.assertEqual([n for n in played if n[3] == 1], [(130.125, 0.2, 72, 1)])
         self.assertEqual([n[0] for n in played if n[3] == 0], [128, 129])
-        self.assertEqual(
-            [n[0] for n in played if n[3] > 0], [130.125, 131.25, 132.375, 133.5]
-        )
+        self.assertEqual([n[0] for n in played if n[3] > 0], [130.125, 131.25, 132.375, 133.5])
 
     def test_held_note_carries_through_bar(self):
         from kinetics import arrangement_masks

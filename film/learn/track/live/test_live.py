@@ -16,15 +16,26 @@ def trial():
         "reese": ("lineage", "13-velvet-analog-reese", 41),
         "keys": ("valence", "53-sine-fold-keys", 65),
     }
-    tracks = {stem: {"product": product, "preset": preset, "notes": [
-        [i * 4 + (1 if stem == "snare" else 0), 0.5, pitch, 90] for i in range(128)], "gain": 0.1}
-        for stem, (product, preset, pitch) in parts.items()}
-    effects = {name: {"preset": preset} for name, preset in [
-        ("remanence", "berlin-chord-echo"), ("aperture", "breathing-vault"),
-        ("crestline", "master-transparent-ceiling")]}
+    tracks = {
+        stem: {
+            "product": product,
+            "preset": preset,
+            "notes": [[i * 4 + (1 if stem == "snare" else 0), 0.5, pitch, 90] for i in range(128)],
+            "gain": 0.1,
+        }
+        for stem, (product, preset, pitch) in parts.items()
+    }
+    effects = {
+        name: {"preset": preset}
+        for name, preset in [
+            ("remanence", "berlin-chord-echo"),
+            ("aperture", "breathing-vault"),
+            ("crestline", "master-transparent-ceiling"),
+        ]
+    }
     tracks["reese"]["lanes"] = {"macro1": [[0, 0.2], [8, 0.6]], "macro2": [[0, 0.9], [16, 0.1]]}
     tracks["kick"]["changes"] = {"tuneHz": 49.0}
-    return {"throws": [8, 28], "tracks": tracks, "effects": effects, "bpm": 1200/7, "bars": 128}
+    return {"throws": [8, 28], "tracks": tracks, "effects": effects, "bpm": 1200 / 7, "bars": 128}
 
 
 class Ableton(unittest.TestCase):
@@ -74,7 +85,7 @@ class Ableton(unittest.TestCase):
             self.assertEqual(sub.tag, "TractForm4")
             self.assertEqual(sub.get("TractForm4PresetName"), "Black Satin")
             self.assertEqual(float(sub.find("PARAM[@id='ampRelease']").get("value")), 48)
-            self.assertAlmostEqual(float(sub.find("PARAM[@id='subLevel']").get("value")), .8)
+            self.assertAlmostEqual(float(sub.find("PARAM[@id='subLevel']").get("value")), 0.8)
             reese = root.findall("LiveSet/Tracks/MidiTrack")[3]
             for i in range(2):
                 band = reese.find(f".//Eq8/Bands.{i}/ParameterA")
@@ -95,7 +106,7 @@ class Ableton(unittest.TestCase):
 
     def test_malformed_control_and_transient(self):
         with self.assertRaisesRegex(ValueError, "order"):
-            live.automate(None, "9", [[2, .5], [1, .1]])
+            live.automate(None, "9", [[2, 0.5], [1, 0.1]])
         with self.assertRaisesRegex(ValueError, "range"):
             live.automate(None, "9", [[0, 2]])
         with self.assertRaisesRegex(ValueError, "boundary"):
@@ -107,6 +118,7 @@ class Ableton(unittest.TestCase):
 
     def test_stems(self):
         import wave
+
         live.OUT.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=live.OUT) as temp:
             folder = Path(temp)
@@ -119,6 +131,7 @@ class Ableton(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "frames"):
                 live.write_stems(trial(), folder, stems)
             from unittest.mock import patch
+
             with patch.object(live, "FRAMES", 256):
                 dry, wet = live.write_stems(trial(), folder, stems)
             root = live.als.load_als(dry)
@@ -139,7 +152,7 @@ class Ableton(unittest.TestCase):
             reference.write_bytes((stems / "kick.wav").read_bytes())
             live.check_sum(dry, reference)
             with patch.object(live, "DROP_START", 64), patch.object(live, "DROP_FRAMES", 128):
-                drop = live.write_drop(dry, folder / 'Drop Project')
+                drop = live.write_drop(dry, folder / "Drop Project")
                 subset = live.als.load_als(drop)
                 live.check_sum(drop, reference, 64, 128)
                 self.assertEqual(len(subset.findall(".//AudioClip")), 8)
@@ -158,13 +171,14 @@ class Ableton(unittest.TestCase):
             root.find(".//FileRef/Path").set("Value", "/private/studio/kick.wav")
             with self.assertRaisesRegex(ValueError, "Absolute"):
                 live.validate(root)
-            files = [dry, wet, *(folder / 'Samples/Imported').glob('*.wav')]
-            live.archive(folder, files, folder / 'listen.zip')
+            files = [dry, wet, *(folder / "Samples/Imported").glob("*.wav")]
+            live.archive(folder, files, folder / "listen.zip")
             from zipfile import ZipFile
-            with ZipFile(folder / 'listen.zip') as zipped:
+
+            with ZipFile(folder / "listen.zip") as zipped:
                 self.assertEqual(len(zipped.namelist()), 11)
                 self.assertIsNone(zipped.testzip())
-                self.assertTrue(all(name.startswith(folder.name + '/') for name in zipped.namelist()))
+                self.assertTrue(all(name.startswith(folder.name + "/") for name in zipped.namelist()))
 
 
 if __name__ == "__main__":

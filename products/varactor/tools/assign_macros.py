@@ -9,6 +9,7 @@ Usage:
   python3 products/varactor/tools/assign_macros.py --rewrite
   python3 products/varactor/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -23,7 +24,14 @@ PRESETS_DIR = ROOT / "presets"
 
 SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
     "Init": [
-        ["Acid"], ["Fold"], ["Vactrol"], ["Bite"], ["Drive"], ["Accent"], ["Decay"], ["Space"],
+        ["Acid"],
+        ["Fold"],
+        ["Vactrol"],
+        ["Bite"],
+        ["Drive"],
+        ["Accent"],
+        ["Decay"],
+        ["Space"],
     ],
     "Acid Seq": [
         ["Cutoff", "Squelch", "Filter", "Acid", "Open", "Edge"],
@@ -513,12 +521,17 @@ def rewritten(filename: str, preset: dict) -> dict:
             counts[rt_item["source"]] = counts.get(rt_item["source"], 0) + 1
         trimmed: list[dict] = []
         for rt_item in reversed(macro_routes):
-            if drop_needed > 0 and counts[rt_item["source"]] > 2 and rt_item["dest"] not in (
-                "outputGain",
-                "acidCutoff",
-                "foldAmount",
-                "spaceMix",
-                "stereoWidth",
+            if (
+                drop_needed > 0
+                and counts[rt_item["source"]] > 2
+                and rt_item["dest"]
+                not in (
+                    "outputGain",
+                    "acidCutoff",
+                    "foldAmount",
+                    "spaceMix",
+                    "stereoWidth",
+                )
             ):
                 counts[rt_item["source"]] -= 1
                 drop_needed -= 1

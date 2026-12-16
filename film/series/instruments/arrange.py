@@ -128,9 +128,7 @@ def arrange_drums(name, shots):
             support[2 * BAR : 4 * BAR] *= 0.53
             place(mix, 16 + i * 32, fade(support))
             if name == "datum":
-                full[i * BAR * 3 : min(len(full), (i + 1) * BAR * 3)] = centre[
-                    : min(BAR * 3, len(full) - i * BAR * 3)
-                ]
+                full[i * BAR * 3 : min(len(full), (i + 1) * BAR * 3)] = centre[: min(BAR * 3, len(full) - i * BAR * 3)]
             else:
                 if i == 0:
                     full[: 4 * BAR] += centre[: 4 * BAR]
@@ -299,9 +297,7 @@ def sections(name, shots):
         rhythm = 0.93 * a + 0.39 * kick + 0.32 * snare
         tail = c
     elif name == "catenary":
-        layers = (
-            echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
-        )
+        layers = echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
         tail = a + c * 0.63
     elif name == "valence":
         layers = (

@@ -8,6 +8,7 @@
 The mark is the kick on its datum: one decaying cycle that starts on the reference line (a step back) and
 returns to it, with a dot where the phase locks. Run it after changing the mark: brand/build.py
 """
+
 import math
 import sys
 from pathlib import Path

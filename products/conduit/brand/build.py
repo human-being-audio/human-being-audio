@@ -8,6 +8,7 @@
 The mark is a symmetric acoustic force-field: two opposing field arcs parting cleanly around a
 phase-locked 0-degree core ring inside a 334-unit square. Run after changing: brand/build.py
 """
+
 import sys
 from pathlib import Path
 

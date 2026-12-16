@@ -83,9 +83,7 @@ def studio():
     r.compositor_device = "GPU"
     group = bpy.data.node_groups.new("Soft glow", "CompositorNodeTree")
     scene.compositing_node_group = group
-    group.interface.new_socket(
-        name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
-    )
+    group.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     view = group.nodes.new("CompositorNodeRLayers")
     bloom = group.nodes.new("CompositorNodeGlare")
     bloom.inputs["Type"].default_value = "Bloom"

@@ -14,8 +14,12 @@ NAMES = ["Open", "Bite", "Drive", "Sweep", "Tail", "Weight", "Width", "Space"]
 
 def bank(**extra):
     """A preset that keeps every rule: its own Velocity route, then one route per macro."""
-    preset = {"name": "Test", "params": {f"macro{k}": 0.0 for k in range(1, 9)}, "macroNames": list(NAMES),
-              "modMatrix": [route("Velocity", "drive", 0.5)] + [route(f"Macro {k}", f"p{k}", 0.5) for k in range(1, 9)]}
+    preset = {
+        "name": "Test",
+        "params": {f"macro{k}": 0.0 for k in range(1, 9)},
+        "macroNames": list(NAMES),
+        "modMatrix": [route("Velocity", "drive", 0.5)] + [route(f"Macro {k}", f"p{k}", 0.5) for k in range(1, 9)],
+    }
     preset.update(extra)
     return preset
 
@@ -36,7 +40,9 @@ def as_designed(_, preset):
 
 class RouteTests(unittest.TestCase):
     def test_a_route_writes_its_keys_in_the_order_the_products_do(self):
-        self.assertEqual(list(route("Macro 1", "cutoff", 0.5, EARLY, "Mod 1")), ["source", "dest", "amount", "map", "via"])
+        self.assertEqual(
+            list(route("Macro 1", "cutoff", 0.5, EARLY, "Mod 1")), ["source", "dest", "amount", "map", "via"]
+        )
         self.assertEqual(route("Macro 1", "cutoff", 1), {"source": "Macro 1", "dest": "cutoff", "amount": 1})
 
     def test_a_computed_amount_keeps_three_places(self):
@@ -54,8 +60,10 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(macros_lib.names_of(lines), ["Open", "Drive"])
 
     def test_a_destination_may_hold_spaces_and_the_amount_is_the_last_number(self):
-        self.assertEqual(macros_lib.parse("Tone: Cutoff 1 0.59, FM Amt -0.2"),
-                         ("Tone", [("Cutoff 1", 0.59, None), ("FM Amt", -0.2, None)]))
+        self.assertEqual(
+            macros_lib.parse("Tone: Cutoff 1 0.59, FM Amt -0.2"),
+            ("Tone", [("Cutoff 1", 0.59, None), ("FM Amt", -0.2, None)]),
+        )
         self.assertEqual(macros_lib.parse_routes("clickAmt 1 early,"), [("clickAmt", 1.0, "early")])
 
     def test_a_response_the_product_does_not_name_is_an_error(self):
@@ -64,11 +72,20 @@ class RouteTests(unittest.TestCase):
 
     def test_a_drawn_map_or_via_survives_unless_the_design_gives_one(self):
         preset = {"modMatrix": [route("Macro 1", "cutoff", 0.3, EARLY, "Mod 2"), route("Macro 2", "res", 0.3, EARLY)]}
-        designed = [route("Macro 1", "cutoff", 0.5), route("Macro 2", "res", 0.5, None, "Mod 1"),
-                    route("Macro 3", "drive", 0.5)]
+        designed = [
+            route("Macro 1", "cutoff", 0.5),
+            route("Macro 2", "res", 0.5, None, "Mod 1"),
+            route("Macro 3", "drive", 0.5),
+        ]
         kept = macros_lib.keep_drawn(designed, preset)
-        self.assertEqual(kept, [route("Macro 1", "cutoff", 0.5, EARLY, "Mod 2"),
-                                route("Macro 2", "res", 0.5, EARLY, "Mod 1"), route("Macro 3", "drive", 0.5)])
+        self.assertEqual(
+            kept,
+            [
+                route("Macro 1", "cutoff", 0.5, EARLY, "Mod 2"),
+                route("Macro 2", "res", 0.5, EARLY, "Mod 1"),
+                route("Macro 3", "drive", 0.5),
+            ],
+        )
         self.assertEqual(list(kept[1]), ["source", "dest", "amount", "map", "via"])
 
 
@@ -108,8 +125,11 @@ class LayoutTests(unittest.TestCase):
 
 
 class TravelTests(unittest.TestCase):
-    SPEC = {"drive": (0.0, 1.0, 0.0, "linear", 0.5), "tuneHz": (20.0, 200.0, 50.0, "octaves", 1.0),
-            "phase": (0.0, 360.0, 0.0, "wrap", 180.0)}
+    SPEC = {
+        "drive": (0.0, 1.0, 0.0, "linear", 0.5),
+        "tuneHz": (20.0, 200.0, 50.0, "octaves", 1.0),
+        "phase": (0.0, 360.0, 0.0, "wrap", 180.0),
+    }
 
     def test_evaluate_reads_held_and_straight_segments(self):
         held = [[0, 0, 0, "hold"], [0.3, 1, 0, "hold"]]
@@ -119,8 +139,9 @@ class TravelTests(unittest.TestCase):
 
     def test_a_macro_whose_every_route_pins_early_goes_flat(self):
         self.assertAlmostEqual(macros_lib.goes_flat([("drive", 1.0, None)], {"drive": 0.75}, self.SPEC), 0.5)
-        self.assertIsNone(macros_lib.goes_flat([("drive", 1.0, None), ("tuneHz", 1.0, None)], {"drive": 0.75},
-                                               self.SPEC))
+        self.assertIsNone(
+            macros_lib.goes_flat([("drive", 1.0, None), ("tuneHz", 1.0, None)], {"drive": 0.75}, self.SPEC)
+        )
         self.assertIsNone(macros_lib.goes_flat([("phase", 1.0, None)], {}, self.SPEC))
 
     def test_num_reads_cpp_float_arithmetic_only(self):
@@ -140,9 +161,14 @@ class MotionTests(unittest.TestCase):
         macros = [macros_lib.parse("Build: motion1Depth 1")]
         motions = {1: [("density", 0.5, "slow")], 2: [("velocity", 0.0, None)]}
         problems = macros_lib.motion_problems(macros, motions, {"slow": [[0, 0, 0, "line"], [1, 1, 0, "line"]]})
-        self.assertEqual(problems, ["Motion 1: response 'slow' sends something at rest",
-                                    "Motion 2 is set up but no macro opens its depth",
-                                    "Motion 2: amount 0.0 for velocity"])
+        self.assertEqual(
+            problems,
+            [
+                "Motion 1: response 'slow' sends something at rest",
+                "Motion 2 is set up but no macro opens its depth",
+                "Motion 2: amount 0.0 for velocity",
+            ],
+        )
 
 
 class RuleTests(unittest.TestCase):
@@ -159,22 +185,30 @@ class RuleTests(unittest.TestCase):
             "macro 2 name 'bite' is not one capitalised word": bank(macroNames=["Open", "bite"] + NAMES[2:]),
             "macro 3 does not rest at 0": bank(params={"macro3": 0.5}),
             "10 routes: leaves fewer than 3": bank(modMatrix=bank()["modMatrix"] + [route("Mod 1", "a", 1.0)] * 1),
-            "macro 4 (Sweep) moves nothing": bank(modMatrix=[r for r in bank()["modMatrix"] if r["source"] != "Macro 4"]),
-            "amount 0.0 for p5 moves nothing": bank(modMatrix=[route("Macro 5", "p5", 0.0) if r["source"] == "Macro 5"
-                                                               else r for r in bank()["modMatrix"]]),
+            "macro 4 (Sweep) moves nothing": bank(
+                modMatrix=[r for r in bank()["modMatrix"] if r["source"] != "Macro 4"]
+            ),
+            "amount 0.0 for p5 moves nothing": bank(
+                modMatrix=[route("Macro 5", "p5", 0.0) if r["source"] == "Macro 5" else r for r in bank()["modMatrix"]]
+            ),
             "routes p6 twice": bank(modMatrix=bank()["modMatrix"] + [route("Macro 6", "p6", 0.1)]),
-            "amount 1.5 for drive is outside -1..1": bank(modMatrix=[route("Velocity", "drive", 1.5)]
-                                                          + bank()["modMatrix"][1:]),
-            "the response on p7 sends something at rest": bank(modMatrix=bank()["modMatrix"][:7] + [
-                route("Macro 7", "p7", 0.5, [[0, 0.2, 0, "line"], [1, 1, 0, "line"]])] + bank()["modMatrix"][8:]),
+            "amount 1.5 for drive is outside -1..1": bank(
+                modMatrix=[route("Velocity", "drive", 1.5)] + bank()["modMatrix"][1:]
+            ),
+            "the response on p7 sends something at rest": bank(
+                modMatrix=bank()["modMatrix"][:7]
+                + [route("Macro 7", "p7", 0.5, [[0, 0.2, 0, "line"], [1, 1, 0, "line"]])]
+                + bank()["modMatrix"][8:]
+            ),
         }
         for expected, preset in cases.items():
             with self.subTest(expected):
                 self.assertTrue(any(expected in p for p in self.problems(preset, slots=12)), self.problems(preset))
 
     def test_a_destination_outside_the_products_is_reported(self):
-        self.assertEqual(self.problems(bank(), dests={f"p{k}" for k in range(1, 9)}),
-                         ["Velocity: no destination 'drive'"])
+        self.assertEqual(
+            self.problems(bank(), dests={f"p{k}" for k in range(1, 9)}), ["Velocity: no destination 'drive'"]
+        )
 
     def test_a_flat_preset_rests_at_its_top_level_and_names_may_be_looser(self):
         preset = bank(macroNames=["SubLock"] + NAMES[1:], macro2=0.2)
@@ -195,7 +229,9 @@ class MainTests(unittest.TestCase):
 
     def test_check_passes_a_bank_as_designed_and_fails_one_that_drifted(self):
         self.write("a", bank())
-        self.assertEqual(run(self.folder, as_designed, "--check")[:2], (0, "1 presets checked: eight macros each, as designed\n"))
+        self.assertEqual(
+            run(self.folder, as_designed, "--check")[:2], (0, "1 presets checked: eight macros each, as designed\n")
+        )
         self.write("b", bank(macroNames=["Stale"] + NAMES[1:]))
         code, _, err = run(self.folder, as_designed, "--check")
         self.assertEqual((code, err), (1, "b: its macros are not the ones designed for it (run --rewrite)\n"))
@@ -235,10 +271,14 @@ class MainTests(unittest.TestCase):
 
     def test_a_products_own_problems_and_bank_errors_are_reported(self):
         self.write("a", bank())
-        code, _, err = run(self.folder, as_designed, "--check", problems=lambda key, _: [f"{key} is odd"],
-                           errors=["a table error"])
+        code, _, err = run(
+            self.folder, as_designed, "--check", problems=lambda key, _: [f"{key} is odd"], errors=["a table error"]
+        )
         self.assertEqual((code, err), (1, "a table error\na: a is odd\n"))
-        self.assertEqual(run(self.folder / "missing", as_designed, "--check")[2], f"no factory presets in {self.folder / 'missing'}\n")
+        self.assertEqual(
+            run(self.folder / "missing", as_designed, "--check")[2],
+            f"no factory presets in {self.folder / 'missing'}\n",
+        )
 
     def test_without_a_flag_the_script_does_its_default(self):
         self.write("a", bank())

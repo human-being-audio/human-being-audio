@@ -11,6 +11,7 @@ chamber. The editor draws the same mark in code (ui/src/mark.h), constant for co
 Run it after changing the mark:
   products/aperture/brand/build.py
 """
+
 import sys
 from pathlib import Path
 

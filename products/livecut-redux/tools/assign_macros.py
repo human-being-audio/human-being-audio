@@ -59,12 +59,37 @@ RESPONSES = {
 # Effects turned on for a preset's macros, at a mix of 0 (the engine skips an effect at mix 0, so the preset nulls
 # exactly at rest); their other settings are what the macros open them onto.
 SWITCHES = {
-    "pad-tape-stop": {"driveOn": True, "driveMode": "Drive", "driveDb": 6.0, "driveMix": 0.0,
-                      "shiftOn": True, "shiftMode": "Shift", "shiftHz": 2.0, "shiftMix": 0.0},
-    "pad-rush-drop": {"driveOn": True, "driveMode": "Digital Wrap", "driveDb": 12.0, "driveMix": 0.0,
-                      "shiftOn": True, "shiftMode": "Shift", "shiftHz": 0.0, "shiftRepeat": 600.0, "shiftMix": 0.0},
-    "pad-loop-fold": {"shiftOn": True, "shiftMode": "Shift", "shiftHz": 120.0, "shiftMix": 0.0,
-                      "transientOn": True, "transientSustain": 12.0, "transientTime": 120.0, "transientMix": 0.0},
+    "pad-tape-stop": {
+        "driveOn": True,
+        "driveMode": "Drive",
+        "driveDb": 6.0,
+        "driveMix": 0.0,
+        "shiftOn": True,
+        "shiftMode": "Shift",
+        "shiftHz": 2.0,
+        "shiftMix": 0.0,
+    },
+    "pad-rush-drop": {
+        "driveOn": True,
+        "driveMode": "Digital Wrap",
+        "driveDb": 12.0,
+        "driveMix": 0.0,
+        "shiftOn": True,
+        "shiftMode": "Shift",
+        "shiftHz": 0.0,
+        "shiftRepeat": 600.0,
+        "shiftMix": 0.0,
+    },
+    "pad-loop-fold": {
+        "shiftOn": True,
+        "shiftMode": "Shift",
+        "shiftHz": 120.0,
+        "shiftMix": 0.0,
+        "transientOn": True,
+        "transientSustain": 12.0,
+        "transientTime": 120.0,
+        "transientMix": 0.0,
+    },
 }
 
 WIDTH = "Width: panMin -1, panMax 1"
@@ -77,8 +102,14 @@ PAD_AXES = json.loads(pathlib.Path(__file__).with_name("pad_axes.json").read_tex
 
 TABLE = {
     "perform-phrase-player": [
-        "Chance", "End", "Shape", "Depth",
-        "Drive: driveMix 1", "Shift: shiftMix 1", "Punch: transientMix 1", DRY,
+        "Chance",
+        "End",
+        "Shape",
+        "Depth",
+        "Drive: driveMix 1",
+        "Shift: shiftMix 1",
+        "Punch: transientMix 1",
+        DRY,
     ],
     "glitch-damped-comb-dub": [
         "Chop: repeatsMax 1, repeatsMin 0.5",
@@ -429,14 +460,14 @@ TABLE = {
 def destinations():
     """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
     text = re.sub(r"//[^\n]*", "", PARAMS_H.read_text())
-    table = text[text.index("makeParamTable()"):]
+    table = text[text.index("makeParamTable()") :]
     keys = []
     for m in re.finditer(r'detail::(?:amount|ranged|whole|modSpeed)\(\s*P::\w+,\s*"(\w+)"', table):
-        if "unrouted(" not in table[max(0, m.start() - 20):m.start()]:
+        if "unrouted(" not in table[max(0, m.start() - 20) : m.start()]:
             keys.append(m.group(1))
     # A lane's rows (hba/core/lane_params.h): its continuous fields, in the order kLaneOrder names them.
-    order = text[text.index("kLaneOrder{"):]
-    order = order[:order.index("}")]
+    order = text[text.index("kLaneOrder{") :]
+    order = order[: order.index("}")]
     continuous = {"phase": "Phase", "depth": "Depth", "hz": "Hz", "sustain": "Sustain", "swing": "Swing"}
     fields = [continuous[f] for f in re.findall(r"LaneField::(\w+)", order) if f in continuous]
     keys += [f"mod{n}{field}" for n in (1, 2) for field in fields]
@@ -452,5 +483,15 @@ def rewritten(stem, preset):
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, pad_axes=PAD_AXES, dests=destinations(),
-                  errors=[f"{stem}: switches for a preset not in the table" for stem in SWITCHES if stem not in TABLE]))
+    sys.exit(
+        main(
+            PRESETS,
+            rewritten,
+            slots=SLOTS,
+            free=FREE,
+            table=TABLE,
+            pad_axes=PAD_AXES,
+            dests=destinations(),
+            errors=[f"{stem}: switches for a preset not in the table" for stem in SWITCHES if stem not in TABLE],
+        )
+    )

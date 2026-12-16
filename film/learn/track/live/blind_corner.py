@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Build Blind Corner's instrument and stem sets without driving Live."""
+
 import contextlib
 import copy
 import gzip
@@ -32,9 +33,19 @@ DROP_FRAMES = DROP_BEATS * SAMPLES_PER_BEAT
 STEMS = ("kick", "snare", "tops", "sub", "reese", "keys", "return", "fx")
 EQ = Path(als.PROFILES["liveTemplate"]).parents[2] / "Core Library/Defaults/Audio Effects/EQ Eight.adv"
 # Post-instrument low cuts and balance from the stem mix.
-HIGH_PASS = {"kick": 22, "snare": 118, "hat": 3600, "open": 2200, "ghost": 350, "reese": 125,
-             "keys": 265, "pad": 260, "remanence": 280, "aperture": 330}
-PAN = {"hat": .18, "open": -.22, "ghost": -.12}
+HIGH_PASS = {
+    "kick": 22,
+    "snare": 118,
+    "hat": 3600,
+    "open": 2200,
+    "ghost": 350,
+    "reese": 125,
+    "keys": 265,
+    "pad": 260,
+    "remanence": 280,
+    "aperture": 330,
+}
+PAN = {"hat": 0.18, "open": -0.22, "ghost": -0.12}
 SNAPSHOTS = {
     "datum": ("", "Neuro"),
     "strike-body": ("v2", "Snare"),
@@ -47,12 +58,32 @@ SNAPSHOTS = {
 }
 VOLUME = "DeviceChain/Mixer/Volume"
 DEVICES = "DeviceChain/DeviceChain/Devices"
-SECTIONS = [(1, "DJ intro"), (17, "Hook"), (25, "Build"), (33, "Drop A"), (49, "Switch"),
-            (65, "Breakdown"), (81, "Build"), (89, "Drop B"), (105, "Turnaround"), (113, "Outro")]
-PARTS = {"kick": ("Kick", 0), "snare": ("Backbeat", 1), "hat": ("Closed hat", 2),
-         "open": ("Open hat", 2), "ghost": ("Ghost notes", 2), "tops": ("Tops", 2),
-         "sub": ("Sub", 20), "reese": ("Reese", 21), "keys": ("Hook", 23), "pad": ("Pad", 24),
-         "return": ("Tape replies", 11), "fx": ("Room + lifts", 12)}
+SECTIONS = [
+    (1, "DJ intro"),
+    (17, "Hook"),
+    (25, "Build"),
+    (33, "Drop A"),
+    (49, "Switch"),
+    (65, "Breakdown"),
+    (81, "Build"),
+    (89, "Drop B"),
+    (105, "Turnaround"),
+    (113, "Outro"),
+]
+PARTS = {
+    "kick": ("Kick", 0),
+    "snare": ("Backbeat", 1),
+    "hat": ("Closed hat", 2),
+    "open": ("Open hat", 2),
+    "ghost": ("Ghost notes", 2),
+    "tops": ("Tops", 2),
+    "sub": ("Sub", 20),
+    "reese": ("Reese", 21),
+    "keys": ("Hook", 23),
+    "pad": ("Pad", 24),
+    "return": ("Tape replies", 11),
+    "fx": ("Room + lifts", 12),
+}
 
 
 def setv(parent, path, value):
@@ -97,7 +128,7 @@ def device(slug, data, ids, directory):
         raise ValueError(f"Wrong {slug} preset")
     values = {p.get("id"): float(p.get("value")) for p in state.findall("PARAM")}
     for name, value in data.get("changes", {}).items():
-        if abs(values[name] - float(value)) > .00001:
+        if abs(values[name] - float(value)) > 0.00001:
             raise ValueError(f"{slug} {name} did not restore from {patch.name}")
     name = CATALOG[slug]["name"]
     setv(pd, "PluginDesc/Vst3PluginInfo/Name", name)
@@ -121,14 +152,21 @@ def timeline(ls):
         if env.find("EnvelopeTarget/PointeeId").get("Value") == tempo.find("AutomationTarget").get("Id"):
             for event in env.find("Automation/Events"):
                 event.set("Value", str(BPM))
-    for path, value in {"Transport/LoopLength": BEATS, "Transport/LoopStart": 0,
-                        "Transport/CurrentTime": 0, "Transport/LoopOn": "false",
-                        "TimeSelection/AnchorTime": 0, "TimeSelection/OtherTime": 0,
-                        "SelectedDocumentViewInMainWindow": 0, "AutomationMode": "false",
-                        "ScaleInformation/Root": 5, "ScaleInformation/Name": 1,
-                        "ViewStateMainWindowDeviceDetailOpen": "false",
-                        "ViewStateMainWindowClipDetailOpen": "false",
-                        "SequencerNavigator/BeatTimeHelper/CurrentZoom": 0.4}.items():
+    for path, value in {
+        "Transport/LoopLength": BEATS,
+        "Transport/LoopStart": 0,
+        "Transport/CurrentTime": 0,
+        "Transport/LoopOn": "false",
+        "TimeSelection/AnchorTime": 0,
+        "TimeSelection/OtherTime": 0,
+        "SelectedDocumentViewInMainWindow": 0,
+        "AutomationMode": "false",
+        "ScaleInformation/Root": 5,
+        "ScaleInformation/Name": 1,
+        "ViewStateMainWindowDeviceDetailOpen": "false",
+        "ViewStateMainWindowClipDetailOpen": "false",
+        "SequencerNavigator/BeatTimeHelper/CurrentZoom": 0.4,
+    }.items():
         setv(ls, path, value)
     markers(ls, SECTIONS)
 
@@ -138,8 +176,13 @@ def markers(ls, sections):
     locators.clear()
     for index, (bar, name) in enumerate(sections):
         marker = ET.SubElement(locators, "Locator", Id=str(index))
-        for tag, value in (("LomId", 0), ("Time", (bar - 1) * 4), ("Name", name),
-                           ("Annotation", f"Bar {bar}  /  F minor"), ("IsSongStart", "false")):
+        for tag, value in (
+            ("LomId", 0),
+            ("Time", (bar - 1) * 4),
+            ("Name", name),
+            ("Annotation", f"Bar {bar}  /  F minor"),
+            ("IsSongStart", "false"),
+        ):
             ET.SubElement(marker, tag, Value=str(value))
 
 
@@ -155,8 +198,11 @@ def midi_regions(track, template, data, name, color):
     events.clear()
     for index, ((bar, label), (next_bar, _)) in enumerate(zip(SECTIONS, SECTIONS[1:] + [(129, "")])):
         start, end = 4 * (bar - 1), 4 * (next_bar - 1)
-        section = [[beat - start, length, pitch, velocity / 127]
-                   for beat, length, pitch, velocity in notes if start <= beat < end]
+        section = [
+            [beat - start, length, pitch, velocity / 127]
+            for beat, length, pitch, velocity in notes
+            if start <= beat < end
+        ]
         if any(length <= 0 or beat + length > end - start for beat, length, *_ in section):
             raise ValueError(f"Note crosses a section boundary on {name}")
         if not section:
@@ -176,7 +222,7 @@ def processor(pd):
     blob = bytes.fromhex(pd.find(".//ProcessorState").text)
     if blob[:4] != b"VC2!" or b"/Users/" in blob:
         raise ValueError("Invalid or non-portable VST3 state")
-    return ET.fromstring(blob[8:8 + int.from_bytes(blob[4:8], "little")])
+    return ET.fromstring(blob[8 : 8 + int.from_bytes(blob[4:8], "little")])
 
 
 def high_pass(track, key, ids):
@@ -189,7 +235,7 @@ def high_pass(track, key, ids):
     setv(eq, "UserName", f"Low cut / {HIGH_PASS[key]} Hz")
     setv(eq, "SelectedBand", 0)
     # Cascade two 12 dB/octave cuts to approximate the Reese print's fourth-order Butterworth.
-    qs = [.541196, 1.306563] if key == "reese" else [.707107]
+    qs = [0.541196, 1.306563] if key == "reese" else [0.707107]
     for n in range(8):
         band = eq.find(f"Bands.{n}/ParameterA")
         setv(band, "IsOn/Manual", "true" if n < len(qs) else "false")
@@ -223,21 +269,24 @@ def mix(track, key, score):
         setv(sends[1], "Manual", 1)
     if key in ("keys", "snare"):
         if key == "keys":
-            beats, send, gain, length = score["throws"], sends[0], 1, .72
+            beats, send, gain, length = score["throws"], sends[0], 1, 0.72
         else:
             beats = [t for t, *_ in score["tracks"][key]["notes"] if t % 8 == 7 or t % 32 == 25]
-            send, gain, length = sends[1], .65, .58
+            send, gain, length = sends[1], 0.65, 0.58
         if beats:
             off = float(send.find("Manual").get("Value"))
-            points = [(t + dt, value) for t in beats
-                      for dt, value in [(-.003, off), (0, gain), (length - 480 / SAMPLES_PER_BEAT, gain), (length, off)]]
+            points = [
+                (t + dt, value)
+                for t in beats
+                for dt, value in [(-0.003, off), (0, gain), (length - 480 / SAMPLES_PER_BEAT, gain), (length, off)]
+            ]
             automate(track, send.find("AutomationTarget").get("Id"), points)
     if key in ("sub", "reese", "pad"):
         gain = score["tracks"][key]["gain"]
-        depth = {"sub": 1, "reese": .57, "pad": .28}[key]
+        depth = {"sub": 1, "reese": 0.57, "pad": 0.28}[key]
         points = []
         for beat, *_ in score["tracks"]["kick"]["notes"]:
-            for samples, level in [(-144, 1), (0, .04), (1640, .05), (2650, .42), (5000, .96), (6399, 1)]:
+            for samples, level in [(-144, 1), (0, 0.04), (1640, 0.05), (2650, 0.42), (5000, 0.96), (6399, 1)]:
                 t = beat + samples / SAMPLES_PER_BEAT
                 if 0 <= t <= BEATS:
                     points.append((t, gain * (1 - depth * (1 - level))))
@@ -247,8 +296,11 @@ def mix(track, key, score):
 
 def validate(root):
     ls = root.find("LiveSet")
-    pointers = [int(e.get("Id")) for e in root.iter() if e.get("Id") and
-                (e.tag.endswith("Target") or e.tag.startswith("ControllerTargets") or e.tag == "Pointee")]
+    pointers = [
+        int(e.get("Id"))
+        for e in root.iter()
+        if e.get("Id") and (e.tag.endswith("Target") or e.tag.startswith("ControllerTargets") or e.tag == "Pointee")
+    ]
     if len(set(pointers)) != len(pointers) or max(pointers) >= int(ls.find("NextPointeeId").get("Value")):
         raise ValueError("Invalid Live pointee IDs")
     if any(int(e.get("Value")) not in pointers for e in root.iter("PointeeId")):
@@ -267,7 +319,7 @@ def validate(root):
         info = pd.find("PluginDesc/Vst3PluginInfo")
         product = next(v for v in CATALOG.values() if v["name"] == info.find("Name").get("Value"))
         code = [int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")]
-        uids = [[int(f.get("Value")) & 0xffffffff for f in uid] for uid in info.iter("Uid")]
+        uids = [[int(f.get("Value")) & 0xFFFFFFFF for f in uid] for uid in info.iter("Uid")]
         if uids != [[0xABCDEF01, 0x9182FAEB, *code]] * 2:
             raise ValueError(f"Invalid device or preset UID for {product['name']}")
         processor(pd)
@@ -329,7 +381,7 @@ def write_set(score, project):
         for track, (key, data) in zip(tracks.findall("MidiTrack"), score["tracks"].items(), strict=True):
             # The recording uses Tract Form 3. The editable part follows chapter 06's v4 patch.
             if key == "sub" and data["preset"] == "warm-analog-sub":
-                data = dict(data, preset="05-black-satin", changes={"subLevel": .8, "ampRelease": 48})
+                data = dict(data, preset="05-black-satin", changes={"subLevel": 0.8, "ampRelease": 48})
             targets = install(track, data["product"], data, ids, patches)
             for name, points in data.get("lanes", {}).items():
                 automate(track, targets[name], points)
@@ -339,7 +391,7 @@ def write_set(score, project):
         for idx, slug in enumerate(("remanence", "aperture")):
             ret = tracks.findall("ReturnTrack")[idx]
             name_track(ret, CATALOG[slug]["name"], 11 + idx)
-            setv(ret, VOLUME + "/Manual", (.82, .48)[idx])
+            setv(ret, VOLUME + "/Manual", (0.82, 0.48)[idx])
             effect = score["effects"][slug]
             install(ret, slug, dict(effect, changes={**effect.get("changes", {}), "mix": 1.0}), ids, patches)
             high_pass(ret, slug, ids)
@@ -354,7 +406,11 @@ def write_stems(score, project, stems):
         wav = stems / f"{key}.wav"
         with wave.open(str(wav)) as source:
             if (source.getnframes(), source.getsampwidth(), source.getframerate(), source.getnchannels()) != (
-                    FRAMES, 3, 48000, 2):
+                FRAMES,
+                3,
+                48000,
+                2,
+            ):
                 raise ValueError(f"{key} must be {FRAMES} frames of stereo 48 kHz PCM24")
         name, color = PARTS[key]
         region = als.audio_clip(clip, {"stem": wav, "clip": name, "color": color}, BEATS, BPM, project)
@@ -382,6 +438,7 @@ def archive(project, files, destination):
 
 def check_notes(root, score):
     """Read absolute beats back from the local clip clocks, down to a sample."""
+
     def note(time, length, pitch, velocity):
         return round(time * SAMPLES_PER_BEAT), round(length * SAMPLES_PER_BEAT), pitch, velocity
 
@@ -394,8 +451,9 @@ def check_notes(root, score):
             for key in clip.iter("KeyTrack"):
                 pitch = int(key.find("MidiKey").get("Value"))
                 for n in key.iter("MidiNoteEvent"):
-                    actual.append(note(start + float(n.get("Time")), float(n.get("Duration")),
-                                       pitch, int(n.get("Velocity"))))
+                    actual.append(
+                        note(start + float(n.get("Time")), float(n.get("Duration")), pitch, int(n.get("Velocity")))
+                    )
         if sorted(actual) != sorted(note(*row) for row in data["notes"]):
             raise ValueError(f"{data['preset']} MIDI notes changed")
 
@@ -403,10 +461,13 @@ def check_notes(root, score):
 def check_sum(dry, reference, offset=0, length=None):
     """Verify project-relative media against every corresponding sample in the premaster."""
     import soundfile
+
     with contextlib.ExitStack() as files:
         root = als.load_als(dry)
-        stems = [files.enter_context(soundfile.SoundFile(dry.parent / e.get("Value")))
-                 for e in root.findall("LiveSet/Tracks//AudioClip/SampleRef/FileRef/RelativePath")]
+        stems = [
+            files.enter_context(soundfile.SoundFile(dry.parent / e.get("Value")))
+            for e in root.findall("LiveSet/Tracks//AudioClip/SampleRef/FileRef/RelativePath")
+        ]
         if len(stems) != len(STEMS):
             raise ValueError("Incomplete stem list")
         with soundfile.SoundFile(reference) as pre:
@@ -421,6 +482,7 @@ def check_sum(dry, reference, offset=0, length=None):
 
 def write_drop(dry, project):
     import soundfile
+
     root = als.load_als(dry)
     ls = root.find("LiveSet")
     if root.findall(".//PluginDevice") or len(ls.findall("Tracks/AudioTrack")) != len(STEMS):
@@ -428,7 +490,7 @@ def write_drop(dry, project):
     (project / "Ableton Project Info").mkdir(parents=True, exist_ok=True)
     (project / "Samples/Imported").mkdir(parents=True, exist_ok=True)
     setv(ls, "Transport/LoopLength", DROP_BEATS)
-    setv(ls, "SequencerNavigator/BeatTimeHelper/CurrentZoom", .4 * DROP_BEATS / BEATS)
+    setv(ls, "SequencerNavigator/BeatTimeHelper/CurrentZoom", 0.4 * DROP_BEATS / BEATS)
     markers(ls, [(1, "Drop A   /   Original bar 33"), (5, "Original bar 37")])
     for clip in ls.findall("Tracks//AudioClip"):
         path = Path(clip.find("SampleRef/FileRef/RelativePath").get("Value"))

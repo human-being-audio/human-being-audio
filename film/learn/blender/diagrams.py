@@ -38,9 +38,7 @@ def drums(directory):
     hues = [COPPER, GOLD, ICE, TEAL]
     box((0, 0, -0.23), (11.34, 4.17, 0.4), graphite, 0.12)
     box((0, 0, -0.035), (11.11, 3.96, 0.08), matte)
-    positions = [
-        (index - 7.5) * 0.652 + (index // 4 - 1.5) * 0.16 for index in range(16)
-    ]
+    positions = [(index - 7.5) * 0.652 + (index // 4 - 1.5) * 0.16 for index in range(16)]
     for k in range(4):
         x = (k - 1.5) * 2.768
         box((x, 0, 0.022), (2.66, 3.31, 0.064), graphite, 0.028)
@@ -144,9 +142,7 @@ def peaks(partials):
             paint(spine, hue, 0.038 + 0.45 * level**2)
             paint(cap, hue, 0.09 + 0.97 * level**2)
         top = np.max(row[None, :] - 0.047 * distance, axis=1)
-        top = np.convolve(
-            np.pad(top, 8, mode="edge"), window / window.sum(), mode="valid"
-        )
+        top = np.convolve(np.pad(top, 8, mode="edge"), window / window.sum(), mode="valid")
         points = np.column_stack(
             (
                 samples * (10.32 / 47) - 5.16,

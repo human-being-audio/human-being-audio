@@ -4,12 +4,14 @@
 # dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
 """Three folded solitons, in the same positions as the editor mark."""
+
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
 import brand  # noqa: E402  # standalone uv script bootstrap
+
 
 def mark(pen: brand.Pen) -> str:
     return (

@@ -8,6 +8,7 @@
 The mark is a 3-lane split-and-rejoin bus manifold (Sines / Transients / Noise) with three
 parallel processing nodes inside a 334-unit square. Run after changing: brand/build.py
 """
+
 import sys
 from pathlib import Path
 

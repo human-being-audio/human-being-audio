@@ -9,6 +9,7 @@ The mark is a crystalline Voronoi tessellation inside a precision square frame: 
 at an asymmetric junction with their acoustic seed nodes, and a stepped-back secondary ridge dividing the
 upper terrain. The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 """
+
 import sys
 from pathlib import Path
 

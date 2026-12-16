@@ -8,7 +8,9 @@ from pathlib import Path
 
 import ci_summary
 
-PRINTED = "cache_miss\t2\ndirect_cache_hit\t5\npreprocessed_cache_hit\t1\nlocal_storage_hit\t6\nstats_zeroed_timestamp\t0\n"
+PRINTED = (
+    "cache_miss\t2\ndirect_cache_hit\t5\npreprocessed_cache_hit\t1\nlocal_storage_hit\t6\nstats_zeroed_timestamp\t0\n"
+)
 
 JUNIT = """<?xml version="1.0" encoding="UTF-8"?>
 <testsuite name="(empty)" tests="3" failures="1" disabled="0" skipped="0" hostname="" time="2">
@@ -29,6 +31,7 @@ def fake_ccache(outputs, returncode=0):
     def run(command, **kwargs):
         calls.append((command, kwargs["env"]["CCACHE_STATSLOG"]))
         return subprocess.CompletedProcess(command, returncode, outputs[command[1]], "no such option")
+
     return run, calls
 
 
@@ -66,8 +69,10 @@ class CcacheTests(unittest.TestCase):
         self.assertIn("failed: no such option", markdown)
 
     def test_lists_the_sources_that_missed_from_the_build_tree(self):
-        self.log.write_text("# ../../src/a.cpp\ndirect_cache_hit\n# ../../../.cpm-cache/juce/b.cpp\ncache_miss\n"
-                            "local_storage_miss\n# _deps\\visage-build\\c.cpp\r\ncache_miss\r\n# d.cpp\nuncacheable\n")
+        self.log.write_text(
+            "# ../../src/a.cpp\ndirect_cache_hit\n# ../../../.cpm-cache/juce/b.cpp\ncache_miss\n"
+            "local_storage_miss\n# _deps\\visage-build\\c.cpp\r\ncache_miss\r\n# d.cpp\nuncacheable\n"
+        )
         self.assertEqual(ci_summary.missed_files(str(self.log)), [".cpm-cache/juce/b.cpp", "_deps/visage-build/c.cpp"])
         run, _ = fake_ccache({"--print-log-stats": PRINTED, "--show-log-stats": ""})
         markdown, _ = ci_summary.ccache_report("ccache", str(self.log), run)
@@ -79,10 +84,13 @@ class CcacheTests(unittest.TestCase):
         (tools / "ccache-4.14.3-windows-x86_64").mkdir(parents=True)
         (tools / "ccache-4.14.3-windows-x86_64" / "ccache.exe").write_text("")
         with unittest.mock.patch("shutil.which", return_value="/usr/bin/ccache"):
-            self.assertEqual(ci_summary.find_ccache({"HBA_TOOLS_DIR": str(tools)}),
-                             str(tools / "ccache-4.14.3-windows-x86_64" / "ccache.exe"))
-            self.assertEqual(ci_summary.find_ccache({"HBA_TOOLS_DIR": str(Path(self.tmp.name) / "none")}),
-                             "/usr/bin/ccache")
+            self.assertEqual(
+                ci_summary.find_ccache({"HBA_TOOLS_DIR": str(tools)}),
+                str(tools / "ccache-4.14.3-windows-x86_64" / "ccache.exe"),
+            )
+            self.assertEqual(
+                ci_summary.find_ccache({"HBA_TOOLS_DIR": str(Path(self.tmp.name) / "none")}), "/usr/bin/ccache"
+            )
             self.assertEqual(ci_summary.find_ccache({}), "/usr/bin/ccache")
 
 
@@ -103,6 +111,7 @@ class KeepThisBuildTests(unittest.TestCase):
             calls.append(command)
             (self.cache / "a" / "entry").write_bytes(b"x" * 1_000_000)
             return subprocess.CompletedProcess(command, 0, "", "")
+
         markdown, warning = ci_summary.keep_this_build("ccache", "1000", str(self.cache), run, now=lambda: 1599.2)
         # Everything touched since 1000 is younger than 601 s.
         self.assertEqual(calls, [["ccache", "--evict-older-than", "601s"]])
@@ -129,8 +138,9 @@ class KeepThisBuildTests(unittest.TestCase):
 def budget_files(tmp, budget=60, allowance=()):
     presets, allowed = Path(tmp) / "presets.json", Path(tmp) / "allowance.json"
     presets.write_text(json.dumps({"testPresets": [{"name": "tests", "execution": {"timeout": budget}}]}))
-    allowed.write_text(json.dumps({"allowance": [{"product": p, "test": t, "seconds": s, "reason": "r"}
-                                                 for p, t, s in allowance]}))
+    allowed.write_text(
+        json.dumps({"allowance": [{"product": p, "test": t, "seconds": s, "reason": "r"} for p, t, s in allowance]})
+    )
     return presets, allowed
 
 
@@ -159,25 +169,38 @@ class JunitTests(unittest.TestCase):
         self.junit.write_text(JUNIT.replace('status="fail"', 'status="run"').replace("<failure", "<properties"))
         markdown, lines = self.report(allowance=[("datum", "ui.script.timeout", 120)])
         self.assertIn("### Tests: datum\n\n3 tests ran for 60.3 s between them, in 2 s.", markdown)
-        self.assertIn("| 60.0 | 120 | ui.script.timeout |\n| 0.2 | 60 | Tail &lt;covers&gt; the decay |\n"
-                      "| 0.1 | 60 | engine renders |", markdown)
+        self.assertIn(
+            "| 60.0 | 120 | ui.script.timeout |\n| 0.2 | 60 | Tail &lt;covers&gt; the decay |\n"
+            "| 0.1 | 60 | engine renders |",
+            markdown,
+        )
         self.assertNotIn("Failed tests", markdown)
         self.assertEqual(lines, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"])
         title, message = lines[0].removeprefix("::notice title=").split("::", 1)
         self.assertEqual(title, ci_summary.TESTS_TITLE)
         # An allowed test that is not the suite's slowest is still printed as an allowance line in the same notice.
         _, multi = self.report(allowance=[("datum", "ui.script.timeout", 120), ("datum", "engine renders", 90)])
-        self.assertEqual(multi, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
-                                 "%0Adatum: allowance=0.1 engine renders"])
+        self.assertEqual(
+            multi,
+            [
+                "::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
+                "%0Adatum: allowance=0.1 engine renders"
+            ],
+        )
 
     def test_a_test_that_passed_on_a_second_try_is_a_warning(self):
-        said = ("Recovered: Datum painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
-                "Threads: Datum in futex_wait_queue")
+        said = (
+            "Recovered: Datum painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
+            "Threads: Datum in futex_wait_queue"
+        )
         self.junit.write_text(JUNIT.replace("<system-out>ok</system-out>", f"<system-out>launch\n{said}</system-out>"))
         markdown, lines = self.report()
         self.assertIn(f"::warning title=recovered test::datum: engine renders: {said}", lines)
-        self.assertIn("### Recovered tests\n\nThese passed on a second try:\n\n- **engine renders**: Datum painted its "
-                      "editor on launch 2 of 2.", markdown)
+        self.assertIn(
+            "### Recovered tests\n\nThese passed on a second try:\n\n- **engine renders**: Datum painted its "
+            "editor on launch 2 of 2.",
+            markdown,
+        )
         # A failed test's output is the failure's, not a recovery.
         self.junit.write_text(JUNIT.replace("line 1", said))
         markdown, lines = self.report()
@@ -190,10 +213,13 @@ class JunitTests(unittest.TestCase):
 
     def test_a_test_stopped_at_its_time_is_an_error_that_says_what_to_do(self):
         _, lines = self.report()
-        self.assertEqual(lines[0], "::error title=test budget::datum: “ui.script.timeout” ran past the 60 s every test has "
-                         "(cmake/native-presets.json) and was stopped after 60 s. Make it cheaper (sample its sweep with "
-                         "hba/core/test/sweep.h, render less), split it into tests that each fit, or add it to "
-                         "cmake/test-budget/allowance.json with the reason it needs longer.")
+        self.assertEqual(
+            lines[0],
+            "::error title=test budget::datum: “ui.script.timeout” ran past the 60 s every test has "
+            "(cmake/native-presets.json) and was stopped after 60 s. Make it cheaper (sample its sweep with "
+            "hba/core/test/sweep.h, render less), split it into tests that each fit, or add it to "
+            "cmake/test-budget/allowance.json with the reason it needs longer.",
+        )
         _, allowed = self.report(allowance=[("datum", "ui.script.timeout", 120)])
         self.assertIn("ran past its allowance of 120 s in cmake/test-budget/allowance.json", allowed[0])
         self.assertIn("or raise its allowance with the reason it needs longer.", allowed[0])
@@ -207,8 +233,9 @@ class JunitTests(unittest.TestCase):
 
     def test_each_suite_is_named_by_its_product_or_modules_build(self):
         self.assertEqual(ci_summary.suite_label(str(self.junit)), "datum")
-        self.assertEqual(ci_summary.suite_label("D:/a/r/r/products/tract-form/build/windows-editor/junit.xml"),
-                         "tract-form")
+        self.assertEqual(
+            ci_summary.suite_label("D:/a/r/r/products/tract-form/build/windows-editor/junit.xml"), "tract-form"
+        )
         self.assertEqual(ci_summary.suite_label("/w/modules/build-san/junit-san.xml"), "modules-san")
         self.assertEqual(ci_summary.suite_label("/w/modules/build/junit.xml"), "modules")
         self.assertEqual(ci_summary.command_data("a%b\nc"), "a%25b%0Ac")
@@ -229,11 +256,22 @@ class JunitTests(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
             self.assertEqual(ci_summary.main(["junit", str(Path(self.tmp.name) / "*" / "junit.xml")]), 0)
             with unittest.mock.patch("sys.stdout") as stdout:
-                self.assertEqual(ci_summary.main(["junit", "--outcome", "failure",
-                                                  str(Path(self.tmp.name) / "products" / "*" / "build" / "*" / "junit.xml")]), 0)
+                self.assertEqual(
+                    ci_summary.main(
+                        [
+                            "junit",
+                            "--outcome",
+                            "failure",
+                            str(Path(self.tmp.name) / "products" / "*" / "build" / "*" / "junit.xml"),
+                        ]
+                    ),
+                    0,
+                )
             self.assertIn("::notice title=tests::datum: tests=3", "".join(str(c) for c in stdout.mock_calls))
-            with unittest.mock.patch("ci_summary.junit_report", side_effect=RuntimeError("boom")), \
-                    unittest.mock.patch("sys.stderr") as stderr:
+            with (
+                unittest.mock.patch("ci_summary.junit_report", side_effect=RuntimeError("boom")),
+                unittest.mock.patch("sys.stderr") as stderr,
+            ):
                 self.assertEqual(ci_summary.main(["junit", "x.xml"]), 0)
             self.assertIn("boom", "".join(str(c) for c in stderr.mock_calls))
         self.assertIn("the tests did not run", summary.read_text())

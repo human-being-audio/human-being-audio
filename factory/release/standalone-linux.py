@@ -7,6 +7,7 @@ factory/quality/ci_summary.py turns into a warning, so a launch that hangs now a
 build it runs in. A passing test keeps only its output's first kilobyte in CTest's results, so the line comes second,
 after the line that says the editor painted.
 """
+
 from collections import Counter
 import os
 from pathlib import Path
@@ -92,8 +93,10 @@ def launch(executable, window_title, screen, root, atoms):
             windows = "; ".join(f"{xid:#x}: {reason}" for xid, reason in seen.items()) or "none listed"
             state = process_state(app)
             threads = "" if app.poll() is not None else f" Threads: {thread_waits(app.pid)}."
-            return (f"did not paint its editor in {time.monotonic() - started:.1f} s. Process: {state}.{threads} "
-                    f"Windows the manager listed, last seen: {windows}")
+            return (
+                f"did not paint its editor in {time.monotonic() - started:.1f} s. Process: {state}.{threads} "
+                f"Windows the manager listed, last seen: {windows}"
+            )
         finally:
             if app.poll() is None:
                 app.terminate()
@@ -114,14 +117,18 @@ def verify(executable, title=None):
             failure = launch(executable, window_title, screen, root, atoms)
             if failure is None:
                 if failures:
-                    print(f"{RECOVERED}{window_title} painted its editor on launch {attempt} of {LAUNCHES}. "
-                          + " ".join(f"Launch {n} {why}." for n, why in enumerate(failures, 1)))
+                    print(
+                        f"{RECOVERED}{window_title} painted its editor on launch {attempt} of {LAUNCHES}. "
+                        + " ".join(f"Launch {n} {why}." for n, why in enumerate(failures, 1))
+                    )
                 return
             failures.append(failure)
     finally:
         screen.close()
-    raise RuntimeError(f"{window_title} did not paint its editor in any of {LAUNCHES} launches. "
-                       + " ".join(f"Launch {n} {why}." for n, why in enumerate(failures, 1)))
+    raise RuntimeError(
+        f"{window_title} did not paint its editor in any of {LAUNCHES} launches. "
+        + " ".join(f"Launch {n} {why}." for n, why in enumerate(failures, 1))
+    )
 
 
 if __name__ == "__main__":

@@ -37,8 +37,13 @@ EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0,
 FIRST = [[0.0, 0.0, 0.0, "line"], [0.5, 1.0, 0.0, "line"], [1.0, 1.0, 0.0, "line"]]
 # Shift (12 semitones a full route) in steps a chord stays in tune at: a minor third, a fourth, a fifth (the
 # widest step, from 45% to 80%), an octave.
-UP = [[0.0, 0.0, 0.0, "hold"], [0.15, 0.25, 0.0, "hold"], [0.3, 0.4167, 0.0, "hold"], [0.45, 0.5833, 0.0, "hold"],
-      [0.8, 1.0, 0.0, "hold"]]
+UP = [
+    [0.0, 0.0, 0.0, "hold"],
+    [0.15, 0.25, 0.0, "hold"],
+    [0.3, 0.4167, 0.0, "hold"],
+    [0.45, 0.5833, 0.0, "hold"],
+    [0.8, 1.0, 0.0, "hold"],
+]
 DOWN = [[x, -y, t, s] for x, y, t, s in UP]
 # A tritone up from 40%, an octave from 80%.
 TRITONE = [[0.0, 0.0, 0.0, "hold"], [0.4, 0.5, 0.0, "hold"], [0.8, 1.0, 0.0, "hold"]]
@@ -46,9 +51,36 @@ TRITONE = [[0.0, 0.0, 0.0, "hold"], [0.4, 0.5, 0.0, "hold"], [0.8, 1.0, 0.0, "ho
 # The destinations a route may name (products/prism-vein/core/include/pv/params.h: every continuous parameter but
 # the macros and the Vocoder's band count).
 VALID_DESTS = {
-    "color", "decay", "shift", "tilt", "damp", "partials", "stretch", "drive", "detune", "morph", "shimmer",
-    "glideMs", "width", "spin", "spinRate", "vowel", "talk", "size", "shield", "shieldSens", "subLockHz",
-    "subLevelDb", "tame", "tameFocusHz", "tameSelect", "grit", "airDb", "inputDb", "outputDb", "ceilingDb",
+    "color",
+    "decay",
+    "shift",
+    "tilt",
+    "damp",
+    "partials",
+    "stretch",
+    "drive",
+    "detune",
+    "morph",
+    "shimmer",
+    "glideMs",
+    "width",
+    "spin",
+    "spinRate",
+    "vowel",
+    "talk",
+    "size",
+    "shield",
+    "shieldSens",
+    "subLockHz",
+    "subLevelDb",
+    "tame",
+    "tameFocusHz",
+    "tameSelect",
+    "grit",
+    "airDb",
+    "inputDb",
+    "outputDb",
+    "ceilingDb",
     "carrierTilt",
     *(f"mod{m}Speed" for m in range(1, 5)),
     *(f"mod{m}{f}" for m in range(1, 5) for f in ("Phase", "Depth", "Hz", "Sustain", "Swing")),
@@ -335,8 +367,16 @@ MACROS = {
         GRIT,
         FOCUS,
     ],
-    "29-hollow-quartal.json": [BRIGHT, PLUCK, m("Ring", decay=1.0, damp=-1.0, color=0.1), STRETCH, SHIFT, SWIRL, MELT,
-                               SPACE],
+    "29-hollow-quartal.json": [
+        BRIGHT,
+        PLUCK,
+        m("Ring", decay=1.0, damp=-1.0, color=0.1),
+        STRETCH,
+        SHIFT,
+        SWIRL,
+        MELT,
+        SPACE,
+    ],
     "30-whole-tone-dream.json": [
         m("Mellow", tilt=-1.0, damp=0.4),
         PLUCK,
@@ -555,5 +595,6 @@ def rewritten(name, preset):
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS,
-                  default="rewrite"))
+    sys.exit(
+        main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS, default="rewrite")
+    )

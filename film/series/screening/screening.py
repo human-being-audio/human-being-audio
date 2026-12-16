@@ -24,9 +24,7 @@ def playlist(dest, preview):
     direction = json.loads((HERE.parent / "direction.json").read_text())
     chapters = {}
     for section in ("instruments", "effects"):
-        for slug, items in json.loads(
-            (HERE.parent / section / "chapters.json").read_text()
-        ).items():
+        for slug, items in json.loads((HERE.parent / section / "chapters.json").read_text()).items():
             if slug in chapters or len(items) != 4:
                 raise ValueError(f"Supply one set of four chapters for {slug}")
             chapters[slug] = (section, items)
@@ -37,18 +35,10 @@ def playlist(dest, preview):
     result = []
     for slug, entry in direction.items():
         kind, items = chapters[slug]
-        files = {
-            ext: dest / "Sessions" / f"{slug}.{ext}"
-            for ext in ("jpg", "mp4", "vtt", "srt")
-        }
-        missing = [
-            f.name for f in files.values() if not f.is_file() or not f.stat().st_size
-        ]
+        files = {ext: dest / "Sessions" / f"{slug}.{ext}" for ext in ("jpg", "mp4", "vtt", "srt")}
+        missing = [f.name for f in files.values() if not f.is_file() or not f.stat().st_size]
         if missing and not preview:
-            raise ValueError(
-                "Finish the pending media first or use --preview. Missing "
-                + ", ".join(missing)
-            )
+            raise ValueError("Finish the pending media first or use --preview. Missing " + ", ".join(missing))
         result.append(
             {
                 "name": products[slug]["name"],
@@ -68,22 +58,14 @@ def playlist(dest, preview):
 def prepare_current(dest, items, originals):
     current = dest / "Current"
     if originals is None and not current.is_dir():
-        raise ValueError(
-            "For a new screening, supply --originals /path/to/archive/Current"
-        )
+        raise ValueError("For a new screening, supply --originals /path/to/archive/Current")
     if originals is not None and current.exists():
-        raise FileExistsError(
-            f"{current} already exists. Omit --originals to refresh the page."
-        )
+        raise FileExistsError(f"{current} already exists. Omit --originals to refresh the page.")
     source = current if originals is None else originals
-    files = [
-        source / f"{item['slug']}.{ext}" for item in items for ext in ("mp4", "webp")
-    ]
+    files = [source / f"{item['slug']}.{ext}" for item in items for ext in ("mp4", "webp")]
     missing = [p.name for p in files if not p.is_file() or not p.stat().st_size]
     if missing:
-        raise ValueError(
-            f"Restore the missing originals in {source}: " + ", ".join(missing)
-        )
+        raise ValueError(f"Restore the missing originals in {source}: " + ", ".join(missing))
     if originals is None:
         return
     dest.mkdir(parents=True, exist_ok=True)

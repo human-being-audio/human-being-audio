@@ -10,6 +10,7 @@ which the website prints as each plug-in's Linux requirements.
                       inside one of those distributions: load every VST3 and CLAP under PATH and resolve
                       every app; on a distribution it fails on, every plug-in must be refused for its glibc
 Runs under the Python of Debian 12, so it reads studio.json itself rather than importing release.py."""
+
 import argparse
 import ctypes
 import json
@@ -23,8 +24,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 LINUX = json.loads((ROOT / "studio.json").read_text(encoding="utf-8"))["platforms"]["linux"]
 # The C and C++ runtimes are part of every distribution; their versions are what glibc and glibcxx state.
-RUNTIME = {"libc.so.6", "libm.so.6", "libdl.so.2", "librt.so.1", "libpthread.so.0", "ld-linux-x86-64.so.2",
-           "libstdc++.so.6", "libgcc_s.so.1"}
+RUNTIME = {
+    "libc.so.6",
+    "libm.so.6",
+    "libdl.so.2",
+    "librt.so.1",
+    "libpthread.so.0",
+    "ld-linux-x86-64.so.2",
+    "libstdc++.so.6",
+    "libgcc_s.so.1",
+}
 SONAME = re.compile(rb"(?<![\w.+-])(lib[\w+-]+\.so(?:\.\d+)*)(?![\w.+-])")
 SHT_DYNAMIC, SHT_GNU_VERNEED, DT_NEEDED = 6, 0x6FFFFFFE, 1
 
@@ -47,13 +56,13 @@ def dynamic(data):
     (.gnu.version_r) and the library names it holds as strings, which is how it opens one by name."""
     if data[4:6] != b"\x02\x01" or struct.unpack_from("<H", data, 16)[0] not in (2, 3):
         return None
-    shoff, = struct.unpack_from("<Q", data, 0x28)
+    (shoff,) = struct.unpack_from("<Q", data, 0x28)
     entsize, count = struct.unpack_from("<HH", data, 0x3A)
     sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * entsize) for i in range(count)]
 
     def text(table, offset):
         start = sections[table][4] + offset
-        return data[start:data.index(b"\0", start)].decode()
+        return data[start : data.index(b"\0", start)].decode()
 
     needed, versions = set(), set()
     for _, kind, _, _, offset, size, link, info, _, _ in sections:
@@ -81,7 +90,7 @@ def dynamic(data):
 
 
 def newest(versions, prefix):
-    found = [version(name[len(prefix):]) for name in versions if re.fullmatch(re.escape(prefix) + r"[\d.]+", name)]
+    found = [version(name[len(prefix) :]) for name in versions if re.fullmatch(re.escape(prefix) + r"[\d.]+", name)]
     return max(found, default=())
 
 
@@ -101,32 +110,47 @@ def check(paths):
         linked |= needed
     problems = []
     if glibc > version(LINUX["glibc"]):
-        problems.append(f"needs glibc {'.'.join(map(str, glibc))}, newer than the {LINUX['glibc']} studio.json "
-                        "states. Load it on each distribution of platforms.linux (linux-distros.sh) and update "
-                        "glibc, runsOn and doesNotRunOn, which the website prints.")
+        problems.append(
+            f"needs glibc {'.'.join(map(str, glibc))}, newer than the {LINUX['glibc']} studio.json "
+            "states. Load it on each distribution of platforms.linux (linux-distros.sh) and update "
+            "glibc, runsOn and doesNotRunOn, which the website prints."
+        )
     if glibcxx > version(LINUX["glibcxx"]):
-        problems.append(f"needs GLIBCXX_{'.'.join(map(str, glibcxx))}, newer than the {LINUX['glibcxx']} "
-                        "studio.json states. Update platforms.linux.glibcxx and retest its distributions.")
+        problems.append(
+            f"needs GLIBCXX_{'.'.join(map(str, glibcxx))}, newer than the {LINUX['glibcxx']} "
+            "studio.json states. Update platforms.linux.glibcxx and retest its distributions."
+        )
     optional = set(LINUX.get("optionalLibraries", {}))
     unlisted = sorted(libraries - set(LINUX["libraries"]) - optional, key=str.lower)
     if unlisted:
-        problems.append(f"uses {', '.join(unlisted)}, which studio.json's platforms.linux.libraries doesn't "
-                        "list. Add each with the package that provides it on every distribution listed there.")
+        problems.append(
+            f"uses {', '.join(unlisted)}, which studio.json's platforms.linux.libraries doesn't "
+            "list. Add each with the package that provides it on every distribution listed there."
+        )
     hard = sorted(linked & optional, key=str.lower)
     if hard:
-        problems.append(f"links {', '.join(hard)}, which studio.json's platforms.linux.optionalLibraries lists as "
-                        "opened only when present: a file that links it doesn't load without it. Open it with "
-                        "dlopen, or move it to libraries.")
-    print(f"{len(files)} ELF files need glibc {'.'.join(map(str, glibc))}, GLIBCXX_{'.'.join(map(str, glibcxx))} "
-          f"and {', '.join(sorted(libraries, key=str.lower))}")
+        problems.append(
+            f"links {', '.join(hard)}, which studio.json's platforms.linux.optionalLibraries lists as "
+            "opened only when present: a file that links it doesn't load without it. Open it with "
+            "dlopen, or move it to libraries."
+        )
+    print(
+        f"{len(files)} ELF files need glibc {'.'.join(map(str, glibc))}, GLIBCXX_{'.'.join(map(str, glibcxx))} "
+        f"and {', '.join(sorted(libraries, key=str.lower))}"
+    )
     if problems:
         sys.exit("\n".join(problems))
 
 
 class ClapEntry(ctypes.Structure):
     """clap/entry.h's clap_plugin_entry_t."""
-    _fields_ = [("version", ctypes.c_uint32 * 3), ("init", ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_char_p)),
-                ("deinit", ctypes.CFUNCTYPE(None)), ("get_factory", ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p))]
+
+    _fields_ = [
+        ("version", ctypes.c_uint32 * 3),
+        ("init", ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_char_p)),
+        ("deinit", ctypes.CFUNCTYPE(None)),
+        ("get_factory", ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p)),
+    ]
 
 
 def has_factory(plugin):
@@ -151,8 +175,9 @@ def load(expect, name, paths):
     glibc = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
     floor = version(LINUX["glibc"])
     files = list(elf_files(paths))
-    plugins = [file for file in files
-               if file.parent.name == "x86_64-linux" and file.suffix == ".so" or file.suffix == ".clap"]
+    plugins = [
+        file for file in files if file.parent.name == "x86_64-linux" and file.suffix == ".so" or file.suffix == ".clap"
+    ]
     apps = [file for file in files if file not in plugins]
     if not any(plugin.suffix == ".so" for plugin in plugins):
         sys.exit(f"No VST3 under {', '.join(map(str, paths))}")

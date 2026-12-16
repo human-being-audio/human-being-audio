@@ -47,8 +47,7 @@ def stamp(ms):
 
 def srt(captions):
     return "".join(
-        f"{i}\n{stamp(c['startMs'])} --> {stamp(c['endMs'])}\n{c['text']}\n\n"
-        for i, c in enumerate(captions, 1)
+        f"{i}\n{stamp(c['startMs'])} --> {stamp(c['endMs'])}\n{c['text']}\n\n" for i, c in enumerate(captions, 1)
     )
 
 
@@ -90,9 +89,7 @@ def narration(edit):
         captions.append(cue(line["say"], line["frame"], len(mono)))
         points = np.arange(-7200, len(mono) + 14400)
         x = np.interp(points, [-7200, 0, len(mono), len(mono) + 14400], [0, 1, 1, 0])
-        envelope[start - 7200 : end + 14400] = 10 ** (
-            -line.get("duck", 6) * (0.5 - 0.5 * np.cos(np.pi * x)) / 20
-        )
+        envelope[start - 7200 : end + 14400] = 10 ** (-line.get("duck", 6) * (0.5 - 0.5 * np.cos(np.pi * x)) / 20)
     (PUBLIC / "captions.json").write_text(json.dumps(captions, indent=2))
     (PUBLIC / "captions.srt").write_text(srt(captions))
     return voice, envelope

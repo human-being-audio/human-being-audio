@@ -1,4 +1,5 @@
 """Exercise the workflow's publication decision through the real clients, with all IO local."""
+
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
@@ -29,9 +30,11 @@ class PublicationTests(unittest.TestCase):
         self.private_repo = True
         self.before = lambda operation: None
         self.attest = mock.Mock()
-        for patch in (mock.patch.object(store.Polar, "_urlopen", self.request),
-                      mock.patch.object(archive, "open_url", self.download),
-                      mock.patch.object(subprocess, "run", self.attest)):
+        for patch in (
+            mock.patch.object(store.Polar, "_urlopen", self.request),
+            mock.patch.object(archive, "open_url", self.download),
+            mock.patch.object(subprocess, "run", self.attest),
+        ):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -39,9 +42,15 @@ class PublicationTests(unittest.TestCase):
         self.public = FakeGitHub(repository=archive.PUBLIC)
         item = release.product(slug)
         self.tag = item["tag"]
-        self.env = {"TAG": self.tag, "ACTION": "publish", "GH_TOKEN": "t", "POLAR_SERVER": "production",
-                    "POLAR_ACCESS_TOKEN": "t", "POLAR_BENEFITS": json.dumps(DESTINATIONS),
-                    "INSTALLER_ARCHIVE_TOKEN": "t"}
+        self.env = {
+            "TAG": self.tag,
+            "ACTION": "publish",
+            "GH_TOKEN": "t",
+            "POLAR_SERVER": "production",
+            "POLAR_ACCESS_TOKEN": "t",
+            "POLAR_BENEFITS": json.dumps(DESTINATIONS),
+            "INSTALLER_ARCHIVE_TOKEN": "t",
+        }
         self.installers = list(item["assets"].values())
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -85,14 +94,19 @@ class PublicationTests(unittest.TestCase):
     def test_settings_fail_before_writes(self):
         del self.env["POLAR_SERVER"]
         duplicate = "{" + json.dumps(PAID) + ': "other", ' + json.dumps(DESTINATIONS)[1:]
-        for settings in ({}, {"POLAR_SERVER": ""}, {"POLAR_SERVER": "prodution"}, {"POLAR_SERVER": "sandbox"},
-                         {"ACTION": "rehearse", "POLAR_SERVER": "production"},
-                         {"ACTION": "", "POLAR_SERVER": "production"},
-                         {"ACTION": "release", "POLAR_SERVER": "production"},
-                         {"POLAR_SERVER": "production", "POLAR_BENEFITS": "{}"},
-                         {"POLAR_SERVER": "production", "POLAR_BENEFITS": duplicate},
-                         {"POLAR_SERVER": "production", "POLAR_BENEFITS": json.dumps({PAID: "a", EDITION: "a"})},
-                         {"POLAR_SERVER": "production", "INSTALLER_ARCHIVE_TOKEN": ""}):
+        for settings in (
+            {},
+            {"POLAR_SERVER": ""},
+            {"POLAR_SERVER": "prodution"},
+            {"POLAR_SERVER": "sandbox"},
+            {"ACTION": "rehearse", "POLAR_SERVER": "production"},
+            {"ACTION": "", "POLAR_SERVER": "production"},
+            {"ACTION": "release", "POLAR_SERVER": "production"},
+            {"POLAR_SERVER": "production", "POLAR_BENEFITS": "{}"},
+            {"POLAR_SERVER": "production", "POLAR_BENEFITS": duplicate},
+            {"POLAR_SERVER": "production", "POLAR_BENEFITS": json.dumps({PAID: "a", EDITION: "a"})},
+            {"POLAR_SERVER": "production", "INSTALLER_ARCHIVE_TOKEN": ""},
+        ):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 self.attempt(**settings)
         self.assertFalse(self.writes)
@@ -107,8 +121,9 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.attempt(), "A rehearsal must skip verification of public downloads")
         self.assertEqual(set(self.polar.benefits), set(DESTINATIONS.values()))
         self.assertEqual(len(self.polar.uploads), 3)
-        self.assertTrue(all(url.startswith(store.APIS["sandbox"]) for method, url, *_ in self.polar.requests
-                            if method != "PUT"))
+        self.assertTrue(
+            all(url.startswith(store.APIS["sandbox"]) for method, url, *_ in self.polar.requests if method != "PUT")
+        )
         self.assertFalse(self.private.requests)
         self.assert_private()
 
@@ -133,8 +148,12 @@ class PublicationTests(unittest.TestCase):
 
     def test_requires_the_whole_attested_release(self):
         metadata = json.loads(self.files["release.json"])
-        for patch in ({"product": FREE}, {"version": "1.2.3.4"}, {"downloads": {}},
-                      {"downloads": dict(metadata["downloads"], linux=metadata["downloads"]["macos"])}):
+        for patch in (
+            {"product": FREE},
+            {"version": "1.2.3.4"},
+            {"downloads": {}},
+            {"downloads": dict(metadata["downloads"], linux=metadata["downloads"]["macos"])},
+        ):
             self.public.add(self.tag, {"release.json": json.dumps(dict(metadata, **patch)).encode()})
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 self.attempt()
@@ -154,11 +173,20 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(self.attempt())
         self.assertEqual(len(self.attest.call_args_list), 5)
         for args, kwargs in self.attest.call_args_list:
-            command, = args
+            (command,) = args
             self.assertIn(Path(command[3]).name, self.files)
             self.assertEqual(command[:3], ["gh", "attestation", "verify"])
-            self.assertEqual(command[4:], ["--repo", archive.PUBLIC, "--signer-workflow",
-                                           archive.PUBLIC + "/.github/workflows/release.yml", "--source-digest", SOURCE])
+            self.assertEqual(
+                command[4:],
+                [
+                    "--repo",
+                    archive.PUBLIC,
+                    "--signer-workflow",
+                    archive.PUBLIC + "/.github/workflows/release.yml",
+                    "--source-digest",
+                    SOURCE,
+                ],
+            )
             self.assertTrue(kwargs["check"])
         self.assertEqual(set(self.private.releases[self.tag]["assets"]), set(self.files))
         self.assertEqual(self.writes[-4:], ["draft DELETE"] * 3 + ["draft PATCH"])
@@ -183,10 +211,16 @@ class PublicationTests(unittest.TestCase):
                     self.before = lambda _: None
                     raise RuntimeError("interrupted")
                 after -= 1
+
         self.before = interrupt
 
     def test_replays_an_interruption_at_each_boundary_without_duplicate_delivery(self):
-        for operation, count in (("store POST", 0), ("store PATCH edition", 0), ("draft DELETE", 1), ("draft PATCH", 0)):
+        for operation, count in (
+            ("store POST", 0),
+            ("store PATCH edition", 0),
+            ("draft DELETE", 1),
+            ("draft PATCH", 0),
+        ):
             with self.subTest(operation=operation):
                 self.stage()
                 self.private, self.polar = FakeGitHub(), FakePolar()
@@ -203,8 +237,12 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(set(self.draft["assets"]), RECORDS)
                 for target in DESTINATIONS.values():
                     self.assertEqual(len(self.polar.benefit_files[target]), 3)
-                    self.assertTrue(any(method == "GET" and url.endswith("/benefits/" + target)
-                                        for method, url, *_ in self.polar.requests))
+                    self.assertTrue(
+                        any(
+                            method == "GET" and url.endswith("/benefits/" + target)
+                            for method, url, *_ in self.polar.requests
+                        )
+                    )
 
     def test_missing_installer_needs_a_complete_private_copy(self):
         del self.draft["assets"][self.installers[0]]
@@ -222,6 +260,7 @@ class PublicationTests(unittest.TestCase):
         def lose_copy(operation):
             if operation == "store PATCH next":
                 del self.private.releases[self.tag]["assets"][self.installers[1]]
+
         self.before = lose_copy
         with self.assertRaisesRegex(RuntimeError, "archive"):
             self.attempt()
@@ -231,6 +270,7 @@ class PublicationTests(unittest.TestCase):
         def archive_file(operation):
             if operation == "store PATCH next":
                 self.polar.archived["single"]["file-1"] = True
+
         self.before = archive_file
         with self.assertRaisesRegex(RuntimeError, "single"):
             self.attempt()
@@ -245,8 +285,12 @@ class PublicationTests(unittest.TestCase):
                     del self.polar.files["file-1"][field]
 
         self.before = corrupt
-        for field, value in (("flagged_malicious_at", None), ("service", None), ("archived", None),
-                             ("archived", {"file-1": 0})):
+        for field, value in (
+            ("flagged_malicious_at", None),
+            ("service", None),
+            ("archived", None),
+            ("archived", {"file-1": 0}),
+        ):
             self.private, self.polar = FakeGitHub(), FakePolar()
             with self.subTest(field=field, value=value), self.assertRaisesRegex(RuntimeError, "single"):
                 self.attempt()
@@ -258,15 +302,24 @@ class PublicationTests(unittest.TestCase):
             self.attempt()
         self.assertEqual(set(self.draft["assets"]), RECORDS)
         self.writes.clear()
-        for patch in ({"name": "wrong.pkg"}, {"size": 999}, {"is_uploaded": False},
-                      {"flagged_malicious_at": "now"}, {"checksum_sha256_base64": "wrong"},
-                      {"checksum_sha256_hex": "0" * 64}, {"checksum_sha256_base64": None}):
+        for patch in (
+            {"name": "wrong.pkg"},
+            {"size": 999},
+            {"is_uploaded": False},
+            {"flagged_malicious_at": "now"},
+            {"checksum_sha256_base64": "wrong"},
+            {"checksum_sha256_hex": "0" * 64},
+            {"checksum_sha256_base64": None},
+        ):
             with self.subTest(patch=patch), mock.patch.dict(self.polar.files["file-1"], patch):
                 with self.assertRaisesRegex(RuntimeError, "single"):
                     self.attempt()
         self.polar.files["note"] = {"name": "Read me.txt"}
         for target in DESTINATIONS.values():
-            with mock.patch.dict(self.polar.benefit_files, {target: ["note"]}), self.assertRaisesRegex(RuntimeError, target):
+            with (
+                mock.patch.dict(self.polar.benefit_files, {target: ["note"]}),
+                self.assertRaisesRegex(RuntimeError, target),
+            ):
                 self.attempt()
         self.stop_at("store GET next")
         with self.assertRaisesRegex(RuntimeError, "interrupted"):
@@ -281,6 +334,7 @@ class PublicationTests(unittest.TestCase):
         def add_after_deletion(operation):
             if operation == "draft GET" and set(self.draft["assets"]) == RECORDS:
                 self.public.add(self.tag, {"surprise.pkg": b"private"})
+
         self.before = add_after_deletion
         with self.assertRaises(ValueError):
             self.attempt()

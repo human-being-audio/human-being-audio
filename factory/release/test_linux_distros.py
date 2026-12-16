@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "linux-distros.sh"
 
 # A docker that keeps its images in a file and writes what it was asked to do, one line a call.
-FAKE_DOCKER = r'''#!/usr/bin/env python3
+FAKE_DOCKER = r"""#!/usr/bin/env python3
 import os, sys
 from pathlib import Path
 
@@ -60,7 +60,7 @@ if args[0] == "rm":
     note("rm -f" if "-f" in args else "rm")
     sys.exit(0)
 sys.exit(f"the fake docker has no `{' '.join(args)}`")
-'''
+"""
 
 
 class LinuxDistrosTests(unittest.TestCase):
@@ -74,17 +74,22 @@ class LinuxDistrosTests(unittest.TestCase):
         for name, text in (("docker", FAKE_DOCKER), ("sleep", "#!/bin/sh\n")):
             (tools / name).write_text(text)
             (tools / name).chmod((tools / name).stat().st_mode | stat.S_IXUSR)
-        self.env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
-                    "FAKE_DOCKER_STATE": str(self.state)}
-        listed = subprocess.run([sys.executable, str(HERE / "linux_runtime.py"), "distros"], capture_output=True,
-                                text=True, check=True).stdout
+        self.env = {
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_DOCKER_STATE": str(self.state),
+        }
+        listed = subprocess.run(
+            [sys.executable, str(HERE / "linux_runtime.py"), "distros"], capture_output=True, text=True, check=True
+        ).stdout
         self.distros = [tuple(line.split("\t")) for line in listed.splitlines()]
 
     def run_script(self, **failing):
         log = self.state / "log"
         log.unlink(missing_ok=True)
-        done = subprocess.run(["bash", str(SCRIPT), str(self.plugins)], env={**self.env, **failing},
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            ["bash", str(SCRIPT), str(self.plugins)], env={**self.env, **failing}, capture_output=True, text=True
+        )
         return done, log.read_text().splitlines() if log.exists() else []
 
     @staticmethod
@@ -96,8 +101,13 @@ class LinuxDistrosTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         expected = []
         for expect, image, _ in self.distros:
-            expected += [f"pull {image}", f"install {image}", f"keep {self.slug(image)}", "rm",
-                         f"load {self.slug(image)} {expect}"]
+            expected += [
+                f"pull {image}",
+                f"install {image}",
+                f"keep {self.slug(image)}",
+                "rm",
+                f"load {self.slug(image)} {expect}",
+            ]
         self.assertEqual(calls, [*expected, "rm -f"])
         self.assertGreaterEqual(len(self.distros), 2)
 

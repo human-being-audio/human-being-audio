@@ -8,12 +8,14 @@
 The mark is a bar of the grid, four steps by four lanes, with the steps on its rising diagonal lit: the cut line is
 made of steps. Run it after changing the mark: brand/build.py
 """
+
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
 import brand  # noqa: E402  # standalone uv script bootstrap
+
 
 def mark(pen: brand.Pen) -> str:
     """A bar of the grid, four steps by four lanes, a step back; the steps on the rising diagonal lit: the cut line."""

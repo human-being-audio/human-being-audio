@@ -24,8 +24,10 @@ class LinuxRuntimeTests(unittest.TestCase):
 
     def test_library_names_skip_unversioned_fallbacks_and_neighbours(self):
         data = b"\0libvulkan.so\0libvulkan.so.1\0libXinerama.so.1\x02xlibnot.so.1\0"
-        self.assertEqual({m.decode() for m in linux_runtime.SONAME.findall(data)},
-                         {"libvulkan.so", "libvulkan.so.1", "libXinerama.so.1"})
+        self.assertEqual(
+            {m.decode() for m in linux_runtime.SONAME.findall(data)},
+            {"libvulkan.so", "libvulkan.so.1", "libXinerama.so.1"},
+        )
 
     def test_non_elf_files_are_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,8 +52,10 @@ class LinuxRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "Standalone"
             file.write_bytes(b"\x7fELF")
-            with mock.patch.object(linux_runtime, "dynamic", return_value=(needed, {"GLIBC_2.2.5"}, opened)), \
-                 redirect_stdout(io.StringIO()):
+            with (
+                mock.patch.object(linux_runtime, "dynamic", return_value=(needed, {"GLIBC_2.2.5"}, opened)),
+                redirect_stdout(io.StringIO()),
+            ):
                 linux_runtime.check([file])
 
     def test_an_optional_library_may_be_opened_but_not_linked(self):
@@ -59,8 +63,9 @@ class LinuxRuntimeTests(unittest.TestCase):
         self.check_one({"libc.so.6"}, {optional})
         with self.assertRaises(SystemExit) as failure:
             self.check_one({"libc.so.6", optional}, set())
-        self.assertIn(f"links {optional}, which studio.json's platforms.linux.optionalLibraries",
-                      str(failure.exception))
+        self.assertIn(
+            f"links {optional}, which studio.json's platforms.linux.optionalLibraries", str(failure.exception)
+        )
         with self.assertRaises(SystemExit) as failure:
             self.check_one({"libc.so.6"}, {"libnowhere.so.3"})
         self.assertIn("uses libnowhere.so.3", str(failure.exception))

@@ -10,6 +10,7 @@ an outer diamond silhouette, twin internal crystal cleavage ridges giving three-
 equatorial horizon, and two refractive focal nodes for the dual filter poles. The editor draws the same mark in
 code (ui/src/mark.h), constant for constant.
 """
+
 import sys
 from pathlib import Path
 

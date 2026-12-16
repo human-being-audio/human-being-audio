@@ -5,6 +5,7 @@ Canonical developer commands:
     python3 factory/showcase/build_showcase.py [--keep-wav /path/to/dir]
     python3 factory/showcase/build_showcase.py --product strike-body
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,6 +28,7 @@ WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
 # One list of the products with clips, shared with the CI planner.
 sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
 from native import SHOWCASE_PRODUCTS, catalog  # noqa: E402  # standalone CLI bootstrap
+
 PEAK_BARS = 64
 
 
@@ -115,10 +117,23 @@ def encode_clip(item: dict) -> tuple[str, dict]:
         ]
     )
 
-    stats = subprocess.run([
-        "ffmpeg", "-v", "error", "-i", str(mp3_path), "-af", "loudnorm=print_format=json:stats_file=-",
-        "-f", "null", "-",
-    ], capture_output=True, text=True, check=True)
+    stats = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(mp3_path),
+            "-af",
+            "loudnorm=print_format=json:stats_file=-",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     peak = float(json.loads(stats.stdout)["input_tp"])
     if not math.isfinite(peak) or peak > -1.0:
         raise ValueError(f"{mp3_path}: decoded peak {peak:.2f} dBTP exceeds the -1 dBTP delivery ceiling")

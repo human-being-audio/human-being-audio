@@ -9,6 +9,7 @@ Usage:
   python3 products/recoil/tools/assign_macros.py --rewrite
   python3 products/recoil/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys

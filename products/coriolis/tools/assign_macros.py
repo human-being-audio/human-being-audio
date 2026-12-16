@@ -10,6 +10,7 @@ Usage:
   python3 products/coriolis/tools/assign_macros.py --rewrite
   python3 products/coriolis/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
@@ -165,7 +166,11 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     elif e1 in ("Cavity", "Non-Lin Halo", "Vortex", "Micro-Pitch"):
         g3 = [
             route("Macro 3", f"node{k1}Rate", 0.58 if hero1["rate"] < 0.50 else -0.58),
-            route("Macro 3", f"node{k1}Feedback", away_from_zero(hero1["fb"], 0.52) if abs(hero1["fb"]) < 0.50 else toward_zero(hero1["fb"], 0.76)),
+            route(
+                "Macro 3",
+                f"node{k1}Feedback",
+                away_from_zero(hero1["fb"], 0.52) if abs(hero1["fb"]) < 0.50 else toward_zero(hero1["fb"], 0.76),
+            ),
             route("Macro 3", "width", -0.88 if width > 1.05 else 0.92),
         ]
     else:

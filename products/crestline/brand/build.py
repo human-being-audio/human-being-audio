@@ -12,6 +12,7 @@ flowing cleanly beneath the horizon in full ink. The editor draws the same mark 
 Run it after changing the mark:
   products/crestline/brand/build.py
 """
+
 import sys
 from pathlib import Path
 

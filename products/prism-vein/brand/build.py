@@ -10,6 +10,7 @@ glass, and leaves the right face as three veins of light fanning apart, the chor
 the middle of the square and of both faces; the middle vein carries straight on. ui/src/mark_geometry.h holds the same
 geometry for the editor's top bar. Run it after changing the mark: brand/build.py
 """
+
 import math
 import sys
 from pathlib import Path
@@ -20,11 +21,11 @@ import brand  # noqa: E402  # standalone uv script bootstrap
 
 STROKE = 30.0
 BASE, HEIGHT = 150.0, 176.0  # the prism, standing on its base, centred on the beam's line
-APEX = 140.0                 # the apex's x: left of centre, so the veins run long
-DOT = 27.0                   # where the beam meets the prism
-CLEAR = 34.0                 # how far the veins start off the right face (just clear of its ink)
-ALONG = 50.0                 # the outer veins' starts, either side of the middle one along the face
-FAN = 17.0                   # degrees between the veins
+APEX = 140.0  # the apex's x: left of centre, so the veins run long
+DOT = 27.0  # where the beam meets the prism
+CLEAR = 34.0  # how far the veins start off the right face (just clear of its ink)
+ALONG = 50.0  # the outer veins' starts, either side of the middle one along the face
+FAN = 17.0  # degrees between the veins
 
 
 def mark(pen: brand.Pen) -> str:
@@ -32,8 +33,8 @@ def mark(pen: brand.Pen) -> str:
     top, base = c - HEIGHT / 2, c + HEIGHT / 2
     prism = f"M{APEX:g},{top:g} L{APEX - BASE / 2:g},{base:g} L{APEX + BASE / 2:g},{base:g} Z"
     face = math.hypot(BASE / 2, HEIGHT)
-    down = (BASE / 2 / face, HEIGHT / face)        # along the right face, away from the apex
-    entry = APEX - BASE / 4                        # the left face's middle
+    down = (BASE / 2 / face, HEIGHT / face)  # along the right face, away from the apex
+    entry = APEX - BASE / 4  # the left face's middle
     out = APEX + BASE / 4 + CLEAR * face / HEIGHT  # level with the right face's middle, just clear of it
     end = brand.MARK - STROKE / 2
     body = pen.stroke(prism, STROKE, faded=True) + pen.stroke(f"M{STROKE / 2:g},{c:g} H{entry:g}", STROKE)

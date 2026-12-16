@@ -11,6 +11,7 @@ The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
   products/remanence/brand/build.py
 """
+
 import sys
 from pathlib import Path
 
@@ -27,10 +28,7 @@ TAPE_Y = 264.0
 
 
 def _circle_path(cx: float, cy: float, r: float) -> str:
-    return (
-        f"M{cx - r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx + r:g},{cy:g} "
-        f"A{r:g},{r:g} 0 1 0 {cx - r:g},{cy:g} Z"
-    )
+    return f"M{cx - r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx + r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx - r:g},{cy:g} Z"
 
 
 def mark(pen: brand.Pen) -> str:

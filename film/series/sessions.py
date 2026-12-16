@@ -22,9 +22,7 @@ FLAGSHIP = json.loads(Path("edit.json").read_text())
 
 
 def scripts():
-    return {
-        k: dict(v, name=RELEASED[k]) for k, v in json.loads((HERE / "direction.json").read_text()).items()
-    }
+    return {k: dict(v, name=RELEASED[k]) for k, v in json.loads((HERE / "direction.json").read_text()).items()}
 
 
 def chapters():

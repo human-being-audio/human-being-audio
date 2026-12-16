@@ -8,6 +8,7 @@
 The mark is the struck head: the drum's rim, its first nodal circle a step back, and a dot where it is
 struck, between the two (Strike Pos). Run it after changing the mark: brand/build.py
 """
+
 import math
 import sys
 from pathlib import Path
@@ -21,13 +22,16 @@ STROKE = 30.0
 
 def mark(pen: brand.Pen) -> str:
     c = brand.MARK / 2
-    rim = c - STROKE / 2                 # the rim's ink touches the square
-    nodal = rim * 0.45                   # the first nodal circle
-    at = (rim + nodal) / 2               # struck between the two, clear of both
+    rim = c - STROKE / 2  # the rim's ink touches the square
+    nodal = rim * 0.45  # the first nodal circle
+    at = (rim + nodal) / 2  # struck between the two, clear of both
     dot = (rim - nodal - STROKE) / 2 - 7.0
     angle = math.radians(-45.0)
-    return (pen.ring(c, c, rim, STROKE) + pen.ring(c, c, nodal, STROKE, faded=True)
-            + pen.dot(c + at * math.cos(angle), c + at * math.sin(angle), dot))
+    return (
+        pen.ring(c, c, rim, STROKE)
+        + pen.ring(c, c, nodal, STROKE, faded=True)
+        + pen.dot(c + at * math.cos(angle), c + at * math.sin(angle), dot)
+    )
 
 
 if __name__ == "__main__":

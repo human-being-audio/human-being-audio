@@ -1,4 +1,5 @@
 """Check the installed standalone's native editor against the actual JUCE client area."""
+
 import ctypes
 from ctypes.wintypes import HWND, POINT, RECT
 import sys

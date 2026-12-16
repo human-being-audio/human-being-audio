@@ -40,6 +40,7 @@ class ReleaseRecordTests(unittest.TestCase):
                 release.record(release.product("livecut-redux"), Path(tmp), "a" * 40)
             self.assertFalse((Path(tmp) / "release.json").exists())
 
+
 class StoreTierTests(unittest.TestCase):
     def test_every_product_has_a_known_tier_and_store_products_a_price(self):
         for slug, settings in release.PRODUCTS.items():
@@ -59,16 +60,24 @@ class StoreTierTests(unittest.TestCase):
         self.assertTrue(SOLD)
         for slug in SOLD:
             item = release.product(slug)
-            self.assertEqual(release.store_files(item), [item["assets"]["macos"], item["assets"]["windows"],
-                                                         item["assets"]["linux"]],
-                             "A paid product's Linux archive is sold with its macOS and Windows installers: "
-                             "studio.json's store.storePlatforms lists all three")
+            self.assertEqual(
+                release.store_files(item),
+                [item["assets"]["macos"], item["assets"]["windows"], item["assets"]["linux"]],
+                "A paid product's Linux archive is sold with its macOS and Windows installers: "
+                "studio.json's store.storePlatforms lists all three",
+            )
 
     def test_store_files_follow_the_drafts_record_not_mains_version(self):
         slug = SOLD[0]
-        metadata = {"product": slug, "version": "0.0.1",
-                    "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
-                                  "linux": {"file": "Old.tar.gz"}}}
+        metadata = {
+            "product": slug,
+            "version": "0.0.1",
+            "downloads": {
+                "macos": {"file": "Old.pkg"},
+                "windows": {"file": "Old.exe"},
+                "linux": {"file": "Old.tar.gz"},
+            },
+        }
         item = release.from_record(release.product(slug), metadata)
         self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe", "Old.tar.gz"])
         with self.assertRaises(ValueError):
@@ -76,9 +85,15 @@ class StoreTierTests(unittest.TestCase):
 
     def test_store_files_command_reads_the_drafts_record(self):
         slug = SOLD[0]
-        metadata = {"product": slug, "version": "0.0.1",
-                    "downloads": {"macos": {"file": "Old.pkg"}, "windows": {"file": "Old.exe"},
-                                  "linux": {"file": "Old.tar.gz"}}}
+        metadata = {
+            "product": slug,
+            "version": "0.0.1",
+            "downloads": {
+                "macos": {"file": "Old.pkg"},
+                "windows": {"file": "Old.exe"},
+                "linux": {"file": "Old.tar.gz"},
+            },
+        }
         with tempfile.TemporaryDirectory() as tmp:
             record = Path(tmp) / "release.json"
             record.write_text(json.dumps(metadata))
@@ -119,14 +134,20 @@ class ReleaseSelectorTests(unittest.TestCase):
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
         options = re.search(r"^\s+options:\s*\[([^\]]*)\]", workflow, re.M)
         self.assertIsNotNone(options, "release.yml product choice must stay a one-line options list")
-        self.assertEqual([slug.strip() for slug in options.group(1).split(",")], RELEASABLE,
-                         "release.yml's product options are studio.json's products in order, less those in "
-                         "development: add or remove the slug there")
+        self.assertEqual(
+            [slug.strip() for slug in options.group(1).split(",")],
+            RELEASABLE,
+            "release.yml's product options are studio.json's products in order, less those in "
+            "development: add or remove the slug there",
+        )
 
     def test_live_downloads_are_checked_only_for_a_product_with_a_plug_in_page(self):
         workflow = (release.ROOT / ".github/workflows/publish.yml").read_text()
-        self.assertIn("    if: needs.publish.outputs.listed == 'true'\n", workflow.split("  verify-downloads:\n", 1)[1],
-                      "publish.yml's verify-downloads job runs only when the publish job says the product is listed")
+        self.assertIn(
+            "    if: needs.publish.outputs.listed == 'true'\n",
+            workflow.split("  verify-downloads:\n", 1)[1],
+            "publish.yml's verify-downloads job runs only when the publish job says the product is listed",
+        )
         self.assertIn("  workflow_dispatch:", workflow)
         self.assertIn("  workflow_call:", workflow)
         self.assertIn("ACTION: ${{ inputs.action }}", workflow)
@@ -196,13 +217,31 @@ class ProductIdentityTests(unittest.TestCase):
             path = Path(tmp) / f"{name}.vst3"
             (path / "Contents/Resources").mkdir(parents=True, exist_ok=True)
             processor, controller = verify_product.class_ids(slug)
-            (path / "Contents/Resources/moduleinfo.json").write_text(json.dumps({
-                "Name": item["name"], "Version": item["version"],
-                "Factory Info": {"Vendor": publisher, "URL": release.STUDIO["website"]},
-                "Classes": [{"Category": "Audio Module Class", "CID": processor, "Vendor": publisher, "Name": item["name"]},
-                            {"Category": "Component Controller Class", "CID": controller, "Vendor": publisher,
-                             "Name": item["name"]}]}))
+            (path / "Contents/Resources/moduleinfo.json").write_text(
+                json.dumps(
+                    {
+                        "Name": item["name"],
+                        "Version": item["version"],
+                        "Factory Info": {"Vendor": publisher, "URL": release.STUDIO["website"]},
+                        "Classes": [
+                            {
+                                "Category": "Audio Module Class",
+                                "CID": processor,
+                                "Vendor": publisher,
+                                "Name": item["name"],
+                            },
+                            {
+                                "Category": "Component Controller Class",
+                                "CID": controller,
+                                "Vendor": publisher,
+                                "Name": item["name"],
+                            },
+                        ],
+                    }
+                )
+            )
             return path
+
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):
                 verify_product.verify("tract-form", bundle(tmp, "tract-form", "Tract Form"))
@@ -232,7 +271,7 @@ def juce_plugins(slug):
                 depth += {"(": 1, ")": -1}.get(text[end], 0)
                 end += 1
             relative = PurePosixPath(*Path(folder).relative_to(product).parts)
-            found[str(relative / f"{call[1]}_artefacts/Release")] = (path, call[1], text[call.end():end - 1], text)
+            found[str(relative / f"{call[1]}_artefacts/Release")] = (path, call[1], text[call.end() : end - 1], text)
     return found
 
 
@@ -249,42 +288,70 @@ class InstallerPluginTests(unittest.TestCase):
                 with self.subTest(product=slug, target=target):
                     plugin = listed.get(artifacts)
                     if plugin is None:
-                        self.fail(f"{where} builds {target}, which no {item['name']} installer holds: a product's "
-                                  f"installers hold its one plug-in, built from studio.json's products.{slug}. Make "
-                                  f"{target} a product of its own, or build it as a test target only.")
+                        self.fail(
+                            f"{where} builds {target}, which no {item['name']} installer holds: a product's "
+                            f"installers hold its one plug-in, built from studio.json's products.{slug}. Make "
+                            f"{target} a product of its own, or build it as a test target only."
+                        )
                     # JUCE builds no CLAP: hba_product's directory wraps each of its plug-ins in one (hba_clap_plugins).
-                    self.assertRegex(text, r"(?m)^[ \t]*hba_product\(",
-                                     f"{where}: {target} is in {item['name']}'s installers as a CLAP too, which only "
-                                     "the directory that calls hba_product builds (hba_clap_plugins in "
-                                     "cmake/StudioProduct.cmake): add the plug-in beside the product's own")
-                    for keyword, field in (("PRODUCT_NAME", "name"), ("BUNDLE_ID", "bundle"), ("PLUGIN_CODE", "pluginCode")):
-                        self.assertRegex(arguments, rf'\b{keyword}\s+"\$\{{HBA_{field}\}}"',
-                                         f"{where}: {target} takes its {keyword} from studio.json, ${{HBA_{field}}}, "
-                                         "the identity its installers and checks expect")
+                    self.assertRegex(
+                        text,
+                        r"(?m)^[ \t]*hba_product\(",
+                        f"{where}: {target} is in {item['name']}'s installers as a CLAP too, which only "
+                        "the directory that calls hba_product builds (hba_clap_plugins in "
+                        "cmake/StudioProduct.cmake): add the plug-in beside the product's own",
+                    )
+                    for keyword, field in (
+                        ("PRODUCT_NAME", "name"),
+                        ("BUNDLE_ID", "bundle"),
+                        ("PLUGIN_CODE", "pluginCode"),
+                    ):
+                        self.assertRegex(
+                            arguments,
+                            rf'\b{keyword}\s+"\$\{{HBA_{field}\}}"',
+                            f"{where}: {target} takes its {keyword} from studio.json, ${{HBA_{field}}}, "
+                            "the identity its installers and checks expect",
+                        )
                     formats = FORMATS.search(arguments)
                     juce = [fmt for fmt in plugin["formats"] if fmt != "CLAP"]
-                    self.assertEqual(formats[1].split() if formats else [], juce,
-                                     f"{where}: {item['name']}'s installers hold {target} as "
-                                     f"{' '.join(plugin['formats'])}; build exactly FORMATS {' '.join(juce)} "
-                                     "(hba_clap_plugins makes the CLAP)")
+                    self.assertEqual(
+                        formats[1].split() if formats else [],
+                        juce,
+                        f"{where}: {item['name']}'s installers hold {target} as "
+                        f"{' '.join(plugin['formats'])}; build exactly FORMATS {' '.join(juce)} "
+                        "(hba_clap_plugins makes the CLAP)",
+                    )
             for artifacts, plugin in listed.items():
                 with self.subTest(product=slug, plugin=plugin["name"]):
-                    self.assertIn(artifacts, built, f"studio.json gives {item['name']} the plug-in {plugin['name']}, but "
-                                                    f"nothing under products/{slug} builds {artifacts}. Build it, or "
-                                                    f"correct products.{slug}.artifacts.")
+                    self.assertIn(
+                        artifacts,
+                        built,
+                        f"studio.json gives {item['name']} the plug-in {plugin['name']}, but "
+                        f"nothing under products/{slug} builds {artifacts}. Build it, or "
+                        f"correct products.{slug}.artifacts.",
+                    )
 
     def test_plug_in_codes_follow_the_audio_unit_rules_and_no_two_plug_ins_share_an_identity(self):
         everything = []
         for slug in release.PRODUCTS:
             item = release.product(slug)
             found = release.plugins(item)
-            everything += [dict(plugin, manufacturer=item["manufacturerCode"],
-                                packages=release.mac_packages(slug, item["bundle"], found)) for plugin in found]
+            everything += [
+                dict(
+                    plugin,
+                    manufacturer=item["manufacturerCode"],
+                    packages=release.mac_packages(slug, item["bundle"], found),
+                )
+                for plugin in found
+            ]
         for plugin in everything:
             with self.subTest(plugin=plugin["name"]):
-                self.assertRegex(plugin["pluginCode"], r"^[A-Z][a-z0-9]{3}$",
-                                 f"{plugin['name']}'s pluginCode: an Audio Unit subtype has exactly one upper-case "
-                                 "letter, and GarageBand needs it first (JUCE's PLUGIN_CODE)")
+                self.assertRegex(
+                    plugin["pluginCode"],
+                    r"^[A-Z][a-z0-9]{3}$",
+                    f"{plugin['name']}'s pluginCode: an Audio Unit subtype has exactly one upper-case "
+                    "letter, and GarageBand needs it first (JUCE's PLUGIN_CODE)",
+                )
         for field in ("name", "key", "bundle"):
             values = [plugin[field] for plugin in everything]
             self.assertEqual(len(values), len(set(values)), f"two plug-ins share a {field}")
@@ -298,11 +365,20 @@ class InstallerPluginTests(unittest.TestCase):
     def test_a_products_installers_hold_its_one_plug_in_in_every_format(self):
         item = release.product("tract-form")
         found = release.plugins(item)
-        self.assertEqual([(plugin["key"], plugin["name"], plugin["formats"]) for plugin in found],
-                         [("tract-form", "Tract Form", list(release.FORMATS))])
-        self.assertEqual([file for _, file in release.mac_packages("tract-form", item["bundle"], found)],
-                         ["tract-form-vst3.pkg", "tract-form-au.pkg", "tract-form-clap.pkg", "tract-form-app.pkg",
-                          "tract-form-notices.pkg"])
+        self.assertEqual(
+            [(plugin["key"], plugin["name"], plugin["formats"]) for plugin in found],
+            [("tract-form", "Tract Form", list(release.FORMATS))],
+        )
+        self.assertEqual(
+            [file for _, file in release.mac_packages("tract-form", item["bundle"], found)],
+            [
+                "tract-form-vst3.pkg",
+                "tract-form-au.pkg",
+                "tract-form-clap.pkg",
+                "tract-form-app.pkg",
+                "tract-form-notices.pkg",
+            ],
+        )
         self.assertEqual(release.plugins(release.product("livecut-redux"))[0]["artifacts"], "Livecut_artefacts/Release")
         self.assertEqual(release.plugin_named(item, "Tract Form"), found[0])
         with self.assertRaisesRegex(ValueError, "pass the product's own bundle, Tract Form.vst3"):
@@ -314,9 +390,12 @@ class InstallerPluginTests(unittest.TestCase):
         downloads = {"linux": {"file": "Tract-Form-2.1.1.tar.gz"}}
         old = release.from_record(item, dict(product="tract-form", version="2.1.1", downloads=downloads))
         self.assertEqual([plugin["formats"] for plugin in release.plugins(old)], [["VST3", "AU", "Standalone"]])
-        self.assertEqual(release.installs(release.plugins(old)[0], "windows"), "the VST3 plug-in and the standalone app")
-        new = release.from_record(item, dict(product="tract-form", version="2.2.0", downloads=downloads,
-                                             formats=list(release.FORMATS)))
+        self.assertEqual(
+            release.installs(release.plugins(old)[0], "windows"), "the VST3 plug-in and the standalone app"
+        )
+        new = release.from_record(
+            item, dict(product="tract-form", version="2.2.0", downloads=downloads, formats=list(release.FORMATS))
+        )
         self.assertEqual([plugin["formats"] for plugin in release.plugins(new)], [list(release.FORMATS)])
         with self.assertRaises(ValueError):
             release.from_record(item, dict(product="tract-form", version="2.2.0", downloads=downloads, formats=["AAX"]))
@@ -331,7 +410,9 @@ class InstallerPluginTests(unittest.TestCase):
 
     def test_installs_names_what_each_platforms_installer_puts_in_place(self):
         own = release.plugins(release.product("tract-form"))[0]
-        self.assertEqual(release.installs(own, "macos"), "the Audio Unit, VST3 and CLAP plug-ins and the standalone app")
+        self.assertEqual(
+            release.installs(own, "macos"), "the Audio Unit, VST3 and CLAP plug-ins and the standalone app"
+        )
         self.assertEqual(release.installs(own, "windows"), "the VST3 and CLAP plug-ins and the standalone app")
         self.assertEqual(release.installs(dict(own, formats=["VST3"]), "linux"), "the VST3 plug-in")
 
@@ -364,10 +445,12 @@ class InstallerPluginTests(unittest.TestCase):
 
     def test_windows_installer_installs_and_removes_the_plug_in_and_any_manual(self):
         plugin = release.plugins(release.product("tract-form"))[0]
-        self.assertEqual(release.nsis(plugin, "C:\\work\\Tract Form manual.html"),
-                         "; Generated by factory/release/release.py from studio.json. Do not edit.\n"
-                         '!define INSTALLS "the VST3 and CLAP plug-ins and the standalone app"\n'
-                         '!define MANUAL "C:\\work\\Tract Form manual.html"\n')
+        self.assertEqual(
+            release.nsis(plugin, "C:\\work\\Tract Form manual.html"),
+            "; Generated by factory/release/release.py from studio.json. Do not edit.\n"
+            '!define INSTALLS "the VST3 and CLAP plug-ins and the standalone app"\n'
+            '!define MANUAL "C:\\work\\Tract Form manual.html"\n',
+        )
         self.assertNotIn("MANUAL", release.nsis(plugin, None))
         nsi = (release.HERE / "windows.nsi").read_text(encoding="utf-8-sig")
         self.assertLess(nsi.index('!include "$%PRODUCT_NSH%"'), nsi.index("${INSTALLS}"))
@@ -377,10 +460,14 @@ class InstallerPluginTests(unittest.TestCase):
         self.assertIn('SetOutPath "$COMMONFILES64\\CLAP"', install)
         self.assertIn(r'File "$%PAYLOAD%\CLAP\${NAME}.clap"', install)
         self.assertIn(r'Delete "$COMMONFILES64\CLAP\${NAME}.clap"', uninstall)
-        self.assertEqual(release.sign_list([plugin], "D:\\payload"),
-                         ["D:\\payload\\Standalone\\Tract Form.exe",
-                          "D:\\payload\\VST3\\Tract Form.vst3\\Contents\\x86_64-win\\Tract Form.vst3",
-                          "D:\\payload\\CLAP\\Tract Form.clap"])
+        self.assertEqual(
+            release.sign_list([plugin], "D:\\payload"),
+            [
+                "D:\\payload\\Standalone\\Tract Form.exe",
+                "D:\\payload\\VST3\\Tract Form.vst3\\Contents\\x86_64-win\\Tract Form.vst3",
+                "D:\\payload\\CLAP\\Tract Form.clap",
+            ],
+        )
 
     def test_mac_distribution_requires_macos_minimum_and_offers_selectable_formats(self):
         expected_min = release.macos_min_version()
@@ -399,23 +486,40 @@ class InstallerPluginTests(unittest.TestCase):
                 self.assertEqual(outline, ["au", "vst3", "clap", "app", "notices"])
                 choices = {c.get("id"): c for c in root.findall("choice")}
                 for fmt_id in ("au", "vst3", "clap", "app"):
-                    self.assertEqual((choices[fmt_id].get("visible"), choices[fmt_id].get("start_selected")),
-                                     ("true", "true"))
-                self.assertEqual((choices["notices"].get("visible"), choices["notices"].get("enabled"),
-                                  choices["notices"].get("selected")), ("false", "false", "true"))
-                self.assertEqual([ref.get("id") for ref in choices["au"].findall("pkg-ref")],
-                                 [f"{p['bundle']}.au" for p in found if "AU" in p["formats"]])
-                self.assertEqual([ref.get("id") for ref in choices["vst3"].findall("pkg-ref")],
-                                 [f"{p['bundle']}.vst3" for p in found if "VST3" in p["formats"]])
-                self.assertEqual([ref.get("id") for ref in choices["clap"].findall("pkg-ref")],
-                                 [f"{p['bundle']}.clap" for p in found])
-                self.assertEqual([ref.get("id") for ref in choices["app"].findall("pkg-ref")],
-                                 [f"{p['bundle']}.app" for p in found if "Standalone" in p["formats"]])
-                self.assertEqual([ref.get("id") for ref in choices["notices"].findall("pkg-ref")],
-                                 [f"{item['bundle']}.notices"])
+                    self.assertEqual(
+                        (choices[fmt_id].get("visible"), choices[fmt_id].get("start_selected")), ("true", "true")
+                    )
+                self.assertEqual(
+                    (
+                        choices["notices"].get("visible"),
+                        choices["notices"].get("enabled"),
+                        choices["notices"].get("selected"),
+                    ),
+                    ("false", "false", "true"),
+                )
+                self.assertEqual(
+                    [ref.get("id") for ref in choices["au"].findall("pkg-ref")],
+                    [f"{p['bundle']}.au" for p in found if "AU" in p["formats"]],
+                )
+                self.assertEqual(
+                    [ref.get("id") for ref in choices["vst3"].findall("pkg-ref")],
+                    [f"{p['bundle']}.vst3" for p in found if "VST3" in p["formats"]],
+                )
+                self.assertEqual(
+                    [ref.get("id") for ref in choices["clap"].findall("pkg-ref")],
+                    [f"{p['bundle']}.clap" for p in found],
+                )
+                self.assertEqual(
+                    [ref.get("id") for ref in choices["app"].findall("pkg-ref")],
+                    [f"{p['bundle']}.app" for p in found if "Standalone" in p["formats"]],
+                )
+                self.assertEqual(
+                    [ref.get("id") for ref in choices["notices"].findall("pkg-ref")], [f"{item['bundle']}.notices"]
+                )
                 refs = {ref.get("id"): (ref.text, ref.get("version")) for ref in root.findall("pkg-ref")}
-                expected_refs = {ident: (file, item["version"])
-                                 for ident, file in release.mac_packages(slug, item["bundle"], found)}
+                expected_refs = {
+                    ident: (file, item["version"]) for ident, file in release.mac_packages(slug, item["bundle"], found)
+                }
                 self.assertEqual(refs, expected_refs)
 
         with redirect_stdout(io.StringIO()) as out:
@@ -428,46 +532,77 @@ class InstallerPluginTests(unittest.TestCase):
 
     def test_windows_checks_the_editor_in_its_actual_host(self):
         script = (release.HERE / "windows-test.ps1").read_text()
-        self.assertIn("if ($env:PRODUCT -eq 'afterbar')", script,
-                      "Afterbar draws in JUCE's window. Check its accessible controls instead of requiring a Visage HWND.")
+        self.assertIn(
+            "if ($env:PRODUCT -eq 'afterbar')",
+            script,
+            "Afterbar draws in JUCE's window. Check its accessible controls instead of requiring a Visage HWND.",
+        )
         self.assertIn('& "$PSScriptRoot/afterbar-editor.ps1" $standalone.MainWindowHandle', script)
-        self.assertIn('python factory/release/verify_windows_editor.py $standalone.MainWindowHandle', script)
+        self.assertIn("python factory/release/verify_windows_editor.py $standalone.MainWindowHandle", script)
 
     def test_every_packager_and_check_takes_the_plug_ins_from_release_py(self):
         # Each holds or checks the plug-in only as the list gives it, with the formats its release recorded.
         wiring = {
-            "factory/release/macos-components.sh": ['python3 "$repo/factory/release/release.py" plugins "$PRODUCT"',
-                                                    "done 3< <(plugin_list)"],
-            "factory/release/macos-bundle.sh": ['bundle.py" product-plugins "$manifest" "$slug"',
-                                                'PLUGIN_LIST="$work/plugins-$slug"'],
-            "factory/release/macos.sh": ['python3 "$repo/factory/release/release.py" mac-distribution "$PRODUCT" > "$work/distribution.xml"'],
-            "factory/release/notarize.sh": ['macos.sh "$PAYLOAD"', 'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
+            "factory/release/macos-components.sh": [
+                'python3 "$repo/factory/release/release.py" plugins "$PRODUCT"',
+                "done 3< <(plugin_list)",
+            ],
+            "factory/release/macos-bundle.sh": [
+                'bundle.py" product-plugins "$manifest" "$slug"',
+                'PLUGIN_LIST="$work/plugins-$slug"',
+            ],
+            "factory/release/macos.sh": [
+                'python3 "$repo/factory/release/release.py" mac-distribution "$PRODUCT" > "$work/distribution.xml"'
+            ],
+            "factory/release/notarize.sh": [
+                'macos.sh "$PAYLOAD"',
+                'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")',
+            ],
             "factory/release/linux.sh": ['done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
             "factory/release/linux-bundle.sh": ['bundle.py" plugins "$manifest"'],
             "factory/release/macos-bundle-test.sh": ['bundle.py" plugins "$manifest"'],
             "factory/release/windows-test.ps1": ["python factory/release/release.py plugins $env:PRODUCT"],
-            "factory/release/windows-bundle-test.ps1": ["$product.plugins",
-                                                        "bundle.py product-plugins $Manifest $first.slug"],
+            "factory/release/windows-bundle-test.ps1": [
+                "$product.plugins",
+                "bundle.py product-plugins $Manifest $first.slug",
+            ],
             ".github/workflows/release.yml": [
-                '"$PY" factory/release/release.py stage "$PRODUCT"', '"$PY" factory/release/release.py sign-list "$PRODUCT"',
-                "files: ${{ steps.payload.outputs.files }}", "python factory/release/release.py nsis $env:PRODUCT",
-                'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'],
-            ".github/workflows/bundle.yml": ["PLUGINS: ${{ toJSON(matrix.product.plugins) }}",
-                                             'bundle.py plugins "$RUNNER_TEMP/bundle.json"'],
+                '"$PY" factory/release/release.py stage "$PRODUCT"',
+                '"$PY" factory/release/release.py sign-list "$PRODUCT"',
+                "files: ${{ steps.payload.outputs.files }}",
+                "python factory/release/release.py nsis $env:PRODUCT",
+                'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")',
+            ],
+            ".github/workflows/bundle.yml": [
+                "PLUGINS: ${{ toJSON(matrix.product.plugins) }}",
+                'bundle.py plugins "$RUNNER_TEMP/bundle.json"',
+            ],
         }
         for name, uses in wiring.items():
             text = (release.ROOT / name).read_text(encoding="utf-8-sig")
             for use in uses:
                 with self.subTest(file=name, use=use):
-                    self.assertIn(use, text, f"{name} must take the product's plug-ins from release.py (plugins, "
-                                             "mac-distribution, stage, sign-list or nsis) or the bundle manifest, so its "
-                                             "installers hold every plug-in the product builds")
+                    self.assertIn(
+                        use,
+                        text,
+                        f"{name} must take the product's plug-ins from release.py (plugins, "
+                        "mac-distribution, stage, sign-list or nsis) or the bundle manifest, so its "
+                        "installers hold every plug-in the product builds",
+                    )
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
-        self.assertEqual(workflow.count('done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'), 2,
-                         "release.yml validates every plug-in on macOS and on Linux")
-        self.assertNotIn("$ARTIFACTS", "".join((release.HERE / name).read_text(encoding="utf-8-sig")
-                                               for name in ("linux.sh", "windows.nsi", "notarize.sh")),
-                         "the packagers read the staged payload ($PAYLOAD), which holds every plug-in")
+        self.assertEqual(
+            workflow.count('done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'),
+            2,
+            "release.yml validates every plug-in on macOS and on Linux",
+        )
+        self.assertNotIn(
+            "$ARTIFACTS",
+            "".join(
+                (release.HERE / name).read_text(encoding="utf-8-sig")
+                for name in ("linux.sh", "windows.nsi", "notarize.sh")
+            ),
+            "the packagers read the staged payload ($PAYLOAD), which holds every plug-in",
+        )
 
 
 if __name__ == "__main__":

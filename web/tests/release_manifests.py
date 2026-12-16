@@ -1,4 +1,5 @@
 """Write the factory's manifests for small test packages of every released product to stdout."""
+
 import json
 from pathlib import Path
 import sys

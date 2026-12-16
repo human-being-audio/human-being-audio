@@ -58,9 +58,7 @@ def setup():
     r.compositor_device = "GPU"
     group = bpy.data.node_groups.new("Halation", "CompositorNodeTree")
     scene.compositing_node_group = group
-    group.interface.new_socket(
-        name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
-    )
+    group.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     view = group.nodes.new("CompositorNodeRLayers")
     view.location.x = -250
     bloom = group.nodes.new("CompositorNodeGlare")
@@ -149,11 +147,7 @@ def sculpture():
         (-0.017, 0.718, 1),
     ]
     n = 384
-    vertices = [
-        (x, r * cos(tau * i / n), r * sin(tau * i / n))
-        for x, r, _ in profile
-        for i in range(n)
-    ]
+    vertices = [(x, r * cos(tau * i / n), r * sin(tau * i / n)) for x, r, _ in profile for i in range(n)]
     faces = []
     for j in range(len(profile)):
         a, b = n * j, n * ((j + 1) % len(profile))
@@ -175,9 +169,7 @@ def sculpture():
     profile_check = bmesh.new()
     profile_check.from_mesh(mesh)
     assert all(e.is_manifold for e in profile_check.edges), "Close the turned profile"
-    assert profile_check.calc_volume(signed=True) < 0, (
-        "Keep the inward winding of the two-sided production material"
-    )
+    assert profile_check.calc_volume(signed=True) < 0, "Keep the inward winding of the two-sided production material"
     profile_check.free()
     bpy.context.view_layer.update()
     objs = []
@@ -201,9 +193,7 @@ def pose(clip, i, objs):
     cam = scene.camera
     pos, target, roll, focus, aperture = camera(clip, i)
     cam.location = pos
-    rotation = (Vector(target) - Vector(pos)).to_track_quat("-Z", "Y") @ Quaternion(
-        (0, 0, 1), roll
-    )
+    rotation = (Vector(target) - Vector(pos)).to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), roll)
     if rotation.dot(cam.rotation_quaternion) < 0:
         rotation.negate()
     cam.rotation_quaternion = rotation

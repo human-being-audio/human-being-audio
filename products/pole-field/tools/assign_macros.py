@@ -37,8 +37,26 @@ LATE = [[0.0, 0.0, 0.0, "smooth"], [0.55, 0.32, 0.0, "smooth"], [1.0, 1.0, 0.0, 
 # the macros; the cube, topology, poles, routing, shaper, drive position, sub lock, limit, quality, glide and every
 # on/shape/length choice are not destinations).
 VALID_DESTS = {
-    "morphX", "morphY", "morphZ", "freq", "res", "transform", "spread", "mix", "drive", "asym", "fmAmount",
-    "subSplit", "fit", "inputGain", "outputGain", "ceiling", "motion", "envSens", "envAttack", "envRelease",
+    "morphX",
+    "morphY",
+    "morphZ",
+    "freq",
+    "res",
+    "transform",
+    "spread",
+    "mix",
+    "drive",
+    "asym",
+    "fmAmount",
+    "subSplit",
+    "fit",
+    "inputGain",
+    "outputGain",
+    "ceiling",
+    "motion",
+    "envSens",
+    "envAttack",
+    "envRelease",
     *(f"mod{m}{f}" for m in range(1, 5) for f in ("Speed", "Phase", "Depth", "Hz", "Sustain", "Swing")),
 }
 
@@ -291,8 +309,14 @@ MACROS = {
         m("Carve", transform=-0.8),
         m("Lift", freq=0.125),
         m("Heat", drive=1.0, outputGain=-0.2),
-        m("Tide", motion=(1.0, EARLY), mod1Speed=(0.5, LATE), mod2Speed=(0.5, LATE), mod3Speed=(0.5, LATE),
-          mod4Speed=(0.5, LATE)),
+        m(
+            "Tide",
+            motion=(1.0, EARLY),
+            mod1Speed=(0.5, LATE),
+            mod2Speed=(0.5, LATE),
+            mod3Speed=(0.5, LATE),
+            mod4Speed=(0.5, LATE),
+        ),
         m("Fizz", fmAmount=1.0),
         m("Width", spread=1.0),
     ],
@@ -422,8 +446,14 @@ MACROS = {
         m("Shimmer", fmAmount=1.0),
         m("Lift", freq=0.125),
         m("Warmth", drive=1.0, outputGain=-0.25),
-        m("Drift", motion=(1.0, EARLY), mod1Speed=(0.5, LATE), mod2Speed=(0.5, LATE), mod3Speed=(0.5, LATE),
-          mod4Speed=(0.5, LATE)),
+        m(
+            "Drift",
+            motion=(1.0, EARLY),
+            mod1Speed=(0.5, LATE),
+            mod2Speed=(0.5, LATE),
+            mod3Speed=(0.5, LATE),
+            mod4Speed=(0.5, LATE),
+        ),
         m("Soft", res=-1.0),
         m("Width", spread=1.0),
     ],
@@ -555,5 +585,6 @@ def rewritten(name, preset):
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS,
-                  default="rewrite"))
+    sys.exit(
+        main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS, default="rewrite")
+    )

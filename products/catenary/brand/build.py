@@ -9,6 +9,7 @@ The mark is a suspended catenary arch anchored between twin architectural tensio
 counter-phase harmonic nodal curve with focal resonance nodes at the suspension anchors and central vertex.
 The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 """
+
 import math
 import sys
 from pathlib import Path

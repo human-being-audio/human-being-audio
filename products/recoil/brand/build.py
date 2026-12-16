@@ -12,6 +12,7 @@ The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
   products/recoil/brand/build.py
 """
+
 import sys
 from pathlib import Path
 

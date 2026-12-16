@@ -40,6 +40,7 @@ running them. Times are printed on the owner's clock, America/New_York.
 
 Every read goes through gh (GH_REPO, else studio.json's repository). Python 3.9, standard library.
 """
+
 import argparse
 import collections
 import contextlib
@@ -75,8 +76,10 @@ ISSUE_PREFIX = "Merge queue: "
 ALARMS = {"main is red", "stalled", "failing"}
 # A pull request's own run can be built against an older main, so it doesn't prove the branch against the
 # shared-kit APIs and repo rules that pull requests ahead of it in the queue changed.
-PROVE = ("run `python3 -m unittest discover -s factory/quality` and build the product (the pull request's own run "
-         "doesn't prove the branch against current main)")
+PROVE = (
+    "run `python3 -m unittest discover -s factory/quality` and build the product (the pull request's own run "
+    "doesn't prove the branch against current main)"
+)
 EXIT = {"moving": 0, "waiting on runners": 0, "main is red": 1, "stalled": 1, "failing": 1, "unreadable": 2}
 # The workflow whose runs on the branch main build every product. Pull requests and the merge queue run it on
 # other refs.
@@ -116,8 +119,11 @@ def pr_of(branch):
 
 def latest_run(number, runs, since=None):
     """The newest merge-group run for pull request `number`, created no earlier than `since` less RUN_SLACK."""
-    mine = [run for run in runs if pr_of(run["branch"]) == number
-            and (since is None or parse_time(run["created"]) >= since - RUN_SLACK)]
+    mine = [
+        run
+        for run in runs
+        if pr_of(run["branch"]) == number and (since is None or parse_time(run["created"]) >= since - RUN_SLACK)
+    ]
     return max(mine, key=lambda run: run["created"], default=None)
 
 
@@ -161,8 +167,10 @@ def tally(jobs):
 
 
 def describe(counts):
-    return ", ".join(f"{name} {running} running, {waiting} waiting"
-                     for name, (running, waiting) in sorted(counts.items())) or "no jobs waiting or running"
+    return (
+        ", ".join(f"{name} {running} running, {waiting} waiting" for name, (running, waiting) in sorted(counts.items()))
+        or "no jobs waiting or running"
+    )
 
 
 def minutes_since(then, now):
@@ -230,8 +238,13 @@ def holders(snapshot):
 
 def answered(main_runs, jobs):
     """main's finished builds that say whether main works: not the cancelled, nor one whose jobs found no runner."""
-    return [run for run in main_runs or [] if run["status"] == "completed" and run.get("conclusion") not in NO_ANSWER
-            and not no_runner(jobs.get(run["id"]))]
+    return [
+        run
+        for run in main_runs or []
+        if run["status"] == "completed"
+        and run.get("conclusion") not in NO_ANSWER
+        and not no_runner(jobs.get(run["id"]))
+    ]
 
 
 def red_run(main_runs, jobs):
@@ -289,51 +302,73 @@ def assess(snapshot):
             elif entry["state"] == "UNMERGEABLE":
                 failures.append(f"#{entry['number']} in the queue is unmergeable")
     for pr, job in ejected(snapshot) or []:
-        failures.append(f"#{pr['number']} was ejected from the queue (auto-merge is off): its merge-group run "
-                        f"failed at {job}")
+        failures.append(
+            f"#{pr['number']} was ejected from the queue (auto-merge is off): its merge-group run failed at {job}"
+        )
     last = snapshot["last_merge"]
     held, branches = holders(snapshot)
     starved = starving(snapshot, held, branches)
     stall, since = None, stalled_since(snapshot)
     if since is not None and minutes_since(since, now) >= STALL_MINUTES:
         first = min(parse_time(entry["enqueued"]) for entry in queue)
-        stall = (f"{len(queue)} pull request{'s' * (len(queue) != 1)} queued, the first since {clock(first)}, and "
-                 f"nothing merged to main since {clock(last)}")
+        stall = (
+            f"{len(queue)} pull request{'s' * (len(queue) != 1)} queued, the first since {clock(first)}, and "
+            f"nothing merged to main since {clock(last)}"
+        )
     broken = red_run(snapshot["main_runs"], snapshot["jobs"])
     if broken:
         failed = run_failed(broken, snapshot["jobs"].get(broken["id"]))
         first_line = (broken.get("title") or "").splitlines()[0] if broken.get("title") else "its commit"
-        return Verdict("main is red", f"main's build of {broken['sha'][:8]} ({first_line}) failed at "
-                       f"{', '.join(failed) or 'the run'}",
-                       f"before anything else merges, its author fixes forward or reverts {broken['sha'][:8]}, and "
-                       "tells the owner: a merge on top of a red main hides which commit broke it")
+        return Verdict(
+            "main is red",
+            f"main's build of {broken['sha'][:8]} ({first_line}) failed at {', '.join(failed) or 'the run'}",
+            f"before anything else merges, its author fixes forward or reverts {broken['sha'][:8]}, and "
+            "tells the owner: a merge on top of a red main hides which commit broke it",
+        )
     if failures:
-        return Verdict("failing", "; ".join(failures + ([stall] if stall else [])),
-                       "a pull request is its author's until it is on main: read the failed job, merge origin/main, "
-                       f"{PROVE}, fix, push and enable auto-merge again (an ejected pull request has auto-merge off "
-                       "and nothing else says so)" + ("; with pull requests waiting, an hour without a merge is an "
-                                                       "alarm: tell the owner" if stall else ""))
+        return Verdict(
+            "failing",
+            "; ".join(failures + ([stall] if stall else [])),
+            "a pull request is its author's until it is on main: read the failed job, merge origin/main, "
+            f"{PROVE}, fix, push and enable auto-merge again (an ejected pull request has auto-merge off "
+            "and nothing else says so)"
+            + ("; with pull requests waiting, an hour without a merge is an alarm: tell the owner" if stall else ""),
+        )
     if stall:
         down = outage(snapshot)
-        action = (f"GitHub reports Actions {down} (githubstatus.com), so there is nothing here to fix: tell the "
-                  "owner, and when it clears close and reopen any pull request that got no run" if down
-                  else f"pull-request runs on {starved} hold runners the queue needs: tell the owner, whose call it "
-                  "is to cancel them; don't re-run or push pull requests that build every product meanwhile" if starved
-                  else "with pull requests waiting, an hour without a merge is an alarm: read the first entry's run "
-                  "and tell the owner")
+        action = (
+            f"GitHub reports Actions {down} (githubstatus.com), so there is nothing here to fix: tell the "
+            "owner, and when it clears close and reopen any pull request that got no run"
+            if down
+            else f"pull-request runs on {starved} hold runners the queue needs: tell the owner, whose call it "
+            "is to cancel them; don't re-run or push pull requests that build every product meanwhile"
+            if starved
+            else "with pull requests waiting, an hour without a merge is an alarm: read the first entry's run "
+            "and tell the owner"
+        )
         return Verdict("stalled", stall, action)
     if snapshot["unread"]:
-        return Verdict("unreadable", "couldn't read " + "; ".join(snapshot["unread"]),
-                       "check gh auth status and run this again; until it reads, the queue's state is unknown")
+        return Verdict(
+            "unreadable",
+            "couldn't read " + "; ".join(snapshot["unread"]),
+            "check gh auth status and run this again; until it reads, the queue's state is unknown",
+        )
     if starved:
-        return Verdict("waiting on runners", f"pull-request runs on {starved} hold macOS or other runners the "
-                       "queue's jobs wait for", "don't re-run or push pull requests that build every product until "
-                       "the queue drains; cancelling or re-running another agent's run is the owner's call")
+        return Verdict(
+            "waiting on runners",
+            f"pull-request runs on {starved} hold macOS or other runners the queue's jobs wait for",
+            "don't re-run or push pull requests that build every product until "
+            "the queue drains; cancelling or re-running another agent's run is the owner's call",
+        )
     if not queue:
         return Verdict("moving", "the queue is empty", f"before enabling auto-merge, merge origin/main, {PROVE}")
-    return Verdict("moving", f"{len(queue)} queued, last merge {minutes_since(last, now)} minutes ago",
-                   "a pull request is its author's until it is on main: run this again when notified, and before "
-                   f"enabling auto-merge on another, merge origin/main, {PROVE}")
+    return Verdict(
+        "moving",
+        f"{len(queue)} queued, last merge {minutes_since(last, now)} minutes ago",
+        "a pull request is its author's until it is on main: run this again when notified, and before "
+        f"enabling auto-merge on another, merge origin/main, {PROVE}",
+    )
+
 
 def starving(snapshot, held, branches):
     """The pull-request branches running jobs on a platform where a queue entry's jobs wait, or ""."""
@@ -347,12 +382,17 @@ def starving(snapshot, held, branches):
 
 def screen(snapshot, verdict):
     now, last = snapshot["now"], snapshot["last_merge"]
-    lines = [f"Last merge to main: {minutes_since(last, now)} minutes ago ({clock(last, '%H:%M %Z')})" if last
-             else "Last merge to main: unread"]
+    lines = [
+        f"Last merge to main: {minutes_since(last, now)} minutes ago ({clock(last, '%H:%M %Z')})"
+        if last
+        else "Last merge to main: unread"
+    ]
     down = outage(snapshot)
     if down:
-        lines.append(f"GitHub Actions: {down} (githubstatus.com). Runs may not start, and a pull request opened "
-                     "meanwhile may get none: when it clears, close and reopen it")
+        lines.append(
+            f"GitHub Actions: {down} (githubstatus.com). Runs may not start, and a pull request opened "
+            "meanwhile may get none: when it clears, close and reopen it"
+        )
     main_runs = snapshot["main_runs"]
     if main_runs is None:
         lines.append("Main's builds: unread")
@@ -360,17 +400,24 @@ def screen(snapshot, verdict):
         broken = red_run(main_runs, snapshot["jobs"])
         finished = answered(main_runs, snapshot["jobs"])
         newest = broken or max(finished, key=lambda run: run["created"], default=None)
-        lines.append(f"Main: red since {newest['sha'][:8]}" if broken else
-                     f"Main: green (newest finished build, {newest['sha'][:8]}, passed)" if newest
-                     else "Main: no finished build to judge")
+        lines.append(
+            f"Main: red since {newest['sha'][:8]}"
+            if broken
+            else f"Main: green (newest finished build, {newest['sha'][:8]}, passed)"
+            if newest
+            else "Main: no finished build to judge"
+        )
         head = snapshot.get("main_sha")
         if head and main_runs and not any(run["sha"] == head for run in finished):
             started = max(main_runs, key=lambda run: run["created"])
-            lines.append(f"  main's head {head[:8]} has no finished build; the newest started "
-                         f"{minutes_since(parse_time(started['created']), now)} minutes ago")
+            lines.append(
+                f"  main's head {head[:8]} has no finished build; the newest started "
+                f"{minutes_since(parse_time(started['created']), now)} minutes ago"
+            )
     if snapshot.get("daily"):
-        lines.append("Daily runs: " + "; ".join(daily_line(workflow, runs, now)
-                                                for workflow, runs in snapshot["daily"].items()))
+        lines.append(
+            "Daily runs: " + "; ".join(daily_line(workflow, runs, now) for workflow, runs in snapshot["daily"].items())
+        )
     queue = snapshot["queue"]
     if queue is None:
         lines.append("Queue: unread")
@@ -417,8 +464,10 @@ def daily_line(workflow, runs, now):
     if not runs:
         return f"{workflow} never ran on main"
     newest = max(runs, key=lambda run: run["created"])
-    return (f"{workflow} started {minutes_since(parse_time(newest['created']), now) // 60} hours ago "
-            f"({newest['conclusion'] or newest['status']})")
+    return (
+        f"{workflow} started {minutes_since(parse_time(newest['created']), now) // 60} hours ago "
+        f"({newest['conclusion'] or newest['status']})"
+    )
 
 
 def verdict_line(verdict, found=None):
@@ -426,10 +475,15 @@ def verdict_line(verdict, found=None):
     They change no verdict: the merge queue's alarm issue is kept from the verdict alone."""
     line = f"Verdict: {verdict.kind}: {verdict.reason}. Next: {verdict.action}."
     if found and found["pairs"]:
-        pairs = "; ".join(f"#{pair.later['number']} takes in #{pair.first['number']} ({len(pair.files)} "
-                          f"file{'s' * (len(pair.files) != 1)})" for pair in found["pairs"])
-        line += (f" Conflicts: {pairs}. Before it queues, each later pull request merges the earlier one's branch "
-                 "with rerere in a scratch worktree, or waits for it to land, as its comment says.")
+        pairs = "; ".join(
+            f"#{pair.later['number']} takes in #{pair.first['number']} ({len(pair.files)} "
+            f"file{'s' * (len(pair.files) != 1)})"
+            for pair in found["pairs"]
+        )
+        line += (
+            f" Conflicts: {pairs}. Before it queues, each later pull request merges the earlier one's branch "
+            "with rerere in a scratch worktree, or waits for it to land, as its comment says."
+        )
     return line
 
 
@@ -465,16 +519,37 @@ RUN_FIELDS = "databaseId,event,status,conclusion,headBranch,createdAt,headSha,di
 
 
 def runs_of(rows):
-    return [{"id": row["databaseId"], "event": row["event"], "status": row["status"], "conclusion": row["conclusion"],
-             "branch": row["headBranch"], "created": row["createdAt"], "sha": row.get("headSha", ""),
-             "title": row.get("displayTitle", "")} for row in rows]
+    return [
+        {
+            "id": row["databaseId"],
+            "event": row["event"],
+            "status": row["status"],
+            "conclusion": row["conclusion"],
+            "branch": row["headBranch"],
+            "created": row["createdAt"],
+            "sha": row.get("headSha", ""),
+            "title": row.get("displayTitle", ""),
+        }
+        for row in rows
+    ]
 
 
 def read(repo, now, run=gh):
     """Everything assess() needs, read with gh. What can't be read is None and named in "unread"."""
     owner, name = repo.split("/")
-    snapshot = {"now": now, "last_merge": None, "queue": None, "queue_runs": None, "active_runs": None,
-                "open_prs": None, "main_runs": None, "main_sha": None, "actions": None, "jobs": {}, "unread": []}
+    snapshot = {
+        "now": now,
+        "last_merge": None,
+        "queue": None,
+        "queue_runs": None,
+        "active_runs": None,
+        "open_prs": None,
+        "main_runs": None,
+        "main_sha": None,
+        "actions": None,
+        "jobs": {},
+        "unread": [],
+    }
 
     def attempt(what, read_it):
         try:
@@ -486,45 +561,123 @@ def read(repo, now, run=gh):
     def last_merge():
         # The queue dates an entry's commit when it is queued, an hour early under load (measured 2026-12-07:
         # 53 minutes), so the pull request's own merge time is read first.
-        merged = [pull["merged_at"] for pull in json.loads(run("api", f"repos/{repo}/commits/main/pulls"))
-                  if pull.get("merged_at")]
+        merged = [
+            pull["merged_at"]
+            for pull in json.loads(run("api", f"repos/{repo}/commits/main/pulls"))
+            if pull.get("merged_at")
+        ]
         if merged:
             return parse_time(max(merged))
         return parse_time(json.loads(run("api", f"repos/{repo}/commits/main"))["commit"]["committer"]["date"])
 
     snapshot["last_merge"] = attempt("the last merge to main", last_merge)
-    snapshot["main_sha"] = attempt("main's head", lambda: run(
-        "api", f"repos/{repo}/commits/main", "--jq", ".sha").strip() or None)
+    snapshot["main_sha"] = attempt(
+        "main's head", lambda: run("api", f"repos/{repo}/commits/main", "--jq", ".sha").strip() or None
+    )
 
     def queue():
-        data = json.loads(run("api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
-                              "-f", f"name={name}"))
+        data = json.loads(
+            run("api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}")
+        )
         nodes = data["data"]["repository"]["mergeQueue"]["entries"]["nodes"]
-        return sorted(({"position": node["position"], "state": node["state"], "enqueued": node["enqueuedAt"],
-                        "number": node["pullRequest"]["number"], "title": node["pullRequest"]["title"]}
-                       for node in nodes), key=lambda entry: entry["position"])
+        return sorted(
+            (
+                {
+                    "position": node["position"],
+                    "state": node["state"],
+                    "enqueued": node["enqueuedAt"],
+                    "number": node["pullRequest"]["number"],
+                    "title": node["pullRequest"]["title"],
+                }
+                for node in nodes
+            ),
+            key=lambda entry: entry["position"],
+        )
 
     snapshot["queue"] = attempt("the merge queue", queue)
-    snapshot["main_runs"] = attempt("main's builds", lambda: [build for build in runs_of(json.loads(run(
-        "run", "list", "-R", repo, "--workflow", MAIN_WORKFLOW, "--branch", "main",
-        "--limit", "20", "--json", RUN_FIELDS))) if build["event"] in MAIN_EVENTS])
-    snapshot["queue_runs"] = attempt("the merge-group runs", lambda: runs_of(json.loads(run(
-        "run", "list", "-R", repo, "--event", "merge_group", "--limit", "100", "--json", RUN_FIELDS))))
-    snapshot["active_runs"] = attempt("the running and waiting runs", lambda: runs_of(
-        json.loads(run("run", "list", "-R", repo, "--status", "in_progress", "--limit", "100", "--json", RUN_FIELDS)) +
-        json.loads(run("run", "list", "-R", repo, "--status", "queued", "--limit", "100", "--json", RUN_FIELDS))))
-    snapshot["open_prs"] = attempt("the open pull requests", lambda: [
-        {"number": pr["number"], "title": pr["title"], "branch": pr["headRefName"], "base": pr["baseRefName"],
-         "draft": pr["isDraft"], "auto_merge": pr["autoMergeRequest"] is not None}
-        for pr in json.loads(run("pr", "list", "-R", repo, "--state", "open", "--limit", "200", "--json",
-                                 "number,title,headRefName,baseRefName,isDraft,autoMergeRequest"))])
+    snapshot["main_runs"] = attempt(
+        "main's builds",
+        lambda: [
+            build
+            for build in runs_of(
+                json.loads(
+                    run(
+                        "run",
+                        "list",
+                        "-R",
+                        repo,
+                        "--workflow",
+                        MAIN_WORKFLOW,
+                        "--branch",
+                        "main",
+                        "--limit",
+                        "20",
+                        "--json",
+                        RUN_FIELDS,
+                    )
+                )
+            )
+            if build["event"] in MAIN_EVENTS
+        ],
+    )
+    snapshot["queue_runs"] = attempt(
+        "the merge-group runs",
+        lambda: runs_of(
+            json.loads(run("run", "list", "-R", repo, "--event", "merge_group", "--limit", "100", "--json", RUN_FIELDS))
+        ),
+    )
+    snapshot["active_runs"] = attempt(
+        "the running and waiting runs",
+        lambda: runs_of(
+            json.loads(
+                run("run", "list", "-R", repo, "--status", "in_progress", "--limit", "100", "--json", RUN_FIELDS)
+            )
+            + json.loads(run("run", "list", "-R", repo, "--status", "queued", "--limit", "100", "--json", RUN_FIELDS))
+        ),
+    )
+    snapshot["open_prs"] = attempt(
+        "the open pull requests",
+        lambda: [
+            {
+                "number": pr["number"],
+                "title": pr["title"],
+                "branch": pr["headRefName"],
+                "base": pr["baseRefName"],
+                "draft": pr["isDraft"],
+                "auto_merge": pr["autoMergeRequest"] is not None,
+            }
+            for pr in json.loads(
+                run(
+                    "pr",
+                    "list",
+                    "-R",
+                    repo,
+                    "--state",
+                    "open",
+                    "--limit",
+                    "200",
+                    "--json",
+                    "number,title,headRefName,baseRefName,isDraft,autoMergeRequest",
+                )
+            )
+        ],
+    )
 
     def read_jobs(run_id):
-        jobs = attempt(f"the jobs of run {run_id}", lambda: [
-            json.loads(line) for line in run(
-                "api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&filter=latest", "--paginate",
-                "--jq", ".jobs[] | {name, status, conclusion, labels, runner: .runner_name}").splitlines()
-            if line.strip()])
+        jobs = attempt(
+            f"the jobs of run {run_id}",
+            lambda: [
+                json.loads(line)
+                for line in run(
+                    "api",
+                    f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&filter=latest",
+                    "--paginate",
+                    "--jq",
+                    ".jobs[] | {name, status, conclusion, labels, runner: .runner_name}",
+                ).splitlines()
+                if line.strip()
+            ],
+        )
         if jobs is not None:
             snapshot["jobs"][run_id] = jobs
         return jobs
@@ -543,8 +696,14 @@ def read(repo, now, run=gh):
     queued = {entry["number"] for entry in snapshot["queue"] or []}
     for pr in snapshot["open_prs"] or []:
         found = latest_run(pr["number"], snapshot["queue_runs"] or [])
-        if pr["number"] not in queued and not pr["auto_merge"] and not pr["draft"] and found \
-                and found["status"] == "completed" and found.get("conclusion") in FAILED:
+        if (
+            pr["number"] not in queued
+            and not pr["auto_merge"]
+            and not pr["draft"]
+            and found
+            and found["status"] == "completed"
+            and found.get("conclusion") in FAILED
+        ):
             wanted[found["id"]] = found
     for run_id in sorted(set(wanted) - set(snapshot["jobs"])):
         read_jobs(run_id)
@@ -553,9 +712,24 @@ def read(repo, now, run=gh):
     snapshot["daily"] = {}
     for workflow in DAILY:
         try:
-            snapshot["daily"][workflow] = runs_of(json.loads(run(
-                "run", "list", "-R", repo, "--workflow", workflow, "--branch", "main", "--limit", "5",
-                "--json", RUN_FIELDS)))
+            snapshot["daily"][workflow] = runs_of(
+                json.loads(
+                    run(
+                        "run",
+                        "list",
+                        "-R",
+                        repo,
+                        "--workflow",
+                        workflow,
+                        "--branch",
+                        "main",
+                        "--limit",
+                        "5",
+                        "--json",
+                        RUN_FIELDS,
+                    )
+                )
+            )
         except (GhError, ValueError, KeyError, TypeError):
             snapshot["daily"][workflow] = None
     return snapshot
@@ -572,10 +746,12 @@ def actions_status():
 
 
 def issue_body(verdict):
-    return (f"**{verdict.kind}**: {verdict.reason}.\n\nNext: {verdict.action}.\n\n"
-            "Queue watch (`queue-watch.yml`) reads the queue after every Studio checks run, comments here when the "
-            "verdict changes and closes this issue when main is green and the queue moves again. Read it now with "
-            "`python3 factory/release/queue_status.py`.\n")
+    return (
+        f"**{verdict.kind}**: {verdict.reason}.\n\nNext: {verdict.action}.\n\n"
+        "Queue watch (`queue-watch.yml`) reads the queue after every Studio checks run, comments here when the "
+        "verdict changes and closes this issue when main is green and the queue moves again. Read it now with "
+        "`python3 factory/release/queue_status.py`.\n"
+    )
 
 
 def issue_commands(verdict, open_issues, run_url):
@@ -586,20 +762,30 @@ def issue_commands(verdict, open_issues, run_url):
     if verdict.kind not in ALARMS:
         if issue is None:
             return []
-        return [("issue", "close", str(issue["number"]), "--comment",
-                 f"Main is green and the queue is {verdict.kind} again: {verdict.reason}. {run_url}")]
+        return [
+            (
+                "issue",
+                "close",
+                str(issue["number"]),
+                "--comment",
+                f"Main is green and the queue is {verdict.kind} again: {verdict.reason}. {run_url}",
+            )
+        ]
     title, body = ISSUE_PREFIX + verdict.kind, issue_body(verdict)
     if issue is None:
         return [("issue", "create", "--title", title, "--body", body)]
     if issue["title"] == title and issue["body"].strip() == body.strip():
         return []
-    return [("issue", "edit", str(issue["number"]), "--title", title, "--body", body),
-            ("issue", "comment", str(issue["number"]), "--body", f"{verdict_line(verdict)}\n\n{run_url}")]
+    return [
+        ("issue", "edit", str(issue["number"]), "--title", title, "--body", body),
+        ("issue", "comment", str(issue["number"]), "--body", f"{verdict_line(verdict)}\n\n{run_url}"),
+    ]
 
 
 def keep_issue(verdict, repo, run_url, dry_run, run=gh):
-    issues = json.loads(run("issue", "list", "-R", repo, "--state", "open", "--limit", "1000",
-                            "--json", "number,title,body"))
+    issues = json.loads(
+        run("issue", "list", "-R", repo, "--state", "open", "--limit", "1000", "--json", "number,title,body")
+    )
     for command in issue_commands(verdict, issues, run_url):
         command = (*command[:2], "-R", repo, *command[2:])
         if dry_run:
@@ -619,16 +805,35 @@ def dispatch(workflow, inputs, what, snapshot, repo, dry_run, run=gh, wait=time.
         run(*command)
         for _ in range(BUILD_LISTED_TRIES):
             wait(BUILD_LISTED_SECONDS)
-            newest = json.loads(run("run", "list", "-R", repo, "--workflow", workflow, "--branch", "main",
-                                    "--event", "workflow_dispatch", "--limit", "1", "--json", "createdAt"))
+            newest = json.loads(
+                run(
+                    "run",
+                    "list",
+                    "-R",
+                    repo,
+                    "--workflow",
+                    workflow,
+                    "--branch",
+                    "main",
+                    "--event",
+                    "workflow_dispatch",
+                    "--limit",
+                    "1",
+                    "--json",
+                    "createdAt",
+                )
+            )
             if newest and parse_time(newest[0]["createdAt"]) >= snapshot["now"]:
                 print(f"Started {what}.")
                 return True
     except (GhError, ValueError, KeyError, TypeError) as error:
         print(f"Couldn't start {what}: {error}", file=sys.stderr)
         return False
-    print(f"Started {what}, but GitHub lists no such run {BUILD_LISTED_TRIES * BUILD_LISTED_SECONDS} seconds "
-          "later: the next reading may start another.", file=sys.stderr)
+    print(
+        f"Started {what}, but GitHub lists no such run {BUILD_LISTED_TRIES * BUILD_LISTED_SECONDS} seconds "
+        "later: the next reading may start another.",
+        file=sys.stderr,
+    )
     return False
 
 
@@ -636,8 +841,9 @@ def start_main_build(snapshot, repo, dry_run, run=gh, wait=time.sleep):
     """Starts main's build if it is due. False only when it was due and couldn't be started, or never appeared."""
     if not main_build_due(snapshot):
         return True
-    return dispatch(MAIN_WORKFLOW, (), f"main's build of {snapshot['main_sha'][:8]}", snapshot, repo, dry_run, run,
-                    wait)
+    return dispatch(
+        MAIN_WORKFLOW, (), f"main's build of {snapshot['main_sha'][:8]}", snapshot, repo, dry_run, run, wait
+    )
 
 
 def start_daily(snapshot, repo, dry_run, run=gh, wait=time.sleep):
@@ -670,8 +876,9 @@ class GitError(RuntimeError):
 def git(*args, ok=(0,)):
     """(exit code, output) of git in the current directory. An exit code outside `ok` is a GitError."""
     try:
-        done = subprocess.run(["git", *args], capture_output=True, text=True, timeout=180,
-                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        done = subprocess.run(
+            ["git", *args], capture_output=True, text=True, timeout=180, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GitError(f"git {args[0]}: {error}") from error
     if done.returncode not in ok:
@@ -682,8 +889,17 @@ def git(*args, ok=(0,)):
 def merge_tree(ours, theirs, base=None, run=git):
     """(tree, conflicting paths) of merging `theirs` into `ours`; no paths when it merges cleanly. Given `base`, the
     two may be trees, each merged from it."""
-    code, out = run("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
-                    *([f"--merge-base={base}"] if base else []), ours, theirs, ok=(0, 1))
+    code, out = run(
+        "merge-tree",
+        "--write-tree",
+        "--name-only",
+        "--no-messages",
+        "-z",
+        *([f"--merge-base={base}"] if base else []),
+        ours,
+        theirs,
+        ok=(0, 1),
+    )
     parts = [part for part in out.split("\0") if part]
     if not parts:
         # It exits 1 for a conflict and for a merge it refused, which writes no tree.
@@ -693,24 +909,33 @@ def merge_tree(ours, theirs, base=None, run=git):
 
 def changed(base, tree, run=git):
     """The paths `tree` changes from `base`, both of a rename's."""
-    return {path for path in run("diff-tree", "-r", "--name-only", "--no-renames", "-z", base, tree)[1].split("\0")
-            if path}
+    return {
+        path for path in run("diff-tree", "-r", "--name-only", "--no-renames", "-z", base, tree)[1].split("\0") if path
+    }
 
 
 def overlapping(changes):
     """The pairs of pull requests, {number: paths changed}, where one changes a path that the other changes too, or
     changes as a directory: only these can conflict."""
-    reach = {number: paths | {"/".join(parts[:i]) for parts in (path.split("/") for path in paths)
-                              for i in range(1, len(parts))} for number, paths in changes.items()}
+    reach = {
+        number: paths
+        | {"/".join(parts[:i]) for parts in (path.split("/") for path in paths) for i in range(1, len(parts))}
+        for number, paths in changes.items()
+    }
     numbers = sorted(changes)
-    return [(a, b) for i, a in enumerate(numbers) for b in numbers[i + 1:]
-            if changes[a] & reach[b] or changes[b] & reach[a]]
+    return [
+        (a, b)
+        for i, a in enumerate(numbers)
+        for b in numbers[i + 1 :]
+        if changes[a] & reach[b] or changes[b] & reach[a]
+    ]
 
 
 def goes_first(a, b, positions):
     """(first, later, why) of two pull requests that conflict, `positions` being the merge queue's {number: position}:
     one in the queue lands first (the one ahead, when both are), then one with auto-merge on, then the older. The
     later takes the conflict in."""
+
     def rank(pr):
         if pr["number"] in positions:
             return 0, positions[pr["number"]]
@@ -718,9 +943,11 @@ def goes_first(a, b, positions):
 
     first, later = sorted((a, b), key=rank)
     kind, both = rank(first)[0], rank(first)[0] == rank(later)[0]
-    why = {0: "it is ahead in the merge queue" if both else "it is in the merge queue",
-           1: "auto-merge is on for both and it is older" if both else "auto-merge is on for it",
-           2: "it is older"}[kind]
+    why = {
+        0: "it is ahead in the merge queue" if both else "it is in the merge queue",
+        1: "auto-merge is on for both and it is older" if both else "auto-merge is on for it",
+        2: "it is older",
+    }[kind]
     return first, later, why
 
 
@@ -732,15 +959,26 @@ def find_conflicts(snapshot, run=git):
     if snapshot["open_prs"] is None:
         return {"pairs": None, "with_main": None, "checked": [], "unread": "the open pull requests are unread"}
     if snapshot["queue"] is None:
-        return {"pairs": None, "with_main": None, "checked": [],
-                "unread": "the merge queue is unread, so which of two lands first isn't known"}
+        return {
+            "pairs": None,
+            "with_main": None,
+            "checked": [],
+            "unread": "the merge queue is unread, so which of two lands first isn't known",
+        }
     ready = {pr["number"]: pr for pr in snapshot["open_prs"] if pr.get("base") == "main" and not pr["draft"]}
     pairs, with_main, trees, changes = [], [], {}, {}
     try:
         # A checkout made by actions/checkout has one commit of main; merge-tree needs the merge bases.
         shallow = run("rev-parse", "--is-shallow-repository")[1].strip() == "true"
-        run("fetch", "--quiet", "--no-tags", *(["--unshallow"] if shallow else []), REMOTE,
-            f"+refs/heads/main:{FETCHED}main", *(f"+refs/pull/{n}/head:{FETCHED}pull/{n}" for n in sorted(ready)))
+        run(
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            *(["--unshallow"] if shallow else []),
+            REMOTE,
+            f"+refs/heads/main:{FETCHED}main",
+            *(f"+refs/pull/{n}/head:{FETCHED}pull/{n}" for n in sorted(ready)),
+        )
         main = FETCHED + "main"
         for number in sorted(ready):
             tree, paths = merge_tree(main, f"{FETCHED}pull/{number}", run=run)
@@ -763,13 +1001,21 @@ def conflict_lines(found):
         return []
     if found["unread"]:
         return [f"Conflicts between pull requests: unread ({found['unread']})"]
-    lines = [f"Conflicts between pull requests: none among {len(found['checked'])} merged onto main"
-             if not found["pairs"] else "Conflicts between pull requests (the later takes it in):"]
-    lines += [f"  #{pair.later['number']} {pair.later['title'][:60].rstrip()}: after #{pair.first['number']} "
-              f"({pair.why}), in {', '.join(pair.files)}" for pair in found["pairs"]]
+    lines = [
+        f"Conflicts between pull requests: none among {len(found['checked'])} merged onto main"
+        if not found["pairs"]
+        else "Conflicts between pull requests (the later takes it in):"
+    ]
+    lines += [
+        f"  #{pair.later['number']} {pair.later['title'][:60].rstrip()}: after #{pair.first['number']} "
+        f"({pair.why}), in {', '.join(pair.files)}"
+        for pair in found["pairs"]
+    ]
     if found["with_main"]:
-        lines.append("Conflicting with main (merge origin/main first): "
-                     + ", ".join(f"#{number}" for number in found["with_main"]))
+        lines.append(
+            "Conflicting with main (merge origin/main first): "
+            + ", ".join(f"#{number}" for number in found["with_main"])
+        )
     return lines
 
 
@@ -779,24 +1025,37 @@ def comment_body(later, pairs):
     named = " and ".join(f"#{number}" for number in firsts)
     lines = [CONFLICT_MARKER]
     for pair in pairs:
-        lines += [f"**This pull request conflicts with #{pair.first['number']}**, which lands first: {pair.why}. "
-                  "Both change:", *(f"- `{path}`" for path in pair.files), ""]
+        lines += [
+            f"**This pull request conflicts with #{pair.first['number']}**, which lands first: {pair.why}. "
+            "Both change:",
+            *(f"- `{path}`" for path in pair.files),
+            "",
+        ]
     trial = f"${{TMPDIR:-/tmp}}/pr-{later['number']}-trial"
-    lines += ["This branch takes the conflict in. Either:", "",
-              "1. **Resolve it now** in a scratch worktree, recording the resolution with rerere:", "",
-              "   ```bash",
-              f'   git fetch origin pull/{later["number"]}/head && git worktree add --detach "{trial}" FETCH_HEAD',
-              f'   cd "{trial}"',
-              *(f"   git fetch origin pull/{number}/head && git -c rerere.enabled=true merge FETCH_HEAD"
-                for number in firsts), "   ```", "",
-              "   Resolve, build and test what the conflict touches, and commit with "
-              "`git -c rerere.enabled=true commit --no-edit`. Rerere keeps the resolution for every worktree of the "
-              f"repository. Once {named} {'lands' if len(firsts) == 1 else 'land'}, run "
-              "`git -c rerere.enabled=true merge origin/main` on this branch: it fills in the recorded resolution, "
-              "so check those files, `git add` them and commit.",
-              f"2. **Or wait** for {named} to land, then merge `origin/main` into this branch and resolve it there.",
-              "", "Queue watch (`queue-watch.yml`) keeps this comment up to date and deletes it once these pull "
-              "requests no longer conflict."]
+    lines += [
+        "This branch takes the conflict in. Either:",
+        "",
+        "1. **Resolve it now** in a scratch worktree, recording the resolution with rerere:",
+        "",
+        "   ```bash",
+        f'   git fetch origin pull/{later["number"]}/head && git worktree add --detach "{trial}" FETCH_HEAD',
+        f'   cd "{trial}"',
+        *(
+            f"   git fetch origin pull/{number}/head && git -c rerere.enabled=true merge FETCH_HEAD"
+            for number in firsts
+        ),
+        "   ```",
+        "",
+        "   Resolve, build and test what the conflict touches, and commit with "
+        "`git -c rerere.enabled=true commit --no-edit`. Rerere keeps the resolution for every worktree of the "
+        f"repository. Once {named} {'lands' if len(firsts) == 1 else 'land'}, run "
+        "`git -c rerere.enabled=true merge origin/main` on this branch: it fills in the recorded resolution, "
+        "so check those files, `git add` them and commit.",
+        f"2. **Or wait** for {named} to land, then merge `origin/main` into this branch and resolve it there.",
+        "",
+        "Queue watch (`queue-watch.yml`) keeps this comment up to date and deletes it once these pull "
+        "requests no longer conflict.",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -821,8 +1080,9 @@ def comment_commands(found, existing, repo):
             if not have:
                 commands.append(("api", f"repos/{repo}/issues/{number}/comments", "-f", f"body={body}"))
             elif have[0]["body"].replace("\r\n", "\n").strip() != body.strip():
-                commands.append(("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{have[0]['id']}",
-                                 "-f", f"body={body}"))
+                commands.append(
+                    ("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{have[0]['id']}", "-f", f"body={body}")
+                )
             have = have[1:]
         commands += [("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{comment['id']}") for comment in have]
     return commands
@@ -836,9 +1096,17 @@ def keep_conflict_comments(found, repo, dry_run, run=gh):
     try:
         existing = {}
         for number in found["checked"]:
-            rows = [json.loads(line) for line in run(
-                "api", f"repos/{repo}/issues/{number}/comments", "--paginate", "--jq",
-                f'.[] | select(.body | startswith("{CONFLICT_MARKER}")) | {{id, body}}').splitlines() if line.strip()]
+            rows = [
+                json.loads(line)
+                for line in run(
+                    "api",
+                    f"repos/{repo}/issues/{number}/comments",
+                    "--paginate",
+                    "--jq",
+                    f'.[] | select(.body | startswith("{CONFLICT_MARKER}")) | {{id, body}}',
+                ).splitlines()
+                if line.strip()
+            ]
             if rows:
                 existing[number] = rows
         for command in comment_commands(found, existing, repo):
@@ -855,22 +1123,34 @@ def keep_conflict_comments(found, repo, dry_run, run=gh):
 def report(snapshot, verdict, lines):
     """What --json prints."""
     found = snapshot.get("conflicts") or {"pairs": None, "with_main": None, "unread": "not paired"}
-    return {"verdict": verdict._asdict(), "exit": EXIT[verdict.kind],
-            "conflicts": None if found["pairs"] is None else [
-                {"first": pair.first["number"], "later": pair.later["number"], "why": pair.why,
-                 "files": list(pair.files)} for pair in found["pairs"]],
-            "conflicting_with_main": found["with_main"], "conflicts_unread": found["unread"],
-            "unread": snapshot["unread"], "screen": lines}
+    return {
+        "verdict": verdict._asdict(),
+        "exit": EXIT[verdict.kind],
+        "conflicts": None
+        if found["pairs"] is None
+        else [
+            {"first": pair.first["number"], "later": pair.later["number"], "why": pair.why, "files": list(pair.files)}
+            for pair in found["pairs"]
+        ],
+        "conflicting_with_main": found["with_main"],
+        "conflicts_unread": found["unread"],
+        "unread": snapshot["unread"],
+        "screen": lines,
+    }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--issue", action="store_true", help="open, update or close the merge-queue issue")
     parser.add_argument("--build-main", action="store_true", help="start main's build when it is due")
-    parser.add_argument("--start-daily", action="store_true",
-                        help="start each daily workflow whose newest run on main is a day old")
-    parser.add_argument("--comment-conflicts", action="store_true",
-                        help="keep the comment on each pull request that conflicts with one landing first")
+    parser.add_argument(
+        "--start-daily", action="store_true", help="start each daily workflow whose newest run on main is a day old"
+    )
+    parser.add_argument(
+        "--comment-conflicts",
+        action="store_true",
+        help="keep the comment on each pull request that conflicts with one landing first",
+    )
     parser.add_argument("--json", action="store_true", help="print the verdict, the conflicts and the screen as JSON")
     parser.add_argument("--dry-run", action="store_true", help="print the issue, build and comment commands only")
     args = parser.parse_args(argv)
@@ -889,12 +1169,15 @@ def main(argv=None):
     with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
         built = start_main_build(snapshot, repo, args.dry_run) if args.build_main else True
         built = (start_daily(snapshot, repo, args.dry_run) if args.start_daily else True) and built
-        commented = keep_conflict_comments(snapshot["conflicts"], repo, args.dry_run) if args.comment_conflicts \
-            else True
+        commented = (
+            keep_conflict_comments(snapshot["conflicts"], repo, args.dry_run) if args.comment_conflicts else True
+        )
         if not args.issue:
             return EXIT[verdict.kind] if built and commented else 2
-        run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/"
-                   f"{os.environ.get('GITHUB_RUN_ID', 'local')}")
+        run_url = (
+            f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/"
+            f"{os.environ.get('GITHUB_RUN_ID', 'local')}"
+        )
         try:
             keep_issue(verdict, repo, run_url, args.dry_run)
         except (GhError, ValueError) as error:

@@ -9,6 +9,7 @@ from the sources that pin fetched. Most of those licences ask for their notice t
 The cache is the CPM_SOURCE_CACHE a dev build filled. test_notices.py compares the committed file's pins with
 the CMake file's, which needs no sources.
 """
+
 import argparse
 import hashlib
 import json
@@ -44,8 +45,15 @@ def pin_line(found):
 
 
 # The pins whose sources reach an installer. The shader compiler's and the test framework's do not.
-SHIPPED_PINS = ("JUCE", "visage", "freetype_source", "clap_source", "clap_helpers_source", "clap-juce-extensions",
-                "nlohmann_json")
+SHIPPED_PINS = (
+    "JUCE",
+    "visage",
+    "freetype_source",
+    "clap_source",
+    "clap_helpers_source",
+    "clap-juce-extensions",
+    "nlohmann_json",
+)
 
 
 def read(path):
@@ -60,15 +68,19 @@ def source(cache, package, holds, accept=lambda directory: True):
     """The fetched source directory of `package` that holds the file `holds` and passes `accept`. A cache keeps
     the sources of earlier pins too, under names that do not say which is which: two that would write different
     notices stop the run."""
-    found = [Path(str(candidate)[:-len(holds) - 1]) for candidate in sorted((cache / package).glob(f"*/{holds}"))]
+    found = [Path(str(candidate)[: -len(holds) - 1]) for candidate in sorted((cache / package).glob(f"*/{holds}"))]
     found = [directory for directory in found if accept(directory)]
     if not found:
-        sys.exit(f"{cache / package}: no fetched source holds {holds} at the pinned version. Configure any product "
-                 f"with -DCPM_SOURCE_CACHE={cache} first, so CPM fetches what {PINS} pins.")
+        sys.exit(
+            f"{cache / package}: no fetched source holds {holds} at the pinned version. Configure any product "
+            f"with -DCPM_SOURCE_CACHE={cache} first, so CPM fetches what {PINS} pins."
+        )
     if len({(directory / holds).read_bytes() for directory in found}) > 1:
-        sys.exit(f"{cache / package}: {', '.join(directory.name for directory in found)} hold different {holds} "
-                 f"files, and only one is the pinned version's. Delete {cache / package}, configure any product so "
-                 "CPM fetches the pin again, and run this again.")
+        sys.exit(
+            f"{cache / package}: {', '.join(directory.name for directory in found)} hold different {holds} "
+            f"files, and only one is the pinned version's. Delete {cache / package}, configure any product so "
+            "CPM fetches the pin again, and run this again."
+        )
     return found[0]
 
 
@@ -90,14 +102,15 @@ def font_notice(path):
     """A font's own copyright and licence lines, from its name table."""
     data = path.read_bytes()
     for index in range(struct.unpack(">H", data[4:6])[0]):
-        tag, _, table, _ = struct.unpack(">4sIII", data[12 + 16 * index:28 + 16 * index])
+        tag, _, table, _ = struct.unpack(">4sIII", data[12 + 16 * index : 28 + 16 * index])
         if tag == b"name":
-            _, count, strings = struct.unpack(">HHH", data[table:table + 6])
+            _, count, strings = struct.unpack(">HHH", data[table : table + 6])
             lines = {}
             for record in range(count):
                 platform, _, _, name, length, offset = struct.unpack(
-                    ">HHHHHH", data[table + 6 + 12 * record:table + 18 + 12 * record])
-                raw = data[table + strings + offset:table + strings + offset + length]
+                    ">HHHHHH", data[table + 6 + 12 * record : table + 18 + 12 * record]
+                )
+                raw = data[table + strings + offset : table + strings + offset + length]
                 lines.setdefault(name, raw.decode("utf-16-be" if platform in (0, 3) else "latin-1").strip())
             copyright, licence = lines.get(0, ""), lines.get(13, "")
             # Some fonts repeat the copyright line as their licence description.
@@ -109,7 +122,7 @@ def section(text, start, end):
     """The lines of `text` from the line that is `start` up to the line that is `end`."""
     lines = text.splitlines()
     first = lines.index(start)
-    return "\n".join(lines[first:lines.index(end, first)]).strip()
+    return "\n".join(lines[first : lines.index(end, first)]).strip()
 
 
 def prose(*paragraphs):
@@ -120,8 +133,9 @@ def prose(*paragraphs):
 def components(cache, found):
     """(name, version, where it is used, licence name, licence text or None when the text is an appendix)."""
     juce = source(cache, "juce", "JUCE.spdx.json", lambda directory: juce_version(directory) == found["JUCE"])
-    bundled = {package["name"]: package["versionInfo"]
-               for package in json.loads(read(juce / "JUCE.spdx.json"))["packages"]}
+    bundled = {
+        package["name"]: package["versionInfo"] for package in json.loads(read(juce / "JUCE.spdx.json"))["packages"]
+    }
     modules = juce / "modules"
     graphics, formats = modules / "juce_graphics", modules / "juce_audio_formats/codecs"
     plugin_formats = modules / "juce_audio_processors_headless/format_types"
@@ -137,68 +151,164 @@ def components(cache, found):
         return (name, "as JUCE vendors it" if version == "NOASSERTION" else version, f"JUCE, {where}", licence, text)
 
     return [
-        ("JUCE", found["JUCE"], "every plug-in and app: the framework they are built on", "AGPL-3.0-only",
-         prose("Copyright (c) Raw Material Software Limited",
-               "JUCE is used here under its AGPLv3 option, not its commercial licence. The licence text is the GNU "
-               "Affero General Public License at the end of this file. Its source is at "
-               "https://github.com/juce-framework/JUCE.")),
+        (
+            "JUCE",
+            found["JUCE"],
+            "every plug-in and app: the framework they are built on",
+            "AGPL-3.0-only",
+            prose(
+                "Copyright (c) Raw Material Software Limited",
+                "JUCE is used here under its AGPLv3 option, not its commercial licence. The licence text is the GNU "
+                "Affero General Public License at the end of this file. Its source is at "
+                "https://github.com/juce-framework/JUCE.",
+            ),
+        ),
         in_juce("VST3 SDK", "the VST3 plug-ins", "MIT", read(plugin_formats / "VST3_SDK/LICENSE.txt")),
-        in_juce("pslextensions", "the VST3 plug-ins", "public domain",
-                header_comment(plugin_formats / "pslextensions/ipslcontextinfo.h")),
-        in_juce("AudioUnitSDK", "the Audio Units on macOS", "Apache-2.0",
-                read(modules / "juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt")),
-        in_juce("ASIO SDK", "the standalone apps on Windows", "GPL-3.0-only",
-                read(modules / "juce_audio_devices/native/asio/LICENSE.txt").strip()
-                + "\n\n" + prose("The ASIO SDK is used here under the GPL option. The licence text is the GNU General "
-                                 "Public License at the end of this file.")),
+        in_juce(
+            "pslextensions",
+            "the VST3 plug-ins",
+            "public domain",
+            header_comment(plugin_formats / "pslextensions/ipslcontextinfo.h"),
+        ),
+        in_juce(
+            "AudioUnitSDK",
+            "the Audio Units on macOS",
+            "Apache-2.0",
+            read(modules / "juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"),
+        ),
+        in_juce(
+            "ASIO SDK",
+            "the standalone apps on Windows",
+            "GPL-3.0-only",
+            read(modules / "juce_audio_devices/native/asio/LICENSE.txt").strip()
+            + "\n\n"
+            + prose(
+                "The ASIO SDK is used here under the GPL option. The licence text is the GNU General "
+                "Public License at the end of this file."
+            ),
+        ),
         in_juce("zlib", "compression", "Zlib", read(modules / "juce_core/zip/zlib/LICENSE")),
         in_juce("HarfBuzz", "text shaping", "MIT-Modern-Variant", read(graphics / "fonts/harfbuzz/COPYING")),
         in_juce("SheenBidi", "text direction", "Apache-2.0", read(graphics / "unicode/sheenbidi/LICENSE")),
         in_juce("LunaSVG", "SVG drawing", "MIT", read(graphics / "drawables/lunasvg/LICENSE")),
         in_juce("PlutoVG", "SVG drawing", "MIT", read(graphics / "drawables/lunasvg/plutovg/LICENSE")),
         in_juce("libpng", "PNG images", "libpng-2.0", read(graphics / "image_formats/pnglib/LICENSE")),
-        in_juce("jpeglib", "JPEG images", "IJG",
-                prose("This software is based in part on the work of the Independent JPEG Group.") + "\n\n"
-                + section(read(graphics / "image_formats/jpglib/README"), "LEGAL ISSUES", "REFERENCES")),
+        in_juce(
+            "jpeglib",
+            "JPEG images",
+            "IJG",
+            prose("This software is based in part on the work of the Independent JPEG Group.")
+            + "\n\n"
+            + section(read(graphics / "image_formats/jpglib/README"), "LEGAL ISSUES", "REFERENCES"),
+        ),
         in_juce("libwebp", "WebP images", "BSD-3-Clause", read(graphics / "image_formats/libwebp/COPYING")),
-        in_juce("FLAC", "FLAC audio files", "BSD-3-Clause",
-                header_comment(sorted((formats / "flac/libFLAC").glob("*.c"))[0])),
+        in_juce(
+            "FLAC",
+            "FLAC audio files",
+            "BSD-3-Clause",
+            header_comment(sorted((formats / "flac/libFLAC").glob("*.c"))[0]),
+        ),
         in_juce("libogg", "Ogg audio files", "BSD-3-Clause", read(formats / "ogg/COPYING")),
         in_juce("libvorbis", "Ogg Vorbis audio files", "BSD-3-Clause", read(formats / "vorbis/COPYING")),
         in_juce("Opus", "Opus audio files", "BSD-3-Clause", read(formats / "opus/opus/COPYING")),
         in_juce("opusfile", "Opus audio files", "BSD-3-Clause", read(formats / "opus/opusfile/COPYING")),
         in_juce("libopusenc", "Opus audio files", "BSD-3-Clause", read(formats / "opus/libopusenc/COPYING")),
-        ("Visage", found["visage"], "every editor except Afterbar's: the drawing and windowing library", "MIT",
-         read(visage / "LICENSE")),
-        ("FreeType", found["freetype_source"], "Visage, text", "FTL",
-         prose("Portions of this software are copyright (c) The FreeType Project (https://freetype.org). All rights "
-               "reserved.") + "\n\n" + read(freetype / "docs/FTL.TXT")),
-        ("stb", "as Visage vendors it", "Visage, images", "MIT or public domain",
-         read(visage / "visage_graphics/third_party/stb/LICENSE")),
-        ("Lucide", "as Visage vendors it", "Visage, mouse cursors", "ISC",
-         read(visage / "visage_windowing/cursors/LICENSE")),
-        ("Droid Sans Mono", "as Visage vendors it", "Visage, a built-in font", "Apache-2.0",
-         font_notice(visage / "visage_graphics/fonts/DroidSansMono.ttf") + "\n\n"
-         + prose("The text of the Apache License, version 2.0, is under AudioUnitSDK above.")),
-        ("Lato", "as Visage vendors it", "Visage, a built-in font", "OFL-1.1",
-         font_notice(visage / "visage_graphics/fonts/Lato-Regular.ttf") + "\n\n"
-         + prose("The text of the SIL Open Font License, version 1.1, is under Inter below.")),
-        ("Vulkan headers", "as the build machine supplies them", "Visage on Linux", "Apache-2.0 OR MIT",
-         prose("Copyright The Khronos Group Inc.",
-               "Used under the Apache License, version 2.0, whose text is under AudioUnitSDK above.")),
-        ("Inter", "as modules/visage-ui/fonts holds it", "every editor: the typeface", "OFL-1.1",
-         read(ROOT / "modules/visage-ui/fonts/LICENSE.txt")),
+        (
+            "Visage",
+            found["visage"],
+            "every editor except Afterbar's: the drawing and windowing library",
+            "MIT",
+            read(visage / "LICENSE"),
+        ),
+        (
+            "FreeType",
+            found["freetype_source"],
+            "Visage, text",
+            "FTL",
+            prose(
+                "Portions of this software are copyright (c) The FreeType Project (https://freetype.org). All rights "
+                "reserved."
+            )
+            + "\n\n"
+            + read(freetype / "docs/FTL.TXT"),
+        ),
+        (
+            "stb",
+            "as Visage vendors it",
+            "Visage, images",
+            "MIT or public domain",
+            read(visage / "visage_graphics/third_party/stb/LICENSE"),
+        ),
+        (
+            "Lucide",
+            "as Visage vendors it",
+            "Visage, mouse cursors",
+            "ISC",
+            read(visage / "visage_windowing/cursors/LICENSE"),
+        ),
+        (
+            "Droid Sans Mono",
+            "as Visage vendors it",
+            "Visage, a built-in font",
+            "Apache-2.0",
+            font_notice(visage / "visage_graphics/fonts/DroidSansMono.ttf")
+            + "\n\n"
+            + prose("The text of the Apache License, version 2.0, is under AudioUnitSDK above."),
+        ),
+        (
+            "Lato",
+            "as Visage vendors it",
+            "Visage, a built-in font",
+            "OFL-1.1",
+            font_notice(visage / "visage_graphics/fonts/Lato-Regular.ttf")
+            + "\n\n"
+            + prose("The text of the SIL Open Font License, version 1.1, is under Inter below."),
+        ),
+        (
+            "Vulkan headers",
+            "as the build machine supplies them",
+            "Visage on Linux",
+            "Apache-2.0 OR MIT",
+            prose(
+                "Copyright The Khronos Group Inc.",
+                "Used under the Apache License, version 2.0, whose text is under AudioUnitSDK above.",
+            ),
+        ),
+        (
+            "Inter",
+            "as modules/visage-ui/fonts holds it",
+            "every editor: the typeface",
+            "OFL-1.1",
+            read(ROOT / "modules/visage-ui/fonts/LICENSE.txt"),
+        ),
         ("CLAP", found["clap_source"], "the CLAP plug-ins", "MIT", read(clap / "LICENSE")),
         ("clap-helpers", found["clap_helpers_source"], "the CLAP plug-ins", "MIT", read(clap_helpers / "LICENSE")),
-        ("clap-juce-extensions", found["clap-juce-extensions"], "the CLAP plug-ins", "MIT",
-         read(clap_juce / "LICENSE.md")),
-        ("JSON for Modern C++", found["nlohmann_json"], "presets and sessions", "MIT",
-         read(json_library / "LICENSE.MIT")),
+        (
+            "clap-juce-extensions",
+            found["clap-juce-extensions"],
+            "the CLAP plug-ins",
+            "MIT",
+            read(clap_juce / "LICENSE.md"),
+        ),
+        (
+            "JSON for Modern C++",
+            found["nlohmann_json"],
+            "presets and sessions",
+            "MIT",
+            read(json_library / "LICENSE.MIT"),
+        ),
         ("HIIR", "1.50", "oversampling filters", "WTFPL", read(ROOT / "modules/dsp/third_party/hiir/license.txt")),
-        ("Livecut and BBCut", "as Livecut Redux ports them", "Livecut Redux only", "GPL-2.0-or-later",
-         prose("Livecut, Copyright 2003-2004 Remy Muller, implements the BBCut cutting procedures of Nick Collins. "
-               "Both were released under the GNU General Public License, version 2 or later. Livecut Redux ports "
-               "them under version 3 or later, the GNU General Public License at the end of this file.")),
+        (
+            "Livecut and BBCut",
+            "as Livecut Redux ports them",
+            "Livecut Redux only",
+            "GPL-2.0-or-later",
+            prose(
+                "Livecut, Copyright 2003-2004 Remy Muller, implements the BBCut cutting procedures of Nick Collins. "
+                "Both were released under the GNU General Public License, version 2 or later. Livecut Redux ports "
+                "them under version 3 or later, the GNU General Public License at the end of this file."
+            ),
+        ),
     ]
 
 
@@ -210,13 +320,15 @@ def document(cache, root=ROOT):
         "",
         f"Copyright (C) 2026 {HOLDER}.",
         "",
-        prose("The Human Being Audio plug-ins are free software under the licence in the LICENSE file beside this "
-              "one. Their complete source, with the scripts that build them, is at the address below, under a tag "
-              "for each release, such as tract-form/v1.2.3.",
-              REPOSITORY,
-              "The official builds also contain the software below. Each part stays under its own licence, which "
-              "follows it. A plug-in holds only the parts it uses, and a format or system it is not built for "
-              "leaves its parts out."),
+        prose(
+            "The Human Being Audio plug-ins are free software under the licence in the LICENSE file beside this "
+            "one. Their complete source, with the scripts that build them, is at the address below, under a tag "
+            "for each release, such as tract-form/v1.2.3.",
+            REPOSITORY,
+            "The official builds also contain the software below. Each part stays under its own licence, which "
+            "follows it. A plug-in holds only the parts it uses, and a format or system it is not built for "
+            "leaves its parts out.",
+        ),
         "",
         "VST is a registered trademark of Steinberg Media Technologies GmbH.",
         "ASIO is a registered trademark of Steinberg Media Technologies GmbH.",
@@ -234,8 +346,10 @@ def document(cache, root=ROOT):
         out += [f"The same text as under {first_with[digest]} above."] if digest in first_with else [text]
         first_with.setdefault(digest, name)
         out.append("")
-    for title, path in (("GNU Affero General Public License, version 3", "LICENSE"),
-                        ("GNU General Public License, version 3", "modules/LICENSE")):
+    for title, path in (
+        ("GNU Affero General Public License, version 3", "LICENSE"),
+        ("GNU General Public License, version 3", "modules/LICENSE"),
+    ):
         out += [RULE, title, RULE, "", read(root / path).rstrip(), ""]
     return "\n".join(out)
 

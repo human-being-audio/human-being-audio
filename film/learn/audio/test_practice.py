@@ -60,9 +60,7 @@ class Practice(unittest.TestCase):
     def test_bass_leaves_space_for_the_kick(self):
         # Detect the kicks on the actual drum-and-keys backing.
         step = BEAT // 4
-        bass = signal.sosfilt(
-            signal.butter(4, 95, fs=RATE, output="sos"), read("tract-form", "backing"), axis=0
-        )
+        bass = signal.sosfilt(signal.butter(4, 95, fs=RATE, output="sos"), read("tract-form", "backing"), axis=0)
         levels = np.array([rms(bass[i * step : i * step + 1500]) for i in range(64)])
         kicks = np.flatnonzero(levels > 0.02)
         np.testing.assert_array_equal(kicks, [0, 10, 16, 23, 26, 32, 42, 45, 48, 58])

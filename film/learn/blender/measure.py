@@ -59,9 +59,7 @@ def wave_pair(levels):
     # The score sets subSplit to 3.5 times the fundamental.
     def band(first, last):
         multiples = np.arange(first, last + 1)[:, None]
-        wave = np.einsum(
-            "cfi,ik->cfk", levels[:, :, first - 1 : last], np.sin(multiples * phase)
-        )
+        wave = np.einsum("cfi,ik->cfk", levels[:, :, first - 1 : last], np.sin(multiples * phase))
         scale = np.max(abs(wave))
         if not scale:
             raise ValueError("Both bands must sound in the examples")

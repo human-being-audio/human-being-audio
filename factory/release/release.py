@@ -1,4 +1,5 @@
 """Prepare product-scoped GitHub releases from the native CMake project version."""
+
 import argparse
 import hashlib
 import io
@@ -31,12 +32,17 @@ FORMATS = ("VST3", "AU", "CLAP", "Standalone")
 # What a release holds whose release.json lists no formats: it predates CLAP.
 UNRECORDED_FORMATS = ("VST3", "AU", "Standalone")
 # Each platform's installer holds these of a plug-in's formats.
-INSTALLER_FORMATS = {"macos": FORMATS, "windows": ("VST3", "CLAP", "Standalone"),
-                     "linux": ("VST3", "CLAP", "Standalone")}
+INSTALLER_FORMATS = {
+    "macos": FORMATS,
+    "windows": ("VST3", "CLAP", "Standalone"),
+    "linux": ("VST3", "CLAP", "Standalone"),
+}
 # What the website says each platform's installer holds (web/lib/faq.ts): all of it but the formats studio.json's
 # formatsNotOffered still names, which the site claims only once a release ships them.
-PLATFORM_FORMATS = {platform: tuple(f for f in formats if f not in STUDIO["formatsNotOffered"])
-                    for platform, formats in INSTALLER_FORMATS.items()}
+PLATFORM_FORMATS = {
+    platform: tuple(f for f in formats if f not in STUDIO["formatsNotOffered"])
+    for platform, formats in INSTALLER_FORMATS.items()
+}
 
 
 def edition_key(year):
@@ -46,21 +52,21 @@ def edition_key(year):
 
 def edition_products(year):
     """The products the store sells in the edition of `year`, in catalogue order."""
-    return [slug for slug, settings in PRODUCTS.items()
-            if catalog.is_sold(settings) and settings["firstEdition"] <= year]
+    return [
+        slug for slug, settings in PRODUCTS.items() if catalog.is_sold(settings) and settings["firstEdition"] <= year
+    ]
 
 
 def assets(stem):
     """Each platform's package name for a product or bundle file stem such as Tract-Form-2.0.1."""
-    return {"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe",
-            "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"}
+    return {"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe", "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"}
 
 
 def product(slug):
     settings = PRODUCTS[slug]
     source = ROOT / "products" / slug
     project = (source / "CMakeLists.txt").read_text()
-    version, = re.findall(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s", project)
+    (version,) = re.findall(r"(?im)^project\(\w+\s+VERSION\s+(\d+\.\d+\.\d+)\s", project)
     stem = settings["name"].replace(" ", "-") + "-" + version
     return dict(settings, slug=slug, version=version, tag=f"{slug}/v{version}", assets=assets(stem))
 
@@ -70,8 +76,16 @@ def plugins(item):
     them: the product's one. It has a key (the name of its macOS packages and recall fixture), name, bundle id,
     pluginCode, artifacts (its JUCE output under build/release) and formats: FORMATS, or those a published release
     recorded (from_record)."""
-    return [dict(key=item["slug"], name=item["name"], bundle=item["bundle"], pluginCode=item["pluginCode"],
-                 artifacts=item["artifacts"], formats=list(item.get("formats", FORMATS)))]
+    return [
+        dict(
+            key=item["slug"],
+            name=item["name"],
+            bundle=item["bundle"],
+            pluginCode=item["pluginCode"],
+            artifacts=item["artifacts"],
+            formats=list(item.get("formats", FORMATS)),
+        )
+    ]
 
 
 def plugin_named(item, name):
@@ -84,8 +98,12 @@ def plugin_named(item, name):
 def bundle_files(plugin, platform):
     """Each format the platform's installer holds of a plug-in, and the file JUCE (or, for CLAP,
     clap-juce-extensions) builds for it."""
-    suffix = {"VST3": ".vst3", "AU": ".component", "CLAP": ".clap",
-              "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform]}
+    suffix = {
+        "VST3": ".vst3",
+        "AU": ".component",
+        "CLAP": ".clap",
+        "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform],
+    }
     return {fmt: plugin["name"] + suffix[fmt] for fmt in plugin["formats"] if fmt in INSTALLER_FORMATS[platform]}
 
 
@@ -135,8 +153,11 @@ def macos_min_version():
 def mac_packages(slug, bundle, found):
     """A product's macOS component packages in install order, as (identifier, file): macos-components.sh builds
     them, and the product's own installer and the All Plugins installer both install them."""
-    packages = [(f"{plugin['bundle']}.{MAC_COMPONENTS[fmt]}", f"{plugin['key']}-{MAC_COMPONENTS[fmt]}.pkg")
-                for plugin in found for fmt in plugin["formats"]]
+    packages = [
+        (f"{plugin['bundle']}.{MAC_COMPONENTS[fmt]}", f"{plugin['key']}-{MAC_COMPONENTS[fmt]}.pkg")
+        for plugin in found
+        for fmt in plugin["formats"]
+    ]
     return packages + [(f"{bundle}.notices", f"{slug}-notices.pkg")]
 
 
@@ -156,8 +177,9 @@ def mac_distribution(item):
     and exposes Audio Unit, VST3, CLAP and Standalone as selectable choices under Customize."""
     found = plugins(item)
     root = ET.Element("installer-gui-script", minSpecVersion="2")
-    ET.SubElement(root, "options", {"customize": "allow", "require-scripts": "false",
-                                    "hostArchitectures": "x86_64,arm64"})
+    ET.SubElement(
+        root, "options", {"customize": "allow", "require-scripts": "false", "hostArchitectures": "x86_64,arm64"}
+    )
     volume_check = ET.SubElement(root, "volume-check")
     allowed = ET.SubElement(volume_check, "allowed-os-versions")
     ET.SubElement(allowed, "os-version", min=macos_min_version())
@@ -168,13 +190,18 @@ def mac_distribution(item):
     ET.SubElement(outline, "line", choice="notices")
     for component, title, noun, ids in groups:
         description = f"{item['name']} {item['version']} {noun}."
-        choice = ET.SubElement(root, "choice", {
-            "id": component, "visible": "true", "start_selected": "true",
-            "title": title, "description": description})
+        choice = ET.SubElement(
+            root,
+            "choice",
+            {"id": component, "visible": "true", "start_selected": "true", "title": title, "description": description},
+        )
         for identifier in ids:
             ET.SubElement(choice, "pkg-ref", id=identifier)
-    notices = ET.SubElement(root, "choice", {
-        "id": "notices", "visible": "false", "enabled": "false", "selected": "true", "title": "Notices"})
+    notices = ET.SubElement(
+        root,
+        "choice",
+        {"id": "notices", "visible": "false", "enabled": "false", "selected": "true", "title": "Notices"},
+    )
     ET.SubElement(notices, "pkg-ref", id=f"{item['bundle']}.notices")
     for identifier, file in mac_packages(item["slug"], item["bundle"], found):
         ref = ET.SubElement(root, "pkg-ref", {"id": identifier, "version": item["version"], "onConclusion": "none"})
@@ -205,8 +232,10 @@ def nsis_string(text):
 def nsis(plugin, manual_path):
     """windows.nsi's generated part: what the welcome page says it installs, and the manual it installs, if the
     product has one."""
-    lines = ["; Generated by factory/release/release.py from studio.json. Do not edit.",
-             f"!define INSTALLS {nsis_string(installs(plugin, 'windows'))}"]
+    lines = [
+        "; Generated by factory/release/release.py from studio.json. Do not edit.",
+        f"!define INSTALLS {nsis_string(installs(plugin, 'windows'))}",
+    ]
     if manual_path:
         lines.append(f"!define MANUAL {nsis_string(str(manual_path))}")
     return "\n".join([*lines, ""])
@@ -247,12 +276,13 @@ def manual(slug, directory, version, newest=False):
     node = shutil.which("node")
     found = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip() if node else ""
     if not runs_typescript(found):
-        raise SystemExit(f"release.py manual needs Node 22.18 or newer on PATH (found {found or 'none'}) to write "
-                         f"{manual_name(PRODUCTS[slug]['name'])}; a workflow job that packages installers needs "
-                         "`- uses: actions/setup-node@v7` with `node-version: 26` before it")
+        raise SystemExit(
+            f"release.py manual needs Node 22.18 or newer on PATH (found {found or 'none'}) to write "
+            f"{manual_name(PRODUCTS[slug]['name'])}; a workflow job that packages installers needs "
+            "`- uses: actions/setup-node@v7` with `node-version: 26` before it"
+        )
     path = Path(directory) / manual_name(installer_name(PRODUCTS[slug]["name"], version))
-    subprocess.run([node, str(MANUAL_SCRIPT), slug, version, str(path), *(["--newest"] if newest else [])],
-                   check=True)
+    subprocess.run([node, str(MANUAL_SCRIPT), slug, version, str(path), *(["--newest"] if newest else [])], check=True)
     return path
 
 
@@ -296,9 +326,13 @@ def from_record(item, metadata):
     unknown = sorted(set(formats) - set(FORMATS))
     if unknown:
         raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
-    return dict(item, name=installer_name(item["name"], metadata["version"]), version=metadata["version"],
-                formats=formats,
-                assets={platform: row["file"] for platform, row in metadata["downloads"].items()})
+    return dict(
+        item,
+        name=installer_name(item["name"], metadata["version"]),
+        version=metadata["version"],
+        formats=formats,
+        assets={platform: row["file"] for platform, row in metadata["downloads"].items()},
+    )
 
 
 def manifest(item, directory, sha):
@@ -314,9 +348,16 @@ def manifest(item, directory, sha):
         downloads[os_name] = dict(file=name, bytes=len(data), sha256=digest)
         sums.append(f"{digest}  {name}")
     found = plugins(item)
-    metadata = dict(product=item["slug"], version=item["version"], source=sha,
-                    tier=item["tier"], stage=catalog.stage(item),
-                    plugins=[plugin["key"] for plugin in found], formats=found[0]["formats"], downloads=downloads)
+    metadata = dict(
+        product=item["slug"],
+        version=item["version"],
+        source=sha,
+        tier=item["tier"],
+        stage=catalog.stage(item),
+        plugins=[plugin["key"] for plugin in found],
+        formats=found[0]["formats"],
+        downloads=downloads,
+    )
     return metadata, "\n".join(sums) + "\n"
 
 
@@ -329,27 +370,34 @@ def record(item, directory, sha):
 def notes(item, sha):
     source = ROOT / "products" / item["slug"]
     changelog = (source / "docs/releases" / (item["version"] + ".md")).read_text(encoding="utf-8").strip()
-    return (changelog + "\n\n[Source and build instructions](" + STUDIO["repository"] +
-            f"/tree/{sha}/products/{item['slug']}). Verify downloads with SHA256SUMS or GitHub artifact attestations.")
-
+    return (
+        changelog
+        + "\n\n[Source and build instructions]("
+        + STUDIO["repository"]
+        + f"/tree/{sha}/products/{item['slug']}). Verify downloads with SHA256SUMS or GitHub artifact attestations."
+    )
 
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(sys.platform)
-STAGES_README = "factory/release/README.md, \"A product's stage\""
+STAGES_README = 'factory/release/README.md, "A product\'s stage"'
 
 
 def unreleasable(slug):
     """Why release.yml may not release `slug`, or None when it may."""
     retired = catalog.archive().get(slug)
     if retired:
-        return (f"{slug} is retired (studio.json's archive): its last release is {retired['finalRelease']}, and its "
-                f"identifiers are never reused. To give its installers to everyone, run the Retire workflow "
-                f"({STAGES_README}, \"Retire a product\")")
+        return (
+            f"{slug} is retired (studio.json's archive): its last release is {retired['finalRelease']}, and its "
+            f"identifiers are never reused. To give its installers to everyone, run the Retire workflow "
+            f'({STAGES_README}, "Retire a product")'
+        )
     if slug not in PRODUCTS:
         return f"{slug} is not in studio.json's products: name one of {', '.join(PRODUCTS)}"
     if not catalog.is_releasable(PRODUCTS[slug]):
-        return (f"{slug} is in development, which release.yml never releases: to release it, set its stage in "
-                f"studio.json to experiment, or remove the stage ({STAGES_README})")
+        return (
+            f"{slug} is in development, which release.yml never releases: to release it, set its stage in "
+            f"studio.json to experiment, or remove the stage ({STAGES_README})"
+        )
     return None
 
 
@@ -360,13 +408,31 @@ def payload(slug):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("env", "record", "notes", "store-files", "plugins",
-                                            "mac-distribution", "stage", "sign-list", "nsis", "manual"))
+    parser.add_argument(
+        "command",
+        choices=(
+            "env",
+            "record",
+            "notes",
+            "store-files",
+            "plugins",
+            "mac-distribution",
+            "stage",
+            "sign-list",
+            "nsis",
+            "manual",
+        ),
+    )
     parser.add_argument("slug", help="a product in studio.json that release.yml may release")
-    parser.add_argument("path", nargs="?", type=Path,
-                        help="nsis: the include file to write, with the manual beside it; manual: its directory")
-    parser.add_argument("--record", type=Path,
-                        help="store-files only: a draft's release.json, whose version names the installers")
+    parser.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        help="nsis: the include file to write, with the manual beside it; manual: its directory",
+    )
+    parser.add_argument(
+        "--record", type=Path, help="store-files only: a draft's release.json, whose version names the installers"
+    )
     parser.add_argument("--version", help="manual only: the version it names (the product's own by default)")
     args = parser.parse_args(argv)
     if args.record and args.command != "store-files":
@@ -416,10 +482,18 @@ def main(argv=None):
         args.path.write_text(nsis(plugins(item)[0], written), encoding="utf-8-sig")
         return
     artifact_dir = ROOT / "products" / args.slug / "build/release" / item["artifacts"]
-    values = dict(PRODUCT=args.slug, NAME=item["name"], VERSION=item["version"], TAG=item["tag"],
-                  PUBLISHER=STUDIO["publisher"], WEBSITE=STUDIO["website"], BUNDLE=item["bundle"], ARTIFACTS=artifact_dir,
-                  PAYLOAD=payload(args.slug),
-                  **{platform.upper() + "_FILE": name for platform, name in item["assets"].items()})
+    values = dict(
+        PRODUCT=args.slug,
+        NAME=item["name"],
+        VERSION=item["version"],
+        TAG=item["tag"],
+        PUBLISHER=STUDIO["publisher"],
+        WEBSITE=STUDIO["website"],
+        BUNDLE=item["bundle"],
+        ARTIFACTS=artifact_dir,
+        PAYLOAD=payload(args.slug),
+        **{platform.upper() + "_FILE": name for platform, name in item["assets"].items()},
+    )
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
         for key, value in values.items():
             print(f"{key}={value}", file=out)

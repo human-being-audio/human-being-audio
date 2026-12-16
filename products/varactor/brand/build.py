@@ -9,6 +9,7 @@ The mark is a circular CdS vactrol photocell halo enclosing a 3-pleat West Coast
 anchored by twin varactor diode contact nodes. The editor draws the same mark in code (ui/src/mark.h),
 constant for constant.
 """
+
 import math
 import sys
 from pathlib import Path

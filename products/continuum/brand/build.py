@@ -8,6 +8,7 @@
 The mark is a continuous spectral transport geodesic connecting source and target poles with a
 stepped-back conjugate phase mirror and a moving midpoint bead. Run after changing: brand/build.py
 """
+
 import sys
 from pathlib import Path
 

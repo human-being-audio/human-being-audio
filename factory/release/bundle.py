@@ -31,6 +31,7 @@ the edition's read-me note with the
 bundle's plug-ins and versions. The bundle workflow (.github/workflows/bundle.yml) runs these;
 factory/release/README.md describes the whole flow. Standard library only.
 """
+
 import argparse
 import datetime
 import json
@@ -96,8 +97,11 @@ def latest(releases, allow_unreleased=False, edition=release.EDITION):
     chosen = {slug: newest[slug][1] for slug in products if slug in newest}
     missing = [slug for slug in products if slug not in newest]
     if missing and not allow_unreleased:
-        raise ValueError("No published release for " + ", ".join(missing) +
-                         ": release them first, or leave them out with --allow-unreleased")
+        raise ValueError(
+            "No published release for "
+            + ", ".join(missing)
+            + ": release them first, or leave them out with --allow-unreleased"
+        )
     if not chosen:
         raise ValueError("No paid product has a published release")
     return chosen, missing
@@ -115,13 +119,31 @@ def plan(releases, records, version, allow_unreleased=False, edition=release.EDI
             raise ValueError(f"{tag} carries a release.json for version {item['version']}")
         if not re.fullmatch(r"[a-f0-9]{40}", metadata.get("source") or ""):
             raise ValueError(f"{tag}'s release.json has no full source commit")
-        products.append(dict(slug=slug, name=item["name"], version=item["version"], tag=tag,
-                             source=metadata["source"], bundle=item["bundle"], license=item["license"],
-                             plugins=release.plugins(item)))
+        products.append(
+            dict(
+                slug=slug,
+                name=item["name"],
+                version=item["version"],
+                tag=tag,
+                source=metadata["source"],
+                bundle=item["bundle"],
+                license=item["license"],
+                plugins=release.plugins(item),
+            )
+        )
     publisher, name = release.STUDIO["publisher"], title(edition)
-    return dict(name=name, edition=edition, publisher=publisher, website=release.STUDIO["website"],
-                repository=release.STUDIO["repository"], version=version, folder=f"{publisher} {name}",
-                files=release.assets(stem(version, edition)), products=products, unreleased=missing)
+    return dict(
+        name=name,
+        edition=edition,
+        publisher=publisher,
+        website=release.STUDIO["website"],
+        repository=release.STUDIO["repository"],
+        version=version,
+        folder=f"{publisher} {name}",
+        files=release.assets(stem(version, edition)),
+        products=products,
+        unreleased=missing,
+    )
 
 
 def _version_key(version):
@@ -131,9 +153,15 @@ def _version_key(version):
 def delivered(archived, edition=release.EDITION):
     """The edition's newest bundle in the installer archive, from its releases (each with `assets`, a
     list of names): (tag, version, whether it holds bundle.json), or None when it holds none."""
-    found = [(match["version"], entry) for entry in archived
-             if (match := re.fullmatch(rf"{re.escape(ARCHIVE_TAG)}-{edition}/v(?P<version>\d+\.\d+\.\d+)",
-                                       entry.get("tag_name") or ""))]
+    found = [
+        (match["version"], entry)
+        for entry in archived
+        if (
+            match := re.fullmatch(
+                rf"{re.escape(ARCHIVE_TAG)}-{edition}/v(?P<version>\d+\.\d+\.\d+)", entry.get("tag_name") or ""
+            )
+        )
+    ]
     if not found:
         return None
     version, entry = max(found, key=lambda item: _version_key(item[0]))
@@ -155,8 +183,15 @@ def free_version(version, taken):
         return f"{major}.{minor}.{patch + 1}"
 
 
-def stale(releases, version, delivered_version=None, delivered_manifest=None, taken=(), allow_unreleased=False,
-          edition=release.EDITION):
+def stale(
+    releases,
+    version,
+    delivered_version=None,
+    delivered_manifest=None,
+    taken=(),
+    allow_unreleased=False,
+    edition=release.EDITION,
+):
     """Whether to build and deliver a bundle now, the version to deliver it under (free_version of
     `version`), and why: only when a product's newest published release is not the one the newest
     delivered bundle holds. `taken` holds the versions of the bundles the store lists: the archive
@@ -164,8 +199,11 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
     chosen, _ = latest(releases, allow_unreleased, edition)
     version = free_version(version, [*taken, *([delivered_version] if delivered_version else [])])
     if delivered_manifest is None:
-        changed = (["The installer archive holds no record of the newest delivered bundle"]
-                   if delivered_version or taken else ["No bundle of this edition is delivered yet"])
+        changed = (
+            ["The installer archive holds no record of the newest delivered bundle"]
+            if delivered_version or taken
+            else ["No bundle of this edition is delivered yet"]
+        )
     else:
         held = {p["slug"]: p for p in delivered_manifest["products"]}
         changed = []
@@ -176,8 +214,13 @@ def stale(releases, version, delivered_version=None, delivered_manifest=None, ta
             elif held[slug]["tag"] != tag:
                 changed.append(f"{name} {held[slug]['version']} is now {now}")
         retired = release.catalog.archive()
-        changed += [f"{held[slug]['name']} is retired" if slug in retired else
-                    f"{held[slug]['name']} has no published release now" for slug in held if slug not in chosen]
+        changed += [
+            f"{held[slug]['name']} is retired"
+            if slug in retired
+            else f"{held[slug]['name']} has no published release now"
+            for slug in held
+            if slug not in chosen
+        ]
         if delivered_version not in taken:
             changed.insert(0, f"{title(edition)} {delivered_version} is archived but not in the store")
     newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
@@ -203,8 +246,11 @@ def rows(manifest):
 def plugins(manifest):
     """One tab-separated line per plug-in for the shell scripts: slug, product name, version, plug-in key, plug-in
     name and its formats, comma-separated."""
-    return "".join(f"{p['slug']}\t{p['name']}\t{p['version']}\t{plugin['key']}\t{plugin['name']}\t"
-                   f"{','.join(plugin['formats'])}\n" for p in manifest["products"] for plugin in p["plugins"])
+    return "".join(
+        f"{p['slug']}\t{p['name']}\t{p['version']}\t{plugin['key']}\t{plugin['name']}\t{','.join(plugin['formats'])}\n"
+        for p in manifest["products"]
+        for plugin in p["plugins"]
+    )
 
 
 def product_plugins(manifest, slug):
@@ -214,23 +260,37 @@ def product_plugins(manifest, slug):
     found = [p for p in manifest["products"] if p["slug"] == slug]
     if not found:
         raise ValueError(f"{slug} is not in the bundle")
-    return "".join(f"{plugin['key']}\t{plugin['name']}\t{plugin['bundle']}\t{','.join(plugin['formats'])}\n"
-                   for plugin in found[0]["plugins"])
+    return "".join(
+        f"{plugin['key']}\t{plugin['name']}\t{plugin['bundle']}\t{','.join(plugin['formats'])}\n"
+        for plugin in found[0]["plugins"]
+    )
 
 
 def env(manifest):
     has_clap = any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"])
     folders = "system VST3 and CLAP folders" if has_clap else "system VST3 folder"
-    return dict(BUNDLE_NAME=manifest["name"], BUNDLE_VERSION=manifest["version"],
-                BUNDLE_EDITION=str(manifest["edition"]), BUNDLE_PLUGIN_FOLDERS=folders,
-                PUBLISHER=manifest["publisher"], WEBSITE=manifest["website"],
-                **{platform.upper() + "_FILE": name for platform, name in manifest["files"].items()})
+    return dict(
+        BUNDLE_NAME=manifest["name"],
+        BUNDLE_VERSION=manifest["version"],
+        BUNDLE_EDITION=str(manifest["edition"]),
+        BUNDLE_PLUGIN_FOLDERS=folders,
+        PUBLISHER=manifest["publisher"],
+        WEBSITE=manifest["website"],
+        **{platform.upper() + "_FILE": name for platform, name in manifest["files"].items()},
+    )
 
 
 def summary(manifest):
-    lines = [f"### {manifest['name']} {manifest['version']}", "", "| Plug-in | Version | Source |", "| --- | --- | --- |"]
-    lines += [f"| {p['name']} | {p['version']} | [`{p['source'][:12]}`]({manifest['repository']}/tree/{p['source']}) |"
-              for p in manifest["products"]]
+    lines = [
+        f"### {manifest['name']} {manifest['version']}",
+        "",
+        "| Plug-in | Version | Source |",
+        "| --- | --- | --- |",
+    ]
+    lines += [
+        f"| {p['name']} | {p['version']} | [`{p['source'][:12]}`]({manifest['repository']}/tree/{p['source']}) |"
+        for p in manifest["products"]
+    ]
     if manifest["unreleased"]:
         names = ", ".join(release.PRODUCTS[slug]["name"] for slug in manifest["unreleased"])
         lines += ["", f"Left out, with no published release yet: {names}."]
@@ -245,8 +305,9 @@ def distribution(manifest):
     customize="always" opens the Installation Type screen on the list of choices, so the buyer sees
     the checkboxes without first pressing Customize. macos-welcome.py adds the title and welcome."""
     root = ET.Element("installer-gui-script", minSpecVersion="2")
-    ET.SubElement(root, "options", {"customize": "always", "require-scripts": "false",
-                                    "hostArchitectures": "x86_64,arm64"})
+    ET.SubElement(
+        root, "options", {"customize": "always", "require-scripts": "false", "hostArchitectures": "x86_64,arm64"}
+    )
     volume_check = ET.SubElement(root, "volume-check")
     allowed = ET.SubElement(volume_check, "allowed-os-versions")
     ET.SubElement(allowed, "os-version", min=release.macos_min_version())
@@ -257,15 +318,31 @@ def distribution(manifest):
             ET.SubElement(parent, "line", choice=f"{p['slug']}-{component}")
     for p in manifest["products"]:
         description = f"{p['name']} {p['version']}: " + release.installs(p["plugins"][0], "macos") + "."
-        choice = ET.SubElement(root, "choice", {
-            "id": p["slug"], "visible": "true", "start_selected": "true", "title": p["name"],
-            "description": description})
+        choice = ET.SubElement(
+            root,
+            "choice",
+            {
+                "id": p["slug"],
+                "visible": "true",
+                "start_selected": "true",
+                "title": p["name"],
+                "description": description,
+            },
+        )
         ET.SubElement(choice, "pkg-ref", id=f"{p['bundle']}.notices")
         for component, title, noun, ids in release.mac_format_groups(p["plugins"]):
             fmt_desc = f"{p['name']} {p['version']} {noun}."
-            sub = ET.SubElement(root, "choice", {
-                "id": f"{p['slug']}-{component}", "visible": "true", "start_selected": "true",
-                "title": title, "description": fmt_desc})
+            sub = ET.SubElement(
+                root,
+                "choice",
+                {
+                    "id": f"{p['slug']}-{component}",
+                    "visible": "true",
+                    "start_selected": "true",
+                    "title": title,
+                    "description": fmt_desc,
+                },
+            )
             for identifier in ids:
                 ET.SubElement(sub, "pkg-ref", id=identifier)
     for p in manifest["products"]:
@@ -285,8 +362,12 @@ def choices(manifest, only):
     unknown = sorted(set(only) - set(_slugs(manifest)))
     if unknown or not only:
         raise ValueError("Choose plug-ins from the bundle, not " + (", ".join(unknown) or "none"))
-    return plistlib.dumps([{"choiceIdentifier": slug, "choiceAttribute": "selected",
-                            "attributeSetting": int(slug in only)} for slug in _slugs(manifest)])
+    return plistlib.dumps(
+        [
+            {"choiceIdentifier": slug, "choiceAttribute": "selected", "attributeSetting": int(slug in only)}
+            for slug in _slugs(manifest)
+        ]
+    )
 
 
 def _top_choices(items):
@@ -305,8 +386,10 @@ def check_choices(manifest, shown):
     found = [item["choiceIdentifier"] for item in top]
     if found != _slugs(manifest):
         raise ValueError(f"Installer shows {found}, expected {_slugs(manifest)}")
-    formats = {p["slug"]: [component for component, _, _, _ in release.mac_format_groups(p["plugins"])]
-               for p in manifest["products"]}
+    formats = {
+        p["slug"]: [component for component, _, _, _ in release.mac_format_groups(p["plugins"])]
+        for p in manifest["products"]
+    }
     for item in top:
         if not item.get("choiceIsEnabled") or item.get("choiceIsSelected") != 1:
             raise ValueError(f"{item['choiceIdentifier']} is not an enabled, preselected choice: {item}")
@@ -347,34 +430,79 @@ def nsis(manifest):
     products = manifest["products"]
     out = ["; Generated by factory/release/bundle.py from the bundle manifest. Do not edit.", ""]
     for p in products:
-        out += [f"Section {q(p['name'])} {_section(p['slug'])}",
-                f"  !insertmacro InstallProduct {q(p['slug'])} {q(p['name'])} {q(p['version'])}",
-                *(f"  !insertmacro InstallClap {q(p['slug'])} {q(plugin['name'])}"
-                  for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
-                "SectionEnd", ""]
-    out += ["; /PLUGINS=tract-form,cutline installs only those plug-ins (a silent install takes them all).",
-            "Function SelectFromCommandLine", "  ${GetParameters} $R0", "  ClearErrors",
-            '  ${GetOptions} $R0 "/PLUGINS=" $R1', "  ${IfNot} ${Errors}"]
+        out += [
+            f"Section {q(p['name'])} {_section(p['slug'])}",
+            f"  !insertmacro InstallProduct {q(p['slug'])} {q(p['name'])} {q(p['version'])}",
+            *(
+                f"  !insertmacro InstallClap {q(p['slug'])} {q(plugin['name'])}"
+                for plugin in p["plugins"]
+                if "CLAP" in plugin["formats"]
+            ),
+            "SectionEnd",
+            "",
+        ]
+    out += [
+        "; /PLUGINS=tract-form,cutline installs only those plug-ins (a silent install takes them all).",
+        "Function SelectFromCommandLine",
+        "  ${GetParameters} $R0",
+        "  ClearErrors",
+        '  ${GetOptions} $R0 "/PLUGINS=" $R1',
+        "  ${IfNot} ${Errors}",
+    ]
     for p in products:
-        out += [f'    ${{StrLoc}} $R2 ",$R1," {q("," + p["slug"] + ",")} ">"', '    ${If} $R2 == ""',
-                f"      !insertmacro UnselectSection ${{{_section(p['slug'])}}}", "    ${EndIf}"]
-    out += ["  ${EndIf}", "FunctionEnd", "", "; $R9: how many plug-ins are chosen.", "Function CountChosen",
-            "  StrCpy $R9 0"]
+        out += [
+            f'    ${{StrLoc}} $R2 ",$R1," {q("," + p["slug"] + ",")} ">"',
+            '    ${If} $R2 == ""',
+            f"      !insertmacro UnselectSection ${{{_section(p['slug'])}}}",
+            "    ${EndIf}",
+        ]
+    out += [
+        "  ${EndIf}",
+        "FunctionEnd",
+        "",
+        "; $R9: how many plug-ins are chosen.",
+        "Function CountChosen",
+        "  StrCpy $R9 0",
+    ]
     for p in products:
         out += [f"  ${{If}} ${{SectionIsSelected}} ${{{_section(p['slug'])}}}", "    IntOp $R9 $R9 + 1", "  ${EndIf}"]
-    out += ["FunctionEnd", "", "; A plug-in installed in a newer version than the bundle's is kept, never replaced.",
-            "Function KeepNewerInstalled", "  SetRegView 64"]
-    out += [f"  !insertmacro KeepNewer ${{{_section(p['slug'])}}} {q(p['slug'])} {q(p['name'])} {q(p['version'])}"
-            for p in products]
-    out += ["FunctionEnd", "", "; Each plug-in's folder holds a copy of the one uninstaller, which removes that plug-in.",
-            "Function un.RemoveFolder", '  ${un.GetFileName} "$INSTDIR" $R0']
+    out += [
+        "FunctionEnd",
+        "",
+        "; A plug-in installed in a newer version than the bundle's is kept, never replaced.",
+        "Function KeepNewerInstalled",
+        "  SetRegView 64",
+    ]
+    out += [
+        f"  !insertmacro KeepNewer ${{{_section(p['slug'])}}} {q(p['slug'])} {q(p['name'])} {q(p['version'])}"
+        for p in products
+    ]
+    out += [
+        "FunctionEnd",
+        "",
+        "; Each plug-in's folder holds a copy of the one uninstaller, which removes that plug-in.",
+        "Function un.RemoveFolder",
+        '  ${un.GetFileName} "$INSTDIR" $R0',
+    ]
     for index, p in enumerate(products):
-        out += [f"  ${{{'If' if index == 0 else 'ElseIf'}}} $R0 == {q(p['name'])}",
-                *(f"    !insertmacro RemoveClap {q(plugin['name'])}"
-                  for plugin in p["plugins"] if "CLAP" in plugin["formats"]),
-                f"    !insertmacro RemoveProduct {q(p['slug'])} {q(p['name'])}"]
-    out += ["  ${Else}", "    SetErrorLevel 2", '    Abort "$INSTDIR is not a plug-in folder of this bundle."',
-            "  ${EndIf}", "FunctionEnd", "", "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN"]
+        out += [
+            f"  ${{{'If' if index == 0 else 'ElseIf'}}} $R0 == {q(p['name'])}",
+            *(
+                f"    !insertmacro RemoveClap {q(plugin['name'])}"
+                for plugin in p["plugins"]
+                if "CLAP" in plugin["formats"]
+            ),
+            f"    !insertmacro RemoveProduct {q(p['slug'])} {q(p['name'])}",
+        ]
+    out += [
+        "  ${Else}",
+        "    SetErrorLevel 2",
+        '    Abort "$INSTDIR is not a plug-in folder of this bundle."',
+        "  ${EndIf}",
+        "FunctionEnd",
+        "",
+        "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN",
+    ]
     for p in products:
         description = f"{p['name']} {p['version']}: " + release.installs(p["plugins"][0], "windows") + "."
         out.append(f"  !insertmacro MUI_DESCRIPTION_TEXT ${{{_section(p['slug'])}}} {q(description)}")
@@ -384,12 +512,18 @@ def nsis(manifest):
 
 def sign_list(manifest, payloads):
     """The Windows payload binaries Artifact Signing signs before NSIS packs them."""
-    return [file for p in manifest["products"] for file in release.sign_list(p["plugins"], PureWindowsPath(payloads, p["slug"]))]
+    return [
+        file
+        for p in manifest["products"]
+        for file in release.sign_list(p["plugins"], PureWindowsPath(payloads, p["slug"]))
+    ]
 
 
 def install_txt(manifest):
-    names = "\n".join(f"  {p['name']} {p['version']}  "
-                      f"{manifest['repository']}/tree/{p['source']}/products/{p['slug']}" for p in manifest["products"])
+    names = "\n".join(
+        f"  {p['name']} {p['version']}  {manifest['repository']}/tree/{p['source']}/products/{p['slug']}"
+        for p in manifest["products"]
+    )
     if any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"]):
         holds = "its VST3 plug-in, its CLAP plug-in where its release has one, its standalone app"
         places = "VST3s into ~/.vst3/, CLAPs into ~/.clap/"
@@ -398,13 +532,13 @@ def install_txt(manifest):
         places = "VST3s into ~/.vst3/"
     first = manifest["products"][0]["name"]
     command = first.lower().replace(" ", "-")
-    return f"""{manifest['publisher']}
-{manifest['website']}
+    return f"""{manifest["publisher"]}
+{manifest["website"]}
 
-{manifest['name']} {manifest['version']} — Ubuntu 26.04 x86_64
+{manifest["name"]} {manifest["version"]} — Ubuntu 26.04 x86_64
 
 Each plug-in has its own directory with {holds}, LICENSE and its manual,
-<plug-in> manual.html, which links to its newest copy on {manifest['website']}.
+<plug-in> manual.html, which links to its newest copy on {manifest["website"]}.
 Close your host and run ./install.sh in this directory. Without sudo, it copies each plug-in's
 {places} and app into ~/.local/bin ({first}'s as {command}),
 and says what it replaced. Then rescan plug-ins in your host.
@@ -426,9 +560,12 @@ def note(manifest, template):
     """The edition's read-me note: its committed text, then the plug-ins and versions the newest
     bundle holds, since the installers' names carry only the bundle's version."""
     lines = [f"  {p['name']} {p['version']}" for p in manifest["products"]]
-    return (template.rstrip() + f"\n\n\nThe {manifest['name']} installers, {manifest['version']}\n\n"
-            f"The installers with {manifest['version']} at the end of their names hold:\n\n" + "\n".join(lines) +
-            "\n\nA plug-in's own installers listed here may be newer.\n")
+    return (
+        template.rstrip() + f"\n\n\nThe {manifest['name']} installers, {manifest['version']}\n\n"
+        f"The installers with {manifest['version']} at the end of their names hold:\n\n"
+        + "\n".join(lines)
+        + "\n\nA plug-in's own installers listed here may be newer.\n"
+    )
 
 
 def main():
@@ -448,8 +585,23 @@ def main():
             command.add_argument("--delivered-version", default="")
             command.add_argument("--delivered", type=Path)
             command.add_argument("--taken", type=Path)
-    for name in ("env", "rows", "plugins", "product-plugins", "summary", "distribution", "install-txt",
-                 "install-list", "field", "choices", "check-choices", "nsis", "manuals", "sign-list", "note"):
+    for name in (
+        "env",
+        "rows",
+        "plugins",
+        "product-plugins",
+        "summary",
+        "distribution",
+        "install-txt",
+        "install-list",
+        "field",
+        "choices",
+        "check-choices",
+        "nsis",
+        "manuals",
+        "sign-list",
+        "note",
+    ):
         command = commands.add_parser(name)
         command.add_argument("manifest", type=Path)
         if name == "field":
@@ -487,8 +639,15 @@ def run(args):
             manifest = json.loads(args.delivered.read_text()) if args.delivered else None
             check_version(args.version)
             taken = args.taken.read_text().split() if args.taken else ()
-            due, version, reason = stale(releases, args.version, args.delivered_version or None, manifest, taken,
-                                         args.allow_unreleased, args.edition)
+            due, version, reason = stale(
+                releases,
+                args.version,
+                args.delivered_version or None,
+                manifest,
+                taken,
+                args.allow_unreleased,
+                args.edition,
+            )
             check_version(version)
             print(f"{str(due).lower()}\t{version}\t{reason}")
         elif args.command == "latest":
@@ -497,8 +656,7 @@ def run(args):
                 print(f"Leaving out {slug}: it has no published release", file=sys.stderr)
             sys.stdout.write("".join(f"{slug}\t{tag}\n" for slug, tag in chosen.items()))
         else:
-            print(json.dumps(plan(releases, args.records, args.version, args.allow_unreleased, args.edition),
-                             indent=2))
+            print(json.dumps(plan(releases, args.records, args.version, args.allow_unreleased, args.edition), indent=2))
         return
     manifest = json.loads(args.manifest.read_text())
     if args.command == "env":

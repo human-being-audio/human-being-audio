@@ -21,8 +21,9 @@ def state_fields(row):
 
 def traces(directory):
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    expected = {(r, s, b) for r in range(1, manifest["repeats"] + 1)
-                for s in manifest["cases"] for b in manifest["blocks"]}
+    expected = {
+        (r, s, b) for r in range(1, manifest["repeats"] + 1) for s in manifest["cases"] for b in manifest["blocks"]
+    }
     order = list(map(tuple, manifest["order"]))
     if manifest["schema"] != SCHEMA or not expected or len(order) != len(expected) or set(order) != expected:
         raise ValueError("Check the protocol version and full repetition matrix in manifest.json")
@@ -39,9 +40,25 @@ def traces(directory):
 
 
 def trial(raw, stats, sha):
-    fields = ("slug", "version", "preset", "program", "quality", "role", "rate", "block",
-              "repeat", "started", "load1", "settle_ms", "warmup_blocks", "latency_frames", "rms", "peak",
-              "output_fnv64")
+    fields = (
+        "slug",
+        "version",
+        "preset",
+        "program",
+        "quality",
+        "role",
+        "rate",
+        "block",
+        "repeat",
+        "started",
+        "load1",
+        "settle_ms",
+        "warmup_blocks",
+        "latency_frames",
+        "rms",
+        "peak",
+        "output_fnv64",
+    )
     row = {key: raw.get(key, "") for key in fields}
     memory = raw["memory"]
     prepared = (memory["prepared"]["footprint_bytes"] - memory["before"]["footprint_bytes"]) / (1 << 20)
@@ -56,8 +73,18 @@ def aggregate(rows):
     for key in sorted(groups):
         group = groups[key]
         result = {}
-        for field in ("slug", "version", "preset", "program", "quality", "role", "rate", "block", "latency_frames",
-                      *STATE_FIELDS):
+        for field in (
+            "slug",
+            "version",
+            "preset",
+            "program",
+            "quality",
+            "role",
+            "rate",
+            "block",
+            "latency_frames",
+            *STATE_FIELDS,
+        ):
             values = {r.get(field) for r in group}
             if len(values) != 1:
                 raise ValueError(f"{key} changed {field} across trials")
@@ -67,8 +94,19 @@ def aggregate(rows):
         result["outputs"] = len({r["output_fnv64"] for r in group})
         for field in ("n", "overruns", "cpu_overruns", "late_finishes"):
             result[field] = sum(r[field] for r in group)
-        for field in ("cpu_pct", "process_pct", "wall_pct", "p50_pct", "p95_pct", "p99_pct", "p999_pct",
-                      "p99_cpu_pct", "footprint_mib", "growth_mib", "rss_mib"):
+        for field in (
+            "cpu_pct",
+            "process_pct",
+            "wall_pct",
+            "p50_pct",
+            "p95_pct",
+            "p99_pct",
+            "p999_pct",
+            "p99_cpu_pct",
+            "footprint_mib",
+            "growth_mib",
+            "rss_mib",
+        ):
             result[field] = median(r[field] for r in group)
         for field in ("max_pct", "max_cpu_pct", "peak_mib"):
             result[field] = max(r[field] for r in group)
@@ -84,9 +122,19 @@ def overruns(raw):
     budget = raw["block"] * 1e9 / raw["rate"]
     for index, (wall, cpu, late, events) in enumerate(raw["blocks"]):
         if max(wall, cpu) > budget:
-            yield dict(slug=raw["slug"], block=raw["block"], repeat=raw["repeat"], index=index,
-                       frame=(raw["warmup_blocks"] + index) * raw["block"], wall_ns=wall, cpu_ns=cpu,
-                       start_lateness_ns=late, budget_ns=budget, midi_events=events, **state_fields(raw))
+            yield dict(
+                slug=raw["slug"],
+                block=raw["block"],
+                repeat=raw["repeat"],
+                index=index,
+                frame=(raw["warmup_blocks"] + index) * raw["block"],
+                wall_ns=wall,
+                cpu_ns=cpu,
+                start_lateness_ns=late,
+                budget_ns=budget,
+                midi_events=events,
+                **state_fields(raw),
+            )
 
 
 def hop_cost(raw, hop):
@@ -101,10 +149,19 @@ def hop_cost(raw, hop):
         (on if (first + i + 1) % stride == 0 else off).append(cpu)
     if not on or not off:
         raise ValueError("Measure at least one whole hop")
-    return dict(slug=raw["slug"], block=block, repeat=raw["repeat"], hop=hop,
-                on_count=len(on), other_count=len(off), on_median_us=median(on) / 1000,
-                other_median_us=median(off) / 1000, on_max_us=max(on) / 1000, other_max_us=max(off) / 1000,
-                **state_fields(raw))
+    return dict(
+        slug=raw["slug"],
+        block=block,
+        repeat=raw["repeat"],
+        hop=hop,
+        on_count=len(on),
+        other_count=len(off),
+        on_median_us=median(on) / 1000,
+        other_median_us=median(off) / 1000,
+        on_max_us=max(on) / 1000,
+        other_max_us=max(off) / 1000,
+        **state_fields(raw),
+    )
 
 
 def pairs(rows):
@@ -122,13 +179,24 @@ def pairs(rows):
         key = (a["slug"], a["block"])
         if b["slug"] != a["slug"] + CANDIDATE or a["repeat"] != b["repeat"] or a["block"] != b["block"]:
             raise ValueError("Expected adjacent reference and candidate trials of the same case")
-        for field in ("program", "preset", "role", "rate", "quality", "latency_frames", "output_fnv64", "rms", "peak",
-                      *STATE_FIELDS):
+        for field in (
+            "program",
+            "preset",
+            "role",
+            "rate",
+            "quality",
+            "latency_frames",
+            "output_fnv64",
+            "rms",
+            "peak",
+            *STATE_FIELDS,
+        ):
             value = a.get(field)
             if value != b.get(field) or signals.setdefault((key, field), value) != value:
                 raise ValueError(f"{key} changed {field}. Check the individual trials before comparing costs.")
-        result = dict(slug=a["slug"], block=a["block"], repeat=a["repeat"], order="BA" if reverse else "AB",
-                      **state_fields(a))
+        result = dict(
+            slug=a["slug"], block=a["block"], repeat=a["repeat"], order="BA" if reverse else "AB", **state_fields(a)
+        )
         for field in ("cpu_pct", "p99_cpu_pct", "on_median_us", "other_median_us", *PROCESS_COUNTERS):
             if field in a and field in b:
                 name = field.removesuffix("_pct").removesuffix("_us")

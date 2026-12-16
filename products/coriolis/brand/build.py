@@ -11,6 +11,7 @@ The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
   products/coriolis/brand/build.py
 """
+
 import math
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ def spiral_path(cx: float, cy: float, angle_offset: float) -> str:
     for i in range(ARM_STEPS + 1):
         t = i / ARM_STEPS
         theta = angle_offset + t * ARM_SWEEP
-        r = R_INNER + (R_OUTER - R_INNER) * (t ** 1.15)
+        r = R_INNER + (R_OUTER - R_INNER) * (t**1.15)
         x = cx + r * math.cos(theta)
         y = cy + r * math.sin(theta)
         pts.append(f"{'M' if i == 0 else 'L'}{x:.2f},{y:.2f}")

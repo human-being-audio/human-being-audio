@@ -6,6 +6,7 @@ Usage:
   python3 tools/assign_macros.py --check     # verify all 36 presets match canonical macros & leave >= 8 free slots
   python3 tools/assign_macros.py --rewrite   # rewrite macroNames + macro routes into presets
 """
+
 import pathlib
 import sys
 
@@ -18,13 +19,41 @@ SLOTS = 32
 FREE = 8
 
 VALID_DESTS = {
-    "cursorX", "cursorY", "radius", "orbitDepth", "orbitRate", "pitchLock",
-    "grainSizeMs", "density", "smoothness", "grainPitch", "shimmer", "stereoSpread", "attackSnap",
-    "jitter", "reverseProb",
-    "filterCutoff", "filterRes", "filterShape", "filterEnvAmt", "warmth", "subLevel", "subSplitHz",
-    "ampAttack", "ampRelease", "haloMix", "haloDecay", "haloDamp", "haloShimmer", "haloWidth",
-    "outputGain", "motion",
-    "mod1Depth", "mod2Depth", "mod3Depth", "mod4Depth",
+    "cursorX",
+    "cursorY",
+    "radius",
+    "orbitDepth",
+    "orbitRate",
+    "pitchLock",
+    "grainSizeMs",
+    "density",
+    "smoothness",
+    "grainPitch",
+    "shimmer",
+    "stereoSpread",
+    "attackSnap",
+    "jitter",
+    "reverseProb",
+    "filterCutoff",
+    "filterRes",
+    "filterShape",
+    "filterEnvAmt",
+    "warmth",
+    "subLevel",
+    "subSplitHz",
+    "ampAttack",
+    "ampRelease",
+    "haloMix",
+    "haloDecay",
+    "haloDamp",
+    "haloShimmer",
+    "haloWidth",
+    "outputGain",
+    "motion",
+    "mod1Depth",
+    "mod2Depth",
+    "mod3Depth",
+    "mod4Depth",
 }
 
 # On bright notes the cutoff starts above most of the spectrum. Reach it before halfway.
@@ -408,11 +437,25 @@ def rewritten(stem, preset):
 
 
 def problems(stem, _):
-    return [f"macro {k} ({name}): amount {amount} for {dest} is under 0.05"
-            for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1)
-            for dest, amount, _ in routes if abs(amount) < 0.05]
+    return [
+        f"macro {k} ({name}): amount {amount} for {dest} is under 0.05"
+        for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1)
+        for dest, amount, _ in routes
+        if abs(amount) < 0.05
+    ]
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=TABLE, problems=problems, name=WORD,
-                  dests=VALID_DESTS, ascii=True))
+    sys.exit(
+        main(
+            PRESETS,
+            rewritten,
+            slots=SLOTS,
+            free=FREE,
+            table=TABLE,
+            problems=problems,
+            name=WORD,
+            dests=VALID_DESTS,
+            ascii=True,
+        )
+    )

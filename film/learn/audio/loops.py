@@ -232,17 +232,13 @@ def pole_field():
 
 
 def room(dry, mix, decay):
-    return cycle(
-        play("aperture", "breathing-vault", source=np.tile(dry, (2, 1)), motion=0.0, mix=mix, decay=decay)
-    )
+    return cycle(play("aperture", "breathing-vault", source=np.tile(dry, (2, 1)), motion=0.0, mix=mix, decay=decay))
 
 
 def aperture():
     keys, snare = [[ev for ev in TIMING["aperture"] if ev["lane"] == name] for name in ("keys", "snare")]
     chord = play("valence", "53-sine-fold-keys", keys, ampRelease=0.07, delayMix=0.0, reverbMix=0.0)
-    rim = play(
-        "strike-body", "03 Liquid Rim Snare", snare, bodyDecay=165.0, shellDecay=190.0, wireDecay=210.0
-    )
+    rim = play("strike-body", "03 Liquid Rim Snare", snare, bodyDecay=165.0, shellDecay=190.0, wireDecay=210.0)
     dry = peak(chord, 0.45) + peak(rim, 0.52)
     return [dry, room(dry, MIX, 500.0), room(dry, MIX, 4600.0)]
 
@@ -289,9 +285,7 @@ def bounce(slug):
         x *= gain
         sf.write(OUT / slug / f"{key}.wav", x, RATE, subtype="PCM_24")
         sf.write(web / f"{key}.flac", x, RATE, subtype="PCM_16")
-        print(
-            f"{slug}/{key}  {METER.integrated_loudness(x):.2f} LUFS  {20 * np.log10(true_peak(x)):.2f} dBTP"
-        )
+        print(f"{slug}/{key}  {METER.integrated_loudness(x):.2f} LUFS  {20 * np.log10(true_peak(x)):.2f} dBTP")
 
 
 if __name__ == "__main__":

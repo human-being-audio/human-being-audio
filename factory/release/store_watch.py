@@ -16,6 +16,7 @@ token's name to the YYYY-MM-DD date it expires, warns 14 days ahead when it is s
 Prints what needs attention and exits 1 if anything does. --issue also opens, updates or closes
 the repository's one store-watch issue with gh (GH_TOKEN, GH_REPO). Standard library only.
 """
+
 import argparse
 import datetime
 import hashlib
@@ -36,19 +37,26 @@ BUDGET_SECONDS = 300
 REQUEST_SECONDS = 30
 ISSUE_TITLE = "Store watch: the store needs attention"
 STATUS_PATH = "/api/store"
-SITE_TOKEN = ("Create an organization access token in Polar with checkouts:write and products:read, set it as "
-              "POLAR_ACCESS_TOKEN in Vercel's Production environment and redeploy.")
-RELEASE_TOKEN = ("Create an organization access token in Polar with files:write, benefits:read and benefits:write, "
-                 "and set it as POLAR_ACCESS_TOKEN in the release environment "
-                 "(gh secret set POLAR_ACCESS_TOKEN --env release).")
-RERUN = ("Run **Store watch** again once it is fixed (`gh workflow run store-watch.yml --ref main`); "
-         "it closes this issue when every check passes.")
+SITE_TOKEN = (
+    "Create an organization access token in Polar with checkouts:write and products:read, set it as "
+    "POLAR_ACCESS_TOKEN in Vercel's Production environment and redeploy."
+)
+RELEASE_TOKEN = (
+    "Create an organization access token in Polar with files:write, benefits:read and benefits:write, "
+    "and set it as POLAR_ACCESS_TOKEN in the release environment "
+    "(gh secret set POLAR_ACCESS_TOKEN --env release)."
+)
+RERUN = (
+    "Run **Store watch** again once it is fixed (`gh workflow run store-watch.yml --ref main`); "
+    "it closes this issue when every check passes."
+)
 
 
 def expected_keys():
     """Every store key the site sells: each sold product's slug and the edition on sale."""
     return [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)] + [
-        release.edition_key(release.EDITION)]
+        release.edition_key(release.EDITION)
+    ]
 
 
 def name_of(key):
@@ -72,16 +80,19 @@ def price_problem(product, dollars):
     currency = release.STUDIO["store"]["currency"]
     if product["is_recurring"]:
         return "is a subscription in Polar, but it sells once"
-    prices = [price for price in product["prices"]
-              if not price["is_archived"] and price["price_currency"].upper() == currency]
+    prices = [
+        price for price in product["prices"] if not price["is_archived"] and price["price_currency"].upper() == currency
+    ]
     if not prices:
         return f"has no {currency} price in Polar"
     for price in prices:
         if price["amount_type"] != "fixed":
             return f"has a {price['amount_type']} {currency} price in Polar, not a fixed one of {dollars} {currency}"
         if price["price_amount"] != dollars * 100:
-            return (f"costs {price['price_amount'] / 100:.2f} {currency} in Polar, but studio.json and the site "
-                    f"say {dollars} {currency}")
+            return (
+                f"costs {price['price_amount'] / 100:.2f} {currency} in Polar, but studio.json and the site "
+                f"say {dollars} {currency}"
+            )
     return None
 
 
@@ -92,15 +103,21 @@ def opt_in_problem(fields):
     where = "In Polar, edit the product and under Checkout Page → Checkout Fields"
     field = next((field for field in fields if field["slug"] == slug), None)
     if field is None:
-        return (f"doesn't offer the `{slug}` checkbox at checkout, so its buyers are never asked to join the email "
-                f"list. {where} add `{slug}` and leave Required off")
+        return (
+            f"doesn't offer the `{slug}` checkbox at checkout, so its buyers are never asked to join the email "
+            f"list. {where} add `{slug}` and leave Required off"
+        )
     if field["type"] != "checkbox":
-        return (f"has `{slug}` at checkout as a {field['type']} field, not a checkbox, so the site adds none of its "
-                f"buyers to the email list. In Polar, under Settings → Custom Fields, make `{slug}` a Checkbox field "
-                "(factory/release/README.md, \"Email list\", step 5)")
+        return (
+            f"has `{slug}` at checkout as a {field['type']} field, not a checkbox, so the site adds none of its "
+            f"buyers to the email list. In Polar, under Settings → Custom Fields, make `{slug}` a Checkbox field "
+            '(factory/release/README.md, "Email list", step 5)'
+        )
     if field["required"]:
-        return (f"requires the `{slug}` checkbox at checkout, so nobody can pay without joining the email list. "
-                f"{where} turn Required off for `{slug}`")
+        return (
+            f"requires the `{slug}` checkbox at checkout, so nobody can pay without joining the email list. "
+            f"{where} turn Required off for `{slug}`"
+        )
     return None
 
 
@@ -108,18 +125,23 @@ def site_problems(site, mapping, server, keys=None):
     """What /api/store's answer says needs attention, judged against studio.json and POLAR_BENEFITS."""
     problems = []
     if site.get("server") != server:
-        problems.append(f"The site sells from Polar's {site.get('server')} store, but releases deliver to its "
-                        f"{server} store (POLAR_SERVER in the release environment). Set POLAR_SERVER the same in "
-                        "Vercel and GitHub.")
+        problems.append(
+            f"The site sells from Polar's {site.get('server')} store, but releases deliver to its "
+            f"{server} store (POLAR_SERVER in the release environment). Set POLAR_SERVER the same in "
+            "Vercel and GitHub."
+        )
     answer = site.get("polar")
     if not site.get("token"):
         problems.append("The site has no POLAR_ACCESS_TOKEN, so it sells nothing. " + SITE_TOKEN)
     elif answer == 401:
-        problems.append("Polar refused the site's token (401): it expired or was revoked, so every Buy click "
-                        "fails. " + SITE_TOKEN)
+        problems.append(
+            "Polar refused the site's token (401): it expired or was revoked, so every Buy click fails. " + SITE_TOKEN
+        )
     elif answer == 403:
-        problems.append("The site's Polar token can't read products (403), so the watch can't check what the site "
-                        "sells. " + SITE_TOKEN)
+        problems.append(
+            "The site's Polar token can't read products (403), so the watch can't check what the site "
+            "sells. " + SITE_TOKEN
+        )
     elif answer == 0:
         problems.append("Polar didn't answer the site's product read in time.")
     elif answer not in (None, 200):
@@ -131,41 +153,55 @@ def site_problems(site, mapping, server, keys=None):
         if item is None:
             problems.append(f"{name}: the site doesn't offer it. Its deployment may be older than studio.json.")
         elif not item.get("configured"):
-            problems.append(f"{name}: Vercel's POLAR_PRODUCT_IDS has no product for `{key}`, so its page says the "
-                            "store isn't open yet. Add its Polar product id there and redeploy.")
+            problems.append(
+                f"{name}: Vercel's POLAR_PRODUCT_IDS has no product for `{key}`, so its page says the "
+                "store isn't open yet. Add its Polar product id there and redeploy."
+            )
         elif answer != 200:
             continue
         elif item.get("product") is None:
-            problems.append(f"{name}: Polar has no product with the id POLAR_PRODUCT_IDS gives `{key}` in Vercel "
-                            "(deleted, or from the other store), so every Buy click fails.")
+            problems.append(
+                f"{name}: Polar has no product with the id POLAR_PRODUCT_IDS gives `{key}` in Vercel "
+                "(deleted, or from the other store), so every Buy click fails."
+            )
         else:
             product = item["product"]
             if product["is_archived"]:
-                problems.append(f"{name}: the Polar product the site sells is archived, so every Buy click fails. "
-                                "Unarchive it, or point POLAR_PRODUCT_IDS at its live product.")
+                problems.append(
+                    f"{name}: the Polar product the site sells is archived, so every Buy click fails. "
+                    "Unarchive it, or point POLAR_PRODUCT_IDS at its live product."
+                )
             if wrong := price_problem(product, price_of(key)):
                 problems.append(f"{name}: the Polar product the site sells {wrong}.")
             benefit_id = mapping.get(key)
             if benefit_id and benefit_hash(benefit_id) not in product["benefits"]:
-                problems.append(f"{name}: the Polar product the site sells doesn't grant the benefit POLAR_BENEFITS "
-                                "names for it, so its buyers don't get the installers releases deliver there. "
-                                "Give the product that benefit, or fix POLAR_BENEFITS or POLAR_PRODUCT_IDS.")
+                problems.append(
+                    f"{name}: the Polar product the site sells doesn't grant the benefit POLAR_BENEFITS "
+                    "names for it, so its buyers don't get the installers releases deliver there. "
+                    "Give the product that benefit, or fix POLAR_BENEFITS or POLAR_PRODUCT_IDS."
+                )
             if "checkout_fields" not in product:
                 unread_fields = True
             elif wrong := opt_in_problem(product["checkout_fields"]):
                 problems.append(f"{name}: the Polar product the site sells {wrong}.")
     if unread_fields:
-        problems.append("The site doesn't say which checkout fields its Polar products have, so the watch can't "
-                        f"check that each checkout offers the `{store.OPT_IN_FIELD}` checkbox. Its deployment may be "
-                        "older than the watch: redeploy the site from main.")
+        problems.append(
+            "The site doesn't say which checkout fields its Polar products have, so the watch can't "
+            f"check that each checkout offers the `{store.OPT_IN_FIELD}` checkbox. Its deployment may be "
+            "older than the watch: redeploy the site from main."
+        )
     return problems
 
 
 def benefit_problems(polar, mapping, keys=None):
     """What needs attention in each benefit POLAR_BENEFITS names, read with the release token."""
     keys = keys or expected_keys()
-    problems = [f"{name_of(key)}: POLAR_BENEFITS in the release environment has no benefit for `{key}`, so "
-                "releases can't deliver it to the store." for key in keys if not mapping.get(key)]
+    problems = [
+        f"{name_of(key)}: POLAR_BENEFITS in the release environment has no benefit for `{key}`, so "
+        "releases can't deliver it to the store."
+        for key in keys
+        if not mapping.get(key)
+    ]
     for key in [*keys, *sorted(set(mapping) - set(keys))]:
         name, benefit_id = name_of(key), mapping.get(key)
         if not benefit_id:
@@ -174,15 +210,19 @@ def benefit_problems(polar, mapping, keys=None):
             problems += files_problems(polar, name, key, benefit_id)
         except store.PolarError as error:
             if error.status in (401, 403):
-                return problems + [f"Polar refused the release token ({error.status}), so the next paid release "
-                                   "can't reach the store and the watch can't check its files. " + RELEASE_TOKEN]
-            problems.append(f"{name}: Polar can't read the benefit POLAR_BENEFITS names for `{key}` "
-                            f"({plainly(error)}).")
+                return problems + [
+                    f"Polar refused the release token ({error.status}), so the next paid release "
+                    "can't reach the store and the watch can't check its files. " + RELEASE_TOKEN
+                ]
+            problems.append(
+                f"{name}: Polar can't read the benefit POLAR_BENEFITS names for `{key}` ({plainly(error)})."
+            )
         except OutOfTime as error:
             return problems + [f"{name}: the watch didn't check its benefit or any after it: {error}."]
         except (OSError, ValueError) as error:
-            problems.append(f"{name}: Polar didn't answer for the benefit POLAR_BENEFITS names for `{key}` "
-                            f"({plainly(error)}).")
+            problems.append(
+                f"{name}: Polar didn't answer for the benefit POLAR_BENEFITS names for `{key}` ({plainly(error)})."
+            )
     return problems
 
 
@@ -192,8 +232,10 @@ def files_problems(polar, name, key, benefit_id):
     if benefit.get("is_deleted"):
         return [f"{name}: the benefit POLAR_BENEFITS names for `{key}` is deleted in Polar."]
     if benefit.get("type") != "downloadables":
-        return [f"{name}: the benefit POLAR_BENEFITS names for `{key}` is {benefit.get('type')!r}, "
-                "not a File Downloads benefit."]
+        return [
+            f"{name}: the benefit POLAR_BENEFITS names for `{key}` is {benefit.get('type')!r}, "
+            "not a File Downloads benefit."
+        ]
     properties = benefit.get("properties") or {}
     archived = properties.get("archived") or {}
     active = [file_id for file_id in properties.get("files") or [] if not archived.get(file_id)]
@@ -205,11 +247,14 @@ def files_problems(polar, name, key, benefit_id):
         problems.append(f"{name}: its benefit lists {unknown} file{'s' * (unknown != 1)} Polar has no record of.")
     for record in (records[file_id] for file_id in active if file_id in records):
         if not record.get("is_uploaded"):
-            problems.append(f"{name}: {record['name']} never finished uploading, so buyers can't download it. "
-                            "Deliver it again.")
+            problems.append(
+                f"{name}: {record['name']} never finished uploading, so buyers can't download it. Deliver it again."
+            )
         elif record.get("flagged_malicious_at"):
-            problems.append(f"{name}: Polar flagged {record['name']} as malicious on "
-                            f"{record['flagged_malicious_at'][:10]}, so buyers can't download it.")
+            problems.append(
+                f"{name}: Polar flagged {record['name']} as malicious on "
+                f"{record['flagged_malicious_at'][:10]}, so buyers can't download it."
+            )
     return problems
 
 
@@ -222,11 +267,18 @@ def expiry_problems(record, today):
     problems = []
     for name, day in sorted(dates.items(), key=lambda entry: entry[1]):
         left = (day - today).days
-        when = (f"expired on {day}" if left < 0 else "expires today" if left == 0
-                else f"expires on {day}, in {left} day{'s' * (left != 1)}")
+        when = (
+            f"expired on {day}"
+            if left < 0
+            else "expires today"
+            if left == 0
+            else f"expires on {day}, in {left} day{'s' * (left != 1)}"
+        )
         if left <= WARN_DAYS:
-            problems.append(f"The Polar token “{name}” {when}. Create one with the same scopes, put it where this "
-                            "one is, and record its expiry date in POLAR_TOKEN_EXPIRY.")
+            problems.append(
+                f"The Polar token “{name}” {when}. Create one with the same scopes, put it where this "
+                "one is, and record its expiry date in POLAR_TOKEN_EXPIRY."
+            )
     return problems
 
 
@@ -239,8 +291,15 @@ class Patience:
     fails or the server errs, so a passing blip doesn't open an issue. Every request and pause fits in
     one budget, so an outage that hangs each request still leaves the job time to file the issue."""
 
-    def __init__(self, urlopen=store.Polar._urlopen, budget=BUDGET_SECONDS, tries=3, pause=20,
-                 clock=time.monotonic, sleep=time.sleep):
+    def __init__(
+        self,
+        urlopen=store.Polar._urlopen,
+        budget=BUDGET_SECONDS,
+        tries=3,
+        pause=20,
+        clock=time.monotonic,
+        sleep=time.sleep,
+    ):
         self.urlopen, self.budget, self.tries, self.pause = urlopen, budget, tries, pause
         self.clock, self.sleep = clock, sleep
         self.deadline = clock() + budget
@@ -274,8 +333,7 @@ class Patience:
         return self.urlopen(method, url, headers, body, self.timeout())
 
     def __call__(self, method, url, headers, body):
-        return self.again(lambda: self.once(method, url, headers, body),
-                          lambda answer: answer[0] >= 500)
+        return self.again(lambda: self.once(method, url, headers, body), lambda answer: answer[0] >= 500)
 
 
 def polar_blip(site):
@@ -310,8 +368,18 @@ def plainly(error):
 
 def report(problems):
     """The issue's body: what needs attention, the same text for the same problems."""
-    return "\n".join(["The daily store watch found something that needs attention:", "",
-                      *(f"- {problem}" for problem in problems), "", RERUN]) + "\n"
+    return (
+        "\n".join(
+            [
+                "The daily store watch found something that needs attention:",
+                "",
+                *(f"- {problem}" for problem in problems),
+                "",
+                RERUN,
+            ]
+        )
+        + "\n"
+    )
 
 
 def gh(*args):
@@ -352,19 +420,25 @@ def watch(env, patience, today):
         problems.append(f"POLAR_BENEFITS in the release environment can't be read: {error}")
         mapping = {}
     retired = sorted(set(mapping) & set(release.catalog.archive()))
-    notes += [f"POLAR_BENEFITS still names `{key}`, which is retired, so the watch leaves its benefit alone: remove "
-              "the key from the release environment's POLAR_BENEFITS (factory/release/README.md, \"Retire a "
-              "product\")." for key in retired]
+    notes += [
+        f"POLAR_BENEFITS still names `{key}`, which is retired, so the watch leaves its benefit alone: remove "
+        "the key from the release environment's POLAR_BENEFITS (factory/release/README.md, \"Retire a "
+        'product").'
+        for key in retired
+    ]
     mapping = {key: value for key, value in mapping.items() if key not in retired}
     url = release.STUDIO["website"].rstrip("/") + STATUS_PATH
     try:
         # One retry loop covers network errors, 5xx site responses and Polar blips without nesting tries.
         def fetch_site():
-            status, _, data = patience.once("GET", url, {"Accept": "application/json", "User-Agent": store.USER_AGENT}, None)
+            status, _, data = patience.once(
+                "GET", url, {"Accept": "application/json", "User-Agent": store.USER_AGENT}, None
+            )
             return (status, json.loads(data)) if status == 200 else (status, None)
 
-        status, site = patience.again(fetch_site,
-                                      lambda answer: answer[0] >= 500 or (answer[0] == 200 and polar_blip(answer[1])))
+        status, site = patience.again(
+            fetch_site, lambda answer: answer[0] >= 500 or (answer[0] == 200 and polar_blip(answer[1]))
+        )
         if status != 200:
             raise Answered(status)
         problems += site_problems(site, mapping, server)
@@ -377,9 +451,11 @@ def watch(env, patience, today):
     if env.get("POLAR_TOKEN_EXPIRY"):
         problems += expiry_problems(env["POLAR_TOKEN_EXPIRY"], today)
     else:
-        notes.append("Token expiry isn't watched: Polar's API doesn't say when a token expires. Record each token's "
-                     "expiry date in the release environment's POLAR_TOKEN_EXPIRY variable to be warned "
-                     f"{WARN_DAYS} days ahead.")
+        notes.append(
+            "Token expiry isn't watched: Polar's API doesn't say when a token expires. Record each token's "
+            "expiry date in the release environment's POLAR_TOKEN_EXPIRY variable to be warned "
+            f"{WARN_DAYS} days ahead."
+        )
     return problems, notes
 
 
@@ -398,8 +474,10 @@ def main(argv=None):
     for problem in problems:
         print("::error::" + problem.replace("\n", " "))
     if args.issue:
-        run_url = (f"{os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}"
-                   f"/actions/runs/{os.environ.get('GITHUB_RUN_ID')}")
+        run_url = (
+            f"{os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}"
+            f"/actions/runs/{os.environ.get('GITHUB_RUN_ID')}"
+        )
         file_issue(report(problems) if problems else None, run_url)
     return 1 if problems else 0
 

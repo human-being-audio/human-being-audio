@@ -1,4 +1,5 @@
 """Rehearse a paid delivery privately or publish one verified product draft, from publish.yml."""
+
 import base64
 import json
 import os
@@ -42,8 +43,10 @@ def archived(github, tag, names):
     entry = github.find(tag)
     held = github.assets(entry["id"]) if entry else {}
     if missing := set(names) - held.keys():
-        raise RuntimeError(f"Private archive for {tag} lacks {', '.join(sorted(missing))}. "
-                           "Restore the attested originals before retrying publication")
+        raise RuntimeError(
+            f"Private archive for {tag} lacks {', '.join(sorted(missing))}. "
+            "Restore the attested originals before retrying publication"
+        )
     return held
 
 
@@ -61,22 +64,38 @@ def verify(item, source, directory, github, assets, private):
         digest = client.download(asset, path)
         if not archive.same(asset, path, digest):
             raise ValueError(f"Check the size and SHA-256 of {name} on {client.repository}")
-        subprocess.run(["gh", "attestation", "verify", str(path), "--repo", github.repository,
-                        "--signer-workflow", github.repository + "/.github/workflows/release.yml",
-                        "--source-digest", source], check=True)
+        subprocess.run(
+            [
+                "gh",
+                "attestation",
+                "verify",
+                str(path),
+                "--repo",
+                github.repository,
+                "--signer-workflow",
+                github.repository + "/.github/workflows/release.yml",
+                "--source-digest",
+                source,
+            ],
+            check=True,
+        )
         digests[path] = digest
     manifest, sums = release.manifest(item, directory, source)
-    if (json.loads((directory / "release.json").read_bytes()) != manifest
-            or (directory / "SHA256SUMS").read_bytes() != sums.encode()):
+    if (
+        json.loads((directory / "release.json").read_bytes()) != manifest
+        or (directory / "SHA256SUMS").read_bytes() != sums.encode()
+    ):
         raise ValueError(f"{item['tag']} does not match its attested record. Check the catalogue, commit and packages")
     return manifest["downloads"], digests
 
 
 def benefit_map(pairs):
     mapping = dict(pairs)
-    if (len(mapping) != len(pairs)
-            or any(not isinstance(value, str) or not re.fullmatch(r"[\w-]+", value) for value in mapping.values())
-            or len(set(mapping.values())) != len(mapping)):
+    if (
+        len(mapping) != len(pairs)
+        or any(not isinstance(value, str) or not re.fullmatch(r"[\w-]+", value) for value in mapping.values())
+        or len(set(mapping.values())) != len(mapping)
+    ):
         raise ValueError("Give each product and edition a distinct benefit ID in POLAR_BENEFITS")
     return mapping
 
@@ -97,13 +116,20 @@ def verify_delivery(polar, targets, downloads, *, partial=False):
             if len(matches) != 1 or matches[0] in store.archived_ids(properties):
                 raise RuntimeError(f"Check {target}. Expected one active {platform} installer named {name}")
             record = records[matches[0]]
-            expected = {"checksum_sha256_hex": row["sha256"],
-                        "checksum_sha256_base64": base64.b64encode(bytes.fromhex(row["sha256"])).decode()}
+            expected = {
+                "checksum_sha256_hex": row["sha256"],
+                "checksum_sha256_base64": base64.b64encode(bytes.fromhex(row["sha256"])).decode(),
+            }
             present = [key for key in expected if record.get(key) is not None]
-            if (record.get("service") != "downloadable" or record.get("is_uploaded") is not True
-                    or "flagged_malicious_at" not in record or record["flagged_malicious_at"] is not None
-                    or record.get("size") != row["bytes"] or not present
-                    or any(record[key] != expected[key] for key in present)):
+            if (
+                record.get("service") != "downloadable"
+                or record.get("is_uploaded") is not True
+                or "flagged_malicious_at" not in record
+                or record["flagged_malicious_at"] is not None
+                or record.get("size") != row["bytes"]
+                or not present
+                or any(record[key] != expected[key] for key in present)
+            ):
                 raise RuntimeError(f"Check {target}. {name} must be uploaded, unflagged and match release.json")
 
 
@@ -166,8 +192,11 @@ def run(env):
             digests = {path: digest for path, digest in digests.items() if path.name in RECORDS}
 
         check_assets(github, tag, identity, digests)
-        result = github.call("PATCH", f"/repos/{github.repository}/releases/{identity[0]}",
-                             {"draft": False, "prerelease": False, "make_latest": "false"})
+        result = github.call(
+            "PATCH",
+            f"/repos/{github.repository}/releases/{identity[0]}",
+            {"draft": False, "prerelease": False, "make_latest": "false"},
+        )
         if result["draft"] is not False:
             raise RuntimeError(f"GitHub did not publish {tag}. Check its draft before retrying")
         print(f"Published {tag}")

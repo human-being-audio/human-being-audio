@@ -6,6 +6,7 @@ fixtures/<product>.vststate is the plug-in's old session and parameters.json[<pr
 
 On macOS the Audio Unit is checked too, by default the one installed as /Library/Audio/Plug-Ins/Components/<name>.component:
 au-session.swift opens each old session as an Audio Unit host saves it, then saves it and opens that in a new instance."""
+
 import argparse
 import json
 import os
@@ -35,19 +36,19 @@ def juce_base64(text):
     value = 0
     for index, char in enumerate(encoded):
         value |= JUCE_BASE64.index(char) << (6 * index)
-    return value.to_bytes(len(encoded) * 6 // 8 + 1, "little")[:int(size)]
+    return value.to_bytes(len(encoded) * 6 // 8 + 1, "little")[: int(size)]
 
 
 def plugin_state(session):
     """The plug-in's own state inside a JUCE VST3 host session: what JUCE's Audio Unit keeps as jucePluginState."""
     if session[:4] != b"VC2!":
         raise ValueError("not a JUCE host session")
-    size, = struct.unpack("<I", session[4:8])
-    component = juce_base64(ET.fromstring(session[8:8 + size].rstrip(b"\0")).findtext("IComponent"))
+    (size,) = struct.unpack("<I", session[4:8])
+    component = juce_base64(ET.fromstring(session[8 : 8 + size].rstrip(b"\0")).findtext("IComponent"))
     # JUCE's VST3 wrapper follows the state with a zero, its private data, that data's size and PRIVATE_DATA.
     if component.endswith(PRIVATE_DATA):
-        private, = struct.unpack("<q", component[-len(PRIVATE_DATA) - 8:-len(PRIVATE_DATA)])
-        component = component[:-len(PRIVATE_DATA) - 8 - private - 8]
+        (private,) = struct.unpack("<q", component[-len(PRIVATE_DATA) - 8 : -len(PRIVATE_DATA)])
+        component = component[: -len(PRIVATE_DATA) - 8 - private - 8]
     return component
 
 
@@ -62,7 +63,7 @@ def check(label, actual, expected):
     for name, value in expected.items():
         if name not in actual:
             raise ValueError(f"{label}: {name}: no such parameter")
-        if not isclose(actual[name], value, abs_tol=1.e-6):
+        if not isclose(actual[name], value, abs_tol=1.0e-6):
             raise ValueError(f"{label}: {name}: restored {actual[name]}, expected {value}")
 
 
@@ -91,8 +92,13 @@ def open_audio_unit_sessions(component, states):
         # The registrar may not yet list the Audio Unit the package has just installed; it rescans when restarted.
         subprocess.run(["pkill", "-9", "-x", "-u", str(os.getuid()), "AudioComponentRegistrar"], check=False)
         script = Path(__file__).with_name("au-session.swift")
-        lines = subprocess.run(["swift", str(script), str(component), *map(str, paths)],
-                               check=True, stdout=subprocess.PIPE, text=True, timeout=600).stdout.splitlines()
+        lines = subprocess.run(
+            ["swift", str(script), str(component), *map(str, paths)],
+            check=True,
+            stdout=subprocess.PIPE,
+            text=True,
+            timeout=600,
+        ).stdout.splitlines()
     # A plug-in may print to stdout as well.
     return [json.loads(line) for line in lines if line.startswith('{"')]
 

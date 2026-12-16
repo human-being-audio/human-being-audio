@@ -23,9 +23,7 @@ def delta(stream):
 class Parts(unittest.TestCase):
     def notes(self, slug):
         data = (loops.WEB / slug / "part.mid").read_bytes()
-        self.assertEqual(
-            struct.unpack(">4sIHHH4sI", data[:22]), (b"MThd", 6, 0, 1, 1000, b"MTrk", len(data) - 22)
-        )
+        self.assertEqual(struct.unpack(">4sIHHH4sI", data[:22]), (b"MThd", 6, 0, 1, 1000, b"MTrk", len(data) - 22))
         stream = BytesIO(data[22:])
         tick, opened, events, meta = 0, {}, [], {}
         while True:
@@ -63,9 +61,7 @@ class Parts(unittest.TestCase):
             self.assertEqual(
                 self.notes(slug),
                 sorted(
-                    (round(n["beat"] * 1000), round(n["duration"] * 1000), p, 112)
-                    for n in notes
-                    for p in n["pitches"]
+                    (round(n["beat"] * 1000), round(n["duration"] * 1000), p, 112) for n in notes for p in n["pitches"]
                 ),
             )
 

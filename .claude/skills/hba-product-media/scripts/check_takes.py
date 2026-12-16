@@ -10,6 +10,7 @@ hits), and how many bars are usable.
 Usage: check_takes.py <work dir> <plug-in window title prefix> [--bpm 172] [--grid] [take ...]
   --grid   also report how far each hit sits from the 16th-note grid (for drum/kick takes)
 """
+
 import argparse
 import struct
 import sys
@@ -53,26 +54,32 @@ def main():
         env = np.abs(x).max(axis=1)
         last = len(env) - int(np.argmax(env[::-1] > 10 ** (-45 / 20)))
         w = int(0.05 * SR)
-        r = 20 * np.log10(np.array([np.sqrt((x[k * w:(k + 1) * w] ** 2).mean()) for k in range(len(x) // w)]) + 1e-12)
-        body = r[int(on / 0.05) + 2:int(last / SR / 0.05) - 2]
+        r = 20 * np.log10(np.array([np.sqrt((x[k * w : (k + 1) * w] ** 2).mean()) for k in range(len(x) // w)]) + 1e-12)
+        body = r[int(on / 0.05) + 2 : int(last / SR / 0.05) - 2]
         stills = work / "stills" / name
         n_p = len(list(stills.glob("p-*.png"))) if stills.exists() else 0
-        print(f"{name}: {len(x) / SR:.1f} s, bar 1 at {on:.3f} s, {(last / SR - on) / bar:.1f} bars of sound, "
-              f"sync {tk['d'] * 1000:.1f} ms, rms {20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-12):.1f} dB, "
-              f"quietest 50 ms {body.min() if len(body) else float('nan'):.0f} dB, window {tk['rect']}, stills {n_p}")
+        print(
+            f"{name}: {len(x) / SR:.1f} s, bar 1 at {on:.3f} s, {(last / SR - on) / bar:.1f} bars of sound, "
+            f"sync {tk['d'] * 1000:.1f} ms, rms {20 * np.log10(np.sqrt((x**2).mean()) + 1e-12):.1f} dB, "
+            f"quietest 50 ms {body.min() if len(body) else float('nan'):.0f} dB, window {tk['rect']}, stills {n_p}"
+        )
         if on < 0.05:
-            print(f"  ! sound from the very first sample: the plug-in plays before the transport. Gate it "
-                  f"(automate a run/hold parameter 0 -> 1 at beat 0.02) or set takes.{name}.onset by hand.")
+            print(
+                f"  ! sound from the very first sample: the plug-in plays before the transport. Gate it "
+                f"(automate a run/hold parameter 0 -> 1 at beat 0.02) or set takes.{name}.onset by hand."
+            )
         if tk["rect"] is None:
             print(f"  ! no '{title}' window when recording started: the plug-in window was hidden")
         n_hidden = hidden_stills(stills)
         if n_hidden:
-            print(f"  ! {n_hidden} of {n_p} plug-in stills are the full composite: the plug-in window hid mid-take "
-                  f"(another app took focus from Live). Redo the take with Live left in front.")
+            print(
+                f"  ! {n_hidden} of {n_p} plug-in stills are the full composite: the plug-in window hid mid-take "
+                f"(another app took focus from Live). Redo the take with Live left in front."
+            )
         if a.grid:
             st = bar / 16
             idx = np.flatnonzero(env > 10 ** (-45 / 20))
-            hits, prev = [], -10 ** 9
+            hits, prev = [], -(10**9)
             for j in idx:
                 if j - prev > int(0.02 * SR):
                     hits.append(j / SR)
@@ -81,8 +88,10 @@ def main():
             dev = [(s - round(s)) * st * 1000 for s in steps]
             pat = sorted({int(round(s)) % 16 for s in steps})
             if dev:
-                print(f"  grid: {len(dev)} hits on steps {pat}, deviation median {np.median(dev):.1f} ms "
-                      f"(min {min(dev):.1f}, max {max(dev):.1f})")
+                print(
+                    f"  grid: {len(dev)} hits on steps {pat}, deviation median {np.median(dev):.1f} ms "
+                    f"(min {min(dev):.1f}, max {max(dev):.1f})"
+                )
 
 
 if __name__ == "__main__":

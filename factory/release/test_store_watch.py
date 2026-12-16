@@ -24,8 +24,12 @@ def recorded(name):
 SITE = recorded("site.json")
 KEYS = list(SITE["items"])
 PRODUCTS = recorded("polar-products.json")["items"]
-MAPPING = {"cutline": PRODUCTS[0]["benefits"][0]["id"], "lineage": PRODUCTS[1]["benefits"][0]["id"],
-           "tract-form": "4c2a63a7-8222-43a4-82b1-31081ef06c09", "edition-2027": PRODUCTS[2]["benefits"][0]["id"]}
+MAPPING = {
+    "cutline": PRODUCTS[0]["benefits"][0]["id"],
+    "lineage": PRODUCTS[1]["benefits"][0]["id"],
+    "tract-form": "4c2a63a7-8222-43a4-82b1-31081ef06c09",
+    "edition-2027": PRODUCTS[2]["benefits"][0]["id"],
+}
 BENEFIT = recorded("polar-benefit.json")
 FILES = {record["id"]: record for record in recorded("polar-files.json")["items"]}
 SITE_URL = release.STUDIO["website"] + store_watch.STATUS_PATH
@@ -68,8 +72,11 @@ class FakeStore:
         if path.startswith("/files/?"):
             ids = urllib.parse.parse_qs(path.split("?", 1)[1])["ids"]
             items = [self.files[file_id] for file_id in ids if file_id in self.files]
-            return 200, {}, json.dumps({"items": items, "pagination": {"total_count": len(items), "max_page": 1}}
-                                       ).encode()
+            return (
+                200,
+                {},
+                json.dumps({"items": items, "pagination": {"total_count": len(items), "max_page": 1}}).encode(),
+            )
         return 404, {}, b"not found"
 
 
@@ -92,8 +99,11 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.judge(healthy()), [])
 
     def test_the_watch_expects_only_released_paid_products_and_the_edition_on_sale(self):
-        paid = [slug for slug, settings in release.PRODUCTS.items()
-                if "stage" not in settings and settings["tier"] == "paid"]
+        paid = [
+            slug
+            for slug, settings in release.PRODUCTS.items()
+            if "stage" not in settings and settings["tier"] == "paid"
+        ]
         with mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}):
             self.assertEqual(store_watch.expected_keys(), paid + [f"edition-{release.EDITION}"])
         self.assertEqual(store_watch.name_of(f"edition-{release.EDITION}"), f"All Plugins {release.EDITION}")
@@ -102,21 +112,28 @@ class SiteTests(unittest.TestCase):
     def test_a_price_that_drifted_from_studio_json(self):
         site = healthy()
         site["items"]["cutline"]["product"]["prices"][0]["price_amount"] = 2900
-        problem, = self.judge(site)
-        self.assertEqual(problem, "Cutline: the Polar product the site sells costs 29.00 USD in Polar, but "
-                                  "studio.json and the site say 19 USD.")
+        (problem,) = self.judge(site)
+        self.assertEqual(
+            problem,
+            "Cutline: the Polar product the site sells costs 29.00 USD in Polar, but "
+            "studio.json and the site say 19 USD.",
+        )
 
     def test_a_price_that_isnt_one_fixed_payment_in_the_store_currency(self):
-        cases = {"is a subscription": {"is_recurring": True},
-                 "has no USD price": {"prices": [dict(SITE["items"]["cutline"]["product"]["prices"][0],
-                                                      price_currency="eur")]},
-                 "has a custom USD price": {"prices": [{"amount_type": "custom", "price_currency": "usd",
-                                                        "is_archived": False}]}}
+        cases = {
+            "is a subscription": {"is_recurring": True},
+            "has no USD price": {
+                "prices": [dict(SITE["items"]["cutline"]["product"]["prices"][0], price_currency="eur")]
+            },
+            "has a custom USD price": {
+                "prices": [{"amount_type": "custom", "price_currency": "usd", "is_archived": False}]
+            },
+        }
         for expected, change in cases.items():
             with self.subTest(expected):
                 site = healthy()
                 site["items"]["cutline"]["product"].update(change)
-                problem, = self.judge(site)
+                (problem,) = self.judge(site)
                 self.assertIn(expected, problem)
 
     def test_an_archived_price_is_not_what_buyers_pay(self):
@@ -126,7 +143,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.judge(site), [])
 
     def test_a_product_that_grants_another_benefit_than_releases_deliver_to(self):
-        problem, = self.judge(healthy(), dict(MAPPING, cutline=MAPPING["lineage"]))
+        (problem,) = self.judge(healthy(), dict(MAPPING, cutline=MAPPING["lineage"]))
         self.assertRegex(problem, r"^Cutline: .* doesn't grant the benefit POLAR_BENEFITS names for it")
 
     def test_a_checkout_that_offers_the_email_lists_checkbox_unrequired_passes(self):
@@ -134,32 +151,40 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(fields, [{"slug": store.OPT_IN_FIELD, "type": "checkbox", "required": False}])
         site = healthy()
         site["items"]["cutline"]["product"]["checkout_fields"].insert(
-            0, {"slug": "vat-number", "type": "text", "required": True})
+            0, {"slug": "vat-number", "type": "text", "required": True}
+        )
         self.assertEqual(self.judge(site), [])
 
     def test_a_checkout_without_the_email_lists_checkbox(self):
         site = healthy()
-        site["items"]["cutline"]["product"]["checkout_fields"] = [{"slug": "terms", "type": "checkbox",
-                                                                   "required": True}]
-        problem, = self.judge(site)
-        self.assertEqual(problem, "Cutline: the Polar product the site sells doesn't offer the `email-updates` "
-                                  "checkbox at checkout, so its buyers are never asked to join the email list. In "
-                                  "Polar, edit the product and under Checkout Page → Checkout Fields add "
-                                  "`email-updates` and leave Required off.")
+        site["items"]["cutline"]["product"]["checkout_fields"] = [
+            {"slug": "terms", "type": "checkbox", "required": True}
+        ]
+        (problem,) = self.judge(site)
+        self.assertEqual(
+            problem,
+            "Cutline: the Polar product the site sells doesn't offer the `email-updates` "
+            "checkbox at checkout, so its buyers are never asked to join the email list. In "
+            "Polar, edit the product and under Checkout Page → Checkout Fields add "
+            "`email-updates` and leave Required off.",
+        )
 
     def test_a_checkout_that_requires_the_email_lists_checkbox(self):
         site = healthy()
         site["items"]["edition-2027"]["product"]["checkout_fields"][0]["required"] = True
-        problem, = self.judge(site)
-        self.assertEqual(problem, "All Plugins 2027: the Polar product the site sells requires the `email-updates` "
-                                  "checkbox at checkout, so nobody can pay without joining the email list. In Polar, "
-                                  "edit the product and under Checkout Page → Checkout Fields turn Required off for "
-                                  "`email-updates`.")
+        (problem,) = self.judge(site)
+        self.assertEqual(
+            problem,
+            "All Plugins 2027: the Polar product the site sells requires the `email-updates` "
+            "checkbox at checkout, so nobody can pay without joining the email list. In Polar, "
+            "edit the product and under Checkout Page → Checkout Fields turn Required off for "
+            "`email-updates`.",
+        )
 
     def test_an_email_list_field_that_isnt_a_checkbox(self):
         site = healthy()
         site["items"]["cutline"]["product"]["checkout_fields"][0]["type"] = "text"
-        problem, = self.judge(site)
+        (problem,) = self.judge(site)
         self.assertRegex(problem, r"^Cutline: .* has `email-updates` at checkout as a text field, not a checkbox")
         self.assertIn("make `email-updates` a Checkbox field", problem)
 
@@ -167,30 +192,35 @@ class SiteTests(unittest.TestCase):
         site = healthy()
         for item in site["items"].values():
             del item["product"]["checkout_fields"]
-        problem, = self.judge(site)
+        (problem,) = self.judge(site)
         self.assertRegex(problem, r"^The site doesn't say which checkout fields its Polar products have")
         self.assertIn("redeploy the site from main", problem)
 
     def test_a_product_polar_doesnt_have(self):
         site = healthy()
         site["items"]["cutline"]["product"] = None
-        problem, = self.judge(site)
+        (problem,) = self.judge(site)
         self.assertIn("Polar has no product with the id POLAR_PRODUCT_IDS gives `cutline`", problem)
 
     def test_a_deployment_that_doesnt_offer_an_item(self):
         site = healthy()
         del site["items"]["edition-2027"]
-        problem, = self.judge(site)
+        (problem,) = self.judge(site)
         self.assertRegex(problem, r"^All Plugins 2027: the site doesn't offer it")
 
     def test_the_site_and_the_releases_must_use_the_same_store(self):
-        problem, = self.judge(healthy(), server="sandbox")
-        self.assertIn("The site sells from Polar's production store, but releases deliver to its sandbox store",
-                      problem)
+        (problem,) = self.judge(healthy(), server="sandbox")
+        self.assertIn(
+            "The site sells from Polar's production store, but releases deliver to its sandbox store", problem
+        )
 
     def test_a_token_polar_refuses_is_named_once_and_skips_the_products(self):
-        cases = {401: "Polar refused the site's token (401)", 403: "can't read products (403)",
-                 0: "didn't answer", 502: "answered the site's product read with 502"}
+        cases = {
+            401: "Polar refused the site's token (401)",
+            403: "can't read products (403)",
+            0: "didn't answer",
+            502: "answered the site's product read with 502",
+        }
         for answer, expected in cases.items():
             with self.subTest(answer=answer):
                 site = dict(SITE, polar=answer, items=dict(SITE["items"]))
@@ -217,58 +247,77 @@ class BenefitTests(unittest.TestCase):
     def test_the_recorded_benefit_lists_only_uploaded_clean_files(self):
         fake = FakeStore(benefits={self.benefit_id: BENEFIT})
         self.assertEqual(self.judge(fake), [])
-        self.assertEqual([url.split("/v1", 1)[1].split("?")[0] for _, url, _ in fake.requests],
-                         [f"/benefits/{self.benefit_id}", "/files/"])
+        self.assertEqual(
+            [url.split("/v1", 1)[1].split("?")[0] for _, url, _ in fake.requests],
+            [f"/benefits/{self.benefit_id}", "/files/"],
+        )
         method, _, headers = fake.requests[0]
         self.assertEqual((method, headers["Polar-Version"]), ("GET", release.STUDIO["store"]["polarVersion"]))
 
     def test_an_archived_file_is_not_checked(self):
-        old, = (file_id for file_id, archived in BENEFIT["properties"]["archived"].items() if archived)
+        (old,) = (file_id for file_id, archived in BENEFIT["properties"]["archived"].items() if archived)
         files = dict(FILES, **{old: dict(FILES[old], is_uploaded=False)})
         self.assertEqual(self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}, files=files)), [])
 
     def test_a_file_buyers_cant_download(self):
         mac, windows, linux = BENEFIT["properties"]["files"][2:]
-        files = dict(FILES, **{mac: dict(FILES[mac], is_uploaded=False),
-                               windows: dict(FILES[windows], flagged_malicious_at="2026-12-04T03:11:20.000000Z")})
+        files = dict(
+            FILES,
+            **{
+                mac: dict(FILES[mac], is_uploaded=False),
+                windows: dict(FILES[windows], flagged_malicious_at="2026-12-04T03:11:20.000000Z"),
+            },
+        )
         del files[linux]
         unknown, unfinished, flagged = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}, files=files))
-        self.assertEqual(unfinished, "Cutline: Cutline-1.1.0.pkg never finished uploading, so buyers can't "
-                                     "download it. Deliver it again.")
-        self.assertEqual(flagged, "Cutline: Polar flagged Cutline-1.1.0-windows-x64.exe as malicious on 2026-12-04, "
-                                  "so buyers can't download it.")
+        self.assertEqual(
+            unfinished,
+            "Cutline: Cutline-1.1.0.pkg never finished uploading, so buyers can't download it. Deliver it again.",
+        )
+        self.assertEqual(
+            flagged,
+            "Cutline: Polar flagged Cutline-1.1.0-windows-x64.exe as malicious on 2026-12-04, "
+            "so buyers can't download it.",
+        )
         self.assertEqual(unknown, "Cutline: its benefit lists 1 file Polar has no record of.")
 
     def test_a_benefit_with_nothing_to_download(self):
         files = BENEFIT["properties"]["files"]
         emptied = copy.deepcopy(BENEFIT)
         emptied["properties"]["archived"] = dict.fromkeys(files, True)
-        problem, = self.judge(FakeStore(benefits={self.benefit_id: emptied}))
+        (problem,) = self.judge(FakeStore(benefits={self.benefit_id: emptied}))
         self.assertEqual(problem, "Cutline: its benefit lists no file a buyer can download.")
 
     def test_a_deleted_or_wrong_benefit(self):
-        for change, expected in (({"is_deleted": True}, "is deleted in Polar"),
-                                 ({"type": "license_keys"}, "is 'license_keys', not a File Downloads benefit")):
+        for change, expected in (
+            ({"is_deleted": True}, "is deleted in Polar"),
+            ({"type": "license_keys"}, "is 'license_keys', not a File Downloads benefit"),
+        ):
             with self.subTest(expected):
-                problem, = self.judge(FakeStore(benefits={self.benefit_id: dict(BENEFIT, **change)}))
+                (problem,) = self.judge(FakeStore(benefits={self.benefit_id: dict(BENEFIT, **change)}))
                 self.assertIn(expected, problem)
 
     def test_a_benefit_polar_doesnt_have_doesnt_stop_the_others(self):
         mapping = {"cutline": "0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b", "edition-2026": self.benefit_id}
-        problem, = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}), mapping)
-        self.assertRegex(problem, r"^Cutline: Polar can't read the benefit POLAR_BENEFITS names for `cutline` \(answered 404\)\.$")
+        (problem,) = self.judge(FakeStore(benefits={self.benefit_id: BENEFIT}), mapping)
+        self.assertRegex(
+            problem, r"^Cutline: Polar can't read the benefit POLAR_BENEFITS names for `cutline` \(answered 404\)\.$"
+        )
 
     def test_every_key_needs_a_benefit(self):
-        problem, = store_watch.benefit_problems(polar(FakeStore()), {}, ["cutline"])
-        self.assertEqual(problem, "Cutline: POLAR_BENEFITS in the release environment has no benefit for `cutline`, "
-                                  "so releases can't deliver it to the store.")
+        (problem,) = store_watch.benefit_problems(polar(FakeStore()), {}, ["cutline"])
+        self.assertEqual(
+            problem,
+            "Cutline: POLAR_BENEFITS in the release environment has no benefit for `cutline`, "
+            "so releases can't deliver it to the store.",
+        )
 
     def test_a_refused_release_token_is_named_once(self):
         mapping = {"cutline": self.benefit_id, "edition-2027": self.benefit_id}
         for status in (401, 403):
             with self.subTest(status=status):
                 fake = FakeStore(benefits={self.benefit_id: BENEFIT}, status=status)
-                problem, = store_watch.benefit_problems(polar(fake), mapping, ["cutline", "edition-2027"])
+                (problem,) = store_watch.benefit_problems(polar(fake), mapping, ["cutline", "edition-2027"])
                 self.assertIn(f"Polar refused the release token ({status})", problem)
                 self.assertEqual(len(fake.requests), 1)
 
@@ -289,25 +338,33 @@ class PublicTests(unittest.TestCase):
                 return FakeStore(files=files)(method, url, headers, body)
             return 404, {}, said
 
-        env = {"POLAR_ACCESS_TOKEN": "polar_oat_secret", "POLAR_SERVER": "production",
-               "POLAR_BENEFITS": json.dumps(dict(MAPPING, lineage="0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b"))}
+        env = {
+            "POLAR_ACCESS_TOKEN": "polar_oat_secret",
+            "POLAR_SERVER": "production",
+            "POLAR_BENEFITS": json.dumps(dict(MAPPING, lineage="0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b")),
+        }
         problems, notes = store_watch.watch(env, patient(answer), TODAY)
         text = store_watch.report(problems) + "".join(notes)
         self.assertIn("lists 1 file Polar has no record of", text)
         self.assertIn("never finished uploading", text)
         for secret in (*ids, env["POLAR_ACCESS_TOKEN"], "ResourceNotFound", "is gone", "reset while"):
-            self.assertNotIn(secret, text, "the store-watch issue names products and statuses, never Polar's ids "
-                                           "or its own words: say it through store_watch.plainly")
+            self.assertNotIn(
+                secret,
+                text,
+                "the store-watch issue names products and statuses, never Polar's ids "
+                "or its own words: say it through store_watch.plainly",
+            )
 
 
 class ExpiryTests(unittest.TestCase):
     def judge(self, **dates):
-        return store_watch.expiry_problems(json.dumps({name: str(TODAY + datetime.timedelta(days)) for name, days
-                                                       in dates.items()}), TODAY)
+        return store_watch.expiry_problems(
+            json.dumps({name: str(TODAY + datetime.timedelta(days)) for name, days in dates.items()}), TODAY
+        )
 
     def test_a_token_is_named_from_fourteen_days_before_it_expires(self):
         self.assertEqual(self.judge(vercel=15), [])
-        problem, = self.judge(vercel=14)
+        (problem,) = self.judge(vercel=14)
         self.assertIn("“vercel” expires on 2026-12-19, in 14 days", problem)
         self.assertIn("in 1 day.", self.judge(vercel=1)[0])
         self.assertIn("expires today", self.judge(vercel=0)[0])
@@ -321,7 +378,7 @@ class ExpiryTests(unittest.TestCase):
     def test_a_record_that_isnt_names_and_dates(self):
         for record in ('["2027-01-01"]', '{"vercel": "January"}', "not json"):
             with self.subTest(record):
-                problem, = store_watch.expiry_problems(record, TODAY)
+                (problem,) = store_watch.expiry_problems(record, TODAY)
                 self.assertTrue(problem.startswith("POLAR_TOKEN_EXPIRY isn't a JSON object"), problem)
 
 
@@ -419,8 +476,11 @@ class PatienceTests(unittest.TestCase):
     def test_the_job_has_time_to_file_the_issue_after_the_checks(self):
         text = (release.ROOT / ".github/workflows/store-watch.yml").read_text()
         minutes = int(text.split("timeout-minutes: ", 1)[1].split("\n", 1)[0])
-        self.assertGreaterEqual(minutes * 60 - store_watch.BUDGET_SECONDS, 120,
-                                "store-watch.yml's timeout-minutes leaves two minutes after BUDGET_SECONDS")
+        self.assertGreaterEqual(
+            minutes * 60 - store_watch.BUDGET_SECONDS,
+            120,
+            "store-watch.yml's timeout-minutes leaves two minutes after BUDGET_SECONDS",
+        )
 
 
 class IssueTests(unittest.TestCase):
@@ -437,8 +497,9 @@ class IssueTests(unittest.TestCase):
     def test_a_first_problem_opens_the_issue(self):
         body = store_watch.report(["Cutline: broken."])
         other = {"number": 3, "title": "Something else", "body": body}
-        self.assertEqual(self.run_issue(body, [other]),
-                         [("issue", "create", "--title", store_watch.ISSUE_TITLE, "--body", body)])
+        self.assertEqual(
+            self.run_issue(body, [other]), [("issue", "create", "--title", store_watch.ISSUE_TITLE, "--body", body)]
+        )
 
     def test_the_same_problems_notify_once(self):
         body = store_watch.report(["Cutline: broken."])
@@ -448,14 +509,20 @@ class IssueTests(unittest.TestCase):
     def test_changed_problems_update_the_issue_and_say_so(self):
         issue = {"number": 7, "title": store_watch.ISSUE_TITLE, "body": store_watch.report(["Cutline: broken."])}
         body = store_watch.report(["Cutline: broken.", "Lineage: broken."])
-        self.assertEqual(self.run_issue(body, [issue]), [
-            ("issue", "edit", "7", "--body", body),
-            ("issue", "comment", "7", "--body", "What needs attention changed: https://github.test/runs/1")])
+        self.assertEqual(
+            self.run_issue(body, [issue]),
+            [
+                ("issue", "edit", "7", "--body", body),
+                ("issue", "comment", "7", "--body", "What needs attention changed: https://github.test/runs/1"),
+            ],
+        )
 
     def test_a_clean_run_closes_the_issue(self):
         issue = {"number": 7, "title": store_watch.ISSUE_TITLE, "body": "old"}
-        self.assertEqual(self.run_issue(None, [issue]), [
-            ("issue", "close", "7", "--comment", "Every store check passes again: https://github.test/runs/1")])
+        self.assertEqual(
+            self.run_issue(None, [issue]),
+            [("issue", "close", "7", "--comment", "Every store check passes again: https://github.test/runs/1")],
+        )
         self.assertEqual(self.run_issue(None, []), [])
 
     def test_the_issue_says_how_to_close_it(self):
@@ -466,8 +533,12 @@ class WatchTests(unittest.TestCase):
     def setUp(self):
         keys = store_watch.expected_keys()
         self.mapping = {key: BENEFIT["id"] for key in keys}
-        self.env = {"POLAR_ACCESS_TOKEN": "polar_oat_test", "POLAR_SERVER": "production",
-                    "POLAR_BENEFITS": json.dumps(self.mapping), "POLAR_TOKEN_EXPIRY": '{"vercel": "2027-06-01"}'}
+        self.env = {
+            "POLAR_ACCESS_TOKEN": "polar_oat_test",
+            "POLAR_SERVER": "production",
+            "POLAR_BENEFITS": json.dumps(self.mapping),
+            "POLAR_TOKEN_EXPIRY": '{"vercel": "2027-06-01"}',
+        }
         self.site = healthy(keys, self.mapping)
 
     def test_a_healthy_store_passes(self):
@@ -483,7 +554,7 @@ class WatchTests(unittest.TestCase):
     def test_an_answer_the_watch_doesnt_understand_is_a_problem_not_a_crash(self):
         site = copy.deepcopy(self.site)
         del site["items"]["cutline"]["product"]["prices"]
-        problem, = store_watch.watch(self.env, patient(FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)[0]
+        (problem,) = store_watch.watch(self.env, patient(FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)[0]
         self.assertEqual(problem, f"The site's store status at {SITE_URL} can't be read (KeyError).")
 
     def test_a_passing_polar_failure_on_the_site_is_tried_again(self):
@@ -511,8 +582,9 @@ class WatchTests(unittest.TestCase):
             raise OSError("connection reset")
 
         problems, _ = store_watch.watch(dict(self.env, POLAR_BENEFITS='{"cutline": "b1"}'), patient(silent), TODAY)
-        self.assertIn("Cutline: Polar didn't answer for the benefit POLAR_BENEFITS names for `cutline` (OSError).",
-                      problems)
+        self.assertIn(
+            "Cutline: Polar didn't answer for the benefit POLAR_BENEFITS names for `cutline` (OSError).", problems
+        )
 
     def test_missing_release_settings_are_problems(self):
         env = dict(self.env, POLAR_ACCESS_TOKEN="", POLAR_BENEFITS="[]")
@@ -531,7 +603,9 @@ class WatchTests(unittest.TestCase):
 
     def test_unrecorded_expiry_is_a_note_not_a_failure(self):
         env = dict(self.env, POLAR_TOKEN_EXPIRY="")
-        problems, (note,) = store_watch.watch(env, patient(FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)
+        problems, (note,) = store_watch.watch(
+            env, patient(FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})), TODAY
+        )
         self.assertEqual(problems, [])
         self.assertIn("POLAR_TOKEN_EXPIRY", note)
 
@@ -539,12 +613,18 @@ class WatchTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def test_the_watch_runs_daily_with_the_release_token_and_can_file_its_issue(self):
         text = (release.ROOT / ".github/workflows/store-watch.yml").read_text()
-        for line in ("  schedule:\n    - cron: ", "  workflow_dispatch:", "    environment: release",
-                     "      issues: write", "python3 factory/release/store_watch.py --issue",
-                     "POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}",
-                     "POLAR_TOKEN_EXPIRY: ${{ vars.POLAR_TOKEN_EXPIRY }}"):
-            self.assertIn(line, text, "store-watch.yml runs the watch once a day in the release environment "
-                                      "and keeps its issue")
+        for line in (
+            "  schedule:\n    - cron: ",
+            "  workflow_dispatch:",
+            "    environment: release",
+            "      issues: write",
+            "python3 factory/release/store_watch.py --issue",
+            "POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}",
+            "POLAR_TOKEN_EXPIRY: ${{ vars.POLAR_TOKEN_EXPIRY }}",
+        ):
+            self.assertIn(
+                line, text, "store-watch.yml runs the watch once a day in the release environment and keeps its issue"
+            )
         cron = text.split("- cron: ", 1)[1].split("\n", 1)[0].strip("\"'")
         minute, hour, *every = cron.split()
         self.assertEqual(every, ["*", "*", "*"], "the watch runs every day")

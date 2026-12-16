@@ -9,6 +9,7 @@ Usage:
   python3 products/halide/tools/assign_macros.py --rewrite
   python3 products/halide/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
@@ -20,14 +21,14 @@ from macros_lib import main, own_routes, rest, set_macros  # noqa: E402  # stand
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 
 CATEGORY_NAMES: dict[str, list[str]] = {
-    "Init":      ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
-    "Keys":      ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
-    "Pads":      ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
-    "Plucks":    ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
-    "Leads":     ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
-    "Bass":      ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
-    "Chords":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
-    "Textures":  ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
+    "Init": ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
+    "Keys": ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
+    "Pads": ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
+    "Plucks": ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
+    "Leads": ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
+    "Bass": ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
+    "Chords": ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
+    "Textures": ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
 }
 
 

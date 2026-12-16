@@ -182,12 +182,8 @@ def render(folder, web, folder_out, series, slug, plate, rate, limit):
         check=True,
     )
     poster = web / "poster.webp"
-    subprocess.run(
-        [*ff, "-ss", "3.7", "-i", folder / plate, "-frames:v", "1", folder_out / "poster.png"], check=True
-    )
-    subprocess.run(
-        ["cwebp", "-quiet", "-sharp_yuv", "-q", "88", folder_out / "poster.png", "-o", poster], check=True
-    )
+    subprocess.run([*ff, "-ss", "3.7", "-i", folder / plate, "-frames:v", "1", folder_out / "poster.png"], check=True)
+    subprocess.run(["cwebp", "-quiet", "-sharp_yuv", "-q", "88", folder_out / "poster.png", "-o", poster], check=True)
     shutil.copy2(folder / "film.vtt", web / "film.vtt")
     if movie.stat().st_size > limit * 1024**2 or poster.stat().st_size > 400 * 1024:
         raise ValueError("Check the lesson media budgets")

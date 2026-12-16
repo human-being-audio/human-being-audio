@@ -10,6 +10,7 @@ and the slider's ticks below at nine-tenths of their spacing, so the two drift a
 up, drawn as a single reading line through both. The editor draws the same mark in code (ui/src/mark.h), constant
 for constant.
 """
+
 import sys
 from pathlib import Path
 

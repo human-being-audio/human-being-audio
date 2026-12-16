@@ -21,6 +21,7 @@ that file, and `tests` prints them as one notice at the job's end.
 its ccache) before restoring it: ccache marks an entry used on each hit, so what main saves is one build's entries, not
 every entry it ever restored.
 """
+
 import argparse
 import glob
 import html
@@ -94,6 +95,7 @@ def missed_files(log):
 def ccache_report(ccache, log, run=subprocess.run):
     """The summary's markdown and the line to print: a notice with the hit rate, or a warning saying why there is
     none."""
+
     def problem(reason):
         return f"### ccache\n\n{html.escape(reason)}\n", f"::warning title={NOTICE_TITLE}::{reason}"
 
@@ -110,13 +112,17 @@ def ccache_report(ccache, log, run=subprocess.run):
         return problem(f"{ccache} logged no cacheable compilation in {log}.")
     detail = run([ccache, "--show-log-stats", "-v"], capture_output=True, text=True, env=env).stdout.rstrip()
     line = hit_line(hits, lookups)
-    markdown = (f"### ccache\n\n{line}.\n\n<details><summary>ccache --show-log-stats -v</summary>\n\n"
-                f"<pre>{html.escape(detail)}</pre>\n</details>\n")
+    markdown = (
+        f"### ccache\n\n{line}.\n\n<details><summary>ccache --show-log-stats -v</summary>\n\n"
+        f"<pre>{html.escape(detail)}</pre>\n</details>\n"
+    )
     missed = missed_files(log)
     if missed:
         listed = missed[:MAX_LISTED] + ([f"and {len(missed) - MAX_LISTED} more"] if len(missed) > MAX_LISTED else [])
-        markdown += (f"\n<details><summary>The {len(missed)} that missed</summary>\n\n"
-                     f"<pre>{html.escape(chr(10).join(listed))}</pre>\n</details>\n")
+        markdown += (
+            f"\n<details><summary>The {len(missed)} that missed</summary>\n\n"
+            f"<pre>{html.escape(chr(10).join(listed))}</pre>\n</details>\n"
+        )
     return markdown, f"::notice title={NOTICE_TITLE}::{line}"
 
 
@@ -137,8 +143,10 @@ def keep_this_build(ccache, since, directory, run=subprocess.run, now=time.time)
     if not ccache or not directory or not os.path.isdir(directory):
         return "", None
     if not since:
-        reason = ("HBA_CCACHE_SINCE is not set, so the saved cache would keep every entry it restored: write the Unix "
-                  "time to $GITHUB_ENV where the job clears its ccache, before restoring it")
+        reason = (
+            "HBA_CCACHE_SINCE is not set, so the saved cache would keep every entry it restored: write the Unix "
+            "time to $GITHUB_ENV where the job clears its ccache, before restoring it"
+        )
         return f"\n{html.escape(reason)}.\n", f"::warning title={NOTICE_TITLE}::{reason}"
     before = megabytes(directory)
     # Every entry this build used was touched at or after `since`; the extra second covers its rounding.
@@ -159,8 +167,10 @@ def test_budget(presets=PRESETS, allowance=ALLOWANCE):
     except (OSError, ValueError):
         budget = None
     try:
-        allowed = {(a["product"], a["test"]): a["seconds"]
-                   for a in json.loads(allowance.read_text(encoding="utf-8"))["allowance"]}
+        allowed = {
+            (a["product"], a["test"]): a["seconds"]
+            for a in json.loads(allowance.read_text(encoding="utf-8"))["allowance"]
+        }
     except (OSError, ValueError, KeyError, TypeError):
         allowed = {}
     return budget, allowed
@@ -208,12 +218,19 @@ def read_cases(suite):
 def over_budget(label, name, took, budget, allowed):
     """What to do about a test CTest stopped at its time."""
     allowance = allowed.get((label, name))
-    where = (f"its allowance of {allowance:g} s in cmake/test-budget/allowance.json" if allowance else
-             f"the {budget:g} s every test has (cmake/native-presets.json)" if budget else "its time")
-    return (f"{label}: “{name}” ran past {where} and was stopped after {took:.0f} s. Make it cheaper (sample its sweep "
-            "with hba/core/test/sweep.h, render less), split it into tests that each fit, or "
-            + ("raise its allowance" if allowance else "add it to cmake/test-budget/allowance.json")
-            + " with the reason it needs longer.")
+    where = (
+        f"its allowance of {allowance:g} s in cmake/test-budget/allowance.json"
+        if allowance
+        else f"the {budget:g} s every test has (cmake/native-presets.json)"
+        if budget
+        else "its time"
+    )
+    return (
+        f"{label}: “{name}” ran past {where} and was stopped after {took:.0f} s. Make it cheaper (sample its sweep "
+        "with hba/core/test/sweep.h, render less), split it into tests that each fit, or "
+        + ("raise its allowance" if allowance else "add it to cmake/test-budget/allowance.json")
+        + " with the reason it needs longer."
+    )
 
 
 def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWANCE):
@@ -250,11 +267,14 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
         cpu = sum(took for _, took, _, _ in cases)
         real = suite.get("time", "?")
         slowest = sorted(cases, key=lambda case: -case[1])[:SLOWEST_LISTED]
-        rows = [f"| {took:.1f} | {allowed.get((label, name), budget) or '?'} | {cell(name)} |"
-                for name, took, _, _ in slowest]
-        markdown.append(f"### Tests: {html.escape(label)}\n\n{len(cases)} tests ran for {cpu:.1f} s between them, "
-                        f"in {real} s.\n\n| Seconds | Budget | Slowest tests |\n|--:|--:|---|\n"
-                        + "\n".join(rows) + "\n")
+        rows = [
+            f"| {took:.1f} | {allowed.get((label, name), budget) or '?'} | {cell(name)} |"
+            for name, took, _, _ in slowest
+        ]
+        markdown.append(
+            f"### Tests: {html.escape(label)}\n\n{len(cases)} tests ran for {cpu:.1f} s between them, "
+            f"in {real} s.\n\n| Seconds | Budget | Slowest tests |\n|--:|--:|---|\n" + "\n".join(rows) + "\n"
+        )
         name, took = slowest[0][0], slowest[0][1]
         notice_lines = [f"{label}: tests={len(cases)} cpu={cpu:.1f} real={real} slowest={took:.1f} {name}"]
         for case_name, case_took, _, _ in sorted(cases, key=lambda case: case[0]):
@@ -266,16 +286,20 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
         for name, message, output in failed[:MAX_LISTED]:
             out.append(f"- **{html.escape(name)}**: {html.escape(message)}")
             if output:
-                out.append(f"  <details><summary>Last lines of its output</summary><pre>{html.escape(output)}</pre>"
-                           "</details>")
+                out.append(
+                    f"  <details><summary>Last lines of its output</summary><pre>{html.escape(output)}</pre></details>"
+                )
         if len(failed) > MAX_LISTED:
             out.append(f"- and {len(failed) - MAX_LISTED} more: see the uploaded JUnit file.")
         markdown.append("\n".join(out) + "\n")
     elif outcome == "failure":
         markdown.append(f"### Failed tests\n\nNone of {total} tests failed: the step failed elsewhere.\n")
     if recovered:
-        markdown.append("### Recovered tests\n\nThese passed on a second try:\n\n"
-                        + "\n".join(f"- **{html.escape(name)}**: {html.escape(said)}" for name, said in recovered) + "\n")
+        markdown.append(
+            "### Recovered tests\n\nThese passed on a second try:\n\n"
+            + "\n".join(f"- **{html.escape(name)}**: {html.escape(said)}" for name, said in recovered)
+            + "\n"
+        )
     return "\n".join(markdown), lines
 
 
@@ -312,8 +336,10 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("ccache")
     junit = actions.add_parser("junit")
-    junit.add_argument("--outcome", help="the test step's outcome: with failure, a summary with no failed test says "
-                       "the step failed elsewhere")
+    junit.add_argument(
+        "--outcome",
+        help="the test step's outcome: with failure, a summary with no failed test says the step failed elsewhere",
+    )
     junit.add_argument("patterns", nargs="+", help="JUnit files or glob patterns")
     actions.add_parser("tests", help=f"print the `tests` lines gathered in {GATHERED} as one notice")
     args = parser.parse_args(argv)
@@ -332,8 +358,9 @@ def main(argv=None):
             if notice:
                 print(notice)
         else:
-            markdown, lines = junit_report(sorted({p for pattern in args.patterns for p in glob.glob(pattern)}),
-                                           args.outcome)
+            markdown, lines = junit_report(
+                sorted({p for pattern in args.patterns for p in glob.glob(pattern)}), args.outcome
+            )
             for line in gather(lines, os.environ.get(GATHERED)):
                 print(line)
         if markdown is not None:

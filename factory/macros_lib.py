@@ -4,6 +4,7 @@ byte for byte as the product keeps them, the rules every preset's macros meet, a
 A product's script keeps only its own: the macros it designs for each preset (a table, or code that reads the
 preset), the destinations a route may name, how many matrix slots it has, and any rule only that product needs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -76,8 +77,15 @@ def keep_drawn(routes: Iterable[Route], preset: dict) -> list[Route]:
     out = []
     for r in routes:
         at = (r["source"], r["dest"])
-        out.append(route(r["source"], r["dest"], r["amount"], r.get("map", drawn["map"].get(at)),
-                         r.get("via", drawn["via"].get(at))))
+        out.append(
+            route(
+                r["source"],
+                r["dest"],
+                r["amount"],
+                r.get("map", drawn["map"].get(at)),
+                r.get("via", drawn["via"].get(at)),
+            )
+        )
     return out
 
 
@@ -152,8 +160,11 @@ def curve(response: Optional[str], responses: Optional[Mapping[str, list]]) -> O
 
 def line_routes(lines: Iterable[str], responses: Optional[Mapping[str, list]] = None) -> list[Route]:
     """The routes of macros written as 'Name: destination amount [response], ...' lines, Macro 1's first."""
-    return [route(f"Macro {k}", dest, amount, curve(response, responses))
-            for k, (_, routes) in enumerate(map(parse, lines), 1) for dest, amount, response in routes]
+    return [
+        route(f"Macro {k}", dest, amount, curve(response, responses))
+        for k, (_, routes) in enumerate(map(parse, lines), 1)
+        for dest, amount, response in routes
+    ]
 
 
 def _opens(routes: Iterable[Parsed]) -> list[int]:
@@ -236,8 +247,11 @@ def pinned_at(spec: tuple, base: float, amount: float, curve: Optional[list]) ->
 def goes_flat(routes: Iterable[Parsed], values: dict, dests: Mapping[str, tuple], responses=None) -> Optional[float]:
     """The share of its travel by which one macro has driven every route it has to the end of its range, where that
     comes before PINNED and the rest of the travel does nothing; None where some route still moves."""
-    known = [pinned_at(dests[d], values.get(d, dests[d][2]), a, curve(r, responses))
-             for d, a, r in routes if d in dests and a]
+    known = [
+        pinned_at(dests[d], values.get(d, dests[d][2]), a, curve(r, responses))
+        for d, a, r in routes
+        if d in dests and a
+    ]
     return max(known) if known and max(known) < PINNED else None
 
 
@@ -247,8 +261,9 @@ def dumps(preset: dict, ascii: bool = False) -> str:
     return json.dumps(preset, indent=4, ensure_ascii=ascii) + "\n"
 
 
-def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Optional[Container] = None,
-                   axes: Sequence[float] = ()) -> list[str]:
+def macro_problems(
+    preset: dict, slots: int, free: int, name=NAME, dests: Optional[Container] = None, axes: Sequence[float] = ()
+) -> list[str]:
     """What breaks the rules every factory preset's macros keep: eight distinct names the macro bar shows whole,
     each macro driving a pad axis at its specified value or a route from zero, and the slots the player needs left free."""
     out = []
@@ -295,7 +310,9 @@ def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Option
 
 
 def _arguments(argv: Optional[Sequence[str]], presets: Path, default: Optional[str]) -> tuple:
-    parser = argparse.ArgumentParser(description="Write every factory preset's eight macros as designed, or check them.")
+    parser = argparse.ArgumentParser(
+        description="Write every factory preset's eight macros as designed, or check them."
+    )
     mode = parser.add_mutually_exclusive_group(required=default is None)
     mode.add_argument("--check", action="store_true", help="fail unless every preset carries its macros as designed")
     mode.add_argument("--rewrite", action="store_true", help="write every preset's macros as designed")
@@ -304,11 +321,24 @@ def _arguments(argv: Optional[Sequence[str]], presets: Path, default: Optional[s
     return ("check" if args.check else "rewrite" if args.rewrite else default), args.presets
 
 
-def main(presets: Path, rewritten: Callable[[str, dict], dict], *, slots: int, free: int,
-         table: Optional[Container] = None, key: str = "stem",
-         problems: Optional[Callable[[str, dict], list]] = None, name=NAME, dests: Optional[Container] = None,
-         ascii: bool = False, exact: bool = False, default: Optional[str] = "check", errors: Iterable[str] = (),
-         argv: Optional[Sequence[str]] = None, pad_axes: Optional[Mapping[str, Sequence[float]]] = None) -> int:
+def main(
+    presets: Path,
+    rewritten: Callable[[str, dict], dict],
+    *,
+    slots: int,
+    free: int,
+    table: Optional[Container] = None,
+    key: str = "stem",
+    problems: Optional[Callable[[str, dict], list]] = None,
+    name=NAME,
+    dests: Optional[Container] = None,
+    ascii: bool = False,
+    exact: bool = False,
+    default: Optional[str] = "check",
+    errors: Iterable[str] = (),
+    argv: Optional[Sequence[str]] = None,
+    pad_axes: Optional[Mapping[str, Sequence[float]]] = None,
+) -> int:
     """Runs a product's assign_macros.py. `rewritten(key, preset)` returns the preset as --rewrite writes it (it may
     change the copy it is given); `key` names a preset by its file's "stem" or "name", as `table` lists them.
     --check fails where a rewrite would change a value (`exact`: a byte), or where the preset breaks

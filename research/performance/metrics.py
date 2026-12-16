@@ -30,8 +30,10 @@ def summarize(raw):
         raise ValueError("Expected a nonempty list of active blocks")
     for i, row in enumerate(blocks):
         if not isinstance(row, list) or len(row) != 4 or any(type(v) is not int or v < 0 for v in row):
-            raise ValueError(f"Expected blocks[{i}] to contain four nonnegative integers "
-                             "[wall_ns, thread_cpu_ns, start_lateness_ns, midi_event_count]")
+            raise ValueError(
+                f"Expected blocks[{i}] to contain four nonnegative integers "
+                "[wall_ns, thread_cpu_ns, start_lateness_ns, midi_event_count]"
+            )
     memory = raw.get("memory")
     for stage in ("before", "prepared", "warm", "end"):
         if not isinstance(memory, dict) or not isinstance(memory.get(stage), dict):

@@ -9,6 +9,7 @@ Usage:
   python3 products/catenary/tools/assign_macros.py --rewrite
   python3 products/catenary/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -24,7 +25,14 @@ PRESETS_DIR = ROOT / "presets"
 # Per-category vocabulary pools (every word strictly alpha, Title Case, <= 9 letters).
 SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
     "Init": [
-        ["Mellow"], ["Morph"], ["Bite"], ["Stiff"], ["Body"], ["Formant"], ["Pluck"], ["Chamber"],
+        ["Mellow"],
+        ["Morph"],
+        ["Bite"],
+        ["Stiff"],
+        ["Body"],
+        ["Formant"],
+        ["Pluck"],
+        ["Chamber"],
     ],
     "Techno": [
         ["Open", "Filter", "Cutoff", "Tone", "Edge", "Crisp"],
@@ -509,7 +517,11 @@ def rewritten(filename: str, preset: dict) -> dict:
             counts[rt["source"]] = counts.get(rt["source"], 0) + 1
         trimmed: list[dict] = []
         for rt in reversed(macro_routes):
-            if drop_needed > 0 and counts[rt["source"]] > 2 and rt["dest"] not in ("outputGain", "morph", "tankMix", "filtCutoff"):
+            if (
+                drop_needed > 0
+                and counts[rt["source"]] > 2
+                and rt["dest"] not in ("outputGain", "morph", "tankMix", "filtCutoff")
+            ):
                 counts[rt["source"]] -= 1
                 drop_needed -= 1
                 continue

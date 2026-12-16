@@ -9,6 +9,7 @@ The mark is a top-down lathed bronze cymbal profile: concentric outer rim and in
 intersected by a crisp diagonal stick-strike axis and three floating metallic sistrum beads.
 The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 """
+
 import math
 import sys
 from pathlib import Path
