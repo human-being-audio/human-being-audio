@@ -3,13 +3,16 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/core/test_signals.h>
 #include <hba/host/mutate_probe.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace {
 constexpr int kPresses = 8;
@@ -69,6 +72,69 @@ TEST_CASE("Resolvent's Mutate never varies a macro or a control it must leave al
             CHECK(share <= 0.5f);
         }
     CHECK(marked >= 8);
+}
+
+TEST_CASE("Resolvent's Mutate measures 1-Bar echo repeats and feedback buildup", "[plugin][mutate]") {
+    Session s;
+    auto& model = *s.model;
+    model.set(cn::ParamId::echoTime,
+              static_cast<float>(cn::choices::echoTime.size() - 1)); // 1 Bar (1.395 s at 172 BPM)
+    model.set(cn::ParamId::guard, 0.0f);
+    model.set(cn::ParamId::limit, 0.0f);
+    model.set(cn::ParamId::duck, 0.0f);
+    model.set(cn::ParamId::echo, 0.0f);
+    model.set(cn::ParamId::feedback, 0.0f);
+
+    // Turning on a 1-Bar high-feedback echo must noticeably raise the measured level.
+    const cn::Params dry = s.processor->currentParams();
+    cn::Params wet = dry;
+    wet[cn::ParamId::echo] = 1.0f;
+    wet[cn::ParamId::feedback] = 0.85f;
+    wet[cn::ParamId::echoTilt] = 6.0f;
+    const auto dryLevel = model.signalLevel(dry);
+    const auto wetLevel = model.signalLevel(wet);
+    CHECK(wetLevel.rmsDb - dryLevel.rmsDb > 0.4f);
+
+    // Independent 4.5 s render confirms Mutate enforces the level limit on 1-Bar echo patches even with limiter off.
+    model.set(cn::ParamId::echo, 0.85f);
+    model.set(cn::ParamId::feedback, 0.75f);
+    const auto take = hba::host::probeMutate(model, kPresses, 1.0f, [&] {
+        constexpr double kRate = 48000.0;
+        constexpr double kBpm = 172.0;
+        constexpr int kBlock = 256, kWarmup = 282, kMeasure = 562, kTotal = kWarmup + kMeasure;
+        static const auto kAudio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kTotal, kRate, kBpm);
+        static const auto kSide = hba::core::testSignal(hba::core::TestSource::bass, kBlock * kTotal, kRate, kBpm);
+        cn::Params p = s.processor->currentParams();
+        p[cn::ParamId::audition] = 0.0f;
+        cn::Engine engine;
+        engine.prepare(kRate, kBlock);
+        engine.setRoutes(s.processor->routes());
+        engine.setModCurves(s.processor->curves.all());
+        std::vector<float> left(static_cast<std::size_t>(kBlock * kTotal)), right(left.size());
+        std::vector<float> scL(left.size()), scR(left.size());
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            left[i] = kAudio[i * 2];
+            right[i] = kAudio[i * 2 + 1];
+            scL[i] = kSide[i * 2];
+            scR[i] = kSide[i * 2 + 1];
+        }
+        double ppq = 0.0;
+        for (int b = 0; b < kTotal; ++b) {
+            const auto at = static_cast<std::size_t>(b * kBlock);
+            engine.process(p, cn::Transport{kBpm, ppq, true}, left.data() + at, right.data() + at, kBlock,
+                           scL.data() + at, scR.data() + at);
+            ppq += kBpm / 60.0 * kBlock / kRate;
+        }
+        const auto start = static_cast<std::size_t>(kWarmup * kBlock);
+        const auto len = static_cast<std::size_t>(kMeasure * kBlock);
+        return hba::core::measureLevel(std::span<const float>(left).subspan(start, len),
+                                       std::span<const float>(right).subspan(start, len), kRate);
+    });
+    CHECK(take.made >= kPresses / 2);
+    CHECK(take.overLimit == 0);
+    CHECK(take.silent == 0);
+    CHECK(take.unmarkedMoved == 0);
+    CHECK(take.notOneStep == 0);
 }
 
 TEST_CASE(
