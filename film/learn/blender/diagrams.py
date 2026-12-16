@@ -194,7 +194,7 @@ def layers(partials):
             row = wave[index, frame]
             pos = np.column_stack((x, np.zeros_like(x), z + row * 0.754))
             trace(core, pos)
-            trace(halo, [*pos, 0, -0.045, 0.008])
+            trace(halo, pos + np.array([0.0, -0.045, 0.008]))
             paint(halo, hue, 0.07 + 0.91 * np.max(abs(row)))
             for n, trail in enumerate(trails):
                 age = n + 1
