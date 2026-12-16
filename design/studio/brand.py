@@ -16,9 +16,9 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import uharfbuzz as hb
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -95,14 +95,14 @@ def outline(text: str, weight: str = "Medium", size: float = 100.0) -> tuple[str
     glyphs = ttfont.getGlyphSet()
     scale = size / face.upem
     x = 0.0
-    commands = []
-    for info, position in zip(buffer.glyph_infos, buffer.glyph_positions):
+    commands: list[str] = []
+    for info, position in zip(buffer.glyph_infos, buffer.glyph_positions, strict=True):
         pen = SVGPathPen(glyphs)
         transform = (scale, 0, 0, -scale, (x + position.x_offset) * scale, 0)
         glyphs[ttfont.getGlyphName(info.codepoint)].draw(TransformPen(pen, transform))
-        commands.append(pen.getCommands())
+        commands.append(str(pen.getCommands()))
         x += position.x_advance
-    return " ".join(commands), x * scale
+    return " ".join(commands), float(x * scale)
 
 
 def svg(width: float, height: float, body: str, defs: str = "") -> str:

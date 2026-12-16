@@ -682,7 +682,9 @@ def main() -> int:
     listing = ["init.json"] + [f"{stem}.json" for stem, *_ in BANK]
     (PRESETS / "programs.txt").write_text("\n".join(listing) + "\n", encoding="utf-8")
     print(f"Wrote {len(BANK)} factory presets beside Init to {PRESETS}")
-    return subprocess.run([sys.executable, str(Path(__file__).with_name("assign_macros.py")), "--rewrite"]).returncode
+    return subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("assign_macros.py")), "--rewrite"], check=False
+    ).returncode
 
 
 if __name__ == "__main__":

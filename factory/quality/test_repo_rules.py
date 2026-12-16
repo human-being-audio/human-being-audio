@@ -447,8 +447,10 @@ class ManualTests(unittest.TestCase):
             unlisted,
             [
                 "a: no sentence for mix",
-                "e: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, or add it to "
-                "DESCRIPTIONS_TO_DO",
+                (
+                    "e: on neither list; describe every parameter and add it to DESCRIBED_PRODUCTS, or add it to "
+                    "DESCRIPTIONS_TO_DO"
+                ),
             ],
         )
 
@@ -593,8 +595,10 @@ class CatalogueNameTests(unittest.TestCase):
                 repo_rules.stage_gaps(root),
                 [
                     "ef is an experiment, which is always free: set its tier to free",
-                    "gh is in development: remove its price and firstEdition, which only a released product has; set "
-                    "them in the pull request that removes its stage",
+                    (
+                        "gh is in development: remove its price and firstEdition, which only a released product has; set "
+                        "them in the pull request that removes its stage"
+                    ),
                     "Ij's stage is 'beta': set it to development or experiment, or remove it for a released product",
                 ],
             )
@@ -631,18 +635,28 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.archive_gaps(files, root),
                 [
-                    "cd takes the bundle ID com.example.gone, which retired gone used: an identifier is retired for good, "
-                    "so hosts never load a new plug-in as the old one; choose another",
-                    "ab takes the name Gone Link, which retired gone used: an identifier is retired for good, so hosts "
-                    "never load a new plug-in as the old one; choose another",
-                    "cd takes the plug-in code Gnlk, which retired gone used: an identifier is retired for good, so hosts "
-                    "never load a new plug-in as the old one; choose another",
-                    "archive.old has no bundle, manufacturerCode, pluginCode, license: copy each from the product's entry "
-                    f"as it last released ({repo_rules.STAGES_README})",
+                    (
+                        "cd takes the bundle ID com.example.gone, which retired gone used: an identifier is retired for good, "
+                        "so hosts never load a new plug-in as the old one; choose another"
+                    ),
+                    (
+                        "ab takes the name Gone Link, which retired gone used: an identifier is retired for good, so hosts "
+                        "never load a new plug-in as the old one; choose another"
+                    ),
+                    (
+                        "cd takes the plug-in code Gnlk, which retired gone used: an identifier is retired for good, so hosts "
+                        "never load a new plug-in as the old one; choose another"
+                    ),
+                    (
+                        "archive.old has no bundle, manufacturerCode, pluginCode, license: copy each from the product's entry "
+                        f"as it last released ({repo_rules.STAGES_README})"
+                    ),
                     "archive.old.finalRelease is 'old/2.0': name its last release's tag, old/vX.Y.Z",
                     "archive.old.retired is 'soon': give the date it was retired, YYYY-MM-DD",
-                    "products/old/ is still here, but old is retired: delete it; its final release's tag, old/2.0, keeps "
-                    "the code",
+                    (
+                        "products/old/ is still here, but old is retired: delete it; its final release's tag, old/2.0, keeps "
+                        "the code"
+                    ),
                 ],
             )
 
@@ -844,12 +858,18 @@ class PaidVersionTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.paid_version_gaps(repo_rules.paid_products(root), root),
                 [
-                    "Cd Ef (cd) is 0.1.3: set project(CdEf VERSION 0.1.3) in products/cd/CMakeLists.txt to "
-                    "project(CdEf VERSION 1.0.0) or higher",
-                    "Gh (gh) is 0.99.99: set project(Gh VERSION 0.99.99) in products/gh/CMakeLists.txt to "
-                    "project(Gh VERSION 1.0.0) or higher",
-                    "Mn (mn): products/mn/CMakeLists.txt has no single project(... VERSION x.y.z); give it one, "
-                    "1.0.0 or higher",
+                    (
+                        "Cd Ef (cd) is 0.1.3: set project(CdEf VERSION 0.1.3) in products/cd/CMakeLists.txt to "
+                        "project(CdEf VERSION 1.0.0) or higher"
+                    ),
+                    (
+                        "Gh (gh) is 0.99.99: set project(Gh VERSION 0.99.99) in products/gh/CMakeLists.txt to "
+                        "project(Gh VERSION 1.0.0) or higher"
+                    ),
+                    (
+                        "Mn (mn): products/mn/CMakeLists.txt has no single project(... VERSION x.y.z); give it one, "
+                        "1.0.0 or higher"
+                    ),
                 ],
             )
 
@@ -904,8 +924,10 @@ class ReleaseNoteTests(unittest.TestCase):
                 4,
                 16,
                 [
-                    f"{path}: no summary under the title: a paragraph of at least 40 words that names Ab and says "
-                    "what it is"
+                    (
+                        f"{path}: no summary under the title: a paragraph of at least 40 words that names Ab and says "
+                        "what it is"
+                    )
                 ],
             ),
             "another heading": (
@@ -932,7 +954,7 @@ class ReleaseNoteTests(unittest.TestCase):
                     **{f"products/ab/presets/{i}.json": "{}" for i in range(presets)},
                 }
                 if edit != "":
-                    tree[path] = GOOD_NOTE.replace(*edit) if edit else GOOD_NOTE
+                    tree[path] = GOOD_NOTE.replace(edit[0], edit[1]) if isinstance(edit, tuple) else GOOD_NOTE
                 files = _write_tree(root, tree)
                 self.assertEqual(
                     repo_rules.release_note_gaps(repo_rules.paid_products(root), set(files), root), expected
@@ -1222,8 +1244,10 @@ class PromiseTests(unittest.TestCase):
                 f"{legal}: NEXT_EDITION_PROMISE is not one string literal"
             ],
             LEGAL_TS.replace("50%", "40%"): [
-                f'{legal}: NEXT_EDITION_PROMISE is "{PROMISE.replace("50%", "40%")}", and {store} '
-                f'NEXT_EDITION_PROMISE is "{PROMISE}"'
+                (
+                    f'{legal}: NEXT_EDITION_PROMISE is "{PROMISE.replace("50%", "40%")}", and {store} '
+                    f'NEXT_EDITION_PROMISE is "{PROMISE}"'
+                )
             ],
         }
         for site, gaps in cases.items():
@@ -1231,7 +1255,7 @@ class PromiseTests(unittest.TestCase):
                 _write_tree(Path(tmp), {store: STORE_PY, legal: site})
                 self.assertEqual(repo_rules.promise_gaps(Path(tmp)), gaps)
         with tempfile.TemporaryDirectory() as tmp:
-            _write_tree(Path(tmp), {store: f'NEXT_EDITION_PROMISE = f"{{OFFER}}."\n', legal: LEGAL_TS})
+            _write_tree(Path(tmp), {store: 'NEXT_EDITION_PROMISE = f"{OFFER}."\n', legal: LEGAL_TS})
             self.assertEqual(repo_rules.promise_gaps(Path(tmp)), [f"{store}: NEXT_EDITION_PROMISE is not one string"])
         with tempfile.TemporaryDirectory() as tmp:
             _write_tree(Path(tmp), {store: STORE_PY})
@@ -1559,16 +1583,24 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps,
             [
                 "studio.json: aaxManufacturerCode is 'Hbm', not the four characters Avid registered",
-                "products/c/plugin/CMakeLists.txt: C is an instrument filed as AAX_ePlugInCategory_EQ, not "
-                "AAX_ePlugInCategory_SWGenerators alone",
-                "products/d/CMakeLists.txt: D is an effect filed as AAX_ePlugInCategory_None, which is no effect's "
-                "category",
+                (
+                    "products/c/plugin/CMakeLists.txt: C is an instrument filed as AAX_ePlugInCategory_EQ, not "
+                    "AAX_ePlugInCategory_SWGenerators alone"
+                ),
+                (
+                    "products/d/CMakeLists.txt: D is an effect filed as AAX_ePlugInCategory_None, which is no effect's "
+                    "category"
+                ),
                 "products/e/plugin/CMakeLists.txt: E does not list ${HBA_aax_format} last in its FORMATS",
                 "products/e/plugin/CMakeLists.txt: E names no AAX_CATEGORY",
-                "products/g/plugin/CMakeLists.txt: G is an effect filed as AAX_ePlugInCategory_SWGenerators, which is no "
-                "effect's category",
-                "products/h/plugin/CMakeLists.txt: H is an instrument filed as AAX_ePlugInCategory_SWGenerators "
-                "AAX_ePlugInCategory_Effect, not AAX_ePlugInCategory_SWGenerators alone",
+                (
+                    "products/g/plugin/CMakeLists.txt: G is an effect filed as AAX_ePlugInCategory_SWGenerators, which is no "
+                    "effect's category"
+                ),
+                (
+                    "products/h/plugin/CMakeLists.txt: H is an instrument filed as AAX_ePlugInCategory_SWGenerators "
+                    "AAX_ePlugInCategory_Effect, not AAX_ePlugInCategory_SWGenerators alone"
+                ),
                 "products/i/plugin/CMakeLists.txt: I is an effect filed as SWGenerators, which is no effect's category",
             ],
         )
@@ -1708,11 +1740,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "a: plays CC 74 (products/a/plugin/src/PluginProcessor.cpp onTimbre) but learn_ does not reserve it",
                 "b: learn_ reserves CC 74, which nothing in its MIDI handling plays",
                 "c: no `hba::host::MidiLearn learn_{*this, {...}}` member in its plug-in sources",
-                "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
-                f"{repo_rules.MIDI_LEARN_CORE}",
+                (
+                    "e: products/e/plugin/src/PluginProcessor.h reserves kBogusCc, not a constant of "
+                    f"{repo_rules.MIDI_LEARN_CORE}"
+                ),
                 "f: plays CC 64 (products/f/core/src/Midi.cpp onSustain) but learn_ does not reserve it",
-                "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
-                "reserve it",
+                (
+                    "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
+                    "reserve it"
+                ),
             ],
         )
 
@@ -1833,11 +1869,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps,
             [
                 "modules/m/src/Bound.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
-                "modules/plugin-host/include/hba/host/parameters.h: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has "
-                "0; lower the count, or drop the entry",
+                (
+                    "modules/plugin-host/include/hba/host/parameters.h: APVTS_COPY_READS_ALLOWED allows 1 read(s), it has "
+                    "0; lower the count, or drop the entry"
+                ),
                 "products/a/plugin/src/Engine.cpp: 1 read(s) of APVTS's copy (getRawParameterValue, getParameterAsValue)",
-                "products/livecut-redux/src/PluginProcessor.cpp: 2 read(s) of APVTS's copy (getRawParameterValue, "
-                "getParameterAsValue), 1 allowed",
+                (
+                    "products/livecut-redux/src/PluginProcessor.cpp: 2 read(s) of APVTS's copy (getRawParameterValue, "
+                    "getParameterAsValue), 1 allowed"
+                ),
             ],
         )
 
@@ -1865,8 +1905,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         self.assertEqual(
             gaps,
             [
-                f"a: hba_product_tests in {repo_rules.STUDIO_PROJECT_CMAKE} does not build "
-                "modules/plugin-host/tests/AboutTests.cpp",
+                (
+                    f"a: hba_product_tests in {repo_rules.STUDIO_PROJECT_CMAKE} does not build "
+                    "modules/plugin-host/tests/AboutTests.cpp"
+                ),
                 "b: no test target builds modules/plugin-host/tests/ProgramListTests.cpp",
                 "b: no test target builds modules/plugin-host/tests/AboutTests.cpp",
                 "b: no test target builds modules/plugin-host/tests/HostFormatTests.cpp",
@@ -1997,8 +2039,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         self.assertEqual(
             gaps,
             [
-                "products/b/plugin/src/PluginProcessor.cpp: makeParameterLayout must pass a parseValue function for "
-                "host-typed values",
+                (
+                    "products/b/plugin/src/PluginProcessor.cpp: makeParameterLayout must pass a parseValue function for "
+                    "host-typed values"
+                ),
                 "products/c/src/Parameters.cpp: makeParameterLayout must pass a parseValue function for host-typed values",
                 "d: no plug-in source calls hba::host::makeParameterLayout",
             ],
@@ -2390,8 +2434,10 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.windows_macro_name_hits(files, root),
                 [
-                    "modules/plugin-host/include/hba/host/probe.h:2: const auto near = [](double a, double b) "
-                    "{ return a == b; };",
+                    (
+                        "modules/plugin-host/include/hba/host/probe.h:2: const auto near = [](double a, double b) "
+                        "{ return a == b; };"
+                    ),
                     "modules/plugin-host/include/hba/host/probe.h:4: const float nearest = 0.0f, far = 1.0f;",
                     "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
                 ],
@@ -3054,10 +3100,14 @@ class CcacheTrimTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.ccache_trim_gaps(root, (".github/workflows/a.yml",)),
                 [
-                    ".github/workflows/a.yml job `late`: HBA_CCACHE_SINCE is not written to $GITHUB_ENV before the ccache "
-                    "is restored",
-                    ".github/workflows/a.yml job `unreported`: no `ci_summary.py ccache` step between the ccache's "
-                    "restore and its save",
+                    (
+                        ".github/workflows/a.yml job `late`: HBA_CCACHE_SINCE is not written to $GITHUB_ENV before the ccache "
+                        "is restored"
+                    ),
+                    (
+                        ".github/workflows/a.yml job `unreported`: no `ci_summary.py ccache` step between the ccache's "
+                        "restore and its save"
+                    ),
                 ],
             )
 
@@ -3133,11 +3183,15 @@ class QueueGuardTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.queue_guard_gaps(root),
                 [
-                    ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
-                    "cancelling its own run needs",
+                    (
+                        ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
+                        "cancelling its own run needs"
+                    ),
                     ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
-                    ".github/workflows/native.yml: job `macos` calls .github/workflows/macos-product.yml without "
-                    "`actions: write`, which cancelling its own run needs",
+                    (
+                        ".github/workflows/native.yml: job `macos` calls .github/workflows/macos-product.yml without "
+                        "`actions: write`, which cancelling its own run needs"
+                    ),
                     ".github/workflows/macos-product.yml: job `plugin` does not run cmake/queue-guard.sh",
                 ],
             )
@@ -3471,14 +3525,22 @@ class TestParallelismTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.clock_test_gaps(["a", "b"], files, root),
                 [
-                    "products/a/tests/EngineTests.cpp:8: `not alone` measures elapsed time and no RUN_SERIAL discovery "
-                    "takes it",
-                    "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also with the rest: its "
-                    'other catch_discover_tests needs TEST_SPEC "~[benchmark]"',
-                    "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also under "
-                    'RealtimeSanitizer: its hba_realtime_suite needs "~[benchmark]"',
-                    "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
-                    "takes it",
+                    (
+                        "products/a/tests/EngineTests.cpp:8: `not alone` measures elapsed time and no RUN_SERIAL discovery "
+                        "takes it"
+                    ),
+                    (
+                        "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also with the rest: its "
+                        'other catch_discover_tests needs TEST_SPEC "~[benchmark]"'
+                    ),
+                    (
+                        "products/b/tests/CMakeLists.txt: `b_engine_tests` runs [benchmark] alone and also under "
+                        'RealtimeSanitizer: its hba_realtime_suite needs "~[benchmark]"'
+                    ),
+                    (
+                        "products/b/tests/engine/TruthTests.cpp:5: `slow` measures elapsed time and no RUN_SERIAL discovery "
+                        "takes it"
+                    ),
                 ],
             )
 
@@ -3637,8 +3699,10 @@ class TestBudgetTests(unittest.TestCase):
                     "cmake/native-test-presets.json: test preset `ci` sets its own execution.timeout",
                     f"{repo_rules.TEST_ALLOWANCE} entry 4: a has no test named `renamed since`",
                     f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is listed twice",
-                    f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is allowed 60 s, not over the 60 s "
-                    "budget and at most 600 s",
+                    (
+                        f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` is allowed 60 s, not over the 60 s "
+                        "budget and at most 600 s"
+                    ),
                     f"{repo_rules.TEST_ALLOWANCE} entry 5: `renders every preset` gives no reason",
                     f"{repo_rules.TEST_ALLOWANCE} entry 6: `gone` is not a product",
                     f"{repo_rules.TEST_ALLOWANCE} entry 7: needs exactly product, test, seconds and reason",
@@ -3829,8 +3893,10 @@ class ModuleLicenseTests(unittest.TestCase):
                 [
                     "modules/LICENSE: must be the licence's own text, which begins GNU GENERAL PUBLIC LICENSE",
                     "README.md: its Copyright and licenses section no longer links THIRD-PARTY-NOTICES.txt",
-                    "the copyright holder differs: README.md says 2026 A Person, THIRD-PARTY-NOTICES.txt says "
-                    "2026 A Person, web/lib/legal.ts says 2026 Someone Else",
+                    (
+                        "the copyright holder differs: README.md says 2026 A Person, THIRD-PARTY-NOTICES.txt says "
+                        "2026 A Person, web/lib/legal.ts says 2026 Someone Else"
+                    ),
                 ],
             )
 

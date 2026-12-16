@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
+
 from media_common import TITLE_BAR_PX, close_filter, load_json, take, work_dir
 
 BUDGET = 400 * 1024
@@ -58,11 +59,11 @@ def main():
     for it in cfg["items"]:
         stills = work / "stills" / it["take"]
 
-        def pick(pattern):
+        def pick(pattern, stills=stills, item=it):
             files = sorted(stills.glob(pattern))
             if not files:
                 sys.exit(f"no {pattern} stills in {stills}")
-            return files[min(len(files) - 1, int(len(files) * it.get("at", 0.6)))]
+            return files[min(len(files) - 1, int(len(files) * item.get("at", 0.6)))]
 
         if it["kind"] == "session":
             im = Image.open(pick("f-*.png")).convert("RGB")

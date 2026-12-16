@@ -1,5 +1,7 @@
 """Tests for ci_health.py's pure parts: no network, no gh."""
 
+from __future__ import annotations
+
 import shutil
 import subprocess
 import sys
@@ -14,11 +16,15 @@ SHA_A, SHA_B = "a" * 40, "b" * 40
 HASH_A, HASH_B = "a" * 64, "b" * 64  # hashFiles' SHA-256
 
 
-def cache(id_, key, ref="refs/heads/main", created="2026-11-29T00:00:00Z", mb=10):
+def cache(
+    id_: int, key: str, ref: str = "refs/heads/main", created: str = "2026-11-29T00:00:00Z", mb: int = 10
+) -> ci_health.CacheRecord:
     return {"id": id_, "key": key, "ref": ref, "created_at": created, "size_in_bytes": mb * 2**20}
 
 
-def job(name, start, end, created=None, conclusion="success"):
+def job(
+    name: str, start: str, end: str, created: str | None = None, conclusion: str = "success"
+) -> ci_health.JobRecord:
     return {
         "name": name,
         "started_at": start,
@@ -136,12 +142,13 @@ class CiHealthTests(unittest.TestCase):
         dead = ci_health.dead_caches(caches, open_prs=set())
         self.assertEqual([c["id"] for c, _ in dead], [4], "the superseded entry is dead already, so counted once")
         gone = ci_health.gone_queue_caches(caches, {queue.format(301)}, dead)
+        assert gone is not None
         self.assertEqual([c["id"] for c in gone], [1, 2, 5])
         self.assertEqual(ci_health.gone_queue_caches(caches, None, dead), None)
         summary = ci_health.summarize_caches(caches, dead, gone)
         self.assertEqual(summary["queue_gone"], {"count": 3, "mb": 180})
         self.assertEqual([d["id"] for d in summary["dead"]], [4], "nothing new is listed for deletion")
-        report = {
+        report: ci_health.HealthReport = {
             "days": 7,
             "generated": "now",
             "runs": [],
@@ -186,7 +193,9 @@ class CiHealthTests(unittest.TestCase):
     def test_narrow_runs_do_not_rank_macos_jobs(self):
         products = [f"p{i}" for i in range(5)]
         jobs = [job("macos (p0) / p0 · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:30:00Z")]
-        runs = [{"id": i, "event": "pull_request", "branch": "x", "jobs": jobs} for i in range(3)]
+        runs: list[ci_health.RunRecord] = [
+            {"id": i, "event": "pull_request", "branch": "x", "jobs": jobs} for i in range(3)
+        ]
         report = ci_health.summarize_runs(runs, products)
         self.assertFalse(report["runs"][0]["full"])
         self.assertEqual(report["macos_ranking"]["suggested"], [])
@@ -195,7 +204,9 @@ class CiHealthTests(unittest.TestCase):
         products = [f"p{i}" for i in range(5)]
         jobs = [job(f"p{i} · Ubuntu x64", "2026-11-30T10:00:00Z", "2026-11-30T10:05:00Z") for i in range(5)]
         jobs.append(job("macos (p0) / p0 · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:30:00Z"))
-        runs = [{"id": i, "event": "merge_group", "branch": "x", "jobs": jobs} for i in range(3)]
+        runs: list[ci_health.RunRecord] = [
+            {"id": i, "event": "merge_group", "branch": "x", "jobs": jobs} for i in range(3)
+        ]
         report = ci_health.summarize_runs(runs, products)
         self.assertTrue(report["runs"][0]["full"])
         self.assertEqual(report["macos_ranking"]["medians"], {})
@@ -271,7 +282,9 @@ class CiHealthTests(unittest.TestCase):
             job("macos (cutline) / cutline · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:09:00Z"),
             job("macos (x) / injected-name · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:30:00Z"),
         ]
-        runs = [{"id": i, "event": "pull_request", "branch": "b", "jobs": jobs} for i in range(3)]
+        runs: list[ci_health.RunRecord] = [
+            {"id": i, "event": "pull_request", "branch": "b", "jobs": jobs} for i in range(3)
+        ]
         ranked = ci_health.summarize_runs(runs, products)["macos_ranking"]
         self.assertEqual(ranked["suggested"], ["cutline"])
         self.assertEqual(ranked["unranked"], [])
@@ -291,21 +304,19 @@ class CiHealthTests(unittest.TestCase):
         _, notice = ci_summary.ccache_report(
             "ccache",
             __file__,
-            lambda command, **_: type(
-                "P",
-                (),
-                {
-                    "returncode": 0,
-                    "stdout": "direct_cache_hit\t9\ncache_miss\t1\n" if "--print-log-stats" in command else "",
-                },
-            )(),
+            lambda command, **_: subprocess.CompletedProcess(
+                command,
+                0,
+                "direct_cache_hit\t9\ncache_miss\t1\n" if "--print-log-stats" in command else "",
+                "",
+            ),
         )
         title, message = notice.removeprefix("::notice title=").split("::", 1)
 
-        def noted(name, message, title=title, level="notice"):
+        def noted(name: str, message: str, title: str = title, level: str = "notice") -> ci_health.AnnotatedJob:
             return {"name": name, "annotations": [{"title": title, "message": message, "annotation_level": level}]}
 
-        jobs = [
+        jobs: list[ci_health.AnnotatedJob] = [
             noted("tract-form · Ubuntu x64", message),
             noted("datum · Ubuntu x64", "1 of 4 compilations came from the cache (25.0 %)"),
             noted("datum · Windows x64", "0 of 0 compilations came from the cache (0.0 %)"),
@@ -317,7 +328,7 @@ class CiHealthTests(unittest.TestCase):
             ci_health.ccache_rates(jobs),
             {"ubuntu": {"jobs": 2, "p50": 57.5, "lowest": 25.0, "lowest_job": "datum · Ubuntu x64"}},
         )
-        report = {
+        report: ci_health.HealthReport = {
             "days": 7,
             "generated": "now",
             "runs": [],
@@ -345,13 +356,13 @@ class CiHealthTests(unittest.TestCase):
             _, (line,) = ci_summary.junit_report([str(path)])
         title, message = line.removeprefix("::notice title=").split("::", 1)
 
-        def noted(name, *messages, title=title, level="notice"):
+        def noted(name: str, *messages: str, title: str = title, level: str = "notice") -> ci_health.AnnotatedJob:
             return {
                 "name": name,
                 "annotations": [{"title": title, "message": m, "annotation_level": level} for m in messages],
             }
 
-        jobs = [
+        jobs: list[ci_health.AnnotatedJob] = [
             noted(
                 "Ubuntu x64 (datum cutline)",
                 message,
@@ -400,7 +411,7 @@ class CiHealthTests(unittest.TestCase):
             ci_health.test_lines(ci_health.test_times(jobs))[0], "No earlier report to compare with (--previous)."
         )
         self.assertEqual(ci_health.test_lines({}), ["No tests notices from main's builds."])
-        report = {
+        report: ci_health.HealthReport = {
             "days": 7,
             "generated": "now",
             "runs": [],
@@ -418,7 +429,7 @@ class CiHealthTests(unittest.TestCase):
         )
 
     def test_a_notice_cannot_smuggle_instructions_into_the_table(self):
-        jobs = [
+        jobs: list[ci_health.AnnotatedJob] = [
             {
                 "name": "Ubuntu x64 (a)",
                 "annotations": [
@@ -435,10 +446,10 @@ class CiHealthTests(unittest.TestCase):
         )
 
     def test_package_installs_are_timed_from_their_steps(self):
-        def step(name, start, end, conclusion="success"):
+        def step(name: str, start: str, end: str, conclusion: str = "success") -> ci_health.StepRecord:
             return {"name": name, "started_at": start, "completed_at": end, "conclusion": conclusion}
 
-        runs = [
+        runs: list[ci_health.RunRecord] = [
             {
                 "jobs": [
                     {
@@ -479,7 +490,7 @@ class CiHealthTests(unittest.TestCase):
                 "Install build dependencies": {"n": 2, "p50": 23.5, "p90": 35.0, "max": 35.0},
             },
         )
-        report = {
+        report: ci_health.HealthReport = {
             "days": 7,
             "generated": "now",
             "runs": [],
@@ -502,13 +513,13 @@ class CiHealthTests(unittest.TestCase):
             )
 
     def test_allowance_slack_flags_entries_at_three_times_their_measured_time_or_more(self):
-        allowances = [
+        allowances: list[native.AllowanceRow] = [
             {"product": "coriolis", "test": "Every factory sound decays", "seconds": 140, "reason": "measured"},
             {"product": "strike-body", "test": "Anatomy measures", "seconds": 240, "reason": "measured"},
             {"product": "strike-body", "test": "Next hit", "seconds": 90, "reason": "measured"},
             {"product": "tract-form", "test": "Unseen test", "seconds": 120, "reason": "measured"},
         ]
-        jobs = [
+        jobs: list[ci_health.AnnotatedJob] = [
             {
                 "name": "Windows x64 (coriolis strike-body)",
                 "annotations": [

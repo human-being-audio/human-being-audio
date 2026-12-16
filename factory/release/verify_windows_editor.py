@@ -1,11 +1,13 @@
 """Check the installed standalone's native editor against the actual JUCE client area."""
 
 import ctypes
-from ctypes.wintypes import HWND, POINT, RECT
 import sys
+from ctypes.wintypes import HWND, POINT, RECT
 
 
 def verify(parent):
+    if sys.platform != "win32":
+        raise RuntimeError("verify_windows_editor.py only runs on Windows")
     user = ctypes.windll.user32
     user.GetWindow.restype = HWND
     client = RECT()

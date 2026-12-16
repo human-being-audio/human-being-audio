@@ -128,7 +128,7 @@ class Render:
 
     def __init__(self, path: str):
         x, rate, self.digest = read_wav(path)
-        hop = max(256, int(round(rate * 0.0427)))  # ~85 ms frames at half overlap
+        hop = max(256, round(rate * 0.0427))  # ~85 ms frames at half overlap
         third = band_matrix(rate, 3, 25.0, 16000.0)
         twelfth = band_matrix(rate, 12, 25.0, 8000.0)
         mid, side = 0.5 * (x[:, 0] + x[:, 1]), 0.5 * (x[:, 0] - x[:, 1])
@@ -195,7 +195,7 @@ def render(template: str, preset: dict, phrase: str, workdir: str) -> Render:
         pathlib.Path(pj).write_text(json.dumps(preset))
         # The template is split once into arguments and each is filled in: no shell is involved.
         cmd = [arg.format(preset=pj, wav=wav, phrase=phrase) for arg in shlex.split(template)]
-        done = subprocess.run(cmd, capture_output=True, text=True)
+        done = subprocess.run(cmd, check=False, capture_output=True, text=True)
         if done.returncode != 0 or not os.path.exists(wav):
             raise RuntimeError(f"render failed ({done.returncode}): {shlex.join(cmd)}\n{done.stderr[-800:]}")
         return Render(wav)
@@ -225,7 +225,7 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
             v.update(values)
         return v
 
-    rest_values = {k: 0.0 for k in keys}
+    rest_values = dict.fromkeys(keys, 0.0)
     jobs = {"rest": variant(rest_values)}
     for i, k in enumerate(keys):
         for travel in (0.5, 1.0):
@@ -280,12 +280,15 @@ def audit_preset(path: pathlib.Path, args, pool) -> dict:
             )
 
     length = {n.strip().lower() for n in args.length.split(",") if n.strip()}
-    for i, key in enumerate(keys):
+    for i, _key in enumerate(keys):
         name = names[i] if i < len(names) else f"Macro {i + 1}"
         half = change(rest, renders[(i, 0.5)], rest)
         full = change(rest, renders[(i, 1.0)], rest)
         late = change(renders[(i, 0.5)], renders[(i, 1.0)], rest)
-        heard = lambda c: max(c["D"], c["attack"])  # noqa: E731
+
+        def heard(c):
+            return max(c["D"], c["attack"])
+
         fails = []
         if heard(full) < 2.0 and full["fine"] < 2.5 and full["band"] < 6.0:
             fails.append("inaudible at full travel")

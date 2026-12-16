@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ast
 import json
 import re
@@ -8,6 +10,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from typing import ClassVar
 
 import native
 
@@ -15,7 +18,7 @@ CATALOGUE = list(native.catalog.products())
 
 
 class NativeQualityTests(unittest.TestCase):
-    products = ["livecut-redux", "tract-form", "pole-field", "future-instrument"]
+    products: ClassVar[list[str]] = ["livecut-redux", "tract-form", "pole-field", "future-instrument"]
 
     def test_new_product_inherits_checks_and_shared_changes_reach_every_consumer(self):
         self.assertEqual(
@@ -147,6 +150,7 @@ class NativeQualityTests(unittest.TestCase):
             "native.yml's format job no longer has a 'git-clang-format ... -- <trees> \\' line; "
             "update this test to read its pathspec",
         )
+        assert match is not None
         pathspec = match.group(1).split()
         self.assertEqual(
             pathspec,
@@ -467,13 +471,23 @@ class NativeQualityTests(unittest.TestCase):
         identity = native.catalog.studio()
         identity["products"]["datum"]["bundle"] += ".new"
         added = native.catalog.studio()
-        added["products"]["new-synth"] = dict(
-            studio["products"]["datum"], name="New Synth", bundle="studio.new", pluginCode="Nsyn"
-        )
+        added["products"]["new-synth"] = {
+            **studio["products"]["datum"],
+            "name": "New Synth",
+            "bundle": "studio.new",
+            "pluginCode": "Nsyn",
+        }
         retired = native.catalog.studio()
-        retired["archive"]["datum"] = dict(
-            retired["products"].pop("datum"), finalRelease="datum/v1.0.0", retired="2026-12-14"
-        )
+        datum_old = retired["products"].pop("datum")
+        retired["archive"]["datum"] = {
+            "name": datum_old["name"],
+            "bundle": datum_old["bundle"],
+            "manufacturerCode": datum_old["manufacturerCode"],
+            "pluginCode": datum_old["pluginCode"],
+            "license": datum_old["license"],
+            "finalRelease": "datum/v1.0.0",
+            "retired": "2026-12-14",
+        }
         pair = native.catalog.studio()
         pair["products"]["datum"]["name"] = "New Datum"
         pair["products"]["afterbar"]["companions"] = {
@@ -506,7 +520,7 @@ class NativeQualityTests(unittest.TestCase):
                         jobs += ["realtime", "windows", "macos"]
                     elif selected:
                         jobs.append("windows")
-                    self.assertEqual(set(plan["jobs"]), set(jobs + ["website", "factory"]))
+                    self.assertEqual(set(plan["jobs"]), {*jobs, "website", "factory"})
             self.assertEqual(plans["merge_group"], plans["main"])
 
     def test_catalogue_needs_complete_comparable_records(self):
@@ -522,8 +536,16 @@ class NativeQualityTests(unittest.TestCase):
             root = self.record_fixture("studio.json", old, studio)
             plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")
             self.assertEqual(plan["products"], CATALOGUE)
-        broken = native.catalog.studio()
-        broken["products"]["datum"]["companions"] = {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}}
+        broken = {
+            **studio,
+            "products": {
+                **studio["products"],
+                "datum": {
+                    **studio["products"]["datum"],
+                    "companions": {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}},
+                },
+            },
+        }
         root = self.record_fixture("studio.json", studio, broken)
         self.assertEqual(native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")["products"], CATALOGUE)
         plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="missing")
@@ -785,7 +807,7 @@ class NativeQualityTests(unittest.TestCase):
                 for changed in (False, True):
                     with self.subTest(event=event, changed=changed):
                         plan = native.plan_checks(
-                            CATALOGUE, [path], event=event, keys_changed=lambda p: p == path and changed
+                            CATALOGUE, [path], event=event, keys_changed=lambda p, c=changed: p == path and c
                         )
                         self.assertEqual(plan["jobs"], ["macos"] if changed and event != "pull_request" else [])
 
@@ -1037,7 +1059,10 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", body)
         program = re.search(r"jq -e '\n(.*?)\n +' <<< \"\$RESULTS\"", body, re.S)
         self.assertIsNotNone(program, "Studio PR checks no longer runs a jq -e program over $RESULTS; update this test")
-        needs = re.search(r"^    needs: \[(.*)\]$", body, re.M).group(1).split(", ")
+        assert program is not None
+        needs_match = re.search(r"^    needs: \[(.*)\]$", body, re.M)
+        assert needs_match is not None
+        needs = needs_match.group(1).split(", ")
 
         def passes(plan, results=None, missing=None):
             results = results or {}
@@ -1049,7 +1074,11 @@ class NativeQualityTests(unittest.TestCase):
             run.pop(missing, None)
             return (
                 subprocess.run(
-                    ["jq", "-e", program.group(1)], input=json.dumps(run), text=True, stdout=subprocess.DEVNULL
+                    ["jq", "-e", program.group(1)],
+                    input=json.dumps(run),
+                    text=True,
+                    check=False,
+                    stdout=subprocess.DEVNULL,
                 ).returncode
                 == 0
             )
@@ -1057,7 +1086,7 @@ class NativeQualityTests(unittest.TestCase):
         tests = ["factory/quality/test_performance.py"]
         self.assertTrue(passes(self.pull_request(tests)))
         self.assertFalse(passes(self.pull_request(tests), {"plan": "failure"}))
-        research = self.pull_request(tests + ["research/performance/probe.cpp"])
+        research = self.pull_request([*tests, "research/performance/probe.cpp"])
         self.assertTrue(passes(research))
         self.assertFalse(passes(research, {"format": "failure"}))
 
@@ -1124,6 +1153,7 @@ class NativeQualityTests(unittest.TestCase):
         )
         concurrency = re.search(r"(?m)^concurrency:\n((?:  .*\n)+)", workflow)
         self.assertIsNotNone(concurrency, "native.yml no longer has a top-level concurrency block")
+        assert concurrency is not None
         self.assertEqual(
             concurrency.group(1),
             "  group: studio-checks-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n",
@@ -1143,6 +1173,7 @@ class NativeQualityTests(unittest.TestCase):
             "pass it as BASE: it plans from main's last green build, so a replaced or red "
             "range is built again",
         )
+        assert green is not None
         self.assertNotIn(
             "--event",
             green.group(1),
@@ -1201,7 +1232,7 @@ class NativeQualityTests(unittest.TestCase):
             "batches of native.PULL_REQUEST_BATCH"
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
-        for changes, event, lanes, total in (
+        cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
             (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6, "windows": 1}, 14),
             (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 6),
             (
@@ -1214,13 +1245,20 @@ class NativeQualityTests(unittest.TestCase):
             (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
             (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
             (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 18),
-        ):
+        )
+        for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):
                 plan = native.plan_checks(CATALOGUE, changes, event=event)
                 sizes = native.PULL_REQUEST_BATCH if event == "pull_request" else native.BATCH
+                plan_batches: dict[native.Lane, list[str]] = {
+                    "ubuntu": plan["ubuntu_batches"],
+                    "realtime": plan["realtime_batches"],
+                    "windows": plan["windows_batches"],
+                    "macos": plan["macos_batches"],
+                }
                 self.assertEqual({lane for lane in native.BATCH if lane in plan["jobs"]}, set(lanes))
                 for lane, runners in lanes.items():
-                    batches = [batch.split() for batch in plan[f"{lane}_batches"]]
+                    batches = [batch.split() for batch in plan_batches[lane]]
                     products = plan[native.BATCHED[lane]]
                     self.assertLessEqual(len(batches), runners, f"{lane}: {message}")
                     self.assertEqual(len(batches), -(-len(products) // sizes[lane]))
@@ -1232,8 +1270,8 @@ class NativeQualityTests(unittest.TestCase):
                     self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
                     self.assertTrue(all(native.longest_first(batch) == batch for batch in batches))
                 jobs = 2 + sum(
-                    len(plan[f"{job}_batches"])
-                    if job in native.BATCH
+                    len(plan_batches[job])
+                    if job in plan_batches
                     else 1 + (job == "livecut" and not plan["livecut_windows_only"])
                     for job in plan["jobs"]
                 )
@@ -1254,10 +1292,12 @@ class NativeQualityTests(unittest.TestCase):
                         native.places(lane, batch)
         script = native.ROOT / "factory/quality/native.py"
         numbered = subprocess.run(
-            [sys.executable, script, "places", "realtime", "datum cutline"], capture_output=True, text=True
+            [sys.executable, script, "places", "realtime", "datum cutline"], check=False, capture_output=True, text=True
         )
         self.assertEqual((numbered.returncode, numbered.stdout), (0, "product1=datum\nproduct2=cutline\n"))
-        refused = subprocess.run([sys.executable, script, "places", "macos"], capture_output=True, text=True)
+        refused = subprocess.run(
+            [sys.executable, script, "places", "macos"], check=False, capture_output=True, text=True
+        )
         self.assertEqual(refused.returncode, 1)
         self.assertTrue(refused.stdout.startswith("::error title=macos batch::"), refused.stdout)
 
@@ -1275,7 +1315,7 @@ class NativeQualityTests(unittest.TestCase):
             "needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || "
             "steps.batch.outputs.product{n} }} · Windows x64"
         )
-        lanes = {
+        lanes: dict[native.Lane, tuple[str, str, str, str]] = {
             "ubuntu": (
                 jobs["ubuntu"],
                 "ubuntu-product",
@@ -1292,8 +1332,10 @@ class NativeQualityTests(unittest.TestCase):
                 jobs["windows"],
                 "windows-product",
                 windows_name,
-                "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"
-                "          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}\n",
+                (
+                    "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"
+                    "          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}\n"
+                ),
             ),
             "macos": (
                 (native.ROOT / ".github/workflows/macos-product.yml").read_text(),
@@ -1522,13 +1564,17 @@ class NativeQualityTests(unittest.TestCase):
             (stale["jobs"], stale["macos_batches"]),
             (["macos"], native.batches(native.longest_first(plugins), native.BATCH["macos"])),
         )
-        for lane in ("ubuntu", "realtime", "windows"):
-            action = f".github/actions/{lane}-product/action.yml"
+        for lane_key, batch_key in (
+            ("ubuntu", "ubuntu_batches"),
+            ("realtime", "realtime_batches"),
+            ("windows", "windows_batches"),
+        ):
+            action = f".github/actions/{lane_key}-product/action.yml"
             with self.subTest(action=action):
                 self.assertEqual(native.refresh_checks(self.products, [action], lambda path: False)["jobs"], [])
                 stale = native.refresh_checks(self.products, [action], lambda path: True)
-                self.assertEqual(stale["jobs"], [lane])
-                self.assertTrue(stale[f"{lane}_batches"])
+                self.assertEqual(stale["jobs"], [lane_key])
+                self.assertTrue(stale[batch_key])
         self.assertEqual(
             native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
             ["ubuntu", "realtime", "modules", "windows-modules", "windows"],
@@ -1585,7 +1631,7 @@ class NativeQualityTests(unittest.TestCase):
                 for product in ([], ["products/afterbar/tests/AboutTests.cpp"]):
                     with self.subTest(event=event, tests=tests, other=other, product=product):
                         expected = native.plan_checks(CATALOGUE, other + product, event=event)
-                        actual = native.plan_checks(CATALOGUE, [tests] + other + product, event=event)
+                        actual = native.plan_checks(CATALOGUE, [tests, *other, *product], event=event)
                         self.assertEqual(actual, expected)
                         if not product:
                             self.assertEqual(actual["jobs"], ["format"] if other else [])

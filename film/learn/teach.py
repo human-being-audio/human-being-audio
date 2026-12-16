@@ -60,7 +60,8 @@ def prepare(slug):
         shutil.copy2(BUILD / "blender" / slug / f"{key}.mp4", folder)
     shutil.copy2(WEB.parents[0] / "media" / slug / "gallery" / edit["screen"], folder / "editor.webp")
     for i, (key, card) in enumerate(zip(ORDER, edit["cards"], strict=True)):
-        x, sr = sf.read(BUILD / "audio" / slug / f"{key}.wav")
+        raw_x, sr = sf.read(BUILD / "audio" / slug / f"{key}.wav")
+        x = np.asarray(raw_x, dtype=np.float64)
         if sr != RATE or x.shape != (SAMPLES, 2):
             raise ValueError(f"Check the four bars of {slug} {key}")
         edge = 240

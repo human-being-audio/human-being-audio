@@ -8,12 +8,12 @@ build it runs in. A passing test keeps only its output's first kilobyte in CTest
 after the line that says the editor painted.
 """
 
-from collections import Counter
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from collections import Counter
+from pathlib import Path
 
 from PIL import ImageGrab
 from Xlib import X, Xatom, display, error

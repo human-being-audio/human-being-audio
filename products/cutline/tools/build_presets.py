@@ -278,7 +278,7 @@ def kit_params(name):
     params = {}
     for lane, voice in enumerate(voices):
         for field, value in zip(FIELDS, voice):
-            if field == "Level":
+            if field == "Level" and isinstance(value, (int, float)):
                 value = round(value + trim, 2)
             params[f"voice{lane + 1}{field}"] = float(value) if isinstance(value, int) else value
     params.update(bus)

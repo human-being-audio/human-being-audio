@@ -5,7 +5,6 @@ release tag newer than a product's fixture."""
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
 import io
 import json
 import os
@@ -13,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -222,6 +222,7 @@ class ReleasesInARepository(unittest.TestCase):
         self.release("", ["Saw", "Pedal"], ["New Name"], aliases)
         self.assertEqual(released_names.refresh("demo", self.root, self.fixtures), ["demo/v2.0.0"])
         pinned = released_names.load("demo", self.fixtures)
+        assert pinned is not None
         self.assertEqual(pinned["tag"], "demo/v2.0.0")
         self.assertEqual(pinned["choices"], {"mode": ["Saw", "Spice", "Pedal"]})
         self.assertEqual(

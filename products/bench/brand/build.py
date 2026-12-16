@@ -12,9 +12,10 @@ parallel processing nodes inside a 334-unit square. Run after changing: brand/bu
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402  # standalone uv script bootstrap
 
 
 def mark(pen: brand.Pen) -> str:

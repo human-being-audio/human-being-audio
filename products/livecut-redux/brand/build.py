@@ -14,9 +14,10 @@ and the dot is the hit it lands on. Run it after changing the mark: brand/build.
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402  # standalone uv script bootstrap
 
 STROKE = 30.0
 PHRASE = brand.MARK / 2 - STROKE / 2  # 152: the phrase's ink touches the square

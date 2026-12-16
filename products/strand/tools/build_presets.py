@@ -5,7 +5,8 @@
 from __future__ import annotations
 
 from assign_macros import PRESETS, rewritten
-from macros_lib import dumps, rest, route
+
+from macros_lib import Route, dumps, rest, route
 
 BASE = {}
 rest(BASE)
@@ -85,17 +86,18 @@ BASE.update(
 )
 
 
-def patch(name: str, category: str, params: dict, *routes: dict, contour: tuple = ()) -> dict:
-    preset = dict(
-        format="strand-preset", version=1, name=name, category=category, params=BASE | params, modMatrix=list(routes)
+def patch(name: str, category: str, params: dict, *routes: Route, contour: tuple = ()) -> dict:
+    merged = BASE | params
+    preset: dict[str, object] = dict(
+        format="strand-preset", version=1, name=name, category=category, params=merged, modMatrix=list(routes)
     )
     if contour:
-        preset["params"]["mod1Shape"] = "Custom"
+        merged["mod1Shape"] = "Custom"
         preset["mod1Curve"] = [[i / len(contour), value, 0, "smooth"] for i, value in enumerate(contour)]
     return preset
 
 
-def sequence(name: str, params: dict, steps: tuple, *routes: dict) -> dict:
+def sequence(name: str, params: dict, steps: tuple, *routes: Route) -> dict:
     preset = patch(
         name,
         "SEQ",

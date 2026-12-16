@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main as run_macros_main, own_routes, rest, rounded_route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, own_routes, rest, rounded_route, set_macros
+from macros_lib import main as run_macros_main
 
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
@@ -285,7 +286,7 @@ def pick_macro_names(preset: dict) -> list[str]:
     return out
 
 
-def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     cat = preset.get("category", "Init")
     fname = preset.get("filename", "")
     params = preset.get("params", {})
@@ -490,10 +491,9 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
         ]
 
     if fname in PER_PRESET_TWEAKS:
-        for m_idx, custom in PER_PRESET_TWEAKS[fname].items():
-            slot_routes[m_idx] = custom
+        slot_routes.update(PER_PRESET_TWEAKS[fname])
 
-    routes: list[dict] = []
+    routes: list[Route] = []
     for m in range(1, 9):
         for dest, amt in slot_routes[m]:
             if abs(amt) >= 0.01:
@@ -515,7 +515,7 @@ def rewritten(filename: str, preset: dict) -> dict:
         counts: dict[str, int] = {}
         for rt in macro_routes:
             counts[rt["source"]] = counts.get(rt["source"], 0) + 1
-        trimmed: list[dict] = []
+        trimmed: list[Route] = []
         for rt in reversed(macro_routes):
             if (
                 drop_needed > 0

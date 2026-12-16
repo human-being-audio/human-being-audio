@@ -6,6 +6,19 @@ from math import cos, exp, pi, sin, tau
 
 import bpy
 import numpy as np
+
+from kinetics import (
+    arrangement_masks,
+    check_clock,
+    current_bar,
+    drum_notes,
+    echoes,
+    passage,
+    point,
+    step,
+    tension,
+    voice,
+)
 from stage import (
     COPPER,
     GOLD,
@@ -30,19 +43,6 @@ from stage import (
     trace,
 )
 
-from kinetics import (
-    arrangement_masks,
-    check_clock,
-    current_bar,
-    drum_notes,
-    echoes,
-    passage,
-    point,
-    step,
-    tension,
-    voice,
-)
-
 
 def disc(x, y, z, r, d, mat, bevel=0.02):
     bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=r, depth=d, location=(x, y, z))
@@ -59,7 +59,7 @@ def dials(score):
     light((0, 4, 5), (10, 2.5), (0.62, 0.76, 1), 0.64)
     light((-2, 6, 1.3), (5, 0.65), (1, 0.64, 0.36), 1.1)
     faces = []
-    for x, hue in zip((-3.88, 0, 3.88), (COPPER, GOLD, ICE)):
+    for x, hue in zip((-3.88, 0, 3.88), (COPPER, GOLD, ICE), strict=True):
         disc(x, 0, -0.2, 1.876, 0.47, steel, 0.075)
         disc(x, 0, -0.058, 1.892, 0.045, chrome, 0.012)
         disc(x, 0, 0.054, 1.81, 0.13, chrome, 0.026)
@@ -249,16 +249,15 @@ def throws(tracks, selected):
                 0.015,
             )
         box((0, -0.267, z), (0.39, 0.45, 0.249), chrome, 0.07)
-    marks = []
-    for i in range(36):
-        marks.append(
-            box(
-                (0, -0.095, 0),
-                (0.019, 0.024, 3.14 if i % 4 == 0 else 0.108),
-                steel,
-                0.007,
-            )
+    marks = [
+        box(
+            (0, -0.095, 0),
+            (0.019, 0.024, 3.14 if i % 4 == 0 else 0.108),
+            steel,
+            0.007,
         )
+        for i in range(36)
+    ]
     prints = []
     for i in range(4):
         for j in range(7):

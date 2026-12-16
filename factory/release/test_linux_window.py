@@ -4,11 +4,11 @@ import contextlib
 import importlib.util
 import io
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 
@@ -17,6 +17,7 @@ class EditorWindowTests(unittest.TestCase):
     def setUp(self):
         script = Path(__file__).with_name("standalone-linux.py")
         spec = importlib.util.spec_from_file_location("standalone_linux", script)
+        assert spec is not None and spec.loader is not None
         self.verifier = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.verifier)
 

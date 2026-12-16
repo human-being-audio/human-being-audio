@@ -88,7 +88,11 @@ class LinuxDistrosTests(unittest.TestCase):
         log = self.state / "log"
         log.unlink(missing_ok=True)
         done = subprocess.run(
-            ["bash", str(SCRIPT), str(self.plugins)], env={**self.env, **failing}, capture_output=True, text=True
+            ["bash", str(SCRIPT), str(self.plugins)],
+            env={**self.env, **failing},
+            check=False,
+            capture_output=True,
+            text=True,
         )
         return done, log.read_text().splitlines() if log.exists() else []
 

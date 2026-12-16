@@ -4,13 +4,14 @@ macos-welcome.py DIRECTORY PRODUCT            a product's distribution (macos.sh
 macos-welcome.py DIRECTORY --bundle MANIFEST  the All Plugins distribution (macos-bundle.sh)
 """
 
-from html import escape
 import json
 import shutil
 import sys
-from pathlib import Path
 import xml.etree.ElementTree as ET
-from release import installs, plugins, product, ROOT, STUDIO
+from html import escape
+from pathlib import Path
+
+from release import ROOT, STUDIO, installs, plugins, product
 
 
 def welcome(directory, title, heading, details, paragraphs):
@@ -53,8 +54,10 @@ def main(argv):
             bundle["name"],
             f"Version {bundle['version']} · {len(products)} plug-ins · {licenses}",
             [
-                "Choose the plug-ins and formats to install on the Installation Type screen. Expand any plug-in "
-                "to pick its formats. Close your audio host before installing.",
+                (
+                    "Choose the plug-ins and formats to install on the Installation Type screen. Expand any plug-in "
+                    "to pick its formats. Close your audio host before installing."
+                ),
                 " · ".join(f"{item['name']} {item['version']}" for item in products),
                 "The plug-ins go into the system Audio Plug-Ins folder and the apps go into Applications.",
             ],

@@ -1,11 +1,11 @@
-from contextlib import redirect_stdout
 import io
 import os
-from pathlib import Path
 import platform
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest import mock
 
 import linux_runtime
@@ -36,7 +36,9 @@ class LinuxRuntimeTests(unittest.TestCase):
 
     @unittest.skipUnless(LINUX_X64, "reads an x86-64 Linux ELF")
     def test_reads_what_the_interpreter_links_and_needs(self):
-        needed, versions, _ = linux_runtime.dynamic(Path(os.path.realpath(sys.executable)).read_bytes())
+        info = linux_runtime.dynamic(Path(os.path.realpath(sys.executable)).read_bytes())
+        assert info is not None
+        needed, versions, _ = info
         self.assertIn("libc.so.6", needed)
         self.assertGreaterEqual(linux_runtime.newest(versions, "GLIBC_"), (2, 2, 5))
 

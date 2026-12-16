@@ -1,5 +1,7 @@
 """queue_status.py's verdict and issue over plain data, and its gh layer over recorded answers: no network."""
 
+from __future__ import annotations
+
 import contextlib
 import datetime
 import io
@@ -8,6 +10,8 @@ import os
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Sequence
+from typing import ClassVar
 from unittest import mock
 
 import queue_status
@@ -357,8 +361,8 @@ class VerdictTests(unittest.TestCase):
         # it (a timeout) still owes one, alone or beside jobs that found none.
         timed_out = job("cutline · macOS", conclusion="cancelled")
         for jobs in (
-            starved + [job("datum · Ubuntu x64", conclusion="failure")],
-            starved + [timed_out],
+            [*starved, job("datum · Ubuntu x64", conclusion="failure")],
+            [*starved, timed_out],
             [timed_out, job("Studio PR checks", conclusion="failure")],
         ):
             self.assertEqual(
@@ -493,18 +497,26 @@ class IssueTests(unittest.TestCase):
     STALLED = queue_status.Verdict("stalled", "2 pull requests queued and nothing merged to main since x", "act")
 
     def test_a_first_alarm_opens_the_issue(self):
-        other = {"number": 3, "title": "Store watch: the store needs attention", "body": ""}
+        other: queue_status.IssueInfo = {"number": 3, "title": "Store watch: the store needs attention", "body": ""}
         self.assertEqual(
             queue_status.issue_commands(self.STALLED, [other], self.URL),
             [("issue", "create", "--title", "Merge queue: stalled", "--body", queue_status.issue_body(self.STALLED))],
         )
 
     def test_the_same_verdict_notifies_once(self):
-        issue = {"number": 7, "title": "Merge queue: stalled", "body": queue_status.issue_body(self.STALLED).strip()}
+        issue: queue_status.IssueInfo = {
+            "number": 7,
+            "title": "Merge queue: stalled",
+            "body": queue_status.issue_body(self.STALLED).strip(),
+        }
         self.assertEqual(queue_status.issue_commands(self.STALLED, [issue], self.URL), [])
 
     def test_a_changed_verdict_updates_the_issue_and_comments(self):
-        issue = {"number": 7, "title": "Merge queue: stalled", "body": queue_status.issue_body(self.STALLED)}
+        issue: queue_status.IssueInfo = {
+            "number": 7,
+            "title": "Merge queue: stalled",
+            "body": queue_status.issue_body(self.STALLED),
+        }
         failing = queue_status.Verdict("failing", "#270 in the queue: its merge-group run failed at plan", "fix")
         commands = queue_status.issue_commands(failing, [issue], self.URL)
         self.assertEqual(
@@ -521,14 +533,18 @@ class IssueTests(unittest.TestCase):
             queue_status.issue_commands(red, [], self.URL)[0][:4],
             ("issue", "create", "--title", "Merge queue: main is red"),
         )
-        issue = {"number": 7, "title": "Merge queue: stalled", "body": queue_status.issue_body(self.STALLED)}
+        issue: queue_status.IssueInfo = {
+            "number": 7,
+            "title": "Merge queue: stalled",
+            "body": queue_status.issue_body(self.STALLED),
+        }
         self.assertEqual(
             [command[:3] for command in queue_status.issue_commands(red, [issue], self.URL)],
             [("issue", "edit", "7"), ("issue", "comment", "7")],
         )
 
     def test_moving_again_closes_the_issue_and_waiting_on_runners_does_too(self):
-        issue = {"number": 7, "title": "Merge queue: stalled", "body": "old"}
+        issue: queue_status.IssueInfo = {"number": 7, "title": "Merge queue: stalled", "body": "old"}
         for kind in ("moving", "waiting on runners"):
             verdict = queue_status.Verdict(kind, "the queue is empty", "nothing to do")
             commands = queue_status.issue_commands(verdict, [issue], self.URL)
@@ -536,7 +552,7 @@ class IssueTests(unittest.TestCase):
             self.assertEqual(queue_status.issue_commands(verdict, [], self.URL), [])
 
     def test_an_unreadable_queue_leaves_the_issue_as_it_is(self):
-        issue = {"number": 7, "title": "Merge queue: stalled", "body": "old"}
+        issue: queue_status.IssueInfo = {"number": 7, "title": "Merge queue: stalled", "body": "old"}
         verdict = queue_status.Verdict("unreadable", "couldn't read the merge queue", "retry")
         self.assertEqual(queue_status.issue_commands(verdict, [issue], self.URL), [])
 
@@ -557,7 +573,7 @@ class IssueTests(unittest.TestCase):
 
 
 class BuildMainTests(unittest.TestCase):
-    DUE = dict(main_runs=[build(9, created=180)], main_sha="f" * 40)
+    DUE: ClassVar[dict[str, object]] = dict(main_runs=[build(9, created=180)], main_sha="f" * 40)
 
     def start(self, case, dry_run=False, fails=False, listed_after=1):
         calls, waits, printed = [], [], io.StringIO()
@@ -772,12 +788,15 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(data["unread"], [])
         self.assertEqual(data["last_merge"], NOW - datetime.timedelta(minutes=15))
         self.assertEqual(data["main_sha"], "f00dfeed")
+        assert data["queue"] is not None
         self.assertEqual([e["number"] for e in data["queue"]], [270])
         self.assertEqual(queue_status.tally(data["jobs"][1]), {"macOS": [0, 1]})
         self.assertEqual(queue_status.assess(data).kind, "moving")
         # A daily workflow that can't be read is only not started: it doesn't make the queue unreadable.
-        self.assertEqual([run["id"] for run in data["daily"]["bundle.yml"]], [5])
-        self.assertIsNone(data["daily"]["store-watch.yml"])
+        daily = data.get("daily")
+        assert daily is not None and daily["bundle.yml"] is not None
+        self.assertEqual([run["id"] for run in daily["bundle.yml"]], [5])
+        self.assertIsNone(daily["store-watch.yml"])
 
     def test_the_last_merge_is_when_the_pull_request_merged_not_when_the_queue_dated_its_commit(self):
         # The fake dates main's commit 15 minutes ago; its pull request landed 2 minutes ago.
@@ -837,6 +856,7 @@ class ReadTests(unittest.TestCase):
         data = queue_status.read("o/r", NOW, self.answers(main_runs=runs, jobs={12: starved, 11: broke}))
         self.assertEqual(data["unread"], [])
         self.assertEqual(sorted(data["jobs"]), [1, 11, 12])
+        assert data["main_runs"] is not None
         self.assertEqual([build["id"] for build in data["main_runs"]], [12, 11, 10])
         verdict = queue_status.assess(data)
         self.assertEqual(verdict.kind, "main is red")
@@ -940,6 +960,7 @@ class FindConflictsTests(unittest.TestCase):
         self.assertIsNone(found["unread"])
         self.assertEqual(found["with_main"], [410])
         self.assertEqual(found["checked"], [391, 402, 404])
+        assert found["pairs"] is not None
         [pair] = found["pairs"]
         self.assertEqual(
             (pair.first["number"], pair.later["number"], pair.why, pair.files),
@@ -956,6 +977,7 @@ class FindConflictsTests(unittest.TestCase):
     def test_what_git_or_gh_couldnt_read_leaves_the_pairs_unread(self):
         found = queue_status.find_conflicts(snapshot(open_prs=[pr(402)]), run=FakeGit({}, fails="fetch"))
         self.assertEqual((found["pairs"], found["checked"]), (None, []))
+        assert found["unread"] is not None
         self.assertIn("unable to access the remote", found["unread"])
         unread = queue_status.find_conflicts(snapshot(open_prs=None), run=FakeGit({}))
         self.assertEqual(unread["unread"], "the open pull requests are unread")
@@ -971,6 +993,7 @@ class FindConflictsTests(unittest.TestCase):
         fake = FakeGit({})
         found = queue_status.find_conflicts(snapshot(queue=None, open_prs=[pr(391), pr(402)]), run=fake)
         self.assertEqual((found["pairs"], found["checked"], fake.calls), (None, [], []))
+        assert found["unread"] is not None
         self.assertIn("the merge queue is unread", found["unread"])
 
     def test_pairs_are_found_with_git_itself_and_a_branch_behind_main_is_not_blamed_for_mains_changes(self):
@@ -989,6 +1012,7 @@ class FindConflictsTests(unittest.TestCase):
         self.assertEqual(naive[1], ["c.txt"])
         self.assertIsNone(found["unread"])
         self.assertEqual((found["with_main"], found["checked"]), ([14], [11, 12, 13, 15, 17]))
+        assert found["pairs"] is not None
         self.assertEqual(
             [(pair.first["number"], pair.later["number"], pair.why, pair.files) for pair in found["pairs"]],
             [(12, 11, "auto-merge is on for it", ("a.txt",))],
@@ -1034,7 +1058,7 @@ class PullRequestRepository:
 
     @staticmethod
     def edit(lines, number, text):
-        return lines[: number - 1] + [text] + lines[number:]
+        return [*lines[: number - 1], text, *lines[number:]]
 
     def commit(self, branch, files, start=None):
         if start:
@@ -1053,7 +1077,7 @@ class PullRequestRepository:
 
 
 class GoesFirstTests(unittest.TestCase):
-    def first(self, a, b, queue=()):
+    def first(self, a: queue_status.PrInfo, b: queue_status.PrInfo, queue: Sequence[int] = ()):
         positions = {number: position for position, number in enumerate(queue, 1)}
         found = queue_status.goes_first(a, b, positions)
         self.assertEqual(queue_status.goes_first(b, a, positions), found)
@@ -1140,25 +1164,33 @@ class ConflictCommentTests(unittest.TestCase):
         self.assertEqual(queue_status.comment_commands(found, {402: [{"id": 9, "body": same}]}, "o/r"), [])
 
     def test_the_comment_is_deleted_once_the_pull_requests_no_longer_conflict(self):
-        stale = {402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]}
+        stale: dict[int, list[queue_status.CommentInfo]] = {
+            402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]
+        }
         self.assertEqual(
             queue_status.comment_commands(conflicts(checked=[391, 402]), stale, "o/r"),
             [("api", "-X", "DELETE", "repos/o/r/issues/comments/9")],
         )
         found = conflicts((391, 402, [ENGINE]))
-        twice = {402: [{"id": 9, "body": self.body(found, 402)}, {"id": 10, "body": "duplicate"}]}
+        twice: dict[int, list[queue_status.CommentInfo]] = {
+            402: [{"id": 9, "body": self.body(found, 402)}, {"id": 10, "body": "duplicate"}]
+        }
         self.assertEqual(
             queue_status.comment_commands(found, twice, "o/r"),
             [("api", "-X", "DELETE", "repos/o/r/issues/comments/10")],
         )
 
     def test_a_pull_request_that_wasnt_checked_keeps_its_comment_and_unread_pairs_change_nothing(self):
-        kept = {402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]}
+        kept: dict[int, list[queue_status.CommentInfo]] = {
+            402: [{"id": 9, "body": queue_status.CONFLICT_MARKER + "\nold"}]
+        }
         self.assertEqual(queue_status.comment_commands(conflicts(checked=[391], with_main=[402]), kept, "o/r"), [])
         self.assertEqual(queue_status.comment_commands(conflicts(unread="git fetch: no remote"), kept, "o/r"), [])
 
     def test_a_comment_naming_a_pull_request_that_now_conflicts_with_main_is_kept_as_it_is(self):
-        named = {402: [{"id": 9, "body": self.body(conflicts((391, 402, [ENGINE])), 402)}]}
+        named: dict[int, list[queue_status.CommentInfo]] = {
+            402: [{"id": 9, "body": self.body(conflicts((391, 402, [ENGINE])), 402)}]
+        }
         self.assertEqual(queue_status.comment_commands(conflicts(checked=[402], with_main=[391]), named, "o/r"), [])
         self.assertEqual(
             queue_status.comment_commands(conflicts(checked=[402], with_main=[384]), named, "o/r"),
@@ -1198,10 +1230,14 @@ class ConflictCommentTests(unittest.TestCase):
 
     def test_unread_pairs_or_a_gh_failure_are_reported(self):
         said = io.StringIO()
+
+        def unused(*args: str) -> str:
+            raise AssertionError(f"unexpected gh call: {args}")
+
         with contextlib.redirect_stderr(said):
             self.assertFalse(
                 queue_status.keep_conflict_comments(
-                    conflicts(unread="git fetch: no remote"), "o/r", dry_run=False, run=None
+                    conflicts(unread="git fetch: no remote"), "o/r", dry_run=False, run=unused
                 )
             )
 

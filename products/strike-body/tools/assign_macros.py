@@ -43,7 +43,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -1071,7 +1071,7 @@ TABLE = {
 }
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def destinations():
     """Every key a route may name, the continuous parameters of params.h's table that are not kept out of reach, with
     how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in

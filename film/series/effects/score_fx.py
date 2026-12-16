@@ -13,10 +13,11 @@ import numpy as np
 import soundfile as sf
 from scipy import ndimage, signal
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from music.score import BAR, BEAT, METER, SR, dbfs, edge, eq, gain, peak, put
+
 FILM = Path(__file__).resolve().parents[2]
 BIN = FILM / "build/effects"
-sys.path.insert(0, str(FILM / "music"))
-from score import BAR, BEAT, METER, SR, dbfs, edge, eq, gain, peak, put  # noqa: E402  # direct script invocation from film/
 
 FOUR = BAR * 4
 CUTS = {
@@ -494,7 +495,7 @@ def instruments(s, chords):
         s.lead, [(t, 0.49, s.root + 24 + n, 0.88 - (i % 3) * 0.06) for i, (t, n) in enumerate(s.phrase)], False, 1060
     )
     bass_notes, stabs, held, fifths = [], [], [], []
-    for i, (step, chord) in enumerate(zip(s.scale, chords)):
+    for i, (step, chord) in enumerate(zip(s.scale, chords, strict=True)):
         t = i * 4
         accents = ((0, 1.44, 0), (1.75, 0.64, 12), (2.5, 0.86, 0), (3.5, 0.33, 7))
         if s.half:
@@ -511,8 +512,7 @@ def instruments(s, chords):
             held.append((t, 3.73, n, 0.8))
             stabs.append((t, 0.49, n, 0.87))
             stabs.append((t + (2.75 if i % 2 else 1.5), 0.25, n, 0.66))
-        for n in (chord[0], chord[0] + 7):
-            fifths.append((t, 3.55, n, 0.87))
+        fifths.extend((t, 3.55, n, 0.87) for n in (chord[0], chord[0] + 7))
     bass = peak(clip(eq(play("lineage", s.bass, bass_notes), 29, "highpass")), -5)
     return (
         bass,
@@ -578,7 +578,7 @@ def render(slug):
         sources[slug] = (peak(clip(sub), -6), bass, held)
         peers = (kick, drums, mono)
     mix = np.zeros((BAR * 40, 2))
-    for i, ((name, changes), dry, peer) in enumerate(zip(CUTS[slug], sources[slug], peers)):
+    for i, ((name, changes), dry, peer) in enumerate(zip(CUTS[slug], sources[slug], peers, strict=True)):
         wet = play(slug, name, src=dry, key=peer, chords=chords, **changes)
         wet = clip(wet)
         if peer is not None:
@@ -604,6 +604,7 @@ def render(slug):
     hook[BAR:] *= np.linspace(0.98, 0.63, len(hook) - BAR)[:, None]
     edge(hook, end=BEAT)
     put(mix, 0, level(hook, -14.7))
+    crestline_voicing = None
     if slug == "crestline":
         # Change the voicing under the same mastering chain after the A/B.
         reply = keys(
@@ -618,10 +619,12 @@ def render(slug):
         )
         drop = x * 1.46 + y * 1.6 + level(held, -26) + level(reply, -25)
         name, changes = CUTS[slug][2]
+        crestline_voicing = (reply, name, changes)
         scored = clip(play(slug, name, src=drop, **changes))
     put(mix, 112, level(scored, -14.8))
     second = scored + level(hats, -29)
-    if slug == "crestline":
+    if crestline_voicing is not None:
+        reply, name, changes = crestline_voicing
         drop = y * 1.67 + x * 1.34 + level(stabs, -25) + level(lead, -24)
         put(drop, 0.75, level(reply, -28), pan=-0.44)
         put(drop, 1.5, level(reply, -32), pan=0.44)

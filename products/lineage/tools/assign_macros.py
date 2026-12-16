@@ -20,7 +20,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, move_routes, own_routes, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import main, move_routes, own_routes, set_macros
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 PARAMS_HEADER = pathlib.Path(__file__).resolve().parent.parent / "core" / "include" / "ln" / "params.h"
@@ -531,7 +531,10 @@ def unknown_destinations():
     """VALID_DESTS keys that params.h does not declare. Each modulator's keys are "mod" N and a suffix of
     hba/core/lane_params.h's kLaneKeySuffixes."""
     header = PARAMS_HEADER.read_text(encoding="utf-8") + LANE_HEADER.read_text(encoding="utf-8")
-    mod_count = int(re.search(r"kModCount\s*=\s*(\d+)", header).group(1))
+    mod_match = re.search(r"kModCount\s*=\s*(\d+)", header)
+    if mod_match is None:
+        raise ValueError("kModCount not found in params/lane headers")
+    mod_count = int(mod_match.group(1))
     unknown = []
     for dest in sorted(VALID_DESTS):
         per_mod = re.fullmatch(r"mod(\d+)(\w+)", dest)

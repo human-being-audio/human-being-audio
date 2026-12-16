@@ -38,7 +38,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import line_routes, main, names_of, own_routes, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import line_routes, main, names_of, own_routes, rest, set_macros
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -461,10 +461,11 @@ def destinations():
     """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
     text = re.sub(r"//[^\n]*", "", PARAMS_H.read_text())
     table = text[text.index("makeParamTable()") :]
-    keys = []
-    for m in re.finditer(r'detail::(?:amount|ranged|whole|modSpeed)\(\s*P::\w+,\s*"(\w+)"', table):
-        if "unrouted(" not in table[max(0, m.start() - 20) : m.start()]:
-            keys.append(m.group(1))
+    keys = [
+        m.group(1)
+        for m in re.finditer(r'detail::(?:amount|ranged|whole|modSpeed)\(\s*P::\w+,\s*"(\w+)"', table)
+        if "unrouted(" not in table[max(0, m.start() - 20) : m.start()]
+    ]
     # A lane's rows (hba/core/lane_params.h): its continuous fields, in the order kLaneOrder names them.
     order = text[text.index("kLaneOrder{") :]
     order = order[: order.index("}")]

@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from factory import macros_lib
 from factory.macros_lib import route
@@ -125,7 +126,7 @@ class LayoutTests(unittest.TestCase):
 
 
 class TravelTests(unittest.TestCase):
-    SPEC = {
+    SPEC: ClassVar[dict[str, tuple[float, float, float, str, float]]] = {
         "drive": (0.0, 1.0, 0.0, "linear", 0.5),
         "tuneHz": (20.0, 200.0, 50.0, "octaves", 1.0),
         "phase": (0.0, 360.0, 0.0, "wrap", 180.0),
@@ -138,7 +139,10 @@ class TravelTests(unittest.TestCase):
         self.assertAlmostEqual(macros_lib.evaluate(EARLY, 0.225), 0.32)
 
     def test_a_macro_whose_every_route_pins_early_goes_flat(self):
-        self.assertAlmostEqual(macros_lib.goes_flat([("drive", 1.0, None)], {"drive": 0.75}, self.SPEC), 0.5)
+        flat = macros_lib.goes_flat([("drive", 1.0, None)], {"drive": 0.75}, self.SPEC)
+        self.assertIsNotNone(flat)
+        assert flat is not None
+        self.assertAlmostEqual(flat, 0.5)
         self.assertIsNone(
             macros_lib.goes_flat([("drive", 1.0, None), ("tuneHz", 1.0, None)], {"drive": 0.75}, self.SPEC)
         )
@@ -182,7 +186,7 @@ class RuleTests(unittest.TestCase):
         cases = {
             "7 macro names, not 8": bank(macroNames=NAMES[:7]),
             "two macros share a name": bank(macroNames=["Open"] * 8),
-            "macro 2 name 'bite' is not one capitalised word": bank(macroNames=["Open", "bite"] + NAMES[2:]),
+            "macro 2 name 'bite' is not one capitalised word": bank(macroNames=["Open", "bite", *NAMES[2:]]),
             "macro 3 does not rest at 0": bank(params={"macro3": 0.5}),
             "10 routes: leaves fewer than 3": bank(modMatrix=bank()["modMatrix"] + [route("Mod 1", "a", 1.0)] * 1),
             "macro 4 (Sweep) moves nothing": bank(
@@ -193,12 +197,14 @@ class RuleTests(unittest.TestCase):
             ),
             "routes p6 twice": bank(modMatrix=bank()["modMatrix"] + [route("Macro 6", "p6", 0.1)]),
             "amount 1.5 for drive is outside -1..1": bank(
-                modMatrix=[route("Velocity", "drive", 1.5)] + bank()["modMatrix"][1:]
+                modMatrix=[route("Velocity", "drive", 1.5), *bank()["modMatrix"][1:]]
             ),
             "the response on p7 sends something at rest": bank(
-                modMatrix=bank()["modMatrix"][:7]
-                + [route("Macro 7", "p7", 0.5, [[0, 0.2, 0, "line"], [1, 1, 0, "line"]])]
-                + bank()["modMatrix"][8:]
+                modMatrix=[
+                    *bank()["modMatrix"][:7],
+                    route("Macro 7", "p7", 0.5, [[0, 0.2, 0, "line"], [1, 1, 0, "line"]]),
+                    *bank()["modMatrix"][8:],
+                ]
             ),
         }
         for expected, preset in cases.items():
@@ -211,7 +217,7 @@ class RuleTests(unittest.TestCase):
         )
 
     def test_a_flat_preset_rests_at_its_top_level_and_names_may_be_looser(self):
-        preset = bank(macroNames=["SubLock"] + NAMES[1:], macro2=0.2)
+        preset = bank(macroNames=["SubLock", *NAMES[1:]], macro2=0.2)
         del preset["params"]
         self.assertEqual(self.problems(preset, name=macros_lib.WORD), ["macro 2 does not rest at 0"])
 
@@ -232,7 +238,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(
             run(self.folder, as_designed, "--check")[:2], (0, "1 presets checked: eight macros each, as designed\n")
         )
-        self.write("b", bank(macroNames=["Stale"] + NAMES[1:]))
+        self.write("b", bank(macroNames=["Stale", *NAMES[1:]]))
         code, _, err = run(self.folder, as_designed, "--check")
         self.assertEqual((code, err), (1, "b: its macros are not the ones designed for it (run --rewrite)\n"))
 

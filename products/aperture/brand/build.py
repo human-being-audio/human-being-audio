@@ -15,9 +15,10 @@ Run it after changing the mark:
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402  # standalone uv script bootstrap
 
 STROKE = 28.0
 OUTER_R = (brand.MARK - STROKE) / 2.0  # 153.0: touches the 334-unit square cleanly

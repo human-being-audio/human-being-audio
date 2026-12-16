@@ -1,15 +1,15 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import plistlib
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import mock
 
 import bundle
 import release
@@ -178,7 +178,7 @@ class PlanTests(Planned):
         self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
         self.assertEqual(env["BUNDLE_PLUGIN_FOLDERS"], "system VST3 and CLAP folders")
         self.assertEqual((env["PUBLISHER"], env["WEBSITE"]), (release.STUDIO["publisher"], release.STUDIO["website"]))
-        no_clap = {
+        no_clap: bundle.BundleManifest = {
             **self.manifest,
             "products": [
                 {
@@ -195,11 +195,16 @@ class MacInstallerTests(Planned):
     def test_distribution_shows_one_preselected_checkbox_per_plug_in(self):
         root = ET.fromstring(bundle.distribution(self.manifest))
         self.assertEqual(root.get("minSpecVersion"), "2")
-        self.assertEqual(root.find("options").get("customize"), "always")
+        options_el = root.find("options")
+        assert options_el is not None
+        self.assertEqual(options_el.get("customize"), "always")
         os_version = root.find("volume-check/allowed-os-versions/os-version")
         self.assertIsNotNone(os_version)
+        assert os_version is not None
         self.assertEqual(os_version.get("min"), release.macos_min_version())
-        self.assertEqual([line.get("choice") for line in root.find("choices-outline")], PAID)
+        outline_el = root.find("choices-outline")
+        assert outline_el is not None
+        self.assertEqual([line.get("choice") for line in outline_el], PAID)
         choices = {choice.get("id"): choice for choice in root.findall("choice")}
         expected_ids = []
         for item in self.manifest["products"]:
@@ -210,7 +215,9 @@ class MacInstallerTests(Planned):
                 (choice.get("visible"), choice.get("start_selected"), choice.get("title")),
                 ("true", "true", item["name"]),
             )
-            self.assertIn(item["version"], choice.get("description"))
+            description = choice.get("description")
+            assert description is not None
+            self.assertIn(item["version"], description)
             collected = [ref.get("id") for ref in choice.findall("pkg-ref")]
             for component, _, _, _ in release.mac_format_groups(item["plugins"]):
                 sub_id = f"{slug}-{component}"
@@ -284,15 +291,22 @@ class MacInstallerTests(Planned):
         shown = (HERE / "fixtures/bundle-choices.plist").read_bytes()
         listed = [item["choiceIdentifier"] for item in plistlib.loads(shown)[0]["childItems"]]
         # Built before CLAP, so with each release's formats from then.
-        manifest = {
-            "products": [
+        products: list[bundle.BundleProduct] = []
+        for slug in listed:
+            item = release.product(slug)
+            products.append(
                 {
                     "slug": slug,
-                    "plugins": release.plugins(dict(release.product(slug), formats=release.UNRECORDED_FORMATS)),
+                    "name": item["name"],
+                    "version": item["version"],
+                    "tag": item["tag"],
+                    "source": SHA,
+                    "bundle": item["bundle"],
+                    "license": item["license"],
+                    "plugins": release.plugins({**item, "formats": release.UNRECORDED_FORMATS}),
                 }
-                for slug in listed
-            ]
-        }
+            )
+        manifest: bundle.BundleManifest = {**self.manifest, "products": products}
         self.assertEqual(bundle.check_choices(manifest, shown), listed)
         for change in ({"choiceIsSelected": 0}, {"choiceIsVisible": False}, {"choiceIsEnabled": False}):
             with self.subTest(change=change):
@@ -301,7 +315,7 @@ class MacInstallerTests(Planned):
                 with self.assertRaises(ValueError):
                     bundle.check_choices(manifest, plistlib.dumps(data))
         with self.assertRaises(ValueError):
-            bundle.check_choices({"products": manifest["products"][::-1]}, shown)
+            bundle.check_choices({**manifest, "products": manifest["products"][::-1]}, shown)
 
     def test_welcome_panel_names_the_bundle_and_every_plug_in(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -312,7 +326,9 @@ class MacInstallerTests(Planned):
             subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, "--bundle", str(path)], check=True)
             root = ET.parse(directory / "distribution.xml").getroot()
             self.assertEqual(root.findtext("title"), f"All Plugins {release.EDITION} · {release.STUDIO['publisher']}")
-            self.assertEqual(root.find("welcome").get("file"), "welcome.html")
+            welcome_el = root.find("welcome")
+            assert welcome_el is not None
+            self.assertEqual(welcome_el.get("file"), "welcome.html")
             self.assertEqual(
                 len(root.findall("choice")),
                 sum(1 + len(release.mac_format_groups(item["plugins"])) for item in self.manifest["products"]),
@@ -533,13 +549,18 @@ class CurrentTests(Planned):
 
     def test_the_newest_archived_bundle_of_the_edition_is_the_delivered_one(self):
         year = release.EDITION
-        archived = self.delivered(
-            (year, "2026.12.9", ["bundle.json"]),
-            (year, "2026.12.10", ["x.pkg"]),
-            (year + 1, "2027.1.1", ["bundle.json"]),
-        ) + [published(PAID[0], "9.0.0")]
+        archived = [
+            *self.delivered(
+                (year, "2026.12.9", ["bundle.json"]),
+                (year, "2026.12.10", ["x.pkg"]),
+                (year + 1, "2027.1.1", ["bundle.json"]),
+            ),
+            published(PAID[0], "9.0.0"),
+        ]
         self.assertEqual(bundle.delivered(archived), (f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10", "2026.12.10", False))
-        self.assertEqual(bundle.delivered(archived, year + 1)[1:], ("2027.1.1", True))
+        next_edition = bundle.delivered(archived, year + 1)
+        assert next_edition is not None
+        self.assertEqual(next_edition[1:], ("2027.1.1", True))
         self.assertIsNone(bundle.delivered([published(PAID[0], "1.0.0")]))
         self.assertTrue(f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10".startswith("all-plugins-"))
 
@@ -550,7 +571,7 @@ class CurrentTests(Planned):
 
     def test_a_newer_release_delivers_a_bundle_and_names_what_changed(self):
         slug, name = PAID[1], release.PRODUCTS[PAID[1]]["name"]
-        releases = self.releases + [published(slug, "9.1.1")]
+        releases = [*self.releases, published(slug, "9.1.1")]
         due, version, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
         self.assertTrue(due)
         self.assertEqual(version, "2026.12.3")
@@ -573,7 +594,7 @@ class CurrentTests(Planned):
     def test_a_change_is_delivered_the_same_night_under_the_next_free_version(self):
         # A taken day's version once made the nightly wait for the next date, and a hand-started delivery
         # under a later date made it wait again: a paid release sat out of the bundle for days.
-        releases = self.releases + [published(PAID[0], "9.0.1")]
+        releases = [*self.releases, published(PAID[0], "9.0.1")]
         for delivered_version, taken, expected in (
             ("2026.12.2", (), "2026.12.3"),
             ("2026.12.1", ["2026.12.2"], "2026.12.3"),
@@ -650,7 +671,10 @@ class LinuxArchiveTests(Planned):
             bundle.install_list(self.manifest).splitlines(),
             [f"{p['name']}\t{p['name']}\t{p['version']}" for p in self.manifest["products"]],
         )
-        older = dict(self.manifest, products=[p for p in self.manifest["products"] if p["slug"] not in self.with_clap])
+        older: bundle.BundleManifest = {
+            **self.manifest,
+            "products": [p for p in self.manifest["products"] if p["slug"] not in self.with_clap],
+        }
         self.assertNotIn("CLAP", bundle.install_txt(older), "a bundle of releases from before CLAP holds none")
         for item in self.manifest["products"]:
             self.assertIn(
@@ -692,7 +716,9 @@ class VerifyVersionTests(unittest.TestCase):
 def steps(workflow, job):
     """The step blocks of one job, keyed by name (or by `uses` plus position for unnamed ones)."""
     text = (release.ROOT / ".github/workflows" / workflow).read_text()
-    body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text)[1]
+    body_match = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text)
+    assert body_match is not None
+    body = body_match[1]
     blocks = re.split(r"(?m)^      - ", body.split("    steps:\n", 1)[1])[1:]
     keyed = {}
     for block in blocks:
@@ -724,6 +750,7 @@ class WorkflowTests(unittest.TestCase):
         tests = "Build Release and run the native tests"
         again = re.search(r'(?ms)^          if ! "\$\{tests\[@\]\}"; then\n.*?^          fi$', payload_steps[tests])
         self.assertIsNotNone(again, "the bundle runs a failed test once more")
+        assert again is not None
         self.assertIn("::warning title=bundle tests::", again[0])
         self.assertIn('"${tests[@]}" --rerun-failed', again[0])
         self.assertIn("[[ -s $log ]] || exit 1", again[0], "with no failed test listed, ctest itself failed")
@@ -747,7 +774,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_bundle_runs_on_main_by_dispatch_and_delivers_only_to_the_bundle_benefit(self):
         text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
-        trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
+        trigger_match = re.search(r"(?ms)^on:\n(.*?)^\S", text)
+        assert trigger_match is not None
+        trigger = trigger_match[1]
         self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["schedule", "workflow_dispatch"])
         self.assertIn('test "$GITHUB_REF" = refs/heads/main', text)
         self.assertIn("store.py deliver-bundle", text)
@@ -800,6 +829,7 @@ class WorkflowTests(unittest.TestCase):
         text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
         sweep = re.search(r"(?ms)^  sweep:\n(.*?)(?=^  [\w-]+:\n)", text)
         self.assertIsNotNone(sweep, "bundle.yml has a sweep job that deletes the staging drafts runs left behind")
+        assert sweep is not None
         job = sweep[1]
         self.assertNotRegex(job, r"(?m)^    (?:needs|if):", "the sweep runs on every run, whatever the others do")
         self.assertIn('startswith("bundle-staging/")', job)

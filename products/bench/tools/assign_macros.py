@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, non_clamping_dir, own_routes, pick, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, non_clamping_dir, own_routes, pick, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -42,7 +43,7 @@ LATE_DRIVE_MAP = [
 ]
 
 
-def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str) -> tuple[str, list[dict]]:
+def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str) -> tuple[str, list[Route]]:
     """Assign strictly <= 3 distinct, non-clamping, level-safe routes to a lane's active module."""
     split_mode = preset.get("splitMode", "STN")
     m1 = preset.get(f"lane{lane_ch}Mod1", "Bypass")
@@ -234,15 +235,15 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
     ]
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
     split_mode = preset.get("splitMode", "STN")
     fb = float(preset.get("busFeedback", 0.0))
     hot_mod_count = sum(
-        1 for l in ("A", "B", "C") for s in (1, 2) if preset.get(f"lane{l}Mod{s}") in ("Pedal Drive", "Post-P1")
+        1 for lane in ("A", "B", "C") for s in (1, 2) if preset.get(f"lane{lane}Mod{s}") in ("Pedal Drive", "Post-P1")
     )
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     # Macro 1..3: Lanes A, B, C
     n1, r1 = active_slot_macro("Macro 1", preset, "A", "Body")

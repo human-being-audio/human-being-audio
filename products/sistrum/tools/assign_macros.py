@@ -18,7 +18,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main as run_macros_main, own_routes, rest, rounded_route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, own_routes, rest, rounded_route, set_macros
+from macros_lib import main as run_macros_main
 
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
@@ -213,7 +214,7 @@ def pick_names(preset: dict) -> list[str]:
     return out
 
 
-def design_preset(preset: dict) -> tuple[list[str], list[dict]]:
+def design_preset(preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     cat = preset.get("category", "Init")
     names = pick_names(preset)

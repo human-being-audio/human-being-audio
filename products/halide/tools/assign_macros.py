@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 
@@ -86,7 +86,7 @@ CONTRAST_NAMES = {
 }
 
 
-def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     cat = preset.get("category", "Init")
     params = preset.get("params", {})
     names = list(CATEGORY_NAMES.get(cat, CATEGORY_NAMES["Init"]))
@@ -115,7 +115,7 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
     if cat == "Leads" and voice_mode == "Poly":
         names[6] = "Swell"
 
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     def add(m: int, dest: str, amt: float) -> None:
         if abs(amt) >= 0.01:

@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from delivery import FF, OUTPUT, REMOTION, check  # noqa: E402  # direct script invocation from film/
-from sessions import DEST, FRAMES, prepare, scripts, vtt  # noqa: E402  # direct script invocation from film/
+from delivery import FF, OUTPUT, REMOTION, check
+from sessions import DEST, FRAMES, prepare, scripts, vtt
 
 PROFILE = (dict(OUTPUT[0], width=1920, height=1080, nb_frames=str(FRAMES)), OUTPUT[1])
 BUILD = Path("build/episodes")
@@ -128,7 +128,7 @@ def deliver(root, slug):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("slugs", nargs="+", choices=list(scripts()) + ["all"])
+    parser.add_argument("slugs", nargs="+", choices=[*list(scripts()), "all"])
     parser.add_argument(
         "--mux-only",
         action="store_true",

@@ -3,7 +3,6 @@ copy never claims to be the manual of a version it was not written from."""
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -11,11 +10,13 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
+
+import test_bundle
 
 import bundle
 import release
-import test_bundle
 
 HERE = Path(__file__).resolve().parent
 ROOT = release.ROOT
@@ -73,7 +74,7 @@ def usable_node():
     found = shutil.which("node")
     if found is None:
         return None
-    version = subprocess.run([found, "--version"], capture_output=True, text=True).stdout.strip()
+    version = subprocess.run([found, "--version"], check=False, capture_output=True, text=True).stdout.strip()
     return found if release.runs_typescript(version) else None
 
 
@@ -84,7 +85,9 @@ def members(archive):
 
 def read_member(archive, name):
     with tarfile.open(archive) as tar:
-        return tar.extractfile(name).read().decode()
+        member = tar.extractfile(name)
+        assert member is not None
+        return member.read().decode()
 
 
 def installed_from(archive, folder, work):
@@ -371,7 +374,7 @@ class MacPackageTests(unittest.TestCase):
             older.write_text(
                 "".join(
                     f"{p['key']}\t{p['name']}\t{p['bundle']}\t{','.join(p['formats'])}\n"
-                    for p in release.plugins(dict(item, formats=release.UNRECORDED_FORMATS))
+                    for p in release.plugins({**item, "formats": release.UNRECORDED_FORMATS})
                 )
             )
             for plugin_list, claps in ((None, True), (older, False)):
@@ -555,6 +558,7 @@ class NodeTests(unittest.TestCase):
                     continue
                 with self.subTest(product=slug):
                     path = release.manual(slug, tmp, "9.8.7")
+                    assert path is not None
                     self.assertEqual(path.name, release.manual_name(settings["name"]))
                     html = path.read_text(encoding="utf-8")
                     self.assertIn(f"<title>{settings['name']} 9.8.7 manual", html)
@@ -563,7 +567,9 @@ class NodeTests(unittest.TestCase):
                     reference = json.loads((ROOT / "products" / slug / "docs/parameters.json").read_text())
                     for parameter in reference["parameters"]:
                         self.assertIn(f'id="param-{parameter["id"]}"', html)
-                    newest = release.manual(slug, tmp, "0.0.1", newest=True).read_text(encoding="utf-8")
+                    newest_path = release.manual(slug, tmp, "0.0.1", newest=True)
+                    assert newest_path is not None
+                    newest = newest_path.read_text(encoding="utf-8")
                     self.assertIn(f"<title>{settings['name']} manual · ", newest)
                     self.assertNotIn("0.0.1 manual", newest)
 
@@ -598,6 +604,7 @@ class WorkflowTests(unittest.TestCase):
                 setup = text[text.index("actions/setup-node@") :]
                 version = re.search(r"node-version: '?(\d+(?:\.\d+)?)", setup)
                 self.assertIsNotNone(version, message)
+                assert version is not None
                 self.assertTrue(
                     release.runs_typescript(f"v{version[1]}.0" if "." not in version[1] else f"v{version[1]}"), message
                 )

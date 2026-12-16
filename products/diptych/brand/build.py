@@ -14,9 +14,10 @@ brand/build.py
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402  # standalone uv script bootstrap
 
 STROKE = 30.0  # a panel's frame
 PANEL = 131.0  # a panel's width, at its stroke's centre; its arch is half of it

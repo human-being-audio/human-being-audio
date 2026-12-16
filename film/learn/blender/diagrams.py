@@ -5,6 +5,7 @@ import json
 from math import cos, pi, sin
 
 import numpy as np
+
 from measure import grid, harmonics, history, read, wave_pair
 from stage import (
     COPPER,
@@ -133,7 +134,7 @@ def peaks(partials):
             14.84 - 0.84 * t,
         )
         row = levels[index, frame]
-        for level, (body, spine, cap) in zip(row, bars):
+        for level, (body, spine, cap) in zip(row, bars, strict=True):
             h = 0.09 + 2.86 * level
             body.scale.z = spine.scale.z = h
             body.location.z = spine.location.z = -1.43 + 0.5 * h
@@ -189,11 +190,11 @@ def layers(partials):
     def animate(index, frame):
         t = frame / 167
         camera(0.187 * cos(pi * (index + t)), 0.218 - 0.117 * t, 14.6 - 0.51 * t)
-        for (z, hue, core, halo, trails), wave in zip(wires, (low, upper)):
+        for (z, hue, core, halo, trails), wave in zip(wires, (low, upper), strict=True):
             row = wave[index, frame]
             pos = np.column_stack((x, np.zeros_like(x), z + row * 0.754))
             trace(core, pos)
-            trace(halo, pos + [0, -0.045, 0.008])
+            trace(halo, [*pos, 0, -0.045, 0.008])
             paint(halo, hue, 0.07 + 0.91 * np.max(abs(row)))
             for n, trail in enumerate(trails):
                 age = n + 1
@@ -247,7 +248,7 @@ def room(dry_audio, wet_audio):
         camera(-0.45 + 0.24 * t, 0.285 + 0.054 * sin(pi * t), 15.19 - 1.25 * t)
         a = history(dry_level, frame, 42)
         b = history(wet_level[index], frame, 42)
-        for dry, wet, (arch, source) in zip(a, b, ports):
+        for dry, wet, (arch, source) in zip(a, b, ports, strict=True):
             source.scale.z = 0.04 + 1.9 * dry
             paint(source, WHITE, 0.034 + 0.84 * dry)
             arch.scale.z = 0.035 + 1.08 * wet

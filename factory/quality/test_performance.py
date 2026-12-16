@@ -1,10 +1,10 @@
-from contextlib import redirect_stdout
 import csv
 import gzip
 import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -234,7 +234,7 @@ class ProtocolTests(unittest.TestCase):
         for varying in (None, "reference", "candidate"):
             seen = []
 
-            def simulate(cmd, **kwargs):
+            def simulate(cmd, varying=varying, seen=seen, **kwargs):
                 if cmd[1] == "-":
                     return SimpleNamespace(returncode=0, stdout=json.dumps(self.sample()))
                 fingerprint = "a" if cmd[1] == "reference" else "b"
@@ -254,7 +254,7 @@ class ProtocolTests(unittest.TestCase):
     def test_runner_waits_for_both_builds_and_leaves_the_control_and_original_protocol_alone(self):
         for tag in (None, "Asset"):
 
-            def simulate(cmd, **kwargs):
+            def simulate(cmd, tag=tag, **kwargs):
                 raw = self.plugin() if cmd[1] != "-" else self.sample()
                 if tag and cmd[1] != "-":
                     self.assertEqual(cmd[7:], ["--wait-for-state-child", tag])

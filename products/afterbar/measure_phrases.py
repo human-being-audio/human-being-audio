@@ -33,22 +33,22 @@ for arm in ("full", "vary", "final"):
     changed = [[], [], []]
     hooks = 0
     sentences = 0
-    for folder, row in zip(groups, runs):
+    for folder, row in zip(groups, runs, strict=True):
         s = cbor2.loads((folder / "source.afterbar").read_bytes())
         src = s["tracks"][s["focus"]]["a"]
         original = src["notes"]
         width = 3840 * s["clock"][1] // s["clock"][2]
-        if arm != "full":
-            updated = cbor2.loads((folder / "result.afterbar").read_bytes())
+        updated = cbor2.loads((folder / "result.afterbar").read_bytes()) if arm != "full" else None
         for j, p in enumerate(row["score"]["parts"]):
             if arm == "full":
                 assert p["track"] == s["focus"] + 1 and len(p["bars"]) == src["bars"]
                 notes = [
-                    [bar * width + t, k, l, v]
+                    [bar * width + t, k, length, v]
                     for bar, b in enumerate(p["bars"])
-                    for t, k, l, v in zip(*[iter(b)] * 4, strict=True)
+                    for t, k, length, v in zip(*[iter(b)] * 4, strict=True)
                 ]
             else:
+                assert updated is not None
                 c = updated["tracks"][s["focus"]]["takes"][j]["clip"]
                 assert src.get("bends") == c.get("bends")
                 notes = c["notes"]

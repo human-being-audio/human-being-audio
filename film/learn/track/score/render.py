@@ -327,7 +327,7 @@ def comparisons(song, pre, uncut, lead, trim):
         "06": [stem("sub") + x for x in bass],
         "07": [stem("keys"), stem("keys") + tape, stem("keys") + stem("return")],
     }
-    low = {k: {"reese": low_end(x), "stack": low_end(x + stem("sub"))} for k, x in zip("xyz", bass)}
+    low = {k: {"reese": low_end(x), "stack": low_end(x + stem("sub"))} for k, x in zip("xyz", bass, strict=True)}
     with ThreadPoolExecutor(3) as pool:
         reports = dict(pool.map(lambda k: (k, matched(OUT / "comparisons" / k, variants[k])), variants))
         solos = dict(pool.map(lambda k: (k, matched(OUT / "isolated" / k, isolated[k])), isolated))

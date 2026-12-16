@@ -17,14 +17,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, pick, rest, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, pick, rest, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
 FREE = 4
 
 
-def build_macros(preset: dict, budget: int) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict, budget: int) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     dispersion = float(p.get("dispersion", 0.0))
     chirp_focus = float(p.get("chirpFocus", 650.0))
@@ -42,8 +43,8 @@ def build_macros(preset: dict, budget: int) -> tuple[list[str], list[dict]]:
 
     used: set[str] = set()
     names: list[str] = []
-    primaries: list[list[dict]] = []
-    secondaries: list[list[dict]] = []
+    primaries: list[list[Route]] = []
+    secondaries: list[list[Route]] = []
 
     # Macro 1: Spectral Tilt (Bright <-> Warmth), strictly loudness-compensated against low-end RMS lift
     if ott_tilt < 0.0 or clip_tilt < 0.0:
@@ -232,7 +233,7 @@ def build_macros(preset: dict, budget: int) -> tuple[list[str], list[dict]]:
         )
         secondaries.append([route("Macro 8", "ceiling", -0.35)])
 
-    routes: list[dict] = []
+    routes: list[Route] = []
     for grp in primaries:
         routes.extend(grp)
     for grp in secondaries:

@@ -1,21 +1,22 @@
-from contextlib import redirect_stderr
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import tempfile
 import unittest
-from unittest import mock
 import urllib.error
 import urllib.parse
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+from test_store import EDITION, FREE, PAID, YEAR, FakePolar
 
 import archive
 import bundle
 import release
 import released_names
 import store
-from test_store import EDITION, FREE, PAID, YEAR, FakePolar
 
 WORKFLOWS = release.ROOT / ".github/workflows"
 KEEP = "factory/release/archive.py keep"
@@ -170,7 +171,9 @@ class TagTests(unittest.TestCase):
 
     def test_each_archive_release_expects_its_three_installers(self):
         self.assertEqual(archive.installers(TAG), INSTALLERS)
-        self.assertEqual(archive.installers(archive.tag(BUNDLE[0])), BUNDLE)
+        bundle_tag = archive.tag(BUNDLE[0])
+        assert bundle_tag is not None
+        self.assertEqual(archive.installers(bundle_tag), BUNDLE)
 
     def test_a_retired_products_installers_still_belong_in_its_releases(self):
         retired = list(release.assets("Gone-1.1.0").values())
@@ -189,11 +192,12 @@ class TagTests(unittest.TestCase):
         text = (WORKFLOWS / "bundle.yml").read_text()
         command = re.search(r'sha256sum -- ((?:"\$\w+_FILE" ?)+)\) > "\$RUNNER_TEMP/SHA256SUMS"', text)
         self.assertIsNotNone(command, "bundle.yml writes SHA256SUMS from the installers named in platform order")
+        assert command is not None
         names = re.findall(r'"\$(\w+)_FILE"', command[1])
         self.assertEqual([name.lower() for name in names], list(release.assets("x")))
-        self.assertEqual(
-            archive.installers(archive.tag(BUNDLE[0])), list(release.assets(bundle.stem("2026.12.6", YEAR)).values())
-        )
+        bundle_tag = archive.tag(BUNDLE[0])
+        assert bundle_tag is not None
+        self.assertEqual(archive.installers(bundle_tag), list(release.assets(bundle.stem("2026.12.6", YEAR)).values()))
 
     def test_the_backfill_accepts_the_former_repository_only_as_a_fallback(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
@@ -204,9 +208,14 @@ class TagTests(unittest.TestCase):
 
     def test_the_backfill_tells_a_bundle_by_its_archive_tag(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
-        pattern = re.search(r"(?m)^\s+([\w-]+\*)\) signer=bundle\.yml", text)[1]
-        self.assertTrue(archive.tag(BUNDLE[0]).startswith(pattern.rstrip("*")))
-        self.assertFalse(archive.tag(INSTALLERS[0]).startswith(pattern.rstrip("*")))
+        pattern_match = re.search(r"(?m)^\s+([\w-]+\*)\) signer=bundle\.yml", text)
+        assert pattern_match is not None
+        pattern = pattern_match[1]
+        bundle_tag = archive.tag(BUNDLE[0])
+        installer_tag = archive.tag(INSTALLERS[0])
+        assert bundle_tag is not None and installer_tag is not None
+        self.assertTrue(bundle_tag.startswith(pattern.rstrip("*")))
+        self.assertFalse(installer_tag.startswith(pattern.rstrip("*")))
 
 
 class KeepTests(unittest.TestCase):
@@ -423,7 +432,13 @@ class FetchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in INSTALLERS:
                 (Path(tmp) / name).write_bytes((folders[TAG] / name).read_bytes())
-            item = dict(release.PRODUCTS[PAID], slug=PAID, version="1.2.3", assets=release.assets(f"{NAME}-1.2.3"))
+            item: release.ProductItem = {
+                **release.PRODUCTS[PAID],
+                "slug": PAID,
+                "version": "1.2.3",
+                "tag": f"{PAID}/v1.2.3",
+                "assets": release.assets(f"{NAME}-1.2.3"),
+            }
             release.record(item, Path(tmp), "0" * 40)
             self.assertEqual((folders[TAG] / "SHA256SUMS").read_text(), (Path(tmp) / "SHA256SUMS").read_text())
 
@@ -741,7 +756,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_a_retirement_runs_on_main_by_dispatch_and_only_adds_files_to_public_releases(self):
         text = (WORKFLOWS / "retire.yml").read_text()
-        trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
+        trigger_match = re.search(r"(?ms)^on:\n(.*?)^\S", text)
+        assert trigger_match is not None
+        trigger = trigger_match[1]
         self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
         self.assertIn('test "$GITHUB_REF" = refs/heads/main', text)
         self.assertIn("environment: release", text)
@@ -758,7 +775,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_backfill_runs_on_main_by_dispatch_and_copies_only_when_asked(self):
         text = (WORKFLOWS / "archive-backfill.yml").read_text()
-        trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text)[1]
+        trigger_match = re.search(r"(?ms)^on:\n(.*?)^\S", text)
+        assert trigger_match is not None
+        trigger = trigger_match[1]
         self.assertEqual(re.findall(r"(?m)^  (\w+):", trigger), ["workflow_dispatch"])
         self.assertIn('test "$GITHUB_REF" = refs/heads/main', text)
         self.assertRegex(text, r"(?m)^      copy:\n(?:        .*\n)*?        default: false")

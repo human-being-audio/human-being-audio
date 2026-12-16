@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Print just the four accompaniments. All positions are zero-based quarter notes."""
 
-import loops
 import numpy as np
 import soundfile as sf
+
+import loops
 
 # E-flat, C and F answer G in the chord and drum studies.
 BASS = [

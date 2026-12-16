@@ -123,9 +123,11 @@ def preset_rows(product, preset):
     if not path.is_file():
         path = REPO / "products" / product / "presets" / f"{preset}.json"
     rows = [
-        l.split("\t")
-        for l in subprocess.run([str(tool), str(path)], capture_output=True, text=True, check=True).stdout.splitlines()
-        if l
+        line.split("\t")
+        for line in subprocess.run(
+            [str(tool), str(path)], capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+        if line
     ]
     meta = {r[0][1:]: r[1] for r in rows if r[0].startswith("@")}
     values = {r[0]: r[1] for r in rows if not r[0].startswith("@")}
@@ -283,7 +285,7 @@ def midi_clip(template, track, beats):
                 "MidiNoteEvent",
                 Time=repr(float(t)),
                 Duration=repr(float(dur)),
-                Velocity=str(int(round(vel * 127))),
+                Velocity=str(round(vel * 127)),
                 OffVelocity="64",
                 NoteId=str(nid),
             )

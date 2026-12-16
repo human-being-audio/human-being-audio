@@ -93,7 +93,9 @@ VOICES = [
 REESE = [
     (4 * b + at, dur, pitch, vel)
     for b, notes in enumerate([(29, 29, 32, 31), (29, 36, 34, 32), (29, 39, 37, 36), (29, 32, 34, 36)])
-    for (at, dur, vel), pitch in zip([(0, 1.45, 1), (1.75, 0.7, 0.9), (2.5, 0.95, 0.94), (3.5, 0.45, 0.9)], notes)
+    for (at, dur, vel), pitch in zip(
+        [(0, 1.45, 1), (1.75, 0.7, 0.9), (2.5, 0.95, 0.94), (3.5, 0.45, 0.9)], notes, strict=True
+    )
 ]
 PAD = [(4 * b, 3.86, pitch, 0.8) for b, chord in enumerate(HARMONY) for pitch in chord]
 STAB = [
@@ -196,7 +198,7 @@ def sources():
     for key in ("kick", "crack", "clap", "hat", "rim", "metal", "open", "shaker"):
         jobs[key] = lambda k=key: play(k, 2, [(0, 0.23, 36, 0.99)])
     with ThreadPoolExecutor(4) as pool:
-        return dict(zip(jobs, pool.map(lambda f: f(), jobs.values())))
+        return dict(zip(jobs, pool.map(lambda f: f(), jobs.values()), strict=True))
 
 
 def put(bus, beat, audio, db=0, pan=0):

@@ -5,13 +5,14 @@ import contextlib
 import copy
 import gzip
 import importlib.util
+import itertools
 import json
 import shutil
 import tempfile
 import wave
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-import xml.etree.ElementTree as ET
 
 FILM = Path(__file__).resolve().parents[3]
 ROOT = FILM.parent
@@ -21,6 +22,7 @@ OUT = BUILD / "live"
 MUSIC = BUILD / "music"
 SCRIPTS = ROOT / ".claude/skills/hba-product-media/scripts"
 spec = importlib.util.spec_from_file_location("make_live_set", SCRIPTS / "make_live_set.py")
+assert spec is not None and spec.loader is not None
 als = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(als)
 BPM = 1200 / 7
@@ -196,7 +198,7 @@ def midi_regions(track, template, data, name, color):
     events = track.find("DeviceChain/MainSequencer/ClipTimeable/ArrangerAutomation/Events")
     notes = data["notes"]
     events.clear()
-    for index, ((bar, label), (next_bar, _)) in enumerate(zip(SECTIONS, SECTIONS[1:] + [(129, "")])):
+    for index, ((bar, label), (next_bar, _)) in enumerate(zip(SECTIONS, [*SECTIONS[1:], (129, "")], strict=True)):
         start, end = 4 * (bar - 1), 4 * (next_bar - 1)
         section = [
             [beat - start, length, pitch, velocity / 127]
@@ -249,7 +251,7 @@ def high_pass(track, key, ids):
 def automate(track, target, points):
     if not points or any(not 0 <= t <= BEATS or not 0 <= v <= 1 for t, v in points):
         raise ValueError("Out-of-range automation point")
-    if any(a[0] >= b[0] for a, b in zip(points, points[1:])):
+    if any(a[0] >= b[0] for a, b in itertools.pairwise(points)):
         raise ValueError("Automation points out of order")
     envs = track.find("AutomationEnvelopes/Envelopes")
     env = ET.SubElement(envs, "AutomationEnvelope", Id=str(len(envs)))
@@ -383,7 +385,9 @@ def write_set(score, project):
             if key == "sub" and data["preset"] == "warm-analog-sub":
                 data = dict(data, preset="05-black-satin", changes={"subLevel": 0.8, "ampRelease": 48})
             targets = install(track, data["product"], data, ids, patches)
-            for name, points in data.get("lanes", {}).items():
+            lanes = data.get("lanes", {})
+            assert isinstance(lanes, dict)
+            for name, points in lanes.items():
                 automate(track, targets[name], points)
             high_pass(track, key, ids)
             mix(track, key, score)
@@ -450,16 +454,17 @@ def check_notes(root, score):
                 raise ValueError("Misaligned MIDI clip")
             for key in clip.iter("KeyTrack"):
                 pitch = int(key.find("MidiKey").get("Value"))
-                for n in key.iter("MidiNoteEvent"):
-                    actual.append(
-                        note(start + float(n.get("Time")), float(n.get("Duration")), pitch, int(n.get("Velocity")))
-                    )
+                actual.extend(
+                    note(start + float(n.get("Time")), float(n.get("Duration")), pitch, int(n.get("Velocity")))
+                    for n in key.iter("MidiNoteEvent")
+                )
         if sorted(actual) != sorted(note(*row) for row in data["notes"]):
             raise ValueError(f"{data['preset']} MIDI notes changed")
 
 
 def check_sum(dry, reference, offset=0, length=None):
     """Verify project-relative media against every corresponding sample in the premaster."""
+    import numpy as np
     import soundfile
 
     with contextlib.ExitStack() as files:
@@ -476,7 +481,7 @@ def check_sum(dry, reference, offset=0, length=None):
                 raise ValueError("Stem and premaster durations differ")
             pre.seek(offset)
             for block in pre.blocks(blocksize=65536, frames=frames):
-                if (sum(wav.read(len(block)) for wav in stems) != block).any():
+                if np.any(np.sum([wav.read(len(block)) for wav in stems], axis=0) != block):
                     raise ValueError("Stem sum differs from the premaster")
 
 

@@ -4,8 +4,9 @@
 import sys
 
 import numpy as np
-import parts
 from scipy import signal
+
+import parts
 from sound import (
     BAR,
     BEAT,
@@ -307,6 +308,8 @@ def sections(name, shots):
             + level(floor(name), -15.6)
         )
         tail = a + c * 0.62
+    else:
+        raise ValueError(f"Unknown instrument: {name!r}")
     full = level(layers, -14.4) * duck + rhythm
     intro = (full[: 4 * BAR] if name == "lineage" else full[4 * BAR :]).copy()
     intro[3 * BAR :] = fade(intro[3 * BAR :], end=0.38)

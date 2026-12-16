@@ -18,7 +18,6 @@ to rasterise and macOS `iconutil` for the .icns. `--screenshots` needs a built
 
 from __future__ import annotations
 
-import math
 import shutil
 import subprocess
 import sys
@@ -26,10 +25,10 @@ import tempfile
 from pathlib import Path
 
 import uharfbuzz as hb
-from picosvg.svg import SVG
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
+from picosvg.svg import SVG
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "brand"
@@ -66,14 +65,14 @@ def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: 
     glyphs = ttfont.getGlyphSet()
     scale = size / face.upem
     x = 0.0
-    commands = []
-    for info, position in zip(buffer.glyph_infos, buffer.glyph_positions):
+    commands: list[str] = []
+    for info, position in zip(buffer.glyph_infos, buffer.glyph_positions, strict=True):
         pen = SVGPathPen(glyphs)
         transform = (scale, 0, 0, -scale, (x + position.x_offset) * scale, 0)
         glyphs[ttfont.getGlyphName(info.codepoint)].draw(TransformPen(pen, transform))
-        commands.append(pen.getCommands())
+        commands.append(str(pen.getCommands()))
         x += position.x_advance + tracking * face.upem
-    return " ".join(commands), (x - tracking * face.upem) * scale
+    return " ".join(commands), float((x - tracking * face.upem) * scale)
 
 
 # Everything is one stroke system: a round-capped line 46 units thick on a grid
@@ -156,7 +155,7 @@ def name_metrics() -> tuple[float, float]:
     """Inter Medium's ascender and descender at NAME_SIZE (the line box the editor centres)."""
     font = TTFont(str(FONTS / "Inter-Medium.ttf"))
     upem = font["head"].unitsPerEm
-    return font["hhea"].ascent / upem * NAME_SIZE, -font["hhea"].descent / upem * NAME_SIZE
+    return float(font["hhea"].ascent / upem * NAME_SIZE), float(-font["hhea"].descent / upem * NAME_SIZE)
 
 
 def logotype_group(scheme: str) -> tuple[str, float]:
@@ -216,7 +215,7 @@ def tile(size: float, x: float = 0.0, y: float = 0.0) -> str:
     radius = size * 0.2237  # the macOS icon corner
     edge = max(size / 256, 0.75)
     mark_height = size * 0.652
-    group, width = placed_mark(
+    group, _width = placed_mark(
         "on-dark", x + (size - mark_height * MARK_WIDTH / INK_HEIGHT) / 2, y + (size - mark_height) / 2, mark_height
     )
     return (
@@ -313,7 +312,7 @@ def build_brand_sheet() -> None:
         body.append(f'<g transform="translate({x + (500 - logo_width) / 2:.2f},{650 + 80})">{group}</g>')
 
     body.append(label("Mark, icon and clear space", 140, 990))
-    group, mark_width = placed_mark("on-dark", 140, 1030, 230)
+    group, _mark_width = placed_mark("on-dark", 140, 1030, 230)
     body.append(group)
     body.append(f'<g transform="translate(470,1015)">{tile(260)}</g>')
     clear_x, clear_y, clear_height = 900.0, 1080.0, 130.0

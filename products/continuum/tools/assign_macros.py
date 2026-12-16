@@ -18,7 +18,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -166,12 +167,12 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
             [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.15))]
         )
         if float(p["climb"]) == 0.0:
-            return "Climb", [("climb", room(p, "climb", 7.0))] + sends
+            return "Climb", [("climb", room(p, "climb", 7.0)), *sends]
         step = abs(float(p["climb"]))
         sign = 1.0 if float(p["climb"]) > 0.0 else -1.0
         if step <= 8.0:
-            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step)))] + sends
-        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0)))] + sends
+            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step))), *sends]
+        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0))), *sends]
     if key == "rise":
         size = 12.0 if float(p["shift"]) <= 12.0 else -12.0
         return ("Rise" if size > 0 else "Fall"), [("shift", room(p, "shift", size))]
@@ -273,10 +274,10 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
     raise KeyError(key)
 
 
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
     for slot, key in enumerate(DESIGN[stem], start=1):
         name, sends = move(key, p)
         names.append(name)

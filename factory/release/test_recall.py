@@ -1,14 +1,15 @@
 """Every plug-in release.yml may release needs a saved VST3 session and independent parameter expectations, and its
 Audio Unit must open the same sessions."""
 
-from contextlib import redirect_stdout
 import io
 import json
 import re
 import struct
 import unittest
+from contextlib import redirect_stdout
+from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
+from typing import ClassVar
 
 import verify_recall
 from release import PRODUCTS, catalog, plugins, product
@@ -58,7 +59,10 @@ class RecallFixtures(unittest.TestCase):
         # checking fixture keys against each product's own parameter reference catches those before a Mac release.
         root = Path(__file__).parents[2]
         fixtures = Path(__file__).with_name("fixtures")
-        norm = lambda name: re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+        def norm(name):
+            return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
         tables = [
             ("parameters.json", json.loads((fixtures / "parameters.json").read_text())),
             (
@@ -87,22 +91,28 @@ class RecallFixtures(unittest.TestCase):
 NAMES = {"gain_high": "Gain High", "gain_low": "Gain Low", "swing": "Swing"}
 
 
+@dataclass
+class _Param:
+    name: str
+    raw_value: float
+
+
 class LivecutRedux:
     """Livecut Redux's VST3 as pedalboard hosts it: each session fixture, its earlier one's too, restores what
     parameters.json and earlier.json expect of it."""
 
-    loaded = []
+    loaded: ClassVar[list[object]] = []
 
-    def __init__(self, path):
-        self.parameters = {key: SimpleNamespace(name=name, raw_value=0.0) for key, name in NAMES.items()}
+    def __init__(self, path: str) -> None:
+        self.parameters = {key: _Param(name=name, raw_value=0.0) for key, name in NAMES.items()}
         self.loaded.append(Path(path).name)
 
     @property
-    def raw_state(self):
+    def raw_state(self) -> bytes:
         raise NotImplementedError
 
     @raw_state.setter
-    def raw_state(self, saved):
+    def raw_state(self, saved: bytes) -> None:
         for session, expected in verify_recall.sessions("livecut-redux").items():
             if saved == (verify_recall.FIXTURES / f"{session}.vststate").read_bytes():
                 for key, value in expected.items():
@@ -119,7 +129,7 @@ def audio_unit(deaf=False, forgets=(), also=()):
         names = dict(enumerate([*NAMES.values(), "Bypass", *also]))
         answers = []
         for state in states:
-            restored = {name: 0.0 for name in names.values()}
+            restored = dict.fromkeys(names.values(), 0.0)
             for session, expected in verify_recall.sessions("livecut-redux").items():
                 if not deaf and state == verify_recall.plugin_state(
                     (verify_recall.FIXTURES / f"{session}.vststate").read_bytes()
@@ -179,7 +189,15 @@ class AudioUnitRecall(unittest.TestCase):
 
     def test_composition_must_survive_both_formats_even_without_parameters(self):
         class Forgetful:
-            raw_state = property(lambda self: b"", lambda self, state: None)
+            parameters: ClassVar[dict[str, _Param]] = {}
+
+            @property
+            def raw_state(self) -> bytes:
+                return b""
+
+            @raw_state.setter
+            def raw_state(self, state: bytes) -> None:
+                pass
 
         with self.assertRaises(ValueError):
             verify_recall.verify_vst3("afterbar", "x", lambda path: Forgetful())

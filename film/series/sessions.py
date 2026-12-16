@@ -11,10 +11,11 @@ import pyloudnorm as pyln
 import soundfile as sf
 from scipy import signal
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from finish import RATE, RELEASED, SPF, cue, features, srt
+from voice import take
+
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-from finish import RATE, RELEASED, SPF, cue, features, srt  # noqa: E402  # direct script invocation from film/
-from voice import take  # noqa: E402  # direct script invocation from film/
 
 FRAMES = 1680
 DEST = Path("public/sessions")
@@ -122,7 +123,7 @@ def prepare(slug):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=["record", "mix", "check-lines"])
-    parser.add_argument("slugs", nargs="+", choices=list(scripts()) + ["all"])
+    parser.add_argument("slugs", nargs="+", choices=[*list(scripts()), "all"])
     args = parser.parse_args()
     for slug in scripts() if args.slugs == ["all"] else args.slugs:
         path = DEST / slug

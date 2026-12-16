@@ -1,17 +1,18 @@
 import base64
 import copy
+import datetime
 import hashlib
 import http.server
 import io
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
 import threading
 import unittest
-from unittest import mock
 import urllib.parse
+from pathlib import Path
+from unittest import mock
 
 import archive
 import bundle
@@ -46,6 +47,7 @@ class FakePolar:
         path = url.split("/v1", 1)[1]
         payload = json.loads(body) if body else None
         if method == "POST" and path == "/files/":
+            assert payload is not None
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
             self.files[file_id] = {
@@ -102,6 +104,7 @@ class FakePolar:
                 ).encode(),
             )
         if method == "PATCH":
+            assert payload is not None
             self.benefits[benefit_id] = payload
             self.benefit_files[benefit_id] = list(payload["properties"]["files"])
             self.archived[benefit_id] = dict(payload["properties"].get("archived") or {})
@@ -410,7 +413,7 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
         self.assertEqual(list(fake.benefits), ["benefit-edition"])
         # The new bundle leads; a file that isn't an installer follows the installers.
-        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], file_ids + ["old-bundle"])
+        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], [*file_ids, "old-bundle"])
 
     def test_a_bundle_rerun_reuses_the_installers_its_edition_lists(self):
         fake = FakePolar()
@@ -532,11 +535,15 @@ class DeliverTests(unittest.TestCase):
             send.assert_not_called()
 
     def test_clients_and_store_watch_require_an_explicit_server(self):
+        def unused(*args: object, **kwargs: object) -> tuple[int, dict[str, str], bytes]:
+            raise AssertionError(f"unexpected network call: {args} {kwargs}")
+
         for server in (None, "", "prodution", "production "):
             with self.subTest(server=server):
                 with self.assertRaisesRegex(ValueError, "POLAR_SERVER"):
                     store.Polar("t", server)
-                problems, _ = store_watch.watch({"POLAR_SERVER": server}, None, None)
+                env: dict[str, str] = {} if server is None else {"POLAR_SERVER": server}
+                problems, _ = store_watch.watch(env, store_watch.Patience(urlopen=unused), datetime.date(2026, 12, 1))
                 self.assertIn("POLAR_SERVER", problems[0])
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")
         self.assertEqual(store.Polar("t", "sandbox").api, "https://sandbox-api.polar.sh/v1")
@@ -744,7 +751,7 @@ class NoteTests(unittest.TestCase):
         polar = store.Polar("t", "sandbox", send=fake)
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
         self.assertEqual(fake.uploads["file-1"]["name"], self.NAME)
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
 
     def test_a_note_that_replaces_nothing_uploads_nothing(self):
@@ -786,12 +793,12 @@ class NoteTests(unittest.TestCase):
         polar = store.Polar("t", "sandbox", send=archive_fails_once)
         with self.assertRaisesRegex(RuntimeError, "502"):
             store.note(EDITION, self.note, polar, self.mapping)
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], self.archived)
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", []))
         self.assertEqual(list(fake.uploads), ["file-1"])
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
 
     def test_a_write_that_changes_anything_else_stops_the_run(self):
@@ -803,7 +810,7 @@ class NoteTests(unittest.TestCase):
             fake = self.fake()
             patches = []
 
-            def rival_writes_last(method, url, headers, body):
+            def rival_writes_last(method, url, headers, body, fake=fake, patches=patches, rival=rival):
                 result = fake(method, url, headers, body)
                 if method == "PATCH":
                     patches.append(url)
@@ -987,6 +994,7 @@ class CreditTests(unittest.TestCase):
         codes = {store.credit("buyer@example.com", polar, self.mapping)[0]["code"] for _ in range(5)}
         self.assertEqual(len(codes), 5)
         for code in codes:
+            assert isinstance(code, str)
             self.assertRegex(code, r"^[A-Z0-9]{3,256}$")
 
     def test_nothing_is_credited_that_should_not_be(self):
@@ -1244,7 +1252,7 @@ class HttpErrorTests(unittest.TestCase):
 
             do_GET = do_POST = do_PUT = do_PATCH = answer
 
-            def log_message(self, *args):
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Unprocessable)
@@ -1303,7 +1311,7 @@ class PolarVersionOnTheWireTests(unittest.TestCase):
 
             do_GET = do_POST = do_PATCH = do_DELETE = answer
 
-            def log_message(self, *args):
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Polar)

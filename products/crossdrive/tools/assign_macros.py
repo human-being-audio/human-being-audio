@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import line_routes, main, names_of, own_routes, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import line_routes, main, names_of, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SCORES = {

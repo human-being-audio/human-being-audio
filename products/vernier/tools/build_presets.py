@@ -10,6 +10,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -226,7 +227,13 @@ LEVELS: dict[str, float] = {
 }
 
 
-def preset(name: str, category: str, params: dict, routes: tuple = (), curves: dict | None = None) -> None:
+def preset(
+    name: str,
+    category: str,
+    params: dict,
+    routes: Sequence[tuple[str, str, float]] = (),
+    curves: dict | None = None,
+) -> None:
     unknown = sorted(set(params) - set(BASE))
     if unknown:
         raise KeyError(f"{name}: no parameter {unknown}")

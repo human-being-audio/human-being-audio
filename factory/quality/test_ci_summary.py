@@ -122,6 +122,7 @@ class KeepThisBuildTests(unittest.TestCase):
         run = unittest.mock.Mock()
         markdown, warning = ci_summary.keep_this_build("ccache", None, str(self.cache), run)
         run.assert_not_called()
+        assert warning is not None
         self.assertTrue(warning.startswith("::warning title=ccache::HBA_CCACHE_SINCE is not set"), warning)
         self.assertIn("$GITHUB_ENV", markdown)
 
@@ -130,7 +131,10 @@ class KeepThisBuildTests(unittest.TestCase):
         self.assertEqual(ci_summary.keep_this_build("ccache", "1", str(self.cache / "missing"), run), ("", None))
         self.assertEqual(ci_summary.keep_this_build(None, "1", str(self.cache), run), ("", None))
         run.assert_not_called()
-        failed = lambda command, **_: subprocess.CompletedProcess(command, 1, "", "unknown option")
+
+        def failed(command, **_):
+            return subprocess.CompletedProcess(command, 1, "", "unknown option")
+
         _, warning = ci_summary.keep_this_build("ccache", "1", str(self.cache), failed, now=lambda: 10)
         self.assertEqual(warning, "::warning title=ccache::ccache --evict-older-than 10s failed: unknown option")
 
@@ -176,15 +180,17 @@ class JunitTests(unittest.TestCase):
         )
         self.assertNotIn("Failed tests", markdown)
         self.assertEqual(lines, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"])
-        title, message = lines[0].removeprefix("::notice title=").split("::", 1)
+        title, _message = lines[0].removeprefix("::notice title=").split("::", 1)
         self.assertEqual(title, ci_summary.TESTS_TITLE)
         # An allowed test that is not the suite's slowest is still printed as an allowance line in the same notice.
         _, multi = self.report(allowance=[("datum", "ui.script.timeout", 120), ("datum", "engine renders", 90)])
         self.assertEqual(
             multi,
             [
-                "::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
-                "%0Adatum: allowance=0.1 engine renders"
+                (
+                    "::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
+                    "%0Adatum: allowance=0.1 engine renders"
+                )
             ],
         )
 
@@ -228,6 +234,7 @@ class JunitTests(unittest.TestCase):
     def test_the_budget_is_read_from_the_test_presets_and_the_allowance(self):
         budget, allowed = ci_summary.test_budget()
         self.assertIsInstance(budget, int, "cmake/native-presets.json's `tests` preset sets execution.timeout")
+        assert isinstance(budget, (int, float))
         self.assertTrue(all(seconds > budget for seconds in allowed.values()))
         self.assertEqual(ci_summary.test_budget(Path(self.tmp.name) / "none", Path(self.tmp.name) / "none"), (None, {}))
 
@@ -290,6 +297,7 @@ class JunitTests(unittest.TestCase):
         self.assertIn("::error title=test budget::", printed, "errors are still printed where they happen")
         self.assertEqual(len(gathered.read_text().splitlines()), 2)
         notice = ci_summary.gathered_notice(str(gathered))
+        assert notice is not None
         self.assertTrue(notice.startswith("::notice title=tests::datum: tests=3"))
         self.assertEqual(notice.count("%0A"), 1, "one notice, a line each")
         self.assertIsNone(ci_summary.gathered_notice(str(Path(self.tmp.name) / "none.txt")))

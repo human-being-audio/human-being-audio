@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -226,12 +227,12 @@ def dry_move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
     raise KeyError(key)
 
 
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     moves = DESIGN[stem]
     pick = dry_move if moves is DRY_BUS else move
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
     for slot, key in enumerate(moves, start=1):
         name, sends = pick(key, p)
         names.append(name)

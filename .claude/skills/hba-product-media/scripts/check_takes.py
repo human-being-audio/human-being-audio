@@ -13,10 +13,10 @@ Usage: check_takes.py <work dir> <plug-in window title prefix> [--bpm 172] [--gr
 
 import argparse
 import struct
-import sys
 from pathlib import Path
 
 import numpy as np
+
 from media_common import SR, take
 
 
@@ -86,7 +86,7 @@ def main():
                 prev = j
             steps = [(h - on) / st for h in hits if h > on - st / 2]
             dev = [(s - round(s)) * st * 1000 for s in steps]
-            pat = sorted({int(round(s)) % 16 for s in steps})
+            pat = sorted({round(s) % 16 for s in steps})
             if dev:
                 print(
                     f"  grid: {len(dev)} hits on steps {pat}, deviation median {np.median(dev):.1f} ms "

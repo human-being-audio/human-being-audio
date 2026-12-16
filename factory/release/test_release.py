@@ -1,13 +1,13 @@
-from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import tempfile
 import unittest
-from unittest import mock
 import xml.etree.ElementTree as ET
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path, PurePosixPath
+from unittest import mock
 
 import release
 import verify_product
@@ -106,7 +106,7 @@ class StoreTierTests(unittest.TestCase):
                 release.main(["notes", slug, "--record", str(record)])
 
     def test_unknown_tier_is_refused(self):
-        item = dict(release.product("datum"), tier="donationware")
+        item: release.ProductItem = {**release.product("datum"), "tier": "donationware"}
         with self.assertRaises(ValueError):
             release.store_files(item)
 
@@ -134,6 +134,7 @@ class ReleaseSelectorTests(unittest.TestCase):
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
         options = re.search(r"^\s+options:\s*\[([^\]]*)\]", workflow, re.M)
         self.assertIsNotNone(options, "release.yml product choice must stay a one-line options list")
+        assert options is not None
         self.assertEqual(
             [slug.strip() for slug in options.group(1).split(",")],
             RELEASABLE,
@@ -160,15 +161,21 @@ class ReleaseSelectorTests(unittest.TestCase):
     def test_a_product_in_development_or_retired_is_refused_before_anything_is_built(self):
         development = dict(release.PRODUCTS["diptych"], stage="development")
         with mock.patch.dict(release.PRODUCTS, {"diptych": development}):
-            self.assertRegex(release.unreleasable("diptych"), "in development.*set its stage in studio.json")
+            reason = release.unreleasable("diptych")
+            assert reason is not None
+            self.assertRegex(reason, "in development.*set its stage in studio.json")
             with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
                 release.main(["env", "diptych"])
             self.assertIn("in development", err.getvalue())
         with mock.patch.dict(release.PRODUCTS, {"diptych": dict(development, stage="experiment")}):
             self.assertIsNone(release.unreleasable("diptych"))
         with mock.patch.object(release.catalog, "archive", return_value={"gone": {"finalRelease": "gone/v1.0.0"}}):
-            self.assertRegex(release.unreleasable("gone"), "is retired.*gone/v1.0.0.*Retire")
-        self.assertRegex(release.unreleasable("nothing"), "not in studio.json's products")
+            retired_reason = release.unreleasable("gone")
+            assert retired_reason is not None
+            self.assertRegex(retired_reason, "is retired.*gone/v1.0.0.*Retire")
+        missing_reason = release.unreleasable("nothing")
+        assert missing_reason is not None
+        self.assertRegex(missing_reason, "not in studio.json's products")
         self.assertIsNone(release.unreleasable("tract-form"))
 
 
@@ -401,7 +408,7 @@ class InstallerPluginTests(unittest.TestCase):
             release.from_record(item, dict(product="tract-form", version="2.2.0", downloads=downloads, formats=["AAX"]))
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
-            current = dict(item, assets={"linux": "Tract-Form.tar.gz"})
+            current: release.ProductItem = {**item, "assets": {"linux": "Tract-Form.tar.gz"}}
             (dist / "Tract-Form.tar.gz").write_bytes(b"archive")
             release.record(current, dist, "c" * 40)
             recorded = json.loads((dist / "release.json").read_text())
@@ -414,7 +421,7 @@ class InstallerPluginTests(unittest.TestCase):
             release.installs(own, "macos"), "the Audio Unit, VST3 and CLAP plug-ins and the standalone app"
         )
         self.assertEqual(release.installs(own, "windows"), "the VST3 and CLAP plug-ins and the standalone app")
-        self.assertEqual(release.installs(dict(own, formats=["VST3"]), "linux"), "the VST3 plug-in")
+        self.assertEqual(release.installs({**own, "formats": ["VST3"]}, "linux"), "the VST3 plug-in")
 
     def test_stage_lays_out_the_plug_in_for_each_platforms_installer(self):
         item = release.product("tract-form")
@@ -478,11 +485,16 @@ class InstallerPluginTests(unittest.TestCase):
             root = ET.fromstring(release.mac_distribution(item))
             with self.subTest(product=slug):
                 self.assertEqual(root.get("minSpecVersion"), "2")
-                self.assertEqual(root.find("options").get("customize"), "allow")
+                options_el = root.find("options")
+                assert options_el is not None
+                self.assertEqual(options_el.get("customize"), "allow")
                 os_version = root.find("volume-check/allowed-os-versions/os-version")
                 self.assertIsNotNone(os_version)
+                assert os_version is not None
                 self.assertEqual(os_version.get("min"), expected_min)
-                outline = [line.get("choice") for line in root.find("choices-outline")]
+                outline_el = root.find("choices-outline")
+                assert outline_el is not None
+                outline = [line.get("choice") for line in outline_el]
                 self.assertEqual(outline, ["au", "vst3", "clap", "app", "notices"])
                 choices = {c.get("id"): c for c in root.findall("choice")}
                 for fmt_id in ("au", "vst3", "clap", "app"):

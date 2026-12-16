@@ -25,7 +25,8 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import macro as m, main, move_routes, own_routes, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import macro as m
+from macros_lib import main, move_routes, own_routes, set_macros
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -37,14 +38,15 @@ EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 0.0,
 FIRST = [[0.0, 0.0, 0.0, "line"], [0.5, 1.0, 0.0, "line"], [1.0, 1.0, 0.0, "line"]]
 # Shift (12 semitones a full route) in steps a chord stays in tune at: a minor third, a fourth, a fifth (the
 # widest step, from 45% to 80%), an octave.
-UP = [
-    [0.0, 0.0, 0.0, "hold"],
-    [0.15, 0.25, 0.0, "hold"],
-    [0.3, 0.4167, 0.0, "hold"],
-    [0.45, 0.5833, 0.0, "hold"],
-    [0.8, 1.0, 0.0, "hold"],
+_UP_POINTS: list[tuple[float, float, float, str]] = [
+    (0.0, 0.0, 0.0, "hold"),
+    (0.15, 0.25, 0.0, "hold"),
+    (0.3, 0.4167, 0.0, "hold"),
+    (0.45, 0.5833, 0.0, "hold"),
+    (0.8, 1.0, 0.0, "hold"),
 ]
-DOWN = [[x, -y, t, s] for x, y, t, s in UP]
+UP = [list(point) for point in _UP_POINTS]
+DOWN = [[x, -y, t, s] for x, y, t, s in _UP_POINTS]
 # A tritone up from 40%, an octave from 80%.
 TRITONE = [[0.0, 0.0, 0.0, "hold"], [0.4, 0.5, 0.0, "hold"], [0.8, 1.0, 0.0, "hold"]]
 

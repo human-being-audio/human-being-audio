@@ -5,6 +5,7 @@ import argparse
 import json
 import subprocess
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 import pyloudnorm
@@ -54,7 +55,25 @@ CHORDS = [
 SNARES = [1, 3, 5, 9, 11, 13]
 
 
-def notes(lane, events):
+class NoteEvent(TypedDict):
+    lane: str
+    beat: float
+    duration: float
+    pitches: list[int]
+
+
+TimingMap = TypedDict(
+    "TimingMap",
+    {
+        "cutline": dict[str, dict[str, list[int]]],
+        "tract-form": list[NoteEvent],
+        "pole-field": list[NoteEvent],
+        "aperture": list[NoteEvent],
+    },
+)
+
+
+def notes(lane, events) -> list[NoteEvent]:
     return [{"lane": lane, "beat": b, "duration": d, "pitches": p} for b, d, p in events]
 
 
@@ -74,7 +93,7 @@ def grid(letter):
     return result
 
 
-TIMING = {
+TIMING: TimingMap = {
     "cutline": {k: grid(k) for k in "abc"},
     "tract-form": notes("bass", [(b, d, [G1]) for b, d in PULSE]),
     "pole-field": notes("bass", [(0, 16, [G1])]),

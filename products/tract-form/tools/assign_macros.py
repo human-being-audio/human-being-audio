@@ -4,9 +4,10 @@
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT.parents[1] / "factory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
 import macros_lib as macros
+
+ROOT = Path(__file__).resolve().parents[1]
 
 GESTURES = {
     "Giant": dict(throat=-0.38, op2Center=-0.13, buzz=0.24),

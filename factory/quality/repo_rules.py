@@ -13,12 +13,14 @@ import re
 import subprocess
 import sys
 import tokenize
+from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
-from typing import Callable, Collection, Iterable, Iterator
+from typing import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "factory"))
-import catalog  # noqa: E402  # standalone CLI bootstrap
 
 COMMENT_SCOPE = ("products/", "modules/", "research/", "factory/", "cmake/", "design/", ".github/")
 _VENDORED_SEGMENTS = {"third_party", "libs"}
@@ -1063,8 +1065,10 @@ APVTS_COPY_READS_ALLOWED: dict[str, tuple[int, str]] = {
     ),
     "products/livecut-redux/src/PluginProcessor.cpp": (
         1,
-        "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
-        "replaceState skipped it: that copy is what it repairs to",
+        (
+            "setStateInformation, on the message thread, aligns a discrete parameter with APVTS's copy after "
+            "replaceState skipped it: that copy is what it repairs to"
+        ),
     ),
 }
 
@@ -1180,12 +1184,16 @@ def release_note_gaps(products: dict[str, str], files: Collection[str], root: Pa
         if words < RELEASE_NOTE_MIN_WORDS:
             gaps.append(f"{path}: {words} words, fewer than {RELEASE_NOTE_MIN_WORDS}")
         presets = sum(1 for file in files if file.startswith(f"products/{slug}/presets/") and file.endswith(".json"))
-        for match in _PRESET_CLAIM.finditer(text):
-            if int(match.group(1)) != presets:
-                gaps.append(f"{path}: says {match.group(0)!r}, and products/{slug}/presets holds {presets}")
-        for match in _SLOT_CLAIM.finditer(text):
-            if int(match.group(1) or match.group(2)) != capacities.get(slug):
-                gaps.append(f"{path}: says {match.group(0)!r}, and kModSlotCount is {capacities.get(slug)}")
+        gaps.extend(
+            f"{path}: says {match.group(0)!r}, and products/{slug}/presets holds {presets}"
+            for match in _PRESET_CLAIM.finditer(text)
+            if int(match.group(1)) != presets
+        )
+        gaps.extend(
+            f"{path}: says {match.group(0)!r}, and kModSlotCount is {capacities.get(slug)}"
+            for match in _SLOT_CLAIM.finditer(text)
+            if int(match.group(1) or match.group(2)) != capacities.get(slug)
+        )
     return gaps
 
 
@@ -1215,7 +1223,7 @@ def tracked_text(path: str, root: Path = ROOT) -> str | None:
     checkout holds none of web/, and git fetches the one blob on demand."""
     if (root / path).is_file():
         return (root / path).read_text(encoding="utf-8")
-    shown = subprocess.run(["git", "show", f":{path}"], cwd=root, capture_output=True, text=True)
+    shown = subprocess.run(["git", "show", f":{path}"], cwd=root, check=False, capture_output=True, text=True)
     return shown.stdout if shown.returncode == 0 else None
 
 
@@ -1248,8 +1256,10 @@ def promise_gaps(root: Path = ROOT) -> list[str]:
         return [f"{site}: {site_name} is not one string literal"]
     if stated.group(1) != json.dumps(promised, ensure_ascii=False):
         return [
-            f"{site}: {site_name} is {stated.group(1)}, and {store} {store_name} is "
-            f"{json.dumps(promised, ensure_ascii=False)}"
+            (
+                f"{site}: {site_name} is {stated.group(1)}, and {store} {store_name} is "
+                f"{json.dumps(promised, ensure_ascii=False)}"
+            )
         ]
     return []
 
@@ -1373,12 +1383,12 @@ def queue_watch_gaps(text: str) -> list[str]:
             f"{QUEUE_WATCH}: checks out every file, so pairing the pull requests fetches all of main's history "
             "with its files. Keep actions/checkout's sparse-checkout, which makes the clone blob-less"
         )
-    for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN)):
-        gaps.append(
-            f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
-            "queue it watches. Remove that trigger: workflow_run, a push to main, the schedule and "
-            "workflow_dispatch are enough"
-        )
+    gaps.extend(
+        f"{QUEUE_WATCH}: runs on {event}, so it takes a runner from the pull requests and the merge "
+        "queue it watches. Remove that trigger: workflow_run, a push to main, the schedule and "
+        "workflow_dispatch are enough"
+        for event in sorted(triggers.intersection(_QUEUE_WATCH_FORBIDDEN))
+    )
     if not re.search(r"^concurrency:[ \t]*(?:[^\s#]|\n(?:[ \t]+.*\n)*?[ \t]+group:[ \t]*\S)", text, re.M):
         gaps.append(
             f"{QUEUE_WATCH}: no top-level concurrency group, so two runs can overlap and file the alarm "
@@ -1442,7 +1452,7 @@ def main_build_report_gaps(native: str, watch: str) -> list[str]:
 
 
 # Many rules strip the same sources: each is stripped once and kept.
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def strip_c(text: str, keep_strings: bool = False) -> str:
     """Replace C/C++ comments (and literals when keep_strings is False) with spaces, preserving line numbers."""
 
@@ -1523,7 +1533,7 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
         headers = [
             path
             for path in sorted(files)
-            if (path.startswith(f"{prefix}engine/") or path.startswith(f"{prefix}src/engine/"))
+            if (path.startswith((f"{prefix}engine/", f"{prefix}src/engine/")))
             and Path(path).suffix in {".h", ".hpp"}
             and (root / path).is_file()
         ]
@@ -1670,8 +1680,7 @@ def own_message_pump_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
         if "/tests/" not in path or path.endswith(".mm") or not (root / path).is_file():
             continue
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-        for match in _OWN_MESSAGE_PUMP.finditer(code):
-            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _OWN_MESSAGE_PUMP.finditer(code))
     return hits
 
 
@@ -1688,8 +1697,7 @@ def unscaled_font_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
         if path in STUDIO_TEXT or "/third_party/" in path or not (root / path).is_file():
             continue
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-        for match in _VISAGE_FONT.finditer(code):
-            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _VISAGE_FONT.finditer(code))
     return hits
 
 
@@ -1706,8 +1714,9 @@ def processor_async_updater_hits(files: Iterable[str], root: Path = ROOT) -> lis
         if not (root / path).is_file():
             continue
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-        for match in _PROCESSOR_ASYNC_UPDATER.finditer(code):
-            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+        hits.extend(
+            f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _PROCESSOR_ASYNC_UPDATER.finditer(code)
+        )
     return hits
 
 
@@ -1717,8 +1726,7 @@ def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -
         if not (root / path).is_file():
             continue
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-        for match in _WRAPPING_COUNTER.finditer(code):
-            hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _WRAPPING_COUNTER.finditer(code))
     return hits
 
 
@@ -1770,7 +1778,7 @@ def shared_plugin_test_sources(root: Path = ROOT) -> list[str]:
     if not project.is_file():
         return []
     match = re.search(r"add_executable\(hba_program_tests([^)]*)\)", project.read_text(encoding="utf-8"))
-    return re.findall(r"modules/plugin-host/tests/\w+\.cpp", match.group(1)) if match else []
+    return [m.group(0) for m in re.finditer(r"modules/plugin-host/tests/\w+\.cpp", match.group(1))] if match else []
 
 
 def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
@@ -1800,8 +1808,10 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
         calls: list[tuple[str, list[str]]] = []
         for path in sources:
             code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
-            for match in re.finditer(r"\bhba::host::makeParameterLayout\s*\(", code):
-                calls.append((path, _call_arguments(code, match.end() - 1)))
+            calls.extend(
+                (path, _call_arguments(code, match.end() - 1))
+                for match in re.finditer(r"\bhba::host::makeParameterLayout\s*\(", code)
+            )
         if not calls:
             gaps.append(f"{slug}: no plug-in source calls hba::host::makeParameterLayout")
         for path, args in calls:
@@ -1880,9 +1890,11 @@ def preset_macro_gaps(
             if not isinstance(names, list) or len(names) != 8:
                 gaps.append(f"{path}: macroNames must list 8 names")
             else:
-                for name in names:
-                    if not isinstance(name, str) or not _MACRO_WORD.fullmatch(name):
-                        gaps.append(f"{path}: macro name {name!r} must be one capitalised word of at most 9 chars")
+                gaps.extend(
+                    f"{path}: macro name {name!r} must be one capitalised word of at most 9 chars"
+                    for name in names
+                    if not isinstance(name, str) or not _MACRO_WORD.fullmatch(name)
+                )
             values = data["params"] if isinstance(data.get("params"), dict) else data
             axes = pad_axes.get(Path(path).stem, [])
             routes = data.get("modMatrix")
@@ -1906,7 +1918,9 @@ def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: P
         rel = f"products/{slug}/tools/assign_macros.py"
         if rel not in files or not (root / rel).is_file():
             continue
-        result = subprocess.run([sys.executable, str(root / rel), "--check"], cwd=root, capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, str(root / rel), "--check"], cwd=root, check=False, capture_output=True, text=True
+        )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip().splitlines()[:3]
             failures.append(f"{rel} --check failed: {' | '.join(detail)}")
@@ -1961,13 +1975,12 @@ def product_enable_testing_hits(files: Iterable[str], root: Path = ROOT) -> list
     what registers the CLAP host test for each CLAP the product builds."""
     hits: list[str] = []
     for path in sorted(files):
-        if not path.startswith("products/") or not (path.endswith("CMakeLists.txt") or path.endswith(".cmake")):
+        if not path.startswith("products/") or not (path.endswith(("CMakeLists.txt", ".cmake"))):
             continue
         if not (root / path).is_file():
             continue
         text = "\n".join(line.split("#", 1)[0] for line in (root / path).read_text(encoding="utf-8").split("\n"))
-        for match in _ENABLE_TESTING.finditer(text):
-            hits.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+        hits.extend(f"{path}:{text.count(chr(10), 0, match.start()) + 1}" for match in _ENABLE_TESTING.finditer(text))
     return hits
 
 
@@ -2042,9 +2055,11 @@ def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
         apps = len(_JUCE_APP.findall(text))
-        for flag in ("JUCE_USE_CURL=0", "JUCE_WEB_BROWSER=0"):
-            if apps and text.count(flag) < apps:
-                hits.append(f"{path}: {apps} JUCE target(s) but {text.count(flag)} {flag}")
+        hits.extend(
+            f"{path}: {apps} JUCE target(s) but {text.count(flag)} {flag}"
+            for flag in ("JUCE_USE_CURL=0", "JUCE_WEB_BROWSER=0")
+            if apps and text.count(flag) < apps
+        )
     return hits
 
 
@@ -2128,9 +2143,11 @@ def audio_format_list_hits(files: Iterable[str], root: Path = ROOT) -> list[str]
         if not named.search(raw):
             continue
         for line_no, line in enumerate(strip_c(raw, keep_strings=True).split("\n"), 1):
-            for literal in _C_STRING.findall(line):
-                if len({name.lower() for name in named.findall(literal)}) >= 2:
-                    hits.append(f"{path}:{line_no}: {literal}")
+            hits.extend(
+                f"{path}:{line_no}: {literal}"
+                for literal in _C_STRING.findall(line)
+                if len({name.lower() for name in named.findall(literal)}) >= 2
+            )
     return hits
 
 
@@ -2147,9 +2164,11 @@ def quality_label_hits(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
         for param in data.get("parameters", []):
             if "quality" not in param.get("id", "").lower() and "quality" not in param.get("name", "").lower():
                 continue
-            for choice in param.get("choices", []):
-                if _FORBIDDEN_QUALITY.search(str(choice)):
-                    hits.append(f"products/{slug}/docs/parameters.json: quality choice {choice!r}")
+            hits.extend(
+                f"products/{slug}/docs/parameters.json: quality choice {choice!r}"
+                for choice in param.get("choices", [])
+                if _FORBIDDEN_QUALITY.search(str(choice))
+            )
     return hits
 
 
@@ -2659,18 +2678,18 @@ def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path =
                     gaps.append(f"{listing}: program {number} ({line}) is named {name!r}, as {names[name]} is")
                 names[name] = line
             seen.add(line)
-        for missing in sorted(factory - seen):
-            gaps.append(f"{listing}: {missing} is not listed")
+        gaps.extend(f"{listing}: {missing} is not listed" for missing in sorted(factory - seen))
         processors = [
             path
             for path in sorted(files)
             if path.startswith(f"products/{slug}/") and Path(path).name == "PluginProcessor.h" and "/tests/" not in path
         ]
-        for path in processors:
-            if (root / path).is_file() and "HostPrograms" not in strip_c(
-                (root / path).read_text(encoding="utf-8", errors="replace")
-            ):
-                gaps.append(f"{path}: does not answer the host's program calls through hba::host::HostPrograms")
+        gaps.extend(
+            f"{path}: does not answer the host's program calls through hba::host::HostPrograms"
+            for path in processors
+            if (root / path).is_file()
+            and "HostPrograms" not in strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        )
     return gaps
 
 
@@ -2681,7 +2700,9 @@ def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "
     changes: list[str] = []
     for slug in slugs:
         listing = f"products/{slug}/presets/programs.txt"
-        shown = subprocess.run(["git", "show", f"{base}:{listing}"], cwd=root, capture_output=True, text=True)
+        shown = subprocess.run(
+            ["git", "show", f"{base}:{listing}"], cwd=root, check=False, capture_output=True, text=True
+        )
         if shown.returncode != 0 or not (root / listing).is_file():
             continue
         before = [line.strip() for line in shown.stdout.splitlines() if line.strip()]
@@ -2802,7 +2823,7 @@ def _enclosing_function(code: str, pos: int) -> tuple[str, int, str] | None:
         head = code[:open_brace].rstrip()
         signature = _SIGNATURE.search(head)
         if signature and signature.group(1) not in _NOT_FUNCTIONS:
-            return signature.group(1), open_brace, body
+            return str(signature.group(1)), open_brace, body
         if re.search(r"\b(?:namespace|class|struct)\b[^;{}()]*$", head):
             return None
         pos = open_brace
@@ -3240,7 +3261,7 @@ def _test_and_workflow_presets(path: Path) -> tuple[dict[str, dict], set[str]]:
     return tests, workflows
 
 
-def _preset_field(tests: dict[str, dict], name: str, *keys: str):
+def _preset_field(tests: dict[str, dict], name: str, *keys: str) -> object:
     """A test preset's field, or the first value its parents give it, in CMake's order."""
     value = tests.get(name, {})
     for key in keys:
@@ -3377,19 +3398,20 @@ def test_budget_gaps(slugs: Collection[str], files: Collection[str], root: Path 
     for path in sorted(
         f
         for f in files
-        if f.startswith(("cmake/", "products/"))
-        and f.endswith("Presets.json")
+        if (f.startswith(("cmake/", "products/")) and f.endswith("Presets.json"))
         or f in (TEST_BUDGET_PRESETS, SHARED_TEST_PRESETS)
     ):
         if not (root / path).is_file():
             continue
-        for preset in json.loads((root / path).read_text(encoding="utf-8")).get("testPresets", []):
-            if "timeout" in preset.get("execution", {}) and (path, preset["name"]) != (TEST_BUDGET_PRESETS, "tests"):
-                gaps.append(f"{path}: test preset `{preset['name']}` sets its own execution.timeout")
+        gaps.extend(
+            f"{path}: test preset `{preset['name']}` sets its own execution.timeout"
+            for preset in json.loads((root / path).read_text(encoding="utf-8")).get("testPresets", [])
+            if "timeout" in preset.get("execution", {}) and (path, preset["name"]) != (TEST_BUDGET_PRESETS, "tests")
+        )
     try:
         allowance = json.loads((root / TEST_ALLOWANCE).read_text(encoding="utf-8"))["allowance"]
     except (OSError, ValueError, KeyError) as error:
-        return gaps + [f"{TEST_ALLOWANCE}: unreadable ({error})"]
+        return [*gaps, f"{TEST_ALLOWANCE}: unreadable ({error})"]
     names: dict[str, set[str]] = {}
     seen: set[tuple[str, str]] = set()
     for number, entry in enumerate(allowance, 1):
@@ -3518,9 +3540,12 @@ def cache_key_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
     for path in _workflow_files(files, root):
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             match = _CACHE_KEY.match(line)
-            name = match.group(1).split("${{", 1)[0].rstrip("-") if match else ""
+            if not match:
+                continue
+            key_text = match.group(1)
+            name = key_text.split("${{", 1)[0].rstrip("-")
             if name and name not in CACHE_KEYS_THAT_DIFFER:
-                spellings.setdefault(name, {}).setdefault(match.group(1), []).append(f"{path}:{number}")
+                spellings.setdefault(name, {}).setdefault(key_text, []).append(f"{path}:{number}")
     hits: list[str] = []
     for name, places in sorted(spellings.items()):
         if len(places) > 1:
@@ -3566,9 +3591,11 @@ def licence_map_gaps(root: Path = ROOT) -> list[str]:
         if (tracked_text(path, root) or "").strip().splitlines()[:1] != [title]:
             gaps.append(f"{path}: must be the licence's own text, which begins {title}")
     readme = tracked_text("README.md", root) or ""
-    for needed in ("](LICENSE)", "](modules/LICENSE)", "](TRADEMARKS.md)", "](THIRD-PARTY-NOTICES.txt)"):
-        if needed not in readme:
-            gaps.append(f"README.md: its Copyright and licenses section no longer links {needed[2:-1]}")
+    gaps.extend(
+        f"README.md: its Copyright and licenses section no longer links {needed[2:-1]}"
+        for needed in ("](LICENSE)", "](modules/LICENSE)", "](TRADEMARKS.md)", "](THIRD-PARTY-NOTICES.txt)")
+        if needed not in readme
+    )
     holders = {}
     for path, pattern in _COPYRIGHT_LINES.items():
         found = pattern.search(tracked_text(path, root) or "")

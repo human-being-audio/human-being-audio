@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "linux-install.sh"
@@ -47,7 +47,9 @@ class LinuxInstallTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_script(self, root, *args, ok=True):
-        done = subprocess.run([str(root / "install.sh"), *args], env=self.env, capture_output=True, text=True)
+        done = subprocess.run(
+            [str(root / "install.sh"), *args], env=self.env, check=False, capture_output=True, text=True
+        )
         if ok:
             self.assertEqual(done.returncode, 0, done.stderr)
         return done
@@ -81,7 +83,9 @@ class LinuxInstallTests(unittest.TestCase):
 
     def test_it_runs_as_sh_install_sh_too(self):
         # Ubuntu's sh is dash, which can't read the bash the rest of the script is written in.
-        done = subprocess.run(["sh", str(self.product / "install.sh")], env=self.env, capture_output=True, text=True)
+        done = subprocess.run(
+            ["sh", str(self.product / "install.sh")], env=self.env, check=False, capture_output=True, text=True
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
 

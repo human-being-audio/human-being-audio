@@ -95,11 +95,11 @@ def take(work, name, plugin_title, override=None):
 def content_box(rect):
     """Plug-in content in capture pixels: (x, y, w, h)."""
     x, y, w, h = rect
-    return int(round(2 * x)), int(round(2 * y)) + TITLE_BAR_PX, int(round(2 * w)), int(round(2 * h)) - TITLE_BAR_PX
+    return round(2 * x), round(2 * y) + TITLE_BAR_PX, round(2 * w), round(2 * h) - TITLE_BAR_PX
 
 
 def even(v):
-    return int(round(v / 2.0)) * 2
+    return round(v / 2.0) * 2
 
 
 def close_filter(rect, bg):

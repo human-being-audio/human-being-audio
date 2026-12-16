@@ -9,10 +9,12 @@ from tempfile import TemporaryDirectory
 
 import bpy
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "blender"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kinetics import FRAMES
+from sculpture import build
+
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parents[1] / "blender")]
-from kinetics import FRAMES  # noqa: E402  # Blender -P omits script directory
-from sculpture import build  # noqa: E402  # Blender -P omits script directory
 
 base = HERE.parents[2] / "build/learn/track"
 output = base / "blender"
@@ -62,6 +64,7 @@ def movie(work):
         str(video),
     ]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as pipe:
+        assert pipe.stdin is not None
         for f in range(FRAMES):
             frame(f, png)
             with png.open("rb") as data:

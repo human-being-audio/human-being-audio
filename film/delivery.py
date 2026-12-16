@@ -34,7 +34,7 @@ PICTURE = Path("build/picture.mp4")
 def verify_streams(streams, profile=OUTPUT):
     if len(streams) != 2:
         raise ValueError("Deliver exactly one video and one audio stream")
-    for actual, expected in zip(streams, profile):
+    for actual, expected in zip(streams, profile, strict=True):
         for key, value in expected.items():
             if actual.get(key) != value:
                 raise ValueError(f"{key}: got {actual.get(key)}, expected {value}")

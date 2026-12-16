@@ -16,14 +16,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, pick, rest, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, pick, rest, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
 FREE = 4
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     cat = preset.get("category", "General")
     shape = str(p.get("shape", "Accel"))
@@ -48,7 +49,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
 
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     # Macro 1: Primary filter / tone sweep (check effective fused cutoff so sweep never saturates the 20 kHz ceiling!)
     eff_fused_cut = cutoff * (2.0 ** (ffusion * 4.0))

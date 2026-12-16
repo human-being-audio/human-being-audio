@@ -22,6 +22,8 @@ its ccache) before restoring it: ccache marks an entry used on each hit, so what
 every entry it ever restored.
 """
 
+from __future__ import annotations
+
 import argparse
 import glob
 import html
@@ -34,7 +36,9 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Optional, Protocol
 
 NOTICE_TITLE = "ccache"
 TESTS_TITLE = "tests"
@@ -50,8 +54,41 @@ PRESETS = ROOT / "cmake/native-presets.json"
 ALLOWANCE = ROOT / "cmake/test-budget/allowance.json"
 GATHERED = "HBA_TESTS_NOTICES"
 
+CaseResult = tuple[str, float, Optional[str], str]
 
-def find_ccache(env=os.environ):
+
+class _RunResult(Protocol):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+class CommandRunner(Protocol):
+    def __call__(
+        self,
+        command: list[str],
+        /,
+        *,
+        capture_output: bool = ...,
+        text: bool = ...,
+        env: Mapping[str, str] | None = ...,
+    ) -> _RunResult: ...
+
+
+def _run_text(
+    command: list[str],
+    /,
+    *,
+    capture_output: bool = True,
+    text: bool = True,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    if not text:
+        raise ValueError("_run_text requires text=True")
+    return subprocess.run(command, check=False, capture_output=capture_output, text=True, env=env)
+
+
+def find_ccache(env: Mapping[str, str] = os.environ) -> str | None:
     # windows-release.ps1 puts the ccache it pins on the PATH of its own process only, and the runner's PATH can hold
     # another: the pinned copy wrote the log, so it reads it.
     tools = env.get("HBA_TOOLS_DIR")
@@ -59,9 +96,9 @@ def find_ccache(env=os.environ):
     return copies[-1] if copies else shutil.which("ccache")
 
 
-def parse_counters(text):
+def parse_counters(text: str) -> dict[str, int]:
     """`ccache --print-log-stats` output: one `<counter id>\\t<value>` per line."""
-    counters = {}
+    counters: dict[str, int] = {}
     for line in text.splitlines():
         name, _, value = line.partition("\t")
         if value.strip().isdigit():
@@ -69,18 +106,19 @@ def parse_counters(text):
     return counters
 
 
-def hits_and_lookups(counters):
+def hits_and_lookups(counters: Mapping[str, int]) -> tuple[int, int]:
     hits = counters.get("direct_cache_hit", 0) + counters.get("preprocessed_cache_hit", 0)
     return hits, hits + counters.get("cache_miss", 0)
 
 
-def hit_line(hits, lookups):
+def hit_line(hits: int, lookups: int) -> str:
     return f"{hits} of {lookups} compilations came from the cache ({100 * hits / lookups:.1f} %)"
 
 
-def missed_files(log):
+def missed_files(log: str | Path) -> list[str]:
     """The sources the stats log records as cache misses, in build order, without the build tree's `../` prefix."""
-    missed, source = [], None
+    missed: list[str] = []
+    source: str | None = None
     with open(log, encoding="utf-8", errors="replace") as lines:
         for line in lines:
             line = line.rstrip("\r\n")
@@ -92,18 +130,18 @@ def missed_files(log):
     return missed
 
 
-def ccache_report(ccache, log, run=subprocess.run):
+def ccache_report(ccache: str | None, log: str | Path | None, run: CommandRunner = _run_text) -> tuple[str, str]:
     """The summary's markdown and the line to print: a notice with the hit rate, or a warning saying why there is
     none."""
 
-    def problem(reason):
+    def problem(reason: str) -> tuple[str, str]:
         return f"### ccache\n\n{html.escape(reason)}\n", f"::warning title={NOTICE_TITLE}::{reason}"
 
     if not log or not os.path.isfile(log) or os.path.getsize(log) == 0:
         return problem("No compilation went through ccache in this job.")
     if not ccache:
         return problem("ccache is not on this runner, so its log cannot be read.")
-    env = {**os.environ, "CCACHE_STATSLOG": log}
+    env = {**os.environ, "CCACHE_STATSLOG": str(log)}
     printed = run([ccache, "--print-log-stats"], capture_output=True, text=True, env=env)
     if printed.returncode:
         return problem(f"{ccache} --print-log-stats failed: {printed.stderr.strip()}")
@@ -126,7 +164,7 @@ def ccache_report(ccache, log, run=subprocess.run):
     return markdown, f"::notice title={NOTICE_TITLE}::{line}"
 
 
-def megabytes(directory):
+def megabytes(directory: str | Path) -> float:
     total = 0
     for parent, _, files in os.walk(directory):
         for name in files:
@@ -137,7 +175,13 @@ def megabytes(directory):
     return total / 1e6
 
 
-def keep_this_build(ccache, since, directory, run=subprocess.run, now=time.time):
+def keep_this_build(
+    ccache: str | None,
+    since: str | float | None,
+    directory: str | Path | None,
+    run: CommandRunner = _run_text,
+    now: Callable[[], float] = time.time,
+) -> tuple[str, str | None]:
     """Evict every entry of the ccache in `directory` that no compilation since the Unix time `since` used or wrote.
     Returns the summary's markdown and a warning to print, or None."""
     if not ccache or not directory or not os.path.isdir(directory):
@@ -158,52 +202,64 @@ def keep_this_build(ccache, since, directory, run=subprocess.run, now=time.time)
     return f"\nKept this build's {megabytes(directory):.0f} MB of the cache's {before:.0f} MB.\n", None
 
 
-def test_budget(presets=PRESETS, allowance=ALLOWANCE):
+def test_budget(
+    presets: Path = PRESETS, allowance: Path = ALLOWANCE
+) -> tuple[float | None, dict[tuple[str, str], float]]:
     """The seconds a test may run (the shared test presets' execution.timeout) and each allowed test's own:
     {(product, test): seconds}. Either is None or empty when its file cannot be read."""
+    budget: float | None
     try:
         tests = {p["name"]: p for p in json.loads(presets.read_text(encoding="utf-8")).get("testPresets", [])}
-        budget = tests.get("tests", {}).get("execution", {}).get("timeout")
+        raw_budget = tests.get("tests", {}).get("execution", {}).get("timeout")
+        budget = raw_budget if isinstance(raw_budget, (int, float)) and not isinstance(raw_budget, bool) else None
     except (OSError, ValueError):
         budget = None
     try:
-        allowed = {
-            (a["product"], a["test"]): a["seconds"]
-            for a in json.loads(allowance.read_text(encoding="utf-8"))["allowance"]
-        }
+        raw_allowed: object = json.loads(allowance.read_text(encoding="utf-8"))
+        entries = raw_allowed["allowance"] if isinstance(raw_allowed, dict) else None
+        if not isinstance(entries, list):
+            raise TypeError("allowance must be a list")
+        allowed: dict[tuple[str, str], float] = {}
+        for a in entries:
+            if not isinstance(a, dict):
+                raise TypeError("allowance entry must be a dict")
+            seconds = a["seconds"]
+            if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
+                raise TypeError("allowance seconds must be numeric")
+            allowed[(str(a["product"]), str(a["test"]))] = seconds
     except (OSError, ValueError, KeyError, TypeError):
         allowed = {}
     return budget, allowed
 
 
-def suite_label(path):
+def suite_label(path: str | Path) -> str:
     """What a JUnit file's tests belong to: products/<product>/build/<preset>/junit.xml is <product>; the modules job's
     modules/build<suffix>/ is modules<suffix>."""
     resolved = Path(path).resolve().as_posix()
     product = re.search(r"/products/([^/]+)/build/", resolved)
     if product:
-        return product.group(1)
+        return str(product.group(1))
     modules = re.search(r"/modules/build([^/]*)/", resolved)
     return f"modules{modules.group(1)}" if modules else Path(path).parent.name
 
 
-def cell(text):
+def cell(text: str) -> str:
     return html.escape(text).replace("|", "&#124;")
 
 
-def command_data(text):
+def command_data(text: str) -> str:
     """Text a workflow command prints as it is."""
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def read_cases(suite):
+def read_cases(suite: ET.Element) -> list[CaseResult]:
     """(name, seconds, failure message or None, last lines of output) for each test case of a JUnit suite."""
-    cases = []
+    cases: list[CaseResult] = []
     for case in suite.iter("testcase"):
         problem = case.find("failure")
         if problem is None:
             problem = case.find("error")
-        message = None
+        message: str | None = None
         if problem is not None or case.get("status") == "fail":
             message = problem.get("message", "") if problem is not None else "Failed"
         output = (case.findtext("system-out") or "").rstrip().splitlines()[-OUTPUT_LINES:]
@@ -215,7 +271,9 @@ def read_cases(suite):
     return cases
 
 
-def over_budget(label, name, took, budget, allowed):
+def over_budget(
+    label: str, name: str, took: float, budget: float | None, allowed: Mapping[tuple[str, str], float]
+) -> str:
     """What to do about a test CTest stopped at its time."""
     allowance = allowed.get((label, name))
     where = (
@@ -233,7 +291,12 @@ def over_budget(label, name, took, budget, allowed):
     )
 
 
-def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWANCE):
+def junit_report(
+    paths: Sequence[str | Path],
+    outcome: str | None = None,
+    budget_file: Path = PRESETS,
+    allowance_file: Path = ALLOWANCE,
+) -> tuple[str, list[str]]:
     """The step summary's markdown and the lines to print: for each of CTest's JUnit files, its test count, the sum of
     its tests' times, its real time and its slowest tests (also printed as a `tests` notice), and every failed test,
     with an error saying what to do about one stopped at its time. `outcome` is the test step's: with "failure" and no
@@ -241,13 +304,17 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
     if not paths:
         return "### Tests\n\nNo JUnit results: the tests did not run.\n", []
     budget, allowed = test_budget(budget_file, allowance_file)
-    markdown, lines, total, failed, recovered = [], [], 0, [], []
+    markdown: list[str] = []
+    lines: list[str] = []
+    total = 0
+    failed: list[tuple[str, str, str]] = []
+    recovered: list[tuple[str, str]] = []
     for path in paths:
         label = suite_label(path)
         try:
             suite = ET.parse(path).getroot()
         except (ET.ParseError, OSError) as error:
-            failed.append((path, f"unreadable JUnit file: {error}", ""))
+            failed.append((str(path), f"unreadable JUnit file: {error}", ""))
             continue
         cases = read_cases(suite)
         total += len(cases)
@@ -303,7 +370,7 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
     return "\n".join(markdown), lines
 
 
-def gather(lines, path):
+def gather(lines: list[str], path: str | Path | None) -> list[str]:
     """`lines` to print, less the `tests` notices, which are added to `path`'s when it is set."""
     if not path:
         return lines
@@ -313,7 +380,7 @@ def gather(lines, path):
     return [line for line in lines if not line.startswith(prefix)]
 
 
-def gathered_notice(path):
+def gathered_notice(path: str | Path | None) -> str | None:
     """The `tests` lines gathered in `path` as one notice, a line each, or None."""
     try:
         bodies = [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line] if path else []
@@ -322,7 +389,7 @@ def gathered_notice(path):
     return f"::notice title={TESTS_TITLE}::" + "%0A".join(bodies) if bodies else None
 
 
-def write_summary(markdown, env=os.environ):
+def write_summary(markdown: str, env: Mapping[str, str] = os.environ) -> None:
     path = env.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as summary:
@@ -331,7 +398,7 @@ def write_summary(markdown, env=os.environ):
         print(markdown)
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("ccache")
@@ -344,6 +411,7 @@ def main(argv=None):
     actions.add_parser("tests", help=f"print the `tests` lines gathered in {GATHERED} as one notice")
     args = parser.parse_args(argv)
     try:
+        markdown: str | None
         if args.action == "ccache":
             ccache = find_ccache()
             markdown, notice = ccache_report(ccache, os.environ.get("CCACHE_STATSLOG"))

@@ -9,7 +9,6 @@ import soundfile as sf
 from score_fx import BEAT, CUTS, FILM, SR, bounce, edge, eq, level, master, peak, play, preset, put, shot
 from upstroke import guitar
 
-
 STEMS = FILM / "build/dub"
 TWO_BARS = 16 * BEAT
 

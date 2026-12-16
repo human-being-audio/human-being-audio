@@ -4,13 +4,13 @@ import argparse
 import csv
 import gzip
 import json
+import sys
 from pathlib import Path
 from statistics import median
-import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from research.performance.metrics import PROCESS_COUNTERS  # noqa: E402  # standalone CLI bootstrap
-from research.performance.run import CANDIDATE, CONTROL, SCHEMA, validate  # noqa: E402  # standalone CLI bootstrap
+from research.performance.metrics import PROCESS_COUNTERS
+from research.performance.run import CANDIDATE, CONTROL, SCHEMA, validate
 
 STATE_FIELDS = ("state_child", "state_child_fnv64", "prime_blocks")
 

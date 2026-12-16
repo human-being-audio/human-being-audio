@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, pick, rounded_route as route, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import Route, main, own_routes, pick, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -81,7 +82,7 @@ def node_info(p: dict, key: str) -> dict:
     }
 
 
-def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     morph = float(p.get("morph", 0.25))
     swirl = float(p.get("swirl", 0.30))
@@ -106,9 +107,9 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     budget = (SLOTS - FREE) - non_macro_count
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
-    def add_group(group: list[dict]) -> None:
+    def add_group(group: list[Route]) -> None:
         routes.extend(group)
 
     # Macro 1: Tone / Spectral Focus (loudness-compensated Tilt + Post Filter / Sub Shield)

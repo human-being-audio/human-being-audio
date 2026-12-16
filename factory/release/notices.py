@@ -13,11 +13,11 @@ the CMake file's, which needs no sources.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import struct
 import sys
 import textwrap
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = "THIRD-PARTY-NOTICES.txt"
@@ -34,8 +34,11 @@ def pins(root=ROOT):
         name = re.search(r"NAME (\S+)", block)
         version = re.search(r"VERSION (\S+)", block)
         commit = re.search(r"/archive/([0-9a-f]{40})\.tar\.gz", block)
-        if name and (version or commit):
-            found[name.group(1)] = version.group(1) if version else commit.group(1)[:12]
+        if name:
+            if version:
+                found[name.group(1)] = version.group(1)
+            elif commit:
+                found[name.group(1)] = commit.group(1)[:12]
     return found
 
 
@@ -105,7 +108,7 @@ def font_notice(path):
         tag, _, table, _ = struct.unpack(">4sIII", data[12 + 16 * index : 28 + 16 * index])
         if tag == b"name":
             _, count, strings = struct.unpack(">HHH", data[table : table + 6])
-            lines = {}
+            lines: dict[int, str] = {}
             for record in range(count):
                 platform, _, _, name, length, offset = struct.unpack(
                     ">HHHHHH", data[table + 6 + 12 * record : table + 18 + 12 * record]

@@ -32,17 +32,54 @@ bundle's plug-ins and versions. The bundle workflow (.github/workflows/bundle.ym
 factory/release/README.md describes the whole flow. Standard library only.
 """
 
+from __future__ import annotations
+
 import argparse
 import datetime
+import io
 import json
 import os
-from pathlib import Path, PureWindowsPath
 import plistlib
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from pathlib import Path, PureWindowsPath
+from typing import TypedDict
 
 import release
+
+
+class ReleaseEntry(TypedDict, total=False):
+    tag_name: str
+    draft: bool
+    prerelease: bool
+    assets: Sequence[str] | None
+
+
+class BundleProduct(TypedDict):
+    slug: str
+    name: str
+    version: str
+    tag: str
+    source: str
+    bundle: str
+    license: str
+    plugins: list[release.PluginSpec]
+
+
+class BundleManifest(TypedDict):
+    name: str
+    edition: int
+    publisher: str
+    website: str
+    repository: str
+    version: str
+    folder: str
+    files: dict[str, str]
+    products: list[BundleProduct]
+    unreleased: list[str]
+
 
 STORE = release.STUDIO["store"]
 TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
@@ -50,17 +87,17 @@ TAG = re.compile(r"(?P<slug>[a-z0-9][a-z0-9-]*)/v(?P<version>\d+\.\d+\.\d+)")
 ARCHIVE_TAG = re.sub(r"\W+", "-", STORE["bundle"]["name"].lower())
 
 
-def title(edition):
+def title(edition: int) -> str:
     """The edition's name: All Plugins 2027."""
     return f"{STORE['bundle']['name']} {edition}"
 
 
-def stem(version, edition):
+def stem(version: str, edition: int) -> str:
     """The bundle's file stem: Human-Being-Audio-All-Plugins-2027-<version>."""
     return f"{release.STUDIO['publisher']} {title(edition)}".replace(" ", "-") + "-" + version
 
 
-def is_bundle_file(name, edition=None):
+def is_bundle_file(name: str, edition: int | None = None) -> bool:
     """Whether a file name is one of a bundle's three installers: any edition's, or `edition`'s."""
     prefix = f"{release.STUDIO['publisher']} {STORE['bundle']['name']}".replace(" ", "-")
     match = re.match(re.escape(prefix) + r"-(\d{4})-(\d+\.\d+\.\d+)", name)
@@ -69,30 +106,55 @@ def is_bundle_file(name, edition=None):
     return name in release.assets(stem(match[2], int(match[1]))).values()
 
 
-def check_version(version):
+def check_version(version: str) -> None:
     """Three numbers, each a valid Windows file version field (the NSIS VIProductVersion)."""
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
     if not match or any(int(part) > 65535 for part in match.groups()):
         raise ValueError(f"Bundle version must be three numbers no greater than 65535, not {version!r}")
 
 
-def read_releases(text):
+def _as_release_entry(raw: object) -> ReleaseEntry:
+    if not isinstance(raw, dict):
+        raise ValueError(f"Expected a release JSON object, got {type(raw).__name__}")
+    entry: ReleaseEntry = {}
+    if isinstance(raw.get("tag_name"), str):
+        entry["tag_name"] = raw["tag_name"]
+    if isinstance(raw.get("draft"), bool):
+        entry["draft"] = raw["draft"]
+    if isinstance(raw.get("prerelease"), bool):
+        entry["prerelease"] = raw["prerelease"]
+    raw_assets = raw.get("assets")
+    if isinstance(raw_assets, list):
+        entry["assets"] = [str(a) for a in raw_assets]
+    elif raw_assets is None and "assets" in raw:
+        entry["assets"] = None
+    return entry
+
+
+def read_releases(text: str) -> list[ReleaseEntry]:
     text = text.strip()
     if text.startswith("["):
-        return json.loads(text)
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+        parsed: object = json.loads(text)
+        if not isinstance(parsed, list):
+            raise ValueError("Expected a JSON array of releases")
+        return [_as_release_entry(item) for item in parsed]
+    return [_as_release_entry(json.loads(line)) for line in text.splitlines() if line.strip()]
 
 
-def latest(releases, allow_unreleased=False, edition=release.EDITION):
+def latest(
+    releases: Sequence[ReleaseEntry], allow_unreleased: bool = False, edition: int = release.EDITION
+) -> tuple[dict[str, str], list[str]]:
     """Each of the edition's products' newest published release tag, and its products with none."""
-    newest = {}
+    newest: dict[str, tuple[tuple[int, ...], str]] = {}
     for entry in releases:
-        match = TAG.fullmatch(entry.get("tag_name") or "")
+        tag_name = entry.get("tag_name") or ""
+        match = TAG.fullmatch(tag_name)
         if not match or entry.get("draft") or entry.get("prerelease"):
             continue
         key = tuple(int(part) for part in match["version"].split("."))
-        if key > newest.get(match["slug"], ((), None))[0]:
-            newest[match["slug"]] = (key, entry["tag_name"])
+        slug = match["slug"]
+        if slug not in newest or key > newest[slug][0]:
+            newest[slug] = (key, tag_name)
     products = release.edition_products(edition)
     chosen = {slug: newest[slug][1] for slug in products if slug in newest}
     missing = [slug for slug in products if slug not in newest]
@@ -107,68 +169,73 @@ def latest(releases, allow_unreleased=False, edition=release.EDITION):
     return chosen, missing
 
 
-def plan(releases, records, version, allow_unreleased=False, edition=release.EDITION):
+def plan(
+    releases: Sequence[ReleaseEntry],
+    records: str | Path,
+    version: str,
+    allow_unreleased: bool = False,
+    edition: int = release.EDITION,
+) -> BundleManifest:
     """The bundle manifest: each chosen release checked against its own release.json."""
     check_version(version)
     chosen, missing = latest(releases, allow_unreleased, edition)
-    products = []
+    products: list[BundleProduct] = []
     for slug, tag in chosen.items():
         metadata = json.loads((Path(records) / f"{slug}.json").read_text())
         item = release.from_record(release.product(slug), metadata)
-        if item["version"] != TAG.fullmatch(tag)["version"]:
+        tag_match = TAG.fullmatch(tag)
+        if tag_match is None or item["version"] != tag_match["version"]:
             raise ValueError(f"{tag} carries a release.json for version {item['version']}")
-        if not re.fullmatch(r"[a-f0-9]{40}", metadata.get("source") or ""):
+        source = metadata.get("source")
+        if not isinstance(source, str) or not re.fullmatch(r"[a-f0-9]{40}", source):
             raise ValueError(f"{tag}'s release.json has no full source commit")
         products.append(
-            dict(
-                slug=slug,
-                name=item["name"],
-                version=item["version"],
-                tag=tag,
-                source=metadata["source"],
-                bundle=item["bundle"],
-                license=item["license"],
-                plugins=release.plugins(item),
-            )
+            {
+                "slug": slug,
+                "name": item["name"],
+                "version": item["version"],
+                "tag": tag,
+                "source": source,
+                "bundle": item["bundle"],
+                "license": item["license"],
+                "plugins": release.plugins(item),
+            }
         )
     publisher, name = release.STUDIO["publisher"], title(edition)
-    return dict(
-        name=name,
-        edition=edition,
-        publisher=publisher,
-        website=release.STUDIO["website"],
-        repository=release.STUDIO["repository"],
-        version=version,
-        folder=f"{publisher} {name}",
-        files=release.assets(stem(version, edition)),
-        products=products,
-        unreleased=missing,
-    )
+    return {
+        "name": name,
+        "edition": edition,
+        "publisher": publisher,
+        "website": release.STUDIO["website"],
+        "repository": release.STUDIO["repository"],
+        "version": version,
+        "folder": f"{publisher} {name}",
+        "files": release.assets(stem(version, edition)),
+        "products": products,
+        "unreleased": missing,
+    }
 
 
-def _version_key(version):
+def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def delivered(archived, edition=release.EDITION):
+def delivered(archived: Sequence[ReleaseEntry], edition: int = release.EDITION) -> tuple[str, str, bool] | None:
     """The edition's newest bundle in the installer archive, from its releases (each with `assets`, a
     list of names): (tag, version, whether it holds bundle.json), or None when it holds none."""
-    found = [
-        (match["version"], entry)
-        for entry in archived
-        if (
-            match := re.fullmatch(
-                rf"{re.escape(ARCHIVE_TAG)}-{edition}/v(?P<version>\d+\.\d+\.\d+)", entry.get("tag_name") or ""
-            )
-        )
-    ]
+    found: list[tuple[str, str, ReleaseEntry]] = []
+    for entry in archived:
+        tag_name = entry.get("tag_name") or ""
+        match = re.fullmatch(rf"{re.escape(ARCHIVE_TAG)}-{edition}/v(?P<version>\d+\.\d+\.\d+)", tag_name)
+        if match:
+            found.append((match["version"], tag_name, entry))
     if not found:
         return None
-    version, entry = max(found, key=lambda item: _version_key(item[0]))
-    return entry["tag_name"], version, "bundle.json" in (entry.get("assets") or [])
+    version, tag_name, entry = max(found, key=lambda item: _version_key(item[0]))
+    return tag_name, version, "bundle.json" in (entry.get("assets") or [])
 
 
-def free_version(version, taken):
+def free_version(version: str, taken: Iterable[str]) -> str:
     """`version` (the day's date) unless a bundle already holds it or a newer one: then the day after the
     newest. An installer that meets an older version than the one installed would not upgrade it, and
     two bundles under one name would list two different files under one name."""
@@ -176,7 +243,8 @@ def free_version(version, taken):
     if newest is None or _version_key(version) > _version_key(newest):
         return version
     try:
-        after = datetime.date(*_version_key(newest)) + datetime.timedelta(days=1)
+        year, month, day = _version_key(newest)
+        after = datetime.date(year, month, day) + datetime.timedelta(days=1)
         return f"{after.year}.{after.month}.{after.day}"
     except ValueError:
         major, minor, patch = _version_key(newest)
@@ -184,31 +252,34 @@ def free_version(version, taken):
 
 
 def stale(
-    releases,
-    version,
-    delivered_version=None,
-    delivered_manifest=None,
-    taken=(),
-    allow_unreleased=False,
-    edition=release.EDITION,
-):
+    releases: Sequence[ReleaseEntry],
+    version: str,
+    delivered_version: str | None = None,
+    delivered_manifest: BundleManifest | None = None,
+    taken: Iterable[str] = (),
+    allow_unreleased: bool = False,
+    edition: int = release.EDITION,
+) -> tuple[bool, str, str]:
     """Whether to build and deliver a bundle now, the version to deliver it under (free_version of
     `version`), and why: only when a product's newest published release is not the one the newest
     delivered bundle holds. `taken` holds the versions of the bundles the store lists: the archive
     keeps a bundle before the store gets it, so an archived bundle the store lacks was never delivered."""
     chosen, _ = latest(releases, allow_unreleased, edition)
-    version = free_version(version, [*taken, *([delivered_version] if delivered_version else [])])
+    taken_list = list(taken)
+    version = free_version(version, [*taken_list, *([delivered_version] if delivered_version else [])])
     if delivered_manifest is None:
         changed = (
             ["The installer archive holds no record of the newest delivered bundle"]
-            if delivered_version or taken
+            if delivered_version or taken_list
             else ["No bundle of this edition is delivered yet"]
         )
     else:
         held = {p["slug"]: p for p in delivered_manifest["products"]}
         changed = []
         for slug, tag in chosen.items():
-            name, now = release.PRODUCTS[slug]["name"], TAG.fullmatch(tag)["version"]
+            tag_match = TAG.fullmatch(tag)
+            assert tag_match is not None
+            name, now = release.PRODUCTS[slug]["name"], tag_match["version"]
             if slug not in held:
                 changed.append(f"{name} {now} is new")
             elif held[slug]["tag"] != tag:
@@ -221,7 +292,7 @@ def stale(
             for slug in held
             if slug not in chosen
         ]
-        if delivered_version not in taken:
+        if delivered_version not in taken_list:
             changed.insert(0, f"{title(edition)} {delivered_version} is archived but not in the store")
     newest = f"{title(edition)} {delivered_version}" if delivered_version else title(edition)
     if not changed:
@@ -229,21 +300,23 @@ def stale(
     return True, version, "; ".join(changed) + f": delivering {title(edition)} {version}."
 
 
-def field(manifest, key):
-    value = manifest
+def field(manifest: Mapping[str, object], key: str) -> str:
+    value: object = manifest
     for part in key.split("."):
+        if not isinstance(value, Mapping):
+            raise KeyError(part)
         value = value[part]
     if isinstance(value, (dict, list)):
         raise ValueError(f"{key} is not a single value")
     return str(value)
 
 
-def rows(manifest):
+def rows(manifest: BundleManifest) -> str:
     """One tab-separated line per product for the shell scripts: slug, name, version, bundle id."""
     return "".join(f"{p['slug']}\t{p['name']}\t{p['version']}\t{p['bundle']}\n" for p in manifest["products"])
 
 
-def plugins(manifest):
+def plugins(manifest: BundleManifest) -> str:
     """One tab-separated line per plug-in for the shell scripts: slug, product name, version, plug-in key, plug-in
     name and its formats, comma-separated."""
     return "".join(
@@ -253,7 +326,7 @@ def plugins(manifest):
     )
 
 
-def product_plugins(manifest, slug):
+def product_plugins(manifest: BundleManifest, slug: str) -> str:
     """One product's plug-ins as `release.py plugins` lists them (key, name, bundle id, formats), but as its release
     recorded them, which may be fewer than this checkout builds: what macos-components.sh and windows-test.ps1
     package and check for the bundle."""
@@ -266,21 +339,21 @@ def product_plugins(manifest, slug):
     )
 
 
-def env(manifest):
+def env(manifest: BundleManifest) -> dict[str, str]:
     has_clap = any("CLAP" in plugin["formats"] for p in manifest["products"] for plugin in p["plugins"])
     folders = "system VST3 and CLAP folders" if has_clap else "system VST3 folder"
-    return dict(
-        BUNDLE_NAME=manifest["name"],
-        BUNDLE_VERSION=manifest["version"],
-        BUNDLE_EDITION=str(manifest["edition"]),
-        BUNDLE_PLUGIN_FOLDERS=folders,
-        PUBLISHER=manifest["publisher"],
-        WEBSITE=manifest["website"],
+    return {
+        "BUNDLE_NAME": manifest["name"],
+        "BUNDLE_VERSION": manifest["version"],
+        "BUNDLE_EDITION": str(manifest["edition"]),
+        "BUNDLE_PLUGIN_FOLDERS": folders,
+        "PUBLISHER": manifest["publisher"],
+        "WEBSITE": manifest["website"],
         **{platform.upper() + "_FILE": name for platform, name in manifest["files"].items()},
-    )
+    }
 
 
-def summary(manifest):
+def summary(manifest: BundleManifest) -> str:
     lines = [
         f"### {manifest['name']} {manifest['version']}",
         "",
@@ -297,7 +370,7 @@ def summary(manifest):
     return "\n".join(lines) + "\n"
 
 
-def distribution(manifest):
+def distribution(manifest: BundleManifest) -> str:
     """Installer's distribution.xml: enforces the minimum macOS version and shows one visible,
     preselected checkbox per plug-in with expandable format choices (AU, VST3, CLAP where its release has one,
     Standalone).
@@ -353,11 +426,11 @@ def distribution(manifest):
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
-def _slugs(manifest):
+def _slugs(manifest: BundleManifest) -> list[str]:
     return [p["slug"] for p in manifest["products"]]
 
 
-def choices(manifest, only):
+def choices(manifest: BundleManifest, only: Collection[str]) -> bytes:
     """An `installer -applyChoiceChangesXML` file that installs only the given plug-ins."""
     unknown = sorted(set(only) - set(_slugs(manifest)))
     if unknown or not only:
@@ -370,20 +443,25 @@ def choices(manifest, only):
     )
 
 
-def _top_choices(items):
+def _top_choices(items: Iterable[Mapping[str, object]]) -> Iterator[Mapping[str, object]]:
     for item in items:
-        if item.get("choiceIdentifier", "").startswith("__ROOT_CHOICE_IDENT"):
-            yield from _top_choices(item.get("childItems") or [])
+        ident = item.get("choiceIdentifier")
+        if isinstance(ident, str) and ident.startswith("__ROOT_CHOICE_IDENT"):
+            children = item.get("childItems")
+            if isinstance(children, list):
+                yield from _top_choices(c for c in children if isinstance(c, Mapping))
         else:
             yield item
 
 
-def check_choices(manifest, shown):
+def check_choices(manifest: BundleManifest, shown: bytes) -> list[str]:
     """Fails unless `installer -showChoicesXML` lists one visible, enabled, preselected choice per
     plug-in in catalogue order, with its visible format choices (AU, VST3, CLAP where its release has one,
     Standalone) nested beneath."""
-    top = [item for item in _top_choices(plistlib.loads(shown)) if item.get("choiceIsVisible")]
-    found = [item["choiceIdentifier"] for item in top]
+    parsed: object = plistlib.loads(shown)
+    raw_items = [item for item in parsed if isinstance(item, Mapping)] if isinstance(parsed, list) else []
+    top = [item for item in _top_choices(raw_items) if item.get("choiceIsVisible")]
+    found = [str(item["choiceIdentifier"]) for item in top]
     if found != _slugs(manifest):
         raise ValueError(f"Installer shows {found}, expected {_slugs(manifest)}")
     formats = {
@@ -391,29 +469,35 @@ def check_choices(manifest, shown):
         for p in manifest["products"]
     }
     for item in top:
+        ident = str(item["choiceIdentifier"])
         if not item.get("choiceIsEnabled") or item.get("choiceIsSelected") != 1:
-            raise ValueError(f"{item['choiceIdentifier']} is not an enabled, preselected choice: {item}")
-        children = [child for child in item.get("childItems") or [] if child.get("choiceIsVisible")]
-        child_ids = [child["choiceIdentifier"] for child in children]
-        expected_children = [f"{item['choiceIdentifier']}-{fmt}" for fmt in formats[item["choiceIdentifier"]]]
+            raise ValueError(f"{ident} is not an enabled, preselected choice: {item}")
+        raw_children = item.get("childItems")
+        children = (
+            [child for child in raw_children if isinstance(child, Mapping) and child.get("choiceIsVisible")]
+            if isinstance(raw_children, list)
+            else []
+        )
+        child_ids = [str(child["choiceIdentifier"]) for child in children]
+        expected_children = [f"{ident}-{fmt}" for fmt in formats[ident]]
         if child_ids != expected_children:
-            raise ValueError(f"{item['choiceIdentifier']} shows formats {child_ids}, expected {expected_children}")
+            raise ValueError(f"{ident} shows formats {child_ids}, expected {expected_children}")
         for child in children:
             if not child.get("choiceIsEnabled") or child.get("choiceIsSelected") != 1:
                 raise ValueError(f"{child['choiceIdentifier']} is not an enabled, preselected choice: {child}")
     return found
 
 
-def _section(slug):
+def _section(slug: str) -> str:
     return "SEC_" + slug.upper().replace("-", "_")
 
 
-def manuals(manifest, payloads):
+def manuals(manifest: BundleManifest, payloads: str | Path) -> list[str]:
     """Gives each product's payload, PAYLOADS/<slug>/, the manual its installers pack beside LICENSE. bundle.yml's
     payload job writes it from the release's own tag when the tag has web/scripts/manual.ts, so it describes the
     bundled version. A release from before then gets this checkout's manual, which says it may describe a newer
     version than the one bundled. Returns the products that got this checkout's."""
-    newest = []
+    newest: list[str] = []
     for item in manifest["products"]:
         folder = Path(payloads, item["slug"])
         if not (folder / release.manual_name(item["name"])).is_file():
@@ -422,7 +506,7 @@ def manuals(manifest, payloads):
     return newest
 
 
-def nsis(manifest):
+def nsis(manifest: BundleManifest) -> str:
     """windows-bundle.nsi's generated part: one section per plug-in, and the functions that need
     every section's index (command-line choice, the empty-choice check, keeping newer installed
     plug-ins, removal by folder)."""
@@ -510,7 +594,7 @@ def nsis(manifest):
     return "\n".join(out)
 
 
-def sign_list(manifest, payloads):
+def sign_list(manifest: BundleManifest, payloads: str | Path) -> list[str]:
     """The Windows payload binaries Artifact Signing signs before NSIS packs them."""
     return [
         file
@@ -519,7 +603,7 @@ def sign_list(manifest, payloads):
     ]
 
 
-def install_txt(manifest):
+def install_txt(manifest: BundleManifest) -> str:
     names = "\n".join(
         f"  {p['name']} {p['version']}  {manifest['repository']}/tree/{p['source']}/products/{p['slug']}"
         for p in manifest["products"]
@@ -551,12 +635,12 @@ Included, each with the source and dependency pins it was built from:
 """
 
 
-def install_list(manifest):
+def install_list(manifest: BundleManifest) -> str:
     """install.sh's list: each plug-in's directory, the name it is installed and removed by, and its version."""
     return "".join(f"{p['name']}\t{p['name']}\t{p['version']}\n" for p in manifest["products"])
 
 
-def note(manifest, template):
+def note(manifest: BundleManifest, template: str) -> str:
     """The edition's read-me note: its committed text, then the plug-ins and versions the newest
     bundle holds, since the installers' names carry only the bundle's version."""
     lines = [f"  {p['name']} {p['version']}" for p in manifest["products"]]
@@ -568,7 +652,7 @@ def note(manifest, template):
     )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("latest", "plan", "delivered", "stale"):
@@ -620,14 +704,15 @@ def main():
     args = parser.parse_args()
     # LF on every OS: Windows text mode would end lines in CR LF, and the signing action splits the
     # sign-list's GITHUB_OUTPUT value on LF alone, leaving a CR on every path but the last.
-    sys.stdout.reconfigure(newline="\n")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(newline="\n")
     try:
         run(args)
     except ValueError as error:
         parser.exit(1, f"bundle.py {args.command}: {error}\n")
 
 
-def run(args):
+def run(args: argparse.Namespace) -> None:
     if args.command in ("latest", "plan", "delivered", "stale"):
         releases = read_releases(args.releases.read_text())
         if args.command == "delivered":

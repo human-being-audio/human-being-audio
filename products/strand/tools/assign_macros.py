@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import macro as move, main, move_routes, own_routes, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import macro as move
+from macros_lib import main, move_routes, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parents[1] / "presets"
 

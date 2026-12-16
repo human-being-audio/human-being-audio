@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
 from media_common import SR, close_filter, detail_filter, load_json, take, wide_filter, work_dir, write_wav
 
 FPS = 30
@@ -70,8 +71,8 @@ def main():
         if a1 * SR > len(tk["audio"]):
             sys.exit(f"{name} bars {b0}-{b1} run past the end of the take ({len(tk['audio']) / SR:.1f} s)")
         lead = xf + guard if k else 0
-        start = int(round(a0 * SR)) - lead
-        end = int(round(a1 * SR)) - (guard if k < len(cfg["edl"]) - 1 else 0)
+        start = round(a0 * SR) - lead
+        end = round(a1 * SR) - (guard if k < len(cfg["edl"]) - 1 else 0)
         chunk = tk["audio"][max(0, start) : end]
         if start < 0:
             chunk = np.pad(chunk, ((-start, 0), (0, 0)))
@@ -134,7 +135,7 @@ def main():
         audio = np.concatenate([audio[:-xf], audio[-xf:] * np.cos(ramp) + p[:xf] * np.sin(ramp), p[xf:]])
     fade_n = int(bar * SR)  # fade out over the final bar (the end card)
     audio[-fade_n:] *= np.cos(np.linspace(0, np.pi / 2, fade_n))[:, None] ** 2
-    target = int(round(total_frames / FPS * SR))
+    target = round(total_frames / FPS * SR)
     audio = np.pad(audio, ((0, max(0, target - len(audio))), (0, 0)))[:target]
     write_wav(out / "master-raw.wav", audio)
     (out / "edl.json").write_text(json.dumps({"seconds": total_frames / FPS, "shots": shots}, indent=1))

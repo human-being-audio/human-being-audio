@@ -3,9 +3,10 @@
 
 import json
 
-import loops
 import numpy as np
 import soundfile as sf
+
+import loops
 
 PHASES = [270, 0, 180]
 DELAYS = [0, 2, 1]
@@ -25,7 +26,7 @@ def drum_grid(fill):
 def bass_notes(delay):
     return [
         ((at + delay) / 4, (end - at - delay - 0.5) / 4, [pitch])
-        for at, end, pitch in zip(KICKS, KICKS[1:] + [64], PITCHES, strict=True)
+        for at, end, pitch in zip(KICKS, [*KICKS[1:], 64], PITCHES, strict=True)
     ]
 
 

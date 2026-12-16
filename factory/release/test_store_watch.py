@@ -1,10 +1,10 @@
 import copy
 import datetime
 import json
-from pathlib import Path
 import unittest
-from unittest import mock
 import urllib.parse
+from pathlib import Path
+from unittest import mock
 
 import release
 import store
@@ -105,7 +105,7 @@ class SiteTests(unittest.TestCase):
             if "stage" not in settings and settings["tier"] == "paid"
         ]
         with mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}):
-            self.assertEqual(store_watch.expected_keys(), paid + [f"edition-{release.EDITION}"])
+            self.assertEqual(store_watch.expected_keys(), [*paid, f"edition-{release.EDITION}"])
         self.assertEqual(store_watch.name_of(f"edition-{release.EDITION}"), f"All Plugins {release.EDITION}")
         self.assertEqual(store_watch.price_of(f"edition-{release.EDITION}"), release.STUDIO["store"]["bundle"]["price"])
 
@@ -448,7 +448,7 @@ class PatienceTests(unittest.TestCase):
             clock.now += timeout
             raise TimeoutError("timed out")
 
-        mapping = {key: BENEFIT["id"] for key in store_watch.expected_keys()}
+        mapping = dict.fromkeys(store_watch.expected_keys(), BENEFIT["id"])
         env = {"POLAR_ACCESS_TOKEN": "t", "POLAR_SERVER": "production", "POLAR_BENEFITS": json.dumps(mapping)}
         problems, _ = store_watch.watch(env, patient(hang, clock), TODAY)
         self.assertLessEqual(clock.now, store_watch.BUDGET_SECONDS)
@@ -460,7 +460,7 @@ class PatienceTests(unittest.TestCase):
                 clock = Clock()
                 site_calls = []
 
-                def answer(method, url, headers, body, timeout):
+                def answer(method, url, headers, body, timeout, site_calls=site_calls, fail=fail):
                     if url == SITE_URL:
                         site_calls.append(timeout)
                         if isinstance(fail, Exception):
@@ -532,7 +532,7 @@ class IssueTests(unittest.TestCase):
 class WatchTests(unittest.TestCase):
     def setUp(self):
         keys = store_watch.expected_keys()
-        self.mapping = {key: BENEFIT["id"] for key in keys}
+        self.mapping = dict.fromkeys(keys, BENEFIT["id"])
         self.env = {
             "POLAR_ACCESS_TOKEN": "polar_oat_test",
             "POLAR_SERVER": "production",

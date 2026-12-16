@@ -4,8 +4,8 @@
 # ///
 """Check the actual artwork loaded by the two installers and About screens."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 from PIL import Image
 

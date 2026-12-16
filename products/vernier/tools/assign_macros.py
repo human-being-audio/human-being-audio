@@ -8,13 +8,12 @@
 
 from __future__ import annotations
 
-import functools
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros  # noqa: E402  # standalone CLI bootstrap
+from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros
 
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -659,7 +658,10 @@ def lane_destinations(text: str, value) -> dict:
             "Swing": (*swing, given.get("swing", swing[0]), "linear", swing[1] - swing[0]),
         }
         out.update({f"mod{int(m.group(1)) + 1}{field}": row for field, row in rows.items()})
-    lanes = int(re.search(r"inline constexpr int kModCount = (\d+);", text).group(1))
+    lanes_match = re.search(r"inline constexpr int kModCount = (\d+);", text)
+    if lanes_match is None:
+        sys.exit("assign_macros.py: kModCount not found in params.h")
+    lanes = int(lanes_match.group(1))
     if len(out) != 5 * lanes:
         sys.exit(
             f"assign_macros.py: read {len(out) // 5} of params.h's {lanes} Motion lanes; "

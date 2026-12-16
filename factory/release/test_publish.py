@@ -1,20 +1,21 @@
 """Exercise the workflow's publication decision through the real clients, with all IO local."""
 
-from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest import mock
+
+from test_archive import FakeGitHub
+from test_store import EDITION, FREE, PAID, YEAR, FakePolar
 
 import archive
 import publish
 import release
 import store
-from test_archive import FakeGitHub
-from test_store import EDITION, FREE, PAID, YEAR, FakePolar
 
 SOURCE = "a" * 40
 DESTINATIONS = {PAID: "single", EDITION: "edition", release.edition_key(YEAR + 1): "next"}
@@ -208,7 +209,7 @@ class PublicationTests(unittest.TestCase):
             nonlocal after
             if current == operation:
                 if after == 0:
-                    self.before = lambda _: None
+                    self.before = lambda operation: None
                     raise RuntimeError("interrupted")
                 after -= 1
 

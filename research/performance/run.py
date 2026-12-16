@@ -7,24 +7,25 @@ fingerprint and costs then depend on when the work landed.
 """
 
 import argparse
-from datetime import datetime, timezone
 import gzip
 import hashlib
 import json
 import os
-from pathlib import Path
 import platform
 import plistlib
 import random
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from factory import catalog
+from research.performance.metrics import summarize
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
-from factory import catalog  # noqa: E402  # standalone CLI bootstrap
-from research.performance.metrics import summarize  # noqa: E402  # standalone CLI bootstrap
 
 ROLES = {
     "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand", "varactor"),
@@ -214,7 +215,7 @@ def run(args):
         start = now()
         load = os.getloadavg()[0]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=42 + 3 * args.seconds)
+            result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=42 + 3 * args.seconds)
             if result.returncode:
                 raise ValueError(f"exit {result.returncode} {result.stderr.strip()}")
             raw = json.loads(result.stdout)
