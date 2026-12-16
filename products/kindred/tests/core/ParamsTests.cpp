@@ -60,6 +60,71 @@ TEST_CASE("Every pad and Motion field names its own parameter", "[params]") {
     CHECK(padEngine(p, 0) == PadEngine::classic);
 }
 
+TEST_CASE("Every pad has the sample engines' rows, as the shared rows give them", "[params][engines]") {
+    using hba::core::SampleField;
+    for (int p = 0; p < kPadCount; ++p) {
+        int destinations = 0;
+        for (std::size_t f = 0; f < hba::core::kSampleFieldCount; ++f) {
+            const auto field = static_cast<SampleField>(f);
+            const auto& row = hba::core::sampleRange(field);
+            const auto id = padParam(p, padField(field));
+            const auto& s = spec(id);
+            INFO(s.key);
+            CHECK(padOf(id) == p);
+            CHECK(padFieldOf(id) == padField(field));
+            CHECK(s.key == "pad" + std::to_string(p + 1) + std::string(hba::core::kSampleKeySuffixes[f]));
+            CHECK(s.name.starts_with(std::string(kPadNames[static_cast<std::size_t>(p)]) + " "));
+            CHECK(s.min == row.min);
+            CHECK(s.max == row.max);
+            CHECK(s.def == row.def);
+            CHECK(s.skew == row.skew);
+            CHECK(s.unit == row.unit);
+            CHECK(s.whole == row.whole);
+            CHECK(s.choices.data() == row.choices.data());
+            CHECK(s.section == Section::engine);
+            CHECK_FALSE(s.automatable);
+            destinations += modDestFor(id).has_value() ? 1 : 0;
+        }
+        CHECK(destinations == 19);
+    }
+    CHECK(spec(ParamId::pad1Taper).name == "Kick taper");
+    CHECK(spec(ParamId::pad4OddEven).name == "Closed hat odd/even");
+    CHECK(spec(ParamId::pad9Formant).key == "pad9Formant");
+    INFO("Nine pads of them take the matrix past a byte's destinations");
+    CHECK(kModDestCount > 256);
+    STATIC_CHECK(sizeof(ModDest) == 2);
+}
+
+TEST_CASE("Each engine reads only its own rows, and Classic none of them", "[params][engines]") {
+    CHECK(engineReads(PadEngine::granular, PadField::size));
+    CHECK(engineReads(PadEngine::granular, PadField::taper));
+    CHECK_FALSE(engineReads(PadEngine::granular, PadField::sift));
+    CHECK(engineReads(PadEngine::spectral, PadField::low));
+    CHECK(engineReads(PadEngine::additive, PadField::partials));
+    CHECK(engineReads(PadEngine::spectral, PadField::formant));
+    CHECK(engineReads(PadEngine::additive, PadField::formant));
+    CHECK_FALSE(engineReads(PadEngine::granular, PadField::formant));
+    for (int f = 0; f < kPadFieldCount; ++f) {
+        const auto field = static_cast<PadField>(f);
+        CHECK(engineReads(PadEngine::classic, field) == !isSampleField(field));
+    }
+}
+
+TEST_CASE("Partials plays and reads in whole numbers; Taper names its windows", "[params][engines]") {
+    const auto& partials = spec(ParamId::pad1Partials);
+    CHECK(formatValue(partials, 64.0f) == "64");
+    CHECK(formatValue(partials, 63.6f) == "64");
+    Params p;
+    p.set(ParamId::pad1Partials, 12.4f);
+    CHECK(p[ParamId::pad1Partials] == 12.0f);
+    CHECK(parseValueText(partials, "200") == 200.0f);
+    CHECK(partials.max == static_cast<float>(hba::core::kPartialLimit));
+    const auto& taper = spec(ParamId::pad2Taper);
+    CHECK(formatValue(taper, 2.0f) == "Pluck");
+    CHECK(parseValueText(taper, "swell") == 3.0f);
+    CHECK(formatValue(spec(ParamId::pad1Low), 20.0f) == "20.0 Hz");
+}
+
 TEST_CASE("Every continuous parameter but the macros and the tempo is a destination, read live",
           "[params][modulation]") {
     for (const auto& s : kParams) {

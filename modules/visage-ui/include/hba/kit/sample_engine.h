@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The pictures of the studio's sample engines, each the control of its engine: Granular's grains over the sound,
+// Additive's partials over time, Spectral's measured spectrum. A product hands a picture plain data (the sound, what
+// the engine reports it is playing, what its analysis made) and the ids of the parameters its handles move; the
+// handles move them through kit::Model with the kit's gestures, and the values sit beside it as compact tapes. Nothing
+// here names a product: a sampler's pad and a keyboard voice compose them alike.
+//
+// What a handle stands for comes from the engine's own law (how far apart the taps read, what Sift keeps), passed in
+// as a function, so the picture draws what the engine does and never its own idea of it.
+//
+// Each picture is two frames: a ground redrawn only when what it shows changes (the sound, the partials, the measured
+// spectrum, the values that reshape them) and the Graph over it, which draws what moves (the head, the grains
+// sounding, Low and High) and holds the handles. What a picture reads every frame is small (where the head is, the
+// grains); what is large (a wave, a model, a spectrum) it reads when its key changes. Place the picture where a
+// page's display() would go.
+#pragma once
+
+#include "graph.h"
+#include "hit.h"
+
+#include <hba/dsp/hit_grid.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace hba::kit::engines {
+
+// A sound's outline: each column's lowest and highest sample, -1..1, evenly across its length.
+struct Wave {
+    std::vector<float> low, high;
+    bool empty() const { return low.empty() || low.size() != high.size(); }
+};
+
+// The sound a picture is of, every position a fraction of its length.
+struct Sound {
+    double seconds = 0.0;
+    float start = 0.0f, end = 1.0f; // the region a hit plays
+    float head = -1.0f;             // where the engine reads now; negative while nothing sounds
+};
+
+// ---- Granular -------------------------------------------------------------------------------------------------
+
+// A grain the engine is playing, from its report.
+struct Grain {
+    float at = 0.0f;      // where it reads, a fraction of the sound
+    float seconds = 0.0f; // how long it lasts
+    float level = 0.0f;   // its window's peak, 0..1
+    int tap = 0;          // its stream: 0 the head's own, then each tap further on
+};
+
+struct GranularSetup {
+    int size = -1;                              // a grain's length, in milliseconds
+    int spacing = -1;                           // how far apart in the sound the taps read
+    int taps = -1;                              // how many streams (a choice, its index + 1); -1: one
+    int density = -1;                           // how many grains overlap; -1: not shown in the caption
+    std::function<Sound()> sound;               // read every frame
+    std::function<std::vector<Grain>()> grains; // what sounds now, read every frame it sounds; empty while silent
+    std::function<Wave()> wave;                 // read when `key` changes
+    // Changes whenever the sound or its wave does (a new sound, its peaks arriving).
+    std::function<float()> key;
+    // The engine's law: how far apart, in seconds of the sound, the taps read at `spacing` with grains `sizeSeconds`
+    // long. Monotonic in spacing.
+    std::function<double(double spacing, double sizeSeconds)> tapSeconds;
+};
+
+class GranularPicture final : public Panel {
+  public:
+    GranularPicture(Context& context, GranularSetup setup);
+    void resized() override;
+    void tick() override;
+    // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
+    void refresh();
+    Graph& graph() { return graph_; }
+
+  private:
+    void paintGround(visage::Canvas& canvas);
+    void paintLive(visage::Canvas& canvas, Graph& graph);
+    float groundKey();
+    double sizeSeconds(bool played);
+    double tapSeconds(bool played);
+    int taps(bool played);
+
+    GranularSetup setup_;
+    Sound sound_;
+    Wave wave_;
+    float waveKey_ = -1.0e30f;
+    hit::Layer& ground_;
+    Graph& graph_;
+};
+
+// ---- Additive -------------------------------------------------------------------------------------------------
+
+// One partial of the model: its frequency (Hz, 0 where it is silent) and level (0..1, re the loudest partial) at each
+// of the model's frames, which lie evenly across the sound.
+struct Partial {
+    std::vector<float> hz, level;
+};
+
+// The model the engine plays.
+struct PartialModel {
+    std::vector<Partial> partials; // strongest first
+    bool analysing = false;        // being made; the picture says so
+    float progress = 0.0f;         // how far, 0..1, while analysing
+};
+
+struct AdditiveSetup {
+    int partials = -1;                   // how many sound, strongest first
+    int shift = -1;                      // Hz added to every partial
+    std::function<Sound()> sound;        // read every frame
+    std::function<PartialModel()> model; // read when `key` changes
+    std::function<float()> key;          // changes whenever the model (or its progress) does
+};
+
+class AdditivePicture final : public Panel {
+  public:
+    AdditivePicture(Context& context, AdditiveSetup setup);
+    void resized() override;
+    void tick() override;
+    // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
+    void refresh();
+    Graph& graph() { return graph_; }
+
+  private:
+    void paintGround(visage::Canvas& canvas);
+    void paintLive(visage::Canvas& canvas, Graph& graph);
+    float groundKey();
+    int sounding(bool played);
+    float shift(bool played);
+    bool ready() const { return !model_.analysing && !model_.partials.empty() && sound_.seconds > 0.0; }
+
+    AdditiveSetup setup_;
+    Sound sound_;
+    PartialModel model_;
+    float modelKey_ = -1.0e30f;
+    hit::Layer& ground_;
+    Graph& graph_;
+};
+
+// ---- Spectral -------------------------------------------------------------------------------------------------
+
+struct SpectralSetup {
+    int low = -1, high = -1;      // Hz: nothing sounds below Low or above High
+    int sift = -1;                // 0 keeps every bin, 1 a few peaks
+    std::function<Sound()> sound; // read every frame
+    // The sound measured as frequency over time (hba::dsp::hit::measure, then toDb: dB re its loudest cell) over
+    // its whole length; null while it is being measured. Read when `key` changes.
+    std::function<std::shared_ptr<const hba::dsp::hit::Cells>()> spectrum;
+    std::function<float()> key; // changes whenever the measured spectrum does
+    // The engine's law: how far under each frame's loudest bin, in dB, a bin must be to be dropped at `sift`
+    // (0 keeps everything).
+    std::function<double(double sift)> keptWithinDb;
+    float hue = 0.0f; // the heat map's hue, degrees (OKLCH)
+};
+
+class SpectralPicture final : public Panel {
+  public:
+    SpectralPicture(Context& context, SpectralSetup setup);
+    void resized() override;
+    void tick() override;
+    // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
+    void refresh();
+    Graph& graph() { return graph_; }
+
+  private:
+    void paintGround(visage::Canvas& canvas);
+    void paintLive(visage::Canvas& canvas, Graph& graph);
+    float groundKey();
+    Axis timeAxis() const;
+
+    SpectralSetup setup_;
+    Sound sound_;
+    std::shared_ptr<const hba::dsp::hit::Cells> db_;
+    float spectrumKey_ = -1.0e30f;
+    float siftKept_ = -1.0f; // the Sift `kept_` was cut at
+    hba::dsp::hit::Cells kept_{};
+    visage::Gradient ramp_;
+    hit::Layer& ground_;
+    Graph& graph_;
+};
+
+// ---- What the pictures draw, as numbers ---------------------------------------------------------------------------
+
+// The cells Sift keeps of `db`: each column's cells more than `within` dB under its loudest fall to the floor.
+void siftCells(const hba::dsp::hit::Cells& db, double within, hba::dsp::hit::Cells& out);
+// The spacing whose law puts the taps `seconds` apart (the inverse of `tapSeconds`, by bisection over
+// [lo, hi]).
+double spacingFor(const std::function<double(double, double)>& tapSeconds, double seconds, double sizeSeconds,
+                  double lo, double hi);
+// The frame where a partial is loudest, and its frequency there (0: never sounds).
+struct Peak {
+    int frame = -1;
+    float hz = 0.0f;
+};
+Peak loudest(const Partial& partial);
+
+} // namespace hba::kit::engines

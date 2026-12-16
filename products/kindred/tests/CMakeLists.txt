@@ -58,3 +58,12 @@ if(KD_BUILD_PLUGIN)
         add_test(NAME "ui.script.${name}" COMMAND kd-kit-ui-snapshot --script "${script}" --no-shots)
     endforeach()
 endif()
+
+# The studio kit's sample-engine pictures, first composed here: their tests need Visage, which the modules job does not
+# build.
+if(TARGET kd_ui)
+    add_executable(kd-ui-tests "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/SampleEngineTests.cpp")
+    hba_build_for_host_only(kd-ui-tests)
+    target_link_libraries(kd-ui-tests PRIVATE hba_studio_kit Catch2::Catch2WithMain kd_warnings)
+    catch_discover_tests(kd-ui-tests DISCOVERY_MODE PRE_TEST)
+endif()

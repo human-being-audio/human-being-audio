@@ -15,6 +15,7 @@
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
+#include <hba/core/sample_engine_params.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
@@ -30,6 +31,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace kd {
 
@@ -49,10 +51,12 @@ inline constexpr std::array<int, kPadCount> kPadNotes{36, 38, 39, 42, 46, 43, 37
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
-// Where the editor shows a parameter: a pad's Sample or Envelope tab, its choices, the kit, the pattern, Motion.
-enum class Section : std::uint8_t { macro, sample, envelope, playback, kit, pattern, output, motion };
+// Where the editor shows a parameter: a pad's Sample, Envelope or Engine tab, its choices, the kit, the pattern,
+// Motion.
+enum class Section : std::uint8_t { macro, sample, envelope, playback, kit, pattern, output, motion, engine };
 
 // A pad's values. The first kPadLiveFieldCount are host-automatable and sit in the first banks; the rest follow the 64.
+// After Kindred's own come the sample engines' rows (hba/core/sample_engine_params.h), in SampleField's order.
 enum class PadField : std::uint8_t {
     level,
     tune,
@@ -74,10 +78,52 @@ enum class PadField : std::uint8_t {
     solo,
     choke,
     bus,
+    // Granular
+    size,
+    density,
+    jitter,
+    spread,
+    smooth,
+    spacing,
+    taps,
+    taper,
+    // Spectral
+    fill,
+    blur,
+    sift,
+    low,
+    high,
+    comb,
+    // Additive
+    partials,
+    wobble,
+    oddEven,
+    inharmonic,
+    shift,
+    noise,
+    // Spectral and Additive
+    formant,
 };
 inline constexpr int kPadLiveFieldCount = 6;
-inline constexpr int kPadFieldCount = 20;
+inline constexpr int kPadOwnFieldCount = 20; // Kindred's own, before the engines' rows
+inline constexpr int kPadFieldCount = kPadOwnFieldCount + static_cast<int>(hba::core::kSampleFieldCount);
 inline constexpr int kPadSetupFieldCount = kPadFieldCount - kPadLiveFieldCount;
+
+// A sample engine's row as a pad's field, and back.
+constexpr PadField padField(hba::core::SampleField field) noexcept {
+    return static_cast<PadField>(kPadOwnFieldCount + static_cast<int>(field));
+}
+constexpr bool isSampleField(PadField field) noexcept { return static_cast<int>(field) >= kPadOwnFieldCount; }
+constexpr hba::core::SampleField sampleField(PadField field) noexcept {
+    return static_cast<hba::core::SampleField>(static_cast<int>(field) - kPadOwnFieldCount);
+}
+static_assert(padField(hba::core::SampleField::size) == PadField::size &&
+                  padField(hba::core::SampleField::taper) == PadField::taper &&
+                  padField(hba::core::SampleField::fill) == PadField::fill &&
+                  padField(hba::core::SampleField::partials) == PadField::partials &&
+                  padField(hba::core::SampleField::formant) == PadField::formant &&
+                  static_cast<int>(PadField::formant) == kPadFieldCount - 1,
+              "PadField lists the sample engines' rows after Kindred's own, in hba::core::SampleField's order");
 
 // A Motion modulator's settings, numbered as hba::core::LaneField numbers them (Speed with the rest: no Motion row is
 // host-automatable).
@@ -102,7 +148,11 @@ inline constexpr int kModFieldCount = 14;
 #define KD_PAD_LIVE_IDS(n) pad##n##Level, pad##n##Tune, pad##n##Speed, pad##n##Start, pad##n##End, pad##n##Loop
 #define KD_PAD_SETUP_IDS(n)                                                                                            \
     pad##n##Pan, pad##n##Fade, pad##n##Attack, pad##n##Hold, pad##n##Decay, pad##n##Sustain, pad##n##Release,          \
-        pad##n##Mode, pad##n##Engine, pad##n##Reverse, pad##n##Mute, pad##n##Solo, pad##n##Choke, pad##n##Bus
+        pad##n##Mode, pad##n##Engine, pad##n##Reverse, pad##n##Mute, pad##n##Solo, pad##n##Choke, pad##n##Bus,         \
+        pad##n##Size, pad##n##Density, pad##n##Jitter, pad##n##Spread, pad##n##Smooth, pad##n##Spacing, pad##n##Taps,  \
+        pad##n##Taper, pad##n##Fill, pad##n##Blur, pad##n##Sift, pad##n##Low, pad##n##High, pad##n##Comb,              \
+        pad##n##Partials, pad##n##Wobble, pad##n##OddEven, pad##n##Inharmonic, pad##n##Shift, pad##n##Noise,           \
+        pad##n##Formant
 #define KD_LANE_IDS(n)                                                                                                 \
     mod##n##On, mod##n##Rate, mod##n##Phase, mod##n##Depth, mod##n##Shape, mod##n##Follow, mod##n##Ratio,              \
         mod##n##Mode, mod##n##Hz, mod##n##Sustain, mod##n##Loop, mod##n##Feel, mod##n##Speed, mod##n##Swing
@@ -232,6 +282,8 @@ struct ParamSpec {
     Section section = Section::kit;
     // How far a Mutate may move it at full amount (hba/core/mutate.h); Kindred has none.
     float mutate = 0.0f;
+    // A continuous value that plays in whole numbers (Partials): held to them and written without a fraction.
+    bool whole = false;
 };
 
 namespace choices {
@@ -323,7 +375,7 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
     return automated(unrouted(amount(id, key, name, 0.0f, Section::macro)));
 }
 
-using PadText = std::array<std::string_view, kPadFieldCount>;
+using PadText = std::array<std::string_view, kPadOwnFieldCount>;
 
 // A pad's six live rows: what the host automates and what the engine reads while the pad sounds (Classic takes Start
 // at each hit; the other engines scrub with it).
@@ -344,8 +396,9 @@ constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const P
     }};
 }
 
-// A pad's other rows: matrix destinations the host reaches through a macro, then its choices.
-constexpr std::array<ParamSpec, kPadSetupFieldCount> padSetupRows(int pad, const PadText& keys, const PadText& names) {
+// A pad's other rows of its own: matrix destinations the host reaches through a macro, then its choices.
+constexpr std::array<ParamSpec, kPadOwnFieldCount - kPadLiveFieldCount> padOwnSetupRows(int pad, const PadText& keys,
+                                                                                        const PadText& names) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
     const auto at = [](PadField f) { return static_cast<std::size_t>(f); };
     using F = PadField;
@@ -377,6 +430,53 @@ constexpr std::array<ParamSpec, kPadSetupFieldCount> padSetupRows(int pad, const
         choice(id(F::choke), keys[at(F::choke)], names[at(F::choke)], choices::choke, hat ? 1 : 0, Section::playback),
         choice(id(F::bus), keys[at(F::bus)], names[at(F::bus)], choices::bus, hat ? 1 : 0, Section::playback),
     }};
+}
+
+// The sample engines' rows of a pad, keyed "pad1Size" and named as Kindred names a pad's values ("Kick size"); the
+// ranges, tapers and labels are the shared rows'. A full route moves a share ("%") across its whole travel; the others
+// as Kindred's own move, half their range (Formant two octaves, as Tune) or two octaves on a logarithmic row.
+inline constexpr hba::core::SampleWords kPadSampleWords{
+    "size", "density", "jitter", "spread",   "smooth", "spacing",  "taps",       "taper", "fill",  "blur",   "sift",
+    "low",  "high",    "comb",   "partials", "wobble", "odd/even", "inharmonic", "shift", "noise", "formant"};
+inline constexpr std::array<std::string_view, kPadCount> kPadKeyStems{"pad1", "pad2", "pad3", "pad4", "pad5",
+                                                                      "pad6", "pad7", "pad8", "pad9"};
+inline constexpr auto kPadSampleText = [] {
+    std::array<hba::core::SampleText, kPadCount> texts{};
+    for (std::size_t p = 0; p < texts.size(); ++p)
+        texts[p] =
+            hba::core::sampleText(-1, {.keyStem = kPadKeyStems[p], .nameStem = kPadNames[p], .words = kPadSampleWords});
+    return texts;
+}();
+
+constexpr ParamSpec sampleSpec(const hba::core::SampleRow& row) {
+    ParamSpec s{.id = padParam(row.index, padField(row.field)),
+                .key = row.key,
+                .name = row.name,
+                .min = row.min,
+                .max = row.max,
+                .def = row.def,
+                .unit = row.unit,
+                .skew = row.skew,
+                .section = Section::engine,
+                .whole = row.whole};
+    if (!row.choices.empty()) {
+        s.kind = ParamKind::choice;
+        s.choices = row.choices;
+        s.mod = ModScale::none;
+    } else if (row.skew != 0.0f) {
+        s.modReach = row.unit == Unit::percent ? std::max(row.max, -row.min) : (row.max - row.min) * 0.5f;
+    }
+    return s;
+}
+
+constexpr auto padSampleRows(int pad) {
+    return hba::core::writeSampleRows<ParamSpec>(
+        hba::core::sampleRows(kPadSampleText[static_cast<std::size_t>(pad)], pad), sampleSpec);
+}
+
+// A pad's rows after the 64: its own, then the sample engines'.
+constexpr std::array<ParamSpec, kPadSetupFieldCount> padSetupRows(int pad, const PadText& keys, const PadText& names) {
+    return hba::core::joinRows(padOwnSetupRows(pad, keys, names), padSampleRows(pad));
 }
 
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>();
@@ -556,6 +656,24 @@ constexpr bool rowsInIdOrder() {
             return false;
     return true;
 }
+// No two rows share a text: sorted by its hash, so the check stays within the compiler's constexpr budget at 500 rows.
+constexpr std::uint64_t textHash(std::string_view text) {
+    std::uint64_t h = 14695981039346656037ull;
+    for (const char c : text)
+        h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    return h;
+}
+template <typename Text> constexpr bool unique(Text text) {
+    std::array<std::pair<std::uint64_t, std::size_t>, kParamCount> hashed{};
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        hashed[i] = {textHash(text(kParams[i])), i};
+    std::sort(hashed.begin(), hashed.end());
+    for (std::size_t i = 1; i < hashed.size(); ++i)
+        if (hashed[i].first == hashed[i - 1].first &&
+            text(kParams[hashed[i].second]) == text(kParams[hashed[i - 1].second]))
+            return false;
+    return true;
+}
 constexpr bool tableIsValid() {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto& s = kParams[i];
@@ -567,11 +685,8 @@ constexpr bool tableIsValid() {
             return false;
         if (s.kind != ParamKind::continuous && s.choices.size() != static_cast<std::size_t>(s.max) + 1)
             return false;
-        for (std::size_t j = 0; j < i; ++j)
-            if (kParams[j].key == s.key || kParams[j].name == s.name)
-                return false;
     }
-    return true;
+    return unique([](const ParamSpec& p) { return p.key; }) && unique([](const ParamSpec& p) { return p.name; });
 }
 constexpr bool padParamsMatch() {
     for (int p = 0; p < kPadCount; ++p)
@@ -579,7 +694,11 @@ constexpr bool padParamsMatch() {
             const auto id = padParam(p, static_cast<PadField>(f));
             if (padOf(id) != p || padFieldOf(id) != static_cast<PadField>(f))
                 return false;
-            if (spec(id).key != kPadText[static_cast<std::size_t>(p)].first[static_cast<std::size_t>(f)])
+            const auto field = static_cast<PadField>(f);
+            const auto key = isSampleField(field)
+                                 ? kPadSampleText[static_cast<std::size_t>(p)].key(sampleField(field))
+                                 : kPadText[static_cast<std::size_t>(p)].first[static_cast<std::size_t>(f)];
+            if (spec(id).key != key)
                 return false;
         }
     return true;
@@ -619,7 +738,8 @@ static_assert(detail::modParamsMatch(), "modParam(mod, field) names the field's 
 static_assert(choices::modShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::adsr) + 1);
 
 inline float clampValue(const ParamSpec& s, float v) noexcept HBA_NONBLOCKING {
-    return hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
+    const float c = hba::core::clampParam(v, s.min, s.max, s.def, s.kind == ParamKind::continuous);
+    return s.whole ? std::round(c) : c;
 }
 inline float toNormalised(const ParamSpec& s, float real) noexcept HBA_NONBLOCKING {
     return hba::core::toNormalisedLogSkew(real, s.min, s.max, s.def, s.skew, s.kind == ParamKind::continuous);
@@ -679,6 +799,8 @@ inline std::string formatValue(const ParamSpec& s, float real) {
     if (isModSpeed(s.id))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
     const double shown = hba::core::withoutRoundTripNoise(v, s.min, s.max);
+    if (s.whole && s.unit == Unit::none)
+        return std::to_string(std::lround(shown));
     if (s.id == ParamId::tempo) {
         char text[24];
         std::snprintf(text, sizeof text, "%.1f BPM", shown);
@@ -804,6 +926,18 @@ inline PadMode padMode(const Params& p, int pad) noexcept HBA_NONBLOCKING {
 }
 inline PadEngine padEngine(const Params& p, int pad) noexcept HBA_NONBLOCKING {
     return static_cast<PadEngine>(p.choice(padParam(pad, PadField::engine)));
+}
+
+// Whether `engine` reads a pad's field: Kindred's own fields every engine reads, the sample rows only the engines
+// their row names (Formant both Spectral and Additive), Classic none of them.
+constexpr bool engineReads(PadEngine engine, PadField field) noexcept {
+    if (!isSampleField(field))
+        return true;
+    const auto bit = engine == PadEngine::granular   ? hba::core::kGranularBit
+                     : engine == PadEngine::spectral ? hba::core::kSpectralBit
+                     : engine == PadEngine::additive ? hba::core::kAdditiveBit
+                                                     : 0;
+    return (hba::core::sampleRange(sampleField(field)).engines & bit) != 0;
 }
 
 // A pad's region as it plays, from the played values, for a file `frames` long.

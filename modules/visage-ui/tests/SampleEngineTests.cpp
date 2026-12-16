@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The sample engines' pictures (hba/kit/sample_engine.h): their handles sit where the parameters and the engine's laws
+// put them, Sift keeps what its law says, and the inverse of a tap law finds the spacing that put the taps there.
+#include <hba/kit/sample_engine.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <cmath>
+
+namespace {
+
+using hba::kit::Kind;
+using hba::kit::ParamInfo;
+namespace engines = hba::kit::engines;
+namespace grid = hba::dsp::hit;
+
+enum Id : int { size, spacing, taps, partials, shift, low, high, sift, count };
+
+class FakeModel final : public hba::kit::Model {
+  public:
+    FakeModel() {
+        info_[size] = {.key = "size", .name = "Size", .min = 2.0f, .max = 250.0f, .def = 40.0f, .skew = 0.0f};
+        info_[spacing] = {.key = "spacing", .name = "Spacing", .min = 0.0f, .max = 1.0f};
+        info_[taps] = {.key = "taps", .name = "Taps", .kind = Kind::choice, .max = 7.0f};
+        info_[partials] = {.key = "partials", .name = "Partials", .min = 1.0f, .max = 128.0f, .def = 64.0f};
+        info_[shift] = {.key = "shift", .name = "Shift", .min = -1000.0f, .max = 1000.0f};
+        info_[low] = {.key = "low", .name = "Low", .min = 20.0f, .max = 20000.0f, .def = 20.0f, .skew = 0.0f};
+        info_[high] = {.key = "high", .name = "High", .min = 20.0f, .max = 20000.0f, .def = 20000.0f, .skew = 0.0f};
+        info_[sift] = {.key = "sift", .name = "Sift", .min = 0.0f, .max = 1.0f};
+        for (int i = 0; i < count; ++i)
+            values[static_cast<std::size_t>(i)] = info_[static_cast<std::size_t>(i)].def;
+    }
+    int paramCount() const override { return count; }
+    const ParamInfo& param(int id) const override { return info_[static_cast<std::size_t>(id)]; }
+    float get(int id) const override { return values[static_cast<std::size_t>(id)]; }
+    void begin(int) override {}
+    void set(int id, float real) override { values[static_cast<std::size_t>(id)] = real; }
+    void end(int) override {}
+    std::string format(int, float real) const override { return std::to_string(real); }
+    std::optional<float> parse(int, std::string_view) const override { return std::nullopt; }
+    std::string presetName() const override { return "Init"; }
+    std::vector<hba::kit::PresetInfo> presets() const override { return {}; }
+    void loadPreset(int) override {}
+    void stepPreset(int) override {}
+    void savePreset() override {}
+
+    std::array<float, count> values{};
+
+  private:
+    std::array<ParamInfo, count> info_{};
+};
+
+// A stand-in law: taps a quarter second apart at full spacing, whatever the size.
+double quarterSecond(double s, double) { return 0.25 * s; }
+
+} // namespace
+
+TEST_CASE("Sift keeps each frame's bins within its law's reach of the frame's loudest", "[kit][engines]") {
+    grid::Cells db{};
+    for (int c = 0; c < grid::kColumns; ++c)
+        for (int r = 0; r < grid::kRows; ++r)
+            db[static_cast<std::size_t>(c * grid::kRows + r)] = -static_cast<float>(r); // row 0 loudest
+    grid::Cells kept{};
+    engines::siftCells(db, 0.0, kept);
+    CHECK(kept == db);
+    engines::siftCells(db, 6.0, kept);
+    for (int c = 0; c < grid::kColumns; ++c)
+        for (int r = 0; r < grid::kRows; ++r) {
+            const auto i = static_cast<std::size_t>(c * grid::kRows + r);
+            CHECK(kept[i] == (r <= 6 ? db[i] : grid::kFloorDb));
+        }
+}
+
+TEST_CASE("A tap law's inverse finds the spacing that put the taps there, held to the range", "[kit][engines]") {
+    for (const double s : {0.0, 0.1, 0.37, 0.9, 1.0})
+        CHECK(engines::spacingFor(quarterSecond, quarterSecond(s, 0.04), 0.04, 0.0, 1.0) == Catch::Approx(s));
+    CHECK(engines::spacingFor(quarterSecond, -1.0, 0.04, 0.0, 1.0) == 0.0);
+    CHECK(engines::spacingFor(quarterSecond, 10.0, 0.04, 0.0, 1.0) == 1.0);
+    CHECK(engines::spacingFor({}, 0.1, 0.04, 0.0, 1.0) == 0.0);
+}
+
+TEST_CASE("A partial's loudest frame skips the frames it is silent in", "[kit][engines]") {
+    const engines::Partial p{{0.0f, 200.0f, 210.0f, 0.0f}, {0.9f, 0.4f, 0.6f, 1.0f}};
+    const auto peak = engines::loudest(p);
+    CHECK(peak.frame == 2);
+    CHECK(peak.hz == 210.0f);
+    CHECK(engines::loudest(engines::Partial{}).frame == -1);
+}
+
+TEST_CASE("Size and Spacing measure from Start, to the scale of the sound", "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[size] = 100.0f;  // 0.1 s
+    model.values[spacing] = 0.8f; // 0.2 s by the law
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.spacing = spacing;
+    setup.taps = taps;
+    setup.sound = [] { return engines::Sound{.seconds = 2.0, .start = 0.25f, .end = 0.9f}; };
+    setup.tapSeconds = quarterSecond;
+    engines::GranularPicture picture(ctx, setup);
+    picture.refresh();
+    auto& g = picture.graph();
+    CHECK(g.unitOf(0).x == Catch::Approx(0.25f + 0.1f / 2.0f));
+    CHECK(g.unitOf(1).x == Catch::Approx(0.25f + 0.2f / 2.0f));
+}
+
+TEST_CASE("Low and High sit at their frequencies; Shift on the strongest partial where it is loudest",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    const auto freq = hba::kit::hit::frequencyAxis();
+    model.values[low] = 120.0f;
+    model.values[high] = 8000.0f;
+    engines::SpectralSetup spectral;
+    spectral.low = low;
+    spectral.high = high;
+    spectral.sift = sift;
+    spectral.sound = [] { return engines::Sound{.seconds = 1.0}; };
+    engines::SpectralPicture sp(ctx, spectral);
+    sp.refresh();
+    CHECK(sp.graph().unitOf(0).y == Catch::Approx(freq.unit(120.0f)));
+    CHECK(sp.graph().unitOf(1).y == Catch::Approx(freq.unit(8000.0f)));
+    model.values[low] = 20.0f; // under the picture's floor: on its edge, not off it
+    CHECK(sp.graph().unitOf(0).y == 0.0f);
+
+    model.values[shift] = 150.0f;
+    engines::AdditiveSetup additive;
+    additive.partials = partials;
+    additive.shift = shift;
+    additive.sound = [] { return engines::Sound{.seconds = 1.0}; };
+    additive.model = [] {
+        engines::PartialModel m;
+        m.partials.push_back({{220.0f, 220.0f, 221.0f, 0.0f}, {0.5f, 1.0f, 0.7f, 0.0f}});
+        return m;
+    };
+    engines::AdditivePicture ap(ctx, additive);
+    ap.refresh();
+    const auto at = ap.graph().unitOf(1);
+    CHECK(at.x == Catch::Approx(1.5f / 4.0f));
+    CHECK(at.y == Catch::Approx(freq.unit(220.0f + 150.0f)));
+}
