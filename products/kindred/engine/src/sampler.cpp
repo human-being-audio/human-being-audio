@@ -278,7 +278,8 @@ PadPrint printPad(const PadAudio& a, const Pad& p, std::size_t first, std::size_
 
 enum Source : std::size_t { midi, mouse, beatClock, editor, sources };
 namespace {
-struct Edit {
+// Keep compare-exchange naturally aligned on libstdc++ as well as libc++.
+struct alignas(std::uint64_t) Edit {
     std::uint32_t serial{};
     std::uint8_t pad = kPads;
     EditCue cue{};

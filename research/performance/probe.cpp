@@ -107,8 +107,8 @@ struct Timing {
 struct Trial {
     const std::string role;
     const int rate, block, warmup, count;
-    const bool instrument =
-        role == "bass" || role == "chord" || role == "kick" || role == "snare" || role == "sequence" || role == "audition";
+    const bool instrument = role == "bass" || role == "chord" || role == "kick" || role == "snare" ||
+                            role == "sequence" || role == "audition";
     const bool key = role == "sidechain";
     Transport transport;
     AudioBuffer<float> audio{key ? 4 : 2, block};
