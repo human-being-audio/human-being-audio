@@ -46,7 +46,10 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 export const MUTATES: readonly ProductSlug[] = [
   "aperture",
   "catenary",
+  "conduit",
+  "continuum",
   "coriolis",
+  "crestline",
   "cutline",
   "datum",
   "diptych",

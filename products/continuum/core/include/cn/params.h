@@ -253,6 +253,8 @@ struct ParamSpec {
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 constexpr ParamSpec makeCont(ParamId id, std::string_view key, std::string_view name, Section sec, float min, float max,
@@ -282,6 +284,11 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
                                bool automatable = true) {
     return {id,   key,        name,           sec,         ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
             1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
+}
+
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
 }
 
 namespace detail {
@@ -390,52 +397,56 @@ inline constexpr ParamSpec kFixedRows[]{
              ModScale::none),
 
     // Bank 1 (8..15): Glide
-    makeCont(ParamId::morph, "morph", "Morph", Section::glide, 0.0f, 1.0f, 1.0f, Unit::percent),
-    makeCont(ParamId::glide, "glide", "Glide", Section::glide, 0.0f, 2000.0f, 90.0f, Unit::ms, 0.35f),
-    makeCont(ParamId::reach, "reach", "Reach", Section::glide, 0.25f, 12.0f, 1.5f, Unit::semitones, 0.0f),
-    makeCont(ParamId::focus, "focus", "Focus", Section::glide, 0.0f, 1.0f, 0.4f, Unit::percent),
-    makeCont(ParamId::shift, "shift", "Shift", Section::glide, -24.0f, 24.0f, 0.0f, Unit::semitones, 1.0f, true,
-             ModScale::linear, 24.0f),
-    makeCont(ParamId::stretch, "stretch", "Stretch", Section::glide, -1.0f, 1.0f, 0.0f, Unit::percent),
-    makeCont(ParamId::formant, "formant", "Formant", Section::glide, 0.0f, 1.0f, 0.0f, Unit::percent),
-    makeCont(ParamId::detune, "detune", "Detune", Section::glide, 0.0f, 50.0f, 0.0f, Unit::cents),
+    mutates(0.35f, makeCont(ParamId::morph, "morph", "Morph", Section::glide, 0.0f, 1.0f, 1.0f, Unit::percent)),
+    mutates(0.35f, makeCont(ParamId::glide, "glide", "Glide", Section::glide, 0.0f, 2000.0f, 90.0f, Unit::ms, 0.35f)),
+    mutates(0.35f,
+            makeCont(ParamId::reach, "reach", "Reach", Section::glide, 0.25f, 12.0f, 1.5f, Unit::semitones, 0.0f)),
+    mutates(0.35f, makeCont(ParamId::focus, "focus", "Focus", Section::glide, 0.0f, 1.0f, 0.4f, Unit::percent)),
+    mutates(0.25f, makeCont(ParamId::shift, "shift", "Shift", Section::glide, -24.0f, 24.0f, 0.0f, Unit::semitones,
+                            1.0f, true, ModScale::linear, 24.0f)),
+    mutates(0.35f, makeCont(ParamId::stretch, "stretch", "Stretch", Section::glide, -1.0f, 1.0f, 0.0f, Unit::percent)),
+    mutates(0.35f, makeCont(ParamId::formant, "formant", "Formant", Section::glide, 0.0f, 1.0f, 0.0f, Unit::percent)),
+    mutates(0.35f, makeCont(ParamId::detune, "detune", "Detune", Section::glide, 0.0f, 50.0f, 0.0f, Unit::cents)),
 
     // Bank 2 (16..23): Target
     makeChoice(ParamId::target, "target", "Target", Section::target, choices::target, 0),
     makeChoice(ParamId::root, "root", "Root", Section::target, choices::root, 0),
     makeChoice(ParamId::notes, "notes", "Notes", Section::target, choices::notes, 2),
     makeChoice(ParamId::octave, "octave", "Octave", Section::target, choices::octave, 1),
-    makeCont(ParamId::odd, "odd", "Odd", Section::target, 0.0f, 1.0f, 0.0f, Unit::percent),
+    mutates(0.35f, makeCont(ParamId::odd, "odd", "Odd", Section::target, 0.0f, 1.0f, 0.0f, Unit::percent)),
     makeToggle(ParamId::follow, "follow", "MIDI Notes", Section::target, true),
     makeToggle(ParamId::hold, "hold", "Hold", Section::target, false),
-    makeCont(ParamId::texture, "texture", "Texture", Section::target, 0.0f, 1.0f, 1.0f, Unit::percent),
+    mutates(0.32f, makeCont(ParamId::texture, "texture", "Texture", Section::target, 0.0f, 1.0f, 1.0f, Unit::percent)),
 
     // Bank 3 (24..31): Stack
-    makeCont(ParamId::stack, "stack", "Stack", Section::stack, 0.0f, 1.0f, 0.0f, Unit::percent),
-    makeChoice(ParamId::voicing, "voicing", "Voicing", Section::stack, choices::voicing, 0),
-    makeChoice(ParamId::stackRegister, "stackRegister", "Register", Section::stack, choices::stackRegister, 1),
-    makeCont(ParamId::spread, "spread", "Spread", Section::stack, 0.0f, 1.0f, 0.6f, Unit::percent),
-    makeCont(ParamId::bloom, "bloom", "Bloom", Section::stack, 0.0f, 4000.0f, 150.0f, Unit::ms, 0.35f),
-    makeCont(ParamId::strum, "strum", "Strum", Section::stack, 0.0f, 500.0f, 0.0f, Unit::ms, 0.5f),
-    makeCont(ParamId::drift, "drift", "Drift", Section::stack, 0.0f, 50.0f, 0.0f, Unit::cents),
-    makeCont(ParamId::shade, "shade", "Shade", Section::stack, -12.0f, 6.0f, 0.0f, Unit::dB),
+    mutates(0.32f, makeCont(ParamId::stack, "stack", "Stack", Section::stack, 0.0f, 1.0f, 0.0f, Unit::percent)),
+    mutates(0.25f, makeChoice(ParamId::voicing, "voicing", "Voicing", Section::stack, choices::voicing, 0)),
+    mutates(0.25f,
+            makeChoice(ParamId::stackRegister, "stackRegister", "Register", Section::stack, choices::stackRegister, 1)),
+    mutates(0.35f, makeCont(ParamId::spread, "spread", "Spread", Section::stack, 0.0f, 1.0f, 0.6f, Unit::percent)),
+    mutates(0.35f, makeCont(ParamId::bloom, "bloom", "Bloom", Section::stack, 0.0f, 4000.0f, 150.0f, Unit::ms, 0.35f)),
+    mutates(0.35f, makeCont(ParamId::strum, "strum", "Strum", Section::stack, 0.0f, 500.0f, 0.0f, Unit::ms, 0.5f)),
+    mutates(0.35f, makeCont(ParamId::drift, "drift", "Drift", Section::stack, 0.0f, 50.0f, 0.0f, Unit::cents)),
+    mutates(0.28f, makeCont(ParamId::shade, "shade", "Shade", Section::stack, -12.0f, 6.0f, 0.0f, Unit::dB)),
 
     // Bank 4 (32..39): Echo
-    makeCont(ParamId::echo, "echo", "Echo", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent),
-    makeChoice(ParamId::echoTime, "echoTime", "Echo Time", Section::echo, choices::echoTime, 4),
-    makeCont(ParamId::feedback, "echoFeedback", "Feedback", Section::echo, 0.0f, 0.9f, 0.45f, Unit::percent),
-    makeCont(ParamId::resolve, "resolve", "Resolve", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent),
-    makeCont(ParamId::climb, "climb", "Climb", Section::echo, -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f, true,
-             ModScale::linear, 12.0f),
-    makeCont(ParamId::echoTilt, "echoTilt", "Echo Tilt", Section::echo, -12.0f, 12.0f, -3.0f, Unit::dB),
-    makeCont(ParamId::pingPong, "pingPong", "Ping-Pong", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent),
+    mutates(0.30f, makeCont(ParamId::echo, "echo", "Echo", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent)),
+    mutates(0.25f, makeChoice(ParamId::echoTime, "echoTime", "Echo Time", Section::echo, choices::echoTime, 4)),
+    mutates(0.28f,
+            makeCont(ParamId::feedback, "echoFeedback", "Feedback", Section::echo, 0.0f, 0.9f, 0.45f, Unit::percent)),
+    mutates(0.35f, makeCont(ParamId::resolve, "resolve", "Resolve", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent)),
+    mutates(0.30f, makeCont(ParamId::climb, "climb", "Climb", Section::echo, -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f,
+                            true, ModScale::linear, 12.0f)),
+    mutates(0.30f, makeCont(ParamId::echoTilt, "echoTilt", "Echo Tilt", Section::echo, -12.0f, 12.0f, -3.0f, Unit::dB)),
+    mutates(0.35f,
+            makeCont(ParamId::pingPong, "pingPong", "Ping-Pong", Section::echo, 0.0f, 1.0f, 0.5f, Unit::percent)),
     makeCont(ParamId::duck, "duck", "Duck", Section::echo, 0.0f, 1.0f, 0.0f, Unit::percent),
 
     // Bank 5 (40..47): Output
     makeToggle(ParamId::guard, "guard", "Low Guard", Section::output, true),
     makeCont(ParamId::guardHz, "guardHz", "Guard Below", Section::output, 40.0f, 300.0f, 110.0f, Unit::hz, 0.0f),
-    makeCont(ParamId::tilt, "tilt", "Tilt", Section::output, -12.0f, 12.0f, 0.0f, Unit::dB),
-    makeCont(ParamId::width, "width", "Width", Section::output, 0.0f, 2.0f, 1.0f, Unit::percent),
+    mutates(0.28f, makeCont(ParamId::tilt, "tilt", "Tilt", Section::output, -12.0f, 12.0f, 0.0f, Unit::dB)),
+    mutates(0.25f, makeCont(ParamId::width, "width", "Width", Section::output, 0.0f, 2.0f, 1.0f, Unit::percent)),
     makeCont(ParamId::mix, "mix", "Mix", Section::output, 0.0f, 1.0f, 1.0f, Unit::percent),
     makeCont(ParamId::outputGain, "outputGain", "Output", Section::output, -24.0f, 12.0f, 0.0f, Unit::dB),
     makeToggle(ParamId::limit, "limit", "Limiter", Section::output, true),
@@ -443,7 +454,8 @@ inline constexpr ParamSpec kFixedRows[]{
              ModScale::none),
 
     // Setup (not automatable)
-    makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f, false),
+    mutates(0.25f, makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f,
+                            false)),
     makeChoice(ParamId::audition, "audition", "Audition", Section::output, choices::audition, 0, false),
     // The pitch classes of a Custom Notes target, bit 0 its root: what dragging the Field's lanes or clicking its keys
     // makes. A Major triad until then.
