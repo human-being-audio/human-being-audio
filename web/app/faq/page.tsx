@@ -16,7 +16,12 @@ import {
   TRADEMARKS,
 } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
-import { ALL_FORMATS, formatNames } from "../../lib/requirements.ts";
+import {
+  ALL_FORMATS,
+  formatNames,
+  HOST_VERIFICATION,
+  TROUBLESHOOTING_PATH,
+} from "../../lib/requirements.ts";
 import {
   BUNDLE,
   CREDIT_DAYS,
@@ -103,9 +108,30 @@ const FaqPage = () => {
           <Question id="pro-tools" question="Does it work in Pro Tools?">
             <p>
               No. There is no AAX version, the format Pro Tools loads. The
-              plugins load in any host that takes {pluginFormats}, and each
-              plugin also comes as a standalone app. If you need AAX, tell us at{" "}
-              {email}.
+              plugins target {pluginFormats}, and each plugin also comes as a
+              standalone app. If you need AAX, tell us at {email}.
+            </p>
+          </Question>
+
+          <Question id="hosts" question="Which hosts are tested?">
+            <p>
+              We record every product’s editor footage directly in{" "}
+              <b>Ableton Live 12 on macOS</b>, and every release runs automated
+              format checks on macOS, Windows and Ubuntu before it ships:
+            </p>
+            <ul>
+              {HOST_VERIFICATION.map(({ scope, detail }) => (
+                <li key={scope}>
+                  <b>{scope}</b>: {detail}
+                </li>
+              ))}
+            </ul>
+            <p>
+              Other VST3, Audio Unit and CLAP hosts (such as Logic Pro, REAPER,
+              Bitwig Studio, Cubase, FL Studio and Studio One) are not manually
+              checked before each release and rely on spec compliance and the
+              validators above. If a plugin doesn’t show up in your host, see{" "}
+              <Link href={TROUBLESHOOTING_PATH}>host troubleshooting</Link>.
             </p>
           </Question>
 

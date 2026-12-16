@@ -228,3 +228,24 @@ void test("the copyright line names the founder the site names", () => {
     "app/layout.tsx: the footer must carry the copyright line"
   );
 });
+
+void test("the privacy page documents the checkout cookie and support covers host troubleshooting and tested hosts", () => {
+  const privacy = readPage("privacy/page.tsx");
+  assert.ok(
+    privacy.includes("BUYER_COOKIE"),
+    "app/privacy/page.tsx must document the strictly necessary hba_buyer checkout cookie"
+  );
+  const support = readPage("support/page.tsx");
+  for (const needle of [
+    "AudioComponentRegistrar",
+    "SmartScreen",
+    "vulkaninfo",
+    "CLAP_FOLDERS",
+    "HOST_VERIFICATION",
+  ]) {
+    assert.ok(
+      support.includes(needle),
+      `app/support/page.tsx must cover ${needle}`
+    );
+  }
+});

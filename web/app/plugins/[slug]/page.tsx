@@ -20,7 +20,13 @@ import { INTRO_PRICE_NOTE } from "../../../lib/legal.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import type { ProductMediaEntry } from "../../../lib/media.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
-import { pageMeta, pluginCard, priceTag } from "../../../lib/metadata.ts";
+import {
+  pageMeta,
+  pluginCard,
+  priceTag,
+  productPageDescription,
+  productPageTitle,
+} from "../../../lib/metadata.ts";
 import type { ProductPresetBank } from "../../../lib/presets.ts";
 import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
@@ -46,6 +52,7 @@ import {
   breadcrumbJsonLd,
   pluginPath,
   productJsonLd,
+  videoJsonLd,
 } from "../../../lib/structured-data.ts";
 import { readKnownIssues } from "../../../server/known-issues.ts";
 import { readProductReleaseForPage } from "../../../server/releases.ts";
@@ -95,8 +102,8 @@ export const generateMetadata = async ({
   const product = PRODUCTS_BY_SLUG[slug];
   return {
     ...pageMeta(pluginPath(product.slug), pluginCard(product)),
-    description: `${product.tagline} ${priceTag(product)}, open source: ${formatNames(ALL_FORMATS)} for ${SYSTEM_NAMES.slice(0, -1).join(", ")} and ${SYSTEM_NAMES.at(-1) ?? ""}.`,
-    title: `${product.name} · ${product.kind}`,
+    description: productPageDescription(product),
+    title: productPageTitle(product),
   };
 };
 
@@ -497,12 +504,30 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     unavailable: productUnavailable,
   });
 
+  const demoVideo = media?.video;
+  const demoSource =
+    demoVideo?.sources.find(({ src }) => src.endsWith(".mp4")) ??
+    demoVideo?.sources[0];
+
   return (
     <main id="main">
       <JsonLd
         data={[
           productJsonLd(product, release, picture, productUnavailable),
           breadcrumbJsonLd(product),
+          ...(demoVideo !== undefined && demoSource !== undefined
+            ? [
+                videoJsonLd({
+                  contentUrl: demoSource.src,
+                  description: demoVideo.caption,
+                  durationSeconds: demoVideo.seconds,
+                  name: demoVideo.title,
+                  pageUrl: pluginPath(slug),
+                  thumbnailUrl: demoVideo.poster,
+                  uploadDate: release?.date ?? release?.firstDate,
+                }),
+              ]
+            : []),
         ]}
       />
       <article

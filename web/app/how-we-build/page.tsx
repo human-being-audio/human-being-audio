@@ -17,7 +17,7 @@ import "./how-we-build.css";
 export const metadata: Metadata = {
   ...pageMeta("/how-we-build"),
   description:
-    "How Human Being Audio’s plugins are made with AI coding agents and checked by people: what every change and every release is tested with, the results per plugin, credits and support.",
+    "How Human Being Audio builds plugins with AI agents and human review: automated tests, per-plugin verification results, credits and support.",
   title: "How we build",
 };
 

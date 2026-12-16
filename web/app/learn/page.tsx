@@ -13,7 +13,8 @@ import "./learn.css";
 import "./blind-corner/track.css";
 
 export const metadata: Metadata = {
-  ...pageMeta("/learn"),
+  // Uses app/learn/opengraph-image.tsx directly.
+  ...pageMeta("/learn", null),
   title: "Field Guides",
   description:
     "Build a drum and bass track in Ableton Live, test your ears and explore the code behind eight playable lessons.",

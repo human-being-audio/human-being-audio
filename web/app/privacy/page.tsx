@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
+import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import {
   formatDate,
   GITHUB_PRIVACY,
@@ -134,6 +135,13 @@ const PrivacyPage = async () => {
               These go to the same Vercel Web Analytics with the same details as
               a visit, and nothing more: no name, email address or payment
               details.
+            </p>
+            <p>
+              When you press Buy, our server sets one strictly necessary{" "}
+              <code>HttpOnly</code> cookie (<code>{BUYER_COOKIE}</code>) for 24
+              hours, scoped to <code>/thanks</code>, so only the browser that
+              started the checkout can open your download link when Polar sends
+              you back there.
             </p>
             <p>
               Links we post elsewhere carry tags in their address that say where

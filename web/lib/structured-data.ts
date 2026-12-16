@@ -1,11 +1,14 @@
-// schema.org JSON-LD for the catalogue and each plug-in page: what search engines show as the
-// product's name, price, platforms and version. Built from the same data the pages render.
+// schema.org JSON-LD for the catalogue, plug-in pages, and films: what search engines show as the
+// product's name, price, platforms, video and version. Built from the same data the pages render.
 import { PLATFORMS, STUDIO, STUDIO_CHANNELS } from "./catalog.ts";
 import type { Product, StudioChannel } from "./catalog.ts";
 import type { ProductRelease } from "./releases.ts";
 
 const absolute = (path: string): string => new URL(path, STUDIO.website).href;
 export const pluginPath = (slug: string): string => `/plugins/${slug}`;
+
+// Commit date of #470, when all eight playable Field Guide films were published.
+export const FIELD_GUIDE_UPLOAD_DATE = "2026-12-12";
 
 const logo = {
   "@type": "ImageObject",
@@ -35,11 +38,18 @@ export const organizationJsonLd = (): Record<string, unknown> => ({
 const nonEmpty = (value: string | undefined): string | undefined =>
   value !== undefined && value.length > 0 ? value : undefined;
 
+const isoDuration = (totalSeconds: number): string => {
+  const whole = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(whole / 60);
+  const seconds = whole % 60;
+  return minutes > 0 ? `PT${minutes}M${seconds}S` : `PT${seconds}S`;
+};
+
 // `price` is the catalogue price (studio.json), whether or not this deployment's store is open:
-// free plug-ins offer at 0, paid ones at their price. It is offered as its card offers it: with a
-// public release, or while the release feed can't be read (an outage never takes Buy away). With
-// no release there is no offer, as nothing is sold as a pre-order. Ratings are intentionally
-// omitted until real user reviews exist.
+// free plug-ins offer at 0 (and expose downloadUrl), paid ones at their price. It is offered as
+// its card offers it: with a public release, or while the release feed can't be read (an outage
+// never takes Buy away). With no release there is no offer, as nothing is sold as a pre-order.
+// Ratings are intentionally omitted until real user reviews exist.
 export const productJsonLd = (
   product: Product,
   release: ProductRelease | undefined,
@@ -49,6 +59,8 @@ export const productJsonLd = (
   const url = absolute(pluginPath(product.slug));
   const modified = nonEmpty(release?.date);
   const firstPublished = nonEmpty(release?.firstDate) ?? modified;
+  const downloadUrl =
+    product.tier === "free" ? nonEmpty(release?.url) : undefined;
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -57,6 +69,7 @@ export const productJsonLd = (
     dateModified: modified,
     datePublished: firstPublished,
     description: product.tagline,
+    ...(downloadUrl === undefined ? {} : { downloadUrl }),
     image:
       image !== undefined && image.length > 0 ? absolute(image) : undefined,
     isAccessibleForFree: product.tier === "free",
@@ -80,6 +93,41 @@ export const productJsonLd = (
   };
 };
 
+export interface VideoJsonLdInput {
+  readonly contentUrl: string;
+  readonly description: string;
+  readonly durationSeconds: number;
+  readonly name: string;
+  readonly pageUrl?: string | undefined;
+  readonly thumbnailUrl: string;
+  readonly uploadDate?: string | undefined;
+}
+
+export const videoJsonLd = ({
+  contentUrl,
+  description,
+  durationSeconds,
+  name,
+  pageUrl,
+  thumbnailUrl,
+  uploadDate,
+}: VideoJsonLdInput): Record<string, unknown> => {
+  const published = nonEmpty(uploadDate);
+  const page = nonEmpty(pageUrl);
+  return {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    contentUrl: absolute(contentUrl),
+    description,
+    duration: isoDuration(durationSeconds),
+    name,
+    publisher,
+    thumbnailUrl: absolute(thumbnailUrl),
+    ...(published === undefined ? {} : { uploadDate: published }),
+    ...(page === undefined ? {} : { url: absolute(page) }),
+  };
+};
+
 export const breadcrumbJsonLd = (
   product: Pick<Product, "name" | "slug">
 ): Record<string, unknown> => ({
@@ -88,15 +136,21 @@ export const breadcrumbJsonLd = (
   itemListElement: [
     {
       "@type": "ListItem",
+      item: absolute("/"),
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
       item: absolute("/#plugins"),
       name: "Plugins",
-      position: 1,
+      position: 2,
     },
     {
       "@type": "ListItem",
       item: absolute(pluginPath(product.slug)),
       name: product.name,
-      position: 2,
+      position: 3,
     },
   ],
 });
