@@ -301,6 +301,9 @@ class BenefitTests(unittest.TestCase):
 
 
 class PublicTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def test_the_public_issue_names_no_polar_id_and_quotes_no_answer(self):
         # The repository is public, and so are its issues and Actions logs.
         ids = {MAPPING["cutline"], *FILES, *BENEFIT["properties"]["files"]}

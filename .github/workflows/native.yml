@@ -44,13 +44,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # Only the planner reads the lessons' native source links. Leave media out of this checkout.
+          # The planner reads the lessons' native source links, and the factory's tests the website's
+          # switch for paid plug-ins (factory/catalog.py). Leave media out of this checkout.
           sparse-checkout: |
             /*
             !/web/*
             /web/lib/
             !/web/lib/*
             /web/lib/practice.ts
+            /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
       - name: Stop if the merge queue has dropped this build
