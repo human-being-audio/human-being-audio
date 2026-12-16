@@ -5,7 +5,10 @@ add_library(kd_engine STATIC
     include/kd/envelope.h
     src/engine.cpp
     src/sampler.cpp
-    src/convert.h)
+    src/convert.h
+    src/band_read.h
+    src/seam.h
+    src/interim_grains.h)
 
 target_include_directories(kd_engine PUBLIC include)
 target_compile_features(kd_engine PUBLIC cxx_std_20)
