@@ -67,10 +67,12 @@ void drawLock(visage::Canvas& canvas, float x, float y, float h, unsigned colour
     canvas.rectangle(x + (w + shackle) * 0.5f - th, y + shackle * 0.5f, th, h - body - shackle * 0.5f + th);
 }
 
-// A pad as a plate: its number, role and note; its sound's waveform with the part it plays lit (and the play head
-// while it sounds); the sound's name; and its sixteen steps of the pattern. A press plays it (harder nearer the top)
-// and opens its page; drag it onto another pad to swap them, or out of the window for its print as a WAV; drop a
-// sound from the map or a file from outside on it; right-click for the rest.
+// A pad as a plate: its number, role and note; mute and solo (lit while on, offered while the pointer is on the
+// plate; M and S with the keyboard's focus); its sound's waveform with the part it plays lit (and the play head while
+// it sounds), faint while the pad is silenced; the sound's name, with its engine and choke group marked; and its
+// sixteen steps of the pattern. A press plays it (harder nearer the top) and opens its page; drag it onto another pad
+// to swap them, or out of the window for its print as a WAV; drop a sound from the map or a file from outside on it;
+// right-click for the rest.
 class PadPlate final : public visage::Frame, public Live, public hba::ui::ActionControl {
   public:
     PadPlate(Context& ctx, int pad, std::function<int(visage::Point)> padAt)
@@ -133,14 +135,29 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         // The number, the role, and the lock or the note.
         tabular(canvas, ctx_, std::to_string(pad_ + 1), in, px(5.0f), px(13.0f), 9.5f, open ? 1.0f : 0.5f,
                 Weight::semibold, visage::Font::kLeft, 0.0f, open ? t.accent : hba::kit::kInk);
-        const float roleX = in + px(11.0f), roleW = hba::kit::capsWidth(ctx_, kPadNames[i], 8.5f);
-        caps(canvas, ctx_, kPadNames[i], roleX, px(5.0f), px(13.0f), open ? 0.85f : 0.55f, 8.5f);
-        // The lock, or the note it plays from MIDI where the role leaves room for it.
+        // The role fits beside the lock and the lit chips; chips offered on a hover draw over its end instead, so a
+        // hover never changes it.
+        const bool muted = on(PadField::mute), soloed = on(PadField::solo);
+        const float offer = hover_.value;
+        const Chips c = chips();
+        const float roleX = in + px(11.0f);
+        const float roleEnd = (muted || soloed ? c.mute.x() - px(4.0f) : w - in) - (ps.locked ? px(14.0f) : 0.0f);
+        const std::string role = fitRole(w - in - roleX, roleEnd - roleX);
+        const float roleW = hba::kit::capsWidth(ctx_, role, 8.5f);
+        caps(canvas, ctx_, role, roleX, px(5.0f), px(13.0f), open ? 0.85f : 0.55f, 8.5f);
+        // Mute and solo at the right while either is on or the pointer is on the plate; then the lock, or the note
+        // it plays from MIDI where the role leaves room for it.
+        float right = w - in;
+        if (muted || soloed || offer > 0.01f) {
+            drawChip(canvas, c.mute, "M", muted, offer, t.inkA(0.85f));
+            drawChip(canvas, c.solo, "S", soloed, offer, t.accent);
+            right = c.mute.x() - px(5.0f);
+        }
         const float noteW = hba::kit::capsWidth(ctx_, padNote(pad_), 8.0f);
         if (ps.locked)
-            drawLock(canvas, w - in - px(8.0f), px(6.5f), px(10.0f), t.inkA(0.75f), std::max(1.0f, px(1.2f)));
-        else if (roleX + roleW + px(8.0f) + noteW <= w - in)
-            caps(canvas, ctx_, padNote(pad_), w - in - noteW, px(5.0f), px(13.0f), 0.3f, 8.0f, visage::Font::kLeft,
+            drawLock(canvas, right - px(8.0f), px(6.5f), px(10.0f), t.inkA(0.75f), std::max(1.0f, px(1.2f)));
+        else if (right == w - in && roleX + roleW + px(8.0f) + noteW <= right)
+            caps(canvas, ctx_, padNote(pad_), right - noteW, px(5.0f), px(13.0f), 0.3f, 8.0f, visage::Font::kLeft,
                  noteW);
 
         const float waveY = px(22.0f), waveH = h - px(22.0f) - px(30.0f);
@@ -150,8 +167,10 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         } else {
             drawWave(canvas, ps, colour, in, waveY, w - 2.0f * in, waveH, level);
         }
+        // The engine and the choke group, marked in the waveform's top corner under mute and solo.
+        drawMarks(canvas, w - in, waveY, px(12.0f));
         const std::string name = ps.empty() ? "" : hba::kit::fitText(ctx_, ps.name, w - 2.0f * in, 10.5f);
-        text(canvas, ctx_, name, in, h - px(28.0f), w - 2.0f * in, px(14.0f), 10.5f, 0.82f);
+        text(canvas, ctx_, name, in, h - px(28.0f), w - 2.0f * in, px(14.0f), 10.5f, silenced() ? 0.45f : 0.82f);
         drawSteps(canvas, ps, in, h - px(10.0f), w - 2.0f * in);
         if (focusCue_.visible)
             hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
@@ -165,6 +184,11 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             return;
         if (e.shouldTriggerPopup()) {
             openMenu(e.position);
+            return;
+        }
+        const Chips c = chips();
+        if (c.mute.contains(e.position) || c.solo.contains(e.position)) {
+            toggle(c.mute.contains(e.position) ? PadField::mute : PadField::solo);
             return;
         }
         press_ = e.position;
@@ -217,8 +241,15 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     // the host's (Space its transport).
     bool keyPress(const visage::KeyEvent& key) override {
         using visage::KeyCode;
+        if (key.isMainModifier() || focusCue_.byClick)
+            return false;
+        if ((key.keyCode() == KeyCode::M || key.keyCode() == KeyCode::S) && !key.isRepeat()) {
+            focusCue_.keyboardUsed();
+            toggle(key.keyCode() == KeyCode::M ? PadField::mute : PadField::solo);
+            return true;
+        }
         const bool plays = key.keyCode() == KeyCode::Return || key.keyCode() == KeyCode::Space;
-        if (!plays || key.isMainModifier() || focusCue_.byClick)
+        if (!plays)
             return false;
         focusCue_.keyboardUsed();
         if (!key.isRepeat() && !keyHeld_) {
@@ -266,6 +297,13 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         const PadSound ps = ctx_.model.padSound(pad_);
         std::string n = std::to_string(pad_ + 1) + " " + std::string(kPadNames[static_cast<std::size_t>(pad_)]) +
                         " pad, " + (ps.empty() ? std::string("empty") : ps.name) + (ps.locked ? ", locked" : "");
+        const auto engine = static_cast<std::size_t>(choiceOf(PadField::engine));
+        if (engine > 0)
+            n += ", " + std::string(choices::engine[std::min(engine, choices::engine.size() - 1)]);
+        if (const int choke = choiceOf(PadField::choke); choke > 0)
+            n += ", choke group " + std::to_string(choke);
+        n += on(PadField::mute) ? ", muted" : "";
+        n += on(PadField::solo) ? ", soloed" : "";
         if (n != name())
             setName(std::move(n));
     }
@@ -274,6 +312,126 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     enum Item { play = 1, showInMap, newSound, lock, copy, paste, clear, reveal, copyPath, swapBase = 100 };
 
     float px(float v) const { return ctx_.px(v); }
+
+    int idOf(PadField f) const { return static_cast<int>(padParam(pad_, f)); }
+    bool on(PadField f) const { return ctx_.model.get(idOf(f)) >= 0.5f; }
+    int choiceOf(PadField f) const { return static_cast<int>(std::lround(ctx_.model.get(idOf(f)))); }
+    bool anySolo() const {
+        for (int p = 0; p < kPadCount; ++p)
+            if (ctx_.model.get(static_cast<int>(padParam(p, PadField::solo))) >= 0.5f)
+                return true;
+        return false;
+    }
+    // What the sampler plays: while any pad is soloed, exactly the soloed pads; otherwise every pad not muted.
+    bool silenced() const { return anySolo() ? !on(PadField::solo) : on(PadField::mute); }
+
+    // One click, one undo step.
+    void toggle(PadField f) {
+        const int id = idOf(f);
+        const float next = on(f) ? 0.0f : 1.0f;
+        ctx_.model.begin(id);
+        ctx_.model.set(id, next);
+        ctx_.model.end(id);
+        sync();
+        redraw();
+    }
+
+    // The pad's role as it fits: whole while every pad's role fits a plate's whole `width` (so all nine make the same
+    // choice), else with a first word cut short ("CL. HAT", "OP. HAT"); then nothing where it still does not fit
+    // `room`, what this plate's lock and lit chips leave (the number and the plate's accessible name still say which
+    // pad it is).
+    std::string fitRole(float width, float room) const {
+        const auto cut = [](std::string_view name) { // a numbered role ("Flex 2") keeps its word
+            const auto space = name.find(' ');
+            const bool numbered = space != std::string_view::npos && space + 1 < name.size() &&
+                                  name[space + 1] >= '0' && name[space + 1] <= '9';
+            return space == std::string_view::npos || space <= 2 || numbered
+                       ? std::string(name)
+                       : std::string(name.substr(0, 2)) + "." + std::string(name.substr(space));
+        };
+        bool allWhole = true;
+        for (const auto name : kPadNames)
+            allWhole = allWhole && hba::kit::capsWidth(ctx_, name, 8.5f) <= width;
+        const auto name = kPadNames[static_cast<std::size_t>(pad_)];
+        std::string role = allWhole ? std::string(name) : cut(name);
+        return hba::kit::capsWidth(ctx_, role, 8.5f) <= room ? role : std::string();
+    }
+
+    struct Chips {
+        visage::Bounds mute, solo;
+    };
+    Chips chips() const {
+        const float cw = px(15.0f), ch = px(13.0f), y = px(4.5f);
+        const float sx = width() - px(6.0f) - cw;
+        return {{sx - px(3.0f) - cw, y, cw, ch}, {sx, y, cw, ch}};
+    }
+    void drawChip(visage::Canvas& canvas, const visage::Bounds& b, const char* letter, bool lit, float offer,
+                  unsigned colour) const {
+        const auto& t = ctx_.theme;
+        const float r = px(2.5f);
+        if (lit) {
+            canvas.setColor(colour);
+            canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), r);
+            text(canvas, ctx_, letter, b.x(), b.y(), b.width(), b.height(), 8.5f, 1.0f, Weight::semibold,
+                 visage::Font::kCenter, 0xff0d0d10u);
+            return;
+        }
+        if (offer <= 0.01f)
+            return;
+        canvas.setColor(hba::ui::colour::withAlpha(0xff121215u, offer));
+        canvas.roundedRectangle(b.x() - px(3.0f), b.y(), b.width() + px(3.0f), b.height(), r);
+        canvas.setColor(t.inkA(0.28f * offer));
+        canvas.roundedRectangleBorder(b.x(), b.y(), b.width(), b.height(), r, std::max(1.0f, px(1.0f)));
+        text(canvas, ctx_, letter, b.x(), b.y(), b.width(), b.height(), 8.5f, 0.6f * offer, Weight::semibold,
+             visage::Font::kCenter);
+    }
+
+    // The engine as a glyph that echoes its picture (grains, partials, a spectrum; Classic has none) and the choke
+    // group, right-aligned at `right` on a line `h` high from `y`, on a faint backing so they read over the wave.
+    void drawMarks(visage::Canvas& canvas, float right, float y, float h) const {
+        const auto& t = ctx_.theme;
+        const int choke = choiceOf(PadField::choke);
+        const auto engine = static_cast<PadEngine>(choiceOf(PadField::engine));
+        if (choke <= 0 && engine == PadEngine::classic)
+            return;
+        const std::string label = choke > 0 ? "CH" + std::to_string(choke) : std::string();
+        const float lw = label.empty() ? 0.0f : hba::kit::capsWidth(ctx_, label, 7.5f);
+        const float gw = engine == PadEngine::classic ? 0.0f : px(11.0f),
+                    between = lw > 0.0f && gw > 0.0f ? px(5.0f) : 0.0f;
+        const float pad = px(3.0f), total = gw + between + lw;
+        canvas.setColor(t.bgA(0.7f));
+        canvas.roundedRectangle(right - total - pad, y, total + 2.0f * pad, h, px(2.5f));
+        if (lw > 0.0f)
+            caps(canvas, ctx_, label, right - lw, y, h, 0.6f, 7.5f, visage::Font::kLeft, lw);
+        if (engine == PadEngine::classic)
+            return;
+        const unsigned ink = t.inkA(0.7f);
+        const float gh = px(7.0f), gx = right - total, gy = y + (h - gh) * 0.5f;
+        const float th = std::max(1.0f, px(1.1f));
+        canvas.setColor(ink);
+        switch (engine) {
+        case PadEngine::granular: // grains: three short windows, overlapping
+            for (int i = 0; i < 3; ++i) {
+                const float cx = gx + gw * (0.2f + 0.3f * static_cast<float>(i)), rr = px(1.6f);
+                canvas.circle(cx - rr, gy + gh * (i == 1 ? 0.25f : 0.6f) - rr, rr * 2.0f);
+            }
+            break;
+        case PadEngine::additive: // partials: lines stacked, shorter as they rise
+            for (int i = 0; i < 3; ++i)
+                canvas.rectangle(gx, gy + gh - th - static_cast<float>(i) * gh * 0.4f,
+                                 gw * (1.0f - 0.3f * static_cast<float>(i)), th);
+            break;
+        case PadEngine::spectral: // a spectrum: bars of a few heights
+        default: {
+            constexpr std::array<float, 4> heights{0.55f, 1.0f, 0.7f, 0.4f};
+            const float bw = gw / 4.0f;
+            for (std::size_t i = 0; i < heights.size(); ++i)
+                canvas.rectangle(gx + bw * static_cast<float>(i), gy + gh * (1.0f - heights[i]), bw - th * 0.6f,
+                                 gh * heights[i]);
+            break;
+        }
+        }
+    }
 
     void endCarry() {
         if (ctx_.carriedPad == pad_) {
@@ -292,6 +450,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         k(r.start)(r.loop)(r.end)(m.played(static_cast<int>(padParam(pad_, PadField::mode))));
         k(m.played(static_cast<int>(padParam(pad_, PadField::reverse))))(m.visuals().step)(m.visuals().variation);
         k(m.visuals().playing)(ctx_.variation)(width())(height())(ctx_.scale)(focusCue_.visible);
+        k(on(PadField::mute))(on(PadField::solo))(anySolo())(choiceOf(PadField::choke))(choiceOf(PadField::engine));
         const auto& row =
             m.pattern().variations[static_cast<std::size_t>(shownVariation())][static_cast<std::size_t>(pad_)];
         for (const auto s : row)
@@ -318,8 +477,8 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         const float x0 = x + w * static_cast<float>(r.start), x1 = x + w * static_cast<float>(r.end);
         canvas.saveState();
         canvas.trimClampBounds(x0, y - px(2.0f), std::max(1.0f, x1 - x0), h + px(4.0f));
-        drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, 0.78f + 0.22f * level),
-                  gain);
+        const float lit = (0.78f + 0.22f * level) * (silenced() ? 0.35f : 1.0f);
+        drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, lit), gain);
         canvas.restoreState();
         const float th = std::max(1.0f, px(1.0f));
         vline(canvas, std::round(x0), y, h, th, ctx_.theme.inkA(0.35f));

@@ -11,7 +11,7 @@ int main(int argc, char** argv) {
     kd::ui::FakeModel model;
     return hba::kit::runSnapshotMain<kd::ui::Editor>(
         argc, argv, model,
-        {.name = "kd-kit-ui-snapshot",
+        {.name = KD_UI_HARNESS,
          .note = [&model](bool on) { model.play(on); },
          .value = [&model](const std::string& key) { return model.value(key); }});
 }

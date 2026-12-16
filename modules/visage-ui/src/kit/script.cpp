@@ -101,6 +101,9 @@ std::optional<visage::KeyCode> keyNamed(const std::string& name) {
     for (const auto& [n, code] : keys)
         if (name == n)
             return code;
+    // A letter, by its capital: "M".
+    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z')
+        return static_cast<K>(name[0] - 'A' + 'a');
     return std::nullopt;
 }
 

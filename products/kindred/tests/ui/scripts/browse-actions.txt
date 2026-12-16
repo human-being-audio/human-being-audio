@@ -1,0 +1,37 @@
+# Browse with nothing pinned lists what the map shows, and its actions are buttons that act on the selected sound:
+# the main one puts it on the pad, then Pin and Star. With nothing selected they are absent, not dimmed.
+focus 0
+tick 40
+expect pinned -1
+expect pad.0.sound 7
+# The list's first row is selected: put it on 1 Kick.
+down 1072 641
+up 1072 641
+tick 2
+expect pad.0.sound 211
+# It is on the pad now, so the main action says so and does nothing more.
+down 1072 641
+up 1072 641
+tick 2
+expect pad.0.sound 211
+down 996 677
+up 996 677
+tick 2
+expect pinned 211
+expect starred 7
+down 1148 677
+up 1148 677
+tick 2
+expect starred 8
+# A search that matches nothing: no sound selected, no buttons where they were.
+down 338 80
+up 338 80
+type zzzz
+tick 5
+expect results 0
+down 1148 677
+up 1148 677
+tick 2
+expect starred 8
+tick 300
+still 20
