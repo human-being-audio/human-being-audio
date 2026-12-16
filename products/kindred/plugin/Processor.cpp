@@ -8,6 +8,8 @@
 
 namespace kd {
 namespace {
+constexpr double kLongestTail = 600;
+
 juce::AudioParameterFloat& addLevel(juce::AudioProcessor& processor) {
     juce::NormalisableRange<float> range(-60.f, 0.f, .1f);
     range.setSkewForCentre(-18.f);
@@ -114,14 +116,16 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     midi.clear();
 }
 
-// An audition plays to its end; a pad's sound, read at its slowest, then releases.
+// An audition plays to its end; a pad's sound, read at its pace, then releases. A head that does not move holds a
+// one shot only while its key is down, so its tail is its release. A very slow head is held to ten minutes, as long
+// as a print may be.
 double Processor::getTailLengthSeconds() const {
     const auto p = played();
     double tail = kPreviewSeconds;
     for (int pad = 0; pad < kPadCount; ++pad) {
-        const auto time = static_cast<TimeMode>(p.choice(padParam(pad, PadField::time)));
-        const auto speed = readSpeed(time, padTune(p, pad), padStretch(p, pad));
-        tail = std::max(tail, kPreviewSeconds / speed + p[padParam(pad, PadField::release)] / 1000.0);
+        const double step = readSpeed(padEngine(p, pad), padTune(p, pad), padSpeed(p, pad)).step;
+        const double reading = step > 0 ? std::min(kPreviewSeconds / step, kLongestTail) : 0.0;
+        tail = std::max(tail, reading + p[padParam(pad, PadField::release)] / 1000.0);
     }
     return tail + .01;
 }

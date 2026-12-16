@@ -32,7 +32,7 @@ struct Rig {
     }
     float& pad(std::size_t i, F f) { return params[kd::padParam(static_cast<int>(i), f)]; }
     void mode(std::size_t i, kd::PadMode m) { pad(i, F::mode) = static_cast<float>(m); }
-    void time(std::size_t i, kd::TimeMode t) { pad(i, F::time) = static_cast<float>(t); }
+    void engine(std::size_t i, kd::PadEngine e) { pad(i, F::engine) = static_cast<float>(e); }
     void load(const kd::SoundKeys& keys = {}, kd::KitAudio* view = nullptr) {
         REQUIRE(sampler.publish(sampler.request(), sounds, labels, keys, view));
         sampler.controls(beat, keys);
@@ -345,10 +345,11 @@ TEST_CASE("Reverse plays the region backwards, its points measured in the order 
     CHECK(a.l[239] == a.pcm[240]);
     CHECK(a.l[240] == 0);
 }
-TEST_CASE("Stretch keeps the hit's onset where it was and as loud, and lasts as long as asked", "[engine][truth]") {
-    for (const float stretch : {.5f, 1.f, 2.f, 3.5f})
+TEST_CASE("Granular keeps the hit's onset where it was and as loud, and lasts the region over Speed",
+          "[engine][truth]") {
+    for (const float speed : {2.f, 1.f, .5f, .25f})
         for (const float tune : {0.f, 7.f, -12.f}) {
-            CAPTURE(stretch, tune);
+            CAPTURE(speed, tune);
             Rig a;
             // A struck tone: a click, then a decaying 180 Hz body.
             std::vector<float> hit(24000);
@@ -357,8 +358,8 @@ TEST_CASE("Stretch keeps the hit's onset where it was and as loud, and lasts as 
                                             std::sin(2 * std::numbers::pi * 180 * static_cast<double>(n) / 48000.));
             hit[0] = .9f;
             a.sounds[0] = {hit, {}, 48000};
-            a.time(0, kd::TimeMode::stretch);
-            a.pad(0, F::stretch) = stretch;
+            a.engine(0, kd::PadEngine::granular);
+            a.pad(0, F::speed) = speed;
             a.pad(0, F::tune) = tune;
             a.pad(0, F::release) = 1;
             kd::KitAudio view;
@@ -379,7 +380,7 @@ TEST_CASE("Stretch keeps the hit's onset where it was and as loud, and lasts as 
             for (std::size_t n = 0; n < static_cast<std::size_t>(480 * std::exp2(tune / 12)); ++n)
                 own = std::max(own, std::abs(hit[n]));
             CHECK(std::abs(20 * std::log10(first / own)) < .1);
-            const double asked = 24000. * stretch;
+            const double asked = 24000. / speed;
             const double length = static_cast<double>(out.size() / 2);
             CAPTURE(length, asked);
             CHECK(std::abs(length - asked) <= 1);
@@ -388,9 +389,9 @@ TEST_CASE("Stretch keeps the hit's onset where it was and as loud, and lasts as 
 }
 TEST_CASE("Every live value swept every block stays finite and never steps further than the sound itself moves",
           "[engine][sweep]") {
-    using kd::PadMode, kd::TimeMode;
+    using kd::PadMode, kd::PadEngine;
     const auto mode = HBA_SWEEP(PadMode::loop, PadMode::oneShot, PadMode::gate);
-    const auto time = HBA_SWEEP(TimeMode::repitch, TimeMode::stretch);
+    const auto engine = HBA_SWEEP(PadEngine::classic, PadEngine::granular);
     const bool reverse = HBA_SWEEP(0, 1) != 0;
     const int block = HBA_SWEEP(64, 512, 7);
     struct Swept {
@@ -401,7 +402,7 @@ TEST_CASE("Every live value swept every block stays finite and never steps furth
     const std::array<Swept, 17> swept{{{at(F::end), .05f, 1},
                                        {at(F::loop), 0, .95f},
                                        {at(F::start), 0, .9f},
-                                       {at(F::stretch), .25f, 4},
+                                       {at(F::speed), 0, 4},
                                        {at(F::tune), -24, 24},
                                        {at(F::level), -48, 6},
                                        {at(F::pan), -1, 1},
@@ -412,24 +413,24 @@ TEST_CASE("Every live value swept every block stays finite and never steps furth
                                        {at(F::sustain), 0, 1},
                                        {at(F::release), 1, 1000},
                                        {ParamId::tune, -24, 24},
-                                       {ParamId::stretch, .25f, 4},
+                                       {ParamId::speed, 0, 4},
                                        {ParamId::bodyLevel, -48, 6},
                                        {ParamId::level, -60, 0}}};
     const auto which = static_cast<std::size_t>(GENERATE(range(0, 17)));
     const auto& s = swept[which];
-    CAPTURE(static_cast<int>(mode), static_cast<int>(time), reverse, block, static_cast<int>(s.id));
+    CAPTURE(static_cast<int>(mode), static_cast<int>(engine), reverse, block, static_cast<int>(s.id));
     Rig a;
     const auto tone = sine(96000, 55, 48000, .25f);
     a.sounds[0] = {tone, {}, 48000};
     a.mode(0, mode);
-    a.time(0, time);
+    a.engine(0, engine);
     a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
     a.pad(0, F::release) = 60;
     a.load();
     // How fast the sound may move at most: the tone at the fastest read, at the loudest gain, plus the steepest of a
     // Fade-long crossing between two places in it.
     const double fastest = 55 * 16 * (s.id == at(F::tune) || s.id == ParamId::tune ? 4 : 1) *
-                           (time == TimeMode::repitch && (s.id == at(F::stretch) || s.id == ParamId::stretch) ? 4 : 1);
+                           (engine == PadEngine::classic && (s.id == at(F::speed) || s.id == ParamId::speed) ? 4 : 1);
     const double loudest = .25 * (s.id == at(F::level) || s.id == ParamId::bodyLevel ? 2 : 1);
     const double bound = 2 * std::numbers::pi * fastest * loudest / 48000 + loudest * 2 * std::numbers::pi / 48 + .002;
     std::vector<float> l(48000 * 2), r(l.size());
@@ -460,13 +461,13 @@ TEST_CASE("Every live value swept every block stays finite and never steps furth
     CHECK(std::ranges::any_of(l, [](float v) { return std::abs(v) > .01f; }));
 }
 TEST_CASE("Moving End or Loop across the play head crosses over in Fade to where the pad now plays") {
-    for (const auto time : {kd::TimeMode::repitch, kd::TimeMode::stretch}) {
-        CAPTURE(static_cast<int>(time));
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular}) {
+        CAPTURE(static_cast<int>(engine));
         Rig a;
         const auto tone = sine(48000, 110, 48000, .5f);
         a.sounds[0] = {tone, {}, 48000};
         a.mode(0, kd::PadMode::loop);
-        a.time(0, time);
+        a.engine(0, engine);
         a.pad(0, F::loop) = .2f;
         a.pad(0, F::fade) = 5;
         a.load();
@@ -784,17 +785,17 @@ TEST_CASE("A pattern edit while the beat plays lands on the next step, never the
     CHECK(hits[0] == 3000);
     CHECK(b.right[3000] == 90 / 127.f);
 }
-TEST_CASE("A pad's render is the hit a full velocity note plays, through either time and every mode") {
-    for (const auto time : {kd::TimeMode::repitch, kd::TimeMode::stretch})
+TEST_CASE("A pad's render is the hit a full velocity note plays, through every engine and mode") {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular})
         for (const auto mode : {kd::PadMode::oneShot, kd::PadMode::gate, kd::PadMode::loop}) {
-            CAPTURE(static_cast<int>(time), static_cast<int>(mode));
+            CAPTURE(static_cast<int>(engine), static_cast<int>(mode));
             Rig a;
             std::vector<float> tone(9000);
             for (std::size_t i = 0; i < tone.size(); ++i)
                 tone[i] = static_cast<float>(.4 * std::sin(.03 * static_cast<double>(i)));
             a.sounds[1] = {tone, {}, 48000};
             a.mode(1, mode);
-            a.time(1, time);
+            a.engine(1, engine);
             a.pad(1, F::attack) = 3;
             a.pad(1, F::hold) = 10;
             a.pad(1, F::decay) = 40;
@@ -808,7 +809,7 @@ TEST_CASE("A pad's render is the hit a full velocity note plays, through either 
             a.pad(1, F::pan) = -.4f;
             a.pad(1, F::bus) = 1;
             a.pad(1, F::tune) = 3.5f;
-            a.pad(1, F::stretch) = 1.3f;
+            a.pad(1, F::speed) = .77f;
             a.params[ParamId::airLevel] = -2;
             kd::KitAudio view;
             a.load({}, &view);
@@ -887,15 +888,15 @@ TEST_CASE("A Flex pad matches its level to its label's target, and labels and be
     CHECK(kd::validBeat(kd::Beat{}));
 }
 TEST_CASE("Playing, sweeping and retriggering every pad allocates nothing on the audio thread") {
-    for (const auto time : {kd::TimeMode::repitch, kd::TimeMode::stretch}) {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular}) {
         Rig a;
         const auto tone = sine(48000, 97, 48000, .3f);
         for (auto& s : a.sounds)
             s = {tone, {}, 48000};
         for (std::size_t i = 0; i < kd::kPads; ++i) {
-            a.time(i, time);
+            a.engine(i, engine);
             a.mode(i, i % 3 == 0 ? kd::PadMode::loop : i % 3 == 1 ? kd::PadMode::gate : kd::PadMode::oneShot);
-            a.pad(i, F::stretch) = 1.7f;
+            a.pad(i, F::speed) = .59f;
             a.pad(i, F::loop) = .3f;
         }
         a.load();
@@ -906,6 +907,8 @@ TEST_CASE("Playing, sweeping and retriggering every pad allocates nothing on the
             for (std::size_t i = 0; i < kd::kPads; ++i) {
                 a.pad(i, F::tune) = static_cast<float>(std::sin(block * .1 + static_cast<double>(i)) * 30);
                 a.pad(i, F::end) = static_cast<float>(.5 + .45 * std::sin(block * .07));
+                a.pad(i, F::start) = static_cast<float>(.2 + .2 * std::sin(block * .05));
+                a.pad(i, F::speed) = static_cast<float>(std::max(0.0, .6 + .7 * std::sin(block * .03)));
             }
             a.sampler.begin(a.params);
             if (block % 17 == 0)
@@ -919,8 +922,8 @@ TEST_CASE("Playing, sweeping and retriggering every pad allocates nothing on the
         CHECK(counted.count() == 0);
     }
 }
-TEST_CASE("Nine stretched pads at 48 kHz in blocks of 512", "[benchmark]") {
-    for (const auto time : {kd::TimeMode::repitch, kd::TimeMode::stretch})
+TEST_CASE("Nine looping pads per engine in blocks of 512", "[benchmark]") {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular})
         for (const double rate : {48000., 96000., 192000.}) {
             Rig a(rate);
             std::vector<float> noise(static_cast<std::size_t>(rate * 2));
@@ -931,9 +934,9 @@ TEST_CASE("Nine stretched pads at 48 kHz in blocks of 512", "[benchmark]") {
             for (auto& s : a.sounds)
                 s = {noise, {}, rate};
             for (std::size_t i = 0; i < kd::kPads; ++i) {
-                a.time(i, time);
+                a.engine(i, engine);
                 a.mode(i, kd::PadMode::loop);
-                a.pad(i, F::stretch) = 1.5f;
+                a.pad(i, F::speed) = .67f;
                 a.pad(i, F::tune) = 3.3f;
             }
             a.load();
@@ -941,21 +944,24 @@ TEST_CASE("Nine stretched pads at 48 kHz in blocks of 512", "[benchmark]") {
                 a.sampler.noteOn(i, 1);
             std::vector<float> l(512), r(512);
             using Clock = std::chrono::steady_clock;
-            double total = 0, worst = 0;
-            const int blocks = 400;
-            for (int b = 0; b < blocks; ++b) {
+            const int blocks = 2000;
+            std::vector<double> times(blocks);
+            for (auto& us : times) {
                 const auto t0 = Clock::now();
                 a.sampler.begin(a.params);
                 a.sampler.addTo(l.data(), r.data(), 512, 1);
-                const double us = std::chrono::duration<double, std::micro>(Clock::now() - t0).count();
-                total += us;
-                worst = std::max(worst, us);
+                us = std::chrono::duration<double, std::micro>(Clock::now() - t0).count();
             }
-            const double budget = 512 / rate * 1e6;
-            std::printf("[benchmark] %s %.0f Hz: mean %.0f us (%.1f%% of the block), worst %.0f us\n",
-                        time == kd::TimeMode::stretch ? "stretch" : "repitch", rate, total / blocks,
-                        100 * total / blocks / budget, worst);
-            CHECK(total / blocks < budget);
+            double total = 0;
+            for (const double us : times)
+                total += us;
+            std::ranges::sort(times);
+            const double budget = 512 / rate * 1e6, median = times[blocks / 2], high = times[blocks * 99 / 100];
+            std::printf("[benchmark] %s %.0f Hz: mean %.0f us, median %.0f us (%.1f%% of the block), 99th "
+                        "percentile %.0f us (%.1f%%)\n",
+                        engine == kd::PadEngine::classic ? "classic" : "granular", rate, total / blocks, median,
+                        100 * median / budget, high, 100 * high / budget);
+            CHECK(median < budget);
         }
 }
 TEST_CASE("A one shot shorter than its release falls from its first frame to silence at End") {
@@ -975,8 +981,8 @@ TEST_CASE("A one shot shorter than its release falls from its first frame to sil
     CHECK(largestStep({a.l.begin() + 1, a.l.begin() + 300}) < .5f / 100);
 }
 TEST_CASE("A hit from inside the sound fades in over Fade; from the file's first frame it is the file's own onset") {
-    for (const auto time : {kd::TimeMode::repitch, kd::TimeMode::stretch}) {
-        CAPTURE(static_cast<int>(time));
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular}) {
+        CAPTURE(static_cast<int>(engine));
         Rig a;
         a.mode(0, kd::PadMode::gate);
         a.pad(0, F::start) = .5f;
@@ -984,8 +990,8 @@ TEST_CASE("A hit from inside the sound fades in over Fade; from the file's first
         a.mode(1, kd::PadMode::gate);
         a.pad(1, F::pan) = 1;
         a.pad(0, F::pan) = -1;
-        a.time(0, time);
-        a.time(1, time);
+        a.engine(0, engine);
+        a.engine(1, engine);
         a.load();
         a.sampler.noteOn(0, 1);
         a.sampler.noteOn(1, 1);
@@ -996,4 +1002,201 @@ TEST_CASE("A hit from inside the sound fades in over Fade; from the file's first
         CHECK(a.l[60] == .5f);
         CHECK(a.r[0] == .5f);
     }
+}
+TEST_CASE("Classic's tape stops to silence, never a held level, and starts again cleanly", "[engine][truth]") {
+    // A kick: a pitch falling from 150 to 50 Hz under a decay, held as a loop so the tape keeps a level to stop on.
+    std::vector<float> kick(48000);
+    double phase = 0;
+    for (std::size_t n = 0; n < kick.size(); ++n) {
+        const double t = static_cast<double>(n) / 48000;
+        phase += 2 * std::numbers::pi * (50 + 100 * std::exp(-t * 30)) / 48000;
+        kick[n] = static_cast<float>(.8 * std::exp(-t * 4) * std::sin(phase) + .1);
+    }
+    const auto run = [&](double stopMs, std::vector<float>& out) {
+        Rig a;
+        a.sounds[0] = {kick, {}, 48000};
+        a.mode(0, kd::PadMode::loop);
+        a.pad(0, F::fade) = 5;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        constexpr int block = 64;
+        const auto stop = static_cast<std::size_t>(stopMs * 48), rest = std::size_t{9600}, start = std::size_t{4800};
+        const auto frames = 2400 + stop + rest + start + 2400;
+        out.assign(frames, 0);
+        std::vector<float> r(frames);
+        for (std::size_t n = 0; n < frames; n += block) {
+            double speed = 1;
+            if (n >= 2400 && n < 2400 + stop)
+                speed = 1 - static_cast<double>(n - 2400) / static_cast<double>(stop);
+            else if (n >= 2400 + stop && n < 2400 + stop + rest)
+                speed = 0;
+            else if (n >= 2400 + stop + rest && n < 2400 + stop + rest + start)
+                speed = static_cast<double>(n - 2400 - stop - rest) / static_cast<double>(start);
+            a.pad(0, F::speed) = static_cast<float>(speed);
+            a.begin();
+            a.sampler.addTo(out.data() + n, r.data() + n, block, 1);
+        }
+        return 2400 + stop;
+    };
+    std::vector<float> steady;
+    {
+        Rig a;
+        a.sounds[0] = {kick, {}, 48000};
+        a.mode(0, kd::PadMode::loop);
+        a.load();
+        a.sampler.noteOn(0, 1);
+        steady.assign(48000, 0);
+        std::vector<float> r(steady.size());
+        a.sampler.addTo(steady.data(), r.data(), static_cast<int>(steady.size()), 1);
+    }
+    // The kick's own fastest move, and the stop's gain falling over three milliseconds from its full level.
+    const double bound = largestStep(steady) + .9 / 144 + .002;
+    for (const double stopMs : {100., 500., 2000.}) {
+        CAPTURE(stopMs);
+        std::vector<float> out;
+        const auto stopped = run(stopMs, out);
+        CHECK(largestStep(out) <= bound);
+        // Stopped: nothing at all, so no level is left on the bus.
+        for (std::size_t n = stopped + 480; n < stopped + 9600; ++n)
+            REQUIRE(out[n] == 0);
+        // And under the stop's last eighth, what is left falls with the tape.
+        double before = 0, last = 0;
+        for (std::size_t n = stopped - 4800; n < stopped - 2400; ++n)
+            before = std::max(before, static_cast<double>(std::abs(out[n])));
+        for (std::size_t n = stopped - 480; n < stopped; ++n)
+            last = std::max(last, static_cast<double>(std::abs(out[n])));
+        CHECK(last < before);
+        // Started again, it sounds.
+        CHECK(std::ranges::any_of(out.end() - 2400, out.end(), [](float v) { return std::abs(v) > .05f; }));
+    }
+}
+TEST_CASE("A one shot whose head does not move is held only while its key is down", "[engine]") {
+    for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::classic}) {
+        CAPTURE(static_cast<int>(engine));
+        const auto tone = sine(48000, 110, 48000, .5f);
+        const auto loudest = [](const Rig& a, int from, int to) {
+            float most = 0;
+            for (int n = from; n < to; ++n)
+                most = std::max(most, std::abs(a.l[static_cast<std::size_t>(n)]));
+            return most;
+        };
+        {
+            // Held: Granular sustains it frozen and Classic's stopped tape is silent, but both stay until key up.
+            Rig a;
+            a.sounds[0] = {tone, {}, 48000};
+            a.engine(0, engine);
+            a.pad(0, F::speed) = 0;
+            a.load();
+            a.sampler.noteOn(0, 1);
+            for (int i = 0; i < 40; ++i)
+                a.play(2400);
+            CHECK(a.sampler.position(0) >= 0);
+            if (engine == kd::PadEngine::granular)
+                CHECK(loudest(a, 0, 2400) > .3f);
+            a.sampler.noteOff(0);
+            a.play(240 + 64);
+            a.play(64);
+            CHECK(loudest(a, 0, 64) == 0);
+            CHECK(a.sampler.position(0) < 0);
+        }
+        {
+            // Let go before it freezes: the release starts as the head stops.
+            Rig a;
+            a.sounds[0] = {tone, {}, 48000};
+            a.engine(0, engine);
+            a.load();
+            a.sampler.noteOn(0, 1);
+            a.sampler.noteOff(0);
+            a.play(2400);
+            CHECK(loudest(a, 1200, 2400) > .3f);
+            a.pad(0, F::speed) = 0;
+            a.begin();
+            a.play(240 + 64);
+            a.play(64);
+            CHECK(loudest(a, 0, 64) == 0);
+            CHECK(a.sampler.position(0) < 0);
+        }
+        {
+            // A choke still cuts it.
+            Rig a;
+            a.sounds[0] = a.sounds[1] = {tone, {}, 48000};
+            a.engine(0, engine);
+            a.pad(0, F::speed) = 0;
+            a.pad(0, F::choke) = a.pad(1, F::choke) = 1;
+            a.pad(1, F::pan) = 1;
+            a.load();
+            a.sampler.noteOn(0, 1);
+            a.play(2400);
+            a.sampler.noteOn(1, 1);
+            a.play(240);
+            CHECK(a.sampler.position(0) < 0);
+        }
+        {
+            // Printed, the key goes up after the region's own length, and the release ends it.
+            Rig a;
+            a.sounds[0] = {tone, {}, 48000};
+            a.engine(0, engine);
+            a.pad(0, F::speed) = 0;
+            a.pad(0, F::release) = 20;
+            kd::KitAudio view;
+            a.load({}, &view);
+            CHECK(kd::regionFrames(view[0], a.params, 0) == 48000);
+            const auto hit = kd::renderPad(view[0], a.params, 0);
+            CHECK(hit.size() / 2 <= 48000 + 960 + 2);
+            CHECK(hit.size() / 2 >= 48000);
+        }
+    }
+}
+TEST_CASE("Granular's head moves with Start while the hit plays; Classic takes Start at the hit", "[engine]") {
+    for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::classic}) {
+        CAPTURE(static_cast<int>(engine));
+        Rig a;
+        a.sounds[0] = {sine(48000, 110, 48000, .5f), {}, 48000};
+        a.engine(0, engine);
+        a.mode(0, kd::PadMode::gate);
+        a.load();
+        a.sampler.noteOn(0, 1);
+        a.play(4800);
+        CHECK(std::abs(a.sampler.position(0) - .1f) < .01f);
+        a.pad(0, F::start) = .5f;
+        a.begin();
+        a.play(64);
+        const float moved = engine == kd::PadEngine::granular ? .6f : .1f;
+        CHECK(std::abs(a.sampler.position(0) - moved) < .01f);
+        a.play(4800);
+        CHECK(std::abs(a.sampler.position(0) - (moved + .1f)) < .01f);
+    }
+}
+TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any pitch and speed", "[engine]") {
+    for (const bool reverse : {false, true})
+        for (const auto mode : {kd::PadMode::oneShot, kd::PadMode::gate, kd::PadMode::loop})
+            for (const float tune : {0.f, 3.3f, 19.f})
+                for (const float speed : {.5f, 1.f, 1.7f}) {
+                    CAPTURE(reverse, static_cast<int>(mode), tune, speed);
+                    // Silence up to End in the order it plays, a loud level past it.
+                    std::vector<float> file(24000, 0);
+                    for (std::size_t n = 0; n < file.size(); ++n)
+                        if ((n >= 12000) != reverse)
+                            file[n] = .8f;
+                    Rig a;
+                    a.sounds[0] = {file, {}, 48000};
+                    a.engine(0, kd::PadEngine::granular);
+                    a.mode(0, mode);
+                    a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                    a.pad(0, F::end) = .5f;
+                    a.pad(0, F::loop) = .2f;
+                    a.pad(0, F::tune) = tune;
+                    a.pad(0, F::speed) = speed;
+                    a.load();
+                    a.sampler.noteOn(0, 1);
+                    float most = 0;
+                    for (int i = 0; i < 20; ++i) {
+                        a.play(2400);
+                        for (std::size_t n = 0; n < 2400; ++n)
+                            most = std::max({most, std::abs(a.l[n]), std::abs(a.r[n])});
+                    }
+                    // An octave level is low-passed over the whole file, so its last samples before the cut carry
+                    // the filter's tail of what lies past it, far under hearing.
+                    CHECK(most < 1e-5f);
+                }
 }

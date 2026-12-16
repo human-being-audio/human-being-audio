@@ -384,7 +384,7 @@ TEST_CASE("Every kit value survives the host, an unknown one is skipped and a da
     pad(p, kd::PadField::start) = .125f;
     pad(p, kd::PadField::end) = .875f;
     pad(p, kd::PadField::loop) = .25f;
-    pad(p, kd::PadField::stretch) = 1.4f;
+    pad(p, kd::PadField::speed) = .7f;
     pad(p, kd::PadField::tune) = -3.3f;
     pad(p, kd::PadField::reverse) = 1;
     p[kd::ParamId::swing] = .3f;

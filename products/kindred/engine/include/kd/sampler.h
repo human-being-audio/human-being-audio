@@ -47,14 +47,16 @@ bool validLabels(const Labels&);
 // Solo wins: while any pad is soloed, exactly the soloed pads sound, muted or not.
 bool audible(const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
 
-// One pad's values as the voice plays them this block. Start is the region's at the hit; the rest move live.
+// One pad's values as the voice plays them this block. Classic takes Start at the hit; every other engine moves its
+// head with it.
 struct PadPlay {
-    double gain = 1, pan = 0, tune = 0, stretch = 1;
+    double gain = 1, pan = 0, tune = 0, speed = 1;
+    Reading reading{};
     double start = 0, loop = 0, end = 1;
     double fade = 0, sustain = 1; // fade in frames
     AhdsrTimes times{};
     PadMode mode = PadMode::oneShot;
-    TimeMode time = TimeMode::repitch;
+    PadEngine engine = PadEngine::classic;
     bool reverse = false;
     int choke = 0, bus = 0;
     static PadPlay of(const Params& played, std::size_t pad, double rate) noexcept HBA_NONBLOCKING;
@@ -71,7 +73,8 @@ struct PadAudio {
 };
 using KitAudio = std::array<PadAudio, kPads>;
 
-// How long a pad's region plays once through, Start to End, in frames at the prepared rate.
+// How long a pad's region plays once through, Start to End, in frames at the prepared rate. A head that does not move
+// plays it as long as the file does.
 std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
 // One full-velocity hit of a pad as the kit plays it, through the same voice, with its level, pan and bus level but
 // not the output level: interleaved stereo at the prepared rate. Gate and Loop pads release after regionFrames.
@@ -87,7 +90,7 @@ class Sampler {
     void suspend() noexcept HBA_NONBLOCKING;
     void reset() noexcept HBA_NONBLOCKING;
 
-    // One worker decodes complete banks at the prepared rate, never the audio callback. Tune, Stretch and Reverse
+    // One worker decodes complete banks at the prepared rate, never the audio callback. Tune, Speed and Reverse
     // are played, never rendered in.
     std::uint64_t request();
     bool publish(std::uint64_t ticket, const std::array<Audition, kPads>& audio, const Labels& labels,
