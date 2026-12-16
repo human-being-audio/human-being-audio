@@ -51,6 +51,8 @@ inline hba::host::StudioAboutConfig aboutConfig() {
     auto cfg = hba::host::kitAboutConfig(width / height);
     cfg.backgroundArgb = ground.getARGB();
     cfg.headlineArgb = ink.getARGB();
+    cfg.monogramData = AfterbarArt::afterbartile_svg; // the app icon's tile (brand/build.py), as every product's About
+    cfg.monogramSize = static_cast<std::size_t>(AfterbarArt::afterbartile_svgSize);
     cfg.paintWordmark = [](juce::Graphics& g, juce::Rectangle<float> area) {
         g.addTransform(juce::AffineTransform::translation(-left, -top)
                            .scaled(area.getHeight() / height)
