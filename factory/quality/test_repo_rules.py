@@ -2877,6 +2877,13 @@ class WorkflowPinTests(unittest.TestCase):
                       "`gh api repos/<owner>/<repo>/git/ref/tags/<tag>` gives the SHA (for an annotated tag, "
                       "follow its object to the commit):\n" + "\n".join(hits))
 
+    def test_every_workflow_and_action_takes_every_action_by_commit(self):
+        hits = repo_rules.unpinned_workflow_actions(repo_rules.tracked_files())
+        if hits:
+            self.fail("Every workflow and composite action pins external actions to a 40-hex commit SHA with its "
+                      "version comment (`uses: actions/checkout@<sha> # v7.0.1`), which Dependabot keeps updated:\n"
+                      + "\n".join(hits))
+
     def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
         hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
         if hits:
@@ -2923,6 +2930,8 @@ class WorkflowPinTests(unittest.TestCase):
                 f".github/workflows/release.yml:7: - uses: actions/setup-node@{sha}",
                 ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
                 ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'"])
+            self.assertIn(".github/workflows/native.yml:4: - uses: actions/checkout@v7",
+                          repo_rules.unpinned_workflow_actions(files, root))
             self.assertEqual(repo_rules.windows_pin_hits(files, root), [
                 ".github/workflows/native.yml:6: key: llvm-win64-23.1.6",
                 ".github/workflows/native.yml:7: key: ccache-win64-4.14.4",

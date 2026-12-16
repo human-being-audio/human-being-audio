@@ -18,6 +18,7 @@ export interface PolarCheckoutField {
 }
 
 export interface PolarProductFacts {
+  name: string;
   is_archived: boolean;
   is_recurring: boolean;
   prices: PolarPrice[];
@@ -58,6 +59,7 @@ const facts = (product: PolarProduct): PolarProductFacts => ({
   ),
   is_archived: product.is_archived,
   is_recurring: product.is_recurring,
+  name: product.name,
   prices: product.prices.map(
     ({ amount_type, price_amount, price_currency, is_archived }) => ({
       amount_type,

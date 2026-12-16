@@ -54,7 +54,7 @@ jobs:
         run: timeout 180 gh run watch "$RUN" --interval 5 > /dev/null || true
       # Sparse, so blob-less: queue_status.py fetches main's history and the pull requests' heads without their
       # files, and git merge-tree fetches only the few it compares.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: /factory/release/queue_status.py

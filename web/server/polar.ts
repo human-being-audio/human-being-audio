@@ -1,7 +1,10 @@
 import type { Duration } from "effect";
 import {
+  Cache,
+  Cause,
   Context,
   Effect,
+  Exit,
   Layer,
   Option,
   Schema,
@@ -161,6 +164,7 @@ export const Product = Schema.Struct({
   id: Schema.String,
   is_archived: Schema.Boolean,
   is_recurring: Schema.Boolean,
+  name: Schema.String,
   prices: Prices,
 });
 export type PolarProduct = typeof Product.Type;
@@ -311,6 +315,47 @@ export const PolarLive = Layer.effect(
       ] as const;
     });
 
+    const productsCache = yield* Cache.makeWith(
+      (key: string) => {
+        const ids = key.split(",");
+        return ask(
+          "products",
+          watching,
+          HttpClientRequest.get("/products/", {
+            urlParams: [
+              ...ids.map((id): [string, string] => ["id", id]),
+              ["limit", String(PAGE_SIZE)],
+            ],
+          }),
+          ProductPage
+        ).pipe(Effect.map(({ items }) => items));
+      },
+      {
+        capacity: 8,
+        // Cap Polar reads to at most once a minute per key for successes and 4xx refusals, and
+        // once every 5 seconds for transient errors (shorter than store_watch.py's 20-second retry).
+        timeToLive: (exit) => {
+          if (Exit.isSuccess(exit)) {
+            return "60 seconds";
+          }
+          const error = Cause.findErrorOption(exit.cause);
+          if (
+            Option.exists(
+              error,
+              (err) =>
+                err._tag === "PolarUnconfigured" ||
+                (err._tag === "PolarRefused" &&
+                  err.status >= 400 &&
+                  err.status < 500)
+            )
+          ) {
+            return "60 seconds";
+          }
+          return "5 seconds";
+        },
+      }
+    );
+
     return Polar.of({
       checkout: Effect.fn("Polar.checkout")(function* (id: string) {
         return yield* ask(
@@ -359,18 +404,10 @@ export const PolarLive = Layer.effect(
       orders: (query) =>
         Stream.paginate(1, (page: number) => orderPage(page, query)),
       products: Effect.fn("Polar.products")(function* (ids: readonly string[]) {
-        const { items } = yield* ask(
-          "products",
-          watching,
-          HttpClientRequest.get("/products/", {
-            urlParams: [
-              ...ids.map((id): [string, string] => ["id", id]),
-              ["limit", String(PAGE_SIZE)],
-            ],
-          }),
-          ProductPage
-        );
-        return items;
+        if (ids.length === 0) {
+          return [];
+        }
+        return yield* Cache.get(productsCache, ids.join(","));
       }),
       store: { productIds, server, token: Option.isSome(token) },
     });
