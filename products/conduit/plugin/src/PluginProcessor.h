@@ -14,6 +14,7 @@
 #include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
@@ -102,14 +103,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void parameterChanged(const juce::String& id, float value) override;
     void timerCallback() override;
     void prepareEngine();
-    TransportState readTransport(int numSamples);
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
     hba::dsp::NoteStack notes_{};
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock standaloneClock_{128.0};
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     hba::host::StereoDryDelay dryDelay_;

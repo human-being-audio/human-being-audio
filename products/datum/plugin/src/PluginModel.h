@@ -28,12 +28,12 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // The next hit as set, rendered and measured on the model's own thread whenever what it depends on changes.
     std::shared_ptr<const HitPicture> hitPicture() const override;
 
-    hba::dsp::EnvelopeCurve pitchCurve() const override { return processor_.stateStore.pitchCurve(); }
-    hba::dsp::EnvelopeCurve ampCurve() const override { return processor_.stateStore.ampCurve(); }
+    hba::dsp::EnvelopeCurve pitchCurve() const override { return processor_.kick.pitchCurve(); }
+    hba::dsp::EnvelopeCurve ampCurve() const override { return processor_.kick.ampCurve(); }
     void setPitchCurve(const hba::dsp::EnvelopeCurve& curve) override;
     void setAmpCurve(const hba::dsp::EnvelopeCurve& curve) override;
 
-    ComposePattern pattern() const override { return processor_.stateStore.pattern(); }
+    ComposePattern pattern() const override { return processor_.kick.pattern(); }
     void setPattern(const ComposePattern& pattern) override;
 
     // A pattern or curve edit is one undo step: begin on the press, set as the hand moves, end on the release. A
@@ -64,20 +64,10 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     void savePreset() override { savePresetAs("Custom Kick Stencil"); }
 
-    // The matrix, the modulators' curves and the macros' names (session state, not host parameters). A matrix
-    // or curve edit is one undo step: begin, set as the hand moves, end (which drops the step when nothing
-    // changed). A rename is one step.
-    ModRoute modRoute(int slot) const override;
-    void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { dropIfUnchanged(); }
-    hba::dsp::Curve modCurve(int modulator) const override;
+    // Invalidates a finished WAV export whenever a modulator curve changes.
     void setModCurve(int modulator, const hba::dsp::Curve& curve) override;
-    void beginCurveEdit() override { recordUndoBoundary(); }
     // Closes a curve edit begun outside the kit, dropping its step when nothing changed.
     void endCurveEdit() { dropIfUnchanged(); }
-    std::string macroName(int k) const override;
-    void setMacroName(int k, const std::string& name) override;
 
     // The library's prints (each preset's hit rendered and measured from its start).
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
@@ -102,12 +92,12 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void requestHitPicture(const Params& params, const Patch& patch, double rate, std::uint64_t key);
     // Invalidates the export once what is set has moved away from what it rendered and held still (above).
     void keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern);
-    // The patch and the macros' names are part of the sound Undo and A/B take back.
+    // The kick's envelopes and pattern are part of the sound Undo and A/B take back beside the shared stores.
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
     void restored() override;
     // A new step: a later double-click has nothing of the last pattern edit to join.
-    void recordUndoBoundary();
+    void recordUndoBoundary() override;
 
     TelemetrySnapshot visuals_{};
     int editing_ = 0;              // pattern or curve edits open

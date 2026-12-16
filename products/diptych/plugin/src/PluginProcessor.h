@@ -89,7 +89,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
-    Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     // What the tail is worked out from: how many times the engine has been prepared, the routes' revision, and

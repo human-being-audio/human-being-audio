@@ -38,7 +38,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    standaloneClock_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
     heldNotes_ = 0;
@@ -97,31 +97,6 @@ void PluginProcessor::servicePendingTasks() {
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return hba::host::isEffectLayoutSupported(layouts);
-}
-
-TransportState PluginProcessor::readTransport(int numSamples) {
-    TransportState tr;
-    if (const auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
-            tr.bpm = pos->getBpm().orFallback(tr.bpm);
-            const auto ppq = pos->getPpqPosition();
-            tr.ppq = ppq.orFallback(0.0);
-            tr.hasPpq = ppq.hasValue();
-            tr.playing = pos->getIsPlaying();
-            lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-            return tr;
-        }
-    }
-    if (wrapperType == wrapperType_Standalone) {
-        tr.bpm = 128.0;
-        tr.ppq = standalonePpq_;
-        tr.hasPpq = true;
-        tr.playing = true;
-        standalonePpq_ +=
-            (tr.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed)) * static_cast<double>(numSamples);
-        lastBpm_.store(tr.bpm, std::memory_order_relaxed);
-    }
-    return tr;
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
@@ -226,8 +201,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Params params = values_.snapshot();
     engine_.setParams(params);
 
-    const TransportState baseTr = readTransport(numSamples);
     const double sr = sampleRate_.load(std::memory_order_relaxed);
+    TransportState baseTr;
+    if (standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, baseTr, sr, numSamples))
+        lastBpm_.store(baseTr.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
 
     float* baseL = buffer.getWritePointer(0);

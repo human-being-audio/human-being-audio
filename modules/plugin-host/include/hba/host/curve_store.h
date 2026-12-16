@@ -11,6 +11,9 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace hba::host {
 
@@ -20,11 +23,25 @@ template <int LaneCount> class CurveStore {
   public:
     using LaneCurves = std::array<hba::dsp::Curve, static_cast<std::size_t>(LaneCount)>;
 
+    // Single-property JSON object layout (all lanes kept under one APVTS property, e.g. Datum's "DatumModCurvesJson").
+    struct Packed {
+        juce::Identifier property;
+        std::string (*write)(const LaneCurves&) = nullptr;
+        std::optional<LaneCurves> (*read)(std::string_view) = nullptr;
+    };
+
     // When childNodeName is empty, curve properties live directly on APVTS root (`lane1Curve`..).
     // When non-empty (e.g. "TorusGlideCurves"), they live under that named child ValueTree node.
     CurveStore(juce::AudioProcessorValueTreeState& state, LaneCurves defaults, juce::Identifier childNodeName = {},
                bool writeDefaultsOnInit = false)
         : state_(state), defaults_(defaults), childNodeName_(std::move(childNodeName)), mailbox_(defaults) {
+        if (writeDefaultsOnInit)
+            writeAllToTree(defaults_);
+    }
+
+    CurveStore(juce::AudioProcessorValueTreeState& state, LaneCurves defaults, Packed packed,
+               bool writeDefaultsOnInit = false)
+        : state_(state), defaults_(defaults), packed_(std::move(packed)), mailbox_(defaults) {
         if (writeDefaultsOnInit)
             writeAllToTree(defaults_);
     }
@@ -51,6 +68,15 @@ template <int LaneCount> class CurveStore {
 
     void reloadFromState() {
         LaneCurves loaded = defaults_;
+        if (packed_) {
+            if (packed_->read != nullptr && state_.state.hasProperty(packed_->property)) {
+                const auto text = state_.state.getProperty(packed_->property).toString();
+                if (const auto parsed = packed_->read(text.toStdString()))
+                    loaded = *parsed;
+            }
+            mailbox_.set(loaded);
+            return;
+        }
         const juce::ValueTree node =
             childNodeName_.isValid() ? state_.state.getChildWithName(childNodeName_) : state_.state;
         if (node.isValid()) {
@@ -75,12 +101,21 @@ template <int LaneCount> class CurveStore {
     }
 
     void writeOneToTree(int lane, const hba::dsp::Curve& curve) {
+        if (packed_) {
+            writeAllToTree(mailbox_.get());
+            return;
+        }
         auto tree = targetTree();
         const juce::Identifier key(hba::core::curveKey(lane));
         tree.setProperty(key, toJuce(hba::core::serialiseCurveJson(curve)), nullptr);
     }
 
     void writeAllToTree(const LaneCurves& curves) {
+        if (packed_) {
+            if (packed_->write != nullptr)
+                state_.state.setProperty(packed_->property, toJuce(packed_->write(curves)), nullptr);
+            return;
+        }
         auto tree = targetTree();
         for (int lane = 0; lane < LaneCount; ++lane) {
             const juce::Identifier key(hba::core::curveKey(lane));
@@ -92,6 +127,7 @@ template <int LaneCount> class CurveStore {
     juce::AudioProcessorValueTreeState& state_;
     LaneCurves defaults_;
     juce::Identifier childNodeName_;
+    std::optional<Packed> packed_;
     StateMailbox<LaneCurves> mailbox_;
 };
 

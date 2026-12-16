@@ -126,7 +126,6 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`)
     - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
-    - the brand wordmark as an accessible button (`top_bar.h`)
     - the host preset menu's grouping (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`)
     - accessibility descriptors (`accessible_controls.h`: `ParameterControl`, `ActionControl`)
     - the modulation-curve gesture editor (`movement_edit.h`)
@@ -183,8 +182,8 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, and `ParameterSnapshotter`)
       - `render_midi_block.h`
       - `accessible_controls.h`
-      - `CurveStore<N>`
-      - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, `route_store.h`)
+      - `CurveStore<N>` (per-lane properties, child-node properties, or a single packed JSON property, `curve_store.h`)
+      - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, with optional `Codec::routesProperty` / `Codec::namesProperty` overrides, `route_store.h`)
       - `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
       - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality`; `render_quality_probe.h`: the bounce test every product with one runs)
@@ -205,7 +204,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - what a bypassed effect's editor shows, played and then bypassed with quieter audio passing (`bypass_meter_probe.h`: `meterBypassed`, the test every effect with a host bypass runs, and `BypassedTake::faults`, what its meters, gain reduction, report and spectrum show wrongly; `meterBypassedBurst`, for a meter that holds every block's peak until the editor reads it, a bypassed burst then silence before one read), and a block's sample peaks on each side, what a meter shows of audio no engine reported on (`peak_meter.h`: `samplePeaks`)
       - a bypassed effect's input held at its latency and the return from a bypass, that input until the effect's own sound fades in, the effect emptied of what it held from before (`dry_delay.h`: `StereoDryDelay`, in `hba_host_core`; each effect's engine `clearAudio()`)
       - the tail an effect last worked out, kept with every input it came from and found or stored without waiting from any thread (`tail_memo.h`: `TailMemo<Key>`, in `hba_host_core`; Pole Field and Pairwise)
-      - the host's tempo, position and play state read into an engine's transport (`host_transport.h`: `readHostTransport`)
+      - the host's tempo, position and play state read into an engine's transport, plus the standalone synthetic clock (`host_transport.h`: `readHostTransport`, `readClockTransport`, `StandaloneClock`)
       - sidechain bus helpers (`sidechain.h`, `getSidechainPointers(..., inputBus)`)
       - the bus layouts every effect plays and a mono track's input widened onto a stereo output with its sidechain kept (`effect_buses.h`: `isEffectLayoutSupported`, `MonoInputWidener`; `effect_bus_probe.h`: `playMonoToStereo`, the test every effect runs)
       - an audio file the player drops or imports decoded the one way every product does (`audio_file_loader.h`: `loadAudioFile`, its first two channels or their mono fold at the file's own rate, cut at the product's maximum length, a sample that is not a number read as silence, or the reason it did not load; its tests are `modules/plugin-host/tests/AudioFileLoaderTests.cpp`, which Hitglide's plug-in tests build)

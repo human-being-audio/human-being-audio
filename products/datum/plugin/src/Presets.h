@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include "StateStore.h"
+#include "KickStore.h"
+#include "RouteStore.h"
 #include "dt/preset.h"
 
+#include <hba/host/curve_store.h>
 #include <hba/host/studio_preset_bank.h>
 
 #include <optional>
@@ -12,11 +14,15 @@
 
 namespace dt {
 
+using CurveStore = hba::host::CurveStore<kModulatorCount>;
+
 struct PresetTraits : FactoryOrder {
     using Preset = dt::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
-        StateStore& stateStore;
+        CurveStore& curves;
+        RouteStore& modulation;
+        KickStore& kick;
     };
     static constexpr const char* nameProperty = "DatumPresetName";
 

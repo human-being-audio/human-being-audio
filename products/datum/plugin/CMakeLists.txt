@@ -26,6 +26,7 @@ juce_add_binary_data(DatumPresets HEADER_NAME DatumPresetsData.h NAMESPACE Datum
 target_sources(Datum PRIVATE
     src/ClickStore.cpp
     src/ClickStore.h
+    src/KickStore.h
     src/PluginEditor.cpp
     src/PluginEditor.h
     src/PluginModel.cpp
@@ -36,8 +37,7 @@ target_sources(Datum PRIVATE
     src/Presets.h
     src/Resampler.cpp
     src/Resampler.h
-    src/StateStore.cpp
-    src/StateStore.h
+    src/RouteStore.h
     src/Telemetry.h)
 
 target_include_directories(Datum PUBLIC src)
