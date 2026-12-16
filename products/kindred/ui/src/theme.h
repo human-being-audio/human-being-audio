@@ -93,6 +93,38 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     // With a pad's page open, a sound clicked on the map goes onto that pad.
     bool fillsPad() const { return focus == Focus::pad; }
 
+    // A pad heard once, as a short press: struck now and released half a second on (releaseDue), so a Gate or Loop
+    // pad is heard as it plays rather than as its release alone.
+    static constexpr double kAuditionSeconds = 0.5;
+    void audition(int p, float velocity = 1.0f) {
+        model.strike(p, velocity);
+        releaseAt[static_cast<std::size_t>(p)] = now + kAuditionSeconds;
+    }
+    // A pad held down: struck, and released only when let go, whatever an audition left pending.
+    void hold(int p, float velocity) {
+        releaseAt[static_cast<std::size_t>(p)] = -1.0;
+        model.strike(p, velocity);
+    }
+    void releaseDue() {
+        for (int p = 0; p < kPadCount; ++p) {
+            auto& at = releaseAt[static_cast<std::size_t>(p)];
+            if (at >= 0.0 && now >= at) {
+                at = -1.0;
+                model.release(p);
+            }
+        }
+    }
+    ~Context() {
+        for (int p = 0; p < kPadCount; ++p)
+            if (releaseAt[static_cast<std::size_t>(p)] >= 0.0)
+                model.release(p);
+    }
+    std::array<double, kPadCount> releaseAt = [] {
+        std::array<double, kPadCount> a{};
+        a.fill(-1.0);
+        return a;
+    }();
+
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;
 };

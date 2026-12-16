@@ -79,7 +79,11 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         ctx_.live.push_back(this);
         sync();
     }
-    ~PadPlate() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
+    ~PadPlate() override {
+        if (held_ || keyHeld_)
+            ctx_.model.release(pad_);
+        std::erase(ctx_.live, static_cast<Live*>(this));
+    }
 
     void tick() override {
         sync();
@@ -157,6 +161,8 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     void mouseExit(const visage::MouseEvent&) override { hovered_ = false; }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (held_) // a second button while one holds the pad
+            return;
         if (e.shouldTriggerPopup()) {
             openMenu(e.position);
             return;
@@ -164,9 +170,10 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         press_ = e.position;
         moved_ = false;
         held_ = true;
+        button_ = e.button_id;
         const float velocity = std::clamp(1.0f - 0.65f * e.position.y / std::max(1.0f, height()), 0.3f, 1.0f);
         ctx_.selectPad(pad_, true);
-        ctx_.model.strike(pad_, velocity);
+        ctx_.hold(pad_, velocity);
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -193,7 +200,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!held_)
+        if (!held_ || (e.button_id != button_ && !e.isCancelled()))
             return;
         held_ = false;
         const int over = ctx_.carriedOver;
@@ -206,24 +213,28 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         }
     }
 
+    // Return or Space plays the pad while held, once the keyboard has brought focus here: after a click they are
+    // the host's (Space its transport).
     bool keyPress(const visage::KeyEvent& key) override {
         using visage::KeyCode;
-        focusCue_.keyboardUsed();
-        switch (key.keyCode()) {
-        case KeyCode::Return:
-        case KeyCode::Space:
-            activate();
-            return true;
-        default:
+        const bool plays = key.keyCode() == KeyCode::Return || key.keyCode() == KeyCode::Space;
+        if (!plays || key.isMainModifier() || focusCue_.byClick)
             return false;
+        focusCue_.keyboardUsed();
+        if (!key.isRepeat() && !keyHeld_) {
+            keyHeld_ = true;
+            ctx_.selectPad(pad_, true);
+            ctx_.hold(pad_, 1.0f);
         }
+        return true;
     }
     bool keyRelease(const visage::KeyEvent& key) override {
-        if (key.keyCode() == visage::KeyCode::Return || key.keyCode() == visage::KeyCode::Space) {
-            ctx_.model.release(pad_);
-            return true;
-        }
-        return false;
+        const bool plays = key.keyCode() == visage::KeyCode::Return || key.keyCode() == visage::KeyCode::Space;
+        if (!plays || !keyHeld_)
+            return false;
+        keyHeld_ = false;
+        ctx_.model.release(pad_);
+        return true;
     }
     void focusChanged(bool focused, bool clicked) override {
         focusCue_.changed(focused, clicked);
@@ -231,7 +242,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     }
     void activate() override {
         ctx_.selectPad(pad_, true);
-        ctx_.model.strike(pad_, 1.0f);
+        ctx_.audition(pad_);
     }
 
     bool receivesDragDropFiles() override { return true; }
@@ -247,7 +258,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         ctx_.carriedOver = -1;
         if (!paths.empty() && ctx_.model.assignFile(pad_, paths.front())) {
             ctx_.selectPad(pad_, ctx_.focus == Focus::pad);
-            ctx_.model.strike(pad_, 1.0f);
+            ctx_.audition(pad_);
         }
     }
 
@@ -275,8 +286,8 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         auto& m = ctx_.model;
         const PadSound ps = m.padSound(pad_);
         Key k;
-        k(ps.sound)(ps.name)(ps.locked)(ps.family)(ctx_.pad)(ctx_.focus)(ctx_.carriedOver)(ctx_.carried)(
-            ctx_.carriedPad);
+        k(ps.sound)(ps.name)(ps.locked)(ps.family)(m.peaksRevision())(ctx_.pad)(ctx_.focus)(ctx_.carriedOver)(
+            ctx_.carried)(ctx_.carriedPad);
         const Region r = m.playedRegion(pad_);
         k(r.start)(r.loop)(r.end)(m.played(static_cast<int>(padParam(pad_, PadField::mode))));
         k(m.played(static_cast<int>(padParam(pad_, PadField::reverse))))(m.visuals().step)(m.visuals().variation);
@@ -373,8 +384,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             }
             switch (item) {
             case Item::play:
-                model.strike(pad_, 1.0f);
-                model.release(pad_);
+                ctx_.audition(pad_);
                 break;
             case Item::showInMap:
                 model.pin(s.sound, false);
@@ -382,8 +392,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
                 break;
             case Item::newSound:
                 model.rollPad(pad_);
-                model.strike(pad_, 1.0f);
-                model.release(pad_);
+                ctx_.audition(pad_);
                 break;
             case Item::lock:
                 model.lockPad(pad_, !s.locked);
@@ -418,7 +427,8 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     Smooth hover_;
     hba::ui::FocusVisibility focusCue_;
     visage::Point press_{};
-    bool hovered_ = false, held_ = false, moved_ = false, wasSounding_ = false;
+    bool hovered_ = false, held_ = false, keyHeld_ = false, moved_ = false, wasSounding_ = false;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
 };
 
 // What is being carried, drawn over the stage where the pointer is: the sound's card, or the pad's number.
@@ -534,18 +544,20 @@ class Transport final : public visage::Frame, public Live, public hba::ui::Actio
         }
     }
     void mouseDown(const visage::MouseEvent& e) override {
+        if (e.shouldTriggerPopup())
+            return;
         if (e.position.x < height())
             togglePlay();
         else
             ctx_.setFocus(Focus::pattern);
     }
     bool keyPress(const visage::KeyEvent& key) override {
+        if (key.keyCode() != visage::KeyCode::Return || key.isMainModifier() || focusCue_.byClick)
+            return false;
         focusCue_.keyboardUsed();
-        if (key.keyCode() == visage::KeyCode::Return) {
+        if (!key.isRepeat())
             activate();
-            return true;
-        }
-        return false;
+        return true;
     }
     void focusChanged(bool focused, bool clicked) override {
         focusCue_.changed(focused, clicked);
@@ -612,8 +624,7 @@ class Stage final : public Panel {
         hooks.drop = [&ctx](int pad, SoundId sound) {
             if (ctx.model.assign(pad, sound)) {
                 ctx.selectPad(pad, ctx.focus == Focus::pad);
-                ctx.model.strike(pad, 1.0f);
-                ctx.model.release(pad);
+                ctx.audition(pad);
             }
         };
         map_ = makeSoundMap(ctx, std::move(hooks));
@@ -659,6 +670,7 @@ class Stage final : public Panel {
     }
 
     void tick() override {
+        context_.releaseDue();
         browse_->sync();
         const auto key = headerKey();
         if (key != drawnHeader_)

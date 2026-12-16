@@ -223,6 +223,8 @@ class SoundMap final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override { setHovered(kNoSound); }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (pressed_ != kNoSound || panning_) // a second button while one carries or pans
+            return;
         pressed_ = soundAt(e.position);
         press_ = e.position;
         moved_ = false;
@@ -233,6 +235,7 @@ class SoundMap final : public visage::Frame, public Live {
             return;
         }
         panning_ = pressed_ == kNoSound;
+        button_ = e.button_id;
         viewAtPress_ = ctx_.model.mapView();
         if (panning_ && e.repeatClickCount() >= 2) {
             ctx_.model.setMapView({});
@@ -273,6 +276,8 @@ class SoundMap final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if ((pressed_ == kNoSound && !panning_) || (e.button_id != button_ && !e.isCancelled()))
+            return;
         const SoundId pressed = pressed_;
         const bool carried = ctx_.carried != kNoSound;
         const int over = ctx_.carriedOver;
@@ -323,7 +328,7 @@ class SoundMap final : public visage::Frame, public Live {
             if (p == kNoSound)
                 return false;
             if (ctx_.model.assign(ctx_.pad, p))
-                ctx_.model.strike(ctx_.pad, 1.0f);
+                ctx_.audition(ctx_.pad);
             return true;
         }
         case KeyCode::Escape:
@@ -363,7 +368,7 @@ class SoundMap final : public visage::Frame, public Live {
         Key k;
         const auto& b = m.browse();
         k(m.map().revision)(m.map().sounds.size())(b.query)(b.families)(b.starredOnly)(b.match)(m.starredCount());
-        k(m.results().size())(m.pinned())(m.listening())(hovered_)(ctx_.hoveredFamily)(ctx_.carried);
+        k(m.results().size())(m.pinned())(m.listening())(m.peaksRevision())(hovered_)(ctx_.hoveredFamily)(ctx_.carried);
         const auto v = m.mapView();
         k(v.zoom)(v.x)(v.y)(ctx_.pad)(ctx_.focus)(width())(height())(ctx_.scale);
         for (int p = 0; p < kPadCount; ++p)
@@ -409,7 +414,7 @@ class SoundMap final : public visage::Frame, public Live {
         if (ctx_.fillsPad()) {
             ctx_.model.pin(id, false);
             if (ctx_.model.assign(ctx_.pad, id))
-                ctx_.model.strike(ctx_.pad, 1.0f);
+                ctx_.audition(ctx_.pad);
             return;
         }
         ctx_.model.pin(id, true);
@@ -590,6 +595,7 @@ class SoundMap final : public visage::Frame, public Live {
     SoundId hovered_ = kNoSound, pressed_ = kNoSound;
     visage::Point press_{};
     MapView viewAtPress_{};
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     bool panning_ = false, moved_ = false;
 };
 

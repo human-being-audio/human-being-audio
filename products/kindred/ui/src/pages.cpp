@@ -93,7 +93,8 @@ float drawSoundCard(visage::Canvas& canvas, const Context& ctx, SoundId id, floa
         canvas.triangle(sx - r, sy - r * 0.2f, sx + r, sy - r * 0.2f, sx, sy + r * 0.9f);
         canvas.triangle(sx - r * 0.62f, sy + r * 0.9f, sx, sy - r, sx + r * 0.62f, sy + r * 0.9f);
     }
-    const std::string detail = std::string(kFamilyNames[s->family]) + "   " + lengthText(s->seconds);
+    const std::string detail =
+        std::string(kFamilyNames[std::min<std::size_t>(s->family, kFamilyCount - 1)]) + "   " + lengthText(s->seconds);
     caps(canvas, ctx, detail, nameX, y + pad + ctx.px(18.0f), ctx.px(12.0f), 0.55f, 8.5f, visage::Font::kLeft, nameW);
     const float waveY = y + pad + ctx.px(38.0f), waveH = h - (waveY - y) - pad - ctx.px(14.0f);
     canvas.setColor(t.inkA(0.05f));
@@ -131,8 +132,7 @@ void showSoundMenu(Context& ctx, SoundId id, visage::Frame& anchor, visage::Poin
             const int p = item - Item::padBase;
             if (model.assign(p, id)) {
                 ctx.selectPad(p, false);
-                model.strike(p, 1.0f);
-                model.release(p);
+                ctx.audition(p);
             }
             return;
         }

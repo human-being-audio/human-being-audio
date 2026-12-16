@@ -216,6 +216,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void listen(SoundId sound) = 0;
     virtual void stopListening() = 0;
     virtual SoundId listening() const = 0;
+    // Rises whenever peaks that were still being read arrive, so what drew them empty draws them again.
+    virtual std::uint64_t peaksRevision() const { return 0; }
     virtual Peaks soundPeaks(SoundId sound) const = 0;
 
     virtual MapView mapView() const = 0;

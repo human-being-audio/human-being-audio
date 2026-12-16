@@ -128,7 +128,8 @@ class SoundList final : public visage::Frame, public Live {
             text(canvas, ctx_, hba::kit::fitText(ctx_, s->name, nameW, 11.5f), x, y, nameW, rowH, 11.5f,
                  sel ? 1.0f : 0.82f, sel ? Weight::medium : Weight::regular);
             x += nameW + px(8.0f);
-            caps(canvas, ctx_, kFamilyNames[s->family], x, y, rowH, 0.42f, 8.5f, visage::Font::kLeft, px(88.0f));
+            caps(canvas, ctx_, kFamilyNames[std::min<std::size_t>(s->family, kFamilyCount - 1)], x, y, rowH, 0.42f,
+                 8.5f, visage::Font::kLeft, px(88.0f));
             x += px(96.0f);
             const float waveW = px(92.0f);
             drawPeaks(canvas, m.soundPeaks(id), 0.0, 1.0, false, x, y + px(5.0f), waveW, rowH - px(10.0f),
@@ -170,6 +171,8 @@ class SoundList final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override { setHot(-1); }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (pressed_ != kNoSound) // a second button while one carries a sound
+            return;
         refresh();
         const int index = indexAt(e.position.y);
         pressed_ = index >= 0 ? items_[static_cast<std::size_t>(index)] : kNoSound;
@@ -183,6 +186,7 @@ class SoundList final : public visage::Frame, public Live {
             pressed_ = kNoSound;
             return;
         }
+        button_ = e.button_id;
         if (e.repeatClickCount() >= 2)
             ctx_.model.pin(pressed_, true);
         else
@@ -202,6 +206,8 @@ class SoundList final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (pressed_ == kNoSound || (e.button_id != button_ && !e.isCancelled()))
+            return;
         const SoundId id = pressed_;
         const int over = ctx_.carriedOver;
         const bool carried = ctx_.carried != kNoSound;
@@ -212,8 +218,7 @@ class SoundList final : public visage::Frame, public Live {
             return;
         if (ctx_.model.assign(over, id)) {
             ctx_.selectPad(over, false);
-            ctx_.model.strike(over, 1.0f);
-            ctx_.model.release(over);
+            ctx_.audition(over);
         }
     }
 
@@ -248,8 +253,7 @@ class SoundList final : public visage::Frame, public Live {
             if (selected_ == kNoSound)
                 return false;
             if (ctx_.model.assign(ctx_.pad, selected_)) {
-                ctx_.model.strike(ctx_.pad, 1.0f);
-                ctx_.model.release(ctx_.pad);
+                ctx_.audition(ctx_.pad);
             }
             return true;
         default:
@@ -297,10 +301,25 @@ class SoundList final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         Key k;
         const auto& b = m.browse();
-        k(ctx_.listTab)(m.map().revision)(m.pinned())(b.query)(b.families)(b.starredOnly)(b.sort)(b.match);
-        k(m.starredCount())(m.results().size());
+        k(ctx_.listTab)(m.map().revision);
+        switch (ctx_.listTab) {
+        case ListTab::nearby:
+            k(m.pinned())(b.query)(b.families)(b.starredOnly)(b.match);
+            break;
+        case ListTab::results:
+            k(b.query)(b.families)(b.starredOnly)(b.sort)(m.results().size());
+            break;
+        case ListTab::starred:
+            k(m.starredCount());
+            break;
+        }
         if (k.value() == source_)
             return;
+        // A new pin or another tab starts at the top; anything else keeps the list where it was.
+        Key from;
+        from(ctx_.listTab)(ctx_.listTab == ListTab::nearby ? m.pinned() : kNoSound);
+        const bool fresh = from.value() != origin_;
+        origin_ = from.value();
         source_ = k.value();
         items_.clear();
         near_.clear();
@@ -321,7 +340,8 @@ class SoundList final : public visage::Frame, public Live {
         }
         if (std::find(items_.begin(), items_.end(), selected_) == items_.end())
             selected_ = items_.empty() ? kNoSound : items_.front();
-        scroll_ = 0.0f;
+        const float limit = std::max(0.0f, static_cast<float>(items_.size()) - static_cast<float>(visibleRows()));
+        scroll_ = fresh ? 0.0f : std::clamp(scroll_, 0.0f, limit);
     }
 
     std::string emptyText() const {
@@ -360,7 +380,8 @@ class SoundList final : public visage::Frame, public Live {
 
     std::uint64_t drawKey() const {
         Key k;
-        k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(width())(height())(ctx_.scale)(focusCue_.visible);
+        k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(ctx_.model.peaksRevision())(width())(height())(
+            ctx_.scale)(focusCue_.visible);
         return k.value();
     }
 
@@ -382,7 +403,8 @@ class SoundList final : public visage::Frame, public Live {
     Context& ctx_;
     std::vector<SoundId> items_;
     std::vector<Neighbour> near_;
-    std::uint64_t source_ = 0, drawn_ = 0;
+    std::uint64_t source_ = 0, origin_ = 0, drawn_ = 0;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     SoundId selected_ = kNoSound, pressed_ = kNoSound;
     visage::Point press_{};
     float scroll_ = 0.0f;
@@ -436,8 +458,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     // The sound the list has selected: its card, and what to do with it.
     auto& put = p.own<hba::kit::TextButton>(ctx, "Put on pad", [&ctx, &list] {
         if (list.selected() != kNoSound && ctx.model.assign(ctx.pad, list.selected())) {
-            ctx.model.strike(ctx.pad, 1.0f);
-            ctx.model.release(ctx.pad);
+            ctx.audition(ctx.pad);
         }
     });
     auto& pin = p.own<hba::kit::TextButton>(ctx, "Pin", [&ctx, &list] {
@@ -465,7 +486,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         put.setEnabled(s != kNoSound && !ps.locked);
         star.setLabel(s != kNoSound && ctx.model.starred(s) ? "Unstar" : "Star");
         Key k;
-        k(s)(ctx.model.soundPeaks(s).bins())(ctx.model.starred(s));
+        k(s)(ctx.model.peaksRevision())(ctx.model.starred(s));
         const bool changed = k.value() != last;
         last = k.value();
         return changed;
@@ -515,8 +536,6 @@ std::string fieldLabel(int pad, PadField field) {
 bool fieldPlays(Model& model, int pad, PadField field) {
     const auto choice = [&](PadField f) { return std::lround(model.get(padParam(pad, f))); };
     switch (field) {
-    case PadField::stretch:
-        return choice(PadField::time) == static_cast<long>(TimeMode::stretch);
     case PadField::loop:
         return choice(PadField::mode) == static_cast<long>(PadMode::loop);
     default:
@@ -553,11 +572,13 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
     g.watch = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
         Key k;
-        k(s.sound)(s.name)(s.family)(ctx.model.padPeaks(pad).bins())(
+        k(s.sound)(s.name)(s.family)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins())(
             ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]);
         return k.asFloat();
     };
-    g.animate = [&ctx, pad] { return ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)] >= 0.0f; };
+    g.animate = [&ctx, pad] {
+        return ctx.model.sounding() || ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)] >= 0.0f;
+    };
     g.onPaint = [&ctx, pad, id](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const PadSound s = ctx.model.padSound(pad);
@@ -580,16 +601,19 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
 
         // Seconds of the file along the bottom.
         const float th = std::max(1.0f, graph.px(1.0f));
-        const double step = s.seconds > 4.0   ? 1.0
-                            : s.seconds > 2.0 ? 0.5
-                            : s.seconds > 0.8 ? 0.2
-                            : s.seconds > 0.4 ? 0.1
-                                              : 0.05;
+        // Labels at least 56 px apart, at a round step.
+        const double least = s.seconds * static_cast<double>(graph.px(56.0f) / std::max(1.0f, graph.plotW()));
+        double step = 60.0;
+        for (const double n : {0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0})
+            if (n >= least) {
+                step = n;
+                break;
+            }
         for (double at = step; at < s.seconds - step * 0.3; at += step) {
             const float x = graph.toX(static_cast<float>(at / s.seconds));
             vline(canvas, x, graph.plotY(), graph.plotH(), th, t.inkA(0.05f));
             char lab[16];
-            std::snprintf(lab, sizeof lab, step < 0.1 ? "%.2f" : "%.1f", at);
+            std::snprintf(lab, sizeof lab, step < 0.1 ? "%.2f" : step < 1.0 ? "%.1f" : "%.0f", at);
             tabular(canvas, ctx, lab, x - graph.px(20.0f), graph.plotY() + graph.plotH() + graph.px(3.0f),
                     graph.px(12.0f), 8.5f, 0.35f, Weight::regular, visage::Font::kCenter, graph.px(40.0f));
         }
@@ -668,13 +692,8 @@ void envelopePicture(Graph& g, Context& ctx, int pad) {
         ctx.model.set(pid, ctx.model.throughRoutes(pid, v));
     };
 
-    Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", id(PadField::attack));
-    attack.place = [ms, u, refreshAxis](bool played) {
-        refreshAxis();
-        return visage::Point{u(ms(PadField::attack, played)), 1.0f};
-    };
-    attack.pick = [axis, store](visage::Point unit) { store(PadField::attack, unit.x * axis->seconds); };
-    g.addHandle(std::move(attack));
+    // Hold before Attack: where they meet (both 0 at rest), the press takes Hold, which pulls the two apart; Attack
+    // following it would never let them part.
     Graph::Handle hold = hba::kit::handleX(ctx.model, "Hold", id(PadField::hold));
     hold.place = [ms, u, refreshAxis](bool played) {
         refreshAxis();
@@ -684,6 +703,13 @@ void envelopePicture(Graph& g, Context& ctx, int pad) {
         store(PadField::hold, unit.x * axis->seconds - ms(PadField::attack, false));
     };
     g.addHandle(std::move(hold));
+    Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", id(PadField::attack));
+    attack.place = [ms, u, refreshAxis](bool played) {
+        refreshAxis();
+        return visage::Point{u(ms(PadField::attack, played)), 1.0f};
+    };
+    attack.pick = [axis, store](visage::Point unit) { store(PadField::attack, unit.x * axis->seconds); };
+    g.addHandle(std::move(attack));
     Graph::Handle decay = hba::kit::handle(ctx.model, "Decay", id(PadField::decay), id(PadField::sustain));
     decay.place = [&ctx, id, ms, u, refreshAxis](bool played) {
         refreshAxis();
@@ -904,6 +930,8 @@ class PatternGrid final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (editing_) // a second button while one edits
+            return;
         const int p = rowAt(e.position.y), s = stepAt(e.position.x);
         if (e.shouldTriggerPopup()) {
             if (p >= 0)
@@ -914,12 +942,12 @@ class PatternGrid final : public visage::Frame, public Live {
             return;
         if (s < 0) { // the row's name: select the pad and hear it
             ctx_.selectPad(p, false);
-            ctx_.model.strike(p, 1.0f);
-            ctx_.model.release(p);
+            ctx_.audition(p);
             return;
         }
         ctx_.model.beginPatternEdit();
         editing_ = true;
+        button_ = e.button_id;
         row_ = p;
         step_ = s;
         pressY_ = e.position.y;
@@ -956,7 +984,7 @@ class PatternGrid final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!editing_)
+        if (!editing_ || (e.button_id != button_ && !e.isCancelled()))
             return;
         if (!e.isCancelled() && !moved_ && wasOn_)
             setCell(row_, step_, 0);
@@ -1035,6 +1063,7 @@ class PatternGrid final : public visage::Frame, public Live {
     Context& ctx_;
     std::uint64_t drawn_ = 0;
     bool editing_ = false, moved_ = false, painting_ = false, wasOn_ = false;
+    visage::MouseButton button_ = visage::kMouseButtonNone;
     int row_ = -1, step_ = -1;
     float pressY_ = 0.0f;
     int startVelocity_ = kDefaultVelocity;
