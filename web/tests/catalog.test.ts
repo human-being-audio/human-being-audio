@@ -11,16 +11,17 @@ import {
   isComposer,
   PRODUCT_SLUGS,
   PRODUCTS,
+  RELEASED_PRODUCTS,
   SCULPTURE_FORMS,
   STUDIO,
 } from "../lib/catalog.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
-void test("every listed product has its sculpture form, field guide chapter and audioManifest clips", () => {
+void test("every released product has its sculpture form, field guide chapter and audioManifest clips", () => {
   assert.equal(PRODUCTS.length, PRODUCT_SLUGS.length);
   const validForms = new Set(SCULPTURE_FORMS.map((form) => form.id));
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     assert.ok(
       product.name.length > 0 &&
         product.kind.length > 0 &&
@@ -42,7 +43,7 @@ void test("every listed product has its sculpture form, field guide chapter and 
 });
 
 void test("each plug-in has its own sculpture, glyph, family and one-line tagline", () => {
-  const forms = PRODUCTS.map((product) => product.form);
+  const forms = RELEASED_PRODUCTS.map((product) => product.form);
   assert.equal(
     new Set(forms).size,
     forms.length,
@@ -66,7 +67,7 @@ void test("each plug-in has its own sculpture, glyph, family and one-line taglin
     "app/form-glyph.tsx draws exactly the catalogue's forms"
   );
   const families = new Set(FAMILIES.map((family) => family.id));
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     assert.ok(families.has(product.family), `${product.slug} has no family`);
     assert.ok(
       product.tagline.length > 0 && product.tagline.length <= 90,
@@ -103,7 +104,7 @@ void test("the sitemap lists every plug-in page, support, the FAQ, about, the pr
 
 void test("every product’s catalog credits match the factory bank shipped in products/*/presets", async () => {
   await Promise.all(
-    PRODUCTS.map(async (product) => {
+    RELEASED_PRODUCTS.map(async (product) => {
       if (isComposer(product.slug)) {
         assert.ok(product.credits.includes("example"));
         assert.ok(!product.credits.includes("factory presets"));
@@ -131,7 +132,7 @@ void test("every product’s catalog credits match the factory bank shipped in p
       return entries.filter((name) => name.endsWith(".json")).length;
     })
   );
-  const cutline = PRODUCTS.find(({ slug }) => slug === "cutline");
+  const cutline = RELEASED_PRODUCTS.find(({ slug }) => slug === "cutline");
   assert.ok(cutline !== undefined);
   const [patterns, fills, presets] = counts;
   assert.ok(cutline.credits.includes(`${patterns} patterns`));

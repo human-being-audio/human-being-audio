@@ -15,7 +15,7 @@ import {
   REQUIREMENTS,
   SYSTEM_NAMES,
 } from "./requirements.ts";
-import { formatPrice, PAID_SLUGS, priceOf } from "./store.ts";
+import { formatPrice, PAID_SLUGS, PLUGIN_PRICE } from "./store.ts";
 
 export interface PressShot {
   src: string;
@@ -165,7 +165,9 @@ export const studioDescription = (): string[] => {
   return [
     `${STUDIO.publisher}’s plugins are written with AI coding agents, then measured, listened to and tested by people. Their full source is public: ${licenceSentence()}.`,
     `The studio makes ${count(PRODUCTS.length, "plugin", "plugins")} for ${list(SYSTEM_NAMES)}: ${list([count(instruments.length, "instrument", "instruments"), count(effects.length, "effect", "effects"), count(midi.length, "MIDI plugin", "MIDI plugins")])}, made for bass music, breaks and sound design.`,
-    `${list(free.map(({ name }) => name))} are free. The others are ${formatPrice(priceOf(PAID_SLUGS[0]))} each, and ${INTRO_PRICE}`,
+    PAID_SLUGS.length > 0
+      ? `${list(free.map(({ name }) => name))} are free. The others are ${formatPrice(PLUGIN_PRICE)} each, and ${INTRO_PRICE}`
+      : `All of them are free: ${list(free.map(({ name }) => name))}.`,
     `${FOUNDER}, a software engineer who used to produce electronic music as Human Being, founded the studio and is responsible for every release.`,
   ];
 };

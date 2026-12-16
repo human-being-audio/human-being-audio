@@ -1,4 +1,9 @@
-import { isProductSlug, PRODUCT_SLUGS, STUDIO } from "./catalog.ts";
+import {
+  isProductSlug,
+  PRODUCT_SLUGS,
+  RELEASED_SLUGS,
+  STUDIO,
+} from "./catalog.ts";
 import type { Platform, Product, ProductSlug } from "./catalog.ts";
 
 export type BundleKey = "bundle";
@@ -54,9 +59,12 @@ export const SUPPORT_EMAIL = "support@humanbeingaudio.com";
 // factory/release/store.py credit creates.
 export const CREDIT_DAYS = 30;
 
-export const PAID_SLUGS: ProductSlug[] = PRODUCT_SLUGS.filter(
-  (slug) => STUDIO.products[slug].tier === "paid"
-);
+const isPaid = (slug: ProductSlug): boolean =>
+  STUDIO.products[slug].tier === "paid";
+
+// The paid plug-ins the site lists and sells: none while lib/listing.ts hides them.
+export const PAID_SLUGS: ProductSlug[] = PRODUCT_SLUGS.filter(isPaid);
+const PAID_SLUG_SET = new Set<string>(PAID_SLUGS);
 
 export const EDITION_SLUGS: ProductSlug[] = PAID_SLUGS.filter((slug) => {
   const meta = STUDIO.products[slug];
@@ -66,6 +74,11 @@ export const EDITION_SLUGS: ProductSlug[] = PAID_SLUGS.filter((slug) => {
 // A paid plug-in in the edition on sale: the only kind whose page offers the bundle.
 export const inEdition = (slug: ProductSlug): boolean =>
   EDITION_SLUGS.includes(slug);
+
+// Whether the site offers `item` for sale at all: a paid plug-in it lists, or the bundle while it
+// lists a plug-in in the edition on sale.
+export const isOffered = (item: StoreItem): boolean =>
+  item === BUNDLE ? EDITION_SLUGS.length > 0 : PAID_SLUG_SET.has(item);
 
 export const bundleSummary = (): BundleSummary => {
   const separateTotal = EDITION_SLUGS.reduce(
@@ -93,6 +106,16 @@ export const priceOf = (key: StoreItem): number => {
   const meta = STUDIO.products[key];
   return "price" in meta ? meta.price : 0;
 };
+
+// What one paid plug-in costs, read from the whole catalogue so the terms can quote it whether or
+// not the site lists one: tests/store.test.ts holds every paid plug-in to the one price.
+const firstPaid = RELEASED_SLUGS.find(isPaid);
+if (firstPaid === undefined) {
+  throw new Error(
+    "studio.json has no released paid plug-in, so the site can't say what one costs"
+  );
+}
+export const PLUGIN_PRICE: number = priceOf(firstPaid);
 
 export const nameOf = (key: StoreItem): string =>
   key === BUNDLE
@@ -125,9 +148,8 @@ export const bundleValue = (): string => {
   return `${count} paid plugins for ${formatPrice(price)}, about ${formatCents(perPlugin)} each, against ${formatPrice(separateTotal)} bought one by one`;
 };
 
-const PAID_SLUG_SET = new Set<string>(PAID_SLUGS);
-
-// The one thing a Buy link sells: "bundle" or a paid product's slug; anything else is null.
+// The one thing a Buy link sells: "bundle" or a paid product's slug, while the site offers it;
+// anything else is null.
 export const parseSelection = (
   searchParams: URLSearchParams
 ): StoreItem | null => {
@@ -136,9 +158,9 @@ export const parseSelection = (
     return null;
   }
   if (item === BUNDLE) {
-    return BUNDLE;
+    return isOffered(BUNDLE) ? BUNDLE : null;
   }
-  return isProductSlug(item) && PAID_SLUG_SET.has(item) ? item : null;
+  return isProductSlug(item) && isOffered(item) ? item : null;
 };
 
 export const checkoutHref = (key: StoreItem): string =>
@@ -152,11 +174,14 @@ export interface Sales {
   readonly productIds: Readonly<Record<string, string>>;
 }
 
-// Whether this deployment can sell `item` (a paid slug or "bundle"): it has a store token and a
-// Polar product for the item. Until it can, the site doesn't offer the item for sale: a paid
-// product's installers that are still on its GitHub release stay linked, as before the store.
+// Whether this deployment can sell `item` (a paid slug or "bundle"): the site offers it, and the
+// deployment has a store token and a Polar product for it. Until it can, the site doesn't offer
+// the item for sale: a paid product's installers that are still on its GitHub release stay
+// linked, as before the store.
 export const sellsHere = (item: StoreItem, sales: Sales): boolean =>
-  sales.token && (sales.productIds[storeKey(item)] ?? "").length > 0;
+  isOffered(item) &&
+  sales.token &&
+  (sales.productIds[storeKey(item)] ?? "").length > 0;
 
 // What a product's card offers. `buy` and `bundle` are checkout links whenever this deployment
 // sells them and either a public release exists or the release feed is temporarily unreachable

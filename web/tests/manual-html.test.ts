@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
-  isProductSlug,
-  PRODUCT_SLUGS,
+  isReleasedSlug,
+  RELEASED_SLUGS,
   PRODUCTS_BY_SLUG,
   STAGES,
   STUDIO,
@@ -61,7 +61,7 @@ void test("every released plug-in in studio.json has what its manual is written 
   const released = [...STAGES].filter(([, stage]) => stage === undefined);
   for (const [slug] of released) {
     const todo = `${slug} is released, so it ships a manual in every installer: give it products/${slug}/docs/parameters.json (its parameter test writes it), web/lib/manuals/${slug}.ts, both registered in web/lib/manuals.ts (PARAMETER_REFERENCES and MANUALS), and its entry in web/lib/catalog.ts`;
-    assert.ok(isProductSlug(slug), todo);
+    assert.ok(isReleasedSlug(slug), todo);
     assert.ok(
       existsSync(path.join(repo, "products", slug, "docs/parameters.json")),
       todo
@@ -74,7 +74,7 @@ void test("every released plug-in in studio.json has what its manual is written 
 });
 
 void test("an installer's manual holds every word and link of the website's, and names its version", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const html = manualHtml(slug, OWN);
     const document: ManualDocument = manualDocument(slug, OWN);
     const tagged = document.reference.sections.some(({ parameters }) =>
@@ -117,7 +117,7 @@ void test("an installer's manual holds every word and link of the website's, and
 });
 
 void test("only an installer's copy says where installers put it, which is false of releases before it", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const { packaged } = manualDocument(slug, OWN);
     assert.ok(packaged !== undefined);
     const installed = escape(plainText(packaged.installed).slice(0, 40));
@@ -131,7 +131,7 @@ void test("only an installer's copy says where installers put it, which is false
 });
 
 void test("a copy written from newer sources than the version it installs does not claim to be that version's", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const { name } = PRODUCTS_BY_SLUG[slug];
     const html = manualHtml(slug, NEWEST);
     assert.ok(html.includes(`<title>${escape(name)} manual · `), slug);
@@ -158,7 +158,7 @@ void test("a copy written from newer sources than the version it installs does n
 // and the licences of what it is built from there.
 void test("a README's credits reach the manual", () => {
   const heading = /^## (?:Credits|Acknowledg\w*|Thanks|Third[- ]party\b.*)$/imu;
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const readme = path.join(repo, "products", slug, "README.md");
     if (!existsSync(readme)) {
       continue;
@@ -200,7 +200,7 @@ void test("a README's credits reach the manual", () => {
 });
 
 void test("an installer's manual opens offline and fetches nothing", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const html = manualHtml(slug, OWN);
     assert.match(
       html,

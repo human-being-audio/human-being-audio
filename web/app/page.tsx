@@ -12,7 +12,7 @@ import {
 } from "../lib/catalog.ts";
 import { changelogPath } from "../lib/changelog.ts";
 import { FAQ_CREDIT_PATH } from "../lib/faq.ts";
-import { PICKER_GUIDE } from "../lib/guide.ts";
+import { LISTED_GUIDE } from "../lib/guide.ts";
 import {
   INTRO_PRICE,
   INTRO_PRICE_KEEPS,
@@ -28,7 +28,7 @@ import {
   EDITION,
   formatPrice,
   nameOf,
-  PAID_SLUGS,
+  PLUGIN_PRICE,
   PORTAL,
   priceOf,
   sellsHere,
@@ -384,7 +384,7 @@ const Page = async () => {
             </p>
           </div>
           <div className="picker-grid">
-            {PICKER_GUIDE.map((group) => (
+            {LISTED_GUIDE.map((group) => (
               <section
                 aria-labelledby={`guide-${group.id}`}
                 className="picker-card"
@@ -430,9 +430,8 @@ const Page = async () => {
             </div>
             <p>
               {new Intl.ListFormat("en").format(free)} are free. The other{" "}
-              {edition.count} paid plug-ins are{" "}
-              {formatPrice(priceOf(PAID_SLUGS[0]))} each (
-              {formatPrice(edition.separateTotal)} bought separately), updates
+              {edition.count} paid plug-ins are {formatPrice(PLUGIN_PRICE)} each
+              ({formatPrice(edition.separateTotal)} bought separately), updates
               included.
             </p>
             <p>

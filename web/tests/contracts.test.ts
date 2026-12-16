@@ -197,10 +197,10 @@ void test("studio.json keeps its contract", () => {
 });
 
 void test("every released product in studio.json has a page, and nothing else does", async () => {
-  const { isProductSlug } = await import("../lib/catalog.ts");
+  const { isReleasedSlug } = await import("../lib/catalog.ts");
   holds(
     "studio.json",
-    Studio.check(listed(isProductSlug)),
+    Studio.check(listed(isReleasedSlug)),
     studioFile,
     STUDIO_TODO
   );
@@ -229,14 +229,14 @@ void test("lib/catalog.ts stops on a tier or price it would have to guess at, na
 });
 
 void test("a paid product in development has no price, and the catalogue still loads", async () => {
-  const { isProductSlug } = await import("../lib/catalog.ts");
+  const { isReleasedSlug } = await import("../lib/catalog.ts");
   const unpriced = Object.entries(
     Schema.decodeUnknownSync(Studio)(studioFile).products
   ).filter(([, { stage, tier }]) => stage === "development" && tier === "paid");
   assert.ok(unpriced.length > 0);
   for (const [slug, { price }] of unpriced) {
     assert.equal(price, undefined, slug);
-    assert.ok(!isProductSlug(slug), slug);
+    assert.ok(!isReleasedSlug(slug), slug);
   }
 });
 
@@ -472,15 +472,15 @@ void test("web/lib/factory-presets.json keeps its contract, and lists every fact
     read("web/lib/factory-presets.json"),
     PRESETS_TODO
   );
-  const { PRODUCT_SLUGS } = await import("../lib/catalog.ts");
+  const { RELEASED_SLUGS } = await import("../lib/catalog.ts");
   const { FACTORY_PRESETS } = await import("../lib/presets.ts");
   const { readBank } = await import("../scripts/preset-banks.ts");
   assert.deepEqual(
     Object.keys(FACTORY_PRESETS),
-    PRODUCT_SLUGS,
-    `web/lib/factory-presets.json lists the plug-ins the site lists: ${PRESETS_TODO}`
+    RELEASED_SLUGS,
+    `web/lib/factory-presets.json lists every released plug-in, listed or not: ${PRESETS_TODO}`
   );
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     assert.deepEqual(
       FACTORY_PRESETS[slug],
       readBank(slug),

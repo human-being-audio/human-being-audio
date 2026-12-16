@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
-import { BUNDLE, checkoutHref, nameOf } from "../lib/store.ts";
+import { BUNDLE, checkoutHref, isOffered, nameOf } from "../lib/store.ts";
 import type { StoreItem } from "../lib/store.ts";
 import { CREATOR_PREFIX, mediumOf, SOURCES, trackedLink } from "../lib/utm.ts";
 
@@ -30,7 +30,9 @@ const channels = (): string[] => {
 const sources = channels();
 
 const items: { key: StoreItem; name: string; path: string }[] = [
-  { key: BUNDLE, name: nameOf(BUNDLE), path: "/#buy" },
+  ...(isOffered(BUNDLE)
+    ? [{ key: BUNDLE, name: nameOf(BUNDLE), path: "/#buy" }]
+    : []),
   ...PRODUCTS.filter(
     (product) => values.checkout !== true || product.tier === "paid"
   ).map((product) => ({

@@ -44,6 +44,13 @@ def healthy(keys=KEYS, mapping=MAPPING):
     return dict(SITE, items=items)
 
 
+def selling(test):
+    """Runs `test` with the site listing its paid products, as the store runs once it sells them."""
+    patch = mock.patch.object(release.catalog, "paid_listed", return_value=True)
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 class FakeStore:
     """Answers like the live site's /api/store and Polar's benefits and files endpoints."""
 
@@ -79,6 +86,9 @@ def polar(fake):
 
 
 class SiteTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def judge(self, site, mapping=MAPPING, server="production"):
         return store_watch.site_problems(site, mapping, server, KEYS)
 
@@ -291,6 +301,9 @@ class BenefitTests(unittest.TestCase):
 
 
 class PublicTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def test_the_public_issue_names_no_polar_id_and_quotes_no_answer(self):
         # The repository is public, and so are its issues and Actions logs.
         ids = {MAPPING["cutline"], *FILES, *BENEFIT["properties"]["files"]}
@@ -360,6 +373,9 @@ def patient(urlopen, clock=None, **kwargs):
 
 
 class PatienceTests(unittest.TestCase):
+    def setUp(self):
+        selling(self)
+
     def patience(self, *answers, clock=None):
         sent = []
 
@@ -481,6 +497,7 @@ class IssueTests(unittest.TestCase):
 
 class WatchTests(unittest.TestCase):
     def setUp(self):
+        selling(self)
         keys = store_watch.expected_keys()
         self.mapping = {key: BENEFIT["id"] for key in keys}
         self.env = {"POLAR_ACCESS_TOKEN": "polar_oat_test", "POLAR_SERVER": "production",
@@ -551,6 +568,29 @@ class WatchTests(unittest.TestCase):
         problems, (note,) = store_watch.watch(env, patient(FakeStore(self.site, benefits={BENEFIT["id"]: BENEFIT})), TODAY)
         self.assertEqual(problems, [])
         self.assertIn("POLAR_TOKEN_EXPIRY", note)
+
+
+class HiddenStoreTests(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(release.catalog, "paid_listed", return_value=False)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_site_that_lists_no_paid_product_is_expected_to_sell_nothing(self):
+        self.assertEqual(store_watch.expected_keys(), [])
+        self.assertEqual(store_watch.site_problems({"server": "production", "token": True, "polar": None, "items": {}},
+                                                   MAPPING, "production"), [])
+
+    def test_the_watch_says_it_expects_nothing_and_still_checks_every_benefit(self):
+        env = {"POLAR_ACCESS_TOKEN": "polar_oat_test", "POLAR_SERVER": "production",
+               "POLAR_BENEFITS": json.dumps({"cutline": BENEFIT["id"]}), "POLAR_TOKEN_EXPIRY": '{"vercel": "2027-06-01"}'}
+        site = {"server": "production", "token": True, "polar": None, "items": {}}
+        fake = FakeStore(site, benefits={BENEFIT["id"]: BENEFIT})
+        problems, (note,) = store_watch.watch(env, patient(fake), TODAY)
+        self.assertEqual(problems, [])
+        self.assertIn("The site lists no paid plug-in (web/lib/listing.ts)", note)
+        self.assertIn(("GET", f"{store.APIS['production']}/benefits/{BENEFIT['id']}"),
+                      [request[:2] for request in fake.requests])
 
 
 class WorkflowTests(unittest.TestCase):

@@ -1,12 +1,21 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import { PAID_PRODUCTS_LISTED } from "../../lib/listing.ts";
+
 export interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
 }
+
+// Skips a test of what only a listed paid plug-in has (its page, Buy, the bundle, Blind Corner):
+// while lib/listing.ts hides the paid plug-ins the build has none of them. The pull request that
+// lists them again runs it.
+export const paidOnly = (): void => {
+  test.skip(!PAID_PRODUCTS_LISTED, "lib/listing.ts hides the paid plug-ins");
+};
 
 export const runSequentially = async <T>(
   items: readonly T[],

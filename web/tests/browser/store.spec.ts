@@ -15,6 +15,7 @@ import {
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
 import {
   allowPerPage,
+  paidOnly,
   fitsTheScreen,
   requireBoundingBox,
   requireViewport,
@@ -84,9 +85,12 @@ test("robots.txt keeps crawlers off the checkout route", async ({
   expect(text).toMatch(/^Disallow: \/api\/$/mu);
 });
 
+// The first paid plug-in the site lists, when it lists any (lib/listing.ts).
+const PAID_PAGE = PRODUCTS.find((product) => product.tier === "paid");
+
 const PAGES = [
   "/",
-  "/plugins/tract-form",
+  ...(PAID_PAGE === undefined ? [] : [`/plugins/${PAID_PAGE.slug}`]),
   "/plugins/pole-field",
   "/learn",
   "/learn/pole-field",
@@ -236,10 +240,11 @@ test("the privacy page says what the site counts, what Polar keeps and when Afte
   await fitsTheScreen(page);
 });
 
-test("a paid plug-in's offer, thanks and support lead to the terms and privacy; a free plug-in's offer doesn't", async ({
+test("a paid plug-in's offer leads to the terms and privacy", async ({
   page,
 }) => {
-  await page.goto("/plugins/tract-form");
+  paidOnly();
+  await page.goto(`/plugins/${PAID_PAGE?.slug ?? ""}`);
   const offer = page.locator(".offer");
   await expect(offer).toContainText(REFUND_PROMISE);
   await expect(
@@ -249,7 +254,11 @@ test("a paid plug-in's offer, thanks and support lead to the terms and privacy; 
     "href",
     "/privacy"
   );
+});
 
+test("thanks and support lead to the terms and privacy; a free plug-in's offer doesn't", async ({
+  page,
+}) => {
   await page.goto("/plugins/pole-field");
   await expect(page.locator(".offer")).toBeVisible();
   await expect(page.locator(".offer a[href='/terms']")).toHaveCount(0);
@@ -267,10 +276,11 @@ test("a paid plug-in's offer, thanks and support lead to the terms and privacy; 
   });
 });
 
-test("a paid plug-in's offer and buy bar lead to the buyers' questions, which answer them; a free plug-in's don't", async ({
+test("a paid plug-in's offer and buy bar lead to the buyers' questions", async ({
   page,
 }) => {
-  await page.goto("/plugins/tract-form");
+  paidOnly();
+  await page.goto(`/plugins/${PAID_PAGE?.slug ?? ""}`);
   await expect(
     page
       .locator(".offer")
@@ -280,7 +290,11 @@ test("a paid plug-in's offer and buy bar lead to the buyers' questions, which an
   await expect(page.locator(".buybar a[href='/faq']")).toHaveText(
     "Questions before buying"
   );
+});
 
+test("the buyers' questions answer them, and a free plug-in's offer and buy bar don't lead there", async ({
+  page,
+}) => {
   await page.goto("/plugins/pole-field");
   await expect(page.locator(".offer a[href='/faq']")).toHaveCount(0);
   await expect(page.locator(".buybar a[href='/faq']")).toHaveCount(0);
@@ -451,8 +465,8 @@ test("a plug-in page's buy bar sits clear of the AI note and keeps phone sticky 
   page,
 }) => {
   const isMobile = test.info().project.name === "mobile";
-  await page.goto("/plugins/tract-form");
-  const bar = page.getByRole("complementary", { name: "Get Tract Form" });
+  await page.goto("/plugins/pole-field");
+  const bar = page.getByRole("complementary", { name: "Get Pole Field" });
   const note = page.getByRole("complementary", {
     name: "How our plugins are made",
   });
