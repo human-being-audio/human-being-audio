@@ -8,6 +8,7 @@
 #include "cl/preset.h"
 #include "cl/render.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
 
@@ -585,11 +586,14 @@ TEST_CASE("Every factory kit plays at the bank's loudness, with headroom", "[kit
         double loudestDb = 0.0;
         double peakDb = 0.0;
     };
+    std::vector<std::filesystem::path> paths;
+    for (const auto& entry : std::filesystem::directory_iterator(CL_PRESETS_DIR))
+        if (entry.path().extension() == ".json")
+            paths.push_back(entry.path());
+    std::sort(paths.begin(), paths.end());
     std::vector<Heard> heard;
-    for (const auto& entry : std::filesystem::directory_iterator(CL_PRESETS_DIR)) {
-        if (entry.path().extension() != ".json")
-            continue;
-        std::ifstream in(entry.path());
+    for (std::size_t idx = 0; idx < paths.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
+        std::ifstream in(paths[idx]);
         std::stringstream text;
         text << in.rdbuf();
         const auto preset = parsePreset(text.str());
@@ -623,6 +627,14 @@ TEST_CASE("Every factory kit plays at the bank's loudness, with headroom", "[kit
             peak = std::max(peak, static_cast<double>(std::abs(x)));
         heard.push_back(
             {preset->name, 20.0 * std::log10(std::max(loudest, 1.0e-9)), 20.0 * std::log10(std::max(peak, 1.0e-9))});
+    }
+    if (hba::core::test::sweepsSampled()) {
+        REQUIRE(!heard.empty());
+        for (const Heard& h : heard) {
+            INFO(h.name << ": peak " << h.peakDb << " dB");
+            CHECK(h.peakDb <= -3.0);
+        }
+        return;
     }
     REQUIRE(heard.size() >= 40);
     std::vector<double> levels;

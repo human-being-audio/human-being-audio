@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'Build')][string]$Product,
     [Parameter(ParameterSetName = 'Build')][ValidateSet('release', 'ci', 'dev', 'windows-editor')][string]$Preset = 'release',
+    [Parameter(Mandatory, ParameterSetName = 'Modules')][switch]$Modules,
+    [Parameter(ParameterSetName = 'Build')][Parameter(ParameterSetName = 'Modules')][switch]$NoTests,
     # Print the pinned versions as step outputs: the workflows name their LLVM and ccache caches by them.
     [Parameter(Mandatory, ParameterSetName = 'Pins')][switch]$Pins
 )
@@ -17,9 +19,13 @@ if ($Pins) {
     exit 0
 }
 
-$catalogue = Get-Content -Raw "$PSScriptRoot/../studio.json" | ConvertFrom-Json -AsHashtable
-if (!$catalogue.products.ContainsKey($Product)) { throw "Unknown studio product: $Product" }
-Set-Location -LiteralPath "$PSScriptRoot/../products/$Product"
+if (!$Modules) {
+    $catalogue = Get-Content -Raw "$PSScriptRoot/../studio.json" | ConvertFrom-Json -AsHashtable
+    if (!$catalogue.products.ContainsKey($Product)) { throw "Unknown studio product: $Product" }
+    Set-Location -LiteralPath "$PSScriptRoot/../products/$Product"
+} else {
+    Set-Location -LiteralPath "$PSScriptRoot/.."
+}
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
@@ -63,9 +69,18 @@ $env:CXX = 'clang++'
 # Use upstream LLVM's GNU-style driver with the MSVC SDK and runtime.
 $env:PATH = "$llvmBin;$env:PATH"
 
+if ($Modules) {
+    cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cmake --build modules/build
+    if ($LASTEXITCODE -or $NoTests) { exit $LASTEXITCODE }
+    ctest --test-dir modules/build --output-on-failure --no-tests=error --timeout 60 --output-junit junit.xml
+    exit $LASTEXITCODE
+}
+
 cmake --preset $Preset
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 cmake --build --preset $Preset
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -or $NoTests) { exit $LASTEXITCODE }
 ctest --preset $Preset
 exit $LASTEXITCODE

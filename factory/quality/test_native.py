@@ -376,12 +376,15 @@ class NativeQualityTests(unittest.TestCase):
                     plans[event] = plan
                     self.assertCountEqual(plan["products"], selected)
                     platforms = event != "pull_request" and selected
-                    for lane in ("windows", "macos"):
-                        self.assertCountEqual(plan[lane], selected if platforms else [])
+                    self.assertCountEqual(plan["macos"], selected if platforms else [])
+                    self.assertCountEqual(plan["windows"], selected if selected else [])
+                    self.assertEqual(plan["windows_skip_tests"], event == "pull_request" and bool(selected))
                     jobs = ["ubuntu", "format"] if selected else []
                     if platforms:
                         jobs += ["realtime", "windows", "macos"]
-                    self.assertEqual(plan["jobs"], jobs + ["website", "factory"])
+                    elif selected:
+                        jobs.append("windows")
+                    self.assertEqual(set(plan["jobs"]), set(jobs + ["website", "factory"]))
             self.assertEqual(plans["merge_group"], plans["main"])
 
     def test_catalogue_needs_complete_comparable_records(self):
@@ -428,11 +431,15 @@ class NativeQualityTests(unittest.TestCase):
                     plans[event] = plan
                     self.assertEqual(plan["products"], selected)
                     platforms = event != "pull_request" and selected
-                    for lane in ("windows", "macos"):
-                        self.assertEqual(plan[lane], selected if platforms else [])
+                    self.assertEqual(plan["macos"], native.longest_first(selected) if platforms else [])
+                    pr_windows = ["datum"] if event == "pull_request" and extra else []
+                    self.assertEqual(plan["windows"], selected if platforms else pr_windows)
+                    self.assertEqual(plan["windows_skip_tests"], bool(pr_windows))
                     jobs = ["ubuntu", "format"] if selected else []
                     if platforms:
                         jobs += ["realtime", "windows", "macos"]
+                    elif pr_windows:
+                        jobs.append("windows")
                     self.assertEqual(plan["jobs"], jobs)
                     self.assertFalse(plan["research_gain"])
             self.assertEqual(plans["merge_group"], plans["main"])
@@ -616,9 +623,10 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual((everything["products"], everything["windows"], everything["macos"]),
                          (CATALOGUE, plugins, native.longest_first(plugins)),
                          "With no green build to start from, main's build builds every product on every platform")
-        self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows", "macos", "livecut",
-                                              "website", "factory"])
+        self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows-modules", "windows",
+                                              "macos", "livecut", "website", "factory"])
         self.assertFalse(everything["livecut_windows_only"])
+        self.assertFalse(everything["windows_skip_tests"] or everything["livecut_build_only"])
         editor = ["modules/plugin-host/tests/windows/CMakeLists.txt"]
         self.assertTrue(native.main_checks(CATALOGUE, editor)["windows_editor_only"])
         self.assertFalse(native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
@@ -626,7 +634,7 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_every_selected_livecut_mac_build_runs_its_tests(self):
         workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
-        self.assertIn("-DLC_BUILD_TESTS=ON\n          cmake --build --preset dev\n          ctest --preset dev\n",
+        self.assertIn("-DLC_BUILD_TESTS=ON\n          cmake --build --preset ci\n          ctest --preset ci\n",
                       workflow, "Every Livecut build on macOS must run its tests, including cache refreshes")
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
@@ -654,19 +662,41 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual("windows" in plan["jobs"], bool(plan["windows"]))
         return plan
 
-    def test_ordinary_pull_requests_run_linux_checks_for_their_own_inputs(self):
-        for path, products, jobs in (
-                ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format"]),
-                ("modules/visage-ui/include/hba/kit/controls.h", CATALOGUE, ["ubuntu", "format", "modules"]),
-                ("README.md", [], []), ("web/src/index.ts", [], ["website"]),
-                ("factory/quality/native.py", CATALOGUE, ["ubuntu", "format", "modules", "website", "factory"]),
-                ("modules/plugin-host/tests/PresetSaveTests.cpp", [], ["format", "modules"]),
-                ("cmake/native-presets.json", CATALOGUE, ["ubuntu", "format", "modules", "factory"])):
+    def test_ordinary_pull_requests_run_linux_checks_and_windows_compile_checks_for_cpp(self):
+        sample = set(native.PR_SAMPLE)
+        for path, products, jobs, skip_tests, livecut_build_only in (
+                ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format", "windows"], True, False),
+                ("products/datum/presets/init.json", ["datum"], ["ubuntu", "format", "website", "factory"], False, False),
+                ("products/livecut-redux/src/engine/Loops.cpp", ["livecut-redux"],
+                 ["ubuntu", "format", "livecut", "factory"], False, True),
+                ("modules/visage-ui/include/hba/kit/controls.h", CATALOGUE,
+                 ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut"], True, True),
+                ("README.md", [], [], False, False),
+                ("web/src/index.ts", [], ["website"], False, False),
+                ("factory/quality/native.py", CATALOGUE, ["ubuntu", "format", "modules", "website", "factory"],
+                 False, False),
+                ("modules/plugin-host/tests/PresetSaveTests.cpp", [], ["format", "modules", "windows-modules"],
+                 True, False),
+                ("cmake/native-presets.json", CATALOGUE,
+                 ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut", "factory"], True, True)):
             with self.subTest(path=path):
                 plan = self.pull_request([path])
                 self.assertEqual(plan["jobs"], jobs)
                 self.assertEqual(plan["products"], products)
-                self.assertFalse(plan["windows_editor_only"] or plan["livecut_windows_only"])
+                self.assertEqual(plan["windows_skip_tests"], skip_tests)
+                self.assertEqual(plan["livecut_build_only"], livecut_build_only)
+                if path in ("modules/visage-ui/include/hba/kit/controls.h", "cmake/native-presets.json"):
+                    self.assertCountEqual(plan["windows"], sample | {"torus-glide"})
+                    self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
+                elif path == "products/datum/plugin/src/PluginEditor.cpp":
+                    self.assertEqual(plan["windows"], ["datum"])
+                    self.assertFalse(plan["windows_editor_only"] or plan["livecut_windows_only"])
+                elif path == "products/livecut-redux/src/engine/Loops.cpp":
+                    self.assertEqual(plan["windows"], [])
+                    self.assertTrue(plan["livecut_windows_only"])
+                else:
+                    self.assertEqual(plan["windows"], [])
+                    self.assertFalse(plan["windows_editor_only"] or plan["livecut_windows_only"])
 
     def test_native_workflow_pull_requests_sample_windows_and_keep_the_shared_editor_tests(self):
         workflow = ".github/workflows/native.yml"
@@ -680,14 +710,16 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(plan["products"], CATALOGUE)
                 self.assertCountEqual(plan["windows"], sample | {"torus-glide"})
                 self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
+                self.assertFalse(plan["windows_skip_tests"] or plan["livecut_build_only"])
 
         own = ["conduit", "continuum", "aperture", "remanence", "crestline", "torus-glide"]
         mixed = self.pull_request([workflow, *(f"products/{p}/engine/a.cpp" for p in own)])
         self.assertCountEqual(mixed["windows"], sample.union(own))
         self.assertFalse(mixed["windows_editor_only"], "A full Torus Glide build carries the shared editor tests")
+        self.assertFalse(mixed["windows_skip_tests"] or mixed["livecut_build_only"])
 
         # Where only Pole Field is available, fill the sample from the longest builds first.
-        products = ["torus-glide", "datum", "pole-field", "future-instrument", "prism-vein"]
+        products = ["torus-glide", "datum", "pole-field", "future-instrument", "bench"]
         small = self.pull_request([workflow], products)
         self.assertCountEqual(small["windows"], ["pole-field", "future-instrument", "torus-glide"])
         self.assertFalse(small["windows_editor_only"])
@@ -763,8 +795,12 @@ class NativeQualityTests(unittest.TestCase):
 
         shared = ["modules/visage-ui/include/hba/kit/controls.h"]
         pull_request = native.plan_checks(CATALOGUE, shared, event="pull_request")
-        self.assertTrue({"macos", "windows", "realtime", "livecut"} <= set(needs) - set(pull_request["jobs"]))
+        self.assertTrue({"macos", "realtime"} <= set(needs) - set(pull_request["jobs"]))
+        self.assertTrue({"windows", "windows-modules", "livecut"} <= set(pull_request["jobs"]))
         self.assertTrue(passes(pull_request), "A pull request whose platform jobs are skipped must pass")
+        non_cpp = native.plan_checks(CATALOGUE, ["products/datum/presets/init.json"], event="pull_request")
+        self.assertTrue({"macos", "windows", "windows-modules", "realtime", "livecut"} <= set(needs) - set(non_cpp["jobs"]))
+        self.assertTrue(passes(non_cpp), "A non-C++ pull request whose platform jobs are skipped must pass")
         for job in pull_request["jobs"]:
             for result in ("failure", "cancelled", "skipped"):
                 with self.subTest(job=job, result=result):
@@ -827,6 +863,8 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
                       "and cancels its own run when the merge queue has dropped the build")
         self.assertIn("      windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}\n", workflow)
+        self.assertIn("      build_only: ${{ fromJSON(needs.plan.outputs.livecut_build_only) }}\n", workflow)
+        self.assertIn("./cmake/windows-release.ps1 -Modules -NoTests:($env:SKIP_TESTS -eq 'true')", workflow)
         self.assertRegex(workflow, r"      matrix:\n        products: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_batches\) "
                                    r"\}\}\n    uses: \./\.github/workflows/macos-product\.yml\n    with:\n"
                                    r"      products: \$\{\{ matrix\.products \}\}\n",
@@ -846,14 +884,14 @@ class NativeQualityTests(unittest.TestCase):
                    "batches of native.PULL_REQUEST_BATCH")
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         for changes, event, lanes, total in (
-                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6}, 11),
-                (own[:8], "pull_request", {"ubuntu": 2}, 5),
+                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6, "windows": 1}, 14),
+                (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 6),
                 (["modules/dsp/include/hba/dsp/gain.h"], "merge_group",
-                 {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 16),
+                 {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17),
                 (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
                 (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
                 (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
-                (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17)):
+                (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 18)):
             with self.subTest(changes=changes and len(changes), event=event):
                 plan = native.plan_checks(CATALOGUE, changes, event=event)
                 sizes = native.PULL_REQUEST_BATCH if event == "pull_request" else native.BATCH
@@ -902,7 +940,8 @@ class NativeQualityTests(unittest.TestCase):
             "realtime": (jobs["realtime"], "realtime-product",
                          "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer", ""),
             "windows": (jobs["windows"], "windows-product", windows_name,
-                        "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"),
+                        "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"
+                        "          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}\n"),
             "macos": ((native.ROOT / ".github/workflows/macos-product.yml").read_text(), "macos-plugin",
                       "${{ steps.batch.outputs.product{n} }} · macOS", ""),
         }
@@ -1007,9 +1046,10 @@ class NativeQualityTests(unittest.TestCase):
             gain = plan("modules/dsp/tests/GainTests.cpp")
             self.assertEqual(gain["products"], ["a"])
             self.assertEqual(gain["macos"], ["a"])
-            self.assertEqual(set(gain["jobs"]), {"ubuntu", "format", "realtime", "modules", "windows", "macos"})
-            # Only the modules job compiles this one.
-            self.assertEqual(plan("modules/dsp/tests/VoiceTests.cpp")["jobs"], ["format", "modules"])
+            self.assertEqual(set(gain["jobs"]),
+                             {"ubuntu", "format", "realtime", "modules", "windows-modules", "windows", "macos"})
+            # Only the modules jobs compile this one.
+            self.assertEqual(plan("modules/dsp/tests/VoiceTests.cpp")["jobs"], ["format", "modules", "windows-modules"])
             drop = plan("modules/host/tests/Drop.mm")
             self.assertEqual(drop["products"], ["b"])
             self.assertNotIn("modules", drop["jobs"])
@@ -1045,12 +1085,13 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(lock["jobs"], ["website"])
         self.assertEqual(lock["products"], [])
         flags = native.refresh_checks(self.products, ["cmake/native-presets.json", "products/tract-form/engine/x.cpp"])
-        self.assertEqual(flags["jobs"], ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
+        self.assertEqual(flags["jobs"],
+                         ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"])
         self.assertEqual((flags["products"], flags["macos"], flags["windows"]),
                          (self.products, native.longest_first(plugins), plugins))
         self.assertFalse(flags["livecut_windows_only"])
         toolchain = native.refresh_checks(self.products, ["cmake/windows-release.ps1"])
-        self.assertEqual(toolchain["jobs"], ["windows", "livecut"])
+        self.assertEqual(toolchain["jobs"], ["windows-modules", "windows", "livecut"])
         self.assertTrue(toolchain["livecut_windows_only"])
         self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/windows/visage.cmake"])["jobs"],
                          ["windows", "livecut"])
@@ -1078,7 +1119,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(stale["jobs"], [lane])
                 self.assertTrue(stale[f"{lane}_batches"])
         self.assertEqual(native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
-                         ["ubuntu", "realtime", "modules", "windows"])
+                         ["ubuntu", "realtime", "modules", "windows-modules", "windows"])
         everything = native.refresh_checks(self.products, None)
         self.assertNotIn("format", everything["jobs"])
         self.assertIn("website", everything["jobs"])
@@ -1181,7 +1222,7 @@ class NativeQualityTests(unittest.TestCase):
                          (self.products, native.longest_first(plugins), plugins))
         self.assertTrue({"ubuntu", "realtime", "windows", "macos", "livecut"}.issubset(plan["jobs"]))
         self.assertEqual(native.refresh_checks(self.products, [patch])["jobs"],
-                         ["ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory"])
+                         ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"])
 
     def test_validator_script_changes_exercise_their_macos_and_windows_fetch(self):
         for script in ("factory/release/pluginval.sh", "factory/release/clap-validator.sh"):

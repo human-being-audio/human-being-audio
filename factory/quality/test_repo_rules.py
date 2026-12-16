@@ -2437,6 +2437,7 @@ class QueueGuardTests(unittest.TestCase):
                     "  plan:\n" + guarded +
                     "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
                     "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
+                    "  windows-modules:\n" + guarded +
                     "  windows:\n" + guarded +
                     "  macos:\n    uses: ./.github/workflows/macos-product.yml\n"
                     "  required:\n    steps:\n      - run: jq -e .\n"

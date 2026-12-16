@@ -256,8 +256,11 @@ def junit_report(paths, outcome=None, budget_file=PRESETS, allowance_file=ALLOWA
                         f"in {real} s.\n\n| Seconds | Budget | Slowest tests |\n|--:|--:|---|\n"
                         + "\n".join(rows) + "\n")
         name, took = slowest[0][0], slowest[0][1]
-        notice = f"{label}: tests={len(cases)} cpu={cpu:.1f} real={real} slowest={took:.1f} {name}"
-        lines.append(f"::notice title={TESTS_TITLE}::{command_data(notice)}")
+        notice_lines = [f"{label}: tests={len(cases)} cpu={cpu:.1f} real={real} slowest={took:.1f} {name}"]
+        for case_name, case_took, _, _ in sorted(cases, key=lambda case: case[0]):
+            if (label, case_name) in allowed and case_name != name:
+                notice_lines.append(f"{label}: allowance={case_took:.1f} {case_name}")
+        lines.append(f"::notice title={TESTS_TITLE}::{command_data(chr(10).join(notice_lines))}")
     if failed:
         out = [f"### Failed tests\n\n{len(failed)} of {total} tests failed.\n"]
         for name, message, output in failed[:MAX_LISTED]:

@@ -165,6 +165,10 @@ class JunitTests(unittest.TestCase):
         self.assertEqual(lines, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"])
         title, message = lines[0].removeprefix("::notice title=").split("::", 1)
         self.assertEqual(title, ci_summary.TESTS_TITLE)
+        # An allowed test that is not the suite's slowest is still printed as an allowance line in the same notice.
+        _, multi = self.report(allowance=[("datum", "ui.script.timeout", 120), ("datum", "engine renders", 90)])
+        self.assertEqual(multi, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
+                                 "%0Adatum: allowance=0.1 engine renders"])
 
     def test_a_test_that_passed_on_a_second_try_is_a_warning(self):
         said = ("Recovered: Datum painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
