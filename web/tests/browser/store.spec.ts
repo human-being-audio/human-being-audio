@@ -386,6 +386,7 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
   // Every plug-in has pictures today: tests/media.test.ts requires a demo or a screenshot.
   const products = main.locator("[data-press]");
   await expect(products).toHaveCount(PRODUCTS.length);
+  const byProduct: string[][] = [];
   await runSequentially(PRODUCTS, async ({ name, slug }) => {
     const item = main.locator(`[data-press="${slug}"]`);
     await expect(item.getByRole("link", { exact: true, name })).toHaveAttribute(
@@ -406,11 +407,22 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
         links.map((link) => link.getAttribute("href") ?? "")
       );
     expect(files.length, slug).toBeGreaterThan(0);
-    await runSequentially(files, async (href) => {
-      const response = await request.head(href);
-      expect(response.ok(), href).toBe(true);
-    });
+    byProduct.push(files);
   });
+  // Scrolling the one page must stay sequential. Check three products at a time
+  // so slow GitHub source links don't use up the whole test's time in series.
+  const concurrency = 3;
+  await Promise.all(
+    Array.from({ length: concurrency }, async (_, lane) => {
+      const links = byProduct
+        .filter((_urls, i) => i % concurrency === lane)
+        .flat();
+      await runSequentially(links, async (href) => {
+        const response = await request.head(href);
+        expect(response.ok(), href).toBe(true);
+      });
+    })
+  );
   await fitsTheScreen(page);
 });
 
