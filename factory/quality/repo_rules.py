@@ -2474,7 +2474,7 @@ def bare_unzip_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
 # Every merge-queue build starts with plan, and these jobs cover Linux, Windows, macOS and Livecut so no lane keeps
 # runners once the merge queue has dropped the build.
-QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows")
+QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows-modules", "windows")
 QUEUE_GUARD_REUSABLE = (
     ("macos", ".github/workflows/macos-product.yml", "plugin"),
     ("livecut", ".github/workflows/livecut.yml", "build"),

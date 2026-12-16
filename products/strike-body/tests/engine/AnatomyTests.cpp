@@ -9,6 +9,7 @@
 #include "sb/performance.h"
 #include "sb/preset.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 
@@ -465,7 +466,9 @@ TEST_CASE("Each layer falls 60 dB when the formulas say", "[engine][anatomy]") {
     // off: its coupling to the head is not in the formula), with the click off. Click: its RMS per 0.5 ms alone.
     constexpr double kBodyTolerance = 0.01, kShellTolerance = 0.02, kWireTolerance = 0.03, kClickTolerance = 0.05;
     Stats body, shell, wire;
-    for (const auto& [name, set0] : factoryPresets()) {
+    const auto presets = factoryPresets();
+    for (std::size_t idx = 0; idx < presets.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+        const auto& [name, set0] = presets[idx];
         sb::Params set = set0;
         set.set(sb::ParamId::bodyWave, 0.0f);
         set.set(sb::ParamId::bodyFm, 0.0f);
@@ -568,7 +571,7 @@ TEST_CASE("Each layer falls 60 dB when the formulas say", "[engine][anatomy]") {
     // with each hit's noise; a 200 Hz high-pass's own recovery is gone within 3 ms). Its -60 dB point read from a
     // line fitted to its decay between -50 and -70 dB.
     Stats click;
-    for (const float tone : {800.0f, 2400.0f, 6000.0f, 12000.0f}) {
+    for (const float tone : hba::core::test::sweep({800.0f, 2400.0f, 6000.0f, 12000.0f})) {
         auto set = sb::Params::defaults();
         set.set(sb::ParamId::wireLevel, 0.0f);
         set.set(sb::ParamId::clickTone, tone);
@@ -632,7 +635,7 @@ TEST_CASE("The wire's average spectrum falls 6 dB at the band's edges; the click
     constexpr double kEdgeTolerance = 0.1; // octaves
     Stats edges;
     for (int colour = 0; colour < 3; ++colour) {
-        for (const float tone : {1200.0f, 4000.0f, 9000.0f}) {
+        for (const float tone : hba::core::test::sweep({1200.0f, 4000.0f, 9000.0f})) {
             auto set = sb::Params::defaults();
             set.set(sb::ParamId::wireColor, static_cast<float>(colour));
             set.set(sb::ParamId::wireTone, tone);
@@ -701,7 +704,7 @@ TEST_CASE("The wire's average spectrum falls 6 dB at the band's edges; the click
     // either side), so its peak is no centre: one noise moved it by up to 490 cents.
     constexpr double kCentreTolerance = 10.0; // cents
     Stats centre;
-    for (const float tone : {800.0f, 1800.0f, 4800.0f, 9000.0f, 12000.0f}) {
+    for (const float tone : hba::core::test::sweep({800.0f, 1800.0f, 4800.0f, 9000.0f, 12000.0f})) {
         auto set = sb::Params::defaults();
         set.set(sb::ParamId::wireLevel, 0.0f);
         set.set(sb::ParamId::clickTone, tone);
@@ -821,7 +824,9 @@ TEST_CASE("The anatomy measures what it says", "[engine][anatomy]") {
     }
     // Every layer of real hits: the cells' energy (power x each column's span) against the render's own.
     Stats energy;
-    for (const auto& [name, set] : factoryPresets()) {
+    const auto presets = factoryPresets();
+    for (std::size_t idx = 0; idx < presets.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+        const auto& [name, set] = presets[idx];
         const auto renders = sb::renderAnatomyLayers(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
         for (int layer = 0; layer < sb::Anatomy::layerCount; ++layer) {
             const auto i = static_cast<std::size_t>(layer);
@@ -887,7 +892,9 @@ TEST_CASE("The strike's low rows have no holes: a frame spreads what it cannot r
 }
 
 TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised", "[engine][anatomy]") {
-    for (const auto& [name, set] : factoryPresets()) {
+    const auto presets = factoryPresets();
+    for (std::size_t idx = 0; idx < presets.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+        const auto& [name, set] = presets[idx];
         INFO(name);
         const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
         CHECK(a->key == sb::anatomyKey(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr));

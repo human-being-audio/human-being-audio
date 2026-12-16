@@ -10,7 +10,7 @@ add_executable(sb_engine_tests engine/AnatomyTests.cpp engine/EngineTests.cpp en
                                engine/PrecisionTests.cpp engine/TruthTests.cpp)
 target_compile_definitions(sb_engine_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 hba_build_for_host_only(sb_engine_tests)
-target_link_libraries(sb_engine_tests PRIVATE sb_engine Catch2::Catch2WithMain sb_warnings)
+target_link_libraries(sb_engine_tests PRIVATE sb_engine hba_core_testing Catch2::Catch2WithMain sb_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(sb_engine_tests "~[timing]") # a clock means nothing under its instrumentation
 else()
@@ -32,7 +32,7 @@ if(TARGET sb_ui)
     hba_build_for_host_only(sb_ui_tests)
     target_include_directories(sb_ui_tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src")
     target_compile_definitions(sb_ui_tests PRIVATE SB_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
-    target_link_libraries(sb_ui_tests PRIVATE sb_ui sb_engine Catch2::Catch2WithMain sb_warnings)
+    target_link_libraries(sb_ui_tests PRIVATE sb_ui sb_engine hba_core_testing Catch2::Catch2WithMain sb_warnings)
     catch_discover_tests(sb_ui_tests DISCOVERY_MODE PRE_TEST)
 endif()
 
