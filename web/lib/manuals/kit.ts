@@ -45,6 +45,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 // The products whose parameter table marks what Mutate may vary, so the top bar shows it.
 export const MUTATES: readonly ProductSlug[] = [
   "aperture",
+  "bench",
   "catenary",
   "conduit",
   "continuum",
@@ -56,7 +57,10 @@ export const MUTATES: readonly ProductSlug[] = [
   "halide",
   "lineage",
   "livecut-redux",
+  "pole-field",
   "prism-vein",
+  "recoil",
+  "remanence",
   "strike-body",
   "tessera",
   "torus-glide",

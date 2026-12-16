@@ -20,7 +20,7 @@ else()
 endif()
 
 if(RM_BUILD_PLUGIN)
-    add_executable(rm-plugin-tests plugin/PluginTests.cpp)
+    add_executable(rm-plugin-tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(rm-plugin-tests)
     if(APPLE)
         target_sources(rm-plugin-tests PRIVATE plugin/MacAboutTests.mm)
