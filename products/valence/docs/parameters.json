@@ -88,6 +88,7 @@
     {"id": "octave", "name": "Octave", "section": "Output", "kind": "choice", "choices": ["-2 oct", "-1 oct", "0", "+1 oct", "+2 oct"], "default": "0", "automatable": false, "description": "Shifts every note up or down by up to two octaves, the sub and key-tracked cutoffs with it."},
     {"id": "quality", "name": "Oversample", "section": "Output", "kind": "choice", "choices": ["1x", "2x", "4x"], "default": "2x", "automatable": false, "description": "Runs every voice, its filters and saturation at 1, 2 or 4 times the host rate: higher aliases less, costs more CPU."},
     {"id": "outputGain", "name": "Output", "section": "Output", "kind": "continuous", "unit": "dB", "min": "-24.0 dB", "max": "+12.0 dB", "default": "-3.0 dB", "automatable": true, "description": "Sets the level after the effects and mono sub, before the limiter that holds peaks under -0.3 dBFS."},
-    {"id": "monoSubHz", "name": "Mono Sub", "section": "Output", "kind": "continuous", "unit": "Hz", "min": "Off", "max": "180 Hz", "default": "95.0 Hz", "automatable": true, "description": "Sums everything below this frequency to mono with a 24 dB/oct crossover; Off leaves the lows stereo."}
+    {"id": "monoSubHz", "name": "Mono Sub", "section": "Output", "kind": "continuous", "unit": "Hz", "min": "Off", "max": "180 Hz", "default": "95.0 Hz", "automatable": true, "description": "Sums everything below this frequency to mono with a 24 dB/oct crossover; Off leaves the lows stereo."},
+    {"id": "touchPlay", "name": "Touch Play", "section": "Output", "kind": "toggle", "choices": ["Off", "On"], "default": "Off", "automatable": false, "description": "Sounds the audition chord when you press or drag the spectral bench; off by default so tweaks play no note."}
   ]
 }

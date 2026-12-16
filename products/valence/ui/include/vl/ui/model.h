@@ -109,6 +109,7 @@ class Model : public hba::kit::Model {
     // Per-stage signal history for the spectral bench; null when no engine is attached.
     virtual const StageScope* stageScope() const { return nullptr; }
     virtual double sampleRate() const { return 48000.0; }
+    virtual void setTouchPlay(bool /*active*/, int /*midiNote*/, int /*chordMode*/ = 0) {}
 
     virtual const TelemetrySnapshot& visuals() = 0;
 

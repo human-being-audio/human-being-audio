@@ -149,7 +149,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - hover tooltips (`tip.h`)
       - the one text field (`field.h`)
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
-      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD, the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram and Hitglide)
+      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
