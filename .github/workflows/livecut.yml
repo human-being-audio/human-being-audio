@@ -47,7 +47,7 @@ jobs:
         os: ${{ fromJSON(inputs.windows_only && '["windows-2025-vs2026"]' || '["macos-26","windows-2025-vs2026"]') }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
@@ -65,7 +65,7 @@ jobs:
         run: bash cmake/queue-guard.sh
 
       # Homebrew's ccache, copied by cmake/macos-build-tools.sh: only a job that finds no copy installs it.
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-tool
         if: runner.os == 'macOS'
         with:
@@ -75,7 +75,7 @@ jobs:
         if: runner.os == 'macOS'
         run: bash "$GITHUB_WORKSPACE/cmake/macos-build-tools.sh" "$GITHUB_WORKSPACE/.tools"
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
           path: .cpm-cache
@@ -87,7 +87,7 @@ jobs:
       # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
       - name: Note when the build starts
         run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache
         with:
           path: .ccache
@@ -100,35 +100,35 @@ jobs:
         working-directory: .
         run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: llvm
         if: runner.os == 'Windows'
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-${{ steps.pins.outputs.llvm }}
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-win
         if: runner.os == 'Windows'
         with:
           path: .tools
           key: ccache-win64-${{ steps.pins.outputs.ccache }}
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: vst3validator
         if: ${{ !inputs.build_only }}
         with:
           path: .vst3validator
           key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pluginval
         if: ${{ !inputs.build_only }}
         with:
           path: .pluginval
           key: pluginval-${{ runner.os }}-${{ hashFiles('factory/release/pluginval.sh') }}
 
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: clap-validator
         if: ${{ !inputs.build_only }}
         with:
@@ -169,7 +169,7 @@ jobs:
         run: '"$(command -v python3 || command -v python)" ../../factory/quality/ci_summary.py junit --outcome "$OUTCOME" build/ci/junit.xml'
 
       - if: failure() && !inputs.build_only && (steps.mac.outcome == 'failure' || steps.windows.outcome == 'failure')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-livecut-${{ runner.os }}
           path: products/livecut-redux/build/ci/junit.xml
@@ -265,42 +265,42 @@ jobs:
 
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && runner.os == 'macOS' && steps.ccache-tool.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/ccache
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: ${{ steps.cpm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\Program Files\LLVM
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.ccache-win.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools
           key: ${{ steps.ccache-win.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.vst3validator.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .vst3validator
           key: ${{ steps.vst3validator.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.pluginval.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pluginval
           key: ${{ steps.pluginval.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.clap-validator.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .clap-validator
           key: ${{ steps.clap-validator.outputs.cache-primary-key }}

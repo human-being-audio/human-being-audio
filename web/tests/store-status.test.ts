@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { Layer } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { STUDIO } from "../lib/catalog.ts";
@@ -12,7 +12,11 @@ import type { StoreStatusReport } from "../lib/store-status.ts";
 import { OFFERED } from "../lib/store-status.ts";
 import { BUNDLE, PAID_SLUGS, storeKey } from "../lib/store.ts";
 import { PolarLive } from "../server/polar.ts";
-import { storeStatus, storeStatusResponse } from "../server/store-status.ts";
+import {
+  STORE_STATUS_CACHE_CONTROL,
+  storeStatus,
+  storeStatusResponse,
+} from "../server/store-status.ts";
 import { capturedLogs, environment, fakeFetch, runWith } from "./effect.ts";
 
 interface PolarFixtureProduct {
@@ -240,6 +244,7 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
               configured: item.configured,
               product:
                 isRecord(item.product) &&
+                typeof item.product.name === "string" &&
                 typeof item.product.is_archived === "boolean" &&
                 typeof item.product.is_recurring === "boolean" &&
                 Array.isArray(item.product.prices) &&
@@ -264,6 +269,7 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
                       ),
                       is_archived: item.product.is_archived,
                       is_recurring: item.product.is_recurring,
+                      name: item.product.name,
                       prices: item.product.prices.filter(
                         (
                           entry
@@ -291,18 +297,45 @@ const parseStoreStatus = (value: unknown): StoreStatusReport => {
   };
 };
 
-void test("GET /api/store answers fresh JSON", async () => {
+void test("GET /api/store caches Polar's answer for 60s and never edge-caches transient blips", async (t) => {
   const { dynamic } = await import("../app/api/store/route.ts");
   assert.equal(dynamic, "force-dynamic");
-  const response = await runWith(
-    services(products, ENV).layer,
-    storeStatusResponse()
+  const env = services(products, ENV);
+  const runtime = ManagedRuntime.make(env.layer);
+  t.after(async () => {
+    await runtime.dispose();
+  });
+  const [first, second] = await runtime.runPromise(
+    Effect.all([storeStatusResponse(), storeStatusResponse()], {
+      concurrency: "unbounded",
+    })
   );
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("Cache-Control"), "no-store");
-  const status = parseStoreStatus(await response.json());
+  assert.equal(
+    env.calls.length,
+    1,
+    "concurrent /api/store reads share one Polar request within the 60s TTL"
+  );
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("Cache-Control"), STORE_STATUS_CACHE_CONTROL);
+  assert.equal(second.headers.get("Cache-Control"), STORE_STATUS_CACHE_CONTROL);
+  const status = parseStoreStatus(await first.json());
   assert.deepEqual(Object.keys(status.items), OFFERED);
   const expectedSite = readFixtureJson("site.json");
   assert.ok(isRecord(expectedSite) && isRecord(expectedSite.items));
   assert.deepEqual(status.items.cutline, expectedSite.items.cutline);
+
+  const third = await runtime.runPromise(storeStatusResponse());
+  assert.equal(third.status, 200);
+  assert.equal(
+    env.calls.length,
+    1,
+    "subsequent reads within 60s reuse PolarLive's cached product response"
+  );
+
+  const blip = await runWith(
+    services(() => new Response("bad gateway", { status: 502 }), ENV).layer,
+    storeStatusResponse()
+  );
+  assert.equal(blip.status, 200);
+  assert.equal(blip.headers.get("Cache-Control"), "no-store");
 });

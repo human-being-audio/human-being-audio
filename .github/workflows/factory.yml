@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The release tags: test_released_names.py reads the names a release newer than its fixture shipped.
           fetch-depth: 0
@@ -33,7 +33,7 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -43,7 +43,7 @@ jobs:
       # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
       - name: Note when the build starts
         run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache
         with:
           path: .ccache
@@ -79,7 +79,7 @@ jobs:
         run: python3 factory/quality/ci_summary.py ccache
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}

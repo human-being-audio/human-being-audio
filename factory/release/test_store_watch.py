@@ -37,6 +37,7 @@ def healthy(keys=KEYS, mapping=MAPPING):
     items = {}
     for key in keys:
         product = copy.deepcopy(cutline)
+        product["name"] = store_watch.name_of(key)
         product["prices"][0]["price_amount"] = store_watch.price_of(key) * 100
         product["benefits"] = [store_watch.benefit_hash(mapping[key])]
         items[key] = {"configured": True, "product": product}
@@ -82,9 +83,10 @@ class SiteTests(unittest.TestCase):
         return store_watch.site_problems(site, mapping, server, KEYS)
 
     def test_the_recorded_answer_flags_the_archived_and_the_unconfigured_product(self):
-        lineage, unasked, tract_form, required = self.judge(SITE)
+        lineage, unasked, renamed, tract_form, required = self.judge(SITE)
         self.assertRegex(lineage, r"^Subprint: the Polar product the site sells is archived")
         self.assertRegex(unasked, r"^Subprint: .* doesn't offer the `email-updates` checkbox at checkout")
+        self.assertRegex(renamed, r"^Subprint: the Polar product the site sells is named “Lineage”, not “Subprint”")
         self.assertRegex(tract_form, r"^Tract Form: Vercel's POLAR_PRODUCT_IDS has no product for `tract-form`")
         self.assertRegex(required, r"^All Plugins 2027: .* requires the `email-updates` checkbox at checkout")
 
@@ -169,6 +171,21 @@ class SiteTests(unittest.TestCase):
             del item["product"]["checkout_fields"]
         problem, = self.judge(site)
         self.assertRegex(problem, r"^The site doesn't say which checkout fields its Polar products have")
+        self.assertIn("redeploy the site from main", problem)
+
+    def test_a_product_name_that_drifted_from_studio_json(self):
+        site = healthy()
+        site["items"]["cutline"]["product"]["name"] = "Cutline plug-in"
+        problem, = self.judge(site)
+        self.assertEqual(problem, "Cutline: the Polar product the site sells is named “Cutline plug-in”, not "
+                                  "“Cutline” as studio.json says. Rename it in Polar so buyers see the same name.")
+
+    def test_a_deployment_that_reports_no_product_names_is_named_once(self):
+        site = healthy()
+        for item in site["items"].values():
+            del item["product"]["name"]
+        problem, = self.judge(site)
+        self.assertRegex(problem, r"^The site doesn't say what its Polar products are named")
         self.assertIn("redeploy the site from main", problem)
 
     def test_a_product_polar_doesnt_have(self):

@@ -2966,11 +2966,16 @@ def release_workflows(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return sorted(found)
 
 
-def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
-    version beside it."""
+def _action_files(files: Iterable[str], root: Path) -> list[str]:
+    return sorted(path for path in files
+                  if ((path.startswith(_WORKFLOWS) and path.endswith((".yml", ".yaml")))
+                      or (path.startswith(".github/actions/") and path.endswith(("/action.yml", "/action.yaml"))))
+                  and (root / path).is_file())
+
+
+def _unpinned_actions_in(paths: Iterable[str], root: Path) -> list[str]:
     hits: list[str] = []
-    for path in release_workflows(files, root):
+    for path in paths:
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             use = _USES.match(line)
             if not use or use.group("action").startswith(("./", "docker://")):
@@ -2978,6 +2983,17 @@ def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[st
             if not (_PINNED_ACTION.match(use.group("action")) and _VERSION_COMMENT.match(use.group("comment"))):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
+
+
+def unpinned_release_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions a release workflow takes by a tag or branch, which can be moved, instead of by a commit SHA with its
+    version beside it."""
+    return _unpinned_actions_in(release_workflows(files, root), root)
+
+
+def unpinned_workflow_actions(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Actions any workflow or composite action takes by a tag or branch instead of by a commit SHA with its version."""
+    return _unpinned_actions_in(_action_files(files, root), root)
 
 
 WINDOWS_PINS = "cmake/windows-release.ps1"

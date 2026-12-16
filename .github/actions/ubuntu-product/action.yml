@@ -33,7 +33,7 @@ runs:
         rm -rf "$CCACHE_DIR" "$CCACHE_STATSLOG"
         echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
         echo "## ${PRODUCT}" >> "$GITHUB_STEP_SUMMARY"
-    - uses: actions/cache/restore@v6
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: ccache
       with:
         path: .ccache
@@ -78,7 +78,7 @@ runs:
         OUTCOME: ${{ steps.tests.outcome }}
       run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" junit --outcome "$OUTCOME" build/ci/junit.xml
     - if: failure() && steps.tests.outcome == 'failure'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: junit-ubuntu-${{ inputs.product }}
         path: products/${{ inputs.product }}/build/ci/junit.xml
@@ -112,7 +112,7 @@ runs:
       run: cmake --build build/ci --target studio-lint
     # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
     - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .ccache
         key: ${{ steps.ccache.outputs.cache-primary-key }}
