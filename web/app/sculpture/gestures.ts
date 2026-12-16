@@ -9,6 +9,9 @@ export const TWIST_HINT = "drag to twist · tap to hit";
 
 const GESTURE_HINTS = {
   chladni: "drag to pull the string · let go to pluck",
+  helix: "stir to glide · let go and it keeps rising",
+  horizon: "hold to drive into the ceiling · drag up for more",
+  iris: "tap to clap · hold to freeze",
   membrane: "tap to strike · hold to mute",
   monoliths: "swipe to slice · tap to stutter",
   pendulum: "tap to drop a ball · hold to drop more",

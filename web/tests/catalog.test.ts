@@ -64,6 +64,9 @@ void test("a sculpture plays its own gesture exactly when it reads the hand, and
         ? `forms/${form}.ts reads the hand: list it with its hint in app/sculpture/gestures.ts, or the stage twists it as well`
         : `app/sculpture/gestures.ts lists ${form}, whose form never reads the hand: a drag would do nothing to it`
     );
+    if (!readsHand) {
+      assert.equal(gestureHint(form), TWIST_HINT);
+    }
   }
   for (const form of GESTURE_FORMS) {
     assert.ok(released.has(form), `${form} is no released plug-in's form`);
@@ -74,7 +77,6 @@ void test("a sculpture plays its own gesture exactly when it reads the hand, and
     );
     assert.notEqual(gestureHint(form), TWIST_HINT);
   }
-  assert.equal(gestureHint("helix"), TWIST_HINT);
   assert.equal(gestureHint(null), TWIST_HINT);
 });
 
