@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -1759,3 +1761,57 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(indexed_avail, ["new"])
             with self.assertRaises(FileNotFoundError):
                 native.editor_commands(root, ["missing"])
+
+    def test_names_shared_test_returns_false_for_non_shared_paths(self):
+        self.assertFalse(native.names_shared_test("add_subdirectory(modules/core)", "products/datum/a.cpp", "modules/"))
+
+    def test_cmake_cache_value_lint_and_main_cli_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            build.mkdir()
+            self.assertIsNone(native.cmake_cache_value(build, "CMAKE_BUILD_TYPE"))
+            (build / "CMakeCache.txt").write_text("CMAKE_BUILD_TYPE:STRING=Release\nEMPTY:STRING=\n", encoding="utf-8")
+            self.assertEqual(native.cmake_cache_value(build, "CMAKE_BUILD_TYPE"), "Release")
+            self.assertIsNone(native.cmake_cache_value(build, "EMPTY"))
+
+            (build / "compile_commands.json").write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "No studio translation units"):
+                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+
+            tu = native.ROOT / "products/datum/engine/src/voice.cpp"
+            (build / "compile_commands.json").write_text(
+                json.dumps([{"directory": str(build), "file": str(tu), "output": "CMakeFiles/datum.dir/voice.cpp.o"}]),
+                encoding="utf-8",
+            )
+            with (
+                unittest.mock.patch.object(native, "build_depends", return_value={}),
+                unittest.mock.patch.object(subprocess, "run") as run_mock,
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+            run_mock.assert_called_once()
+            self.assertIn("datum: checking 1 of 1 studio translation units", out.getvalue())
+
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", "datum", "cutline"]),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            native.main()
+        self.assertEqual(out.getvalue().splitlines(), ["product1=datum", "product2=cutline"])
+
+        too_many = [f"p{i}" for i in range(native.BATCH["ubuntu"] + 1)]
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", *too_many]),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            self.assertRaises(SystemExit) as exited,
+        ):
+            native.main()
+        self.assertEqual(exited.exception.code, 1)
+        self.assertIn("::error title=ubuntu batch::", out.getvalue())
+
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "editor", "not-a-product"]),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            native.main()

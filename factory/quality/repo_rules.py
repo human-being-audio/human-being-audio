@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import concurrent.futures
 import fnmatch
 import functools
 import io
@@ -1913,18 +1914,27 @@ def preset_macro_gaps(
 
 
 def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
-    failures: list[str] = []
-    for slug in slugs:
-        rel = f"products/{slug}/tools/assign_macros.py"
-        if rel not in files or not (root / rel).is_file():
-            continue
+    targets = [
+        f"products/{slug}/tools/assign_macros.py"
+        for slug in slugs
+        if f"products/{slug}/tools/assign_macros.py" in files
+        and (root / f"products/{slug}/tools/assign_macros.py").is_file()
+    ]
+    if not targets:
+        return []
+
+    def check_one(rel: str) -> str | None:
         result = subprocess.run(
             [sys.executable, str(root / rel), "--check"], cwd=root, check=False, capture_output=True, text=True
         )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip().splitlines()[:3]
-            failures.append(f"{rel} --check failed: {' | '.join(detail)}")
-    return failures
+            return f"{rel} --check failed: {' | '.join(detail)}"
+        return None
+
+    workers = min(len(targets), max(1, min(8, os.cpu_count() or 4)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        return [failure for failure in pool.map(check_one, targets) if failure is not None]
 
 
 def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
@@ -2522,6 +2532,7 @@ def other_name_hits(
     # in a file's or folder's name, and a name is tried on a file's lines only when the file's text holds it at all:
     # a line and a C++ string literal are both pieces of that text.
     any_file_name = re.compile(rf"(?<![a-z0-9])(?:{'|'.join(spaced.values())})(?![a-z0-9])", re.I)
+    any_text = re.compile("|".join(re.escape(name) for name in names)) if names else None
     seen: set[tuple[str, str]] = set()
     hits: list[str] = []
     folders: set[str] = set()
@@ -2556,6 +2567,8 @@ def other_name_hits(
         try:
             text = (root / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
+            continue
+        if any_text is None or not any_text.search(text):
             continue
         held = [(mark, pattern) for mark, pattern in in_text.items() if mark in text]
         if not held:

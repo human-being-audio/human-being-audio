@@ -237,3 +237,46 @@ class AudioUnitRecall(unittest.TestCase):
             verify_recall.verify_audio_unit(
                 "livecut-redux", "Livecut Redux.component", NAMES, audio_unit(also=("Gain High",))
             )
+
+    def test_plugin_state_rejects_session_without_icomponent_element(self):
+        xml = b"<VST3PluginState/>"
+        session = b"VC2!" + struct.pack("<I", len(xml)) + xml
+        with self.assertRaisesRegex(ValueError, "no IComponent element"):
+            verify_recall.plugin_state(session)
+
+    def test_vst3_missing_expected_parameter_raises_value_error(self):
+        class MissingParam(LivecutRedux):
+            def __init__(self, path: str) -> None:
+                super().__init__(path)
+                self.parameters.pop("gain_high")
+
+            @LivecutRedux.raw_state.setter
+            def raw_state(self, saved: bytes) -> None:
+                pass
+
+        with self.assertRaisesRegex(ValueError, r"^livecut-redux \(VST3\): gain_high: no such parameter"):
+            verify_recall.verify_vst3("livecut-redux", "Livecut Redux.vst3", MissingParam)
+
+    def test_recall_validation_rejects_bad_headers_malformed_json_and_wrong_values(self):
+        with self.assertRaisesRegex(ValueError, "not a JUCE host session"):
+            verify_recall.plugin_state(b"NOPE")
+        with self.assertRaisesRegex(ValueError, "Expected a parameter map"):
+            verify_recall._float_map([])
+        with self.assertRaisesRegex(ValueError, "Expected AU session JSON object"):
+            verify_recall._as_au_answer([])
+
+        class WrongValue(LivecutRedux):
+            @LivecutRedux.raw_state.setter
+            def raw_state(self, saved: bytes) -> None:
+                pass
+
+        with self.assertRaisesRegex(ValueError, r"^livecut-redux \(VST3\): gain_high: restored 0.0"):
+            verify_recall.verify_vst3("livecut-redux", "Livecut Redux.vst3", WrongValue)
+
+        with self.assertRaisesRegex(ValueError, r"livecut-redux \(AU\): gain_high: no such parameter"):
+            verify_recall.verify_audio_unit(
+                "livecut-redux",
+                "Livecut Redux.component",
+                NAMES,
+                lambda *args: [{"names": {"0": "Swing"}, "restored": {"0": 0.0}, "reopened": {"0": 0.0}}] * 2,
+            )

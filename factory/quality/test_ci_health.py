@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import ci_health
 import native
@@ -571,6 +575,85 @@ class CiHealthTests(unittest.TestCase):
             "No allowance at or above 3x its measured time.",
         )
         self.assertEqual(ci_health.load_allowances(Path("/nonexistent/allowance.json")), [])
+
+    def test_gh_rejects_non_positive_attempts(self):
+        with self.assertRaisesRegex(ValueError, "attempts must be at least 1"):
+            ci_health.gh("api", "repos/owner/repo", attempts=0)
+
+    def test_gh_retries_transient_failures_and_collect_caches_and_main(self):
+        fail = subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="HTTP 502\n")
+        ok = subprocess.CompletedProcess(["gh"], 0, stdout='{"id": 1}\n\n{"id": 2}\n', stderr="")
+        sleeps: list[float] = []
+        with (
+            mock.patch.object(subprocess, "run", side_effect=[fail, ok]),
+            mock.patch.object(ci_health.time, "sleep", side_effect=sleeps.append),
+        ):
+            self.assertEqual(ci_health.gh_lines("api", "test"), [{"id": 1}, {"id": 2}])
+        self.assertEqual(sleeps, [2])
+
+        with (
+            mock.patch.object(subprocess, "run", return_value=fail),
+            mock.patch.object(ci_health.time, "sleep"),
+            self.assertRaisesRegex(RuntimeError, "HTTP 502"),
+        ):
+            ci_health.gh("api", "test", attempts=2)
+
+        def fake_gh(*args: str) -> str:
+            if args[:2] == ("pr", "list"):
+                return json.dumps([{"number": 42}])
+            if "actions/caches" in " ".join(args):
+                return json.dumps(
+                    {
+                        "id": 7,
+                        "key": "ccache-datum-old",
+                        "ref": "refs/pull/99/merge",
+                        "created_at": "2026-12-01T00:00:00Z",
+                        "size_in_bytes": 2**20,
+                    }
+                )
+            if "matching-refs" in " ".join(args):
+                raise RuntimeError("transient ref error")
+            return ""
+
+        with (
+            mock.patch.object(ci_health, "gh", side_effect=fake_gh),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            caches, open_prs, queue_refs = ci_health.collect_caches("owner/repo")
+        self.assertEqual(len(caches), 1)
+        self.assertEqual(open_prs, {42})
+        self.assertIsNone(queue_refs)
+        self.assertIn("could not read the merge queue's branches", err.getvalue())
+
+        deleted: list[tuple[str, ...]] = []
+
+        def fake_main_gh(*args: str) -> str:
+            if "DELETE" in args:
+                deleted.append(args)
+                return ""
+            return fake_gh(*args)
+
+        with (
+            mock.patch.object(
+                sys, "argv", ["ci_health.py", "--repo", "owner/repo", "--caches-only", "--delete-dead-caches"]
+            ),
+            mock.patch.object(ci_health, "gh", side_effect=fake_main_gh),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            ci_health.main()
+        self.assertEqual(len(deleted), 1)
+        self.assertIn("deleted: ccache-datum-old", out.getvalue())
+
+        with (
+            mock.patch.object(sys, "argv", ["ci_health.py", "--repo", "owner/repo", "--json"]),
+            mock.patch.object(ci_health, "collect", return_value=([], [], [], [], [], set(), set())),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            ci_health.main()
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(parsed["repo"], "owner/repo")
+        self.assertEqual(parsed["runs"], [])
 
 
 if __name__ == "__main__":

@@ -7,10 +7,12 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import unittest
 import urllib.parse
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -1361,6 +1363,160 @@ class PolarVersionOnTheWireTests(unittest.TestCase):
             "or checkout link. Move studio.json's store.polarVersion only with the website "
             "and release tooling read against that version's changelog.",
         )
+
+
+class StoreEdgeAndCliTests(unittest.TestCase):
+    def test_polar_guards_against_malformed_responses_uploads_and_benefits(self):
+        non_dict = store.Polar("t", "sandbox", send=lambda method, url, headers, body: (200, {}, b"[]"))
+        with self.assertRaisesRegex(RuntimeError, "unexpected JSON"):
+            non_dict.call("GET", "/files/")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "A.pkg"
+            pkg.write_bytes(b"installer-bytes")
+
+            def flagged_send(method, url, headers, body):
+                if method == "POST" and url.endswith("/files/"):
+                    return (
+                        201,
+                        {},
+                        json.dumps(
+                            {
+                                "id": "f1",
+                                "upload": {
+                                    "id": "u1",
+                                    "path": "p1",
+                                    "parts": [
+                                        {
+                                            "number": 1,
+                                            "chunk_start": 0,
+                                            "chunk_end": len(b"installer-bytes"),
+                                            "url": "https://s3.invalid/part",
+                                        }
+                                    ],
+                                },
+                            }
+                        ).encode(),
+                    )
+                if method == "PUT":
+                    return 200, {"ETag": '"e1"'}, b""
+                return (
+                    200,
+                    {},
+                    json.dumps({"id": "f1", "is_uploaded": True, "flagged_malicious_at": "2026-12-01"}).encode(),
+                )
+
+            with self.assertRaisesRegex(RuntimeError, "did not accept"):
+                store.Polar("t", "sandbox", send=flagged_send).upload(pkg)
+
+        deleted_benefit = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (200, {}, json.dumps({"id": "b1", "is_deleted": True}).encode()),
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not confirm active benefit"):
+            deleted_benefit.downloadables("b1")
+
+        wrong_type = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (
+                200,
+                {},
+                json.dumps({"id": "b1", "is_deleted": False, "type": "custom"}).encode(),
+            ),
+        )
+        with self.assertRaisesRegex(RuntimeError, "not downloadables"):
+            wrong_type.downloadables("b1")
+
+        bad_props = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "id": "b1",
+                        "is_deleted": False,
+                        "type": "downloadables",
+                        "properties": {"files": "bad", "archived": {}},
+                    }
+                ).encode(),
+            ),
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not confirm files and archive status"):
+            bad_props.downloadables("b1")
+
+        self.assertIsNone(store.installer("Human-Being-Audio-All-Plugins-bad.pkg"))
+
+    def test_attach_warns_when_polar_returns_different_order(self):
+        state = {"files": ["f1"], "archived": {}}
+        gets = 0
+
+        def reordered_send(method, url, headers, body):
+            nonlocal gets
+            if method == "GET" and "/benefits/" in url:
+                gets += 1
+                files = ["f2", "f1"] if gets >= 2 else state["files"]
+                return (
+                    200,
+                    {},
+                    json.dumps(
+                        {
+                            "id": "b1",
+                            "is_deleted": False,
+                            "type": "downloadables",
+                            "properties": {"files": files, "archived": {}},
+                        }
+                    ).encode(),
+                )
+            if method == "GET" and "/files/" in url:
+                return (
+                    200,
+                    {},
+                    json.dumps({"items": [{"id": "f1", "name": "a.txt"}, {"id": "f2", "name": "b.txt"}]}).encode(),
+                )
+            return 200, {}, b"{}"
+
+        polar = store.Polar("t", "sandbox", send=reordered_send)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            polar.attach("b1", ["f2"], arrange=True)
+        self.assertIn("::warning::Benefit b1 lists its files in another order", err.getvalue())
+
+    def test_store_main_dispatches_commands(self):
+        env = {
+            "POLAR_ACCESS_TOKEN": "t",
+            "POLAR_SERVER": "sandbox",
+            "POLAR_BENEFITS": json.dumps({PAID: "b1", EDITION: "b2"}),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "bundle-versions"]),
+            mock.patch.object(store, "bundle_versions", return_value=["2026.12.2"]),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            store.main()
+        self.assertEqual(out.getvalue().strip(), "2026.12.2")
+
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "open-edition", str(YEAR)]),
+            mock.patch.object(store, "open_edition", return_value=["f1", "f2"]),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            store.main()
+        self.assertIn("2 installers", err.getvalue())
+
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "credit", "buyer@example.com", "--dry-run"]),
+            mock.patch.object(store, "issue_credit", return_value="CODE123"),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            store.main()
+        self.assertEqual(out.getvalue().strip(), "CODE123")
 
 
 if __name__ == "__main__":

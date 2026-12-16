@@ -1,12 +1,14 @@
 import hashlib
 import io
 import json
+import os
 import re
+import sys
 import tempfile
 import unittest
 import urllib.error
 import urllib.parse
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -783,6 +785,99 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^      copy:\n(?:        .*\n)*?        default: false")
         self.assertIn("[[ $result == checked && $COPY == true ]]", text)
         self.assertNotRegex(text, r"store\.py|gh release (delete|upload|edit|create)")
+
+
+class ArchiveEdgeAndCliTests(unittest.TestCase):
+    def test_github_client_validates_payloads_paginates_and_dereferences_annotated_tags(self):
+        with self.assertRaisesRegex(RuntimeError, "unexpected JSON"):
+            archive._as_dict([], "test")
+        with self.assertRaisesRegex(RuntimeError, "unexpected JSON"):
+            archive._as_dict_list({}, "test")
+
+        gh_err = archive.GitHub("t", send=lambda method, url, headers, body: (500, {}, b"boom"))
+        with self.assertRaisesRegex(RuntimeError, "returned 500"):
+            gh_err.call("GET", "/repos/o/r")
+
+        fake = FakeGitHub()
+        fake.add(f"{PAID}/v1.0.0", {INSTALLERS[0]: b"a", INSTALLERS[1]: b"b"})
+        fake.add(f"{PAID}/v1.1.0", {INSTALLERS[0]: b"c"})
+        gh = archive.GitHub("t", send=fake)
+        with mock.patch.object(archive, "ASSETS_PAGE", 1):
+            self.assertEqual(len(gh.releases()), 2)
+            self.assertEqual(len(gh.assets(fake.releases[f"{PAID}/v1.0.0"]["id"])), 2)
+
+        def annotated_send(method, url, headers, body):
+            if "/git/ref/tags/" in url:
+                return 200, {}, json.dumps({"object": {"type": "tag", "sha": "t" * 40}}).encode()
+            if "/git/tags/" in url:
+                return 200, {}, json.dumps({"object": {"type": "commit", "sha": "c" * 40}}).encode()
+            return 404, {}, b"{}"
+
+        self.assertEqual(archive.GitHub("t", send=annotated_send).commit(TAG), "c" * 40)
+
+    def test_keep_rejects_duplicate_names_and_empty_files(self):
+        gh = archive.GitHub("t", send=FakeGitHub())
+        with tempfile.TemporaryDirectory() as tmp:
+            d1, d2 = Path(tmp) / "a", Path(tmp) / "b"
+            d1.mkdir()
+            d2.mkdir()
+            f1 = d1 / INSTALLERS[0]
+            f2 = d2 / INSTALLERS[0]
+            f1.write_bytes(b"data")
+            f2.write_bytes(b"data")
+            with self.assertRaisesRegex(ValueError, "Two files share a name"):
+                archive.keep([f1, f2], gh)
+            empty = d1 / INSTALLERS[1]
+            empty.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "empty or too large"):
+                archive.keep([empty], gh)
+
+    def test_main_dispatches_keep_free_and_fetch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / INSTALLERS[0]
+            pkg.write_bytes(b"pkg")
+            with (
+                mock.patch.object(sys, "argv", ["archive.py", "keep", "--notes", "hi", str(pkg)]),
+                mock.patch.dict(os.environ, {"INSTALLER_ARCHIVE_TOKEN": "t"}),
+                mock.patch.object(archive, "keep") as keep_mock,
+            ):
+                archive.main()
+            keep_mock.assert_called_once()
+
+            with (
+                mock.patch.object(sys, "argv", ["archive.py", "free", TAG, tmp]),
+                mock.patch.dict(os.environ, {"INSTALLER_ARCHIVE_TOKEN": "t", "GH_TOKEN": "g"}),
+                mock.patch.object(
+                    archive, "free", return_value=(archive.FREE_PREFIX + TAG, "a" * 40, [(INSTALLERS[0], "published")])
+                ),
+                redirect_stdout(io.StringIO()) as out,
+            ):
+                archive.main()
+            self.assertIn(INSTALLERS[0], out.getvalue())
+
+            with (
+                mock.patch.object(sys, "argv", ["archive.py", "fetch", "--customer", "c1", tmp]),
+                mock.patch.dict(
+                    os.environ, {"POLAR_ACCESS_TOKEN": "t", "POLAR_SERVER": "sandbox", "POLAR_BENEFITS": "{}"}
+                ),
+                mock.patch.object(archive, "fetch", return_value=({TAG: Path(tmp)}, [])),
+                redirect_stdout(io.StringIO()) as out,
+            ):
+                archive.main()
+            self.assertIn(f"{TAG}\t{tmp}", out.getvalue())
+
+            with (
+                mock.patch.object(sys, "argv", ["archive.py", "fetch", "--customer", "c1", tmp]),
+                mock.patch.dict(
+                    os.environ, {"POLAR_ACCESS_TOKEN": "t", "POLAR_SERVER": "sandbox", "POLAR_BENEFITS": "{}"}
+                ),
+                mock.patch.object(archive, "fetch", return_value=({}, ["broken file"])),
+                redirect_stderr(io.StringIO()) as err,
+                self.assertRaises(SystemExit) as exited,
+            ):
+                archive.main()
+            self.assertEqual(exited.exception.code, 1)
+            self.assertIn("::error::broken file", err.getvalue())
 
 
 if __name__ == "__main__":

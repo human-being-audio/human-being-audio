@@ -119,7 +119,11 @@ def verify_vst3(key: str, bundle: str | Path, load_plugin: PluginLoader) -> dict
         plugin.raw_state = fixture
         if PRODUCTS[key].get("kind") == "composer" and plugin_state(plugin.raw_state) != plugin_state(fixture):
             raise ValueError(f"{session} (VST3): the composition changed on recall")
-        check(f"{session} (VST3)", {name: plugin.parameters[name].raw_value for name in expected}, expected)
+        check(
+            f"{session} (VST3)",
+            {name: plugin.parameters[name].raw_value for name in expected if name in plugin.parameters},
+            expected,
+        )
         names.update((name, plugin.parameters[name].name) for name in expected)
         print("Restored previous VST3 session", session)
     return names

@@ -150,8 +150,10 @@ class TravelTests(unittest.TestCase):
 
     def test_num_reads_cpp_float_arithmetic_only(self):
         self.assertAlmostEqual(macros_lib.num("4.0f / 3.0f"), 4.0 / 3.0)
-        with self.assertRaises(ValueError):
-            macros_lib.num("kMax")
+        self.assertAlmostEqual(macros_lib.num("-2.5f + (1.0f * 2.0f)"), -0.5)
+        for bad in ("kMax", "()", "1.0f / 0.0f", "--", "2 ** 10"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                macros_lib.num(bad)
 
 
 class MotionTests(unittest.TestCase):

@@ -340,3 +340,45 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.attempt()
         self.assertTrue(self.draft["draft"])
+
+    def test_verification_guards_catch_mid_run_tampering_and_incomplete_responses(self):
+        gh = archive.GitHub("t", archive.PUBLIC, send=self.public, variable="GH_TOKEN")
+        with self.assertRaisesRegex(ValueError, "changed during verification"):
+            publish.check_assets(gh, self.tag, (999999, SOURCE), {})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            digests = {}
+            for name, content in self.files.items():
+                p = root / name
+                p.write_bytes(content)
+                digests[p] = b"\x00" * 32
+            with self.assertRaisesRegex(ValueError, "changed during verification"):
+                publish.check_assets(gh, self.tag, (self.draft["id"], SOURCE), digests)
+
+            with (
+                mock.patch.object(archive, "same", return_value=False),
+                self.assertRaisesRegex(ValueError, "Check the size and SHA-256"),
+            ):
+                publish.verify(release.product(PAID), SOURCE, root, gh, self.draft["assets"], None)
+
+        missing_record = FakePolar(benefit_files={"single": ["ghost-id"]}, files={})
+        with self.assertRaisesRegex(RuntimeError, "did not return every file"):
+            publish.verify_delivery(store.Polar("t", "production", send=missing_record), ["single"], {})
+
+        with self.assertRaisesRegex(ValueError, "POLAR_BENEFITS to a JSON object"):
+            self.attempt(POLAR_BENEFITS="[]")
+
+        def keep_draft_true(method, url, headers, body):
+            status, hdrs, data = self.request(method, url, headers, body)
+            if method == "PATCH" and f"/repos/{archive.PUBLIC}/releases/" in url:
+                payload = json.loads(data)
+                payload["draft"] = True
+                return status, hdrs, json.dumps(payload).encode()
+            return status, hdrs, data
+
+        with (
+            mock.patch.object(store.Polar, "_urlopen", staticmethod(keep_draft_true)),
+            self.assertRaisesRegex(RuntimeError, "did not publish"),
+        ):
+            self.attempt()

@@ -1321,6 +1321,41 @@ class ConflictScreenTests(unittest.TestCase):
         self.assertEqual((report["conflicting_with_main"], report["conflicts_unread"]), ([384], None))
         self.assertEqual(report["screen"], lines)
 
+    def test_gh_git_and_actions_status_handle_failures_and_timeouts(self):
+        with (
+            mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 1)),
+            self.assertRaisesRegex(queue_status.GhError, "timed out"),
+        ):
+            queue_status.gh("api", "test")
+
+        failed_gh = subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="bad gateway\n")
+        with (
+            mock.patch.object(subprocess, "run", return_value=failed_gh),
+            self.assertRaisesRegex(queue_status.GhError, "bad gateway"),
+        ):
+            queue_status.gh("api", "test")
+
+        with (
+            mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired(["git"], 1)),
+            self.assertRaisesRegex(queue_status.GitError, "timed out"),
+        ):
+            queue_status.git("fetch")
+
+        failed_git = subprocess.CompletedProcess(["git"], 128, stdout="", stderr="fatal: error\n")
+        with (
+            mock.patch.object(subprocess, "run", return_value=failed_git),
+            self.assertRaisesRegex(queue_status.GitError, "fatal: error"),
+        ):
+            queue_status.git("fetch")
+
+        with mock.patch.object(queue_status.urllib.request, "urlopen", side_effect=OSError("offline")):
+            self.assertIsNone(queue_status.actions_status())
+
+        unmergeable = snapshot(queue=[entry(405, state="UNMERGEABLE")])
+        verdict = queue_status.assess(unmergeable)
+        self.assertEqual(verdict.kind, "failing")
+        self.assertIn("#405 in the queue is unmergeable", verdict.reason)
+
 
 if __name__ == "__main__":
     unittest.main()

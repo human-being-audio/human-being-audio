@@ -8,6 +8,7 @@ preset), the destinations a route may name, how many matrix slots it has, and an
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import json
 import math
@@ -252,12 +253,43 @@ def evaluate(points: MapCurve, x: float) -> float:
     return _as_float(points[-1][1])
 
 
+def _eval_arithmetic(node: ast.AST, literal: str) -> float:
+    if isinstance(node, ast.Expression):
+        return _eval_arithmetic(node.body, literal)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp):
+        operand = _eval_arithmetic(node.operand, literal)
+        if isinstance(node.op, ast.UAdd):
+            return +operand
+        if isinstance(node.op, ast.USub):
+            return -operand
+    if isinstance(node, ast.BinOp):
+        left = _eval_arithmetic(node.left, literal)
+        right = _eval_arithmetic(node.right, literal)
+        if isinstance(node.op, ast.Add):
+            return left + right
+        if isinstance(node.op, ast.Sub):
+            return left - right
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        if isinstance(node.op, ast.Div):
+            if right == 0:
+                raise ValueError(f"division by zero in number: {literal!r}")
+            return left / right
+    raise ValueError(f"not a number: {literal!r}")
+
+
 def num(literal: str) -> float:
     """A C++ float literal, or simple arithmetic on them ("4.0f / 3.0f"), as a number."""
     text = re.sub(r"(?<=\d)f\b", "", literal)
     if not re.fullmatch(r"[-+*/0-9.() ]+", text):
         raise ValueError(f"not a number: {literal!r}")
-    return float(eval(text))  # digits and arithmetic only, checked above
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError as error:
+        raise ValueError(f"not a number: {literal!r}") from error
+    return _eval_arithmetic(tree, literal)
 
 
 def pinned_at(spec: DestSpec, base: float, amount: float, curve: MapCurve | None) -> float:

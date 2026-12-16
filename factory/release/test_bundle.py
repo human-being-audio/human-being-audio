@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import contextlib
 import io
 import json
+import os
 import plistlib
 import re
 import subprocess
@@ -867,6 +870,121 @@ class WorkflowTests(unittest.TestCase):
             "INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}",
         ):
             self.assertIn(use, note, todo)
+
+
+class BundleCliAndValidationTests(Planned):
+    def _good_choices_plist(self):
+        return [
+            {
+                "choiceIdentifier": item["slug"],
+                "choiceIsVisible": True,
+                "choiceIsEnabled": True,
+                "choiceIsSelected": 1,
+                "childItems": [
+                    {
+                        "choiceIdentifier": f"{item['slug']}-{component}",
+                        "choiceIsVisible": True,
+                        "choiceIsEnabled": True,
+                        "choiceIsSelected": 1,
+                    }
+                    for component, _, _, _ in release.mac_format_groups(item["plugins"])
+                ],
+            }
+            for item in self.manifest["products"]
+        ]
+
+    def test_field_and_check_choices_reject_bad_keys_and_installer_choices(self):
+        with self.assertRaises(KeyError):
+            bundle.field(self.manifest, "files.nonexistent")
+        self.assertEqual(bundle.field(self.manifest, "files.macos"), self.manifest["files"]["macos"])
+
+        good_plist = self._good_choices_plist()
+        self.assertEqual(
+            bundle.check_choices(self.manifest, plistlib.dumps(good_plist)),
+            [item["slug"] for item in self.manifest["products"]],
+        )
+
+        disabled = [{**good_plist[0], "choiceIsSelected": 0}, *good_plist[1:]]
+        with self.assertRaisesRegex(ValueError, "not an enabled, preselected choice"):
+            bundle.check_choices(self.manifest, plistlib.dumps(disabled))
+
+        wrong_children = [{**good_plist[0], "childItems": []}, *good_plist[1:]]
+        with self.assertRaisesRegex(ValueError, "shows formats"):
+            bundle.check_choices(self.manifest, plistlib.dumps(wrong_children))
+
+        disabled_child = [
+            {
+                **good_plist[0],
+                "childItems": [
+                    {**good_plist[0]["childItems"][0], "choiceIsSelected": 0},
+                    *good_plist[0]["childItems"][1:],
+                ],
+            },
+            *good_plist[1:],
+        ]
+        with self.assertRaisesRegex(ValueError, "not an enabled, preselected choice"):
+            bundle.check_choices(self.manifest, plistlib.dumps(disabled_child))
+
+    def test_bundle_main_dispatches_subcommands_and_exits_on_value_error(self):
+        work = Path(self.tmp.name)
+        releases_file = work / "releases.json"
+        releases_file.write_text(json.dumps(self.releases), encoding="utf-8")
+        manifest_file = work / "bundle.json"
+        manifest_file.write_text(json.dumps(self.manifest), encoding="utf-8")
+        choices_file = work / "choices.plist"
+        choices_file.write_bytes(plistlib.dumps(self._good_choices_plist()))
+
+        def invoke(*argv: str, env_overrides: dict[str, str] | None = None) -> tuple[str, str]:
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["bundle.py", *argv]),
+                mock.patch.dict(os.environ, env_overrides or {}, clear=False),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
+                bundle.main()
+            return out.getvalue(), err.getvalue()
+
+        out, _ = invoke("latest", "--releases", str(releases_file))
+        self.assertIn(PAID[0], out)
+        out, _ = invoke(
+            "plan", "--releases", str(releases_file), "--records", str(self.records), "--version", "2026.12.2"
+        )
+        self.assertEqual(json.loads(out)["version"], "2026.12.2")
+        out, _ = invoke("stale", "--releases", str(releases_file), "--version", "2026.12.3")
+        self.assertTrue(out.startswith("true\t2026.12.3\t"))
+        env_out = work / "github_env"
+        invoke("env", str(manifest_file), env_overrides={"GITHUB_ENV": str(env_out)})
+        self.assertIn("BUNDLE_VERSION=2026.12.2\n", env_out.read_text(encoding="utf-8"))
+        for cmd in ("rows", "plugins", "summary", "distribution", "install-txt", "install-list"):
+            out, _ = invoke(cmd, str(manifest_file))
+            self.assertTrue(out.strip(), cmd)
+        out, _ = invoke("product-plugins", str(manifest_file), PAID[0])
+        self.assertIn(PAID[0], out)
+        out, _ = invoke("field", str(manifest_file), "version")
+        self.assertEqual(out.strip(), "2026.12.2")
+        _, err = invoke("check-choices", str(manifest_file), str(choices_file))
+        self.assertIn("preselected plug-ins", err)
+        nsis_out = work / "bundle.nsh"
+        invoke("nsis", str(manifest_file), str(nsis_out))
+        self.assertTrue(nsis_out.is_file())
+        out, _ = invoke("sign-list", str(manifest_file), str(work))
+        self.assertIn("Tract Form.exe", out)
+        tpl = work / "note.tpl"
+        tpl.write_text("{{PRODUCTS}}\n", encoding="utf-8")
+        note_out = work / "note.txt"
+        invoke("note", str(manifest_file), str(tpl), str(note_out))
+        self.assertTrue(note_out.read_text(encoding="utf-8").strip())
+
+        with (
+            mock.patch.object(
+                sys, "argv", ["bundle.py", "stale", "--releases", str(releases_file), "--version", "not-a-version"]
+            ),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as exited,
+        ):
+            bundle.main()
+        self.assertEqual(exited.exception.code, 1)
 
 
 if __name__ == "__main__":

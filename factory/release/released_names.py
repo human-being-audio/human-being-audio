@@ -21,6 +21,7 @@ A retired product (studio.json's archive) keeps its tags but no fixture: nothing
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import subprocess
@@ -57,24 +58,32 @@ def release_tags(root: Path = ROOT) -> dict[str, list[str]]:
     return {slug: sorted(found, key=version) for slug, found in sorted(tags.items())}
 
 
+@functools.lru_cache(maxsize=8)
+def _promisor_remotes(root: Path) -> tuple[str, ...]:
+    remotes: list[str] = []
+    for line in _git(root, "config", "--get-regexp", r"^remote\..+\.promisor$", check=False).decode().splitlines():
+        key, value = line.rsplit(" ", 1)
+        if value == "true":
+            remotes.append(key[len("remote.") : -len(".promisor")])
+    return tuple(remotes)
+
+
 def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
     """Each path's blob ({path: object id}), in one git process. A blob-less clone (as a sparse checkout is) would
     fetch the blobs it lacks one by one as they are read, so they are fetched first, at once."""
     if not blobs:
         return {}
-    for line in _git(root, "config", "--get-regexp", r"^remote\..+\.promisor$", check=False).decode().splitlines():
-        key, value = line.rsplit(" ", 1)
-        if value == "true":
-            _git(
-                root,
-                "fetch",
-                "-q",
-                "--no-tags",
-                "--no-write-fetch-head",
-                "--filter=blob:none",
-                key[len("remote.") : -len(".promisor")],
-                *blobs.values(),
-            )
+    for remote in _promisor_remotes(root.resolve()):
+        _git(
+            root,
+            "fetch",
+            "-q",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--filter=blob:none",
+            remote,
+            *blobs.values(),
+        )
     out = _git(root, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in blobs.values()).encode())
     files: dict[str, str] = {}
     at = 0

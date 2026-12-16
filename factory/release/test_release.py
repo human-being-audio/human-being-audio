@@ -617,5 +617,96 @@ class InstallerPluginTests(unittest.TestCase):
         )
 
 
+class VerifyProductAndCliTests(unittest.TestCase):
+    def test_verify_product_rejects_bad_codes_vendor_and_class_ids(self):
+        bad = {**release.product("tract-form"), "pluginCode": "TOO_LONG"}
+        with mock.patch.object(verify_product, "product", return_value=bad):
+            with self.assertRaisesRegex(ValueError, "Expected 4-character codes"):
+                verify_product.class_ids("tract-form")
+
+        item = release.product("tract-form")
+        proc_cid, ctrl_cid = verify_product.class_ids("tract-form")
+        base_info = {
+            "Name": item["name"],
+            "Version": item["version"],
+            "Factory Info": {"Vendor": release.STUDIO["publisher"], "URL": release.STUDIO["website"]},
+            "Classes": [
+                {
+                    "Category": "Audio Module Class",
+                    "CID": proc_cid,
+                    "Vendor": release.STUDIO["publisher"],
+                    "Name": item["name"],
+                },
+                {
+                    "Category": "Component Controller Class",
+                    "CID": ctrl_cid,
+                    "Vendor": release.STUDIO["publisher"],
+                    "Name": item["name"],
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / f"{item['name']}.vst3"
+            info_path = bundle_dir / "Contents/Resources/moduleinfo.json"
+            info_path.parent.mkdir(parents=True)
+
+            bad_vendor = {**base_info, "Factory Info": {"Vendor": "Wrong", "URL": release.STUDIO["website"]}}
+            info_path.write_text(json.dumps(bad_vendor), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unexpected VST3 publisher or URL"):
+                verify_product.verify("tract-form", bundle_dir)
+
+            bad_cid = {
+                **base_info,
+                "Classes": [{**base_info["Classes"][0], "CID": "0" * 32}, base_info["Classes"][1]],
+            }
+            info_path.write_text(json.dumps(bad_cid), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unexpected Audio Module Class identity"):
+                verify_product.verify("tract-form", bundle_dir)
+
+    def test_release_main_validates_flags_and_dispatches_subcommands(self):
+        for argv in (
+            ["notes", "tract-form", "--version", "1.0.0"],
+            ["notes", "tract-form", "/tmp/extra"],
+            ["manual", "tract-form"],
+            ["notes", "unknown-product"],
+        ):
+            with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                release.main(argv)
+
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_SHA": "a" * 40}),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            release.main(["notes", "tract-form"])
+        self.assertIn("Tract Form", out.getvalue())
+
+        with redirect_stdout(io.StringIO()) as out:
+            release.main(["plugins", "tract-form"])
+        self.assertIn("tract-form\tTract Form\t", out.getvalue())
+
+        with redirect_stdout(io.StringIO()) as out:
+            release.main(["mac-distribution", "tract-form"])
+        self.assertIn("<installer-gui-script", out.getvalue())
+
+        with redirect_stdout(io.StringIO()) as out:
+            release.main(["sign-list", "tract-form"])
+        self.assertIn("Tract Form", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / "github_env"
+            with mock.patch.dict(os.environ, {"GITHUB_ENV": str(env_file)}):
+                release.main(["env", "tract-form"])
+            env_text = env_file.read_text(encoding="utf-8")
+            self.assertIn("PRODUCT=tract-form\n", env_text)
+            self.assertIn("MACOS_FILE=", env_text)
+
+        with (
+            mock.patch.object(release, "PLATFORM", None),
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            release.main(["stage", "tract-form"])
+
+
 if __name__ == "__main__":
     unittest.main()

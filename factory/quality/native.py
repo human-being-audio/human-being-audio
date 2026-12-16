@@ -275,8 +275,11 @@ def names_shared_test(text: str, path: str, prefix: str) -> bool:
         # The file itself, or a directory between it and tests/ that a consumer adds whole.
         parts = Path(relative).parts
         spellings = ["/".join(parts[:end]) for end in range(len(parts), 1, -1)]
-        return any(re.search(rf"(?<![\w.-]){re.escape(prefix + s)}(?![\w./-])", text) for s in spellings)
-    return re.search(rf"(?<![\w.-]){re.escape(prefix + tree)}", text) is not None
+        return any(
+            (prefix + s) in text and re.search(rf"(?<![\w.-]){re.escape(prefix + s)}(?![\w./-])", text)
+            for s in spellings
+        )
+    return (prefix + tree) in text and re.search(rf"(?<![\w.-]){re.escape(prefix + tree)}", text) is not None
 
 
 def longest_first(products: Iterable[str]) -> list[str]:

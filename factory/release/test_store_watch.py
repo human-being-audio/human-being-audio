@@ -418,6 +418,22 @@ class PatienceTests(unittest.TestCase):
         self.assertEqual(attempt("GET", "u", {}, None), (200, {}, b"ok"))
         self.assertEqual((sent, clock.slept), ([30, 30, 30], [20, 20]))
 
+    def test_patience_rejects_non_positive_tries(self):
+        with self.assertRaisesRegex(ValueError, "tries must be at least 1"):
+            store_watch.Patience(tries=0)
+
+    def test_name_of_passes_integer_edition_year_to_bundle_title(self):
+        seen: list[object] = []
+
+        def record_title(edition):
+            seen.append(edition)
+            return f"All Plugins {edition}"
+
+        with mock.patch.object(store_watch.bundle, "title", side_effect=record_title):
+            self.assertEqual(store_watch.name_of("edition-2027"), "All Plugins 2027")
+        self.assertEqual(seen, [2027])
+        self.assertIs(type(seen[0]), int)
+
     def test_a_refusal_is_not_tried_again(self):
         attempt, sent, clock = self.patience((401, {}, b"no"))
         self.assertEqual(attempt("GET", "u", {}, None)[0], 401)
