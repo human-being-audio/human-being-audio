@@ -48,6 +48,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/motion.h
         include/hba/kit/page.h
         include/hba/kit/pads.h
+        include/hba/kit/sample_engine.h
         include/hba/kit/play.h
         include/hba/kit/script.h
         include/hba/kit/shell.h
@@ -84,7 +85,8 @@ if(NOT TARGET hba_studio_kit)
         src/kit/touch.cpp
         src/kit/voicing.cpp
         src/kit/play.cpp
-        src/kit/hit.cpp)
+        src/kit/hit.cpp
+        src/kit/sample_engine.cpp)
     target_include_directories(hba_studio_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_features(hba_studio_kit PUBLIC cxx_std_20)
     if(MSVC)
