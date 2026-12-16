@@ -69,7 +69,8 @@ before it queues: resolve it now with rerere in a scratch worktree as the commen
   `Main:` line of `queue_status.py`. Report a merge, a removal from the queue or a red main in the same turn you see
   it, with its cause and your fix.
 - When nothing has merged for an hour, read the runner lines before suspecting the PR. Jobs often wait for macOS
-  runners behind main's own build; `docs/native-pr-timing.md` has the measured costs.
+  runners behind main's own build; run `python3 factory/quality/ci_health.py` for current macOS queue waits and lane
+  timings.
 - A job that GitHub cancelled for want of a runner (concluded `cancelled`, with an empty runner name) says nothing
   about the change. Re-queue the PR, or run `gh run rerun <id> --failed` on your own run.
 - Another agent's run is its owner's. When one must be cancelled, give the founder the one `gh run cancel` command

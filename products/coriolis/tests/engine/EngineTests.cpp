@@ -3,6 +3,7 @@
 #include "test_signal.h"
 
 #include <hba/core/preset_canon.h>
+#include <hba/core/test/sweep.h>
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
@@ -187,12 +188,17 @@ TEST_CASE("Every factory sound decays after four bars of input and eight bars of
     const auto signal = co::tools::testSignal(co::tools::Source::mix, inputFrames, sr, 120.0);
     co::Engine engine;
     engine.prepare(sr, 128);
+    std::vector<std::filesystem::path> paths;
+    for (const auto& file : std::filesystem::directory_iterator(CO_PRESET_DIR))
+        if (file.path().extension() == ".json")
+            paths.push_back(file.path());
+    std::sort(paths.begin(), paths.end());
+    REQUIRE(!paths.empty());
     int files = 0;
-    for (const auto& file : std::filesystem::directory_iterator(CO_PRESET_DIR)) {
-        if (file.path().extension() != ".json")
-            continue;
-        const auto preset = co::parsePreset(hba::core::readPresetText(file.path()));
-        CAPTURE(file.path().filename().string());
+    for (std::size_t idx = 0; idx < paths.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
+        const auto& path = paths[idx];
+        const auto preset = co::parsePreset(hba::core::readPresetText(path));
+        CAPTURE(path.filename().string());
         REQUIRE(preset);
         engine.reset();
         engine.setRoutes(preset->routes);

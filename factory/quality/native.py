@@ -76,13 +76,13 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS products, longest first (median minutes of each product's step over the full CI runs of the week to
-# 14 December 2026; ci_health.py reports drift). Every lane deals its batches in this order, so each batch gets its
+# macOS products, longest first (median minutes of each product's step over 57 full CI runs to
+# 16 December 2026; ci_health.py reports drift). Every lane deals its batches in this order, so each batch gets its
 # share of the long builds. A product missing here is dealt first, its cost unknown.
-MACOS_LONGEST_FIRST = ("tract-form", "sistrum", "tessera", "crossdrive", "strike-body", "remanence", "coriolis",
-                       "diptych", "cutline", "lineage", "afterbar", "pole-field", "soliton", "strand", "torus-glide",
-                       "valence", "varactor", "datum", "crestline", "aperture", "prism-vein", "conduit", "vernier",
-                       "recoil", "halide", "catenary", "bench", "continuum")
+MACOS_LONGEST_FIRST = ("tessera", "sistrum", "strike-body", "remanence", "tract-form", "coriolis", "crossdrive",
+                       "diptych", "pole-field", "vernier", "cutline", "strand", "soliton", "lineage", "crestline",
+                       "prism-vein", "conduit", "valence", "torus-glide", "recoil", "afterbar", "datum", "aperture",
+                       "continuum", "catenary", "varactor", "halide", "bench")
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
@@ -116,7 +116,7 @@ PLATFORM_CI_INPUTS = (*NATIVE_WORKFLOW, *MACOS_WORKFLOW,
                       "factory/release/clap-validator.sh",
                       "modules/plugin-host/tests/windows/", "modules/plugin-host/tests/Windows",
                       "modules/plugin-host/tests/Mac")
-PLATFORM_JOBS = ("realtime", "windows", "macos", "livecut")
+PLATFORM_JOBS = ("realtime", "windows", "windows-modules", "macos", "livecut")
 # test_released_names.py reads the current choices, factory presets and compatibility tables.
 RELEASED_NAME_INPUTS = re.compile(
     r"products/[^/]+/(?:docs/parameters\.json|presets/[^/]+\.json|core/include/[^/]+/renamed\.h)$")
@@ -246,6 +246,16 @@ def modules_job_source(path):
     p = Path(path)
     return (len(p.parts) >= 4 and p.parts[0] == "modules" and p.parts[2] == "include"
             and p.suffix in HEADERS and not VENDOR.intersection(p.parts))
+
+
+def changes_cpp(paths):
+    """Whether any path compiles as C++ (a source/header outside web/, CMake settings, or studio.json)."""
+    return any(
+        p == "studio.json"
+        or (not p.startswith("web/")
+            and (Path(p).suffix in TRANSLATIONS | HEADERS | {".inc"} or COMPILE_SETTINGS.search(p) is not None))
+        for p in paths
+    )
 
 
 def base_json(root, base, path):
@@ -382,9 +392,12 @@ def _selected_checks(products, changes, version_only, root, *, pull_request, bas
     if native or linux_apt:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
-    if full or linux_apt or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
-            names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests):
+    modules_changed = full or any(modules_job_source(p) for p in cross_platform - shared_tests) or any(
+        names_shared_test(cmake_text(root / "modules" / "CMakeLists.txt"), p, "") for p in shared_tests)
+    if modules_changed or linux_apt:
         jobs.append("modules")
+    if modules_changed or "cmake/windows-release.ps1" in paths:
+        jobs.append("windows-modules")
     if windows:
         jobs.append("windows")
     livecut_macos = "livecut-redux" in native or (not pull_request and bool(macos_toolchain))
@@ -420,20 +433,50 @@ def _selected_checks(products, changes, version_only, root, *, pull_request, bas
                   ".github/workflows/store-watch.yml", ".github/workflows/retire.yml"} for p in paths) or any(
             p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests):
         jobs.append("factory")
-    if pull_request and changes is not None and not any(p.startswith(PLATFORM_CI_INPUTS) for p in paths):
-        macos = windows = []
-        windows_editor_only = livecut_windows_only = False
-        jobs = [job for job in jobs if job not in PLATFORM_JOBS]
+    platform_ci = changes is None or any(p.startswith(PLATFORM_CI_INPUTS) for p in paths)
+    windows_skip_tests = False
+    livecut_build_only = False
+    if pull_request and not platform_ci:
+        cpp_paths = {p for p in cross_platform if changes_cpp([p])}
+        cpp_direct = scoped.get("studio.json", set())
+        if cpp_paths or cpp_direct:
+            # C++ pull requests compile only the products whose C++ changed (plus PR_SAMPLE for shared C++, and the
+            # modules suite when touched) on Windows without running ctest or plug-in validators, catching
+            # MSVC-STL/Clang incompatibilities before the merge queue.
+            cpp_native = set(affected(products, cpp_paths, root, cpp_direct))
+            cpp_own = affected(products, [p for p in cpp_paths if p.startswith("products/")], root, cpp_direct)
+            windows = pr_products([p for p in products if p in cpp_native and p != "livecut-redux"], cpp_own)
+            windows_editor_only = "torus-glide" in cpp_native and "torus-glide" not in windows
+            if windows_editor_only:
+                windows = [p for p in products if p in windows or p == "torus-glide"]
+            livecut_cpp = "livecut-redux" in cpp_native
+            livecut_windows_only = livecut_cpp
+            livecut_build_only = livecut_cpp
+            macos = []
+            kept = set(jobs) - {"realtime", "macos", "windows", "livecut"}
+            if windows:
+                kept.add("windows")
+            if livecut_cpp:
+                kept.add("livecut")
+            order = ("ubuntu", "format", "realtime", "modules", "windows-modules", "windows", "macos", "livecut",
+                     "website", "factory")
+            jobs = [job for job in order if job in kept]
+            windows_skip_tests = "windows" in kept or "windows-modules" in kept
+        else:
+            macos = windows = []
+            windows_editor_only = livecut_windows_only = False
+            jobs = [job for job in jobs if job not in PLATFORM_JOBS]
     return with_batches({"products": ubuntu, "macos": macos, "windows": windows,
-                         "windows_editor_only": windows_editor_only, "livecut_windows_only": livecut_windows_only,
+                         "windows_editor_only": windows_editor_only, "windows_skip_tests": windows_skip_tests,
+                         "livecut_windows_only": livecut_windows_only, "livecut_build_only": livecut_build_only,
                          "research_gain": research_gain, "jobs": jobs},
                         PULL_REQUEST_BATCH if pull_request else BATCH)
 
 
 # Inputs that set a saved CI cache's key or contents, and the jobs that save those caches. Pull requests restore caches
 # from main but never from each other, so main's build also reruns every job whose cache its range left stale.
-EVERY_NATIVE_CACHE = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "factory")
-WINDOWS_CACHES = ("windows", "livecut-windows")
+EVERY_NATIVE_CACHE = ("ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory")
+WINDOWS_CACHES = ("windows-modules", "windows", "livecut-windows")
 CACHE_INPUTS = {
     "cmake/CPM.cmake": EVERY_NATIVE_CACHE,
     "cmake/StudioDependencies.cmake": EVERY_NATIVE_CACHE,
@@ -449,7 +492,7 @@ CACHE_INPUTS = {
     "web/package-lock.json": ("website",),
     # Workflow and action files count only when a changed line touches a cache key, pinned tool version, compiler or
     # ccache setting.
-    ".github/workflows/native.yml": ("ubuntu", "realtime", "modules", "windows"),
+    ".github/workflows/native.yml": ("ubuntu", "realtime", "modules", "windows-modules", "windows"),
     ".github/actions/ubuntu-product/action.yml": ("ubuntu",),
     ".github/actions/realtime-product/action.yml": ("realtime",),
     ".github/actions/windows-product/action.yml": ("windows",),
@@ -485,7 +528,7 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
             if p.startswith((".github/workflows/", ".github/actions/")) and not keys_changed(p):
                 continue
             if p.startswith("cmake/patches/windows/"):
-                stale.update(WINDOWS_CACHES)
+                stale.update(("windows", "livecut-windows"))
             elif p.startswith("cmake/patches/macos/"):
                 stale.update(("macos", "livecut"))  # only the macOS CPM keys hash the macOS patches
             elif p.startswith("cmake/patches/"):
@@ -496,11 +539,12 @@ def refresh_checks(products, changes, keys_changed=lambda path: True):
     livecut_windows_only = "livecut-windows" in stale and "livecut" not in stale
     if livecut_windows_only:
         stale.add("livecut")
-    order = ("ubuntu", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
+    order = ("ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "website", "factory")
     return with_batches({"products": products if stale & {"ubuntu", "realtime"} else [],
                          "macos": plugins if "macos" in stale else [],
                          "windows": plugins if "windows" in stale else [],
-                         "windows_editor_only": False, "livecut_windows_only": livecut_windows_only,
+                         "windows_editor_only": False, "windows_skip_tests": False,
+                         "livecut_windows_only": livecut_windows_only, "livecut_build_only": False,
                          "research_gain": False, "jobs": [job for job in order if job in stale]})
 
 
@@ -513,14 +557,17 @@ def main_checks(products, changes, version_only=(), root=ROOT, keys_changed=lamb
     def union(key):
         return [p for p in products if p in built[key] or p in fresh[key]]
 
-    order = ("ubuntu", "format", "realtime", "modules", "windows", "macos", "livecut", "website", "factory")
+    order = ("ubuntu", "format", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "website",
+             "factory")
     jobs = [job for job in order if job in built["jobs"] or job in fresh["jobs"]]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
     return with_batches({"products": union("products"), "macos": union("macos"),
                          "windows": windows,
                          "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
+                         "windows_skip_tests": False,
                          "livecut_windows_only": "livecut" in jobs and not livecut_macos,
+                         "livecut_build_only": False,
                          "research_gain": built["research_gain"], "jobs": jobs})
 
 
