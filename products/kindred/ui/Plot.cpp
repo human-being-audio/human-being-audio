@@ -247,7 +247,7 @@ void Plot::drawDots(Dots& result, Camera view, Visibility mask, std::span<const 
                 disc(px, pos, r + .425f * scale, ring);
                 disc(px, pos, r - .425f * scale, colour.getPixelARGB());
             } else
-                disc(px, pos, r, colour.withAlpha(reveal * (active ? .73f + .27f * d.strength : .105f)).getPixelARGB());
+                disc(px, pos, r, colour.withAlpha(reveal * (active ? .73f + .27f * d.strength : .12f)).getPixelARGB());
         });
     };
     if (!mask.empty())

@@ -4,6 +4,8 @@
 #include "MapsPanel.h"
 #include "KitPage.h"
 #include "Header.h"
+#include "Legend.h"
+#include "SoundList.h"
 #include "Stage.h"
 #include "KindredData.h"
 #include <hba/host/about_page.h>
@@ -16,61 +18,44 @@ using namespace ui;
 namespace {
 constexpr hba::ui::EditorDesign design{1404, 936};
 
-hba::host::StudioAboutConfig aboutKindred() {
-    hba::host::StudioAboutConfig config;
-    config.monogramData = KindredData::orbit_png;
-    config.monogramSize = KindredData::orbit_pngSize;
-    config.headline = "Kindred";
-    config.body = "A map of the sounds on your computer. Pin one, audition its closest matches and compare the attack, "
-                  "body or tail.";
-    config.accessibilitySuffix = " Local sample map and one-shot browser.";
-    config.backgroundArgb = 0xff141618;
-    config.paintWordmark = [](Canvas& g, Rect r) { text(g, "Kindred", r, 46, ink, bold, Align::centredLeft, -.04f); };
-    return config;
-}
 struct TipStyle final : juce::LookAndFeel_V4 {
     static juce::TextLayout layout(const Text& tip) {
         juce::AttributedString content;
-        content.setLineSpacing(3);
+        content.setLineSpacing(2);
         content.setWordWrap(juce::AttributedString::byWord);
-        content.append(tip, font(14, medium), ink);
+        content.append(tip, font(type::small), ink);
         juce::TextLayout result;
-        result.createLayout(content, 348);
+        result.createLayout(content, 320);
         return result;
     }
     juce::Rectangle<int> getTooltipBounds(const Text& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override {
         const auto lines = layout(tip);
-        const auto w = juce::roundToInt(std::ceil(lines.getWidth())) + 32;
-        const auto h = juce::roundToInt(std::ceil(lines.getHeight())) + 24;
+        const auto w = juce::roundToInt(std::ceil(lines.getWidth())) + 24;
+        const auto h = juce::roundToInt(std::ceil(lines.getHeight())) + 16;
         const int x = pos.x + 18 + w < parent.getRight() ? pos.x + 18 : pos.x - 18 - w;
         const int y = pos.y + 24 + h < parent.getBottom() ? pos.y + 24 : pos.y - 18 - h;
         return juce::Rectangle<int>(x, y, w, h).constrainedWithin(parent.reduced(6));
     }
     void drawTooltip(Canvas& g, const Text& tip, int w, int h) override {
         const Rect r{0, 0, static_cast<float>(w), static_cast<float>(h)};
-        panel(g, r, 9, black.withAlpha(.97f), iris.withAlpha(.4f));
-        layout(tip).draw(g, r.reduced(16, 11));
+        card(g, r);
+        layout(tip).draw(g, r.reduced(12, 8));
     }
 };
-Text progressLine(const ScanState& p) {
-    auto n = Text(static_cast<juce::int64>(p.done));
-    switch (p.stage) {
-    case kd::Stage::qualify:
-        return "Checking one-shots" + middle() + n + " checked";
-    case kd::Stage::opening:
-        return "Opening saved map";
-    case kd::Stage::discover:
-        return "Finding samples" + middle() + p.name;
-    case kd::Stage::analyze:
-        return "Analysing " + n + " of " + Text(static_cast<juce::int64>(p.count));
-    case kd::Stage::arrange:
-        return "Placing sounds on the map";
-    case kd::Stage::save:
-        return "Saving this map";
-    }
-    return {};
-}
 } // namespace
+
+hba::host::StudioAboutConfig aboutKindred() {
+    // The logotype's view box is 1400.5 by 334: the mark's square and the name beside it.
+    auto config = hba::host::kitAboutConfig(1400.5f / 334.f);
+    config.wordmarkData = KindredData::kindredlogotypeondark_svg;
+    config.wordmarkSize = static_cast<std::size_t>(KindredData::kindredlogotypeondark_svgSize);
+    config.monogramData = KindredData::kindredtile_svg; // the app icon's tile, as every kit product's About
+    config.monogramSize = static_cast<std::size_t>(KindredData::kindredtile_svgSize);
+    config.headline = "A map of the sounds on your computer";
+    config.body = "Pin a sound and hear its closest kin, by the whole sound or by its attack, body or tail.";
+    config.accessibilitySuffix = ". Local sample map and one-shot browser.";
+    return config;
+}
 
 struct Editor::View final : juce::Component, private juce::Timer, juce::FileDragAndDropTarget {
     Editor& owner;
@@ -80,20 +65,23 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
     Header bar;
     ui::Stage stage;
     Rail list;
+    Legend legend;
+    Light light;
     KitPage kit;
     Guide guide;
     MapsPanel maps;
     hba::host::StudioAboutPage about{aboutKindred()};
     Segments switcher, kitSections;
-    Action count, plus, minus, fit, notice, choose, midi;
+    Action plus, minus, fit, notice, choose, midi;
     TipStyle tipStyle;
     juce::TooltipWindow tooltips;
     bool dropping = false, editing = false;
     std::uint64_t rev = 0;
     Text status;
+    double lastTick = 0;
     View(Editor& e, Processor& p)
         : owner(e), host(p), browser(p.browser()), bar(p, browser), stage(browser, state), list(browser, state),
-          kit(browser, p.sampler), guide(browser), maps(browser), tooltips(&e, 680) {
+          legend(browser), kit(browser, p.sampler), guide(browser), maps(browser), tooltips(&e, 680) {
         tooltips.setOpaque(false);
         tooltips.setLookAndFeel(&tipStyle);
         setOpaque(true);
@@ -101,6 +89,7 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
         addAndMakeVisible(bar);
         addAndMakeVisible(stage);
         addAndMakeVisible(list);
+        addAndMakeVisible(legend);
         addChildComponent(kit);
         list.onHover = [this](Id i) { stage.hover(i); };
         stage.onHover = [this](Id prior) { list.refreshPlayback(prior); };
@@ -128,9 +117,9 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
 
         const Text hint = browser.standalone() ? " Press M to switch views." : "";
         switcher.setup(
-            {{"Map", "Explore the whole library." + hint},
-             {"Nearby", "Compare eight matches around your pin." + hint},
-             {"Kit", "Play a six-pad kit with General MIDI notes."}},
+            {{"Map", "Explore the whole library." + hint, {}},
+             {"Nearby", "Compare eight matches around your pin." + hint, {}},
+             {"Kit", "Play a six-pad kit with General MIDI notes.", {}}},
             [this](int n) {
                 if (n == 2)
                     browser.showKit();
@@ -139,9 +128,9 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
             },
             true);
         addAndMakeVisible(switcher);
-        kitSections.setup({{"Pads", "Kit grid with locks and swaps."},
-                           {"Sample", "Set start, end, loop and duration."},
-                           {"Envelope", "Shape the amplitude directly over the sound."}},
+        kitSections.setup({{"Pads", "Kit grid with locks and swaps.", {}},
+                           {"Sample", "Set start, end, loop and duration.", {}},
+                           {"Envelope", "Shape the amplitude directly over the sound.", {}}},
                           [this](int i) { kit.expand(i); });
         kit.onExpand = [this](int i) { kitSections.select(i); };
         kitSections.useTools();
@@ -150,50 +139,16 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
             *this, "midiTarget", "MIDI destination",
             [this](Canvas& g, Rect r, bool hot) {
                 const bool armed = browser.session().kitMidi;
-                panel(g, r.reduced(1), 8, hot ? soft : inset, line);
-                text(g, "MIDI", r.withTrimmedLeft(16), 15, muted, medium);
-                text(g, armed ? "Kit" : "Map", r.withTrimmedLeft(81), 16, ink, medium);
-                symbol(g, Shape::loop, {130, 12, 19, 19}, muted);
+                if (hot)
+                    panel(g, r, 3, hoverWash);
+                const float used = caps(g, "MIDI", r.withTrimmedLeft(12));
+                text(g, armed ? "Kit" : "Map", r.withTrimmedLeft(24 + used), type::body, ink, medium);
+                symbol(g, Shape::loop, {r.getRight() - 28, r.getCentreY() - 8, 16, 16}, hot ? ink : tertiary);
             },
             [this] { browser.routeMidi(!browser.session().kitMidi); });
-        count.setup(
-            *this, "library", "Library details",
-            [this](Canvas& g, Rect r, bool hot) {
-                if (hot)
-                    panel(g, r, 8, inset);
-                const auto* lib = browser.library();
-                const auto n = Text(static_cast<juce::int64>(browser.count()));
-                const auto total = lib ? lib->sounds.size() : 0;
-                Text title =
-                    n + (browser.session().query.isEmpty() ? Text{} : " of " + Text(static_cast<juce::int64>(total))) +
-                    (browser.count() == 1 && total == 1 ? " sound" : " sounds");
-                if (lib && lib->failures)
-                    title << middle() << Text(static_cast<juce::int64>(lib->failures)) << " unreadable";
-                const auto w = std::min(332.f, length(title, 16, regular) + 5);
-                if (lib && w + 104 < r.getWidth()) {
-                    const auto folder = r.withTrimmedRight(w + 40);
-                    const auto name = sampleLabel(lib->mapName.isEmpty() ? lib->location.getFileName() : lib->mapName,
-                                                  folder.getWidth() - 38, 16, medium);
-                    const auto x = folder.getRight() - length(name, 16, medium) - 30;
-                    symbol(g, Shape::folder, {x, 13, 20, 20}, iris);
-                    text(g, name, folder, 16, ink, medium, Align::centredRight);
-                    g.setColour(line);
-                    g.fillRect(folder.getRight() + 13, 14.f, 1.f, 18.f);
-                }
-                text(g, title, r.reduced(10, 0).removeFromRight(w), 16,
-                     hot                    ? ink
-                     : lib && lib->failures ? warning
-                                            : muted,
-                     regular, Align::centredRight);
-            },
-            [this] { show(true); });
         auto control = [this](Action& a, Shape which, Text key, Text title, std::function<void()> fn) {
             a.setup(
-                *this, key, title,
-                [which](Canvas& g, Rect r, bool hot) {
-                    panel(g, r.reduced(4), 8, hot ? soft : black, line, 1.4f);
-                    symbol(g, which, r.withSizeKeepingCentre(22, 22));
-                },
+                *this, key, title, [which](Canvas& g, Rect r, bool hot) { textButton(g, r, {}, hot, false, which); },
                 std::move(fn));
         };
         control(plus, Shape::plus, "zoomIn", "Zoom in  (+)", [this] { stage.zoom(1.4f); });
@@ -202,9 +157,10 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
         notice.setup(
             *this, "notice", "Dismiss",
             [this](Canvas& g, Rect r, bool hot) {
-                panel(g, r, 9, hot ? soft : inset, line);
-                text(g, status, r.reduced(16, 0).withTrimmedRight(89), 16, ink);
-                text(g, noticeAction(), r.removeFromRight(85), 15, muted, medium, Align::centred);
+                card(g, r);
+                text(g, status, r.reduced(16, 0).withTrimmedRight(89), type::body, ink);
+                text(g, noticeAction(), r.removeFromRight(85), type::body, hot ? ink : secondary, medium,
+                     Align::centred);
             },
             [this] {
                 if (browser.scanning())
@@ -218,12 +174,7 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
             });
         choose.setup(
             *this, "choose", "Sound maps",
-            [](Canvas& g, Rect r, bool hot) {
-                panel(g, r, 10, hot ? ink : iris);
-                symbol(g, Shape::folder, {23, 15, 24, 24}, black);
-                text(g, "Sound maps", r.withTrimmedLeft(36), 18, black, bold, Align::centred);
-            },
-            bar.open);
+            [](Canvas& g, Rect r, bool hot) { primaryButton(g, r, "Sound maps", hot, false); }, bar.open);
         addChildComponent(guide);
         addChildComponent(maps);
         setSize(ui::width, ui::height);
@@ -273,6 +224,9 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
         stage.refresh();
         bar.refresh();
         list.refresh();
+        legend.setVisible(map && loaded);
+        if (legend.isVisible())
+            legend.refresh();
         switcher.select(building ? 2 : map ? 0 : 1);
         switcher.setVisible(loaded || browser.hasKit());
         const auto& session = browser.session();
@@ -282,20 +236,30 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
         midi.label(session.kitMidi ? "MIDI plays the kit. Switch to pin and nearby sounds."
                                    : "MIDI plays the map. Switch to the drum kit.");
         midi.repaint();
-        count.setVisible(loaded);
-        count.setBounds(building ? 890 : 510, 93, building ? 618 : 576, 46);
-        midi.setTopLeftPosition(building ? 510 : 27, 96);
-        repaint(400, 90, 725, 66);
-        count.repaint();
-        if (loaded)
-            count.label(Text(static_cast<juce::int64>(browser.count())) +
-                        " sounds. Library details, predictions and rescan");
+        midi.setTopLeftPosition(building ? 510 : 16, building ? 96 : top + 10);
         for (auto* a : {&plus, &minus, &fit})
             a->setVisible(map && loaded);
         plus.setEnabled(browser.session().zoom < 64);
         minus.setEnabled(browser.session().zoom > 1);
         choose.setVisible(!loaded && !building && !browser.scanning());
+        aim(true);
         report();
+    }
+    // The light follows the pinned sound's family and fades to it.
+    void aim(bool animate) {
+        const auto* pinned = browser.sound(browser.selected());
+        light.aim(pinned && !browser.session().highContrast ? paintFor(pinned) : ink,
+                  animate && !browser.session().reduceMotion && isShowing());
+        shine();
+    }
+    void shine() {
+        const auto c = light.now();
+        bar.setLight(c);
+        list.setLight(c);
+        switcher.setLight(c);
+        kitSections.setLight(c);
+        switcher.setMotion(!browser.session().reduceMotion);
+        kitSections.setMotion(!browser.session().reduceMotion);
     }
     Text noticeAction() const {
         return browser.scanning()        ? "Cancel"
@@ -305,7 +269,7 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
     }
     void report() {
         const auto progress = browser.progress();
-        const auto message = progress ? progressLine(*progress) : browser.notice();
+        const auto message = progress ? Header::describe(*progress) : browser.notice();
         if (status != message) {
             status = message;
             notice.label(message + " " + noticeAction());
@@ -328,9 +292,14 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
         if (getTimerInterval() != interval)
             startTimer(interval);
         maps.poll();
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        const auto seconds = lastTick > 0 ? (now - lastTick) / 1000. : 0.;
+        lastTick = now;
+        if (light.step(seconds))
+            shine();
         if (browser.revision() != rev)
             refresh();
-        if (browser.scanning() || host.error().isNotEmpty())
+        if (bar.poll() || host.error().isNotEmpty())
             report();
         if (editing != bar.editing()) {
             editing = !editing;
@@ -352,32 +321,30 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
             list.refreshPlayback(prior);
         }
     }
-    void paint(Canvas& g) override {
-        g.fillAll(desk);
-        if (kit.isVisible())
-            wash(g, {0, 70, 1536, 196}, header, desk);
-    }
+    void paint(Canvas& g) override { g.fillAll(ground); }
     void paintOverChildren(Canvas& g) override {
         if (!dropping)
             return;
         auto box = getLocalBounds().toFloat().reduced(15);
-        panel(g, box, 18, black.withAlpha(.78f), ink, 2);
-        text(g, "Drop to map these sounds", box, 37, ink, bold, Align::centred);
+        g.fillAll(ground.withAlpha(.8f));
+        panel(g, box, 4, juce::Colours::transparentBlack, hairlineStrong);
+        text(g, "Drop to map these sounds", box, type::title, ink, bold, Align::centred, -.02f);
     }
     void resized() override {
         bar.setBounds(0, 0, ui::width, top);
         stage.setBounds(0, top, split, ui::height - top);
         list.setBounds(split, top, ui::width - split, ui::height - top);
-        switcher.setBounds(252, 0, 378, 70);
-        midi.setBounds(kit.isVisible() ? 510 : 27, 96, 166, 43);
+        switcher.setBounds(Header::tabsX, 0, juce::roundToInt(switcher.naturalWidth(28)), top);
+        midi.setBounds(kit.isVisible() ? 510 : 16, kit.isVisible() ? 96 : top + 10, 150, 40);
         kitSections.setBounds(28, 93, 449, 49);
         kit.setBounds(0, 160, ui::width, ui::height - 160);
-        count.setBounds(kit.isVisible() ? 890 : 510, 93, kit.isVisible() ? 618 : 576, 46);
-        minus.setBounds(23, 950, 48, 48);
-        plus.setBounds(72, 950, 48, 48);
-        fit.setBounds(131, 950, 48, 48);
-        notice.setBounds(252, 952, 610, 48);
-        choose.setBounds(453, 595, 204, 54);
+        const auto foot = top + juce::roundToInt(ui::Stage::mapArea().getBottom());
+        legend.setBounds(12, foot, split - 12 - 112, juce::roundToInt(Legend::height));
+        minus.setBounds(split - 106, foot + 4, 32, 32);
+        plus.setBounds(split - 74, foot + 4, 32, 32);
+        fit.setBounds(split - 42, foot + 4, 32, 32);
+        notice.setBounds(split / 2 - 300, foot - 60, 600, 44);
+        choose.setBounds(juce::roundToInt(centerX) - 80, top + juce::roundToInt(centerY) + 10, 160, 40);
         guide.setBounds(getLocalBounds());
         maps.setBounds(getLocalBounds());
     }
@@ -476,6 +443,8 @@ struct Editor::View final : juce::Component, private juce::Timer, juce::FileDrag
             browser.focus(matchOrder[static_cast<Id>((current + (mods.isShiftDown() ? n - 1 : 1)) % n)]);
         } else if (code == '[' || code == ']')
             browser.history(code == '[' ? -1 : 1);
+        else if (code == 'F' && browser.sound(browser.selected()))
+            browser.star(browser.selected(), !browser.starred(browser.selected()));
         else if (code >= '1' && code <= '8')
             browser.playSlot(code - '0');
         else if (code == juce::KeyPress::spaceKey)

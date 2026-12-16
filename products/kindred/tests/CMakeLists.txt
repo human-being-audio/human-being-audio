@@ -23,6 +23,7 @@ if(KD_BUILD_PLUGIN)
     target_include_directories(kd_plugin_tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
     target_link_libraries(kd_plugin_tests PRIVATE Kindred Catch2::Catch2WithMain kd_warnings)
     catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)
+    target_sources(kd_plugin_tests PRIVATE ShellTests.cpp)
 endif()
 
 if(KD_BUILD_PLUGIN)

@@ -89,6 +89,27 @@ class Browser final : private juce::Timer {
     bool ranking() const;
     static juce::File starter();
 
+    // Stars, the family filter and the results list. The map, the count, keyboard steps and the list show what the
+    // search, the families and the starred filter all let through; Nearby's own search sees only the search.
+    void star(Id sound, bool starred);
+    bool starred(Id sound) const;
+    Id starredCount() const;
+    void families(std::uint32_t mask);
+    std::uint32_t families() const { return state.families; }
+    void starredOnly(bool only);
+    bool starredOnly() const { return state.starredOnly; }
+    void sort(Sort order);
+    Sort sort() const { return state.sort; }
+    const std::array<Id, kFamilies>& familyCounts() const;
+    Id starredShown() const;
+    // The shown sounds in the chosen order, and the starred ones among them. Until the map's orders are worked out
+    // the list keeps the map's own order.
+    const std::vector<Id>& results() const;
+    const std::vector<Id>& starredResults() const;
+    bool sorting() const;
+    // How far a nearby slot sits from the pin in the current match, as the model measures it; below zero if unknown.
+    float distance(Id slot) const;
+
   private:
     void timerCallback() override;
     void update();
@@ -114,5 +135,8 @@ class Browser final : private juce::Timer {
     std::uint64_t changed{};
     struct Work;
     std::unique_ptr<Work> work;
+    void refilter();
+    struct Shelf;
+    std::unique_ptr<Shelf> shelf;
 };
 } // namespace kd

@@ -163,7 +163,7 @@ TEST_CASE("The maps panel builds, renames, reuses, switches and removes views wi
     click("mapOpen");
     REQUIRE(hba::host::runMessageThreadUntil(active));
     REQUIRE(b.count() == 1);
-    click("library");
+    click("info");
     auto* report = dynamic_cast<juce::TextEditor*>(control(*editor, "report"));
     REQUIRE(report);
     CHECK_FALSE(report->getText().contains("duplicate of"));

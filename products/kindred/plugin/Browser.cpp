@@ -3,6 +3,9 @@
 #include <kd/kit_selector.h>
 #include <hba/core/history.h>
 #include "PreviewCache.h"
+#include "Favourites.h"
+#include "Listing.h"
+#include <numeric>
 #include <hba/host/latest_render.h>
 #include <algorithm>
 #include <atomic>
@@ -179,6 +182,7 @@ struct Result {
     Id count{};
     Group slots;
     Text error;
+    std::array<float, kBankSize> distance{};
 };
 
 struct Job {
@@ -240,6 +244,7 @@ struct Browser::Work {
         std::weak_ptr<const Library> library;
         Match mode{};
         Group slots{};
+        std::array<float, kBankSize> distance{};
     };
     std::array<Ranking, 3> recentRanks{};
     Id writeRank{};
@@ -349,14 +354,17 @@ struct Browser::Work {
                 for (const auto& prior : recentRanks)
                     if (prior.slots[0] == job.pin && prior.mode == job.match && prior.library.lock() == job.library) {
                         out->slots = prior.slots;
+                        out->distance = prior.distance;
                         return out;
                     }
             auto hits =
                 job.library->nearby(job.pin, job.match, out->mask, [&] { return job.ticket != queryId.load(); });
-            for (Id i = 0; i < hits.size(); ++i)
+            for (Id i = 0; i < hits.size(); ++i) {
                 out->slots[i + 1] = hits[i].index;
+                out->distance[i + 1] = hits[i].distance;
+            }
             if (out->mask.empty() && job.ticket == queryId.load()) {
-                recentRanks[writeRank] = {job.library, job.match, out->slots};
+                recentRanks[writeRank] = {job.library, job.match, out->slots, out->distance};
                 writeRank = (writeRank + 1) % recentRanks.size();
             }
         } catch (const std::exception& e) {
@@ -493,9 +501,94 @@ struct Browser::Work {
     }
 };
 
+// Stars, the family filter and the results orders. One worker sorts each map once; the list itself is a pass
+// over the chosen order, so a filter or a star never waits for a sort.
+struct Browser::Shelf final : private juce::Timer {
+    struct SortJob {
+        MapData library;
+    };
+    struct Sorted {
+        MapData library;
+        std::shared_ptr<const Orders> orders;
+    };
+    Browser& owner;
+    std::shared_ptr<Favourites> favourites;
+    std::vector<std::uint8_t> search;
+    mutable std::vector<std::uint8_t> stars;
+    mutable const Library* starsFor = nullptr;
+    mutable std::uint64_t starsRevision = ~std::uint64_t{};
+    Shown shown;
+    std::array<float, kBankSize> distance{};
+    std::atomic<const Library*> wanted{};
+    hba::host::LatestRender<SortJob, Sorted> sorter;
+    std::shared_ptr<const Orders> ready;
+    const Library* readyFor = nullptr;
+    mutable std::uint64_t version = 1;
+    mutable std::uint64_t resultsAt = 0, starredAt = 0;
+    mutable std::vector<Id> listedResults, listedStarred, identity;
+
+    explicit Shelf(Browser& b)
+        : owner(b), favourites(Favourites::at(b.work->maps.baseDirectory().getChildFile("Starred.json"))),
+          sorter([this](const SortJob& job) {
+              auto out = std::make_shared<Sorted>();
+              out->library = job.library;
+              out->orders = orders(*job.library, [&] { return wanted.load() != job.library.get(); });
+              return out;
+          }) {}
+    ~Shelf() override {
+        stopTimer();
+        wanted = nullptr;
+    }
+    void loaded(const MapData& library) {
+        search.clear();
+        ready.reset();
+        readyFor = nullptr;
+        wanted = library.get();
+        if (library) {
+            sorter.request({library});
+            startTimerHz(30);
+        }
+        ++version;
+    }
+    void timerCallback() override {
+        const auto done = sorter.latest();
+        if (!done || done->library.get() != wanted.load())
+            return;
+        stopTimer();
+        if (readyFor == done->library.get() || !done->orders)
+            return;
+        ready = done->orders;
+        readyFor = done->library.get();
+        ++version;
+        ++owner.changed;
+    }
+    void syncStars() const {
+        const auto* lib = owner.data.get();
+        if (lib == starsFor && favourites->revision() == starsRevision)
+            return;
+        starsFor = lib;
+        starsRevision = favourites->revision();
+        ++version;
+        stars.assign(lib ? lib->sounds.size() : 0, 0);
+        for (Id i = 0; i < stars.size(); ++i)
+            stars[i] = favourites->has(lib->sounds[i].clip.digest) ? 1 : 0;
+    }
+    std::span<const Id> order() const {
+        const auto* lib = owner.data.get();
+        if (ready && readyFor == lib)
+            return (*ready)[owner.state.sort];
+        if (identity.size() != (lib ? lib->sounds.size() : 0)) {
+            identity.resize(lib ? lib->sounds.size() : 0);
+            std::iota(identity.begin(), identity.end(), Id{0});
+        }
+        return identity;
+    }
+};
+
 Browser::Browser(Processor& p, Path cache)
     : host(p), work(std::make_unique<Work>(p.engine, p.sampler, std::move(cache))) {
     slots.fill(none);
+    shelf = std::make_unique<Shelf>(*this);
 }
 Browser::~Browser() { stopTimer(); }
 
@@ -518,6 +611,7 @@ void Browser::restore() {
     work->history.clearHistory();
     work->cycle = {};
     mask.clear();
+    shelf->loaded({});
     trail.clear();
     found = 0;
     slots.fill(none);
@@ -658,6 +752,7 @@ void Browser::timerCallback() {
                 work->play = none;
                 host.engine.clear();
                 data = done->library;
+                shelf->loaded(data);
                 mask.clear();
                 found = data->sounds.size();
                 trail.clear();
@@ -706,8 +801,9 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->queryId.load()) {
             work->ranking = false;
             slots = result->slots;
-            mask = result->mask;
-            found = result->count;
+            shelf->search = result->mask;
+            shelf->distance = result->distance;
+            refilter();
             if (result->error.isNotEmpty())
                 warn(result->error);
             else {
@@ -1177,4 +1273,78 @@ void Browser::rebuild() {
         start(work->pendingRoot, work->pending, ScanMode::rebuild, work->pendingMap);
 }
 Text Browser::notice() const { return host.error().isNotEmpty() ? host.error() : work->headline; }
+
+void Browser::refilter() {
+    shelf->syncStars();
+    if (data) {
+        shelf->shown = show(*data, shelf->search, state.families, state.starredOnly, shelf->stars);
+        mask = std::move(shelf->shown.mask);
+        shelf->shown.mask = {};
+        found = shelf->shown.count;
+    } else {
+        shelf->shown = {};
+        mask.clear();
+        found = 0;
+    }
+    ++shelf->version;
+    ++changed;
+}
+void Browser::star(Id id, bool on) {
+    const auto* s = sound(id);
+    if (!s || starred(id) == on)
+        return;
+    shelf->favourites->set(s->clip.digest, on);
+    refilter();
+}
+bool Browser::starred(Id id) const {
+    shelf->syncStars();
+    return id < shelf->stars.size() && shelf->stars[id] != 0;
+}
+Id Browser::starredCount() const {
+    shelf->syncStars();
+    return static_cast<Id>(std::count(shelf->stars.begin(), shelf->stars.end(), 1));
+}
+void Browser::families(std::uint32_t next) {
+    next &= kAllFamilies;
+    if (next == 0)
+        next = kAllFamilies;
+    if (state.families == next)
+        return;
+    state.families = next;
+    update();
+    refilter();
+}
+void Browser::starredOnly(bool only) {
+    if (state.starredOnly == only)
+        return;
+    state.starredOnly = only;
+    update();
+    refilter();
+}
+void Browser::sort(Sort order) {
+    if (state.sort == order)
+        return;
+    state.sort = order;
+    ++shelf->version;
+    update();
+}
+const std::array<Id, kFamilies>& Browser::familyCounts() const { return shelf->shown.perFamily; }
+Id Browser::starredShown() const { return shelf->shown.starred; }
+const std::vector<Id>& Browser::results() const {
+    if (shelf->resultsAt != shelf->version) {
+        shelf->listedResults = listed(shelf->order(), mask);
+        shelf->resultsAt = shelf->version;
+    }
+    return shelf->listedResults;
+}
+const std::vector<Id>& Browser::starredResults() const {
+    shelf->syncStars();
+    if (shelf->starredAt != shelf->version) {
+        shelf->listedStarred = shelf->stars.empty() ? std::vector<Id>{} : listed(shelf->order(), mask, shelf->stars);
+        shelf->starredAt = shelf->version;
+    }
+    return shelf->listedStarred;
+}
+bool Browser::sorting() const { return data && shelf->readyFor != data.get(); }
+float Browser::distance(Id slot) const { return slot > 0 && slot < kBankSize ? shelf->distance[slot] : -1.f; }
 } // namespace kd

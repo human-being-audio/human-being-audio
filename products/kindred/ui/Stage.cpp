@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Stage.h"
+#include "Card.h"
+#include "Legend.h"
+#include "SoundMenu.h"
 #include <cmath>
 
 namespace kd::ui {
@@ -16,7 +19,27 @@ XY spoke(Id slot) {
 
 Rect box(XY c, float w, float h) { return {c.x - w * .5f, c.y - h * .5f, w, h}; }
 bool offscreen(XY p) { return p.x < -14 || p.y < -14 || p.x > split + 14 || p.y > height - top + 14; }
+constexpr double cardDelay = 250;
 } // namespace
+
+Rect Stage::mapArea() { return {0, 0, split, height - top - Legend::height}; }
+Rect Stage::cardArea() const {
+    if (card == none || !browser.sound(card) || browser.session().nearby)
+        return {};
+    const auto at = project(card);
+    if (!mapArea().reduced(4).contains(at))
+        return {};
+    const std::array<XY, 1> pin{project(browser.selected())};
+    return cardPlace(at, radius() + 8, mapArea().reduced(12),
+                     card == browser.selected() ? std::span<const XY>{} : std::span<const XY>(pin));
+}
+void Stage::showCard(Id id) {
+    if (card == id)
+        return;
+    repaint(cardArea().expanded(2).getSmallestIntegerContainer());
+    card = id;
+    repaint(cardArea().expanded(2).getSmallestIntegerContainer());
+}
 
 Stage::Stage(Browser& b, Highlight& hi)
     : browser(b), state(hi), artist([this](const Request& job) { return paintMap(job); }) {
@@ -89,9 +112,14 @@ void Stage::refresh() {
     wasNearby = nearby;
     if (!browser.visible(state.hover))
         state.hover = none;
+    if (card != none && (newSource || !browser.visible(card)))
+        card = none;
     repaint();
 }
 void Stage::poll() {
+    if (!keyboard && state.hover != none && card != state.hover && !dragging &&
+        juce::Time::getMillisecondCounterHiRes() - hoverSince >= cardDelay)
+        showCard(state.hover);
     if (!drawing || ready())
         return;
     auto snapshot = artist.latest();
@@ -170,6 +198,9 @@ void Stage::hover(Id id) {
         return;
     const Id prior = state.hover;
     state.hover = id;
+    hoverSince = juce::Time::getMillisecondCounterHiRes();
+    if (!keyboard)
+        showCard(none);
     browser.anticipate(id);
     if (onHover)
         onHover(prior);
@@ -185,7 +216,16 @@ void Stage::mouseExit(const juce::MouseEvent&) { hover(none); }
 void Stage::mouseDown(const juce::MouseEvent& e) {
     down = last = hit(e.position);
     keyboard = false;
-    dragging = false;
+    dragging = carrying = false;
+    if (e.mods.isPopupMenu()) {
+        const auto id = down;
+        down = none;
+        if (id != none) {
+            hover(id);
+            showSoundMenu(browser, id, *this, Rect{e.position.x, e.position.y, 1, 1});
+        }
+        return;
+    }
     sliding = browser.session().nearby || e.mods.isShiftDown() || down != none;
     const auto& s = browser.session();
     origin = {s.x, s.y};
@@ -196,9 +236,15 @@ void Stage::mouseDown(const juce::MouseEvent& e) {
     }
 }
 void Stage::mouseDrag(const juce::MouseEvent& e) {
-    if (e.getDistanceFromDragStart() < 4 && !dragging)
+    if (carrying || (e.getDistanceFromDragStart() < 4 && !dragging))
         return;
+    if (!dragging && e.mods.isAltDown() && down != none) {
+        carrying = true;
+        dragSound(browser, down, *this);
+        return;
+    }
     dragging = true;
+    showCard(none);
     if (sliding) {
         const auto id = hit(e.position);
         hover(id);
@@ -215,7 +261,7 @@ void Stage::mouseDrag(const juce::MouseEvent& e) {
     repaint();
 }
 void Stage::mouseUp(const juce::MouseEvent& e) {
-    if (!dragging && down != none && !e.mods.isShiftDown() && !e.mods.isPopupMenu() &&
+    if (!dragging && !carrying && down != none && !e.mods.isShiftDown() && !e.mods.isPopupMenu() &&
         (hit(e.position) == down || (drawing && drawing->sounds.size() >= Plot::adaptiveThreshold &&
                                      !browser.session().nearby && e.position.getDistanceFrom(project(down)) < 12.f))) {
         if (!browser.session().nearby)
@@ -223,7 +269,7 @@ void Stage::mouseUp(const juce::MouseEvent& e) {
         else if (e.getNumberOfClicks() > 1)
             browser.pin(down);
     }
-    dragging = sliding = false;
+    dragging = sliding = carrying = false;
     down = none;
     mouseMove(e);
 }
@@ -269,7 +315,7 @@ void Stage::reveal(Id id) {
     const auto* s = browser.sound(id);
     if (!s || browser.session().nearby)
         return;
-    if (!Rect(28, 84, split - 56, 762).contains(project(id))) {
+    if (!mapArea().reduced(28).contains(project(id))) {
         browser.position(browser.session().zoom, s->point.x / kMapBounds.x, s->point.y / kMapBounds.y);
         repaint();
     }
@@ -278,6 +324,7 @@ void Stage::chooseKey(Id id) {
     key = id;
     keyboard = true;
     reveal(id);
+    showCard(id);
     if (auto* item = browser.sound(id)) {
         setTitle("Sound map" + middle() + item->details());
         if (auto* h = getAccessibilityHandler())
@@ -331,6 +378,7 @@ void Stage::focusGained(FocusChangeType cause) {
 }
 void Stage::focusLost(FocusChangeType) {
     keyboard = false;
+    showCard(state.hover != none && card == state.hover ? card : none);
     repaint();
 }
 bool Stage::keyPressed(const juce::KeyPress& k) {
@@ -376,21 +424,38 @@ void Stage::highlight(Canvas& g, Id id) {
         return;
     const auto pos = project(id);
     const auto c = paintFor(sound);
+    const bool pin = id == browser.selected();
+    const bool hot = id == state.hover || (keyboard && id == key);
     const bool active = state.playing == id;
-    const bool motion = !browser.session().reduceMotion;
-    const float halo = active && motion ? 30.f : 20.f;
-    g.setGradientFill({c.withAlpha(.41f), pos, c.withAlpha(0.f), pos.translated(halo, 0), true});
-    g.fillEllipse(box(pos, halo * 2, halo * 2));
-    g.setColour(black);
-    g.fillEllipse(box(pos, 26, 26));
+    const float r = std::max(radius(), 4.f) + (hot ? 2.f : 1.f);
+    g.setColour(ground);
+    g.fillEllipse(box(pos, 2 * r + 3, 2 * r + 3));
     g.setColour(c);
-    g.fillEllipse(box(pos, 18, 18));
-    g.setColour(ink);
-    g.drawEllipse(box(pos, 25, 25), 2.3f);
-    if (active && motion && state.progress > 0) {
-        juce::Path arc;
-        arc.addCentredArc(pos.x, pos.y, 16.f, 16.f, 0, 0, juce::MathConstants<float>::twoPi * state.progress, true);
-        g.strokePath(arc, juce::PathStrokeType(2, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillEllipse(box(pos, 2 * r, 2 * r));
+    if (pin)
+        ring(g, pos, r + 5, ink, 1.5f);
+    else if (hot)
+        ring(g, pos, r + 4, c, 1.f);
+    if (active) {
+        // The pulse ring follows the audition: it opens and fades as the sound plays out.
+        const bool motion = !browser.session().reduceMotion;
+        const float t = motion && state.progress >= 0 ? std::clamp(state.progress, 0.f, 1.f) : .4f;
+        ring(g, pos, r + 7 + 16 * t, (pin ? ink : c).withAlpha(.85f * (1 - t) + .1f), 1.f);
+    }
+}
+
+void Stage::rings(Canvas& g) {
+    const auto& starred = browser.starredResults();
+    if (starred.empty())
+        return;
+    const float r = std::max(radius(), 3.f) + 3.5f;
+    const auto bounds = mapArea().expanded(r);
+    for (const auto id : starred) {
+        if (id == browser.selected())
+            continue;
+        const auto at = project(id);
+        if (bounds.contains(at))
+            ring(g, at, r, ink.withAlpha(.7f), 1.f);
     }
 }
 
@@ -420,69 +485,44 @@ void Stage::chart(Canvas& g) {
                 continue;
             const auto dst = project(match);
             const bool active = match == state.playing || match == state.hover;
-            g.setColour(ink.withAlpha(active ? .83f : session.highContrast ? .74f : .46f));
+            g.setColour(ink.withAlpha(active ? .7f : session.highContrast ? .5f : .22f));
             const auto distance = src.getDistanceFrom(dst);
             if (distance < .01f)
                 continue;
             const auto end = dst + (src - dst) * (std::min(radius(), distance) / distance);
-            g.drawLine({src, end}, active ? 2.2f : 1.15f);
+            g.drawLine({src, end}, 1.f);
             if (drawing->sounds.size() >= Plot::adaptiveThreshold) {
                 const float size = std::max(7.f, radius() * 2.f);
                 g.setColour(paintFor(browser.sound(match)));
                 g.fillEllipse(box(dst, size, size));
-                g.setColour(ink);
-                g.drawEllipse(box(dst, size, size), 1.f);
             }
         }
+    rings(g);
     const auto cursor = this->cursor();
-    const auto focus = cursor != none ? cursor : pin;
-    const auto* item = browser.sound(focus);
-    std::array<Rect, regionNames.size() + 1> areas{};
-    Id count = 0;
     // Dense family captions describe the whole map. A search may leave
     // only a stray match in a different corner of the same family.
     const bool captions = ready() && (filter.empty() || drawing->sounds.size() < Plot::adaptiveThreshold);
+    const auto shown = cardArea();
     if (captions)
         for (const auto& label : art->labels) {
             auto area = label.area.withCentre(transform(label.area.getCentre()));
-            if (getLocalBounds().toFloat().reduced(8, 80).contains(area) &&
-                !(pin != none && area.expanded(13).contains(src)) &&
-                !(cursor != none && area.expanded(13).contains(project(cursor))))
-                areas[count] = area;
-            ++count;
-        }
-    if (pin != none && focus != pin)
-        areas[count++] = box(src, 38, 38);
-    Rect tag;
-    Text name;
-    if (item && !offscreen(project(focus))) {
-        name = sampleLabel(item->caption(), 274, 16, medium);
-        tag = captionBox(project(focus), std::min(298.f, length(name, 16, medium) + 24), std::span(areas).first(count));
-    }
-    if (captions)
-        for (Id i = 0; i < art->labels.size(); ++i) {
-            const auto& area = areas[i];
-            if (area.isEmpty() || area.intersects(tag))
+            if (!mapArea().reduced(8).contains(area) || area.intersects(shown) ||
+                (pin != none && area.expanded(10).contains(src)) ||
+                (cursor != none && area.expanded(10).contains(project(cursor))))
                 continue;
-            const auto group = art->labels[i].group;
+            const auto group = label.group;
             const auto c = session.highContrast ? ink : paintFor(group);
             const bool relevant = filter.empty() || dots.groups[static_cast<Id>(group)];
-            const auto title = Text(regionNames[static_cast<Id>(group)]).toUpperCase();
-            if (drawing->sounds.size() >= Plot::adaptiveThreshold) {
-                panel(g, area, 8, header.withAlpha(.93f), c.withAlpha(.43f), 1.f);
-            }
-            text(g, title, area, drawing->sounds.size() >= Plot::adaptiveThreshold ? 15.f : 18.f,
-                 relevant ? c : c.withAlpha(.37f), bold, Align::centred, .10f);
+            caps(g, regionNames[static_cast<Id>(group)], area, relevant ? c : c.withAlpha(.3f), Align::centred,
+                 labelSize);
         }
     highlight(g, pin);
     if (state.playing != none && state.playing != pin)
         highlight(g, state.playing);
     if (cursor != none && cursor != pin && cursor != state.playing)
         highlight(g, cursor);
-    if (!tag.isEmpty()) {
-        panel(g, tag, 8, header.withAlpha(.96f), paintFor(item).withAlpha(.78f), 1.25f);
-        text(g, name, tag.reduced(10, 0), 16, ink, medium, Align::centred);
-    }
+    if (const auto* item = browser.sound(card); item && !shown.isEmpty())
+        drawCard(g, shown, *item);
 }
 
 void Stage::orbit(Canvas& g) {
@@ -491,31 +531,25 @@ void Stage::orbit(Canvas& g) {
     if (!ref)
         return;
     const auto colour = paintFor(ref);
-    const bool high = browser.session().highContrast;
     const bool animated = !browser.session().reduceMotion;
     const auto& hits = browser.group();
-    glow(g, hub, 465, colour.withAlpha(.11f));
-    // Concentric guides connect each comparison with the source at the centre.
-    for (int ring = 0; ring < 4; ++ring) {
-        const auto s = static_cast<float>(ring) * .17f + .4f;
-        g.setColour(colour.withAlpha(.14f - static_cast<float>(ring) * .022f));
-        g.drawEllipse(box(hub, 702 * s, 626 * s), 1.f);
-    }
     for (Id i = 1; i < hits.size(); ++i) {
         const auto* s = browser.sound(hits[i]);
         if (!s)
             continue;
         const bool hot = hits[i] == state.hover || hits[i] == state.playing || (keyboard && hits[i] == key);
-        auto from = hub, to = spoke(i);
-        const float len = to.getDistanceFrom(from);
-        const auto v = (to - from) / len;
-        const float gap = std::abs(v.x) > .94f  ? 106.f
-                          : v.y > .8f           ? 84.f
-                          : std::abs(v.x) < .1f ? 42.f
-                          : v.y < 0             ? 59.f
-                                                : 112.f;
-        g.setColour(paintFor(s).withAlpha(hot ? .88f : high ? .64f : .35f));
-        g.drawLine({from + v * 118.f, to - v * gap}, hot ? 2.f : 1.f);
+        auto from = hub, to = spoke(i).translated(0, -19);
+        const auto v = (to - from) / to.getDistanceFrom(from);
+        const auto cell = box(to, 210, 117);
+        // Stop each spoke at its cell's edge.
+        float end = to.getDistanceFrom(from);
+        for (float t = end; t > 0; t -= 2)
+            if (!cell.contains(from + v * t)) {
+                end = t;
+                break;
+            }
+        g.setColour(hot ? hairlineStrong : hairline);
+        g.drawLine({from + v * (radialTarget + 6), from + v * end}, 1.f);
     }
     // Clockwise pins use the same time window as the linear wave in the rail.
     const auto position = state.playing == pin && animated ? ref->clip.wavePosition(state.progress) : -1.f;
@@ -524,22 +558,27 @@ void Stage::orbit(Canvas& g) {
         const float u = static_cast<float>(i) / static_cast<float>(bins.size());
         const auto a = juce::MathConstants<float>::twoPi * u;
         const XY dir{std::sin(a), -std::cos(a)};
-        const float h = 5 + static_cast<float>(bins[i]) * ((radialExtent - 5) / 255);
-        g.setColour(u < position ? ink : colour.interpolatedWith(iris, .66f * u).withAlpha(.85f));
-        g.drawLine({hub + dir * radialStart, hub + dir * (radialStart + h)}, 2.1f);
+        const float h = 4 + static_cast<float>(bins[i]) * ((radialExtent - 4) / 255);
+        g.setColour(u < position ? ink : colour.withAlpha(.9f));
+        g.drawLine({hub + dir * radialStart, hub + dir * (radialStart + h)}, 1.5f);
     }
     const Rect disc = box(hub, 225, 225);
-    g.setGradientFill({colour.withAlpha(.20f), hub, colour.withAlpha(0.f), hub.translated(155, 0.f), true});
-    g.fillEllipse(disc.expanded(42));
     const bool centerHot = pin == state.hover || pin == state.playing || (keyboard && key == pin);
-    g.setGradientFill({colour.interpolatedWith(black, .79f), disc.getTopLeft(), black, hub, false});
-    g.fillEllipse(disc);
+    g.setColour(centerHot ? colour : colour.withAlpha(.55f));
+    g.drawEllipse(disc.reduced(.75f), 1.5f);
+    const float used = capsWidth("PINNED");
+    const auto word = Text(familyNames[static_cast<Id>(family(*ref))]).toUpperCase();
+    const float total = used + 8 + capsWidth(word);
+    const float x = hub.x - total * .5f;
+    caps(g, "Pinned", {x, hub.y - 52, used + 2, 18});
+    caps(g, word, {x + used + 8, hub.y - 52, capsWidth(word) + 2, 18}, colour);
+    text(g, sampleLabel(ref->caption(), 180, 20, bold, -.02f), box(hub.translated(0, -10), 186, 30), 20, ink, bold,
+         Align::centred, -.02f);
+    const auto play = box(hub.translated(0, 40), 36, 36);
     g.setColour(centerHot ? ink : colour);
-    g.drawEllipse(disc, centerHot ? 2.5f : 1.6f);
-    symbol(g, Shape::pin, box(hub.translated(0, -62), 23, 23), colour);
-    caption(g, "Pinned", box(hub.translated(0, -34), 160, 24), colour, Align::centred);
-    text(g, sampleLabel(ref->caption(), 196, 21, bold, -.02f), box(hub, 196, 34), 21, ink, bold, Align::centred, -.02f);
-    playIcon(g, box(hub.translated(0, 55), 44, 44), colour, false, animated && state.playing == pin);
+    g.drawEllipse(play.reduced(.75f), 1.5f);
+    symbol(g, state.playing == pin ? Shape::stop : Shape::play, play.withSizeKeepingCentre(14, 14),
+           centerHot ? ink : colour);
     for (Id i = 1; i < hits.size(); ++i) {
         const auto id = hits[i];
         const auto* s = browser.sound(id);
@@ -550,50 +589,51 @@ void Stage::orbit(Canvas& g) {
         const bool hot = state.hover == id || (keyboard && key == id);
         const auto c = paintFor(s);
         const auto area = box(q.translated(0, -19), 210, 117);
-        const bool on = hot || playing;
-        if (on && animated)
-            glow(g, area.getCentre(), 146, c.withAlpha(.19f));
-        panel(g, area, 17, on ? raised : header, c.withAlpha(on ? .98f : .21f), on ? 1.8f : 1.f);
-        const auto badge = area.getTopLeft().translated(27, 28);
-        text(g, Text(static_cast<int>(i)), box(badge, 28, 29), 15, c, bold, Align::centred);
-        text(g, sampleLabel(s->caption(), 146, 16, medium), {badge.x + 18, badge.y - 15, 149, 30}, 16, ink, medium);
-        playIcon(g, box(q.translated(-69, 0), 35, 35), on ? c : muted);
-        wave(g, box(q.translated(25, 0), 126, 46), *s, c, playing ? state.progress : -1);
+        panel(g, area, 4, playing ? pressedWash : hot ? hoverWash : ground, hot || playing ? hairlineStrong : hairline);
+        auto inner = area.reduced(14, 12);
+        auto head = inner.removeFromTop(18);
+        text(g, Text(static_cast<int>(i)), head.removeFromLeft(18), type::small, hot || playing ? ink : tertiary,
+             medium);
+        const float d = browser.distance(i);
+        if (d >= 0)
+            text(g, Text(std::clamp(juce::roundToInt((1 - d) * 100), 0, 100)) + "%", head.removeFromRight(40),
+                 type::small, tertiary, regular, Align::centredRight);
+        if (browser.starred(id))
+            symbol(g, Shape::starred, head.removeFromRight(16).withSizeKeepingCentre(12, 12), secondary);
+        text(g, sampleLabel(s->caption(), inner.getWidth(), type::body, medium), inner.removeFromTop(22), type::body,
+             ink, medium);
+        caps(g, familyNames[static_cast<Id>(family(*s))], inner.removeFromTop(16), c);
+        inner.removeFromTop(6);
+        wave(g, inner, *s, c, playing ? state.progress : -1);
     }
     if (hits[1] == none && !browser.ranking())
-        text(g, "No nearby sounds match", box(hub.translated(0, 195), 440, 38), 19, muted, medium, Align::centred);
+        text(g, "No nearby sounds match", box(hub.translated(0, 195), 440, 38), type::body, secondary, regular,
+             Align::centred);
 }
 
 void Stage::paint(Canvas& g) {
-    g.fillAll(black);
+    g.fillAll(ground);
     if (!browser.library()) {
-        glow(g, centre, 480, iris.withAlpha(.1f));
-        for (int i = 0; i < 9; ++i) {
-            const auto delta = static_cast<float>(i) * 27;
-            g.setColour(iris.withAlpha(.12f - .01f * static_cast<float>(i)));
-            g.drawEllipse(box(centre, 680 + delta * 1.5f, 420 + delta), 1.f);
-        }
         if (browser.scanning())
-            text(g, "Preparing your map", box(centre, 680, 72), 28, ink, medium, Align::centred);
+            text(g, "Preparing your map", box(centre, 680, 40), type::title, ink, bold, Align::centred, -.02f);
         else {
-            symbol(g, Shape::map, box(centre.translated(0, -130), 56, 56), iris);
-            text(g, "Bring your sounds together", box(centre.translated(0, -58), 860, 76), 40, ink, bold,
-                 Align::centred, -.032f);
-            text(g, "Drop a sample folder here to build a local map.", box(centre, 720, 42), 20, muted, regular,
+            const auto at = centre.translated(0, -40);
+            text(g, "Bring your sounds together", box(at.translated(0, -40), 760, 44), type::title, ink, bold,
+                 Align::centred, -.02f);
+            text(g, "Drop a sample folder here to build a local map.", box(at, 720, 28), type::body, secondary, regular,
                  Align::centred);
         }
         return;
     }
     if (browser.session().nearby)
         orbit(g);
-    else
+    else {
         chart(g);
-    if (!browser.scanning() && browser.notice().isEmpty() &&
-        (browser.session().nearby || browser.session().zoom == 1)) {
-        const auto hint = browser.session().nearby       ? "Slide to listen" + middle() + "Double-click to pin"
-                          : dots.drawn < browser.count() ? "Scroll to reveal more sounds" + middle() + "Click to pin"
-                                                         : "Drag to explore" + middle() + "Click to pin";
-        text(g, hint, {260, 888, 590, 38}, 16, muted, regular, Align::centred);
+        // The legend's strip: the map stops at a hairline above it.
+        const auto foot = mapArea().getBottom();
+        g.setColour(ground);
+        g.fillRect(Rect{0, foot, split, static_cast<float>(getHeight()) - foot});
+        rule(g, 0, foot, split);
     }
     if (keyboard)
         focusRing(g, getLocalBounds().toFloat());

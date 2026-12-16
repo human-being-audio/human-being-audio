@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "Library.h"
+#include "Family.h"
 #include <kd/sampler.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <mutex>
@@ -29,6 +30,10 @@ struct Session {
     bool nearby = false, reduceMotion = false, highContrast = false;
     Match match = Match::overall;
     int width = 0, height = 0;
+    // The map's family filter, its starred-only view and the results list's order.
+    std::uint32_t families = kAllFamilies;
+    bool starredOnly = false;
+    Sort sort = Sort::map;
     bool operator==(const Session&) const = default;
 };
 
