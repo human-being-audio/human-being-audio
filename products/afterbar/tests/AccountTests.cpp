@@ -59,7 +59,12 @@ struct Machine {
 
     explicit Machine(std::optional<std::string> saved = {}) {
         vault->saved = std::move(saved);
-        account->setVault([vault = vault](Credential action, const std::string& value) -> std::string {
+        account->setVault(store());
+    }
+    // The vault as an account calls it. Another plug-in format of Afterbar open in the same host holds an account of
+    // its own over the same vault.
+    Account::Vault store() const {
+        return [vault = vault](Credential action, const std::string& value) -> std::string {
             std::lock_guard guard(vault->lock);
             vault->calls.push_back(action);
             vault->onMessageThread |= juce::MessageManager::existsAndIsCurrentThread();
@@ -81,7 +86,7 @@ struct Machine {
             if (!vault->saved)
                 throw std::runtime_error("No key saved. Connect to OpenAI.");
             return *vault->saved;
-        });
+        };
     }
     std::vector<Credential> calls() const {
         std::lock_guard guard(vault->lock);
@@ -264,6 +269,50 @@ TEST_CASE("Remove key deletes the saved key and every open editor shows Connect"
     CHECK(b.requests() == 0);
 }
 
+TEST_CASE("Remove key in another plug-in format reaches this one at its next request, which reads no key",
+          "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Account other;
+    other.setVault(machine.store());
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    a.generate();
+    CHECK(a.lastKey() == "sk-saved-test-key");
+    CHECK(other.key() == "sk-saved-test-key");
+    REQUIRE(machine.count(Credential::load) == 2);
+    a.generate();
+    CHECK(a.requests() == 2);
+    CHECK(machine.count(Credential::load) == 2);
+    other.remove().get();
+    CHECK_FALSE(machine.saved());
+    a.generate();
+    CHECK(a.requests() == 2);
+    CHECK(a.sheet().isVisible());
+    CHECK(find<juce::TextEditor>(a.sheet(), "API key").isVisible());
+    CHECK(machine.count(Credential::load) == 2);
+    CHECK(machine.account->status().state == Account::State::none);
+    until([&] { return a.topBar() == "Connect"; });
+    CHECK_FALSE(machine.vault->onMessageThread);
+}
+
+TEST_CASE("A key kept in the vault is still sent when the vault cannot be asked whether it is there", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    a.generate();
+    REQUIRE(a.lastKey() == "sk-saved-test-key");
+    {
+        std::lock_guard guard(machine.vault->lock);
+        machine.vault->lookFailure = "Keychain is locked.";
+    }
+    a.generate();
+    CHECK(a.requests() == 2);
+    CHECK(a.lastKey() == "sk-saved-test-key");
+    CHECK(machine.account->status().state == Account::State::ready);
+}
+
 TEST_CASE("A key connected with Keep in Keychain off is not written and leaves the saved one as it was", "[account]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Machine machine("sk-saved-test-key");
@@ -290,7 +339,8 @@ TEST_CASE("A key connected with Keep in Keychain off is not written and leaves t
     CHECK_FALSE(status.kept);
     a.generate();
     CHECK(a.lastKey() == "sk-session-test-key");
-    CHECK(machine.count(Credential::load) == 0);
+    // A key held for the session is this binary's own: no request asks the vault after it.
+    CHECK(machine.calls() == std::vector{Credential::exists});
     CHECK(machine.saved() == "sk-saved-test-key");
 }
 

@@ -8,8 +8,9 @@
 
 namespace afterbar {
 // The OpenAI key, one per process: every Afterbar in a host holds the same Account through juce::SharedResourcePointer,
-// so a key connected or removed in one instance reaches them all. Vault calls block, sometimes on a system prompt, so
-// they run on the account's own worker and never on the message thread.
+// so a key connected or removed in one instance reaches them all. Another plug-in format in the same host is another
+// binary with its own account, so a key kept in the vault is asked after before each request. Vault calls block,
+// sometimes on a system prompt, so they run on the account's own worker and never on the message thread.
 class Account {
   public:
     using Vault = std::function<std::string(Credential, const std::string&)>;
@@ -171,53 +172,73 @@ class Account {
         });
     }
     // The key for a request, called on the request's worker. The first request in the process reads the saved key,
-    // which can wait on the system's prompt: a request that is stopped meanwhile leaves the read to finish alone.
+    // which can wait on the system's prompt: a request that is stopped meanwhile leaves the read to finish alone. Later
+    // ones ask from the item's attributes whether it is still saved, and forget it when another format removed it.
     std::string key(std::stop_token stop = {}) {
         std::future<std::string> read;
         {
             std::lock_guard guard(lock);
-            if (current.state == State::ready)
+            if (current.state == State::ready && !current.kept)
                 return secret;
-            read = call([this](const Vault& store) {
-                State was;
-                {
-                    std::lock_guard again(lock);
-                    if (current.state == State::ready)
-                        return secret;
-                    if (!current.canSend())
-                        throw std::runtime_error("No key saved. Connect to OpenAI.");
-                    was = current.state;
-                }
-                std::string value, why;
-                bool saved = true;
-                try {
-                    if (was == State::unknown)
-                        saved = !store(Credential::exists, {}).empty();
-                    if (saved) {
-                        value = store(Credential::load, {});
-                        checkRequest(value, {});
+            const auto count = current.state == State::ready ? &Account::checks : &Account::calls;
+            read = call(
+                [this](const Vault& store) {
+                    State was;
+                    {
+                        std::lock_guard again(lock);
+                        if (current.state == State::ready && !current.kept)
+                            return secret;
+                        if (!current.canSend())
+                            throw std::runtime_error("No key saved. Connect to OpenAI.");
+                        was = current.state;
                     }
-                } catch (const std::exception& e) {
-                    why = value.empty() ? e.what()
-                                        : "The key in " + std::string(vaultName) + " is not an OpenAI API key.";
-                }
-                std::lock_guard again(lock);
-                ++changes;
-                if (!saved) {
-                    if (current.state == State::unknown)
-                        current = Status::of(State::none);
-                    throw std::runtime_error("No key saved. Connect to OpenAI.");
-                }
-                if (!why.empty()) {
-                    current = Status::of(State::failed, true, juce::String::fromUTF8(why.c_str()));
-                    throw std::runtime_error(why);
-                }
-                if (current.state != State::ready) {
-                    current = Status::of(State::ready, true);
-                    secret = std::move(value);
-                }
-                return secret;
-            });
+                    if (was == State::ready) {
+                        // A vault that cannot be asked is no sign the key was removed.
+                        bool gone = false;
+                        try {
+                            gone = store(Credential::exists, {}).empty();
+                        } catch (const std::exception&) {
+                        }
+                        std::lock_guard again(lock);
+                        if (current.state == State::ready && !(gone && current.kept))
+                            return secret;
+                        if (current.state == State::ready) {
+                            current = Status::of(State::none);
+                            secret.clear();
+                        }
+                        throw std::runtime_error("No key saved. Connect to OpenAI.");
+                    }
+                    std::string value, why;
+                    bool saved = true;
+                    try {
+                        if (was == State::unknown)
+                            saved = !store(Credential::exists, {}).empty();
+                        if (saved) {
+                            value = store(Credential::load, {});
+                            checkRequest(value, {});
+                        }
+                    } catch (const std::exception& e) {
+                        why = value.empty() ? e.what()
+                                            : "The key in " + std::string(vaultName) + " is not an OpenAI API key.";
+                    }
+                    std::lock_guard again(lock);
+                    ++changes;
+                    if (!saved) {
+                        if (current.state == State::unknown)
+                            current = Status::of(State::none);
+                        throw std::runtime_error("No key saved. Connect to OpenAI.");
+                    }
+                    if (!why.empty()) {
+                        current = Status::of(State::failed, true, juce::String::fromUTF8(why.c_str()));
+                        throw std::runtime_error(why);
+                    }
+                    if (current.state != State::ready) {
+                        current = Status::of(State::ready, true);
+                        secret = std::move(value);
+                    }
+                    return secret;
+                },
+                count);
         }
         while (read.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
             if (stop.stop_requested())
@@ -426,7 +447,9 @@ class AccountSheet final : public juce::Component {
             heading(g, "OpenAI API key", {30, 82, 490, 20}, accent);
         } else {
             headline(g, "Connected to OpenAI", {30, 33, 524, 36});
-            label(g, s.kept ? "Key kept in " + String(vaultName) + "." : String("Key kept for this session."),
+            label(g,
+                  s.kept ? "Key kept in " + String(vaultName) + "."
+                         : String("Key kept for this session, in this plug-in format only."),
                   {30, 72, 524, 24}, 15, muted);
         }
         g.setColour(alarm ? hues[0] : muted);

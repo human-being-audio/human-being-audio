@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <bit>
 #include <numeric>
+#include <utility>
 
 namespace afterbar {
 Clip arpeggiate(const Clip& source, Arp direction, int step) {
@@ -226,23 +227,35 @@ void Lane::setSound(Source recording, SoundUse use) {
     (pick == 0 ? a : pick == 1 ? b : takes.at(pick - 2).clip) = std::move(next);
 }
 
-std::string Lane::readThroughKit(int slot, bool named) {
+KitRead Lane::readThroughKit(int slot, bool named, bool generalMidi) {
     auto& clip = slot ? b : a;
     if (voice != Voice::drums || kit == drums::Map{} || !clip || clip->notes.empty())
         return {};
     auto read = std::make_shared<Clip>(*clip);
     const auto kept = inputNotes(*read, kit);
-    clip = std::move(read);
-    auto text = (named ? name + " read" : std::string("Read")) + " as " +
-                std::string(drums::names.at(size_t(kit.kit))) +
-                (kit == drums::Map{kit.kit} ? " keys." : " keys with your assignments.");
-    if (kept.empty())
+    const std::string kitName(drums::names.at(size_t(kit.kit)));
+    auto list = [](const std::vector<int>& keys) {
+        std::string text = keys.size() == 1 ? "key " : "keys ";
+        for (size_t i = 0; i < keys.size(); ++i)
+            text += (i == 0 ? "" : i + 1 == keys.size() ? " and " : ", ") + std::to_string(keys[i]);
         return text;
-    std::string keys;
-    for (size_t i = 0; i < kept.size(); ++i)
-        keys += (i == 0 ? "" : i + 1 == kept.size() ? " and " : ", ") + std::to_string(kept[i]);
-    return text + (kept.size() == 1 ? " Key " + keys + " is not in this kit's map and reads as GM."
-                                    : " Keys " + keys + " are not in this kit's map and read as GM.");
+    };
+    const auto lead = named ? name + " read" : std::string("Read");
+    auto kitSaid = lead + " as " + kitName + (kit == drums::Map{kit.kit} ? " keys." : " keys with your assignments.");
+    if (!kept.empty()) {
+        auto keys = list(kept);
+        keys[0] = 'K';
+        kitSaid += kept.size() == 1 ? " " + keys + " is not in this kit's map and reads as GM."
+                                    : " " + keys + " are not in this kit's map and read as GM.";
+    }
+    const bool gmDrums = std::ranges::all_of(clip->notes, [](Note n) { return !drums::gmName(n.pitch).empty(); });
+    if (generalMidi || (gmDrums && !kept.empty()))
+        return {lead + " as GM" +
+                    (generalMidi ? ": the file says General MIDI."
+                                 : ": " + kitName + " plays nothing on " + list(kept) + "."),
+                kitSaid, kitName, std::move(read), true};
+    auto arrived = std::exchange(clip, std::move(read));
+    return {kitSaid, lead + " as GM.", kitName, std::move(arrived), false};
 }
 
 static Json encode(const Grid& g) { return Json::array({g.bpm, g.numerator, g.denominator}); }

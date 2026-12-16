@@ -153,6 +153,8 @@ class FirstPhrase final : public juce::Component {
     Wordmark wordmark;
     int hostIndex = 0;
     Source clip;
+    // The phrase came from a file that sends GM System On.
+    bool generalMidi = false;
     bool standalone = false, hearClick = false;
     std::function<void()> changed;
     FirstPhrase(const Recording& rec, Processor::InputMonitor& m, const KitMemory& k, bool app)
@@ -220,9 +222,10 @@ class FirstPhrase final : public juce::Component {
         account.onClick = std::move(connect);
         example.onClick = std::move(demo);
     }
-    Song review(Source source, std::string title = {}, int channel = 0) {
+    Song review(Source source, std::string title = {}, int channel = 0, bool gm = false) {
         using namespace juce;
         clip = source;
+        generalMidi = gm;
         Song song;
         song.focus = 0;
         song.lanes.clear();

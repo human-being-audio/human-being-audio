@@ -79,9 +79,10 @@ down 270 649
 up 270 649
 tick 3
 expect pin12 0
-# Change mode on the strip, then open the optional effects from the pads.
-down 553 77
-up 553 77
+# Change mode on the strip, then open the optional effects from the pads. The strip is laid out from its names as
+# the display measures them: Flip is under x 547 to 551 on every display from 1 to 2.
+down 549 77
+up 549 77
 tick 8
 expect gesture 10
 expect playerX 0.58

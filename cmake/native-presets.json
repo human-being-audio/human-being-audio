@@ -70,6 +70,8 @@
       "filter": { "include": { "label": "^realtime$" } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
     { "name": "tests-assertions", "hidden": true, "inherits": "tests", "configurePreset": "assertions",
       "filter": { "include": { "name": "^ui\\.script\\." } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
+    { "name": "tests-assertions-2x", "hidden": true, "inherits": "tests-assertions",
+      "environment": { "HBA_DISPLAY_SCALE": "2" } },
     { "name": "tests-engine", "hidden": true, "inherits": "tests", "configurePreset": "engine" },
     { "name": "tests-dev", "hidden": true, "inherits": "tests", "configurePreset": "dev" },
     { "name": "tests-release", "hidden": true, "inherits": "tests", "configurePreset": "release" },

@@ -420,7 +420,11 @@ def build_screenshots() -> None:
         target = PRESS / "screenshots" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         patch = ROOT / "presets" / f"{preset}.json"
-        subprocess.run([tool, target, patch, str(page), "0", "1280", "800", "--play"], check=True)
+        # At a Retina display's scale, 2560x1600: the harness draws at 1 unless asked.
+        subprocess.run(
+            [tool, target, patch, str(page), "0", "1280", "800", "--play", "--display-scale", "2"],
+            check=True,
+        )
         subprocess.run(["sips", "-s", "format", "png", target, "--out", target], check=True, stdout=subprocess.DEVNULL)
 
 

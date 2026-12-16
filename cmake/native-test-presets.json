@@ -4,6 +4,7 @@
   "testPresets": [
     { "name": "rtsan", "inherits": "tests-rtsan" },
     { "name": "assertions", "inherits": "tests-assertions" },
+    { "name": "assertions-2x", "inherits": "tests-assertions-2x" },
     { "name": "engine", "inherits": "tests-engine", "execution": { "jobs": 4 } },
     { "name": "dev", "inherits": "tests-dev", "execution": { "jobs": 4 } },
     { "name": "release", "inherits": "tests-release", "execution": { "jobs": 4 } },
@@ -21,11 +22,12 @@
     },
     {
       "name": "assertions",
-      "displayName": "Run the editor's scripted sessions with assertions on",
+      "displayName": "Run the editor's scripted sessions with assertions on, at a display's scale of 1 and 2",
       "steps": [
         { "type": "configure", "name": "assertions" },
         { "type": "build", "name": "assertions" },
-        { "type": "test", "name": "assertions" }
+        { "type": "test", "name": "assertions" },
+        { "type": "test", "name": "assertions-2x" }
       ]
     },
     {

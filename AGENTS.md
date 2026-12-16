@@ -28,7 +28,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `RunTidy.cmake`
   - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
   - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
-  - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, and the Ubuntu job builds and plays Diptych's)
+  - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, at a display's scale of 1 and, as `assertions-2x`, of 2, and the Ubuntu job builds and plays Diptych's)
   - `windows-release.ps1`
   - `with-window-manager.sh`
   - `macos-build-tools.sh` (Ninja and a cached ccache for the macOS CI jobs)
@@ -158,7 +158,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - `Shell` (window, clock, overlay, off-screen driving; `shell.h`)
         - with the shared harness script language (`script.h`)
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
-        - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options)
+        - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`)
@@ -299,7 +299,7 @@ cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev
 
-# The editor's scripted sessions in a Debug build, the only one with Visage's assertions on:
+# The editor's scripted sessions in a Debug build, the only one with Visage's assertions on, at a display's scale of 1 and 2:
 CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 
 # Engine-only fast loop (no JUCE/Visage):

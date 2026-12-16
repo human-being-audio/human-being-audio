@@ -2,7 +2,7 @@
 // Renders or drives the editor without a window, with the real plug-in cutting a break (172 BPM, the transport
 // running). The script language is the kit's (hba/kit/script.h); its `note off` stops the host's transport and
 // `note on` starts it again. A shot takes options of its own:
-//   lc-ui-snapshot <out.png> [preset.json | -] [focus] [tab] [--play FRAMES] [--stopped]
+//   lc-ui-snapshot <out.png> [preset.json | -] [focus] [tab] [--play FRAMES] [--stopped] [--display-scale S]
 #include "harness.h"
 #include "lc/ui/editor.h"
 
@@ -15,7 +15,7 @@
 
 namespace {
 
-int shot(lc::ui::Harness& model, int argc, char** argv) {
+int shot(lc::ui::Harness& model, int argc, char** argv, float displayScale) {
     const std::string first = argv[1];
     int play = 300;
     bool stopped = false;
@@ -48,6 +48,7 @@ int shot(lc::ui::Harness& model, int argc, char** argv) {
     lc::ui::Editor editor(model);
     if (focus >= 0)
         editor.setFocus(focus, tab);
+    editor.shell().setDisplayScale(displayScale);
     editor.renderToPng(first, lc::ui::kDefaultWidth, lc::ui::kDefaultHeight);
     std::printf("%s\n", first.c_str());
     return 0;
@@ -83,5 +84,6 @@ int main(int argc, char** argv) {
                  return model.barHistory().auditionId != 0 ? 1.0f : 0.0f;
              return std::nullopt;
          },
-         .shot = [&model](int argc, char** argv) { return shot(model, argc, argv); }});
+         .shot = [&model](int argc, char** argv,
+                          float displayScale) { return shot(model, argc, argv, displayScale); }});
 }

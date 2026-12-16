@@ -27,10 +27,14 @@ effect such as Cutline, or read it from the built component as `release.yml` doe
 The harness opens the real editor windowless, runs a script, and captures frames:
 
 ```bash
-./build/dev/ui/vl-ui-snapshot --script tests/ui/scripts/foo.txt presets/01-asym-reese-monolith.json
+./build/dev/ui/vl-ui-snapshot --script tests/ui/scripts/foo.txt presets/01-asym-reese-monolith.json --display-scale 2
 ```
 
-Passing a preset file loads it and the whole bank beside it (needed for library tests). Script commands, one per
+Passing a preset file loads it and the whole bank beside it (needed for library tests). `--display-scale S` draws
+on a display of that scale: 1 unless asked, whatever the Mac's screen, so a run here plays as CI's does; 2 draws as a
+Retina display does, and 1.25 or 1.5 as Windows at 125 % or 150 %. Look at a page at 2, and play a new script at 1,
+1.5 and 2 before relying on it: a click near a control's edge can land outside it at another scale (click the
+centre). The `assertions` workflow plays every script at 1 and at 2. Script commands, one per
 line, coordinates in design pixels (1280×800):
 
 | command | does |
@@ -46,7 +50,7 @@ line, coordinates in design pixels (1280×800):
 | `expect KEY VALUE [TOL]` | fail the script unless KEY holds VALUE: a parameter's key, or a route's `route.N.amount`, `.source`, `.dest`, `.points` (its response's breakpoints), `.at.X` (its response at X across); a drawn curve's `curve.N.points`, `.played`, `.at.X`; `shapes.user`, `shapes.favourites`; `presets.*`, `tip.*`, `learn.*`, `render`, `mpe` — N counts from 1. A product adds keys of its own through `ScriptHooks::value` |
 | `note on/off`, `tick N`, `wait MS`, `time N`, `still N` | sound, advance frames, wait for workers, measure ms per frame, fail if any of N idle frames redraws (naming what did), counted once the library has drawn every fingerprint |
 | `size PERCENT` | show the editor at that size, as the size menu does (`size 80`: what a 1366×768 screen opens); coordinates stay in design pixels |
-| `shot FILE` | capture a 2560×1600 PNG (at 100 %) |
+| `shot FILE` | capture a PNG: 1280×800 at 100 % on a display of 1, 2560×1600 at `--display-scale 2` |
 
 It prints `gestures open at end: N` and exits non-zero if N > 0. The language is the kit's (`hba/kit/script.h`,
 run by `hba::kit::runScript` over the kit `Shell`), so every kit product's harness speaks it. Keep the scripts in
