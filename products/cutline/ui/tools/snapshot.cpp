@@ -3,6 +3,7 @@
 // is the kit's (hba/kit/script.h); "note on" starts the transport from bar 1 and "note off" stops it. A shot takes
 // options of its own:
 //   cl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [--play FRAMES] [--fill] [--chord 48,55,58,62]
+//                  [--display-scale S]
 #include "fake_model.h"
 #include "cl/ui/editor.h"
 
@@ -18,7 +19,7 @@
 
 namespace {
 
-int shot(cl::ui::FakeModel& model, int argc, char** argv) {
+int shot(cl::ui::FakeModel& model, int argc, char** argv, float displayScale) {
     const std::string first = argv[1];
     int frames = 0;
     bool fill = false;
@@ -50,6 +51,7 @@ int shot(cl::ui::FakeModel& model, int argc, char** argv) {
     editor.setFillView(fill);
     model.holdNotes(chord);
     auto& shell = editor.shell();
+    shell.setDisplayScale(displayScale);
     shell.openOffscreen(cl::ui::kDefaultWidth, cl::ui::kDefaultHeight);
     shell.advance(20);
     if (frames > 0) {
@@ -106,5 +108,6 @@ int main(int argc, char** argv) {
              }
              return std::nullopt;
          },
-         .shot = [&model](int argc, char** argv) { return shot(model, argc, argv); }});
+         .shot = [&model](int argc, char** argv,
+                          float displayScale) { return shot(model, argc, argv, displayScale); }});
 }

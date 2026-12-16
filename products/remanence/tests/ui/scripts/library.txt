@@ -20,9 +20,10 @@ expect files.exported 0
 expect files.trashed 0
 expect presets.count 51
 
-# The Sirens tab, its first preset picked: the actions are on
-down 905 497
-up 905 497
+# The Sirens tab, its first preset picked: the actions are on. The tabs are laid out from their names as the display
+# measures them: Sirens is under x 871 to 901 on every display from 1 to 2.
+down 886 497
+up 886 497
 tick 10
 down 148 537
 up 148 537
