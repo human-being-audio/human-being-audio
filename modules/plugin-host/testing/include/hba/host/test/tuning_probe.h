@@ -168,8 +168,8 @@ inline void setHostParam(juce::AudioProcessorValueTreeState& apvts, const char* 
 }
 
 template <class ProcessorT>
-std::vector<float> renderSingleNote(ProcessorT& proc, int midiNote, double sampleRate = 48000.0, int totalSamples = 16384,
-                                    const juce::MidiMessage* preludeMsg = nullptr) {
+std::vector<float> renderSingleNote(ProcessorT& proc, int midiNote, double sampleRate = 48000.0,
+                                    int totalSamples = 16384, const juce::MidiMessage* preludeMsg = nullptr) {
     constexpr int kBlock = 256;
     proc.reset();
     // Flush previous note tails until the engine is silent (handles synths with non-trivial release tails).

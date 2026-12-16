@@ -1372,8 +1372,8 @@ struct Engine::Impl {
                 voiceGliding[vu] = std::abs(v.targetPitch - v.currentPitch) > 1.0e-4;
 
                 const double glideDelta = v.currentPitch - v.targetPitch;
-                const double hz = std::clamp(tuning.noteToHz(v.midiNote, glideDelta + voiceBendOffset[vu]), 16.35,
-                                             0.22 * osSr);
+                const double hz =
+                    std::clamp(tuning.noteToHz(v.midiNote, glideDelta + voiceBendOffset[vu]), 16.35, 0.22 * osSr);
 
                 const double effDamp = v.sm.init ? v.sm.wgDamp : vp.wgDamp;
                 const double effDisp = v.sm.init ? v.sm.wgDispersion : vp.wgDispersion;
@@ -1766,8 +1766,8 @@ struct Engine::Impl {
 
         if (leadVoiceFinal >= 0) {
             const auto& lv = voices[static_cast<std::size_t>(leadVoiceFinal)];
-            const double fHz = std::clamp(
-                tuning.noteToHz(lv.midiNote, (lv.currentPitch - lv.targetPitch) + octShiftSt), 20.0, 8000.0);
+            const double fHz =
+                std::clamp(tuning.noteToHz(lv.midiNote, (lv.currentPitch - lv.targetPitch) + octShiftSt), 20.0, 8000.0);
             telemetry.effectiveNoteHz = static_cast<float>(fHz);
             const int period = static_cast<int>(std::ceil(osSr / fHz));
             lv.waveguide.sampleStandingWave(telemetry.stringWave, period);

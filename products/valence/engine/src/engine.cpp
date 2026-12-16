@@ -2436,8 +2436,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vFBal = std::clamp(effFBal + mFBal, -1.0, 1.0);
 
                 const double syncSweepSemi = vSync * 24.0;
-                const double freq2Offset = freq1Offset + osc2Semi + (osc2Fine + mFine) * 0.01 + syncSweepSemi +
-                                           osc2PitchModSemi + mOsc2Semi;
+                const double freq2Offset =
+                    freq1Offset + osc2Semi + (osc2Fine + mFine) * 0.01 + syncSweepSemi + osc2PitchModSemi + mOsc2Semi;
                 const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset), hba::dsp::midiToHz(8.0),
                                                 hba::dsp::midiToHz(132.0));
 

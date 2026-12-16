@@ -33,21 +33,19 @@ struct ScalaScale {
     // with ratios.back() giving the formal octave/period ratio when noteCount() > 0.
     std::vector<double> ratios{1.0};
 
-    [[nodiscard]] int noteCount() const noexcept {
-        return ratios.empty() ? 0 : static_cast<int>(ratios.size()) - 1;
-    }
+    [[nodiscard]] int noteCount() const noexcept { return ratios.empty() ? 0 : static_cast<int>(ratios.size()) - 1; }
 
     [[nodiscard]] double periodRatio() const noexcept { return ratios.size() > 1 ? ratios.back() : 2.0; }
 };
 
 struct ScalaKbm {
-    int mapSize = 0;         // 0 = linear 1:1 mapping of scale degrees
-    int firstNote = 0;       // lowest MIDI key mapped (0..127)
-    int lastNote = 127;      // highest MIDI key mapped (0..127)
-    int middleNote = 60;     // MIDI key where scale degree 0 (1/1) plays
-    int refNote = 69;        // MIDI key anchored to refFreqHz
+    int mapSize = 0;     // 0 = linear 1:1 mapping of scale degrees
+    int firstNote = 0;   // lowest MIDI key mapped (0..127)
+    int lastNote = 127;  // highest MIDI key mapped (0..127)
+    int middleNote = 60; // MIDI key where scale degree 0 (1/1) plays
+    int refNote = 69;    // MIDI key anchored to refFreqHz
     double refFreqHz = 440.0;
-    int formalOctave = 0;    // 0 = use scale.noteCount()
+    int formalOctave = 0;     // 0 = use scale.noteCount()
     std::vector<int> entries; // length mapSize when mapSize > 0; -1 means unmapped ('x')
 
     [[nodiscard]] static ScalaKbm standard() { return ScalaKbm{}; }
@@ -351,8 +349,9 @@ inline hba::dsp::TuningTable buildTuningTable(const ScalaScale& scale, const Sca
 
     const int n = scale.noteCount();
     const int formalDeg = (kbm.formalOctave > 0 && kbm.formalOctave <= n) ? kbm.formalOctave : n;
-    const double periodRatio =
-        (formalDeg > 0 && static_cast<std::size_t>(formalDeg) < scale.ratios.size()) ? scale.ratios[static_cast<std::size_t>(formalDeg)] : 2.0;
+    const double periodRatio = (formalDeg > 0 && static_cast<std::size_t>(formalDeg) < scale.ratios.size())
+                                   ? scale.ratios[static_cast<std::size_t>(formalDeg)]
+                                   : 2.0;
 
     // Relative ratio from middleNote (degree 0) for a given MIDI key, or nullopt if unmapped.
     const auto relRatioFor = [&](int midiNote) -> std::optional<double> {
@@ -411,9 +410,9 @@ inline hba::dsp::TuningTable buildTuningTable(const ScalaScale& scale, const Sca
 
 inline std::string formatRefPitch(double hz) {
     char buf[32];
-    const double clamped = std::isfinite(hz) ? std::clamp(hz, hba::dsp::TuningTable::kMinRefPitchHz,
-                                                          hba::dsp::TuningTable::kMaxRefPitchHz)
-                                             : hba::dsp::TuningTable::kDefaultRefPitchHz;
+    const double clamped =
+        std::isfinite(hz) ? std::clamp(hz, hba::dsp::TuningTable::kMinRefPitchHz, hba::dsp::TuningTable::kMaxRefPitchHz)
+                          : hba::dsp::TuningTable::kDefaultRefPitchHz;
     std::snprintf(buf, sizeof buf, "%.1f Hz", clamped);
     return buf;
 }

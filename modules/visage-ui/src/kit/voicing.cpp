@@ -255,7 +255,8 @@ class TuningChooser final : public visage::Frame, public Live, public hba::ui::A
         const bool custom = t.hasCustom && t.hasCustom();
         const bool mts = t.mtsOnline && t.mtsOnline();
         menu.addBreak();
-        menu.addOption(3, mts ? "Use MTS-ESP (clear Scala)" : "Reset to 12-TET").enable(custom && static_cast<bool>(t.reset));
+        menu.addOption(3, mts ? "Use MTS-ESP (clear Scala)" : "Reset to 12-TET")
+            .enable(custom && static_cast<bool>(t.reset));
         menu.onSelection() = [this](int choice) {
             const auto& actions = context_.model.tuning;
             if (choice == 1 && actions.loadScl)
@@ -294,8 +295,7 @@ void voicingColumn(Page& page, const Voicing& v) {
     if (v.bend >= 0) {
         if (auto mpe = makeMpeChooser(ctx)) {
             page.leftFrame(
-                page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.bend, "BEND"), std::move(mpe), 132.0f),
-                22.0f);
+                page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.bend, "BEND"), std::move(mpe), 132.0f), 22.0f);
         } else {
             page.chooser(v.bend, "BEND");
         }
@@ -317,9 +317,9 @@ void voicingColumn(Page& page, const Voicing& v) {
         page.leftFrame(page.own<TuningChooser>(ctx), 22.0f);
     if (v.quality >= 0) {
         if (auto render = makeRenderQualityChooser(ctx, v.quality)) {
-            page.leftFrame(
-                page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.quality, "QUALITY"), std::move(render), 132.0f),
-                22.0f);
+            page.leftFrame(page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.quality, "QUALITY"),
+                                              std::move(render), 132.0f),
+                           22.0f);
         } else {
             page.chooser(v.quality, "QUALITY");
         }

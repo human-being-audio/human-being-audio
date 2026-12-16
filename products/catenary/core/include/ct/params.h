@@ -739,13 +739,13 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows),
-    // Non-automatable 4 Shared Motion Modulators
-    detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 7, .shape = 1}),
-    detail::lane(2, {.rate = 6, .shape = 7}), detail::lane(3, {.rate = 8, .shape = 8}),
-    std::array{detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f, Unit::hz, 1.0f,
-                           Section::voicing, 0.0f, 0.0f, false, ModScale::none)});
+inline constexpr std::array<ParamSpec, kParamCount> kParams =
+    hba::core::joinRows(std::to_array(detail::kFixedRows),
+                        // Non-automatable 4 Shared Motion Modulators
+                        detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 7, .shape = 1}),
+                        detail::lane(2, {.rate = 6, .shape = 7}), detail::lane(3, {.rate = 8, .shape = 8}),
+                        std::array{detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f,
+                                               Unit::hz, 1.0f, Section::voicing, 0.0f, 0.0f, false, ModScale::none)});
 
 static_assert(
     [] {

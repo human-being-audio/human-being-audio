@@ -1127,7 +1127,8 @@ struct Engine::Impl {
                         (v.memberChannel > 1) ? static_cast<double>(chBendSt[static_cast<std::size_t>(v.memberChannel)])
                                               : 0.0;
                     const double glideDelta = v.currentPitch - v.targetPitch;
-                    const double hz = tuning.noteToHz(v.midiNote, glideDelta + octShiftSt + masterBendSt + memberBendSt);
+                    const double hz =
+                        tuning.noteToHz(v.midiNote, glideDelta + octShiftSt + masterBendSt + memberBendSt);
 
                     const double velAmpGain = (1.0 - velToAmp) + velToAmp * static_cast<double>(v.velocity);
                     const auto& vp = voiceChunk[static_cast<std::size_t>(vi)];

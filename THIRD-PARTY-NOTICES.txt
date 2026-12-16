@@ -17,7 +17,7 @@ VST is a registered trademark of Steinberg Media Technologies GmbH.
 ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 Other companies' product names belong to their owners.
 
-Pins: JUCE 9.0.7, clap-juce-extensions 6da5b6dc5b3c, clap_helpers_source a380c978f429, clap_source 1.2.11, freetype_source 2.14.1, nlohmann_json 3.12.0, visage 1.0.0
+Pins: JUCE 9.0.7, clap-juce-extensions 6da5b6dc5b3c, clap_helpers_source a380c978f429, clap_source 1.2.11, freetype_source 2.14.1, mts_esp_source f214739b8832, nlohmann_json 3.12.0, visage 1.0.0
 Written by factory/release/notices.py from the sources those pins fetch. Edit the script, not this file.
 
 ==============================================================================
@@ -1436,6 +1436,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+MTS-ESP (f214739b8832)
+Used in: polyphonic synths: live microtuning client
+Licence: 0BSD
+==============================================================================
+
+Copyright (C) 2021 by ODDSound Ltd. info@oddsound.com
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 
 ==============================================================================
 HIIR (1.50)

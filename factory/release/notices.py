@@ -45,7 +45,7 @@ def pin_line(found):
 
 # The pins whose sources reach an installer. The shader compiler's and the test framework's do not.
 SHIPPED_PINS = ("JUCE", "visage", "freetype_source", "clap_source", "clap_helpers_source", "clap-juce-extensions",
-                "nlohmann_json")
+                "nlohmann_json", "mts_esp_source")
 
 
 def read(path):
@@ -131,6 +131,7 @@ def components(cache, found):
     clap_helpers = source(cache, "clap_helpers_source", "LICENSE")
     clap_juce = source(cache, "clap-juce-extensions", "LICENSE.md")
     json_library = source(cache, "nlohmann_json", "LICENSE.MIT")
+    mts_esp = source(cache, "mts_esp_source", "LICENSE")
 
     def in_juce(name, where, licence, text):
         version = bundled[name]
@@ -194,6 +195,8 @@ def components(cache, found):
          read(clap_juce / "LICENSE.md")),
         ("JSON for Modern C++", found["nlohmann_json"], "presets and sessions", "MIT",
          read(json_library / "LICENSE.MIT")),
+        ("MTS-ESP", found["mts_esp_source"], "polyphonic synths: live microtuning client", "0BSD",
+         read(mts_esp / "LICENSE")),
         ("HIIR", "1.50", "oversampling filters", "WTFPL", read(ROOT / "modules/dsp/third_party/hiir/license.txt")),
         ("Livecut and BBCut", "as Livecut Redux ports them", "Livecut Redux only", "GPL-2.0-or-later",
          prose("Livecut, Copyright 2003-2004 Remy Muller, implements the BBCut cutting procedures of Nick Collins. "

@@ -102,8 +102,8 @@ class TuningHost final : private juce::ValueTree::Listener {
         const std::string name = hba::core::displayNameFromScl(fileStem, *parsed.value);
         {
             const juce::ScopedValueSetter<bool> guard(updatingTree_, true);
-            tree_.setProperty(kTuningSclProperty, juce::String::fromUTF8(sclText.data(), static_cast<int>(sclText.size())),
-                              nullptr);
+            tree_.setProperty(kTuningSclProperty,
+                              juce::String::fromUTF8(sclText.data(), static_cast<int>(sclText.size())), nullptr);
             tree_.setProperty(kTuningNameProperty, juce::String::fromUTF8(name.c_str()), nullptr);
         }
         syncFromTree();
@@ -117,8 +117,8 @@ class TuningHost final : private juce::ValueTree::Listener {
             return parsed.error;
         {
             const juce::ScopedValueSetter<bool> guard(updatingTree_, true);
-            tree_.setProperty(kTuningKbmProperty, juce::String::fromUTF8(kbmText.data(), static_cast<int>(kbmText.size())),
-                              nullptr);
+            tree_.setProperty(kTuningKbmProperty,
+                              juce::String::fromUTF8(kbmText.data(), static_cast<int>(kbmText.size())), nullptr);
         }
         syncFromTree();
         return {};
@@ -212,7 +212,8 @@ class TuningHost final : private juce::ValueTree::Listener {
     }
 
     // Message / offline-render thread: snapshot of the currently active tuning table.
-    [[nodiscard]] hba::dsp::TuningTable currentTable(double refPitchHz = hba::dsp::TuningTable::kDefaultRefPitchHz) const {
+    [[nodiscard]] hba::dsp::TuningTable
+    currentTable(double refPitchHz = hba::dsp::TuningTable::kDefaultRefPitchHz) const {
         if (hasLocalScala()) {
             auto t = localMailbox_.get();
             t.setRefPitch(refPitchHz);
@@ -263,7 +264,8 @@ class TuningHost final : private juce::ValueTree::Listener {
         }
 
         const bool master = mtsProvider_.hasMaster != nullptr && mtsProvider_.hasMaster(mtsProvider_.user, client_);
-        const bool sysex = !master && mtsProvider_.hasSysEx != nullptr && mtsProvider_.hasSysEx(mtsProvider_.user, client_);
+        const bool sysex =
+            !master && mtsProvider_.hasSysEx != nullptr && mtsProvider_.hasSysEx(mtsProvider_.user, client_);
         mtsSysExActive_.store(sysex, std::memory_order_release);
 
         if (master || sysex) {

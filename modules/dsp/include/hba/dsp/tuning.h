@@ -63,8 +63,8 @@ struct TuningTable {
         if (midiNote < 0 || midiNote >= kNotes)
             return;
         const auto i = static_cast<std::size_t>(midiNote);
-        const double safeHz =
-            (std::isfinite(hz) && hz > 0.0) ? std::clamp(hz, kMinFreqHz, kMaxFreqHz) : midiToHz(static_cast<double>(midiNote));
+        const double safeHz = (std::isfinite(hz) && hz > 0.0) ? std::clamp(hz, kMinFreqHz, kMaxFreqHz)
+                                                              : midiToHz(static_cast<double>(midiNote));
         keyHz[i] = safeHz;
         keyPitch[i] = hzToMidi(safeHz);
         mapped[i] = isMapped;
