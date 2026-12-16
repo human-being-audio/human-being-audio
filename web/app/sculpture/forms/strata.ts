@@ -1,14 +1,38 @@
 // Subprint: stacked obsidian slabs, one per printed generation, shearing against each other on the
-// bar with resonance veins rippling across them.
+// bar with resonance veins rippling across them. A hand detunes the stack as the plug-in spreads a
+// Reese: dragging across shears the layers, the top one way and the bottom the other; let go and
+// each sways back at its own slightly different rate, so they drift in and out of line and beat
+// against each other until they settle, glowing as they swing. A tap knocks them into beating.
 
 import type { Node } from "three/webgpu";
 
+import { followHand } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
+
+const LAYERS = 7;
+// How far a drag across shears the outer layers (stack units a sculpture radius), and the most.
+const SHEAR_GAIN = 0.55;
+const MAX_SHEAR = 0.5;
+const HOLD_FOLLOW = 20;
+// Each layer's sway: the lowest's rate and each next one's step up (Hz), and how long a sway
+// takes to settle.
+const SWAY_HZ = 1.1;
+const SWAY_HZ_STEP = 0.22;
+const SETTLE_TAU = 3;
+// A tap's and the dock's Hit's knock (stack units a second, outer layers).
+const TAP_KICK = 1.6;
+const HIT_KICK = 2.6;
+const GLOW = 1.4;
+const STEP = 1 / 120;
+const REST = 1e-3;
 
 const strata: FormBuilder = ({
   THREE,
   TSL,
   U,
+  stage,
+  hand,
+  id,
   group,
   solid,
   wireOpacity,
@@ -24,6 +48,8 @@ const strata: FormBuilder = ({
     sin,
     cos,
     abs,
+    uniform,
+    uniformArray,
     instanceIndex,
     positionGeometry,
     TWO_PI,
@@ -32,7 +58,12 @@ const strata: FormBuilder = ({
     helpers;
   const emerald = vec3(0.08, 0.92, 0.68);
   const amber = vec3(0.98, 0.68, 0.22);
-  const layers = 7;
+  const layers = LAYERS;
+  // Each layer's sway along the way the player sees as across.
+  const sway: number[] = Array.from({ length: LAYERS }, () => 0);
+  const swayNode = uniformArray<"float">(sway, "float");
+  const across = uniform(new THREE.Vector3(1, 0, 0));
+  const swayOf = swayNode.element(instanceIndex.toUint());
   const idx = instanceIndex.toFloat();
   const normIdx = idx.div(float(layers - 1)).sub(0.5);
   // g is a point in its slab's own coordinates.
@@ -49,7 +80,7 @@ const strata: FormBuilder = ({
       shear,
       ridge.add(pulse),
       cos(U.time.mul(0.7).add(idx)).mul(U.chaos).mul(0.18)
-    );
+    ).add(across.mul(swayOf));
   });
   // The inverse of each slab's matrix (set below): a point of the stack in its slab's coordinates.
   const slabScale = float(1).sub(abs(normIdx).mul(0.34));
@@ -77,7 +108,8 @@ const strata: FormBuilder = ({
   mat.emissiveNode = mix(emerald, amber, veinMix)
     .mul(abs(wave.y).mul(2.6).add(0.05))
     .add(accent.mul(seam.mul(1.6)))
-    .add(emerald.mul(U.hit.mul(0.5)));
+    .add(emerald.mul(U.hit.mul(0.5)))
+    .add(amber.mul(abs(swayOf).mul(GLOW)));
   const slabs = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1.95, 0.11, 1.4, 64, 1, 46),
     mat,
@@ -117,12 +149,92 @@ const strata: FormBuilder = ({
     new THREE.CylinderGeometry(0.035, 0.035, 2.1, 24, 1),
     spineMat
   );
+  // Their shader moves them across, so their bounds would lie.
+  slabs.frustumCulled = false;
+  wire.frustumCulled = false;
   group.add(slabs, wire, spine);
   group.rotation.x = 0.34;
-  return (dt, moving) => {
-    if (moving) {
-      group.rotation.y += dt * 0.11;
+
+  const follower = followHand(hand, stage, id);
+  const up = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3();
+  const toGroup = new THREE.Quaternion();
+  // Each layer's place in the stack (−0.5 bottom to 0.5 top), sway speed and rate.
+  const place = Array.from(
+    { length: LAYERS },
+    (_, i) => i / (LAYERS - 1) - 0.5
+  );
+  const speed = Array.from({ length: LAYERS }, () => 0);
+  const omega = Array.from(
+    { length: LAYERS },
+    (_, i) => 2 * Math.PI * (SWAY_HZ + SWAY_HZ_STEP * i)
+  );
+
+  // The way the player sees as across, in the stack's own frame and level with its layers.
+  const aimAcross = (): void => {
+    right.crossVectors(up, hand.eye).normalize();
+    toGroup.copy(group.quaternion).invert();
+    right.applyQuaternion(toGroup);
+    right.y = 0;
+    if (right.lengthSq() > 1e-6) {
+      across.value.copy(right.normalize());
     }
+  };
+
+  const knock = (power: number): void => {
+    for (let i = 0; i < LAYERS; i += 1) {
+      speed[i] += place[i] * 2 * power;
+    }
+  };
+
+  const play = (dt: number): void => {
+    const now = follower.step();
+    if (now.held) {
+      const shear = Math.max(
+        -MAX_SHEAR,
+        Math.min(MAX_SHEAR, hand.dragX * SHEAR_GAIN)
+      );
+      const follow = 1 - Math.exp(-HOLD_FOLLOW * dt);
+      for (let i = 0; i < LAYERS; i += 1) {
+        const goal = shear * place[i] * 2;
+        const next = sway[i] + (goal - sway[i]) * follow;
+        speed[i] = (next - sway[i]) / Math.max(dt, 1e-4);
+        sway[i] = next;
+      }
+    } else {
+      if (now.tapped) {
+        knock(TAP_KICK);
+      }
+      if (now.hit) {
+        knock(HIT_KICK);
+      }
+      const damping = 2 / SETTLE_TAU;
+      for (let left = dt; left > 0; left -= STEP) {
+        const h = Math.min(STEP, left);
+        for (let i = 0; i < LAYERS; i += 1) {
+          speed[i] -= (omega[i] * omega[i] * sway[i] + damping * speed[i]) * h;
+          sway[i] += speed[i] * h;
+        }
+      }
+      if (
+        sway.every((x, i) => Math.abs(x) < REST && Math.abs(speed[i]) < REST)
+      ) {
+        sway.fill(0);
+        speed.fill(0);
+      }
+    }
+  };
+
+  return {
+    busy: () =>
+      follower.holding() || sway.some((x, i) => x !== 0 || speed[i] !== 0),
+    update: (dt, moving) => {
+      if (moving) {
+        group.rotation.y += dt * 0.11;
+      }
+      aimAcross();
+      play(dt);
+    },
   };
 };
 
