@@ -3,7 +3,8 @@ hba_product(afterbar)
 
 juce_add_binary_data(AfterbarArt HEADER_NAME AfterbarArt.h NAMESPACE AfterbarArt
     SOURCES "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-Regular.ttf"
-            "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-SemiBold.ttf")
+            "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-SemiBold.ttf"
+            "${PROJECT_SOURCE_DIR}/brand/icon/afterbar-tile.svg")
 
 juce_add_plugin(Afterbar
     PRODUCT_NAME "${HBA_name}"
@@ -21,6 +22,7 @@ juce_add_plugin(Afterbar
     VST3_CATEGORIES Fx Tools
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "The standalone monitors audio through the local JUCE audio device."
+    ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${AB_INSTALL_PLUGIN})
 target_sources(Afterbar PRIVATE ${PROJECT_SOURCE_DIR}/Processor.cpp ${PROJECT_SOURCE_DIR}/Editor.cpp ${PROJECT_SOURCE_DIR}/Score.cpp ${PROJECT_SOURCE_DIR}/Response.cpp ${PROJECT_SOURCE_DIR}/Compose.cpp ${PROJECT_SOURCE_DIR}/Studio.cpp ${PROJECT_SOURCE_DIR}/Media.cpp)
 if(APPLE)
