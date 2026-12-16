@@ -11,11 +11,12 @@ struct KitState {
     std::array<juce::String, kPads> hashes{}, references{};
     std::array<bool, kPads> locked{};
     Mix mix{};
+    juce::String name;
     bool open = false;
     KitState() {
         mix.matchHits = true;
         for (auto& pad : mix.pads)
-            pad.independent = pad.fadeShot = true;
+            pad.independent = true;
         for (auto i : {2u, 3u, 4u})
             mix.pads[i].bus = 1;
     }

@@ -4,6 +4,12 @@
 #include <hba/core/history.h>
 #include "PreviewCache.h"
 #include <hba/host/latest_render.h>
+#include "KitFile.h"
+#include <kd/patterns.h>
+#include <hba/host/offline_export.h>
+#include <hba/host/preset_bank.h>
+#include <hba/host/preset_files.h>
+#include <hba/host/system_trash.h>
 #include <algorithm>
 #include <atomic>
 #include <utility>
@@ -89,6 +95,21 @@ struct Load {
     bool restoreKit{};
 };
 using Pads = std::array<Id, kPads>;
+static_assert(KitSelector::kPadCount == kPads && KitSelector::kDrumPads == kFlex);
+KitSelector::Families familiesOf(const Mix& mix) {
+    KitSelector::Families out{};
+    for (Id i = 0; i < kPads; ++i)
+        out[i] = mix.pads[i].family;
+    return out;
+}
+// The tempo the beat plays at: the host's while the kit follows one that reports it.
+double beatTempo(const Mix& mix, const Sampler& sampler) { return mix.followHost ? sampler.tempo() : mix.tempo; }
+KitSelector::Locks onlyPad(Id pad) {
+    KitSelector::Locks fixed;
+    fixed.fill(true);
+    fixed[pad] = false;
+    return fixed;
+}
 
 Text digest(const Sound& s) {
     return Text::toHexString(s.clip.digest.data(), static_cast<int>(s.clip.digest.size()), 0);
@@ -106,11 +127,11 @@ struct PadReference {
         auto sum = checksum(bytes.getData(), bytes.getSize());
         return Text::toHexString(sum.data(), static_cast<int>(sum.size()), 0);
     }
-    static auto from(const Library& lib, Id id) {
+    static auto from(const Library& lib, Id id) { return of(lib.sounds[id], lib.audio[id].profile); }
+    static std::shared_ptr<PadReference> of(const Sound& s, const Profile& profile) {
         auto pad = std::make_shared<PadReference>();
-        const auto& s = lib.sounds[id];
         pad->sound = s;
-        pad->profile = lib.audio[id].profile;
+        pad->profile = profile;
         {
             juce::MemoryOutputStream out(pad->record, false);
             out.writeString(s.path.getFullPathName());
@@ -493,8 +514,263 @@ struct Browser::Work {
     }
 };
 
+// Workers for what leaves the kit as files: drag-out, export and a dropped sample.
+struct Browser::Files : juce::Timer {
+    struct DragPad {
+        const void* source{};
+        Pad pad{};
+        float group{};
+        bool matched{};
+        Text name;
+        bool operator==(const DragPad&) const = default;
+    };
+    struct DragBeat {
+        std::array<const void*, kPads> sources{};
+        Mix mix{};
+        Text name;
+        bool operator==(const DragBeat&) const = default;
+    };
+    struct DragJob {
+        Generation ticket{};
+        KitAudio audio{};
+        SoundKeys keys{};
+        double bpm{};
+        std::array<DragPad, kPads> pads{};
+        DragBeat beat;
+    };
+    struct Drags {
+        Generation ticket{};
+        // Holds every source alive, so a source's address names it while this result lasts.
+        KitAudio audio{};
+        std::array<DragPad, kPads> inputs{};
+        std::array<Path, kPads> pads{};
+        DragBeat beatInput;
+        Path beat;
+    };
+    struct ExportJob {
+        Generation ticket{};
+        Path parent;
+        KitAudio audio{};
+        SoundKeys keys{};
+        KitState kit;
+        kit::Names names;
+        double bpm{};
+    };
+    struct Exported {
+        Generation ticket{};
+        Path folder;
+        Text error;
+    };
+    struct FileJob {
+        Generation ticket{};
+        Id pad{};
+        Path file;
+    };
+    struct Measured {
+        Generation ticket{};
+        Id pad{};
+        std::shared_ptr<const PadReference> reference;
+        Text error;
+    };
+
+    Browser& owner;
+    std::atomic<Generation> dragId{}, exportId{}, fileId{};
+    std::atomic<std::size_t> exportDone{}, exportCount{};
+    // Message thread only.
+    DragJob asked;
+    Generation exportAsked{};
+    bool exportCancelled{};
+    hba::host::LatestRender<DragJob, Drags> drags;
+    hba::host::LatestRender<ExportJob, Exported> exporter;
+    hba::host::LatestRender<FileJob, Measured> reader;
+
+    explicit Files(Browser& b)
+        : owner(b), drags([this](const DragJob& job) { return drag(job); }, std::chrono::milliseconds{40}),
+          exporter([this](const ExportJob& job) { return write(job); }),
+          reader([this](const FileJob& job) { return read(job); }) {}
+    ~Files() override {
+        stopTimer();
+        ++dragId;
+        ++exportId;
+        ++fileId;
+    }
+
+    static DragJob ask(const Browser& b);
+    static bool beats(const KitAudio& audio, const Mix& mix) {
+        for (std::size_t b = 0; b < chainBars(mix.chain); ++b)
+            for (Id i = 0; i < kPads; ++i)
+                if (audio[i].source &&
+                    std::ranges::any_of(mix.patterns[variationAt(mix.chain, b)].steps[i], [](auto v) { return v > 0; }))
+                    return true;
+        return false;
+    }
+    static double rateOf(const KitAudio& audio) {
+        for (const auto& a : audio)
+            if (a.source)
+                return a.rate;
+        return 0;
+    }
+
+    std::shared_ptr<const Drags> drag(const DragJob& job) {
+        const auto root = hba::host::exportFolder("Kindred").getChildFile("Drag");
+        if (!root.createDirectory())
+            return {};
+        auto out = std::make_shared<Drags>();
+        out->ticket = job.ticket;
+        out->audio = job.audio;
+        out->inputs = job.pads;
+        out->beatInput = job.beat;
+        const auto prior = drags.latest();
+        const auto cancel = [&] { return job.ticket != dragId.load(); };
+        const auto folder = [&](const Text& what) {
+            auto dir = root.getChildFile(Text(static_cast<juce::int64>(job.ticket)) + "-" + what);
+            return dir.createDirectory() ? dir : Path();
+        };
+        for (Id i = 0; i < kPads; ++i) {
+            const auto& audio = job.audio[i];
+            if (cancel())
+                return {};
+            if (!audio.source)
+                continue;
+            if (prior && prior->inputs[i] == job.pads[i] && prior->pads[i].existsAsFile()) {
+                out->pads[i] = prior->pads[i];
+                continue;
+            }
+            const auto dir = folder(Text(static_cast<int>(i + 1)));
+            const auto file = dir.getChildFile(job.pads[i].name + ".wav");
+            if (dir != Path() && kit::writeWav24(file, renderPad(audio, job.beat.mix, i), audio.rate))
+                out->pads[i] = file;
+        }
+        if (beats(job.audio, job.beat.mix)) {
+            if (prior && prior->beatInput == job.beat && prior->beat.existsAsFile())
+                out->beat = prior->beat;
+            else if (const auto dir = folder("beat"); dir != Path()) {
+                const auto rate = rateOf(job.audio);
+                const auto file = dir.getChildFile(job.beat.name + ".wav");
+                if (kit::writeWav24(file, kit::renderBeat(job.audio, job.keys, job.beat.mix, job.bpm, rate), rate))
+                    out->beat = file;
+            }
+        }
+        // A file dragged in the last minute may still be being read.
+        const auto stale = juce::Time::getCurrentTime() - juce::RelativeTime::minutes(1);
+        for (const auto& dir : root.findChildFiles(Path::findDirectories, false)) {
+            bool used = dir == out->beat.getParentDirectory();
+            for (const auto& f : out->pads)
+                used |= dir == f.getParentDirectory();
+            if (!used && dir.getLastModificationTime() < stale)
+                (void)dir.deleteRecursively();
+        }
+        return cancel() ? nullptr : out;
+    }
+
+    std::shared_ptr<const Exported> write(const ExportJob& job) {
+        auto out = std::make_shared<Exported>();
+        out->ticket = job.ticket;
+        const auto cancel = [&] { return job.ticket != exportId.load(); };
+        const auto rate = rateOf(job.audio);
+        const auto name = juce::File::createLegalFileName(job.kit.name.isNotEmpty() ? job.kit.name : "Kindred kit");
+        auto folder = job.parent.getChildFile(name);
+        for (int n = 2; folder.exists(); ++n)
+            folder = job.parent.getChildFile(name + " " + Text(n));
+        if (!job.parent.createDirectory() || !folder.createDirectory()) {
+            out->error = "Could not create a folder in " + job.parent.getFullPathName() + ".";
+            return out;
+        }
+        out->folder = folder;
+        std::size_t count = 2;
+        for (const auto& a : job.audio)
+            count += a.source ? 1 : 0;
+        exportCount = count;
+        exportDone = 0;
+        for (Id i = 0; i < kPads && out->error.isEmpty(); ++i) {
+            if (cancel())
+                out->error = "Export cancelled.";
+            else if (!job.audio[i].source)
+                continue;
+            else if (!kit::writeWav24(folder.getChildFile(kit::padFileName(i, job.kit.mix, job.names[i]) + ".wav"),
+                                      renderPad(job.audio[i], job.kit.mix, i), rate))
+                out->error = "Could not write " + kit::padFileName(i, job.kit.mix, job.names[i]) + ".wav.";
+            else
+                ++exportDone;
+        }
+        if (out->error.isEmpty()) {
+            const auto midi = kit::beatMidi(job.kit.mix, job.bpm);
+            const auto text = kit::write(job.kit, false, job.names);
+            if (!folder.getChildFile(name + ".mid").replaceWithData(midi.data(), midi.size()) ||
+                !folder.getChildFile(name + ".json").replaceWithText(Text::fromUTF8(text.c_str())))
+                out->error = "Could not write the kit's MIDI and kit file.";
+            else
+                exportDone += 2;
+        }
+        if (cancel()) {
+            (void)folder.deleteRecursively();
+            out->folder = Path();
+            out->error = "Export cancelled.";
+        }
+        return out;
+    }
+
+    std::shared_ptr<const Measured> read(const FileJob& job) {
+        auto out = std::make_shared<Measured>();
+        out->ticket = job.ticket;
+        out->pad = job.pad;
+        try {
+            Sound s;
+            s.path = job.file;
+            s.relative = job.file.getFileName();
+            s.clip.bytes = job.file.getSize();
+            s.clip.modified = job.file.getLastModificationTime().toMilliseconds();
+            describe(s);
+            auto analysis = std::make_unique<Analysis>();
+            Analyzer analyzer(installedModel());
+            measure(analyzer, s, *analysis);
+            s.scores = analysis->category;
+            out->reference = PadReference::of(s, analysis->profile);
+        } catch (const std::exception& e) {
+            out->error = Text::fromUTF8(e.what());
+        }
+        return out;
+    }
+
+    void timerCallback() override {
+        const auto done = reader.latest();
+        if (!done || done->ticket != fileId.load())
+            return;
+        stopTimer();
+        if (done->error.isNotEmpty())
+            return owner.warn(done->reference ? done->error : "Could not use this file. " + done->error);
+        place(done->pad, done->reference);
+    }
+    // A file that is in the map plays as that map sound, so the selector reserves it.
+    void place(Id pad, std::shared_ptr<const PadReference> ref) {
+        auto& b = owner;
+        auto& w = *b.work;
+        if (pad >= kPads || b.state.kit.locked[pad] || !ref)
+            return;
+        if (b.data)
+            if (const auto local = Work::resolve(*b.data, digest(ref->sound)))
+                for (Id id = 0; id < b.data->sounds.size(); ++id)
+                    if (b.data->sounds[id].clip.digest == local->sound.clip.digest)
+                        return b.assign(pad, id);
+        b.rememberKit();
+        w.references[pad] = std::move(ref);
+        const auto& placed = *w.references[pad];
+        b.state.kit.hashes[pad] = digest(placed.sound);
+        b.state.kit.references[pad] = placed.key;
+        auto& p = b.state.kit.mix.pads[pad];
+        p.region = {};
+        if (pad >= kFlex)
+            p.family = static_cast<std::uint8_t>(placed.sound.label());
+        b.reproject();
+        b.applyMix();
+        b.loadKit();
+        b.update();
+    }
+};
+
 Browser::Browser(Processor& p, Path cache)
-    : host(p), work(std::make_unique<Work>(p.engine, p.sampler, std::move(cache))) {
+    : host(p), work(std::make_unique<Work>(p.engine, p.sampler, std::move(cache))),
+      files(std::make_unique<Files>(*this)) {
     slots.fill(none);
 }
 Browser::~Browser() { stopTimer(); }
@@ -740,6 +1016,7 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
+            refreshFiles();
             if (result->notice.isNotEmpty())
                 warn(result->notice);
             if (result->error.isNotEmpty()) {
@@ -761,6 +1038,7 @@ void Browser::timerCallback() {
 void Browser::update() {
     host.setSession(state);
     ++changed;
+    refreshFiles();
 }
 void Browser::rank() {
     anticipate(none);
@@ -906,7 +1184,7 @@ void Browser::showKit() {
     if (std::all_of(state.kit.hashes.begin(), state.kit.hashes.end(),
                     [](const Text& hash) { return hash.isEmpty(); })) {
         state.kitMidi = true;
-        const auto first = work->selector.first(work->pads, state.kit.locked);
+        const auto first = work->selector.first(work->pads, state.kit.locked, familiesOf(state.kit.mix));
         if (first != work->pads) {
             replacePads(first);
             work->history.clearHistory();
@@ -937,10 +1215,15 @@ void Browser::mix(const Mix& m, bool continuedDrag) {
     update();
 }
 bool Browser::canRoll(Id pad) const {
-    if (pad == none && work->selector.first(work->pads, state.kit.locked) != work->pads)
+    const auto families = familiesOf(state.kit.mix);
+    if (pad == none && work->selector.first(work->pads, state.kit.locked, families) != work->pads)
+        return true;
+    // An empty Flex pad can draw on its own, from its family.
+    if (pad >= kFlex && pad < kPads && !state.kit.locked[pad] &&
+        work->selector.first(work->pads, onlyPad(pad), families) != work->pads)
         return true;
     for (Id i = 0; i < kPads; ++i)
-        if ((pad == none || pad == i) && !state.kit.locked[i] && work->selector.canChange(work->pads, i))
+        if ((pad == none || pad == i) && !state.kit.locked[i] && work->selector.canChange(work->pads, i, families))
             return true;
     return false;
 }
@@ -948,14 +1231,13 @@ void Browser::roll(Id pad) {
     if (!canRoll(pad))
         return;
     auto fixed = state.kit.locked;
-    if (pad != none) {
-        fixed.fill(true);
-        fixed[pad] = false;
-    }
-    const auto next = work->selector.reroll(work->pads, fixed, work->cycle, work->rng);
-    // Switching maps preserves even empty slots. Only an explicit whole-kit
-    // draw can populate them, and only from the new map's eligible sounds.
-    replacePads(pad == none ? work->selector.first(next, fixed) : next);
+    if (pad != none)
+        fixed = onlyPad(pad);
+    const auto families = familiesOf(state.kit.mix);
+    const auto next = work->selector.reroll(work->pads, fixed, work->cycle, work->rng, families);
+    // Switching maps preserves even empty slots. Only an explicit whole-kit draw,
+    // or a Flex pad's own, can populate them, from the new map's eligible sounds.
+    replacePads(pad == none || pad >= kFlex ? work->selector.first(next, fixed, families) : next);
 }
 Id Browser::pinPad() const {
     if (!sound(selected()))
@@ -977,7 +1259,7 @@ void Browser::assignPin(Id pad) {
         std::swap(next[other], next[pad]);
     else
         next[pad] = selected();
-    replacePads(next);
+    replacePads(next, true);
 }
 bool Browser::canUndoKit() const { return work->history.canUndo(); }
 bool Browser::canRedoKit() const { return work->history.canRedo(); }
@@ -1008,8 +1290,11 @@ void Browser::finishMixGesture() {
     if (work->history.dropIfUnchanged({work->references, state.kit}))
         ++changed;
 }
-void Browser::replacePads(const Pads& next) {
+void Browser::replacePads(const Pads& next, bool hand) {
     rememberKit();
+    placePads(next, hand);
+}
+void Browser::placePads(const Pads& next, bool hand) {
     const auto before = work->references;
     for (Id i = 0; i < kPads; ++i) {
         if (next[i] == work->pads[i])
@@ -1024,6 +1309,9 @@ void Browser::replacePads(const Pads& next) {
         state.kit.hashes[i] = ref ? digest(ref->sound) : Text{};
         state.kit.references[i] = ref ? ref->key : Text{};
         state.kit.mix.pads[i].region = {};
+        // A map sound placed by hand names a Flex pad's family. A recalled one keeps the pad's.
+        if (hand && i >= kFlex && sound(next[i]))
+            state.kit.mix.pads[i].family = static_cast<std::uint8_t>(data->sounds[next[i]].label());
         work->pads[i] = ref && !sound(next[i]) ? data->sounds.size() + i : next[i];
     }
     applyMix();
@@ -1177,4 +1465,228 @@ void Browser::rebuild() {
         start(work->pendingRoot, work->pending, ScanMode::rebuild, work->pendingMap);
 }
 Text Browser::notice() const { return host.error().isNotEmpty() ? host.error() : work->headline; }
+
+void Browser::reproject() {
+    if (data)
+        return work->project(*data);
+    for (Id i = 0; i < kPads; ++i)
+        work->pads[i] = work->references[i] ? i : none;
+}
+void Browser::assign(Id pad, Id id) {
+    if (pad >= kPads || !sound(id) || state.kit.locked[pad] || work->pads[pad] == id)
+        return;
+    auto next = work->pads;
+    if (const auto other = std::find(next.begin(), next.end(), id); other != next.end()) {
+        if (state.kit.locked[static_cast<Id>(other - next.begin())])
+            return;
+        std::swap(*other, next[pad]);
+    } else
+        next[pad] = id;
+    replacePads(next, true);
+}
+void Browser::assignFile(Id pad, const Path& file) {
+    if (pad >= kPads || state.kit.locked[pad] || !file.existsAsFile())
+        return;
+    files->reader.request({++files->fileId, pad, file});
+    files->startTimerHz(30);
+}
+void Browser::setFamily(Id pad, std::uint8_t family) {
+    if (pad < kFlex || pad >= kPads || family >= kFamilies || state.kit.locked[pad] ||
+        state.kit.mix.pads[pad].family == family)
+        return;
+    rememberKit();
+    state.kit.mix.pads[pad].family = family;
+    auto probe = work->pads;
+    probe[pad] = none;
+    auto next = work->selector.first(probe, onlyPad(pad), familiesOf(state.kit.mix));
+    if (next[pad] == none)
+        next[pad] = work->pads[pad];
+    placePads(next, false);
+}
+void Browser::groove(std::size_t index) {
+    if (index >= kGrooves.size())
+        return;
+    const auto& g = kGrooves[index];
+    auto m = state.kit.mix;
+    for (std::size_t v = 0; v < m.patterns.size(); ++v) {
+        const auto steps = grooveSteps(v ? g.b : g.a);
+        for (Id pad = 0; pad < kPads; ++pad)
+            std::copy(steps[pad].begin(), steps[pad].end(), m.patterns[v].steps[pad].begin());
+    }
+    m.tempo = g.tempo;
+    m.swing = g.swing;
+    m.chain = static_cast<Chain>(g.chain);
+    mix(m);
+}
+
+Path Browser::kitDirectory() { return hba::host::studioUserDirectory("Kindred", "Kits"); }
+namespace {
+std::optional<std::string> kitText(const std::filesystem::path& file) {
+    hba::host::PresetFileResult status;
+    return hba::host::detail::readFileText(file, status);
+}
+std::optional<std::filesystem::path> kitFile(const Text& name) {
+    const auto folder = hba::host::utf8Path(Browser::kitDirectory().getFullPathName().toStdString());
+    for (const auto& item : hba::host::listUserPresetFiles(folder))
+        if (const auto text = kitText(item.file);
+            text && hba::host::presetNameIn(*text, item.file) == name.toStdString())
+            return item.file;
+    return {};
+}
+} // namespace
+std::vector<Text> Browser::kits() const {
+    std::vector<Text> names;
+    const auto folder = hba::host::utf8Path(kitDirectory().getFullPathName().toStdString());
+    for (const auto& item : hba::host::listUserPresetFiles(folder))
+        if (const auto text = kitText(item.file))
+            names.push_back(Text::fromUTF8(hba::host::presetNameIn(*text, item.file).c_str()));
+    return names;
+}
+hba::host::PresetSaveResult Browser::saveKit(const Text& name, bool replace) {
+    auto kit = state.kit;
+    kit.name = Text::fromUTF8(hba::host::trimPresetName(name.toStdString()).c_str());
+    kit::Names names;
+    for (Id i = 0; i < kPads; ++i)
+        if (const auto* s = padSource(i))
+            names[i] = s->caption();
+    auto result =
+        hba::host::writeUserPreset(kitDirectory(), name.toStdString(), kit::write(kit, false, names), replace);
+    if (result.ok() && state.kit.name != kit.name) {
+        state.kit.name = kit.name;
+        update();
+    }
+    return result;
+}
+bool Browser::openKit(const Text& name) {
+    const auto file = kitFile(name);
+    const auto text = file ? kitText(*file) : std::nullopt;
+    KitState next = state.kit;
+    kit::Names names;
+    if (!text || !kit::read(*text, next, &names)) {
+        warn("Could not open the kit \"" + name + "\".");
+        return false;
+    }
+    References refs{};
+    std::size_t missing = 0;
+    Text first;
+    for (Id i = 0; i < kPads; ++i) {
+        const auto& hash = next.hashes[i];
+        if (hash.isEmpty())
+            continue;
+        if (data)
+            refs[i] = Work::resolve(*data, hash);
+        if (!refs[i])
+            refs[i] = PadReference::recall(work->referenceDirectory(), next.references[i], hash);
+        if (refs[i])
+            next.references[i] = refs[i]->key;
+        else if (++missing == 1)
+            first = names[i];
+    }
+    rememberKit();
+    next.open = state.kit.open;
+    state.kit = next;
+    work->references = refs;
+    reproject();
+    applyMix();
+    loadKit();
+    update();
+    if (missing)
+        warn((missing == 1 ? "One sound" : Text(static_cast<int>(missing)) + " sounds") + " of this kit " +
+             (first.isNotEmpty() ? "(" + first + ") " : Text()) + (missing == 1 ? "is" : "are") +
+             " missing. Open the map that holds " + (missing == 1 ? "it" : "them") + "; until then " +
+             (missing == 1 ? "its pad is" : "their pads are") + " silent.");
+    return true;
+}
+bool Browser::deleteKit(const Text& name) {
+    const auto file = kitFile(name);
+    return file && hba::host::trashUserPreset(*file, hba::host::moveToSystemTrash).ok();
+}
+
+// What the drag files would be rendered from now.
+Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
+    DragJob job;
+    const auto& m = b.state.kit.mix;
+    job.audio = b.work->rendered;
+    job.bpm = beatTempo(m, b.host.sampler);
+    for (Id i = 0; i < kPads; ++i) {
+        const auto* s = b.padSource(i);
+        if (s)
+            job.keys[i] = s->clip.digest;
+        job.pads[i] = {job.audio[i].source.get(), m.pads[i], m.bus[static_cast<Id>(m.pads[i].bus)], m.matchHits,
+                       s ? kit::padFileName(i, m, s->caption()) : Text()};
+        job.beat.sources[i] = job.audio[i].source.get();
+    }
+    job.beat.mix = m;
+    job.beat.name =
+        juce::File::createLegalFileName((b.state.kit.name.isNotEmpty() ? b.state.kit.name : "Kindred") + " beat");
+    return job;
+}
+void Browser::refreshFiles() {
+    if (!files || work->building || !host.prepared())
+        return;
+    auto job = Files::ask(*this);
+    const auto& asked = files->asked;
+    if (asked.ticket && asked.pads == job.pads && asked.beat == job.beat && asked.bpm == job.bpm)
+        return;
+    job.ticket = ++files->dragId;
+    files->asked = job;
+    files->drags.request(std::move(job));
+}
+Path Browser::padFile(Id pad) const {
+    if (pad >= kPads || work->building)
+        return {};
+    const auto done = files->drags.latest();
+    return done && done->inputs[pad] == Files::ask(*this).pads[pad] ? done->pads[pad] : Path();
+}
+// The tempo is the one the beat played at when it was last changed: a host's tempo change alone renders nothing.
+Path Browser::beatFile() const {
+    if (work->building)
+        return {};
+    const auto done = files->drags.latest();
+    return done && done->beatInput == Files::ask(*this).beat ? done->beat : Path();
+}
+Path Browser::patternFile() const {
+    const auto& m = state.kit.mix;
+    if (!kit::beatNotes(m))
+        return {};
+    const auto bytes = kit::beatMidi(m, beatTempo(m, host.sampler));
+    const auto name =
+        juce::File::createLegalFileName((state.kit.name.isNotEmpty() ? state.kit.name : "Kindred") + " beat.mid");
+    return hba::host::writeTempMidiFile("Kindred", name, bytes);
+}
+
+void Browser::exportKit(const Path& parent) {
+    if (!hasKit() || work->building || !host.prepared())
+        return warn("Export the kit once its sounds are prepared and the audio device is running.");
+    kit::Names names;
+    SoundKeys keys{};
+    for (Id i = 0; i < kPads; ++i)
+        if (const auto* s = padSource(i)) {
+            names[i] = s->caption();
+            keys[i] = s->clip.digest;
+        }
+    files->exportAsked = ++files->exportId;
+    files->exportCancelled = false;
+    files->exportDone = 0;
+    files->exportCount = 0;
+    files->exporter.request(
+        {files->exportAsked, parent, work->rendered, keys, state.kit, names, beatTempo(state.kit.mix, host.sampler)});
+}
+void Browser::cancelExport() {
+    ++files->exportId;
+    files->exportCancelled = true;
+}
+Browser::ExportState Browser::exportState() const {
+    ExportState out;
+    const auto done = files->exporter.latest();
+    const bool finished = done && done->ticket == files->exportAsked;
+    out.running = files->exportAsked && !files->exportCancelled && !finished;
+    out.done = files->exportDone.load();
+    out.count = files->exportCount.load();
+    if (finished) {
+        out.folder = done->folder;
+        out.error = done->error;
+    }
+    return out;
+}
 } // namespace kd

@@ -326,13 +326,21 @@ PadPrint printPad(const PadAudio& a, const Pad& p, std::size_t first, std::size_
             bin.rms = std::sqrt(bin.rms / (2.f * static_cast<float>(bin.frames)));
     return result;
 }
-std::vector<float> renderPad(const PadAudio& a, const Pad& p, bool matched) {
+std::vector<float> renderPad(const PadAudio& a, const Mix& mix, std::size_t pad) {
     std::vector<float> out;
-    if (!a.source || a.source->audio.empty() || !(a.rate > 0))
+    if (pad >= kPads || !a.source || a.source->audio.empty() || !(a.rate > 0))
         return out;
+    const auto& p = mix.pads[pad];
     const double ms = a.rate / 1000;
     Voice voice;
-    voice.start(*a.source, p, 1, ms, matched);
+    voice.start(*a.source, p, 1, ms, mix.matchHits);
+    // The same products in the same order as Sampler::addTo, so a settled live hit is identical.
+    Sends sends;
+    sends.route(p, 0);
+    const auto group = static_cast<std::size_t>(p.bus);
+    const auto sendL = static_cast<float>(sends.left[group].next()),
+               sendR = static_cast<float>(sends.right[group].next());
+    const float amount = 1.f * mix.bus[group];
     const auto keyUp =
         p.mode == Mode::shot ? Voice::held : padTimeline(p, voice.bounds.end - voice.bounds.start, ms).keyUp;
     // A custom curve can hold a loop for up to eleven 10 s segments after its sustain point.
@@ -341,8 +349,8 @@ std::vector<float> renderPad(const PadAudio& a, const Pad& p, bool matched) {
         if (n == keyUp)
             voice.off();
         const auto f = voice.next();
-        out.push_back(f.left);
-        out.push_back(f.right);
+        out.push_back((0.f + f.left * sendL) * amount);
+        out.push_back((0.f + f.right * sendR) * amount);
     }
     return out;
 }

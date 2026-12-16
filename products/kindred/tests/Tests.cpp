@@ -34,8 +34,20 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 #include "Editor.h"
 #include <hba/host/message_thread.h>
 #include <hba/core/wav.h>
+#include <hba/core/preset_json.h>
+#include <functional>
 
 namespace {
+// Rewrites the kit text inside a saved session.
+void editKit(juce::MemoryBlock& bytes, const std::function<void(hba::core::Json&)>& change) {
+    auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
+    REQUIRE(xml);
+    auto kit = hba::core::Json::parse(xml->getStringAttribute("kit").toStdString(), nullptr, false);
+    REQUIRE(kit.is_object());
+    change(kit);
+    xml->setAttribute("kit", juce::String::fromUTF8(kit.dump().c_str()));
+    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+}
 struct Folder {
     juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(juce::Uuid().toString());
     juce::File dir = root.getChildFile("library");
@@ -675,7 +687,7 @@ TEST_CASE("A kit pad can open its neighbours and use a different pin with MIDI s
     CHECK(b.session().kit.open);
 }
 
-TEST_CASE("Sampler edits survive the host, preserve legacy varispeed and reject a damaged region") {
+TEST_CASE("Sampler edits survive the host and a damaged region is refused") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor source;
     auto state = source.session();
@@ -692,22 +704,10 @@ TEST_CASE("Sampler edits survive the host, preserve legacy varispeed and reject 
     kd::Processor dest;
     dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
     CHECK(dest.session() == state);
-    auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
-    REQUIRE(xml);
-    auto* kit = xml->getChildByName("Kit");
-    REQUIRE(kit);
-    kit->getChildElement(0)->setAttribute("loopOut", .1);
-    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+    editKit(bytes, [](auto& kit) { kit["pads"][0]["region"]["loopOut"] = .1; });
     dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
     CHECK(dest.error().isNotEmpty());
     CHECK(dest.session() == state);
-    kit->removeAttribute("editVersion");
-    for (int i = 0; i < kit->getNumChildElements(); ++i)
-        kit->getChildElement(i)->deleteAllChildElements();
-    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
-    dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
-    CHECK(dest.error().isEmpty());
-    CHECK_FALSE(dest.session().kit.mix.pads[0].independent);
 }
 
 TEST_CASE("Kit edits use the expanded waveform, retain the other pads and undo a segment drag together") {
@@ -1147,10 +1147,7 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
         CHECK_FALSE(safe.padSource(0));
         CHECK_FALSE(safe.renderedPad(0).source);
         CHECK(safe.renderedPad(1).source);
-        const auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
-        REQUIRE(xml);
-        xml->getChildByName("Kit")->getChildElement(0)->setAttribute("reference", f.dir.getFullPathName());
-        juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+        editKit(bytes, [&](auto& kit) { kit["pads"][0]["reference"] = f.dir.getFullPathName().toStdString(); });
         damaged.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
         CHECK(damaged.error().isNotEmpty());
         CHECK(damaged.session().kit == mixed);
@@ -1276,7 +1273,7 @@ TEST_CASE("Checking one-shots from the notice upgrades the same revision without
     CHECK(maps.open(map->mapId)->notice.isEmpty());
 }
 
-TEST_CASE("Level matching is a live undoable choice and older kits retain their preview gain") {
+TEST_CASE("Level matching is a live undoable choice that the session keeps") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
@@ -1321,16 +1318,6 @@ TEST_CASE("Level matching is a live undoable choice and older kits retain their 
     CHECK(copy.session().kit == expected);
     match->onClick();
     REQUIRE(b.session().kit == prior);
-    p.getStateInformation(block);
-    auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
-    REQUIRE(xml);
-    auto* kit = xml->getChildByName("Kit");
-    REQUIRE(kit);
-    kit->removeAttribute("matchHits");
-    juce::AudioProcessor::copyXmlToBinary(*xml, block);
-    copy.setStateInformation(block.getData(), static_cast<int>(block.getSize()));
-    CHECK(copy.error().isEmpty());
-    CHECK(copy.session().kit == expected);
 }
 
 TEST_CASE("Host restarts keep both MIDI banks and offline bounces exclude audition commands") {

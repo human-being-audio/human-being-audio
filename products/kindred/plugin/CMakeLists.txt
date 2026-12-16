@@ -35,6 +35,10 @@ target_compile_definitions(Kindred PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUC
     JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${KD_BUILD_TESTS}>)
 target_link_libraries(Kindred PRIVATE juce::juce_audio_utils juce::juce_cryptography
     PUBLIC KindredData hba_studio_ui kd_engine kd_core juce::juce_recommended_config_flags)
+target_sources(Kindred PRIVATE KitFile.cpp "${HBA_STUDIO_ROOT}/modules/plugin-host/src/system_trash.cpp")
+if(WIN32)
+    target_link_libraries(Kindred PRIVATE ole32 shell32) # system_trash.cpp
+endif()
 
 # Local study builds may use the reviewed one-shots. Attach them to bundle targets before signing.
 set(KD_STUDIO_KIT "" CACHE PATH "Kindred Studio sample directory")

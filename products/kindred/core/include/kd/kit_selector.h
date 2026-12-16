@@ -79,8 +79,7 @@ class KitSelector {
             const float floor =
                 std::max(slot < 2 ? config.absoluteAnchor : config.absoluteSupport,
                          ranks[slot].front().score * (slot < 2 ? config.relativeAnchor : config.relativeSupport));
-            const float support =
-                std::max(config.absoluteSupport, ranks[slot].front().score * config.relativeSupport);
+            const float support = std::max(config.absoluteSupport, ranks[slot].front().score * config.relativeSupport);
             for (auto r : ranks[slot])
                 pool.push_back({r.id, r.score, get(r.id).tone, r.score >= floor, r.score >= support});
         }

@@ -199,9 +199,8 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
 
 TEST_CASE("Flex pads draw their own family after the drum pads, which draw exactly as they would alone") {
     // Two kicks, two snares, six percussion hits and two bass notes.
-    std::vector<kd::Scores> scores{hit(0, .95f), hit(0, .9f),  hit(1, .93f), hit(1, .9f),
-                                   hit(6, .9f),  hit(6, .88f), hit(6, .86f), hit(6, .84f),
-                                   hit(6, .82f), hit(6, .8f),  hit(7, .91f), hit(7, .89f)};
+    std::vector<kd::Scores> scores{hit(0, .95f), hit(0, .9f),  hit(1, .93f), hit(1, .9f), hit(6, .9f),  hit(6, .88f),
+                                   hit(6, .86f), hit(6, .84f), hit(6, .82f), hit(6, .8f), hit(7, .91f), hit(7, .89f)};
     std::vector<kd::Tone> tones(scores.size());
     for (std::size_t i = 0; i < tones.size(); ++i)
         tones[i][i] = 1;

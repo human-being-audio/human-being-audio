@@ -1249,11 +1249,15 @@ TEST_CASE("A pad's render is the hit a full velocity note plays, through a gate'
         p.sustain = .5f;
         p.release = 30;
         p.region = {.1, .9, .3, .6, 2};
+        p.level = .7f;
+        p.pan = -.4f;
+        p.bus = 1;
+        a.mix.bus[1] = .8f;
         kd::KitAudio view;
         REQUIRE(a.sampler.publish(a.sampler.request(), a.sounds, a.mix, {}, &view));
         a.sampler.controls(a.mix);
         a.sampler.begin();
-        const auto hit = kd::renderPad(view[1], p, a.mix.matchHits);
+        const auto hit = kd::renderPad(view[1], a.mix, 1);
         REQUIRE(hit.size() > 2000);
         const auto bounds = kd::Bounds::from(p.region, view[1].frames, 48);
         const auto keyUp = kd::padTimeline(p, bounds.end - bounds.start, 48).keyUp;

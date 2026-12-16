@@ -168,9 +168,9 @@ struct PadPrint {
 };
 PadPrint printPad(const PadAudio&, const Pad&, std::size_t first, std::size_t end, bool envelope, std::size_t keyUp,
                   bool matched = false);
-// One full-velocity hit as the pad's voice plays it, before level, pan and groups: interleaved stereo at the
-// prepared rate. Gate and Loop pads release where the pad editor shows key up.
-std::vector<float> renderPad(const PadAudio&, const Pad&, bool matched);
+// One full-velocity hit of a pad as the kit plays it, with its level, pan and group level but not the Audition
+// level: interleaved stereo at the prepared rate. Gate and Loop pads release where the pad editor shows key up.
+std::vector<float> renderPad(const PadAudio&, const Mix&, std::size_t pad);
 // The beat's whole chain in frames at this tempo. Swing moves steps within the bar, never the bar.
 std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBLOCKING;
 

@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "KitPage.h"
+#include "KitFile.h"
 
 namespace kd::ui {
 namespace {
 const Colour surface{0xff191e2eu}, track{0xff40465bu};
-constexpr std::array families{Region::kicks, Region::snares, Region::claps, Region::hats, Region::hats, Region::toms};
-Text role(Id i) { return Text(kRoles[i].data()); }
-Colour tintFor(Id i) { return i == 4 ? Colour(0xff92eda1u) : paintFor(families[i]); }
+// The map's region of each of the 17 families. The first six are the drum pads'.
+constexpr std::array families{Region::kicks,  Region::snares,     Region::claps, Region::hats,   Region::hats,
+                              Region::toms,   Region::percussion, Region::bass,  Region::synths, Region::synths,
+                              Region::synths, Region::piano,      Region::harp,  Region::wind,   Region::guitar,
+                              Region::bass,   Region::pitched};
+Text role(const Browser& b, Id i) { return kit::padRole(i, b.session().kit.mix, b.padSource(i) != nullptr); }
+Colour tintFor(const Browser& b, Id i) {
+    return i == 4 ? Colour(0xff92eda1u) : paintFor(families[b.session().kit.mix.pads[i].family]);
+}
 
 // A small relief of the indexed source. Back and front are the classifier's peak and
 // sustained spectral profiles. The intermediate strokes interpolate between the two.
@@ -163,7 +170,7 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
         *this, "hearEdits", "Hear edits when dragging sample and envelope points",
         [this](Canvas& g, Rect r, bool hot) {
             const auto enabled = hearEdits.getToggleState();
-            const auto c = enabled ? tintFor(selected) : muted;
+            const auto c = enabled ? tintFor(browser, selected) : muted;
             panel(g, r.reduced(1), 8, enabled ? c.withAlpha(hot ? .2f : .1f) : hot ? soft : inset, enabled ? c : line);
             symbol(g, enabled ? Shape::sound : Shape::mute, {12, 9, 22, 22}, c);
             text(g, "Hear edits", r.withTrimmedLeft(44), 16, c, medium);
@@ -183,7 +190,7 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
                 const auto& p = browser.session().kit.mix.pads[selected];
                 const auto& pt = p.shape.points[i];
                 const bool on = editor.point() == i;
-                const auto tint = tintFor(selected);
+                const auto tint = tintFor(browser, selected);
                 panel(g, r.reduced(2), 7, on ? tint.withAlpha(.13f) : hot ? soft : inset, on ? tint : line);
                 const bool held = p.mode != Mode::shot && i + 1 == p.shape.sustain;
                 text(g, Text(static_cast<int>(i + 1)) + (held ? "  H" : ""), {11, 2, 47, 27}, 14, on ? tint : muted,
@@ -225,7 +232,7 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
         cell.selection = i == selected ? 1.f : 0.f;
         const auto key = Text(static_cast<int>(i + 1));
         cell.hit.setup(
-            *this, "pad" + key, role(i), [this, i](Canvas& g, Rect r, bool hot) { drawPad(g, r, i, hot); },
+            *this, "pad" + key, role(browser, i), [this, i](Canvas& g, Rect r, bool hot) { drawPad(g, r, i, hot); },
             [this, i] {
                 cancelPreview();
                 selected = i;
@@ -245,20 +252,21 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
             sampler.preview(i, held);
         };
         cell.edit.setup(
-            *this, "editPad" + key, "Edit " + role(i) + " envelope",
+            *this, "editPad" + key, "Edit " + role(browser, i) + " envelope",
             [this, i](Canvas& g, Rect r, bool over) {
                 panel(g, r.reduced(1), 9, over ? soft : raised);
-                symbol(g, Shape::envelope, r.withSizeKeepingCentre(24, 24), over || i == selected ? tintFor(i) : muted);
+                symbol(g, Shape::envelope, r.withSizeKeepingCentre(24, 24),
+                       over || i == selected ? tintFor(browser, i) : muted);
             },
             [this, i] {
                 selected = i;
                 expand(2);
             });
         cell.lock.setup(
-            *this, "lock" + key, "Lock " + role(i),
+            *this, "lock" + key, "Lock " + role(browser, i),
             [this, i](Canvas& g, Rect r, bool hot) {
                 const bool locked = browser.session().kit.locked[i];
-                const auto colour = locked ? tintFor(i) : muted;
+                const auto colour = locked ? tintFor(browser, i) : muted;
                 panel(g, r.reduced(1), 8,
                       locked ? colour.withAlpha(.14f)
                       : hot  ? soft
@@ -279,7 +287,8 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
             },
             [this, i] { browser.lockPad(i); });
         cell.swap.setup(
-            *this, "swap" + key, "Replace " + role(i), [](Canvas& g, Rect r, bool hot) { button(g, r, "Swap", hot); },
+            *this, "swap" + key, "Replace " + role(browser, i),
+            [](Canvas& g, Rect r, bool hot) { button(g, r, "Swap", hot); },
             [this, i] {
                 selected = i;
                 swapSelected();
@@ -310,9 +319,10 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
             panel(g, r.reduced(1), 9, hot ? soft : inset, line);
             symbol(g, Shape::pin, {15, 14, 22, 22}, paintFor(s));
             const auto other = browser.pinPad();
-            const auto action = other == none || other == selected
-                                    ? Text("Use pin")
-                                    : (!browser.padSource(selected) ? "Move from " : "Trade with ") + role(other);
+            const auto action =
+                other == none || other == selected
+                    ? Text("Use pin")
+                    : (!browser.padSource(selected) ? "Move from " : "Trade with ") + role(browser, other);
             text(g, action, r.withTrimmedLeft(48), 16, ink, medium);
             const auto label = r.withTrimmedLeft(64 + length(action, 16, medium)).withTrimmedRight(17);
             if (s)
@@ -370,8 +380,6 @@ KitPage::KitPage(Browser& b, Sampler& engine) : browser(b), sampler(engine), edi
                 m.bus[i - 8] = static_cast<float>(knobs[i].getValue() / 100);
             else
                 m.pads[selected].*fields[i].member = static_cast<float>(knobs[i].getValue() / fields[i].scale);
-            if (i == 7)
-                m.pads[selected].fadeShot = true;
             auto& v = knobs[i];
             if (m == browser.session().kit.mix)
                 return;
@@ -529,7 +537,7 @@ void KitPage::refresh() {
     const auto& k = browser.session().kit;
     editor.setVisible(editMode != 0);
     if (editMode)
-        editor.showPad(selected, editMode == 2, tintFor(selected));
+        editor.showPad(selected, editMode == 2, tintFor(browser, selected));
     editCurve.setVisible(!editMode);
     balance.setVisible(!editMode);
     balance.select(k.mix.matchHits ? 1 : 0);
@@ -540,16 +548,16 @@ void KitPage::refresh() {
         const auto* s = browser.padSource(i);
         filled |= s != nullptr;
         auto& c = cells[i];
-        c.hit.label(role(i) + ", MIDI " + Text(notes[i]) + ", " + (s ? s->caption() : "empty") +
+        c.hit.label(role(browser, i) + ", MIDI " + Text(notes[i]) + ", " + (s ? s->caption() : "empty") +
                     (s && k.mix.matchHits ? ", " + trimLabel(i) : Text{}));
         c.hit.setTooltip(c.hit.getTitle() +
                          (s && !editMode ? Text("\nRidges show peak and sustained frequencies.") : Text{}));
-        c.lock.label((k.locked[i] ? "Unlock " : "Lock ") + role(i));
+        c.lock.label((k.locked[i] ? "Unlock " : "Lock ") + role(browser, i));
         c.lock.setToggleState(k.locked[i], juce::dontSendNotification);
         c.swap.setEnabled(browser.canRoll(i));
-        c.swap.setTooltip(k.locked[i]          ? "Unlock " + role(i) + " to swap"
-                          : c.swap.isEnabled() ? "Try another " + role(i).toLowerCase()
-                                               : "No other confident match for " + role(i).toLowerCase());
+        c.swap.setTooltip(k.locked[i]          ? "Unlock " + role(browser, i) + " to swap"
+                          : c.swap.isEnabled() ? "Try another " + role(browser, i).toLowerCase()
+                                               : "No other confident match for " + role(browser, i).toLowerCase());
         c.swap.setVisible(!editMode);
         c.lock.setVisible(!editMode);
         c.edit.setVisible(!editMode);
@@ -560,12 +568,12 @@ void KitPage::refresh() {
             if (c.spectrum.isValid() && !browser.session().reduceMotion)
                 c.flash = 1;
             c.fingerprint = s->clip.digest;
-            c.spectrum = relief(*browser.padProfile(i), tintFor(i));
+            c.spectrum = relief(*browser.padProfile(i), tintFor(browser, i));
         }
     }
     swapCurrent.setVisible(editMode != 0);
     swapCurrent.setEnabled(cells[selected].swap.isEnabled());
-    swapCurrent.label("Replace " + role(selected));
+    swapCurrent.label("Replace " + role(browser, selected));
     swapCurrent.setTooltip(cells[selected].swap.getTooltip());
     nearby.setEnabled(browser.padSound(selected) != none);
     nearby.label(nearby.isEnabled()            ? "Pin this pad and find similar sounds in this map"
@@ -581,10 +589,10 @@ void KitPage::refresh() {
     assign.setEnabled(browser.canAssignPin(selected));
     const auto source = browser.pinPad();
     assign.label(source == none || source == selected
-                     ? "Assign pinned sound to " + role(selected)
+                     ? "Assign pinned sound to " + role(browser, selected)
                      : (!browser.padSource(selected)
-                            ? "Move pinned sound from " + role(source) + " to " + role(selected)
-                            : "Trade " + role(selected) + " with " + role(source)));
+                            ? "Move pinned sound from " + role(browser, source) + " to " + role(browser, selected)
+                            : "Trade " + role(browser, selected) + " with " + role(browser, source)));
     refreshShape();
     poll();
     repaint();
@@ -608,7 +616,7 @@ void KitPage::refreshShape() {
     for (Id i = 0; i < knobs.size(); ++i) {
         auto& s = knobs[i];
         s.setVisible(i >= 8 ? !editMode : i < 3 || !pad.custom);
-        s.tint = i < 8 ? tintFor(selected) : ink;
+        s.tint = i < 8 ? tintFor(browser, selected) : ink;
         const auto v = i < 8 ? (pad.*fields[i].member) * fields[i].scale : k.mix.bus[i - 8] * 100.;
         s.setValue(v, juce::dontSendNotification);
     }
@@ -625,14 +633,14 @@ Text KitPage::trimLabel(Id i) const {
 }
 void KitPage::drawPad(Canvas& g, Rect r, Id i, bool hot) {
     const auto* s = browser.padSource(i);
-    const auto colour = tintFor(i);
+    const auto colour = tintFor(browser, i);
     const auto live = cells[i].position >= 0;
     const bool chosen = i == selected;
     if (editMode) {
         const auto fill = hot ? soft : surface;
         wash(g, r.reduced(1), fill.interpolatedWith(colour, chosen ? .25f : .04f), fill, 10);
         panel(g, r.reduced(1), 10, juce::Colours::transparentBlack, chosen ? colour : line, chosen ? 1.7f : 1.f);
-        text(g, role(i), {13, 6, r.getWidth() - 23, 26}, 17, chosen || live ? ink : muted, bold);
+        text(g, role(browser, i), {13, 6, r.getWidth() - 23, 26}, 17, chosen || live ? ink : muted, bold);
         if (s)
             wave(g, r.reduced(14, 0).withTrimmedTop(34).withHeight(23), *s, colour, cells[i].position);
         if (browser.session().kit.locked[i]) {
@@ -646,7 +654,7 @@ void KitPage::drawPad(Canvas& g, Rect r, Id i, bool hot) {
     g.setOrigin(9, 8);
     r = r.reduced(9, 8).withPosition(0, 0);
     const auto right = Align::centredRight;
-    text(g, role(i), {1, -1, 190, 39}, 25, ink, bold, Align::centredLeft, -.03f);
+    text(g, role(browser, i), {1, -1, 190, 39}, 25, ink, bold, Align::centredLeft, -.03f);
     caption(g, "GM " + Text(notes[i]), {183, 1, r.getWidth() - 184, 34}, chosen ? colour : muted, right);
     const Rect strip{0, 39, r.getWidth(), 99};
     if (s) {
@@ -671,17 +679,21 @@ void KitPage::drawPad(Canvas& g, Rect r, Id i, bool hot) {
 void KitPage::drawSteps(Canvas& g) {
     for (int i = 0; i < 16; ++i) {
         const auto x = 616.f + static_cast<float>(i) * 19.f + static_cast<float>(i / 4) * 6.f;
-        const auto hits = beatHits(i);
+        const auto& pattern = browser.session().kit.mix.patterns[static_cast<Id>(std::max(0, sampler.variation()))];
+        std::array<float, kPads> hits{};
+        for (Id row = 0; row < kPads; ++row)
+            hits[row] = pattern.steps[row][static_cast<Id>(i)] / 127.f;
         if (i == step)
             panel(g, {x - 2, 0, 18, 52}, 4, iris.withAlpha(.28f));
         for (Id row = 0; row < kPads; ++row) {
-            const auto y = 6.f + static_cast<float>(row) * 7;
-            const auto c = hits[row] > 0 ? (i == step ? ink : tintFor(row).withAlpha(.48f + .52f * hits[row]))
+            const auto y = 4.f + static_cast<float>(row) * 5.3f;
+            const auto c = hits[row] > 0 ? (i == step ? ink : tintFor(browser, row).withAlpha(.48f + .52f * hits[row]))
                                          : (i % 4 == 0 ? line : raised);
-            panel(g, {x, y, 14, 4.5f}, 1.5f, c);
+            panel(g, {x, y, 14, 3.6f}, 1.2f, c);
         }
     }
-    text(g, Text(static_cast<int>(beatTempo)), {919, 0, 89, 32}, 23, ink, bold, Align::centredRight);
+    const auto tempo = sampler.running() ? sampler.tempo() : browser.session().kit.mix.tempo;
+    text(g, Text(juce::roundToInt(tempo)), {919, 0, 89, 32}, 23, ink, bold, Align::centredRight);
     caption(g, "BPM", {920, 29, 88, 21}, muted, Align::centredRight);
 }
 void KitPage::paint(Canvas& g) {
@@ -689,7 +701,7 @@ void KitPage::paint(Canvas& g) {
     if (!editMode) {
         for (Id i = 0; i < kPads; ++i) {
             const auto area = cells[i].hit.getBounds().toFloat().expanded(10, 0).translated(0, -5).withHeight(288);
-            const auto c = tintFor(i);
+            const auto c = tintFor(browser, i);
             const bool live = cells[i].position >= 0;
             const auto amount = cells[i].selection;
             const float ease = amount * amount * (3.f - 2.f * amount);
@@ -701,7 +713,7 @@ void KitPage::paint(Canvas& g) {
         wash(g, {28, 685, 980, 148}, surface, rail, 15);
         text(g, "Group levels", {52, 703, 300, 32}, 20, ink, medium);
         const auto status = browser.session().kit.mix.matchHits && browser.padSource(selected)
-                                ? role(selected) + middle() + trimLabel(selected)
+                                ? role(browser, selected) + middle() + trimLabel(selected)
                             : browser.kitBusy() ? Text("Preparing audio")
                                                 : Text("Stereo out");
         text(g, status, {283, 703, 332, 32}, 16, muted, regular, Align::centredRight);
@@ -709,11 +721,11 @@ void KitPage::paint(Canvas& g) {
             text(g, groupNames[i], {52 + 480.f * static_cast<float>(i), 753, 65, 42}, 17, ink, medium);
     }
     const auto* sound = browser.padSource(selected);
-    const auto c = tintFor(selected);
+    const auto c = tintFor(browser, selected);
     wash(g, {1030, 0, 478, 833}, surface, rail, 16);
     wash(g, {1030, 0, 478, 167}, surface.interpolatedWith(c, .16f), surface.withAlpha(0.f), 16);
     panel(g, {1030, 0, 478, 833}, 16, juce::Colours::transparentBlack, line);
-    text(g, role(selected), {1055, 12, 288, 43}, 31, ink, bold, Align::centredLeft, -.035f);
+    text(g, role(browser, selected), {1055, 12, 288, 43}, 31, ink, bold, Align::centredLeft, -.035f);
 
     text(g, sound ? sampleLabel(sound->caption(), 425, 18) : "Empty pad", {1056, 57, 425, 28}, 18, c);
     rule(g, 1057, 350, 424);
