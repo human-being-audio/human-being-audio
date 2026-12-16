@@ -452,3 +452,44 @@ TEST_CASE("Already windowed hits retain their leading and trailing transients", 
     CHECK(out.left == clip);
     CHECK(out.right == clip);
 }
+
+TEST_CASE("Offline MIDI survives browser clicks but never a recalled or replaced bank", "[engine]") {
+    kd::Engine player;
+    player.prepare(48000);
+    player.begin(true);
+    const auto generation = player.requestBank();
+    const std::vector<float> wave(4096, .25f);
+    const std::array<kd::Audition, 2> sounds{{{wave, {}, 48000, 1}, {wave, {}, 48000, 1}}};
+    REQUIRE(player.publishBank(generation, sounds));
+    REQUIRE(player.triggerSlot(generation, 0, true));
+    Output out;
+    out.render(player);
+    REQUIRE(out.left.back() > .2f);
+    REQUIRE(player.triggerSlot(generation, 1));
+    out.render(player);
+    REQUIRE(player.playback().slot == 0);
+    REQUIRE(out.left.back() > .2f);
+    SECTION("Session recall") { player.clear(); }
+    SECTION("New bank with a pending audition") {
+        const auto next = player.requestBank();
+        REQUIRE(player.publishBank(next, sounds));
+        REQUIRE(player.triggerSlot(next, 1));
+    }
+    SECTION("New MIDI at the recall boundary") {
+        player.clear();
+        const auto next = player.requestBank();
+        const std::vector<float> silent(4096, 0.f);
+        const std::array<kd::Audition, 1> replacement{{{silent, {}, 48000, 1}}};
+        REQUIRE(player.publishBank(next, replacement));
+        REQUIRE(player.triggerSlot(next, 0, true));
+        out.render(player);
+        REQUIRE(player.playback().token == next);
+        CHECK(out.left == Output{}.left);
+        return;
+    }
+    out.render(player);
+    CHECK_FALSE(player.playback().playing);
+    CHECK(player.playback().token == 0);
+    CHECK(out.left == Output{}.left);
+    CHECK(out.right == Output{}.right);
+}

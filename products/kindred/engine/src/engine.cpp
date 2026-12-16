@@ -105,6 +105,15 @@ struct Engine::Impl {
         }
     }
 
+    void dropVoice() noexcept HBA_NONBLOCKING {
+        active = nullptr;
+        slot = -1;
+        running = false;
+        cursor = 0;
+        fadeSize = 0;
+        fadeIndex = 0;
+    }
+
     void receive() noexcept HBA_NONBLOCKING {
         const bool incoming = clips.pull();
         auto request = intent.load(std::memory_order_acquire);
@@ -116,6 +125,10 @@ struct Engine::Impl {
                 request.action = Action::none;
         }
         const int index = static_cast<int>(request.sound) - 1;
+        // Recall invalidates the bank even without a trigger. No outgoing samples from
+        // a previous session may enter an offline bounce, including a same-frame retrigger.
+        if (offline && active != nullptr && active->token != request.bank)
+            dropVoice();
         // Drain browser commands during an export without playing a hover, click or retrigger.
         if (offline && request.action != Action::midi && request.action != Action::stop)
             return;
@@ -169,12 +182,7 @@ void Engine::begin(bool offline) noexcept HBA_NONBLOCKING {
 void Engine::suspend() noexcept HBA_NONBLOCKING {
     stop();
     auto& state = *impl_;
-    state.active = nullptr;
-    state.slot = -1;
-    state.running = false;
-    state.cursor = 0;
-    state.fadeSize = 0;
-    state.fadeIndex = 0;
+    state.dropVoice();
     state.initialLevel = true;
     state.snapshot.store(0, std::memory_order_release);
 }
