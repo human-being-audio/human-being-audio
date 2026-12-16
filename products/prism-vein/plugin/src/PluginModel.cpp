@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/hash.h>
+#include <hba/core/test_signals.h>
 #include <hba/kit/library.h>
 
 #include <algorithm>
@@ -121,6 +122,52 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         return hba::kit::measurePrint(left, right, kRate);
     };
     return true;
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params params = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
+        params.set(static_cast<ParamId>(i), values[i]);
+    return signalLevel(params);
+}
+
+hba::core::Level PluginModel::signalLevel(const Params& params) const {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 256, kBlocks = 64;
+    static const auto kAudio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
+    auto engine = std::make_unique<Engine>();
+    Params p = params;
+    p.set(ParamId::demo, 0.0f);
+    engine->setParams(p);
+    engine->prepare(kRate, kBlock, 1);
+    engine->setRoutes(processor_.routes());
+    engine->setCurves(processor_.curves.all());
+    const Chords chords = processor_.chords.get();
+    engine->setChords(chords);
+    // MIDI-only patches wait silently until a chord is held; sound the active slot's chord (or default) so the
+    // level guard measures the sounding resonator rather than the dry path alone.
+    if (static_cast<ChordSource>(p.choice(ParamId::chordSource)) == ChordSource::midi) {
+        const auto slot = static_cast<std::size_t>(std::clamp(p.choice(ParamId::chord), 0, kChordSlots - 1));
+        const Chord active = chords[slot].empty() ? defaultChords()[0] : chords[slot];
+        std::array<int, kMaxVoices> notes{};
+        const int count = chordNotes(active, 0, notes);
+        for (int i = 0; i < count; ++i)
+            engine->noteOn(notes[static_cast<std::size_t>(i)], 0.85f);
+    }
+    std::vector<float> inL(static_cast<std::size_t>(kBlock * kBlocks)), inR(inL.size());
+    std::vector<float> outL(inL.size()), outR(inL.size());
+    for (std::size_t i = 0; i < inL.size(); ++i) {
+        inL[i] = kAudio[i * 2];
+        inR[i] = kAudio[i * 2 + 1];
+    }
+    double ppq = 0.0;
+    for (int b = 0; b < kBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->setTransport({172.0, ppq, true});
+        engine->process(inL.data() + at, inR.data() + at, nullptr, nullptr, outL.data() + at, outR.data() + at, kBlock);
+        ppq += 172.0 / 60.0 * kBlock / kRate;
+    }
+    return hba::core::measureLevel(outL, outR, kRate);
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {

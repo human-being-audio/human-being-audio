@@ -29,6 +29,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void refreshVisuals() override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
+    hba::core::Level signalLevel(const Params& params) const;
 
     void savePreset() override { savePresetAs("My Prism"); }
 
