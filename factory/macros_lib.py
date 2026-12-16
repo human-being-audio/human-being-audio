@@ -4,16 +4,19 @@ byte for byte as the product keeps them, the rules every preset's macros meet, a
 A product's script keeps only its own: the macros it designs for each preset (a table, or code that reads the
 preset), the destinations a route may name, how many matrix slots it has, and any rule only that product needs.
 """
+
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import json
 import math
 import re
 import sys
+from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Callable, Container, Iterable, Mapping, Optional, Sequence
+from typing import Literal, Optional, TypedDict
 
 MACROS = 8
 SOURCES = tuple(f"Macro {k}" for k in range(1, MACROS + 1))
@@ -24,13 +27,26 @@ WORD = re.compile(r"[A-Z][A-Za-z0-9]{0,8}$")
 # A macro is heard across its whole travel only if some route still moves when it is nearly all the way up.
 PINNED = 0.98
 
-Route = dict
-Parsed = tuple  # (destination, amount, response name or None)
+MapPoint = Sequence[object]
+MapCurve = Sequence[MapPoint]
+DestSpec = tuple[float, float, float, str, float]
+Parsed = tuple[str, float, Optional[str]]
 
 
-def route(source: str, dest: str, amount: float, curve: Optional[list] = None, via: Optional[str] = None) -> Route:
+class _RouteOptional(TypedDict, total=False):
+    map: MapCurve
+    via: str
+
+
+class Route(_RouteOptional):
+    source: str
+    dest: str
+    amount: float
+
+
+def route(source: str, dest: str, amount: float, curve: MapCurve | None = None, via: str | None = None) -> Route:
     """One matrix route, its keys in the order the products write them."""
-    out = {"source": source, "dest": dest, "amount": amount}
+    out: Route = {"source": source, "dest": dest, "amount": amount}
     if curve is not None:
         out["map"] = curve
     if via is not None:
@@ -38,7 +54,7 @@ def route(source: str, dest: str, amount: float, curve: Optional[list] = None, v
     return out
 
 
-def rounded_route(source: str, dest: str, amount: float, curve: Optional[list] = None) -> Route:
+def rounded_route(source: str, dest: str, amount: float, curve: MapCurve | None = None) -> Route:
     """A route whose amount is computed, kept to the three places the presets hold."""
     return route(source, dest, round(float(amount), 3), curve)
 
@@ -76,8 +92,15 @@ def keep_drawn(routes: Iterable[Route], preset: dict) -> list[Route]:
     out = []
     for r in routes:
         at = (r["source"], r["dest"])
-        out.append(route(r["source"], r["dest"], r["amount"], r.get("map", drawn["map"].get(at)),
-                         r.get("via", drawn["via"].get(at))))
+        out.append(
+            route(
+                r["source"],
+                r["dest"],
+                r["amount"],
+                r.get("map", drawn["map"].get(at)),
+                r.get("via", drawn["via"].get(at)),
+            )
+        )
     return out
 
 
@@ -98,11 +121,13 @@ def non_clamping_dir(value: float, lo: float, hi: float, reach: float, cap: floa
     return min(cap, up) if up >= down else -min(cap, down)
 
 
-def macro(name: str, **moves) -> tuple:
+def macro(
+    name: str, **moves: float | tuple[float, MapCurve | None]
+) -> tuple[str, dict[str, float | tuple[float, MapCurve | None]]]:
     return name, moves
 
 
-def move_routes(macros: Sequence[tuple]) -> list[Route]:
+def move_routes(macros: Sequence[tuple[str, Mapping[str, float | tuple[float, MapCurve | None]]]]) -> list[Route]:
     """The routes of macros written as (name, {destination: amount or (amount, response map)}), Macro 1's first."""
     out = []
     for k, (_, moves) in enumerate(macros, 1):
@@ -131,7 +156,7 @@ def parse_routes(text: str) -> list[Parsed]:
     return out
 
 
-def parse(line: str) -> tuple:
+def parse(line: str) -> tuple[str, list[Parsed]]:
     """'Name: destination amount [response], ...' -> (name, routes)."""
     name, _, text = line.partition(":")
     return name.strip(), parse_routes(text)
@@ -141,7 +166,7 @@ def names_of(lines: Iterable[str]) -> list[str]:
     return [parse(line)[0] for line in lines]
 
 
-def curve(response: Optional[str], responses: Optional[Mapping[str, list]]) -> Optional[list]:
+def curve(response: str | None, responses: Mapping[str, MapCurve] | None) -> MapCurve | None:
     """The map a route reads its source through, from the product's named responses."""
     if response is None:
         return None
@@ -150,21 +175,29 @@ def curve(response: Optional[str], responses: Optional[Mapping[str, list]]) -> O
     return responses[response]
 
 
-def line_routes(lines: Iterable[str], responses: Optional[Mapping[str, list]] = None) -> list[Route]:
+def line_routes(lines: Iterable[str], responses: Mapping[str, MapCurve] | None = None) -> list[Route]:
     """The routes of macros written as 'Name: destination amount [response], ...' lines, Macro 1's first."""
-    return [route(f"Macro {k}", dest, amount, curve(response, responses))
-            for k, (_, routes) in enumerate(map(parse, lines), 1) for dest, amount, response in routes]
+    return [
+        route(f"Macro {k}", dest, amount, curve(response, responses))
+        for k, (_, routes) in enumerate(map(parse, lines), 1)
+        for dest, amount, response in routes
+    ]
 
 
 def _opens(routes: Iterable[Parsed]) -> list[int]:
     return [int(dest[6]) for dest, _, _ in routes if dest.startswith("motion") and dest.endswith("Depth")]
 
 
-def motion_matrix(macros: Sequence[tuple], motions: Mapping[int, list], responses=None) -> list[Route]:
+def motion_matrix(
+    macros: Sequence[tuple[str, Sequence[Parsed]]],
+    motions: Mapping[int, Sequence[Parsed]],
+    responses: Mapping[str, MapCurve] | None = None,
+) -> list[Route]:
     """Each macro's routes in turn, a Motion modulator's own routes right after the first macro that opens its depth
     (motionNDepth), then those of a modulator no macro opens. `macros` are parsed lines, `motions` each modulator's
     parsed routes."""
-    matrix, placed = [], set()
+    matrix: list[Route] = []
+    placed: set[int] = set()
     for k, (_, routes) in enumerate(macros, 1):
         matrix += [route(f"Macro {k}", d, a, curve(r, responses)) for d, a, r in routes]
         for m in _opens(routes):
@@ -176,7 +209,11 @@ def motion_matrix(macros: Sequence[tuple], motions: Mapping[int, list], response
     return matrix
 
 
-def motion_problems(macros: Sequence[tuple], motions: Mapping[int, list], responses=None) -> list[str]:
+def motion_problems(
+    macros: Sequence[tuple[str, Sequence[Parsed]]],
+    motions: Mapping[int, Sequence[Parsed]],
+    responses: Mapping[str, MapCurve] | None = None,
+) -> list[str]:
     """A Motion modulator a preset sets up rests at depth 0 until a macro opens it, so its own routes play nothing
     at rest only if each one's response sends 0 where a bipolar source at 0 sits: the middle of the map."""
     opened = {m for _, routes in macros for m in _opens(routes)}
@@ -189,21 +226,58 @@ def motion_problems(macros: Sequence[tuple], motions: Mapping[int, list], respon
         for dest, amount, response in routes:
             if abs(amount) <= 1e-4:
                 out.append(f"Motion {m}: amount {amount} for {dest}")
-            if response and evaluate(curve(response, responses), 0.5) != 0:
-                out.append(f"Motion {m}: response {response!r} sends something at rest")
+            if response:
+                points = curve(response, responses)
+                if points is not None and evaluate(points, 0.5) != 0:
+                    out.append(f"Motion {m}: response {response!r} sends something at rest")
     return out
 
 
-def evaluate(points: list, x: float) -> float:
+def _as_float(value: object) -> float:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    raise TypeError(f"Expected a numeric curve coordinate, got {value!r}")
+
+
+def evaluate(points: MapCurve, x: float) -> float:
     """A response's value at x, as hba::dsp::evaluateMap reads it, enough of it to check where it rests."""
-    if x <= points[0][0]:
-        return points[0][1]
-    if x >= points[-1][0]:
-        return points[-1][1]
+    if x <= _as_float(points[0][0]):
+        return _as_float(points[0][1])
+    if x >= _as_float(points[-1][0]):
+        return _as_float(points[-1][1])
     for a, b in zip(points, points[1:]):
-        if a[0] <= x < b[0]:
-            return a[1] if a[3] == "hold" else a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
-    return points[-1][1]
+        ax, ay = _as_float(a[0]), _as_float(a[1])
+        bx, by = _as_float(b[0]), _as_float(b[1])
+        if ax <= x < bx:
+            return ay if a[3] == "hold" else ay + (by - ay) * (x - ax) / (bx - ax)
+    return _as_float(points[-1][1])
+
+
+def _eval_arithmetic(node: ast.AST, literal: str) -> float:
+    if isinstance(node, ast.Expression):
+        return _eval_arithmetic(node.body, literal)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp):
+        operand = _eval_arithmetic(node.operand, literal)
+        if isinstance(node.op, ast.UAdd):
+            return +operand
+        if isinstance(node.op, ast.USub):
+            return -operand
+    if isinstance(node, ast.BinOp):
+        left = _eval_arithmetic(node.left, literal)
+        right = _eval_arithmetic(node.right, literal)
+        if isinstance(node.op, ast.Add):
+            return left + right
+        if isinstance(node.op, ast.Sub):
+            return left - right
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        if isinstance(node.op, ast.Div):
+            if right == 0:
+                raise ValueError(f"division by zero in number: {literal!r}")
+            return left / right
+    raise ValueError(f"not a number: {literal!r}")
 
 
 def num(literal: str) -> float:
@@ -211,10 +285,14 @@ def num(literal: str) -> float:
     text = re.sub(r"(?<=\d)f\b", "", literal)
     if not re.fullmatch(r"[-+*/0-9.() ]+", text):
         raise ValueError(f"not a number: {literal!r}")
-    return float(eval(text))  # digits and arithmetic only, checked above
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError as error:
+        raise ValueError(f"not a number: {literal!r}") from error
+    return _eval_arithmetic(tree, literal)
 
 
-def pinned_at(spec: tuple, base: float, amount: float, curve: Optional[list]) -> float:
+def pinned_at(spec: DestSpec, base: float, amount: float, curve: MapCurve | None) -> float:
     """How far into the macro's travel a route drives its destination to the end of its range (1 or more: never).
     `spec` is (min, max, default, scale, reach), scale "octaves", "wrap" or "linear" (hba::core::modReachOf); the
     response is read as straight lines between its points."""
@@ -233,11 +311,19 @@ def pinned_at(spec: tuple, base: float, amount: float, curve: Optional[list]) ->
     return 2.0
 
 
-def goes_flat(routes: Iterable[Parsed], values: dict, dests: Mapping[str, tuple], responses=None) -> Optional[float]:
+def goes_flat(
+    routes: Iterable[Parsed],
+    values: Mapping[str, float],
+    dests: Mapping[str, DestSpec],
+    responses: Mapping[str, MapCurve] | None = None,
+) -> float | None:
     """The share of its travel by which one macro has driven every route it has to the end of its range, where that
     comes before PINNED and the rest of the travel does nothing; None where some route still moves."""
-    known = [pinned_at(dests[d], values.get(d, dests[d][2]), a, curve(r, responses))
-             for d, a, r in routes if d in dests and a]
+    known = [
+        pinned_at(dests[d], values.get(d, dests[d][2]), a, curve(r, responses))
+        for d, a, r in routes
+        if d in dests and a
+    ]
     return max(known) if known and max(known) < PINNED else None
 
 
@@ -247,8 +333,14 @@ def dumps(preset: dict, ascii: bool = False) -> str:
     return json.dumps(preset, indent=4, ensure_ascii=ascii) + "\n"
 
 
-def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Optional[Container] = None,
-                   axes: Sequence[float] = ()) -> list[str]:
+def macro_problems(
+    preset: dict,
+    slots: int,
+    free: int,
+    name: re.Pattern[str] = NAME,
+    dests: Container[str] | None = None,
+    axes: Sequence[float] = (),
+) -> list[str]:
     """What breaks the rules every factory preset's macros keep: eight distinct names the macro bar shows whole,
     each macro driving a pad axis at its specified value or a route from zero, and the slots the player needs left free."""
     out = []
@@ -294,21 +386,36 @@ def macro_problems(preset: dict, slots: int, free: int, name=NAME, dests: Option
     return out
 
 
-def _arguments(argv: Optional[Sequence[str]], presets: Path, default: Optional[str]) -> tuple:
-    parser = argparse.ArgumentParser(description="Write every factory preset's eight macros as designed, or check them.")
+def _arguments(argv: Sequence[str] | None, presets: Path, default: str | None) -> tuple[str | None, Path]:
+    parser = argparse.ArgumentParser(
+        description="Write every factory preset's eight macros as designed, or check them."
+    )
     mode = parser.add_mutually_exclusive_group(required=default is None)
     mode.add_argument("--check", action="store_true", help="fail unless every preset carries its macros as designed")
     mode.add_argument("--rewrite", action="store_true", help="write every preset's macros as designed")
     parser.add_argument("--presets", type=Path, default=presets, help="the presets folder (default: the product's)")
     args = parser.parse_args(argv)
-    return ("check" if args.check else "rewrite" if args.rewrite else default), args.presets
+    return ("check" if args.check else "rewrite" if args.rewrite else default), Path(args.presets)
 
 
-def main(presets: Path, rewritten: Callable[[str, dict], dict], *, slots: int, free: int,
-         table: Optional[Container] = None, key: str = "stem",
-         problems: Optional[Callable[[str, dict], list]] = None, name=NAME, dests: Optional[Container] = None,
-         ascii: bool = False, exact: bool = False, default: Optional[str] = "check", errors: Iterable[str] = (),
-         argv: Optional[Sequence[str]] = None, pad_axes: Optional[Mapping[str, Sequence[float]]] = None) -> int:
+def main(
+    presets: Path,
+    rewritten: Callable[[str, dict], dict],
+    *,
+    slots: int,
+    free: int,
+    table: Collection[str] | None = None,
+    key: Literal["stem", "name"] = "stem",
+    problems: Callable[[str, dict], list[str]] | None = None,
+    name: re.Pattern[str] = NAME,
+    dests: Container[str] | None = None,
+    ascii: bool = False,
+    exact: bool = False,
+    default: str | None = "check",
+    errors: Iterable[str] = (),
+    argv: Sequence[str] | None = None,
+    pad_axes: Mapping[str, Sequence[float]] | None = None,
+) -> int:
     """Runs a product's assign_macros.py. `rewritten(key, preset)` returns the preset as --rewrite writes it (it may
     change the copy it is given); `key` names a preset by its file's "stem" or "name", as `table` lists them.
     --check fails where a rewrite would change a value (`exact`: a byte), or where the preset breaks

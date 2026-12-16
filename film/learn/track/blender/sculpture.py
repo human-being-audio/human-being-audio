@@ -6,6 +6,19 @@ from math import cos, exp, pi, sin, tau
 
 import bpy
 import numpy as np
+
+from kinetics import (
+    arrangement_masks,
+    check_clock,
+    current_bar,
+    drum_notes,
+    echoes,
+    passage,
+    point,
+    step,
+    tension,
+    voice,
+)
 from stage import (
     COPPER,
     GOLD,
@@ -30,24 +43,9 @@ from stage import (
     trace,
 )
 
-from kinetics import (
-    arrangement_masks,
-    check_clock,
-    current_bar,
-    drum_notes,
-    echoes,
-    passage,
-    point,
-    step,
-    tension,
-    voice,
-)
-
 
 def disc(x, y, z, r, d, mat, bevel=0.02):
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=128, radius=r, depth=d, location=(x, y, z)
-    )
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=r, depth=d, location=(x, y, z))
     obj = bpy.context.object
     obj.data.materials.append(mat)
     mod = obj.modifiers.new("Polished rim", "BEVEL")
@@ -61,7 +59,7 @@ def dials(score):
     light((0, 4, 5), (10, 2.5), (0.62, 0.76, 1), 0.64)
     light((-2, 6, 1.3), (5, 0.65), (1, 0.64, 0.36), 1.1)
     faces = []
-    for x, hue in zip((-3.88, 0, 3.88), (COPPER, GOLD, ICE)):
+    for x, hue in zip((-3.88, 0, 3.88), (COPPER, GOLD, ICE), strict=True):
         disc(x, 0, -0.2, 1.876, 0.47, steel, 0.075)
         disc(x, 0, -0.058, 1.892, 0.045, chrome, 0.012)
         disc(x, 0, 0.054, 1.81, 0.13, chrome, 0.026)
@@ -182,16 +180,12 @@ def bass(tracks):
             )
             line(path, 0.051, steel if i % 2 else chrome)
     for pos in np.linspace(-4.94, 4.94, 17):
-        path = np.column_stack(
-            [np.full_like(theta, pos), 0.198 * np.cos(theta), 0.198 * np.sin(theta)]
-        )
+        path = np.column_stack([np.full_like(theta, pos), 0.198 * np.cos(theta), 0.198 * np.sin(theta)])
         rings.append(line(path, 0.014, luminous, WHITE))
 
     def pose(f):
         t = passage(f)
-        camera(
-            -0.515 + 1.03 * t, 0.205 + 0.106 * sin(pi * t), 14.76 - 0.63 * sin(pi * t)
-        )
+        camera(-0.515 + 1.03 * t, 0.205 + 0.106 * sin(pi * t), 14.76 - 0.63 * sin(pi * t))
         sub, _, _ = voice(tracks["sub"]["notes"], f)
         vol, key, age = drive[f]
         paint(core, WHITE, 0.035 + sub * 0.81)
@@ -243,9 +237,7 @@ def throws(tracks, selected):
         z = 1.32 - j * 0.66 + (pitch - 72) * 0.01
         depth = 0.344 - 0.029 * j
         backing = box((0, -0.167, z), (width, 0.175, depth), chrome, 0.042)
-        face = glow(
-            (0, -0.245, z), (width - 0.038, 0.077, depth - 0.05), hue[j], 0.58, 0.033
-        )
+        face = glow((0, -0.245, z), (width - 0.038, 0.077, depth - 0.05), hue[j], 0.58, 0.033)
         plates.append((at, length, j, backing, face))
     for z in (-1.925, 1.925):
         box((0, -0.006, z), (10.42, 0.36, 0.164), steel, 0.053)
@@ -257,16 +249,15 @@ def throws(tracks, selected):
                 0.015,
             )
         box((0, -0.267, z), (0.39, 0.45, 0.249), chrome, 0.07)
-    marks = []
-    for i in range(36):
-        marks.append(
-            box(
-                (0, -0.095, 0),
-                (0.019, 0.024, 3.14 if i % 4 == 0 else 0.108),
-                steel,
-                0.007,
-            )
+    marks = [
+        box(
+            (0, -0.095, 0),
+            (0.019, 0.024, 3.14 if i % 4 == 0 else 0.108),
+            steel,
+            0.007,
         )
+        for i in range(36)
+    ]
     prints = []
     for i in range(4):
         for j in range(7):
@@ -350,9 +341,7 @@ def arrangement(tracks):
             x = position(bar)
             obj = box((x, y, -0.25 + h * 0.5), (0.082, 0.481, 1), steel, 0.015)
             obj.scale.z = h
-            cap = glow(
-                (x, y, h - 0.247), (0.079, 0.468, 0.048), colour, 0.089 + 0.22 * h
-            )
+            cap = glow((x, y, h - 0.247), (0.079, 0.468, 0.048), colour, 0.089 + 0.22 * h)
             if 84 <= bar < 92:
                 animate.append((bar, colour, obj, cap, h))
     cursor = glow((0, 0, 0.963), (0.042, 3.84, 0.049), WHITE, 0.88)

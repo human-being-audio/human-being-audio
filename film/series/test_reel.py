@@ -9,7 +9,7 @@ class Reel(unittest.TestCase):
     def test_chapter_boundaries(self):
         text = reel.metadata(["Kick Stencil", "Strike Body"])
         self.assertIn("START=56000\nEND=112000\ntitle=Strike Body", text)
-        chapters = [
+        chapters: list[dict[str, object]] = [
             {"start_time": 0, "end_time": 56, "tags": {"title": "Kick Stencil"}},
             {"start_time": 56, "end_time": 112, "tags": {"title": "Strike Body"}},
         ]

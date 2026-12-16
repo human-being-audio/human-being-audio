@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools", "uharfbuzz", "picosvg"]
+# dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
 """Kymogram's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
@@ -10,12 +10,14 @@ and the slider's ticks below at nine-tenths of their spacing, so the two drift a
 up, drawn as a single reading line through both. The editor draws the same mark in code (ui/src/mark.h), constant
 for constant.
 """
+
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402
 
 STROKE = 26.0
 INNER_STROKE = 20.0

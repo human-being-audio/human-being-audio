@@ -7,24 +7,25 @@ fingerprint and costs then depend on when the work landed.
 """
 
 import argparse
-from datetime import datetime, timezone
 import gzip
 import hashlib
 import json
 import os
-from pathlib import Path
 import platform
 import plistlib
 import random
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from factory import catalog
+from research.performance.metrics import summarize
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
-from factory import catalog
-from research.performance.metrics import summarize
 
 ROLES = {
     "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand", "varactor"),
@@ -34,8 +35,18 @@ ROLES = {
     "sequence": ("cutline", "sistrum"),
     "midi-fx": ("prism-vein", "recoil", "afterbar"),
     "sidechain": ("conduit",),
-    "mix": ("livecut-redux", "pole-field", "continuum", "bench", "diptych", "crossdrive", "aperture",
-            "remanence", "crestline", "coriolis"),
+    "mix": (
+        "livecut-redux",
+        "pole-field",
+        "continuum",
+        "bench",
+        "diptych",
+        "crossdrive",
+        "aperture",
+        "remanence",
+        "crestline",
+        "coriolis",
+    ),
 }
 DEFAULT_ROLE = {slug: role for role, slugs in ROLES.items() for slug in slugs}
 CONTROL = "empty-host"
@@ -68,8 +79,13 @@ def identify(slug, item, directory, program):
         raise ValueError(f"{slug} has no factory program {program}")
     preset = json.loads((presets / order[program]).read_text(encoding="utf-8"))["name"]
     binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
-    return bundle, dict(name=item["name"], version=info["CFBundleShortVersionString"], program=program,
-                        preset=preset, sha256=digest(binary))
+    return bundle, dict(
+        name=item["name"],
+        version=info["CFBundleShortVersionString"],
+        program=program,
+        preset=preset,
+        sha256=digest(binary),
+    )
 
 
 def plan(slugs, blocks, repeats, seed, paired=False):
@@ -93,8 +109,9 @@ def plan(slugs, blocks, repeats, seed, paired=False):
 
 
 def validate(raw, expected, rate, block, seconds):
-    for key, value in dict(expected, schema=SCHEMA, rate=rate, block=block,
-                           warmup_blocks=(2 * rate + block - 1) // block).items():
+    for key, value in dict(
+        expected, schema=SCHEMA, rate=rate, block=block, warmup_blocks=(2 * rate + block - 1) // block
+    ).items():
         if key != "sha256" and raw.get(key) != value:
             raise ValueError(f"Expected {key} {value!r}, got {raw.get(key)!r}")
     if "state_child" in expected:
@@ -151,29 +168,54 @@ def run(args):
             if args.wait_for_state_child is not None:
                 cases[key]["state_child"] = args.wait_for_state_child
     order = list(plan(slugs, args.blocks, args.repeats, args.seed, paired=bool(args.candidate_dir)))
-    system = {key: command("sysctl", "-n", key) for key in
-              ("hw.model", "hw.memsize", "hw.physicalcpu", "machdep.cpu.brand_string")}
-    system.update(arch=platform.machine(), macos=command("sw_vers", "-productVersion"),
-                  build=command("sw_vers", "-buildVersion"), python=platform.python_version())
-    manifest = dict(schema=SCHEMA, started=now(), system=system, checkout=command("git", "rev-parse", "HEAD"),
-                    sources={name: digest(HERE / name) for name in ("probe.cpp", "run.py", "metrics.py")},
-                    probe_sha256=digest(args.probe), rate=args.rate, seconds=args.seconds, seed=args.seed,
-                    blocks=args.blocks, repeats=args.repeats, cases=cases, order=order)
+    system = {
+        key: command("sysctl", "-n", key)
+        for key in ("hw.model", "hw.memsize", "hw.physicalcpu", "machdep.cpu.brand_string")
+    }
+    system.update(
+        arch=platform.machine(),
+        macos=command("sw_vers", "-productVersion"),
+        build=command("sw_vers", "-buildVersion"),
+        python=platform.python_version(),
+    )
+    manifest = dict(
+        schema=SCHEMA,
+        started=now(),
+        system=system,
+        checkout=command("git", "rev-parse", "HEAD"),
+        sources={name: digest(HERE / name) for name in ("probe.cpp", "run.py", "metrics.py")},
+        probe_sha256=digest(args.probe),
+        rate=args.rate,
+        seconds=args.seconds,
+        seed=args.seed,
+        blocks=args.blocks,
+        repeats=args.repeats,
+        cases=cases,
+        order=order,
+    )
     args.output.mkdir(parents=True)
-    (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-                                               encoding="utf-8")
+    (args.output / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     failures = []
     renders = {}
     for index, (repeat, slug, block) in enumerate(order, 1):
         key = f"{repeat}-{slug}-{block}"
-        cmd = [args.probe, paths[slug], cases[slug]["role"], str(args.rate), str(block),
-               str(args.program), str(args.seconds)]
+        cmd = [
+            args.probe,
+            paths[slug],
+            cases[slug]["role"],
+            str(args.rate),
+            str(block),
+            str(args.program),
+            str(args.seconds),
+        ]
         if "state_child" in cases[slug]:
             cmd.extend(["--wait-for-state-child", cases[slug]["state_child"]])
         start = now()
         load = os.getloadavg()[0]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=42 + 3 * args.seconds)
+            result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=42 + 3 * args.seconds)
             if result.returncode:
                 raise ValueError(f"exit {result.returncode} {result.stderr.strip()}")
             raw = json.loads(result.stdout)
@@ -182,23 +224,30 @@ def run(args):
             renders.setdefault((slug, block), set()).add(raw["output_fnv64"])
             with gzip.open(args.output / (key + ".json.gz"), "wt", encoding="utf-8") as out:
                 json.dump(raw, out, separators=(",", ":"))
-            print(f"{index}/{len(order)} {key} CPU {stats['cpu_pct']:.2f}% "
-                  f"p99 {stats['p99_pct']:.2f}% max {stats['max_pct']:.2f}% "
-                  f"over {stats['overruns']} footprint {stats['footprint_mib']:.2f} MiB"
-                  + (f" idle after {raw['settle_ms'] / 1000:.2f} s" if "settle_ms" in raw else ""), flush=True)
+            print(
+                f"{index}/{len(order)} {key} CPU {stats['cpu_pct']:.2f}% "
+                f"p99 {stats['p99_pct']:.2f}% max {stats['max_pct']:.2f}% "
+                f"over {stats['overruns']} footprint {stats['footprint_mib']:.2f} MiB"
+                + (f" idle after {raw['settle_ms'] / 1000:.2f} s" if "settle_ms" in raw else ""),
+                flush=True,
+            )
         except (ValueError, KeyError, subprocess.TimeoutExpired) as exc:
             failures.append(key)
             print(f"{key} failed: {exc}", file=sys.stderr, flush=True)
     if failures:
         raise SystemExit(f"Incomplete run, check {', '.join(failures)}")
     if digest(args.probe) != manifest["probe_sha256"] or any(
-            identify(s, products[s], directory, args.program)[1]["sha256"] != cases[s + suffix]["sha256"]
-            for s in slugs for suffix, directory in builds.items()):
+        identify(s, products[s], directory, args.program)[1]["sha256"] != cases[s + suffix]["sha256"]
+        for s in slugs
+        for suffix, directory in builds.items()
+    ):
         raise SystemExit("Probe or plug-in changed during measurement. Discard this run.")
     varied = [f"{slug} at {block} frames" for (slug, block), seen in renders.items() if len(seen) > 1]
     if varied:
-        raise SystemExit(f"Renders differ across repetitions: {', '.join(varied)}. Find what the plug-in still does "
-                         "after the probe sees it idle before comparing its costs or audio.")
+        raise SystemExit(
+            f"Renders differ across repetitions: {', '.join(varied)}. Find what the plug-in still does "
+            "after the probe sees it idle before comparing its costs or audio."
+        )
 
 
 if __name__ == "__main__":
@@ -210,8 +259,11 @@ if __name__ == "__main__":
     parser.add_argument("--rate", type=int, default=48000)
     parser.add_argument("--blocks", type=int, nargs="+", default=[64, 256])
     parser.add_argument("--program", type=int, default=1, help="Zero-based factory index")
-    parser.add_argument("--wait-for-state-child", metavar="TAG",
-                        help="Wait up to 12 s with transport stopped for one session child on each plug-in")
+    parser.add_argument(
+        "--wait-for-state-child",
+        metavar="TAG",
+        help="Wait up to 12 s with transport stopped for one session child on each plug-in",
+    )
     parser.add_argument("--role", choices=ROLES, help="Override stimulus on one product")
     parser.add_argument("--seconds", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
@@ -222,7 +274,11 @@ if __name__ == "__main__":
         parser.error(f"--wait-for-state-child needs one tag matching {STATE_TAG}")
     if args.role and len(args.products) != 1:
         parser.error("--role needs exactly one product")
-    if not (8000 <= args.rate <= 192000 and 1 <= args.seconds <= 120 and args.repeats >= 1
-            and all(16 <= b <= 4096 for b in args.blocks)):
+    if not (
+        8000 <= args.rate <= 192000
+        and 1 <= args.seconds <= 120
+        and args.repeats >= 1
+        and all(16 <= b <= 4096 for b in args.blocks)
+    ):
         parser.error("Use 8–192 kHz, 16–4096 frames, 1–120 seconds and at least one repetition")
     run(args)

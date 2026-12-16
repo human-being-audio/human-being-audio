@@ -1,11 +1,12 @@
 """Write the factory's manifests for small test packages of every released product to stdout."""
+
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "factory/release"))
-import release
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from factory.release import release
 
 
 def manifests():

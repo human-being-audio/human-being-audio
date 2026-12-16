@@ -6,9 +6,10 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-import practice
 import soundfile as sf
 from scipy import signal
+
+import practice
 
 WEB = Path(__file__).resolve().parents[3] / "web/public/learn"
 RATE, BEAT = 48000, 16800
@@ -50,7 +51,7 @@ class Practice(unittest.TestCase):
 
     def test_filter_tip_reaches_the_same_corner_at_different_times(self):
         left, right = [read("pole-field", k) for k in "ab"]
-        for take, offset in zip("xyz", (0, -0.5, 0.5)):
+        for take, offset in zip("xyz", (0, -0.5, 0.5), strict=True):
             x = read("pole-field", take)
             for beat in (1, 3, 5, 7, 9, 11, 13):
                 at = round((beat + offset) * BEAT)
@@ -60,13 +61,11 @@ class Practice(unittest.TestCase):
     def test_bass_leaves_space_for_the_kick(self):
         # Detect the kicks on the actual drum-and-keys backing.
         step = BEAT // 4
-        bass = signal.sosfilt(
-            signal.butter(4, 95, fs=RATE, output="sos"), read("tract-form", "backing"), axis=0
-        )
+        bass = signal.sosfilt(signal.butter(4, 95, fs=RATE, output="sos"), read("tract-form", "backing"), axis=0)
         levels = np.array([rms(bass[i * step : i * step + 1500]) for i in range(64)])
         kicks = np.flatnonzero(levels > 0.02)
         np.testing.assert_array_equal(kicks, [0, 10, 16, 23, 26, 32, 42, 45, 48, 58])
-        for take, delay in zip("xyz", (0, 2, 1)):
+        for take, delay in zip("xyz", (0, 2, 1), strict=True):
             x = read("tract-form", take)
             for kick in kicks:
                 at = (kick + delay) * step

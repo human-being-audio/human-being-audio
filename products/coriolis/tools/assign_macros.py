@@ -10,13 +10,15 @@ Usage:
   python3 products/coriolis/tools/assign_macros.py --rewrite
   python3 products/coriolis/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import Route, main, own_routes, pick, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -80,7 +82,7 @@ def node_info(p: dict, key: str) -> dict:
     }
 
 
-def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     morph = float(p.get("morph", 0.25))
     swirl = float(p.get("swirl", 0.30))
@@ -105,9 +107,9 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     budget = (SLOTS - FREE) - non_macro_count
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
-    def add_group(group: list[dict]) -> None:
+    def add_group(group: list[Route]) -> None:
         routes.extend(group)
 
     # Macro 1: Tone / Spectral Focus (loudness-compensated Tilt + Post Filter / Sub Shield)
@@ -165,7 +167,11 @@ def build_macros(preset: dict, non_macro_count: int) -> tuple[list[str], list[di
     elif e1 in ("Cavity", "Non-Lin Halo", "Vortex", "Micro-Pitch"):
         g3 = [
             route("Macro 3", f"node{k1}Rate", 0.58 if hero1["rate"] < 0.50 else -0.58),
-            route("Macro 3", f"node{k1}Feedback", away_from_zero(hero1["fb"], 0.52) if abs(hero1["fb"]) < 0.50 else toward_zero(hero1["fb"], 0.76)),
+            route(
+                "Macro 3",
+                f"node{k1}Feedback",
+                away_from_zero(hero1["fb"], 0.52) if abs(hero1["fb"]) < 0.50 else toward_zero(hero1["fb"], 0.76),
+            ),
             route("Macro 3", "width", -0.88 if width > 1.05 else 0.92),
         ]
     else:

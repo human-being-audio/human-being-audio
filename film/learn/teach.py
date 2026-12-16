@@ -60,7 +60,8 @@ def prepare(slug):
         shutil.copy2(BUILD / "blender" / slug / f"{key}.mp4", folder)
     shutil.copy2(WEB.parents[0] / "media" / slug / "gallery" / edit["screen"], folder / "editor.webp")
     for i, (key, card) in enumerate(zip(ORDER, edit["cards"], strict=True)):
-        x, sr = sf.read(BUILD / "audio" / slug / f"{key}.wav")
+        raw_x, sr = sf.read(BUILD / "audio" / slug / f"{key}.wav")
+        x = np.asarray(raw_x, dtype=np.float64)
         if sr != RATE or x.shape != (SAMPLES, 2):
             raise ValueError(f"Check the four bars of {slug} {key}")
         edge = 240
@@ -182,12 +183,8 @@ def render(folder, web, folder_out, series, slug, plate, rate, limit):
         check=True,
     )
     poster = web / "poster.webp"
-    subprocess.run(
-        [*ff, "-ss", "3.7", "-i", folder / plate, "-frames:v", "1", folder_out / "poster.png"], check=True
-    )
-    subprocess.run(
-        ["cwebp", "-quiet", "-sharp_yuv", "-q", "88", folder_out / "poster.png", "-o", poster], check=True
-    )
+    subprocess.run([*ff, "-ss", "3.7", "-i", folder / plate, "-frames:v", "1", folder_out / "poster.png"], check=True)
+    subprocess.run(["cwebp", "-quiet", "-sharp_yuv", "-q", "88", folder_out / "poster.png", "-o", poster], check=True)
     shutil.copy2(folder / "film.vtt", web / "film.vtt")
     if movie.stat().st_size > limit * 1024**2 or poster.stat().st_size > 400 * 1024:
         raise ValueError("Check the lesson media budgets")

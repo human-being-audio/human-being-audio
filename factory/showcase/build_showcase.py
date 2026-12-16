@@ -5,10 +5,10 @@ Canonical developer commands:
     python3 factory/showcase/build_showcase.py [--keep-wav /path/to/dir]
     python3 factory/showcase/build_showcase.py --product strike-body
 """
+
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
@@ -17,16 +17,19 @@ import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+# One list of the products with clips, shared with the CI planner.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quality"))
+from native import SHOWCASE_PRODUCTS, catalog
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SHOWCASE_DIR = REPO_ROOT / "factory" / "showcase"
 BUILD_DIR = SHOWCASE_DIR / "build"
 WEB_AUDIO_DIR = REPO_ROOT / "web" / "public" / "audio"
 WEB_MANIFEST = REPO_ROOT / "web" / "app" / "audioManifest.json"
-# One list of the products with clips, shared with the CI planner.
-sys.path.insert(0, str(REPO_ROOT / "factory" / "quality"))
-from native import SHOWCASE_PRODUCTS, catalog  # noqa: E402
+
 PEAK_BARS = 64
 
 
@@ -65,19 +68,19 @@ def read_wav_peaks(wav_path: Path, num_bars: int = PEAK_BARS) -> tuple[float, li
         cnt = 0
         stride = max(1, (end_f - start_f) // 256)
         for f in range(start_f, end_f, stride):
-            l = samples[f * channels]
-            r = samples[f * channels + 1] if channels > 1 else l
-            a = max(abs(l), abs(r))
+            left = samples[f * channels]
+            right = samples[f * channels + 1] if channels > 1 else left
+            a = max(abs(left), abs(right))
             if a > pk:
                 pk = a
-            sq += 0.5 * (l * l + r * r)
+            sq += 0.5 * (left * left + right * right)
             cnt += 1
         rms = math.sqrt(sq / max(1, cnt))
         raw_peaks.append(0.55 * pk + 0.45 * min(1.0, rms * 1.9))
 
     max_v = max(raw_peaks) if raw_peaks else 1.0
     max_v = max(max_v, 1e-4)
-    bars = [max(8, min(100, int(round(math.pow(v / max_v, 0.78) * 100)))) for v in raw_peaks]
+    bars = [max(8, min(100, round(math.pow(v / max_v, 0.78) * 100))) for v in raw_peaks]
     return round(duration, 2), bars
 
 
@@ -115,10 +118,23 @@ def encode_clip(item: dict) -> tuple[str, dict]:
         ]
     )
 
-    stats = subprocess.run([
-        "ffmpeg", "-v", "error", "-i", str(mp3_path), "-af", "loudnorm=print_format=json:stats_file=-",
-        "-f", "null", "-",
-    ], capture_output=True, text=True, check=True)
+    stats = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(mp3_path),
+            "-af",
+            "loudnorm=print_format=json:stats_file=-",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     peak = float(json.loads(stats.stdout)["input_tp"])
     if not math.isfinite(peak) or peak > -1.0:
         raise ValueError(f"{mp3_path}: decoded peak {peak:.2f} dBTP exceeds the -1 dBTP delivery ceiling")
@@ -128,7 +144,7 @@ def encode_clip(item: dict) -> tuple[str, dict]:
         "id": clip_id,
         "title": item["title"],
         "tag": item["tag"],
-        "bpm": int(round(item["bpm"])),
+        "bpm": round(item["bpm"]),
         "key": item["key"],
         "note": item["note"],
         "duration": duration,

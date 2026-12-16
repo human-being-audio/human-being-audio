@@ -18,17 +18,21 @@ Pole Field no longer opens what its releases before 1.3.0 saved, so it keeps no 
 
 A retired product (studio.json's archive) keeps its tags but no fixture: nothing loads its sessions any more.
 """
+
 from __future__ import annotations
 
+import functools
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "factory"))
-import catalog  # noqa: E402
+
 FIXTURES = Path(__file__).with_name("fixtures") / "released-names"
 _TAG = re.compile(r"([a-z0-9-]+)/v(\d+)\.(\d+)\.(\d+)")
 
@@ -54,16 +58,32 @@ def release_tags(root: Path = ROOT) -> dict[str, list[str]]:
     return {slug: sorted(found, key=version) for slug, found in sorted(tags.items())}
 
 
+@functools.lru_cache(maxsize=8)
+def _promisor_remotes(root: Path) -> tuple[str, ...]:
+    remotes: list[str] = []
+    for line in _git(root, "config", "--get-regexp", r"^remote\..+\.promisor$", check=False).decode().splitlines():
+        key, value = line.rsplit(" ", 1)
+        if value == "true":
+            remotes.append(key[len("remote.") : -len(".promisor")])
+    return tuple(remotes)
+
+
 def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
     """Each path's blob ({path: object id}), in one git process. A blob-less clone (as a sparse checkout is) would
     fetch the blobs it lacks one by one as they are read, so they are fetched first, at once."""
     if not blobs:
         return {}
-    for line in _git(root, "config", "--get-regexp", r"^remote\..+\.promisor$", check=False).decode().splitlines():
-        key, value = line.rsplit(" ", 1)
-        if value == "true":
-            _git(root, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none",
-                 key[len("remote."):-len(".promisor")], *blobs.values())
+    for remote in _promisor_remotes(root.resolve()):
+        _git(
+            root,
+            "fetch",
+            "-q",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--filter=blob:none",
+            remote,
+            *blobs.values(),
+        )
     out = _git(root, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in blobs.values()).encode())
     files: dict[str, str] = {}
     at = 0
@@ -72,7 +92,7 @@ def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
         if out[at:end].endswith(b" missing"):
             raise LookupError(f"git has no {path} ({blobs[path]}) here")
         size = int(out[at:end].split()[-1])
-        files[path] = out[end + 1:end + 1 + size].decode("utf-8")
+        files[path] = out[end + 1 : end + 1 + size].decode("utf-8")
         at = end + 1 + size + 1
     return files
 
@@ -81,12 +101,15 @@ def shipped(slug: str, tag: str, root: Path = ROOT) -> dict:
     """The names a release shipped, read from its tag in two git processes (four in a blob-less clone)."""
     parameters_path = f"products/{slug}/docs/parameters.json"
     listed = _git(root, "ls-tree", "-r", "-z", tag, "--", parameters_path, f"products/{slug}/presets/")
-    blobs = {path: entry.split()[2] for entry, path in
-             (item.split("\t", 1) for item in listed.decode().split("\0") if item)}
+    blobs = {
+        path: entry.split()[2] for entry, path in (item.split("\t", 1) for item in listed.decode().split("\0") if item)
+    }
     files = _read(root, {path: oid for path, oid in blobs.items() if path.endswith(".json")})
     parameters = json.loads(files.pop(parameters_path))["parameters"] if parameters_path in files else []
-    presets = [{"name": preset["name"], "category": preset.get("category", "")}
-               for preset in (json.loads(text) for text in files.values())]
+    presets = [
+        {"name": preset["name"], "category": preset.get("category", "")}
+        for preset in (json.loads(text) for text in files.values())
+    ]
     return {
         "tag": tag,
         "choices": {p["id"]: p["choices"] for p in parameters if p.get("choices")},
@@ -128,8 +151,9 @@ def refresh(slug: str, root: Path = ROOT, fixtures: Path = FIXTURES) -> list[str
         pinned = fold(pinned, shipped(slug, tag, root))
     if tags:
         fixtures.mkdir(parents=True, exist_ok=True)
-        (fixtures / f"{slug}.json").write_text(json.dumps(pinned, indent=2, ensure_ascii=False) + "\n",
-                                               encoding="utf-8")
+        (fixtures / f"{slug}.json").write_text(
+            json.dumps(pinned, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     return tags
 
 

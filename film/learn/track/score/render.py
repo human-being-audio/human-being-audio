@@ -77,9 +77,7 @@ def hp(x, hz, order=2):
 def sources(song, start, length):
     def bounce(key):
         raw = play(song["tracks"][key], start, length)
-        print(
-            key, "peak / RMS", round(db(abs(raw).max()), 2), round(db(np.mean(raw**2) ** 0.5), 2), flush=True
-        )
+        print(key, "peak / RMS", round(db(abs(raw).max()), 2), round(db(np.mean(raw**2) ** 0.5), 2), flush=True)
         return key, raw
 
     with ThreadPoolExecutor(5) as pool:
@@ -113,9 +111,7 @@ def shape(notes, start, n, ms):
 
 def grip(notes, start, n):
     env = np.ones(n, dtype="f4")
-    curve = np.interp(
-        np.arange(-144, 6400), [-144, 0, 1640, 2650, 5000, 6399], [1, 0.04, 0.05, 0.42, 0.96, 1]
-    )
+    curve = np.interp(np.arange(-144, 6400), [-144, 0, 1640, 2650, 5000, 6399], [1, 0.04, 0.05, 0.42, 0.96, 1])
     for beat, *_ in notes:
         at = round((beat - start) * BEAT) - 144
         a, b = max(0, at), min(n, at + len(curve))
@@ -331,7 +327,7 @@ def comparisons(song, pre, uncut, lead, trim):
         "06": [stem("sub") + x for x in bass],
         "07": [stem("keys"), stem("keys") + tape, stem("keys") + stem("return")],
     }
-    low = {k: {"reese": low_end(x), "stack": low_end(x + stem("sub"))} for k, x in zip("xyz", bass)}
+    low = {k: {"reese": low_end(x), "stack": low_end(x + stem("sub"))} for k, x in zip("xyz", bass, strict=True)}
     with ThreadPoolExecutor(3) as pool:
         reports = dict(pool.map(lambda k: (k, matched(OUT / "comparisons" / k, variants[k])), variants))
         solos = dict(pool.map(lambda k: (k, matched(OUT / "isolated" / k, isolated[k])), isolated))

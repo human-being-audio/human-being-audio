@@ -43,7 +43,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros  # noqa: E402
+from macros_lib import goes_flat, line_routes, main, names_of, num, own_routes, parse, rest, set_macros
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -51,8 +51,12 @@ PARAMS_H = ROOT / "core" / "include" / "sb" / "params.h"
 SLOTS = 16  # the matrix (sb/modulation.h: kModSlotCount)
 FREE = 3  # slots every factory preset leaves for the player
 # Slot 0 of every preset: Velocity -> Force at full depth, "full velocity sends 0" (sb::velocityForceRoute).
-VELOCITY_FORCE = {"source": "Velocity", "dest": "force", "amount": 1.0,
-                  "map": [[0.0, -1.0, 0.0, "line"], [1.0, 0.0, 0.0, "line"]]}
+VELOCITY_FORCE = {
+    "source": "Velocity",
+    "dest": "force",
+    "amount": 1.0,
+    "map": [[0.0, -1.0, 0.0, "line"], [1.0, 0.0, 0.0, "line"]],
+}
 
 # What a route reads the macro through: [x, y, tension, segment] points, x the macro's travel, y what it sends.
 RESPONSES = {
@@ -1067,22 +1071,22 @@ TABLE = {
 }
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def destinations():
     """Every key a route may name, the continuous parameters of params.h's table that are not kept out of reach, with
     how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in
     octaves, degrees or the parameter's units (hba::core::modReachOf)."""
     text = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", PARAMS_H.read_text()))
-    table = text[text.index("kParams{{"):]
+    table = text[text.index("kParams{{") :]
     out = {}
     for m in re.finditer(r"detail::(amount|ranged)\(", table):
-        if "unrouted(" in table[max(0, m.start() - 24):m.start()]:
+        if "unrouted(" in table[max(0, m.start() - 24) : m.start()]:
             continue
         depth, end = 1, m.end()
         while depth:
             depth += {"(": 1, ")": -1}.get(table[end], 0)
             end += 1
-        args = [a.strip() for a in table[m.end():end - 1].split(",")]
+        args = [a.strip() for a in table[m.end() : end - 1].split(",")]
         key = args[1].strip('"')
         if m.group(1) == "amount":  # (id, key, name, def, timing, group[, min, max]): a percentage
             lo, hi = (num(args[6]), num(args[7])) if len(args) > 7 else (0.0, 1.0)
@@ -1105,8 +1109,10 @@ def problems(stem, preset):
     for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1):
         flat = goes_flat(routes, preset, destinations(), RESPONSES)
         if flat is not None:
-            out.append(f"macro {k} ({name}): every route reaches the end of its range by {flat:.0%} of the travel, "
-                       "so the rest does nothing")
+            out.append(
+                f"macro {k} ({name}): every route reaches the end of its range by {flat:.0%} of the travel, "
+                "so the rest does nothing"
+            )
     if not preset["modMatrix"] or preset["modMatrix"][0] != VELOCITY_FORCE:
         out.append("slot 0 is not the default Velocity -> Force route")
     return out

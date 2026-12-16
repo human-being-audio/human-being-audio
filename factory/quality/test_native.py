@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import ast
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -8,6 +12,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from typing import ClassVar
 
 import native
 
@@ -15,10 +20,12 @@ CATALOGUE = list(native.catalog.products())
 
 
 class NativeQualityTests(unittest.TestCase):
-    products = ["livecut-redux", "tract-form", "pole-field", "future-instrument"]
+    products: ClassVar[list[str]] = ["livecut-redux", "tract-form", "pole-field", "future-instrument"]
 
     def test_new_product_inherits_checks_and_shared_changes_reach_every_consumer(self):
-        self.assertEqual(native.affected(self.products, ["products/future-instrument/engine/new.cpp"]), ["future-instrument"])
+        self.assertEqual(
+            native.affected(self.products, ["products/future-instrument/engine/new.cpp"]), ["future-instrument"]
+        )
         self.assertEqual(native.affected(self.products, ["modules/dsp/include/hba/dsp/gain.h"]), self.products)
         self.assertEqual(native.affected(self.products, ["web/src/example.ts"]), [])
         self.assertEqual(native.affected(self.products, ["studio.json"]), self.products)
@@ -38,20 +45,25 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.lint_inputs("p", sources, [".clang-tidy"]), sources)
         self.assertEqual(native.lint_inputs("p", sources, [".clang-format"]), set())
         # Beside a product change, the other platforms still build only that product.
-        combined = native.plan_checks(self.products, [".clang-tidy", ".clang-format", "products/tract-form/engine/a.cpp"])
+        combined = native.plan_checks(
+            self.products, [".clang-tidy", ".clang-format", "products/tract-form/engine/a.cpp"]
+        )
         self.assertEqual(combined["products"], self.products)
         self.assertEqual((combined["macos"], combined["windows"]), (["tract-form"], ["tract-form"]))
         self.assertIn("format", combined["jobs"])
 
     def test_editor_probe_and_research_formats_trigger_their_consumers(self):
         probe = native.plan_checks(self.products, ["factory/release/standalone-linux.py"])
-        self.assertEqual(probe["jobs"], ["ubuntu", "factory"])
+        self.assertEqual(probe["jobs"], ["ubuntu", "python", "factory"])
         self.assertEqual(probe["products"], self.products)
         self.assertEqual((probe["macos"], probe["windows"]), ([], []))
         self.assertEqual(native.plan_checks(self.products, ["research/idea.cpp"])["jobs"], ["format"])
-        self.assertEqual(native.plan_checks(self.products, ["factory/showcase/clips_cutline.cpp"])["jobs"],
-                         ["format", "factory"])
-        self.assertEqual(native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["factory"])
+        self.assertEqual(
+            native.plan_checks(self.products, ["factory/showcase/clips_cutline.cpp"])["jobs"], ["format", "factory"]
+        )
+        self.assertEqual(
+            native.plan_checks(self.products, ["factory/showcase/build_showcase.py"])["jobs"], ["python", "factory"]
+        )
         for path in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
             plan = native.plan_checks(self.products, [path])
             self.assertEqual(plan["products"], ["livecut-redux"])
@@ -59,15 +71,24 @@ class NativeQualityTests(unittest.TestCase):
             self.assertIn("livecut", plan["jobs"])
 
     def test_gain_study_compiles_when_it_or_the_engine_apis_it_calls_change(self):
-        for path in ("research/gain/render.cpp", "research/gain/CMakeLists.txt",
-                     "products/livecut-redux/src/engine/Cutter.h", "products/livecut-redux/tests/engine/DrumLoop.h",
-                     "products/tract-form/engine/include/tf/engine.h", "cmake/StudioDependencies.cmake"):
+        for path in (
+            "research/gain/render.cpp",
+            "research/gain/CMakeLists.txt",
+            "products/livecut-redux/src/engine/Cutter.h",
+            "products/livecut-redux/tests/engine/DrumLoop.h",
+            "products/tract-form/engine/include/tf/engine.h",
+            "cmake/StudioDependencies.cmake",
+        ):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path])
                 self.assertTrue(plan["research_gain"])
                 self.assertIn("factory", plan["jobs"])
-        for path in ("research/README.md", "products/livecut-redux/src/PluginEditor.cpp",
-                     "products/tract-form/ui/src/editor.cpp", "products/pole-field/engine/src/engine.cpp"):
+        for path in (
+            "research/README.md",
+            "products/livecut-redux/src/PluginEditor.cpp",
+            "products/tract-form/ui/src/editor.cpp",
+            "products/pole-field/engine/src/engine.cpp",
+        ):
             with self.subTest(path=path):
                 self.assertFalse(native.plan_checks(CATALOGUE, [path])["research_gain"])
         self.assertEqual(native.plan_checks(CATALOGUE, ["research/gain/README.md"])["jobs"], ["factory"])
@@ -79,27 +100,45 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("        if: inputs.research_gain || github.event_name != 'pull_request'\n", workflow)
 
     def test_released_name_inputs_run_the_factory_compatibility_tests(self):
-        for path in ("products/valence/docs/parameters.json", "products/datum/presets/Kick.json",
-                     "products/datum/core/include/dt/renamed.h"):
+        for path in (
+            "products/valence/docs/parameters.json",
+            "products/datum/presets/Kick.json",
+            "products/datum/core/include/dt/renamed.h",
+        ):
             with self.subTest(path=path):
-                self.assertIn("factory", native.plan_checks(CATALOGUE, [path], event="merge_group")["jobs"],
-                              "Run test_released_names.py whenever a shipped name could stop loading")
+                self.assertIn(
+                    "factory",
+                    native.plan_checks(CATALOGUE, [path], event="merge_group")["jobs"],
+                    "Run test_released_names.py whenever a shipped name could stop loading",
+                )
 
     def test_lesson_sources_run_the_websites_line_checks(self):
-        for path in ("products/tract-form/tests/engine/TruthTests.cpp", "modules/dsp/tests/CurveTests.cpp",
-                     "products/aperture/engine/src/engine.cpp"):
+        for path in (
+            "products/tract-form/tests/engine/TruthTests.cpp",
+            "modules/dsp/tests/CurveTests.cpp",
+            "products/aperture/engine/src/engine.cpp",
+        ):
             for event in native.EVENTS:
                 with self.subTest(path=path, event=event):
-                    self.assertIn("website", native.plan_checks(CATALOGUE, [path], event=event)["jobs"],
-                                  "Run web/tests/learn.test.ts when a source quoted by a lesson changes")
+                    self.assertIn(
+                        "website",
+                        native.plan_checks(CATALOGUE, [path], event=event)["jobs"],
+                        "Run web/tests/learn.test.ts when a source quoted by a lesson changes",
+                    )
 
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
-        built = re.findall(r'add_subdirectory\("\$\{STUDIO_ROOT\}/products/([^"/]+)"', (showcase / "CMakeLists.txt").read_text())
+        built = re.findall(
+            r'add_subdirectory\("\$\{STUDIO_ROOT\}/products/([^"/]+)"', (showcase / "CMakeLists.txt").read_text()
+        )
         rendered = re.findall(r'\{"([^"]+)", render\w+Clips\}', (showcase / "render_showcase.cpp").read_text())
         script = ast.parse((showcase / "build_showcase.py").read_text())
-        imported = [alias.name for node in script.body if isinstance(node, ast.ImportFrom) and node.module == "native"
-                    for alias in node.names]
+        imported = [
+            alias.name
+            for node in script.body
+            if isinstance(node, ast.ImportFrom) and node.module == "native"
+            for alias in node.names
+        ]
         self.assertEqual(tuple(built), native.SHOWCASE_PRODUCTS)
         self.assertEqual(tuple(rendered), native.SHOWCASE_PRODUCTS)
         self.assertIn("SHOWCASE_PRODUCTS", imported)
@@ -111,32 +150,51 @@ class NativeQualityTests(unittest.TestCase):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
         match = re.search(r"git-clang-format(?:-\d+)? .*? -- (.*?) \\$", workflow, re.M)
         self.assertIsNotNone(
-            match, "native.yml's format job no longer has a 'git-clang-format ... -- <trees> \\' line; "
-                   "update this test to read its pathspec")
+            match,
+            "native.yml's format job no longer has a 'git-clang-format ... -- <trees> \\' line; "
+            "update this test to read its pathspec",
+        )
+        assert match is not None
         pathspec = match.group(1).split()
         self.assertEqual(
-            pathspec, [tree.rstrip("/") for tree in native.FORMATTED],
+            pathspec,
+            [tree.rstrip("/") for tree in native.FORMATTED],
             ".github/workflows/native.yml's git-clang-format pathspec and FORMATTED in factory/quality/native.py "
-            "must list the same trees; edit one to match the other")
+            "must list the same trees; edit one to match the other",
+        )
 
     def test_a_pull_requests_run_ends_after_studio_pr_checks(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        jobs = dict(re.findall(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", workflow[workflow.index("\njobs:\n"):], re.S))
-        required, = [job for job, body in jobs.items() if re.search(r"^    name: Studio PR checks$", body, re.M)]
-        after = [job for job, body in jobs.items()
-                 if re.search(rf"^    needs: (?:{required}|\[[^\]]*\b{required}\b[^\]]*\])$", body, re.M)
-                 and not re.search(r"^    if: .*event_name != 'pull_request'|^    if: .*event_name == '(?!pull_request)",
-                                   jobs[job], re.M)]
-        self.assertTrue(after, "GitHub decides whether to auto-merge as a pull request's checks finish, and can read "
-                               "Studio PR checks as still running for seconds after it passes, then never tries "
-                               "again. Keep a job in native.yml that needs it and runs on pull_request, so the run "
-                               "ends after its result has settled.")
+        jobs = dict(
+            re.findall(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", workflow[workflow.index("\njobs:\n") :], re.S)
+        )
+        (required,) = [job for job, body in jobs.items() if re.search(r"^    name: Studio PR checks$", body, re.M)]
+        after = [
+            job
+            for job, body in jobs.items()
+            if re.search(rf"^    needs: (?:{required}|\[[^\]]*\b{required}\b[^\]]*\])$", body, re.M)
+            and not re.search(
+                r"^    if: .*event_name != 'pull_request'|^    if: .*event_name == '(?!pull_request)", jobs[job], re.M
+            )
+        ]
+        self.assertTrue(
+            after,
+            "GitHub decides whether to auto-merge as a pull request's checks finish, and can read "
+            "Studio PR checks as still running for seconds after it passes, then never tries "
+            "again. Keep a job in native.yml that needs it and runs on pull_request, so the run "
+            "ends after its result has settled.",
+        )
 
     def test_linux_only_inputs_rebuild_every_product_on_ubuntu_alone(self):
         for path in sorted(native.LINUX_TOOLCHAIN):
             with self.subTest(path=path):
                 plan = native.plan_checks(self.products, [path])
-                self.assertEqual(plan["jobs"], ["ubuntu", "factory"] if path.startswith("factory/") else ["ubuntu"])
+                expected = ["ubuntu"]
+                if path.endswith(".py"):
+                    expected.append("python")
+                if path.startswith("factory/"):
+                    expected.append("factory")
+                self.assertEqual(plan["jobs"], expected)
                 self.assertEqual(plan["products"], self.products)
                 self.assertEqual((plan["macos"], plan["windows"]), ([], []))
         for path in ("cmake/apt-install.sh", ".github/actions/apt-packages/action.yml"):
@@ -144,7 +202,9 @@ class NativeQualityTests(unittest.TestCase):
                 apt = native.plan_checks(self.products, [path])
                 self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "website", "factory"])
                 self.assertEqual((apt["macos"], apt["windows"]), ([], []))
-                self.assertEqual(native.refresh_checks(self.products, [path])["jobs"], ["ubuntu", "realtime", "modules"])
+                self.assertEqual(
+                    native.refresh_checks(self.products, [path])["jobs"], ["ubuntu", "realtime", "modules"]
+                )
 
     def test_header_checks_consumers_and_source_change_only_checks_its_translation_unit(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
@@ -156,62 +216,89 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_on_a_pull_request_a_header_checks_only_the_units_that_read_it(self):
         sources = {"products/p/src/a.cpp", "products/p/src/b.cpp", "modules/dsp/tests/Gain.cpp"}
-        depends = {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h", "modules/dsp/include/gain.h"},
-                   "products/p/src/b.cpp": {"products/p/src/b.cpp", "modules/dsp/third_party/hiir/x.h"},
-                   "modules/dsp/tests/Gain.cpp": {"modules/dsp/tests/Gain.cpp", "modules/dsp/include/gain.h"}}
+        depends = {
+            "products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h", "modules/dsp/include/gain.h"},
+            "products/p/src/b.cpp": {"products/p/src/b.cpp", "modules/dsp/third_party/hiir/x.h"},
+            "modules/dsp/tests/Gain.cpp": {"modules/dsp/tests/Gain.cpp", "modules/dsp/include/gain.h"},
+        }
+
         def check(*changes):
             return native.lint_inputs("p", sources, list(changes), depends)
+
         self.assertEqual(check("products/p/src/a.h"), {"products/p/src/a.cpp"})
         self.assertEqual(check("modules/dsp/include/gain.h"), {"products/p/src/a.cpp", "modules/dsp/tests/Gain.cpp"})
         self.assertEqual(check("modules/dsp/third_party/hiir/x.h"), {"products/p/src/b.cpp"})
-        self.assertEqual(check("products/p/src/b.cpp", "web/a.ts", "studio.json", "products/p/presets/A.json"),
-                         {"products/p/src/b.cpp"})
+        self.assertEqual(
+            check("products/p/src/b.cpp", "web/a.ts", "studio.json", "products/p/presets/A.json"),
+            {"products/p/src/b.cpp"},
+        )
         # The lint driver's selection is native.py's own tests' to check.
         self.assertEqual(check("factory/quality/native.py"), set())
         # What sets every unit's flags, or what every check reads, checks them all: native.yml names the clang and
         # clang-tidy, so a version bump is checked before it reaches main.
-        for path in ("products/p/CMakeLists.txt", "cmake/StudioProject.cmake", "cmake/Product.h.in",
-                     "cmake/native-presets.json", "modules/dsp/CMakeLists.txt", ".clang-tidy", "cmake/RunTidy.cmake",
-                     "cmake/ubuntu-26.04-packages.txt", ".github/workflows/native.yml",
-                     ".github/actions/ubuntu-product/action.yml"):
+        for path in (
+            "products/p/CMakeLists.txt",
+            "cmake/StudioProject.cmake",
+            "cmake/Product.h.in",
+            "cmake/native-presets.json",
+            "modules/dsp/CMakeLists.txt",
+            ".clang-tidy",
+            "cmake/RunTidy.cmake",
+            "cmake/ubuntu-26.04-packages.txt",
+            ".github/workflows/native.yml",
+            ".github/actions/ubuntu-product/action.yml",
+        ):
             with self.subTest(path=path):
                 self.assertEqual(check(path), sources)
         self.assertEqual(check("products/other/CMakeLists.txt"), set())
         # A unit Ninja has no record of is checked when any header changes.
         partial = {s: d for s, d in depends.items() if s != "products/p/src/b.cpp"}
-        self.assertEqual(native.lint_inputs("p", sources, ["products/p/src/a.h"], partial),
-                         {"products/p/src/a.cpp", "products/p/src/b.cpp"})
+        self.assertEqual(
+            native.lint_inputs("p", sources, ["products/p/src/a.h"], partial),
+            {"products/p/src/a.cpp", "products/p/src/b.cpp"},
+        )
 
     def test_build_depends_reads_ninjas_deps_log_into_repository_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             build = root / "products/p/build/ci"
             build.mkdir(parents=True)
-            listing = ("src/CMakeFiles/a.dir/a.cpp.o: #deps 3, deps mtime 1 (VALID)\n"
-                       "    ../../src/a.cpp\n    ../../../../modules/dsp/include/gain.h\n    /usr/include/stdio.h\n\n"
-                       "src/CMakeFiles/t.dir/a.cpp.o: #deps 1, deps mtime 1 (VALID)\n    ../../src/a.h\n\n")
+            listing = (
+                "src/CMakeFiles/a.dir/a.cpp.o: #deps 3, deps mtime 1 (VALID)\n"
+                "    ../../src/a.cpp\n    ../../../../modules/dsp/include/gain.h\n    /usr/include/stdio.h\n\n"
+                "src/CMakeFiles/t.dir/a.cpp.o: #deps 1, deps mtime 1 (VALID)\n    ../../src/a.h\n\n"
+            )
             ran = []
 
             def fake(command, **kwargs):
                 ran.append(command)
                 return subprocess.CompletedProcess(command, 0, listing, "")
-            outputs = {"products/p/src/a.cpp": {str(build / "src/CMakeFiles/a.dir/a.cpp.o"),
-                                                str(build / "src/CMakeFiles/t.dir/a.cpp.o")},
-                       "products/p/src/b.cpp": {str(build / "src/CMakeFiles/b.dir/b.cpp.o")}}
+
+            outputs = {
+                "products/p/src/a.cpp": {
+                    str(build / "src/CMakeFiles/a.dir/a.cpp.o"),
+                    str(build / "src/CMakeFiles/t.dir/a.cpp.o"),
+                },
+                "products/p/src/b.cpp": {str(build / "src/CMakeFiles/b.dir/b.cpp.o")},
+            }
             with unittest.mock.patch("subprocess.run", fake):
                 depends = native.build_depends(build, outputs, root=root, ninja="ninja")
             self.assertEqual(ran, [["ninja", "-C", str(build), "-t", "deps"]])
-            self.assertEqual(depends, {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h",
-                                                                "modules/dsp/include/gain.h"}})
+            self.assertEqual(
+                depends,
+                {"products/p/src/a.cpp": {"products/p/src/a.cpp", "products/p/src/a.h", "modules/dsp/include/gain.h"}},
+            )
             with unittest.mock.patch("subprocess.run", side_effect=OSError("no ninja")):
                 self.assertIsNone(native.build_depends(build, outputs, root=root, ninja="ninja"))
 
     def test_one_product_of_a_run_checks_the_shared_modules_units(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            cmake = {"editor": "hba_product_setup(ED)\nhba_product_plugin(ED ui plugin)\n",
-                     "filter": "hba_product_setup(FL)\nhba_product_plugin(FL ui plugin)\n",
-                     "tool": "hba_product_setup(TL)\nadd_subdirectory(app)\n"}
+            cmake = {
+                "editor": "hba_product_setup(ED)\nhba_product_plugin(ED ui plugin)\n",
+                "filter": "hba_product_setup(FL)\nhba_product_plugin(FL ui plugin)\n",
+                "tool": "hba_product_setup(TL)\nadd_subdirectory(app)\n",
+            }
             for product, text in cmake.items():
                 (root / "products" / product).mkdir(parents=True)
                 (root / "products" / product / "CMakeLists.txt").write_text(text)
@@ -223,32 +310,41 @@ class NativeQualityTests(unittest.TestCase):
         build = "/work/products/filter/build/ci"
         kit = f"{build}/studio-visage-ui/CMakeFiles/hba_studio_kit.dir"
         ui = f"{build}/studio-visage-ui/CMakeFiles/hba_visage_ui.dir"
-        outputs = {"products/filter/src/a.cpp": {f"{build}/plugin/CMakeFiles/Filter.dir/src/a.cpp.o"},
-                   "modules/visage-ui/src/kit/tip.cpp": {f"{kit}/src/kit/tip.cpp.o"},
-                   "modules/visage-ui/src/movement_edit.cpp": {f"{ui}/src/movement_edit.cpp.o"},
-                   "modules/plugin-host/testing/clap_probe.cpp":
-                       {f"{build}/CMakeFiles/hba_clap_probe.dir/clap_probe.cpp.o"},
-                   # The plug-in's own target compiles the host's sources with the product's JucePlugin_ definitions.
-                   "modules/plugin-host/src/system_trash.cpp":
-                       {f"{build}/plugin/CMakeFiles/Filter.dir/system_trash.cpp.o"},
-                   "modules/plugin-host/tests/UndoTests.cpp":
-                       {f"{build}/tests/CMakeFiles/hba_program_tests.dir/UndoTests.cpp.o"},
-                   "modules/dsp/tests/FilterTests.cpp": {f"{build}/tests/CMakeFiles/filter-tests.dir/FilterTests.cpp.o"},
-                   # One file in two compile contexts: the shared one and the product's.
-                   "modules/visage-ui/src/kit/text.cpp": {f"{kit}/src/kit/text.cpp.o",
-                                                          f"{build}/plugin/CMakeFiles/Filter.dir/text.cpp.o"},
-                   "modules/visage-ui/src/kit/hit.cpp": {f"{kit}/src/kit/hit.cpp.o"},
-                   "modules/visage-ui/src/kit/play.cpp": set()}
+        outputs = {
+            "products/filter/src/a.cpp": {f"{build}/plugin/CMakeFiles/Filter.dir/src/a.cpp.o"},
+            "modules/visage-ui/src/kit/tip.cpp": {f"{kit}/src/kit/tip.cpp.o"},
+            "modules/visage-ui/src/movement_edit.cpp": {f"{ui}/src/movement_edit.cpp.o"},
+            "modules/plugin-host/testing/clap_probe.cpp": {f"{build}/CMakeFiles/hba_clap_probe.dir/clap_probe.cpp.o"},
+            # The plug-in's own target compiles the host's sources with the product's JucePlugin_ definitions.
+            "modules/plugin-host/src/system_trash.cpp": {f"{build}/plugin/CMakeFiles/Filter.dir/system_trash.cpp.o"},
+            "modules/plugin-host/tests/UndoTests.cpp": {
+                f"{build}/tests/CMakeFiles/hba_program_tests.dir/UndoTests.cpp.o"
+            },
+            "modules/dsp/tests/FilterTests.cpp": {f"{build}/tests/CMakeFiles/filter-tests.dir/FilterTests.cpp.o"},
+            # One file in two compile contexts: the shared one and the product's.
+            "modules/visage-ui/src/kit/text.cpp": {
+                f"{kit}/src/kit/text.cpp.o",
+                f"{build}/plugin/CMakeFiles/Filter.dir/text.cpp.o",
+            },
+            "modules/visage-ui/src/kit/hit.cpp": {f"{kit}/src/kit/hit.cpp.o"},
+            "modules/visage-ui/src/kit/play.cpp": set(),
+        }
         units = set(outputs) | {"modules/visage-ui/src/kit/shell.cpp"}
-        depends = {unit: {unit, "products/filter/build/ci/_deps/visage-build/include/visage/ui.h"}
-                   for unit in units if unit != "modules/visage-ui/src/kit/tip.cpp"}
+        depends = {
+            unit: {unit, "products/filter/build/ci/_deps/visage-build/include/visage/ui.h"}
+            for unit in units
+            if unit != "modules/visage-ui/src/kit/tip.cpp"
+        }
         depends["modules/visage-ui/src/kit/hit.cpp"].add("products/filter/build/ci/plugin/studio/Product.h")
         depends["modules/visage-ui/src/kit/tip.cpp"] = {"modules/visage-ui/src/kit/tip.cpp"}
         # The shared product checks only what a studio-wide target compiles the same way in every product. A unit the
         # product's own targets compile, one read its generated identity, and one with no recorded object or
         # dependencies stay the product's.
-        shared = {"modules/visage-ui/src/kit/tip.cpp", "modules/visage-ui/src/movement_edit.cpp",
-                  "modules/plugin-host/testing/clap_probe.cpp"}
+        shared = {
+            "modules/visage-ui/src/kit/tip.cpp",
+            "modules/visage-ui/src/movement_edit.cpp",
+            "modules/plugin-host/testing/clap_probe.cpp",
+        }
         self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, depends), shared)
         self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, {}), set())
         self.assertEqual(native.checked_elsewhere("filter", units, "editor", {}, depends), set())
@@ -260,10 +356,13 @@ class NativeQualityTests(unittest.TestCase):
         self.assertTrue(native.builds_plugin_modules(plan["lint_shared"]))
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
         self.assertIn("      lint_shared: ${{ steps.plan.outputs.lint_shared }}\n", workflow)
-        ubuntu = workflow[workflow.index("\n  ubuntu:\n"):workflow.index("\n  realtime:\n")]
-        self.assertIn("      HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}\n", ubuntu,
-                      "Name the plan's lint_shared to every product of the Ubuntu job, or each checks the shared "
-                      "modules' units again")
+        ubuntu = workflow[workflow.index("\n  ubuntu:\n") : workflow.index("\n  realtime:\n")]
+        self.assertIn(
+            "      HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}\n",
+            ubuntu,
+            "Name the plan's lint_shared to every product of the Ubuntu job, or each checks the shared "
+            "modules' units again",
+        )
 
     def test_the_shared_lint_product_builds_every_studio_wide_target(self):
         # A unit leaves a product's clang-tidy check only for a target the run's shared lint product builds too: one
@@ -271,19 +370,26 @@ class NativeQualityTests(unittest.TestCase):
         studio = native.cmake_text(native.ROOT / "modules") + native.cmake_text(native.ROOT / "cmake")
         for target in sorted(native.SHARED_LINT_TARGETS):
             with self.subTest(target=target):
-                self.assertRegex(studio, rf"add_(?:library|executable)\(\s*{target}\b",
-                                 f"{target} is in native.SHARED_LINT_TARGETS but no CMake under modules/ or cmake/ defines "
-                                 "it: list only targets every product that builds the plug-in modules compiles alike")
+                self.assertRegex(
+                    studio,
+                    rf"add_(?:library|executable)\(\s*{target}\b",
+                    f"{target} is in native.SHARED_LINT_TARGETS but no CMake under modules/ or cmake/ defines "
+                    "it: list only targets every product that builds the plug-in modules compiles alike",
+                )
                 links = re.findall(rf"target_link_libraries\(\s*{target}\b([^)]*)\)", studio)
-                self.assertFalse([line for line in links if "hba_studio_ui" in line],
-                                 f"{target} links hba_studio_ui, whose studio/Product.h is each product's own: take it "
-                                 "out of native.SHARED_LINT_TARGETS")
+                self.assertFalse(
+                    [line for line in links if "hba_studio_ui" in line],
+                    f"{target} links hba_studio_ui, whose studio/Product.h is each product's own: take it "
+                    "out of native.SHARED_LINT_TARGETS",
+                )
 
     def test_only_pull_requests_limit_clang_tidy_to_changed_units(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        self.assertEqual([line.strip() for line in workflow.splitlines() if "lint_base=" in line],
-                         ['if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi'],
-                         "Pass no lint base in the merge queue or on main so clang-tidy checks every translation unit")
+        self.assertEqual(
+            [line.strip() for line in workflow.splitlines() if "lint_base=" in line],
+            ['if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi'],
+            "Pass no lint base in the merge queue or on main so clang-tidy checks every translation unit",
+        )
         self.assertIn("      lint_base: ${{ steps.plan.outputs.lint_base }}\n", workflow)
         self.assertNotIn("quality-base: ${{ needs.plan.outputs.base }}", workflow)
 
@@ -291,22 +397,35 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.plan_checks(self.products, ["README.md"])["jobs"], [])
         self.assertEqual(native.plan_checks(self.products, ["web/src/index.ts"])["jobs"], ["website"])
         # The website's tests read these files from outside web/.
-        for path in ("products/cutline/presets/99 New.json", "products/cutline/fills/new.json",
-                     "products/pole-field/core/src/factory_cubes_data.cpp",
-                     "products/pole-field/engine/src/pole_zero.h", "modules/dsp/include/hba/dsp/adaa.h",
-                     "products/datum/ui/src/theme.h", "products/datum/LICENSE", "factory/release/store.py",
-                     "factory/release/linux.sh", "factory/release/linux-bundle.sh",
-                     "factory/release/fixtures/store/answer.json", "modules/core/include/hba/core/history.h",
-                     "cmake/Product.h.in", "factory/catalog.py",
-                     "modules/core/include/hba/core/mutate.h", "products/datum/plugin/src/PluginProcessor.h",
-                     "products/datum/plugin/src/Presets.cpp", "products/datum/core/include/dt/params.h"):
+        for path in (
+            "products/cutline/presets/99 New.json",
+            "products/cutline/fills/new.json",
+            "products/pole-field/core/src/factory_cubes_data.cpp",
+            "products/pole-field/engine/src/pole_zero.h",
+            "modules/dsp/include/hba/dsp/adaa.h",
+            "products/datum/ui/src/theme.h",
+            "products/datum/LICENSE",
+            "factory/release/store.py",
+            "factory/release/linux.sh",
+            "factory/release/linux-bundle.sh",
+            "factory/release/fixtures/store/answer.json",
+            "modules/core/include/hba/core/history.h",
+            "cmake/Product.h.in",
+            "factory/catalog.py",
+            "modules/core/include/hba/core/mutate.h",
+            "products/datum/plugin/src/PluginProcessor.h",
+            "products/datum/plugin/src/Presets.cpp",
+            "products/datum/core/include/dt/params.h",
+        ):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
-        self.assertEqual(native.plan_checks(self.products, ["products/datum/LICENSE"])["jobs"],
-                         ["website", "factory"])
-        self.assertEqual(native.plan_checks(self.products, ["factory/release/release.py"])["jobs"],
-                         ["website", "factory"])
-        self.assertEqual(native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"],
-                         ["website", "factory"])
+        self.assertEqual(native.plan_checks(self.products, ["products/datum/LICENSE"])["jobs"], ["website", "factory"])
+        self.assertEqual(
+            native.plan_checks(self.products, ["factory/release/release.py"])["jobs"], ["python", "website", "factory"]
+        )
+        self.assertEqual(
+            native.plan_checks(self.products, ["products/pole-field/docs/releases/2.md"])["jobs"],
+            ["website", "factory"],
+        )
         plan = native.plan_checks(self.products, ["products/future-instrument/core/new.cpp"])
         self.assertEqual(plan["products"], ["future-instrument"])
         self.assertEqual(plan["macos"], ["future-instrument"])
@@ -324,10 +443,15 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
 
     def test_a_change_to_a_manual_or_requirements_input_runs_the_website(self):
-        for path in ("products/datum/README.md", "products/datum/plugin/src/PluginModel.cpp",
-                     "products/livecut-redux/src/PluginModel.cpp", "products/cutline/plugin/src/Presets.h",
-                     "products/livecut-redux/src/Presets.h", "modules/plugin-host/include/hba/host/studio_preset_bank.h",
-                     "factory/release/pluginval.sh"):
+        for path in (
+            "products/datum/README.md",
+            "products/datum/plugin/src/PluginModel.cpp",
+            "products/livecut-redux/src/PluginModel.cpp",
+            "products/cutline/plugin/src/Presets.h",
+            "products/livecut-redux/src/Presets.h",
+            "modules/plugin-host/include/hba/host/studio_preset_bank.h",
+            "factory/release/pluginval.sh",
+        ):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path], event="pull_request")
                 self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
@@ -340,8 +464,11 @@ class NativeQualityTests(unittest.TestCase):
         file = root / path
         file.parent.mkdir(exist_ok=True, parents=True)
         file.write_text(json.dumps(before))
-        for args in (["init", "-q"], ["add", path], ["-c", "user.name=test", "-c", "user.email=test@example.com",
-                                                    "commit", "-qm", "base"]):
+        for args in (
+            ["init", "-q"],
+            ["add", path],
+            ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "base"],
+        ):
             subprocess.run(["git", *args], cwd=root, check=True)
         file.write_text(json.dumps(after))
         return root
@@ -353,26 +480,44 @@ class NativeQualityTests(unittest.TestCase):
         identity = native.catalog.studio()
         identity["products"]["datum"]["bundle"] += ".new"
         added = native.catalog.studio()
-        added["products"]["new-synth"] = dict(studio["products"]["datum"], name="New Synth",
-                                               bundle="studio.new", pluginCode="Nsyn")
+        added["products"]["new-synth"] = {
+            **studio["products"]["datum"],
+            "name": "New Synth",
+            "bundle": "studio.new",
+            "pluginCode": "Nsyn",
+        }
         retired = native.catalog.studio()
-        retired["archive"]["datum"] = dict(retired["products"].pop("datum"), finalRelease="datum/v1.0.0",
-                                            retired="2026-12-14")
+        datum_old = retired["products"].pop("datum")
+        retired["archive"]["datum"] = {
+            "name": datum_old["name"],
+            "bundle": datum_old["bundle"],
+            "manufacturerCode": datum_old["manufacturerCode"],
+            "pluginCode": datum_old["pluginCode"],
+            "license": datum_old["license"],
+            "finalRelease": "datum/v1.0.0",
+            "retired": "2026-12-14",
+        }
         pair = native.catalog.studio()
         pair["products"]["datum"]["name"] = "New Datum"
-        pair["products"]["afterbar"]["companions"] = {"Link": {"name": "Link", "bundle": "a.link", "pluginCode": "Link"}}
+        pair["products"]["afterbar"]["companions"] = {
+            "Link": {"name": "Link", "bundle": "a.link", "pluginCode": "Link"}
+        }
         for before, after, more, selected in (
-                (previous, studio, [], ["afterbar"]), (studio, identity, [], ["datum"]),
-                (studio, added, [], ["new-synth"]), (studio, retired, [], []),
-                (studio, pair, [], ["datum", "afterbar"]),
-                (previous, studio, ["products/datum/tests/test.cpp"], ["datum", "afterbar"]),
-                (previous, studio, ["products/vernier/core/include/vn/filter.h"], ["diptych", "vernier", "afterbar"])):
+            (previous, studio, [], ["afterbar"]),
+            (studio, identity, [], ["datum"]),
+            (studio, added, [], ["new-synth"]),
+            (studio, retired, [], []),
+            (studio, pair, [], ["datum", "afterbar"]),
+            (previous, studio, ["products/datum/tests/test.cpp"], ["datum", "afterbar"]),
+            (previous, studio, ["products/vernier/core/include/vn/filter.h"], ["diptych", "vernier", "afterbar"]),
+        ):
             root = self.record_fixture("studio.json", before, after)
             plans = {}
             for event in native.EVENTS:
                 with self.subTest(event=event, selected=selected):
-                    plan = native.plan_checks(list(native.catalog.products(root)), ["studio.json", *more],
-                                              root=root, event=event, base="HEAD")
+                    plan = native.plan_checks(
+                        list(native.catalog.products(root)), ["studio.json", *more], root=root, event=event, base="HEAD"
+                    )
                     plans[event] = plan
                     self.assertCountEqual(plan["products"], selected)
                     platforms = event != "pull_request" and selected
@@ -384,18 +529,32 @@ class NativeQualityTests(unittest.TestCase):
                         jobs += ["realtime", "windows", "macos"]
                     elif selected:
                         jobs.append("windows")
-                    self.assertEqual(set(plan["jobs"]), set(jobs + ["website", "factory"]))
+                    self.assertEqual(set(plan["jobs"]), {*jobs, "python", "website", "factory"})
             self.assertEqual(plans["merge_group"], plans["main"])
 
     def test_catalogue_needs_complete_comparable_records(self):
         studio = native.catalog.studio()
-        for old in (dict(studio, publisher="Other"), dict(studio, unknown=True), dict(studio, products=[]),
-                    dict(studio, products={"afterbar": {}}), dict(studio, archive={"ligature": None}), None):
+        for old in (
+            dict(studio, publisher="Other"),
+            dict(studio, unknown=True),
+            dict(studio, products=[]),
+            dict(studio, products={"afterbar": {}}),
+            dict(studio, archive={"ligature": None}),
+            None,
+        ):
             root = self.record_fixture("studio.json", old, studio)
             plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")
             self.assertEqual(plan["products"], CATALOGUE)
-        broken = native.catalog.studio()
-        broken["products"]["datum"]["companions"] = {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}}
+        broken = {
+            **studio,
+            "products": {
+                **studio["products"],
+                "datum": {
+                    **studio["products"]["datum"],
+                    "companions": {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}},
+                },
+            },
+        }
         root = self.record_fixture("studio.json", studio, broken)
         self.assertEqual(native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="HEAD")["products"], CATALOGUE)
         plan = native.plan_checks(CATALOGUE, ["studio.json"], root=root, base="missing")
@@ -415,14 +574,15 @@ class NativeQualityTests(unittest.TestCase):
         tract = dict(strike, product="tract-form", test="sweep", seconds=120)
         pair = [strike, tract]
         for before, after, extra, selected in (
-                ([strike], pair, [], ["tract-form"]),
-                (pair, [tract], [], ["strike-body"]),
-                (pair, [dict(strike, seconds=210), dict(tract, seconds=300)], [], ["tract-form", "strike-body"]),
-                (pair, [dict(strike, product="datum"), tract], [], ["strike-body", "datum"]),
-                (pair, [strike, dict(tract, test="another sweep")], [], ["tract-form"]),
-                (pair, [dict(strike, reason="Every preset"), tract], [], ["strike-body"]),
-                (pair, [tract, strike], [], []),
-                (pair, [tract], ["products/datum/engine/src/Voice.cpp"], ["strike-body", "datum"])):
+            ([strike], pair, [], ["tract-form"]),
+            (pair, [tract], [], ["strike-body"]),
+            (pair, [dict(strike, seconds=210), dict(tract, seconds=300)], [], ["tract-form", "strike-body"]),
+            (pair, [dict(strike, product="datum"), tract], [], ["strike-body", "datum"]),
+            (pair, [strike, dict(tract, test="another sweep")], [], ["tract-form"]),
+            (pair, [dict(strike, reason="Every preset"), tract], [], ["strike-body"]),
+            (pair, [tract, strike], [], []),
+            (pair, [tract], ["products/datum/engine/src/Voice.cpp"], ["strike-body", "datum"]),
+        ):
             root = self.record_fixture(path, {"allowance": before}, {"allowance": after})
             plans = {}
             for event in native.EVENTS:
@@ -446,14 +606,20 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_catalogue_and_budget_selections_add_up_and_both_need_a_readable_base(self):
         path = "cmake/test-budget/allowance.json"
-        root = self.record_fixture(path, {"allowance": []}, {"allowance": [
-            {"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}]})
+        root = self.record_fixture(
+            path,
+            {"allowance": []},
+            {"allowance": [{"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}]},
+        )
         studio = native.catalog.studio()
         file = root / "studio.json"
         file.write_text(json.dumps(studio))
         subprocess.run(["git", "add", "studio.json"], cwd=root, check=True)
-        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
-                        "commit", "-qm", "catalogue"], cwd=root, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "catalogue"],
+            cwd=root,
+            check=True,
+        )
         studio["products"]["afterbar"]["bundle"] += ".new"
         file.write_text(json.dumps(studio))
         for event in native.EVENTS:
@@ -468,7 +634,11 @@ class NativeQualityTests(unittest.TestCase):
     def test_budget_interpreter_and_presets_stay_shared(self):
         path = "cmake/test-budget/allowance.json"
         root = self.record_fixture(path, {"allowance": []}, {"allowance": []})
-        for shared in ("cmake/test-budget/CMakeLists.txt", "cmake/native-test-presets.json", "cmake/native-presets.json"):
+        for shared in (
+            "cmake/test-budget/CMakeLists.txt",
+            "cmake/native-test-presets.json",
+            "cmake/native-presets.json",
+        ):
             for event in native.EVENTS:
                 plan = native.plan_checks(CATALOGUE, [path, shared], root=root, event=event, base="HEAD")
                 self.assertEqual(plan, native.plan_checks(CATALOGUE, [shared], event=event))
@@ -478,9 +648,26 @@ class NativeQualityTests(unittest.TestCase):
         path = "cmake/test-budget/allowance.json"
         row = {"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}
         good = {"allowance": [row]}
-        for bad in (None, {}, {"allowance": {}}, dict(good, unknown=[]), {"allowance": [row, row]},
-                    *({"allowance": [value]} for value in (None, {}, dict(row, extra=True), dict(row, product="gone"),
-                        dict(row, test=""), dict(row, reason=" "), dict(row, seconds=True), dict(row, seconds=-1)))):
+        for bad in (
+            None,
+            {},
+            {"allowance": {}},
+            dict(good, unknown=[]),
+            {"allowance": [row, row]},
+            *(
+                {"allowance": [value]}
+                for value in (
+                    None,
+                    {},
+                    dict(row, extra=True),
+                    dict(row, product="gone"),
+                    dict(row, test=""),
+                    dict(row, reason=" "),
+                    dict(row, seconds=True),
+                    dict(row, seconds=-1),
+                )
+            ),
+        ):
             root = self.record_fixture(path, good, bad)
             with self.subTest(bad=bad), unittest.mock.patch("sys.stderr") as warning:
                 plan = native.plan_checks(CATALOGUE, [path], root=root, base="HEAD")
@@ -506,9 +693,16 @@ class NativeQualityTests(unittest.TestCase):
         old = b"project(Synth VERSION 1.0.0 LANGUAGES C CXX)\nset(SIZE 8)\n"
         new = old.replace(b"1.0.0", b"1.1.2")
         self.assertTrue(native.only_project_version_changed(old, new))
-        for other in (old, b"", new + b"# comment\n", new.replace(b"Synth", b"Synth2"),
-                      new.replace(b"C CXX", b"C"), new.replace(b"SIZE 8", b"SIZE 9"),
-                      new.replace(b"1.1.2", b"1.1"), new + new):
+        for other in (
+            old,
+            b"",
+            new + b"# comment\n",
+            new.replace(b"Synth", b"Synth2"),
+            new.replace(b"C CXX", b"C"),
+            new.replace(b"SIZE 8", b"SIZE 9"),
+            new.replace(b"1.1.2", b"1.1"),
+            new + new,
+        ):
             self.assertFalse(native.only_project_version_changed(old, other))
 
     def test_windows_patch_and_test_select_only_their_native_consumers(self):
@@ -563,29 +757,50 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_merge_queue_runs_the_same_checks_as_main_for_the_same_changes(self):
         version = "products/datum/CMakeLists.txt"
-        paths = ("README.md", "web/src/index.ts", "products/livecut-redux/core/audio.cpp",
-                 "products/cutline/tests/plugin/MacAboutTests.mm", "modules/dsp/include/hba/dsp/gain.h",
-                 "modules/plugin-host/src/MacSurface.mm", "modules/plugin-host/tests/windows/CMakeLists.txt",
-                 "modules/plugin-host/tests/MacFileDropTests.mm", "cmake/StudioDependencies.cmake",
-                 "cmake/native-presets.json", "cmake/patches/juce/a.cmake", "cmake/patches/macos/a.patch",
-                 "cmake/patches/windows/a.patch", "cmake/macos-build-tools.sh", ".github/workflows/native.yml",
-                 ".github/workflows/macos-product.yml", "factory/quality/native.py", ".github/workflows/livecut.yml",
-                 "factory/release/pluginval.sh", "factory/release/clap-validator.sh")
+        paths = (
+            "README.md",
+            "web/src/index.ts",
+            "products/livecut-redux/core/audio.cpp",
+            "products/cutline/tests/plugin/MacAboutTests.mm",
+            "modules/dsp/include/hba/dsp/gain.h",
+            "modules/plugin-host/src/MacSurface.mm",
+            "modules/plugin-host/tests/windows/CMakeLists.txt",
+            "modules/plugin-host/tests/MacFileDropTests.mm",
+            "cmake/StudioDependencies.cmake",
+            "cmake/native-presets.json",
+            "cmake/patches/juce/a.cmake",
+            "cmake/patches/macos/a.patch",
+            "cmake/patches/windows/a.patch",
+            "cmake/macos-build-tools.sh",
+            ".github/workflows/native.yml",
+            ".github/workflows/macos-product.yml",
+            "factory/quality/native.py",
+            ".github/workflows/livecut.yml",
+            "factory/release/pluginval.sh",
+            "factory/release/clap-validator.sh",
+        )
         cases = (None, [], [version], [version, "products/datum/ui/src/deck.cpp"], *([p] for p in paths))
         for changes in cases:
             with self.subTest(changes=changes):
                 versions = {version} if changes and version in changes else set()
                 main = native.main_checks(CATALOGUE, changes, versions)
-                self.assertEqual(native.plan_checks(CATALOGUE, changes, versions, event="merge_group"), main,
-                                 "Run every job, product, test and cache refresh selected on main in the merge queue")
+                self.assertEqual(
+                    native.plan_checks(CATALOGUE, changes, versions, event="merge_group"),
+                    main,
+                    "Run every job, product, test and cache refresh selected on main in the merge queue",
+                )
                 self.assertEqual(native.plan_checks(CATALOGUE, changes, versions), main)
 
     def test_a_shared_change_builds_every_product_on_windows_and_macos_in_the_queue(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         engines = ["conduit", "continuum", "aperture", "remanence", "crestline"]
         shared = "modules/plugin-host/include/hba/host/plugin_editor.h"
-        for changes in ([shared], [shared, *(f"products/{p}/engine/a.h" for p in engines)],
-                        [f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE], None):
+        for changes in (
+            [shared],
+            [shared, *(f"products/{p}/engine/a.h" for p in engines)],
+            [f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
+            None,
+        ):
             with self.subTest(changes=changes):
                 queue = native.plan_checks(CATALOGUE, changes, event="merge_group")
                 self.assertEqual(queue["windows"], plugins)
@@ -600,15 +815,24 @@ class NativeQualityTests(unittest.TestCase):
             for event in native.EVENTS:
                 for changed in (False, True):
                     with self.subTest(event=event, changed=changed):
-                        plan = native.plan_checks(CATALOGUE, [path], event=event,
-                                                  keys_changed=lambda p: p == path and changed)
+                        plan = native.plan_checks(
+                            CATALOGUE, [path], event=event, keys_changed=lambda p, c=changed: p == path and c
+                        )
                         self.assertEqual(plan["jobs"], ["macos"] if changed and event != "pull_request" else [])
 
     def test_main_includes_every_job_whose_cache_is_stale(self):
-        cases = (["modules/dsp/include/hba/dsp/svf.h"], ["cmake/native-presets.json"], ["cmake/windows-release.ps1"],
-                 ["cmake/macos-build-tools.sh"], ["web/package-lock.json", "products/datum/engine/a.cpp"],
-                 ["modules/plugin-host/tests/windows/CMakeLists.txt"], ["cmake/patches/windows/a.patch"],
-                 ["products/livecut-redux/core/audio.cpp", "cmake/windows-release.ps1"], ["README.md"], None)
+        cases = (
+            ["modules/dsp/include/hba/dsp/svf.h"],
+            ["cmake/native-presets.json"],
+            ["cmake/windows-release.ps1"],
+            ["cmake/macos-build-tools.sh"],
+            ["web/package-lock.json", "products/datum/engine/a.cpp"],
+            ["modules/plugin-host/tests/windows/CMakeLists.txt"],
+            ["cmake/patches/windows/a.patch"],
+            ["products/livecut-redux/core/audio.cpp", "cmake/windows-release.ps1"],
+            ["README.md"],
+            None,
+        )
         for changes in cases:
             with self.subTest(changes=changes):
                 whole = native.main_checks(CATALOGUE, changes)
@@ -620,22 +844,43 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.main_checks(CATALOGUE, ["README.md"])["jobs"], [])
         everything = native.main_checks(CATALOGUE, None)
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        self.assertEqual((everything["products"], everything["windows"], everything["macos"]),
-                         (CATALOGUE, plugins, native.longest_first(plugins)),
-                         "With no green build to start from, main's build builds every product on every platform")
-        self.assertEqual(everything["jobs"], ["ubuntu", "format", "realtime", "modules", "windows-modules", "windows",
-                                              "macos", "livecut", "website", "factory"])
+        self.assertEqual(
+            (everything["products"], everything["windows"], everything["macos"]),
+            (CATALOGUE, plugins, native.longest_first(plugins)),
+            "With no green build to start from, main's build builds every product on every platform",
+        )
+        self.assertEqual(
+            everything["jobs"],
+            [
+                "ubuntu",
+                "format",
+                "python",
+                "realtime",
+                "modules",
+                "windows-modules",
+                "windows",
+                "macos",
+                "livecut",
+                "website",
+                "factory",
+            ],
+        )
         self.assertFalse(everything["livecut_windows_only"])
         self.assertFalse(everything["windows_skip_tests"] or everything["livecut_build_only"])
         editor = ["modules/plugin-host/tests/windows/CMakeLists.txt"]
         self.assertTrue(native.main_checks(CATALOGUE, editor)["windows_editor_only"])
-        self.assertFalse(native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
-                         "A build that refreshes every Windows cache builds Torus Glide whole, shared target included")
+        self.assertFalse(
+            native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
+            "A build that refreshes every Windows cache builds Torus Glide whole, shared target included",
+        )
 
     def test_every_selected_livecut_mac_build_runs_its_tests(self):
         workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
-        self.assertIn("-DLC_BUILD_TESTS=ON\n          cmake --build --preset ci\n          ctest --preset ci\n",
-                      workflow, "Every Livecut build on macOS must run its tests, including cache refreshes")
+        self.assertIn(
+            "-DLC_BUILD_TESTS=ON\n          cmake --build --preset ci\n          ctest --preset ci\n",
+            workflow,
+            "Every Livecut build on macOS must run its tests, including cache refreshes",
+        )
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
@@ -646,8 +891,12 @@ class NativeQualityTests(unittest.TestCase):
                 for key in ("products", "windows", "macos"):
                     self.assertCountEqual(plan[key], own)
                 self.assertFalse(plan["windows_editor_only"])
-        for path in ("products/livecut-redux/core/audio.cpp", ".github/workflows/livecut.yml",
-                     "factory/release/pluginval.sh", "factory/release/clap-validator.sh"):
+        for path in (
+            "products/livecut-redux/core/audio.cpp",
+            ".github/workflows/livecut.yml",
+            "factory/release/pluginval.sh",
+            "factory/release/clap-validator.sh",
+        ):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
                 self.assertIn("livecut", plan["jobs"])
@@ -665,20 +914,46 @@ class NativeQualityTests(unittest.TestCase):
     def test_ordinary_pull_requests_run_linux_checks_and_windows_compile_checks_for_cpp(self):
         sample = set(native.PR_SAMPLE)
         for path, products, jobs, skip_tests, livecut_build_only in (
-                ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format", "windows"], True, False),
-                ("products/datum/presets/init.json", ["datum"], ["ubuntu", "format", "website", "factory"], False, False),
-                ("products/livecut-redux/src/engine/Loops.cpp", ["livecut-redux"],
-                 ["ubuntu", "format", "livecut", "factory"], False, True),
-                ("modules/visage-ui/include/hba/kit/controls.h", CATALOGUE,
-                 ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut"], True, True),
-                ("README.md", [], [], False, False),
-                ("web/src/index.ts", [], ["website"], False, False),
-                ("factory/quality/native.py", CATALOGUE, ["ubuntu", "format", "modules", "website", "factory"],
-                 False, False),
-                ("modules/plugin-host/tests/PresetSaveTests.cpp", [], ["format", "modules", "windows-modules"],
-                 True, False),
-                ("cmake/native-presets.json", CATALOGUE,
-                 ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut", "factory"], True, True)):
+            ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format", "windows"], True, False),
+            ("products/datum/presets/init.json", ["datum"], ["ubuntu", "format", "website", "factory"], False, False),
+            (
+                "products/livecut-redux/src/engine/Loops.cpp",
+                ["livecut-redux"],
+                ["ubuntu", "format", "livecut", "factory"],
+                False,
+                True,
+            ),
+            (
+                "modules/visage-ui/include/hba/kit/controls.h",
+                CATALOGUE,
+                ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut"],
+                True,
+                True,
+            ),
+            ("README.md", [], [], False, False),
+            ("web/src/index.ts", [], ["website"], False, False),
+            (
+                "factory/quality/native.py",
+                CATALOGUE,
+                ["ubuntu", "format", "python", "modules", "website", "factory"],
+                False,
+                False,
+            ),
+            (
+                "modules/plugin-host/tests/PresetSaveTests.cpp",
+                [],
+                ["format", "modules", "windows-modules"],
+                True,
+                False,
+            ),
+            (
+                "cmake/native-presets.json",
+                CATALOGUE,
+                ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut", "factory"],
+                True,
+                True,
+            ),
+        ):
             with self.subTest(path=path):
                 plan = self.pull_request([path])
                 self.assertEqual(plan["jobs"], jobs)
@@ -729,15 +1004,24 @@ class NativeQualityTests(unittest.TestCase):
             return (native.ROOT / "products" / product / path).read_text()
 
         sample = native.PR_SAMPLE
-        self.assertTrue(any("IS_SYNTH TRUE" in text(p, "plugin/CMakeLists.txt") for p in sample),
-                        "PR_SAMPLE must keep an instrument")
-        self.assertTrue(any("IS_SYNTH FALSE" in text(p, "plugin/CMakeLists.txt") and
-                            '.withInput("Sidechain"' in text(p, "plugin/src/PluginProcessor.cpp") for p in sample),
-                        "PR_SAMPLE must keep an effect with a sidechain bus")
+        self.assertTrue(
+            any("IS_SYNTH TRUE" in text(p, "plugin/CMakeLists.txt") for p in sample),
+            "PR_SAMPLE must keep an instrument",
+        )
+        self.assertTrue(
+            any(
+                "IS_SYNTH FALSE" in text(p, "plugin/CMakeLists.txt")
+                and '.withInput("Sidechain"' in text(p, "plugin/src/PluginProcessor.cpp")
+                for p in sample
+            ),
+            "PR_SAMPLE must keep an effect with a sidechain bus",
+        )
         queue = native.plan_checks(CATALOGUE, ["modules/plugin-host/src/MacSurface.mm"], event="merge_group")
         for suite in ("MacAboutTests.mm", "MacFileDropTests.mm"):
-            self.assertTrue(any(suite in text(p, "tests/CMakeLists.txt") for p in queue["macos"]),
-                            f"Build a product that runs {suite} in the merge queue")
+            self.assertTrue(
+                any(suite in text(p, "tests/CMakeLists.txt") for p in queue["macos"]),
+                f"Build a product that runs {suite} in the merge queue",
+            )
 
     def test_windows_toolchains_and_platform_tests_keep_their_pull_request_checks(self):
         shared = "modules/dsp/include/hba/dsp/gain.h"
@@ -758,38 +1042,61 @@ class NativeQualityTests(unittest.TestCase):
             plan = self.pull_request([path])
             self.assertLessEqual({"windows", "realtime"}, set(plan["jobs"]))
             self.assertEqual(plan["products"], native.affected(CATALOGUE, [path]))
-        for path in (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml",
-                     "cmake/patches/macos/visage.patch", "cmake/macos-build-tools.sh"):
+        for path in (
+            ".github/workflows/macos-product.yml",
+            ".github/actions/macos-plugin/action.yml",
+            "cmake/patches/macos/visage.patch",
+            "cmake/macos-build-tools.sh",
+        ):
             self.assertTrue(path.startswith(native.PLATFORM_CI_INPUTS))
             self.assertEqual(self.pull_request([path])["jobs"], [])
-        for path in (".github/workflows/livecut.yml", "factory/release/pluginval.sh",
-                     "factory/release/clap-validator.sh"):
+        for path in (
+            ".github/workflows/livecut.yml",
+            "factory/release/pluginval.sh",
+            "factory/release/clap-validator.sh",
+        ):
             self.assertIn("livecut", self.pull_request([path])["jobs"])
 
     @unittest.skipUnless(shutil.which("jq"), "the required check is a jq program")
     def test_the_required_check_passes_skipped_unselected_jobs_and_fails_anything_selected_that_did_not_succeed(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        body = workflow[workflow.index("\n  required:\n"):workflow.index("\n  settle:\n")]
-        self.assertIn("    name: Studio PR checks\n    if: always()\n", body,
-                      "The protected check must run even after a dependency fails or is cancelled")
+        body = workflow[workflow.index("\n  required:\n") : workflow.index("\n  settle:\n")]
+        self.assertIn(
+            "    name: Studio PR checks\n    if: always()\n",
+            body,
+            "The protected check must run even after a dependency fails or is cancelled",
+        )
         self.assertNotIn("continue-on-error", body)
         program = re.search(r"jq -e '\n(.*?)\n +' <<< \"\$RESULTS\"", body, re.S)
         self.assertIsNotNone(program, "Studio PR checks no longer runs a jq -e program over $RESULTS; update this test")
-        needs = re.search(r"^    needs: \[(.*)\]$", body, re.M).group(1).split(", ")
+        assert program is not None
+        needs_match = re.search(r"^    needs: \[(.*)\]$", body, re.M)
+        assert needs_match is not None
+        needs = needs_match.group(1).split(", ")
 
         def passes(plan, results=None, missing=None):
             results = results or {}
-            run = {job: {"result": results.get(job, "success" if job in plan["jobs"] else "skipped"), "outputs": {}}
-                   for job in needs}
+            run = {
+                job: {"result": results.get(job, "success" if job in plan["jobs"] else "skipped"), "outputs": {}}
+                for job in needs
+            }
             run["plan"] = {"result": results.get("plan", "success"), "outputs": {"jobs": json.dumps(plan["jobs"])}}
             run.pop(missing, None)
-            return subprocess.run(["jq", "-e", program.group(1)], input=json.dumps(run), text=True,
-                                  stdout=subprocess.DEVNULL).returncode == 0
+            return (
+                subprocess.run(
+                    ["jq", "-e", program.group(1)],
+                    input=json.dumps(run),
+                    text=True,
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            )
 
         tests = ["factory/quality/test_performance.py"]
         self.assertTrue(passes(self.pull_request(tests)))
         self.assertFalse(passes(self.pull_request(tests), {"plan": "failure"}))
-        research = self.pull_request(tests + ["research/performance/probe.cpp"])
+        research = self.pull_request([*tests, "research/performance/probe.cpp"])
         self.assertTrue(passes(research))
         self.assertFalse(passes(research, {"format": "failure"}))
 
@@ -799,7 +1106,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertTrue({"windows", "windows-modules", "livecut"} <= set(pull_request["jobs"]))
         self.assertTrue(passes(pull_request), "A pull request whose platform jobs are skipped must pass")
         non_cpp = native.plan_checks(CATALOGUE, ["products/datum/presets/init.json"], event="pull_request")
-        self.assertTrue({"macos", "windows", "windows-modules", "realtime", "livecut"} <= set(needs) - set(non_cpp["jobs"]))
+        self.assertTrue(
+            {"macos", "windows", "windows-modules", "realtime", "livecut"} <= set(needs) - set(non_cpp["jobs"])
+        )
         self.assertTrue(passes(non_cpp), "A non-C++ pull request whose platform jobs are skipped must pass")
         for job in pull_request["jobs"]:
             for result in ("failure", "cancelled", "skipped"):
@@ -820,55 +1129,103 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_each_event_plans_as_itself(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        event = ("          EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') "
-                 "&& github.event_name || 'main' }}\n")
+        event = (
+            "          EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') "
+            "&& github.event_name || 'main' }}\n"
+        )
         self.assertIn(event, workflow)
-        self.assertRegex(workflow[workflow.index(event):], r'\A.*\n(?:.*\n){0,3}.*native\.py plan --base "\$BASE" '
-                                                           r'--event "\$EVENT"',
-                         "native.yml's plan step must pass native.py plan --event the pull request's or the merge "
-                         "queue's own event, and 'main' for every other run")
+        self.assertRegex(
+            workflow[workflow.index(event) :],
+            r'\A.*\n(?:.*\n){0,3}.*native\.py plan --base "\$BASE" '
+            r'--event "\$EVENT"',
+            "native.yml's plan step must pass native.py plan --event the pull request's or the merge "
+            "queue's own event, and 'main' for every other run",
+        )
         self.assertEqual(native.EVENTS, ("pull_request", "merge_group", "main"))
-        triggers = workflow[workflow.index("\non:\n"):workflow.index("\npermissions:\n")]
-        self.assertNotRegex(triggers, r"(?m)^  push:", "Main's build must not start on each merge: measured 2026-12-07, "
-                                                       "it held 14 of the 20 runners while the next pull request's "
-                                                       "checks waited. Keep it on `schedule` and `workflow_dispatch`")
-        self.assertRegex(triggers, r"(?m)^  workflow_dispatch:\n", "Queue watch starts main's build by workflow_dispatch")
-        self.assertNotRegex(triggers, r"(?m)^  schedule:", "Main's build must not run on GitHub's timer: a build it "
-                                                           "started took the account's macOS runners from the merge "
-                                                           "queue. Queue watch starts it (queue_status.py --build-main) "
-                                                           "when the queue is empty or six hours have passed")
+        triggers = workflow[workflow.index("\non:\n") : workflow.index("\npermissions:\n")]
+        self.assertNotRegex(
+            triggers,
+            r"(?m)^  push:",
+            "Main's build must not start on each merge: measured 2026-12-07, "
+            "it held 14 of the 20 runners while the next pull request's "
+            "checks waited. Keep it on `schedule` and `workflow_dispatch`",
+        )
+        self.assertRegex(
+            triggers, r"(?m)^  workflow_dispatch:\n", "Queue watch starts main's build by workflow_dispatch"
+        )
+        self.assertNotRegex(
+            triggers,
+            r"(?m)^  schedule:",
+            "Main's build must not run on GitHub's timer: a build it "
+            "started took the account's macOS runners from the merge "
+            "queue. Queue watch starts it (queue_status.py --build-main) "
+            "when the queue is empty or six hours have passed",
+        )
         concurrency = re.search(r"(?m)^concurrency:\n((?:  .*\n)+)", workflow)
         self.assertIsNotNone(concurrency, "native.yml no longer has a top-level concurrency block")
-        self.assertEqual(concurrency.group(1),
-                         "  group: studio-checks-${{ github.ref }}\n"
-                         "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n",
-                         "Main's builds must share one concurrency group that is never cancelled, so main builds one "
-                         "range at a time and a waiting build is replaced, not run beside the others")
-        green = re.search(r"(?ms)^      - id: green\n        if: github\.event_name == 'schedule' \|\| github\.event_name == "
-                          r"'workflow_dispatch'\n(.*?)^      - id: plan\n"
-                          r"        env:\n          BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| "
-                          r"github\.event\.merge_group\.base_sha \|\| steps\.green\.outputs\.sha \}\}\n", workflow)
-        self.assertIsNotNone(green, "native.yml's plan job must resolve the base of main's build in a step 'green' and "
-                                    "pass it as BASE: it plans from main's last green build, so a replaced or red "
-                                    "range is built again")
-        self.assertNotIn("--event", green.group(1), "Main's last green build may have been started by the timer, by hand "
-                                                    "or, before 2026-12-07, by a push: take any run on the branch main")
-        for part in ("gh run list", "--workflow native.yml", "--branch main", "--status success",
-                     'git merge-base --is-ancestor "$sha" HEAD', 'echo "sha=$sha" >> "$GITHUB_OUTPUT"'):
-            self.assertIn(part, green.group(1), "The base of main's build must be the head of main's newest green build, "
-                                                "and only when it is an ancestor of the commit")
-        self.assertRegex(green.group(1), r'\) \|\| sha=""\n', "A failed lookup must leave the base empty, so the plan "
-                                                               "builds every product rather than nothing")
-        plan_job = workflow[workflow.index("\n  plan:\n"):workflow.index("\n  format:\n")]
-        self.assertIn("      actions: write\n", plan_job, "The plan job reads past runs to find main's last green build, "
-                      "and cancels its own run when the merge queue has dropped the build")
+        assert concurrency is not None
+        self.assertEqual(
+            concurrency.group(1),
+            "  group: studio-checks-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n",
+            "Main's builds must share one concurrency group that is never cancelled, so main builds one "
+            "range at a time and a waiting build is replaced, not run beside the others",
+        )
+        green = re.search(
+            r"(?ms)^      - id: green\n        if: github\.event_name == 'schedule' \|\| github\.event_name == "
+            r"'workflow_dispatch'\n(.*?)^      - id: plan\n"
+            r"        env:\n          BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| "
+            r"github\.event\.merge_group\.base_sha \|\| steps\.green\.outputs\.sha \}\}\n",
+            workflow,
+        )
+        self.assertIsNotNone(
+            green,
+            "native.yml's plan job must resolve the base of main's build in a step 'green' and "
+            "pass it as BASE: it plans from main's last green build, so a replaced or red "
+            "range is built again",
+        )
+        assert green is not None
+        self.assertNotIn(
+            "--event",
+            green.group(1),
+            "Main's last green build may have been started by the timer, by hand "
+            "or, before 2026-12-07, by a push: take any run on the branch main",
+        )
+        for part in (
+            "gh run list",
+            "--workflow native.yml",
+            "--branch main",
+            "--status success",
+            'git merge-base --is-ancestor "$sha" HEAD',
+            'echo "sha=$sha" >> "$GITHUB_OUTPUT"',
+        ):
+            self.assertIn(
+                part,
+                green.group(1),
+                "The base of main's build must be the head of main's newest green build, "
+                "and only when it is an ancestor of the commit",
+            )
+        self.assertRegex(
+            green.group(1),
+            r'\) \|\| sha=""\n',
+            "A failed lookup must leave the base empty, so the plan builds every product rather than nothing",
+        )
+        plan_job = workflow[workflow.index("\n  plan:\n") : workflow.index("\n  format:\n")]
+        self.assertIn(
+            "      actions: write\n",
+            plan_job,
+            "The plan job reads past runs to find main's last green build, "
+            "and cancels its own run when the merge queue has dropped the build",
+        )
         self.assertIn("      windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}\n", workflow)
         self.assertIn("      build_only: ${{ fromJSON(needs.plan.outputs.livecut_build_only) }}\n", workflow)
         self.assertIn("./cmake/windows-release.ps1 -Modules -NoTests:($env:SKIP_TESTS -eq 'true')", workflow)
-        self.assertRegex(workflow, r"      matrix:\n        products: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_batches\) "
-                                   r"\}\}\n    uses: \./\.github/workflows/macos-product\.yml\n    with:\n"
-                                   r"      products: \$\{\{ matrix\.products \}\}\n",
-                         "native.yml's macos job must run macos-product.yml once for each of the plan's macos_batches")
+        self.assertRegex(
+            workflow,
+            r"      matrix:\n        products: \$\{\{ fromJSON\(needs\.plan\.outputs\.macos_batches\) "
+            r"\}\}\n    uses: \./\.github/workflows/macos-product\.yml\n    with:\n"
+            r"      products: \$\{\{ matrix\.products \}\}\n",
+            "native.yml's macos job must run macos-product.yml once for each of the plan's macos_batches",
+        )
 
     def test_each_lane_asks_for_as_few_runners_as_its_products_fit(self):
         self.assertEqual(native.batches([], 8), [])
@@ -876,119 +1233,207 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.batches(list("abcdefghi"), 8), ["a c e g i", "b d f h"])
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         own = [f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins]
-        message = ("Every job of every run shares the account's twenty runners, five of them macOS, and on 2026-12-10 "
-                   "GitHub gave two or three macOS runners and cancelled a merge-queue job left waiting for one four "
-                   "times. A build asks for as few jobs per lane as its products fit; past these counts, add places to "
-                   "the lane's job and raise native.BATCH. A pull request runs no macOS, Windows or "
-                   "RealtimeSanitizer jobs unless it changes their CI, so it deals its Ubuntu products into the smaller "
-                   "batches of native.PULL_REQUEST_BATCH")
+        message = (
+            "Every job of every run shares the account's twenty runners, five of them macOS, and on 2026-12-10 "
+            "GitHub gave two or three macOS runners and cancelled a merge-queue job left waiting for one four "
+            "times. A build asks for as few jobs per lane as its products fit; past these counts, add places to "
+            "the lane's job and raise native.BATCH. A pull request runs no macOS, Windows or "
+            "RealtimeSanitizer jobs unless it changes their CI, so it deals its Ubuntu products into the smaller "
+            "batches of native.PULL_REQUEST_BATCH"
+        )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
-        for changes, event, lanes, total in (
-                (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6, "windows": 1}, 14),
-                (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 6),
-                (["modules/dsp/include/hba/dsp/gain.h"], "merge_group",
-                 {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 17),
-                (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
-                (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
-                (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
-                (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 18)):
+        cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
+            (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6, "windows": 1}, 14),
+            (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 6),
+            (
+                ["modules/dsp/include/hba/dsp/gain.h"],
+                "merge_group",
+                {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3},
+                17,
+            ),
+            (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
+            (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
+            (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
+            (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 19),
+        )
+        for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):
                 plan = native.plan_checks(CATALOGUE, changes, event=event)
                 sizes = native.PULL_REQUEST_BATCH if event == "pull_request" else native.BATCH
+                plan_batches: dict[native.Lane, list[str]] = {
+                    "ubuntu": plan["ubuntu_batches"],
+                    "realtime": plan["realtime_batches"],
+                    "windows": plan["windows_batches"],
+                    "macos": plan["macos_batches"],
+                }
                 self.assertEqual({lane for lane in native.BATCH if lane in plan["jobs"]}, set(lanes))
                 for lane, runners in lanes.items():
-                    batches = [batch.split() for batch in plan[f"{lane}_batches"]]
+                    batches = [batch.split() for batch in plan_batches[lane]]
                     products = plan[native.BATCHED[lane]]
                     self.assertLessEqual(len(batches), runners, f"{lane}: {message}")
                     self.assertEqual(len(batches), -(-len(products) // sizes[lane]))
-                    self.assertEqual(sorted(p for batch in batches for p in batch), sorted(products),
-                                     f"Every product planned on {lane} is in exactly one of its batches")
+                    self.assertEqual(
+                        sorted(p for batch in batches for p in batch),
+                        sorted(products),
+                        f"Every product planned on {lane} is in exactly one of its batches",
+                    )
                     self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
                     self.assertTrue(all(native.longest_first(batch) == batch for batch in batches))
-                jobs = 2 + sum(len(plan[f"{job}_batches"]) if job in native.BATCH else
-                               1 + (job == "livecut" and not plan["livecut_windows_only"]) for job in plan["jobs"])
+                jobs = 2 + sum(
+                    len(plan_batches[job])
+                    if job in plan_batches
+                    else 1 + (job == "livecut" and not plan["livecut_windows_only"])
+                    for job in plan["jobs"]
+                )
                 self.assertLessEqual(jobs, total, message)
 
     def test_a_batch_numbers_its_products_for_its_lanes_steps(self):
         self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])
         for lane, size in native.BATCH.items():
             with self.subTest(lane=lane):
-                self.assertLessEqual(native.PULL_REQUEST_BATCH[lane], size,
-                                     "A lane's job has a step for each of BATCH's places, a pull request's too")
+                self.assertLessEqual(
+                    native.PULL_REQUEST_BATCH[lane],
+                    size,
+                    "A lane's job has a step for each of BATCH's places, a pull request's too",
+                )
                 self.assertEqual(len(native.places(lane, " ".join(["p"] * size))), size)
                 for batch in ("", " ".join(["p"] * (size + 1))):
                     with self.assertRaisesRegex(ValueError, rf"BATCH\['{lane}'\]"):
                         native.places(lane, batch)
         script = native.ROOT / "factory/quality/native.py"
-        numbered = subprocess.run([sys.executable, script, "places", "realtime", "datum cutline"],
-                                  capture_output=True, text=True)
+        numbered = subprocess.run(
+            [sys.executable, script, "places", "realtime", "datum cutline"], check=False, capture_output=True, text=True
+        )
         self.assertEqual((numbered.returncode, numbered.stdout), (0, "product1=datum\nproduct2=cutline\n"))
-        refused = subprocess.run([sys.executable, script, "places", "macos"], capture_output=True, text=True)
+        refused = subprocess.run(
+            [sys.executable, script, "places", "macos"], check=False, capture_output=True, text=True
+        )
         self.assertEqual(refused.returncode, 1)
         self.assertTrue(refused.stdout.startswith("::error title=macos batch::"), refused.stdout)
 
     def test_a_batch_builds_each_product_as_its_own_job_did(self):
         native_yml = (native.ROOT / ".github/workflows/native.yml").read_text()
-        jobs = dict(re.findall(r"\n  ([\w-]+):\n(.*?)(?=\n  # .*\n|\n  [\w-]+:\n|\Z)",
-                               native_yml[native_yml.index("\njobs:\n"):], re.S))
-        windows_name = ("${{ steps.batch.outputs.product{n} == 'torus-glide' && "
-                        "needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || "
-                        "steps.batch.outputs.product{n} }} · Windows x64")
-        lanes = {
-            "ubuntu": (jobs["ubuntu"], "ubuntu-product", "${{ steps.batch.outputs.product{n} }} · Ubuntu x64",
-                       "          quality-base: ${{ needs.plan.outputs.lint_base }}\n"),
-            "realtime": (jobs["realtime"], "realtime-product",
-                         "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer", ""),
-            "windows": (jobs["windows"], "windows-product", windows_name,
-                        "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"
-                        "          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}\n"),
-            "macos": ((native.ROOT / ".github/workflows/macos-product.yml").read_text(), "macos-plugin",
-                      "${{ steps.batch.outputs.product{n} }} · macOS", ""),
+        jobs = dict(
+            re.findall(
+                r"\n  ([\w-]+):\n(.*?)(?=\n  # .*\n|\n  [\w-]+:\n|\Z)",
+                native_yml[native_yml.index("\njobs:\n") :],
+                re.S,
+            )
+        )
+        windows_name = (
+            "${{ steps.batch.outputs.product{n} == 'torus-glide' && "
+            "needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || "
+            "steps.batch.outputs.product{n} }} · Windows x64"
+        )
+        lanes: dict[native.Lane, tuple[str, str, str, str]] = {
+            "ubuntu": (
+                jobs["ubuntu"],
+                "ubuntu-product",
+                "${{ steps.batch.outputs.product{n} }} · Ubuntu x64",
+                "          quality-base: ${{ needs.plan.outputs.lint_base }}\n",
+            ),
+            "realtime": (
+                jobs["realtime"],
+                "realtime-product",
+                "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer",
+                "",
+            ),
+            "windows": (
+                jobs["windows"],
+                "windows-product",
+                windows_name,
+                (
+                    "          editor-only: ${{ needs.plan.outputs.windows_editor_only }}\n"
+                    "          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}\n"
+                ),
+            ),
+            "macos": (
+                (native.ROOT / ".github/workflows/macos-product.yml").read_text(),
+                "macos-plugin",
+                "${{ steps.batch.outputs.product{n} }} · macOS",
+                "",
+            ),
         }
         for lane, (job, action, name, extra) in lanes.items():
             with self.subTest(lane=lane):
                 for n in range(1, native.BATCH[lane] + 1):
-                    self.assertRegex(job, re.escape(f"      - name: {name.replace('{n}', str(n))}\n"
-                                                    f"        if: ${{{{ !cancelled() && steps.batch.outputs.product{n} "
-                                                    f"!= '' }}}}\n") + r"        timeout-minutes: \d+\n" + re.escape(
-                                     f"        uses: ./.github/actions/{action}\n        with:\n"
-                                     f"          product: ${{{{ steps.batch.outputs.product{n} }}}}\n{extra}"),
-                                     f"The {lane} job needs a step for each place in a batch, product1 to "
-                                     f"product<native.BATCH['{lane}']>, each running `if: ${{{{ !cancelled() && ... }}}}` "
-                                     "so that one product's failure leaves the batch's other products built and tested")
+                    self.assertRegex(
+                        job,
+                        re.escape(
+                            f"      - name: {name.replace('{n}', str(n))}\n"
+                            f"        if: ${{{{ !cancelled() && steps.batch.outputs.product{n} "
+                            f"!= '' }}}}\n"
+                        )
+                        + r"        timeout-minutes: \d+\n"
+                        + re.escape(
+                            f"        uses: ./.github/actions/{action}\n        with:\n"
+                            f"          product: ${{{{ steps.batch.outputs.product{n} }}}}\n{extra}"
+                        ),
+                        f"The {lane} job needs a step for each place in a batch, product1 to "
+                        f"product<native.BATCH['{lane}']>, each running `if: ${{{{ !cancelled() && ... }}}}` "
+                        "so that one product's failure leaves the batch's other products built and tested",
+                    )
                 self.assertEqual(job.count(f"uses: ./.github/actions/{action}\n"), native.BATCH[lane])
-                self.assertIn(f"factory/quality/native.py places {lane} \"$PRODUCTS\" >> \"$GITHUB_OUTPUT\"", job)
+                self.assertIn(f'factory/quality/native.py places {lane} "$PRODUCTS" >> "$GITHUB_OUTPUT"', job)
                 if lane != "macos":
-                    self.assertIn(f"        products: ${{{{ fromJSON(needs.plan.outputs.{lane}_batches) }}}}\n", job,
-                                  f"native.yml's {lane} job must run once for each of the plan's {lane}_batches")
+                    self.assertIn(
+                        f"        products: ${{{{ fromJSON(needs.plan.outputs.{lane}_batches) }}}}\n",
+                        job,
+                        f"native.yml's {lane} job must run once for each of the plan's {lane}_batches",
+                    )
                 self.assertRegex(job, r"(?m)^    timeout-minutes: 180$")
         actions = {
-            "macos-plugin": ("ccache-mac-${{ inputs.product }}-plugin-", "ccache-mac-", "junit-macos",
-                             ("ctest --preset ci", "pluginval.sh", "clap-validator.sh")),
-            "ubuntu-product": ("ccache-ubuntu-${{ inputs.product }}-", "ccache-ubuntu-", "junit-ubuntu",
-                               ("ctest --preset ci", "linux_runtime.py check", "linux-distros.sh", "studio-lint")),
-            "realtime-product": ("ccache-rtsan-${{ inputs.product }}-", "ccache-rtsan-", "junit-rtsan",
-                                 ("cmake --workflow --preset rtsan",)),
-            "windows-product": ("ccache-windows-${{ inputs.product }}-", "ccache-windows-", "junit-windows",
-                                ("./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET",)),
+            "macos-plugin": (
+                "ccache-mac-${{ inputs.product }}-plugin-",
+                "ccache-mac-",
+                "junit-macos",
+                ("ctest --preset ci", "pluginval.sh", "clap-validator.sh"),
+            ),
+            "ubuntu-product": (
+                "ccache-ubuntu-${{ inputs.product }}-",
+                "ccache-ubuntu-",
+                "junit-ubuntu",
+                ("ctest --preset ci", "linux_runtime.py check", "linux-distros.sh", "studio-lint"),
+            ),
+            "realtime-product": (
+                "ccache-rtsan-${{ inputs.product }}-",
+                "ccache-rtsan-",
+                "junit-rtsan",
+                ("cmake --workflow --preset rtsan",),
+            ),
+            "windows-product": (
+                "ccache-windows-${{ inputs.product }}-",
+                "ccache-windows-",
+                "junit-windows",
+                ("./cmake/windows-release.ps1 -Product $env:PRODUCT -Preset $env:PRESET",),
+            ),
         }
         for action, (own, fallback, junit, runs) in actions.items():
             text = (native.ROOT / ".github/actions" / action / "action.yml").read_text()
-            for part in (f"        path: .ccache\n        key: {own}${{{{ github.sha }}}}\n",
-                         f"        restore-keys: |\n          {own}\n          {fallback}\n",
-                         f"        name: {junit}-${{{{ inputs.product }}}}\n", "bash cmake/queue-guard.sh",
-                         "    - name: Name the product that failed\n      if: failure()\n", *runs):
+            for part in (
+                f"        path: .ccache\n        key: {own}${{{{ github.sha }}}}\n",
+                f"        restore-keys: |\n          {own}\n          {fallback}\n",
+                f"        name: {junit}-${{{{ inputs.product }}}}\n",
+                "bash cmake/queue-guard.sh",
+                "    - name: Name the product that failed\n      if: failure()\n",
+                *runs,
+            ):
                 with self.subTest(action=action, part=part):
-                    self.assertIn(part, text, "Each product of a batch restores the ccache main saved for it (the "
-                                              "same path and keys, or every product starts cold), runs what its own "
-                                              "job ran, names its failure, and keeps its own JUnit artifact")
+                    self.assertIn(
+                        part,
+                        text,
+                        "Each product of a batch restores the ccache main saved for it (the "
+                        "same path and keys, or every product starts cold), runs what its own "
+                        "job ran, names its failure, and keeps its own JUnit artifact",
+                    )
 
     def test_macos_products_are_dealt_longest_first_and_the_ranking_names_real_plugins(self):
         # Unranked (new) products lead in catalogue order; ranked ones follow MACOS_LONGEST_FIRST, whatever the
         # catalogue order. Written against the tuple, so the weekly CI-health task can re-rank it.
         ranked = list(reversed(native.MACOS_LONGEST_FIRST))
-        self.assertEqual(native.longest_first(["next-a", *ranked, "next-b"]),
-                         ["next-a", "next-b", *native.MACOS_LONGEST_FIRST])
+        self.assertEqual(
+            native.longest_first(["next-a", *ranked, "next-b"]), ["next-a", "next-b", *native.MACOS_LONGEST_FIRST]
+        )
         self.assertEqual(len(set(native.MACOS_LONGEST_FIRST)), len(native.MACOS_LONGEST_FIRST))
         self.assertLessEqual(set(native.MACOS_LONGEST_FIRST), set(CATALOGUE) - {"livecut-redux"})
         plan = native.plan_checks(CATALOGUE, None)
@@ -1007,16 +1452,22 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
         filters = ("products/vernier/core/include/vn/zplane_law.h", "products/vernier/core/include/vn/biquad.h")
-        marks = [f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")]
+        marks = [
+            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")
+        ]
         for path in (*filters, *marks, "products/halide/core/include/hl/params.h"):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
                 for lane in ("products", "macos", "windows"):
                     self.assertEqual(set(plan[lane]), {path.split("/")[1], "diptych"})
                 self.assertEqual("factory" in plan["jobs"], path in filters)
-        for path in ("products/halide/engine/src/engine.cpp", "products/halide/core/include/hl/filter_law.h",
-                     "products/vernier/engine/src/space.h",
-                     "products/halide/brand/logo/halide-mark-on-light.svg", "products/valence/ui/src/pages.cpp"):
+        for path in (
+            "products/halide/engine/src/engine.cpp",
+            "products/halide/core/include/hl/filter_law.h",
+            "products/vernier/engine/src/space.h",
+            "products/halide/brand/logo/halide-mark-on-light.svg",
+            "products/valence/ui/src/pages.cpp",
+        ):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path])
                 self.assertEqual(plan["products"], [path.split("/")[1]])
@@ -1029,7 +1480,7 @@ class NativeQualityTests(unittest.TestCase):
                 "modules/CMakeLists.txt": "add_executable(hba_modules_tests\n    dsp/tests/GainTests.cpp\n    dsp/tests/VoiceTests.cpp)\n",
                 "products/a/tests/CMakeLists.txt": 'add_executable(t\n  "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/GainTests.cpp")\n',
                 "products/b/tests/CMakeLists.txt": 'target_sources(t PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/host/tests/Drop.mm")\n'
-                                                   'add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/host/tests/extra" extra)\n',
+                'add_subdirectory("${PROJECT_SOURCE_DIR}/../../modules/host/tests/extra" extra)\n',
                 "products/c/CMakeLists.txt": "add_subdirectory(engine)\n",
                 "cmake/StudioProject.cmake": 'add_executable(p "${HBA_STUDIO_ROOT}/modules/host/tests/Programs.cpp")\n',
                 # Build trees are skipped even when a fetched dependency spells the same path.
@@ -1046,8 +1497,9 @@ class NativeQualityTests(unittest.TestCase):
             gain = plan("modules/dsp/tests/GainTests.cpp")
             self.assertEqual(gain["products"], ["a"])
             self.assertEqual(gain["macos"], ["a"])
-            self.assertEqual(set(gain["jobs"]),
-                             {"ubuntu", "format", "realtime", "modules", "windows-modules", "windows", "macos"})
+            self.assertEqual(
+                set(gain["jobs"]), {"ubuntu", "format", "realtime", "modules", "windows-modules", "windows", "macos"}
+            )
             # Only the modules jobs compile this one.
             self.assertEqual(plan("modules/dsp/tests/VoiceTests.cpp")["jobs"], ["format", "modules", "windows-modules"])
             drop = plan("modules/host/tests/Drop.mm")
@@ -1085,23 +1537,32 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(lock["jobs"], ["website"])
         self.assertEqual(lock["products"], [])
         flags = native.refresh_checks(self.products, ["cmake/native-presets.json", "products/tract-form/engine/x.cpp"])
-        self.assertEqual(flags["jobs"],
-                         ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"])
-        self.assertEqual((flags["products"], flags["macos"], flags["windows"]),
-                         (self.products, native.longest_first(plugins), plugins))
+        self.assertEqual(
+            flags["jobs"],
+            ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"],
+        )
+        self.assertEqual(
+            (flags["products"], flags["macos"], flags["windows"]),
+            (self.products, native.longest_first(plugins), plugins),
+        )
         self.assertFalse(flags["livecut_windows_only"])
         toolchain = native.refresh_checks(self.products, ["cmake/windows-release.ps1"])
         self.assertEqual(toolchain["jobs"], ["windows-modules", "windows", "livecut"])
         self.assertTrue(toolchain["livecut_windows_only"])
-        self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/windows/visage.cmake"])["jobs"],
-                         ["windows", "livecut"])
+        self.assertEqual(
+            native.refresh_checks(self.products, ["cmake/patches/windows/visage.cmake"])["jobs"], ["windows", "livecut"]
+        )
         self.assertEqual(native.refresh_checks(self.products, ["cmake/ubuntu-26.04-packages.txt"])["jobs"], ["ubuntu"])
-        self.assertEqual(native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"])
+        self.assertEqual(
+            native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"]
+        )
         self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
         # The shared visible test presets change what runs, never what compiles: every product is tested, no cache
         # goes stale. (Their tests-* bases live in native-presets.json, which does refresh every cache.)
         self.assertEqual(native.refresh_checks(self.products, ["cmake/native-test-presets.json"])["jobs"], [])
-        self.assertEqual(native.plan_checks(self.products, ["cmake/native-test-presets.json"])["products"], self.products)
+        self.assertEqual(
+            native.plan_checks(self.products, ["cmake/native-test-presets.json"])["products"], self.products
+        )
         # Workflow edits count only when they touch cache keys, pinned tools or compilers.
         workflow = ".github/workflows/livecut.yml"
         self.assertEqual(native.refresh_checks(self.products, [workflow], lambda path: False)["jobs"], [])
@@ -1109,43 +1570,66 @@ class NativeQualityTests(unittest.TestCase):
         action = ".github/actions/macos-plugin/action.yml"
         self.assertEqual(native.refresh_checks(self.products, [action], lambda path: False)["jobs"], [])
         stale = native.refresh_checks(self.products, [action], lambda path: True)
-        self.assertEqual((stale["jobs"], stale["macos_batches"]),
-                         (["macos"], native.batches(native.longest_first(plugins), native.BATCH["macos"])))
-        for lane in ("ubuntu", "realtime", "windows"):
-            action = f".github/actions/{lane}-product/action.yml"
+        self.assertEqual(
+            (stale["jobs"], stale["macos_batches"]),
+            (["macos"], native.batches(native.longest_first(plugins), native.BATCH["macos"])),
+        )
+        for lane_key, batch_key in (
+            ("ubuntu", "ubuntu_batches"),
+            ("realtime", "realtime_batches"),
+            ("windows", "windows_batches"),
+        ):
+            action = f".github/actions/{lane_key}-product/action.yml"
             with self.subTest(action=action):
                 self.assertEqual(native.refresh_checks(self.products, [action], lambda path: False)["jobs"], [])
                 stale = native.refresh_checks(self.products, [action], lambda path: True)
-                self.assertEqual(stale["jobs"], [lane])
-                self.assertTrue(stale[f"{lane}_batches"])
-        self.assertEqual(native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
-                         ["ubuntu", "realtime", "modules", "windows-modules", "windows"])
+                self.assertEqual(stale["jobs"], [lane_key])
+                self.assertTrue(stale[batch_key])
+        self.assertEqual(
+            native.refresh_checks(self.products, [".github/workflows/native.yml"])["jobs"],
+            ["ubuntu", "realtime", "modules", "windows-modules", "windows"],
+        )
         everything = native.refresh_checks(self.products, None)
         self.assertNotIn("format", everything["jobs"])
         self.assertIn("website", everything["jobs"])
-        self.assertTrue(all(native.refresh_checks(self.products, c)["research_gain"] is False
-                            for c in (None, ["cmake/CPM.cmake"])))
+        self.assertTrue(
+            all(native.refresh_checks(self.products, c)["research_gain"] is False for c in (None, ["cmake/CPM.cmake"]))
+        )
 
     def test_cache_key_lines_are_recognised(self):
-        for line in ("          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}",
-                     "  VST3SDK_TAG: v3.8.2_build_1", "  PLUGINVAL_VERSION: v1.0.5", "      CC: clang-23",
-                     "            ccache-ubuntu-${{ matrix.product }}-", "  CCACHE_MAXSIZE: 750M",
-                     "          cache-dependency-path: web/package-lock.json"):
+        for line in (
+            "          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}",
+            "  VST3SDK_TAG: v3.8.2_build_1",
+            "  PLUGINVAL_VERSION: v1.0.5",
+            "      CC: clang-23",
+            "            ccache-ubuntu-${{ matrix.product }}-",
+            "  CCACHE_MAXSIZE: 750M",
+            "          cache-dependency-path: web/package-lock.json",
+        ):
             self.assertTrue(native.CACHE_KEY_LINE.search(line), line)
         for line in ("      - run: ctest --preset dev", "    timeout-minutes: 45", "  CMAKE_BUILD_PARALLEL_LEVEL: 4"):
             self.assertFalse(native.CACHE_KEY_LINE.search(line), line)
 
     def test_action_bumps_and_comments_leave_cache_keys_alone(self):
-        for line in ("      - uses: actions/cache@v6", "        uses: actions/cache/restore@v6",
-                     "      - uses: actions/setup-node@v7", "      # Restore the ccache main saved; PRs never save one."):
+        for line in (
+            "      - uses: actions/cache@v6",
+            "        uses: actions/cache/restore@v6",
+            "      - uses: actions/setup-node@v7",
+            "      # Restore the ccache main saved; PRs never save one.",
+        ):
             self.assertFalse(native.changes_cache_key(line), line)
         for line in ("          key: ccache-ubuntu-${{ matrix.product }}-${{ github.sha }}", "  CCACHE_MAXSIZE: 750M"):
             self.assertTrue(native.changes_cache_key(line), line)
 
     def test_store_workflows_run_the_release_tests_that_read_them(self):
-        for workflow in (".github/workflows/publish.yml", ".github/workflows/edition.yml", ".github/workflows/note.yml",
-                         ".github/workflows/archive-backfill.yml", ".github/workflows/store-watch.yml",
-                         ".github/workflows/retire.yml"):
+        for workflow in (
+            ".github/workflows/publish.yml",
+            ".github/workflows/edition.yml",
+            ".github/workflows/note.yml",
+            ".github/workflows/archive-backfill.yml",
+            ".github/workflows/store-watch.yml",
+            ".github/workflows/retire.yml",
+        ):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
 
@@ -1157,36 +1641,77 @@ class NativeQualityTests(unittest.TestCase):
                 for product in ([], ["products/afterbar/tests/AboutTests.cpp"]):
                     with self.subTest(event=event, tests=tests, other=other, product=product):
                         expected = native.plan_checks(CATALOGUE, other + product, event=event)
-                        actual = native.plan_checks(CATALOGUE, [tests] + other + product, event=event)
-                        self.assertEqual(actual, expected)
+                        actual = native.plan_checks(CATALOGUE, [tests, *other, *product], event=event)
+                        expected_jobs = [job for job in native.JOB_ORDER if job in {*expected["jobs"], "python"}]
+                        self.assertEqual(actual, {**expected, "jobs": expected_jobs})
                         if not product:
-                            self.assertEqual(actual["jobs"], ["format"] if other else [])
+                            self.assertEqual(actual["jobs"], ["format", "python"] if other else ["python"])
             for name in ("native.py", "test_unknown.py"):
                 plan = native.plan_checks(CATALOGUE, [f"factory/quality/{name}"], event=event)
                 self.assertEqual(plan["products"], CATALOGUE)
                 self.assertIn("modules", plan["jobs"])
+                self.assertIn("python", plan["jobs"])
 
-    def test_files_no_build_reads_select_no_jobs(self):
-        for path in (".clangd", "factory/quality/ci_health.py", "factory/quality/test_ci_health.py",
-                     "factory/quality/test_ci_summary.py",
-                     "factory/quality/repo_rules.py", "factory/quality/test_repo_rules.py",
-                     "factory/quality/test_catalog.py"):
+    def test_files_no_build_reads_select_no_native_jobs(self):
+        self.assertEqual(native.plan_checks(self.products, [".clangd"])["jobs"], [])
+        for path in (
+            "factory/quality/ci_health.py",
+            "factory/quality/test_ci_health.py",
+            "factory/quality/test_ci_summary.py",
+            "factory/quality/repo_rules.py",
+            "factory/quality/test_repo_rules.py",
+            "factory/quality/test_catalog.py",
+            "factory/quality/test_macros_lib.py",
+        ):
             with self.subTest(path=path):
-                self.assertEqual(native.plan_checks(self.products, [path])["jobs"], [])
+                plan = native.plan_checks(self.products, [path])
+                self.assertEqual(plan["jobs"], ["python"])
+                self.assertEqual(plan["products"], [])
         self.assertIn("modules", native.plan_checks(self.products, ["factory/quality/native.py"])["jobs"])
 
+    def test_python_and_config_edits_run_python_gate_without_native_builds(self):
+        for event in native.EVENTS:
+            for path in (
+                "pyproject.toml",
+                "film/pyproject.toml",
+                "film/uv.lock",
+                "film/music/requirements.txt",
+                ".git-blame-ignore-revs",
+                "film/delivery.py",
+                "film/tests/run_ci.py",
+                ".claude/skills/hba-preset-macros/scripts/macro_audit.py",
+            ):
+                with self.subTest(event=event, path=path):
+                    plan = native.plan_checks(CATALOGUE, [path], event=event)
+                    self.assertEqual(plan["jobs"], ["python"])
+                    self.assertEqual((plan["products"], plan["windows"], plan["macos"]), ([], [], []))
+            cpp_plan = native.plan_checks(CATALOGUE, ["products/datum/plugin/src/PluginEditor.cpp"], event=event)
+            self.assertNotIn("python", cpp_plan["jobs"])
+            module_plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event=event)
+            self.assertNotIn("python", module_plan["jobs"])
+
     def test_modules_job_covers_public_headers_and_standalone_sources(self):
-        for path in ("modules/plugin-host/core/include/hba/host/latest_render.h",
-                     "modules/plugin-host/core/include/hba/host/preset_save.h",
-                     "modules/plugin-host/include/hba/host/plugin_editor.h", "modules/visage-ui/include/hba/kit/graph.h",
-                     "modules/dsp/include/hba/dsp/gain.h", "modules/core/include/hba/core/history.h",
-                     "modules/CMakeLists.txt", "cmake/StudioHelpers.cmake",
-                     "modules/visage-ui/src/movement_edit.cpp", "modules/visage-ui/tests/CurveEditTests.cpp",
-                     "modules/visage-ui/src/kit/model.cpp", "modules/visage-ui/tests/KitMutateTests.cpp"):
+        for path in (
+            "modules/plugin-host/core/include/hba/host/latest_render.h",
+            "modules/plugin-host/core/include/hba/host/preset_save.h",
+            "modules/plugin-host/include/hba/host/plugin_editor.h",
+            "modules/visage-ui/include/hba/kit/graph.h",
+            "modules/dsp/include/hba/dsp/gain.h",
+            "modules/core/include/hba/core/history.h",
+            "modules/CMakeLists.txt",
+            "cmake/StudioHelpers.cmake",
+            "modules/visage-ui/src/movement_edit.cpp",
+            "modules/visage-ui/tests/CurveEditTests.cpp",
+            "modules/visage-ui/src/kit/model.cpp",
+            "modules/visage-ui/tests/KitMutateTests.cpp",
+        ):
             with self.subTest(path=path):
                 self.assertIn("modules", native.plan_checks(self.products, [path])["jobs"])
-        for path in ("modules/visage-ui/src/kit/graph.cpp", "modules/plugin-host/src/midi_expression.cpp",
-                     "modules/visage-ui/include/third_party/vendor.h"):
+        for path in (
+            "modules/visage-ui/src/kit/graph.cpp",
+            "modules/plugin-host/src/midi_expression.cpp",
+            "modules/visage-ui/include/third_party/vendor.h",
+        ):
             with self.subTest(path=path):
                 plan = native.plan_checks(self.products, [path])
                 self.assertNotIn("modules", plan["jobs"])
@@ -1208,8 +1733,9 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(plan["macos"], native.longest_first(plugins))
                 self.assertEqual((plan["products"], plan["windows"]), ([], []))
                 self.assertFalse(plan["livecut_windows_only"])
-        self.assertEqual(native.refresh_checks(self.products, ["cmake/patches/macos/a.patch"])["jobs"],
-                         ["macos", "livecut"])
+        self.assertEqual(
+            native.refresh_checks(self.products, ["cmake/patches/macos/a.patch"])["jobs"], ["macos", "livecut"]
+        )
         combined = native.plan_checks(self.products, ["cmake/macos-build-tools.sh", "products/tract-form/engine/a.cpp"])
         self.assertEqual(combined["products"], ["tract-form"])
         self.assertEqual(combined["macos"], native.longest_first(plugins))
@@ -1218,11 +1744,14 @@ class NativeQualityTests(unittest.TestCase):
         plugins = [p for p in self.products if p != "livecut-redux"]
         patch = "cmake/patches/juce/juce-9.0.7-vst3-program-not-automatable.cmake"
         plan = native.plan_checks(self.products, [patch])
-        self.assertEqual((plan["products"], plan["macos"], plan["windows"]),
-                         (self.products, native.longest_first(plugins), plugins))
+        self.assertEqual(
+            (plan["products"], plan["macos"], plan["windows"]), (self.products, native.longest_first(plugins), plugins)
+        )
         self.assertTrue({"ubuntu", "realtime", "windows", "macos", "livecut"}.issubset(plan["jobs"]))
-        self.assertEqual(native.refresh_checks(self.products, [patch])["jobs"],
-                         ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"])
+        self.assertEqual(
+            native.refresh_checks(self.products, [patch])["jobs"],
+            ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"],
+        )
 
     def test_validator_script_changes_exercise_their_macos_and_windows_fetch(self):
         for script in ("factory/release/pluginval.sh", "factory/release/clap-validator.sh"):
@@ -1242,7 +1771,9 @@ class NativeQualityTests(unittest.TestCase):
             product = root / "products" / "new"
             build = product / "build" / "dev"
             build.mkdir(parents=True)
-            command = dict(directory=str(build), file=str(product / "engine.cpp"), arguments=["clang++", "-c", "engine.cpp"])
+            command = dict(
+                directory=str(build), file=str(product / "engine.cpp"), arguments=["clang++", "-c", "engine.cpp"]
+            )
             vendor = dict(command, file=str(product / "libs/JUCE/vendor.cpp"))
             generated = dict(command, file=str(build / "BinaryData.cpp"))
             (build / "compile_commands.json").write_text(json.dumps([command, vendor, generated, command]))
@@ -1255,10 +1786,66 @@ class NativeQualityTests(unittest.TestCase):
             engine.mkdir()
             engine_command = dict(command, directory=str(engine))
             (engine / "compile_commands.json").write_text(json.dumps([engine_command]))
-            self.assertEqual(native.editor_commands(root, ["missing", "new"], skip_missing=True, preset="engine"),
-                             ([engine_command], ["new"]))
+            self.assertEqual(
+                native.editor_commands(root, ["missing", "new"], skip_missing=True, preset="engine"),
+                ([engine_command], ["new"]),
+            )
             commands_avail, indexed_avail = native.editor_commands(root, ["new", "missing"], skip_missing=True)
             self.assertEqual(commands_avail, [command])
             self.assertEqual(indexed_avail, ["new"])
             with self.assertRaises(FileNotFoundError):
                 native.editor_commands(root, ["missing"])
+
+    def test_names_shared_test_returns_false_for_non_shared_paths(self):
+        self.assertFalse(native.names_shared_test("add_subdirectory(modules/core)", "products/datum/a.cpp", "modules/"))
+
+    def test_cmake_cache_value_lint_and_main_cli_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            build.mkdir()
+            self.assertIsNone(native.cmake_cache_value(build, "CMAKE_BUILD_TYPE"))
+            (build / "CMakeCache.txt").write_text("CMAKE_BUILD_TYPE:STRING=Release\nEMPTY:STRING=\n", encoding="utf-8")
+            self.assertEqual(native.cmake_cache_value(build, "CMAKE_BUILD_TYPE"), "Release")
+            self.assertIsNone(native.cmake_cache_value(build, "EMPTY"))
+
+            (build / "compile_commands.json").write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "No studio translation units"):
+                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+
+            tu = native.ROOT / "products/datum/engine/src/voice.cpp"
+            (build / "compile_commands.json").write_text(
+                json.dumps([{"directory": str(build), "file": str(tu), "output": "CMakeFiles/datum.dir/voice.cpp.o"}]),
+                encoding="utf-8",
+            )
+            with (
+                unittest.mock.patch.object(native, "build_depends", return_value={}),
+                unittest.mock.patch.object(subprocess, "run") as run_mock,
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+            run_mock.assert_called_once()
+            self.assertIn("datum: checking 1 of 1 studio translation units", out.getvalue())
+
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", "datum", "cutline"]),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            native.main()
+        self.assertEqual(out.getvalue().splitlines(), ["product1=datum", "product2=cutline"])
+
+        too_many = [f"p{i}" for i in range(native.BATCH["ubuntu"] + 1)]
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", *too_many]),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            self.assertRaises(SystemExit) as exited,
+        ):
+            native.main()
+        self.assertEqual(exited.exception.code, 1)
+        self.assertIn("::error title=ubuntu batch::", out.getvalue())
+
+        with (
+            unittest.mock.patch.object(sys, "argv", ["native.py", "editor", "not-a-product"]),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            native.main()

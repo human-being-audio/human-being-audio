@@ -41,9 +41,7 @@ class Loops(unittest.TestCase):
             with self.subTest(slug=slug):
                 source = folder / "backing.flac"
                 backing, rate = sf.read(source)
-                self.assertEqual(
-                    (rate, backing.shape, sf.info(source).subtype), (RATE, (16 * BEAT, 2), "PCM_16")
-                )
+                self.assertEqual((rate, backing.shape, sf.info(source).subtype), (RATE, (16 * BEAT, 2), "PCM_16"))
                 self.assertLess(np.max(abs(backing[[0, -1]])), 0.001)
                 self.assertGreater(rms(backing), 0.02)
                 if slug in ("cutline", "aperture"):

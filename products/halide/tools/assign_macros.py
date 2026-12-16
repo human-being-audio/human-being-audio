@@ -9,25 +9,26 @@ Usage:
   python3 products/halide/tools/assign_macros.py --rewrite
   python3 products/halide/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rest, set_macros  # noqa: E402
+from macros_lib import Route, main, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 
 CATEGORY_NAMES: dict[str, list[str]] = {
-    "Init":      ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
-    "Keys":      ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
-    "Pads":      ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
-    "Plucks":    ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
-    "Leads":     ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
-    "Bass":      ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
-    "Chords":    ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
-    "Textures":  ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
+    "Init": ["Prism", "Morph", "Index", "Warp", "Drive", "Reso", "Release", "Space"],
+    "Keys": ["Tone", "Scan", "Bell", "Bend", "Warmth", "Spark", "Release", "Space"],
+    "Pads": ["Bloom", "Drift", "Shimmer", "Fold", "Body", "Color", "Tail", "Horizon"],
+    "Plucks": ["Bright", "Glass", "Chime", "Edge", "Bite", "Ring", "Decay", "Echo"],
+    "Leads": ["Cutoff", "Table", "Index", "Sync", "Grit", "Peak", "Glide", "Space"],
+    "Bass": ["Open", "Morph", "Growl", "Fold", "Drive", "Sub", "Punch", "Width"],
+    "Chords": ["Filter", "Wave", "Glass", "Bend", "Heat", "Phase", "Decay", "Dub"],
+    "Textures": ["Prism", "Scan", "Index", "Warp", "Drive", "Motion", "Tail", "Cloud"],
 }
 
 
@@ -85,7 +86,7 @@ CONTRAST_NAMES = {
 }
 
 
-def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     cat = preset.get("category", "Init")
     params = preset.get("params", {})
     names = list(CATEGORY_NAMES.get(cat, CATEGORY_NAMES["Init"]))
@@ -114,7 +115,7 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[dict]]:
     if cat == "Leads" and voice_mode == "Poly":
         names[6] = "Swell"
 
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     def add(m: int, dest: str, amt: float) -> None:
         if abs(amt) >= 0.01:

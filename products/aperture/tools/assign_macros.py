@@ -9,20 +9,22 @@ Usage:
   python3 products/aperture/tools/assign_macros.py --rewrite
   python3 products/aperture/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, pick, rest, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import Route, main, own_routes, pick, rest, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
 FREE = 4
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     shape = float(p.get("shape", 0.0))
     dvn_len = float(p.get("dvnLength", 480.0))
@@ -46,7 +48,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
 
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     # Macro 1: Primary tone / brightness move (brighten dark chambers, mellow bright ones)
     if high_cut < 6500.0 or tilt < -1.0:

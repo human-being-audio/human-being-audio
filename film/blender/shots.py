@@ -53,9 +53,7 @@ def rib(clip, frame, index):
     strike = exp(-3.1 * (beat % 1)) + 0.955 * exp(-9 * (1 - beat % 1))
     phase = x * 1.32 - t * pi * (4 if clip == "rise" else 6)
     wave = cos(phase) * 0.68 + sin(phase * 2.33 - t * 3) * 0.32
-    energy = min(
-        1, exp(-1.65 * (1 - sin(phase * 1.12 - pi * t * 4))) * (0.55 + 0.45 * strike)
-    )
+    energy = min(1, exp(-1.65 * (1 - sin(phase * 1.12 - pi * t * 4))) * (0.55 + 0.45 * strike))
     radius = 1.28 + wave * 0.55 + strike * 0.22
     y = 0.32 * sin(phase * 0.74)
     z = 0.41 * cos(phase * 0.86)

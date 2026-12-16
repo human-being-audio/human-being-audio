@@ -1,8 +1,12 @@
 """Check an installed VST3's factory and class identities against the studio catalog."""
+
+from __future__ import annotations
+
 import argparse
 import json
-from pathlib import Path
 import re
+from pathlib import Path
+
 from release import PRODUCTS, STUDIO, plugin_named, product
 
 # JUCE derives VST3 processor & controller CIDs deterministically from the 4-byte
@@ -11,7 +15,7 @@ PROCESSOR_PREFIX = "ABCDEF019182FAEB"
 CONTROLLER_PREFIX = "ABCDEF011234ABCD"
 
 
-def class_ids(slug):
+def class_ids(slug: str) -> tuple[str, str]:
     """The classes of the product's plug-in."""
     config = product(slug)
     mfr = config["manufacturerCode"].encode("ascii")
@@ -22,7 +26,7 @@ def class_ids(slug):
     return (PROCESSOR_PREFIX + suffix, CONTROLLER_PREFIX + suffix)
 
 
-def verify(slug, bundle, version=None):
+def verify(slug: str, bundle: Path, version: str | None = None) -> None:
     """version defaults to the catalogue's; the bundle checks the release it rebuilt instead."""
     config = product(slug)
     plugin = plugin_named(config, bundle.name.removesuffix(".vst3"))

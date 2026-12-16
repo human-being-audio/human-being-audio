@@ -1,40 +1,42 @@
 #!/usr/bin/env python3
 """Performance gestures for Tract Form."""
+
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT.parents[1] / "factory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
 import macros_lib as macros
 
+ROOT = Path(__file__).resolve().parents[1]
+
 GESTURES = {
-    "Giant": dict(throat=-.38, op2Center=-.13, buzz=.24),
-    "Small": dict(throat=.44, op1Center=.14, air=.22),
-    "Lift": dict(throat=.34, op3Center=.21, op2Center=.12),
-    "Sink": dict(throat=-.49, op1Center=-.11, op4Center=-.13),
-    "Nasal": dict(op1Center=.29, op2Center=-.29, focus=.23),
-    "Round": dict(sequence=-.69, tongue=-.31, jaw=-.48, op1Center=-.22),
-    "Speak": dict(sequence=.71, focus=.18, throat=.17),
-    "Smile": dict(sequence=-.49, tongue=.55, jaw=-.26, op2Center=.21),
-    "Jaw": dict(sequence=-.63, jaw=.38, tongue=-.2, op1Center=.24),
-    "Shift": dict(seqPhase=.44, throat=.13),
-    "Hush": dict(filt1Cutoff=-.55, air=-.33, throat=-.24),
-    "Smoke": dict(focus=-.49, op2Skirt=.46, throat=-.11, air=-.25),
-    "Reed": dict(focus=.34, op1Skirt=-.4, op2Skirt=-.42, op1Center=.18),
-    "Whisper": dict(breath=.57, sequence=-.44, friction=.38, buzz=-.22, attackNoise=.48),
-    "Flare": dict(air=.48, attackNoise=.64, op3Center=.36, op1Voiced=-.29),
-    "Chrome": dict(metal=.65, algorithm=.52, index=.22, op2Center=.27),
-    "Melt": dict(metal=-.6, index=-.22, op3Center=-.36, throat=-.21),
-    "Hollow": dict(op1Voiced=-.69, op2Center=-.31, buzz=-.36),
-    "Chest": dict(buzz=.42, throat=-.15, op1Center=-.17, subLevel=.18, outputGain=-.09),
-    "Quiver": dict(vibrato=.63, phaserMix=.39, op2Center=.22),
-    "Sweep": dict(phaserMix=.76, phaserRate=.41, throat=-.15),
-    "Ensemble": dict(chorusMix=.73, chorusDepth=.41, width=.54),
-    "Echo": dict(echoMix=.61, echoFeedback=.3, echoDiffusion=.35),
-    "Space": dict(echoMix=.42, echoDiffusion=.49, chorusMix=.32, width=.42),
-    "Dry": dict(chorusMix=-.45, echoMix=-.48, width=-.32, op2Center=.13),
-    "Snap": dict(ampDecay=-.62, attackNoise=.66, op1Center=.16),
-    "Ring": dict(ampDecay=.56, ampRelease=.35, metal=.32, op2Center=.15, outputGain=-.12),
+    "Giant": dict(throat=-0.38, op2Center=-0.13, buzz=0.24),
+    "Small": dict(throat=0.44, op1Center=0.14, air=0.22),
+    "Lift": dict(throat=0.34, op3Center=0.21, op2Center=0.12),
+    "Sink": dict(throat=-0.49, op1Center=-0.11, op4Center=-0.13),
+    "Nasal": dict(op1Center=0.29, op2Center=-0.29, focus=0.23),
+    "Round": dict(sequence=-0.69, tongue=-0.31, jaw=-0.48, op1Center=-0.22),
+    "Speak": dict(sequence=0.71, focus=0.18, throat=0.17),
+    "Smile": dict(sequence=-0.49, tongue=0.55, jaw=-0.26, op2Center=0.21),
+    "Jaw": dict(sequence=-0.63, jaw=0.38, tongue=-0.2, op1Center=0.24),
+    "Shift": dict(seqPhase=0.44, throat=0.13),
+    "Hush": dict(filt1Cutoff=-0.55, air=-0.33, throat=-0.24),
+    "Smoke": dict(focus=-0.49, op2Skirt=0.46, throat=-0.11, air=-0.25),
+    "Reed": dict(focus=0.34, op1Skirt=-0.4, op2Skirt=-0.42, op1Center=0.18),
+    "Whisper": dict(breath=0.57, sequence=-0.44, friction=0.38, buzz=-0.22, attackNoise=0.48),
+    "Flare": dict(air=0.48, attackNoise=0.64, op3Center=0.36, op1Voiced=-0.29),
+    "Chrome": dict(metal=0.65, algorithm=0.52, index=0.22, op2Center=0.27),
+    "Melt": dict(metal=-0.6, index=-0.22, op3Center=-0.36, throat=-0.21),
+    "Hollow": dict(op1Voiced=-0.69, op2Center=-0.31, buzz=-0.36),
+    "Chest": dict(buzz=0.42, throat=-0.15, op1Center=-0.17, subLevel=0.18, outputGain=-0.09),
+    "Quiver": dict(vibrato=0.63, phaserMix=0.39, op2Center=0.22),
+    "Sweep": dict(phaserMix=0.76, phaserRate=0.41, throat=-0.15),
+    "Ensemble": dict(chorusMix=0.73, chorusDepth=0.41, width=0.54),
+    "Echo": dict(echoMix=0.61, echoFeedback=0.3, echoDiffusion=0.35),
+    "Space": dict(echoMix=0.42, echoDiffusion=0.49, chorusMix=0.32, width=0.42),
+    "Dry": dict(chorusMix=-0.45, echoMix=-0.48, width=-0.32, op2Center=0.13),
+    "Snap": dict(ampDecay=-0.62, attackNoise=0.66, op1Center=0.16),
+    "Ring": dict(ampDecay=0.56, ampRelease=0.35, metal=0.32, op2Center=0.15, outputGain=-0.12),
     "Valve": dict(filt1Cutoff=0.35, filt1Res=0.13, throat=0.21, outputGain=-0.09),
     "Dub": dict(echoMix=0.57, echoFeedback=0.4, echoDamp=0.27, op2Center=-0.19),
     "Rotor": dict(chorusMix=0.53, chorusRate=0.62, phaserMix=0.46, op3Center=0.29),

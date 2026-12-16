@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["cbor2==6.3.0", "mido==1.3.3"]
+# ///
 """Score Afterbar's saved experiments offline. Dependencies are cbor2 and mido."""
 
 import json
@@ -29,34 +33,31 @@ for arm in ("full", "vary", "final"):
     changed = [[], [], []]
     hooks = 0
     sentences = 0
-    for folder, row in zip(groups, runs):
+    for folder, row in zip(groups, runs, strict=True):
         s = cbor2.loads((folder / "source.afterbar").read_bytes())
         src = s["tracks"][s["focus"]]["a"]
         original = src["notes"]
         width = 3840 * s["clock"][1] // s["clock"][2]
-        if arm != "full":
-            updated = cbor2.loads((folder / "result.afterbar").read_bytes())
+        updated = cbor2.loads((folder / "result.afterbar").read_bytes()) if arm != "full" else None
         for j, p in enumerate(row["score"]["parts"]):
             if arm == "full":
                 assert p["track"] == s["focus"] + 1 and len(p["bars"]) == src["bars"]
                 notes = [
-                    [bar * width + t, k, l, v]
+                    [bar * width + t, k, length, v]
                     for bar, b in enumerate(p["bars"])
-                    for t, k, l, v in zip(*[iter(b)] * 4, strict=True)
+                    for t, k, length, v in zip(*[iter(b)] * 4, strict=True)
                 ]
             else:
+                assert updated is not None
                 c = updated["tracks"][s["focus"]]["takes"][j]["clip"]
                 assert src.get("bends") == c.get("bends")
                 notes = c["notes"]
                 assert p["pitches"] == [n[1] for n in notes]
             pitches = tuple(n[1] for n in notes)
             vectors.add((row["fixture"], pitches))
-            changes = sum(n[1] != o[1] for n, o in zip(notes, original, strict=True))
+            changes = sum(n[1] != o[1] for n, o in zip(notes, original, strict=False))
             changed[j].append(changes / len(notes))
-            kept += sum(
-                (n[0], *n[2:]) == (o[0], *o[2:])
-                for n, o in zip(notes, original, strict=True)
-            )
+            kept += sum((n[0], *n[2:]) == (o[0], *o[2:]) for n, o in zip(notes, original, strict=False))
             if row["fixture"] < 2:
                 hooks += notes[:2] == original[:2]
             sentences += p["idea"].strip().endswith((".", "!", "?"))

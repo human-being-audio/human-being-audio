@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools", "uharfbuzz", "picosvg"]
+# dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
 """Sendust's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
@@ -11,12 +11,14 @@ The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
   products/remanence/brand/build.py
 """
+
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402
 
 STROKE = 26.0
 REEL_R = 76.0
@@ -27,10 +29,7 @@ TAPE_Y = 264.0
 
 
 def _circle_path(cx: float, cy: float, r: float) -> str:
-    return (
-        f"M{cx - r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx + r:g},{cy:g} "
-        f"A{r:g},{r:g} 0 1 0 {cx - r:g},{cy:g} Z"
-    )
+    return f"M{cx - r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx + r:g},{cy:g} A{r:g},{r:g} 0 1 0 {cx - r:g},{cy:g} Z"
 
 
 def mark(pen: brand.Pen) -> str:

@@ -2,7 +2,10 @@
 
 Capture geometry: rec/snap capture the whole 2560x1440-pt display at 2x (5120x2880 px). A plug-in window at
 (x, y, w, h) pt has a 19-pt title bar, so its content starts at (2x, 2y + 38) px and is 2w x (2h - 38) px.
+
+Requires numpy (declared by each calling script's PEP 723 header and setup.sh).
 """
+
 import json
 import re
 from pathlib import Path
@@ -25,19 +28,29 @@ def load_wav(path):
     """Float32 stereo WAV written by rec -> (n, 2) float64. Tolerates a header whose size was never patched."""
     raw = Path(path).read_bytes()
     i = raw.find(b"data")
-    n = int.from_bytes(raw[i + 4:i + 8], "little")
+    n = int.from_bytes(raw[i + 4 : i + 8], "little")
     if n == 0 or i + 8 + n > len(raw):
         n = (len(raw) - i - 8) // 8 * 8
-    return np.frombuffer(raw[i + 8:i + 8 + n], dtype="<f4").reshape(-1, 2).astype(np.float64)
+    return np.frombuffer(raw[i + 8 : i + 8 + n], dtype="<f4").reshape(-1, 2).astype(np.float64)
 
 
 def write_wav(path, audio):
     data = audio.astype("<f4").tobytes()
     n = len(data)
-    hdr = (b"RIFF" + (36 + n).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
-           + (3).to_bytes(2, "little") + (2).to_bytes(2, "little") + SR.to_bytes(4, "little")
-           + (SR * 8).to_bytes(4, "little") + (8).to_bytes(2, "little") + (32).to_bytes(2, "little")
-           + b"data" + n.to_bytes(4, "little"))
+    hdr = (
+        b"RIFF"
+        + (36 + n).to_bytes(4, "little")
+        + b"WAVEfmt "
+        + (16).to_bytes(4, "little")
+        + (3).to_bytes(2, "little")
+        + (2).to_bytes(2, "little")
+        + SR.to_bytes(4, "little")
+        + (SR * 8).to_bytes(4, "little")
+        + (8).to_bytes(2, "little")
+        + (32).to_bytes(2, "little")
+        + b"data"
+        + n.to_bytes(4, "little")
+    )
     Path(path).write_bytes(hdr + data)
 
 
@@ -82,11 +95,11 @@ def take(work, name, plugin_title, override=None):
 def content_box(rect):
     """Plug-in content in capture pixels: (x, y, w, h)."""
     x, y, w, h = rect
-    return int(round(2 * x)), int(round(2 * y)) + TITLE_BAR_PX, int(round(2 * w)), int(round(2 * h)) - TITLE_BAR_PX
+    return round(2 * x), round(2 * y) + TITLE_BAR_PX, round(2 * w), round(2 * h) - TITLE_BAR_PX
 
 
 def even(v):
-    return int(round(v / 2.0)) * 2
+    return round(v / 2.0) * 2
 
 
 def close_filter(rect, bg):
@@ -96,8 +109,10 @@ def close_filter(rect, bg):
         sw, sh = even(cw * 1080 / ch), 1080
     else:
         sw, sh = 1920, even(ch * 1920 / cw)
-    return (f"crop={cw}:{ch}:{cx}:{cy},scale={sw}:{sh}:flags=lanczos,"
-            f"pad=1920:1080:{(1920 - sw) // 2}:{(1080 - sh) // 2}:color={bg}")
+    return (
+        f"crop={cw}:{ch}:{cx}:{cy},scale={sw}:{sh}:flags=lanczos,"
+        f"pad=1920:1080:{(1920 - sw) // 2}:{(1080 - sh) // 2}:color={bg}"
+    )
 
 
 def detail_filter(rect, offset, cover=()):

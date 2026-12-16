@@ -52,8 +52,8 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, motion_matrix, motion_problems, parse, parse_routes  # noqa: E402
-from macros_lib import dumps  # noqa: E402,F401  (tools/build_presets.py writes the presets through it)
+from macros_lib import dumps as dumps
+from macros_lib import main, motion_matrix, motion_problems, parse, parse_routes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -62,11 +62,16 @@ SLOTS = 32  # the matrix: kModSlotCount
 FREE = 4  # slots every factory preset leaves for the player
 
 # What a route may move: the matrix's destinations (params.h: every parameter with a modulation scale).
-DESTS = (["density", "swing", "dynamics", "velocity", "gateLen", "shiftMs", "strumMs"]
-         + [f"motion{m}{f}" for m in (1, 2) for f in ("Speed", "Phase", "Swing", "Depth")]
-         + ["busCutoff", "busResonance", "busDrive", "busGlue", "busPump", "eqLowHz", "eqLowDb", "eqHighHz", "eqHighDb"]
-         + [f"voice{n}{f}" for n in range(1, 9)
-            for f in ("Pitch", "Decay", "Level", "Character", "ToneA", "ToneB", "Sweep", "SweepTime", "Pan")])
+DESTS = (
+    ["density", "swing", "dynamics", "velocity", "gateLen", "shiftMs", "strumMs"]
+    + [f"motion{m}{f}" for m in (1, 2) for f in ("Speed", "Phase", "Swing", "Depth")]
+    + ["busCutoff", "busResonance", "busDrive", "busGlue", "busPump", "eqLowHz", "eqLowDb", "eqHighHz", "eqHighDb"]
+    + [
+        f"voice{n}{f}"
+        for n in range(1, 9)
+        for f in ("Pitch", "Decay", "Level", "Character", "ToneA", "ToneB", "Sweep", "SweepTime", "Pan")
+    ]
+)
 
 # What a route reads its source through: [x, y, tension, segment] points, x the source's position (a Motion
 # modulator's -1..1 spread over 0..1), y what it sends.
@@ -799,5 +804,16 @@ def unknown_destinations():
 if __name__ == "__main__":
     errors = [f"{stem}: Motion for a preset not in the table" for stem in MOTION if stem not in TABLE]
     errors += [f"destination {dest!r} is not in {PARAMS_H.relative_to(ROOT)}" for dest in unknown_destinations()]
-    sys.exit(main(PRESETS, with_macros, slots=SLOTS, free=FREE, table=TABLE, problems=problems, dests=DESTS,
-                  exact=True, errors=errors))
+    sys.exit(
+        main(
+            PRESETS,
+            with_macros,
+            slots=SLOTS,
+            free=FREE,
+            table=TABLE,
+            problems=problems,
+            dests=DESTS,
+            exact=True,
+            errors=errors,
+        )
+    )

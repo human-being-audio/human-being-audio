@@ -10,13 +10,15 @@ Usage:
   python3 products/remanence/tools/assign_macros.py --rewrite
   python3 products/remanence/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import Route, main, own_routes, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -113,8 +115,11 @@ def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
     if key == "dub":
         if wet(p):
             return "Dub", [("feedback", more_feedback(p, 0.30)), ("dubCutoff", -0.65), ("head2Level", 0.65)]
-        return "Dub", [("feedback", more_feedback(p, min(0.42, max(0.30, 0.88 - fb)))), ("mix", 0.42),
-                       ("dubCutoff", -0.52)]
+        return "Dub", [
+            ("feedback", more_feedback(p, min(0.42, max(0.30, 0.88 - fb)))),
+            ("mix", 0.42),
+            ("dubCutoff", -0.52),
+        ]
     if key == "tame":
         return "Tame", [("feedback", -0.65), ("mix", -0.36), ("dubHpf", 0.58)]
     if key == "siren":
@@ -125,7 +130,13 @@ def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
         return "Splash", [("spring", 1.0), ("springDecay", 0.7), ("mix", 0.2), ("tilt", 0.3), ("outputGain", -0.08)]
     if key == "haze":
         # Smear blurs each pass of the loop, so it is heard as the repeats it thickens.
-        return "Haze", [("smear", 1.0), ("feedback", more_feedback(p, 0.22)), ("mix", 0.25), ("width", 0.3), ("outputGain", -0.06)]
+        return "Haze", [
+            ("smear", 1.0),
+            ("feedback", more_feedback(p, 0.22)),
+            ("mix", 0.25),
+            ("width", 0.3),
+            ("outputGain", -0.06),
+        ]
     if key in ("shimmer", "octave"):
         return key.capitalize(), [("shift", 1.0), ("dubHpf", 0.5), ("outputGain", -0.08)]
     if key == "sink":
@@ -137,8 +148,11 @@ def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
         return "Spiral", [("shift", -0.5), ("feedback", more_feedback(p, 0.15)), ("mix", 0.1)]
     if key == "interval":
         now = float(p["shift"])
-        return "Interval", [("shift", round((INTERVAL_TARGET[now] - now) / 12.0, 3)), ("feedback", more_feedback(p, 0.28)),
-                            ("mix", 0.22)]
+        return "Interval", [
+            ("shift", round((INTERVAL_TARGET[now] - now) / 12.0, 3)),
+            ("feedback", more_feedback(p, 0.28)),
+            ("mix", 0.22),
+        ]
     if key == "dive":
         return "Dive", [("varispeed", -1.0)]
     if key == "rise":
@@ -154,14 +168,22 @@ def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
     if key == "bump":
         return "Bump", [("headBump", 0.76), ("tilt", -0.58), ("outputGain", -0.28 if wet(p) else -0.20)]
     if key == "duck":
-        return "Duck", [("duck", 0.52 if wet(p) else 0.88), ("envSens", 0.35 if wet(p) else 0.58),
-                        ("shield", 0.55 if shield < 0.55 else -0.45)]
+        return "Duck", [
+            ("duck", 0.52 if wet(p) else 0.88),
+            ("envSens", 0.35 if wet(p) else 0.58),
+            ("shield", 0.55 if shield < 0.55 else -0.45),
+        ]
     if key == "shield":
         return "Shield", [("duck", -0.58), ("shield", 0.65 if shield < 0.55 else -0.55), ("dubHpf", 0.45)]
     if key == "echo":
         return "Echo", [("mix", 0.42), ("width", 0.62 if width < 1.35 else -0.62), ("outputGain", -0.10)]
     if key == "wide":
-        return "Wide", [("width", 0.85 if width < 1.2 else 0.5), ("crossFeed", 0.6), ("mix", 0.2), ("outputGain", -0.06)]
+        return "Wide", [
+            ("width", 0.85 if width < 1.2 else 0.5),
+            ("crossFeed", 0.6),
+            ("mix", 0.2),
+            ("outputGain", -0.06),
+        ]
     if key == "stage":
         return "Stage", [("width", -0.75 if width > 1.0 else 0.75), ("dubHpf", 0.55), ("tilt", 0.45)]
     if key in ("stretch", "size", "tune"):
@@ -205,12 +227,12 @@ def dry_move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
     raise KeyError(key)
 
 
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     moves = DESIGN[stem]
     pick = dry_move if moves is DRY_BUS else move
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
     for slot, key in enumerate(moves, start=1):
         name, sends = pick(key, p)
         names.append(name)

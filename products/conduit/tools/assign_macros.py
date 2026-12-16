@@ -10,13 +10,15 @@ Usage:
   python3 products/conduit/tools/assign_macros.py --rewrite
   python3 products/conduit/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import WORD, main, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import WORD, Route, main, own_routes, pick, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -35,19 +37,16 @@ LATE_DRIVE_MAP = [
 ]
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
     force = float(preset.get("force", -0.45))
     parting = float(preset.get("parting", 0.55))
     part_w = float(preset.get("partWidth", 1.25))
     part_mode = preset.get("partMode", "Center Out")
-    sens = float(preset.get("sensitivity", 0.0))
     sub_lock = float(preset.get("subLock", 0.65))
     sub_duck = float(preset.get("subDuck", 0.20))
     sub_gain = float(preset.get("subGain", 0.0))
     focus_lo = float(preset.get("focusLowHz", 110.0))
-    focus_hi = float(preset.get("focusHighHz", 14000.0))
     trans_punch = float(preset.get("transPunch", 0.0))
-    body_glue = float(preset.get("bodyGlue", 0.15))
     drive = float(preset.get("drive", 0.15))
     width = float(preset.get("width", 1.0))
     tilt = float(preset.get("toneTilt", 0.0))
@@ -59,7 +58,7 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
 
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     # Macro 1: Acoustic Force Polarity (Repel <-> Sympathetic Magnet, unmistakable & level-balanced)
     if force < 0.0:

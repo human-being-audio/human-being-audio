@@ -21,9 +21,7 @@ class Score(unittest.TestCase):
     def test_master_and_stems(self):
         mix = self.read("music.wav")
         oversampled = signal.resample_poly(mix, 4, 1, axis=0)
-        self.assertLess(
-            np.max(np.abs(oversampled)), 10 ** (-1.5 / 20), "Keep 1.5 dB of true peak headroom before AAC"
-        )
+        self.assertLess(np.max(np.abs(oversampled)), 10 ** (-1.5 / 20), "Keep 1.5 dB of true peak headroom before AAC")
         self.assertLess(np.max(np.abs(mix[-240:])), 0.001, "Fade out the logo tail")
         reconstructed = np.zeros_like(mix)
         for name, bar in [

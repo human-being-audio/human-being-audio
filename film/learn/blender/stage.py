@@ -83,9 +83,7 @@ def studio():
     r.compositor_device = "GPU"
     group = bpy.data.node_groups.new("Soft glow", "CompositorNodeTree")
     scene.compositing_node_group = group
-    group.interface.new_socket(
-        name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
-    )
+    group.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     view = group.nodes.new("CompositorNodeRLayers")
     bloom = group.nodes.new("CompositorNodeGlare")
     bloom.inputs["Type"].default_value = "Bloom"
@@ -113,12 +111,15 @@ def light(pos, size, colour, power):
 def camera(angle, height=0.20, width=14):
     r = width * scene.camera.data.lens / 36
     cam = scene.camera
-    cam.location = (
-        r * sin(angle) * cos(height),
-        -r * cos(angle) * cos(height),
-        r * sin(height),
+    loc = Vector(
+        (
+            r * sin(angle) * cos(height),
+            -r * cos(angle) * cos(height),
+            r * sin(height),
+        )
     )
-    cam.rotation_euler = (-cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.location = loc
+    cam.rotation_euler = (-loc).to_track_quat("-Z", "Y").to_euler()
 
 
 def box(pos, size, mat, bevel=0.03):

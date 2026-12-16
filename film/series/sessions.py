@@ -11,10 +11,11 @@ import pyloudnorm as pyln
 import soundfile as sf
 from scipy import signal
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from finish import RATE, RELEASED, SPF, cue, features, srt
 from voice import take
+
+HERE = Path(__file__).resolve().parent
 
 FRAMES = 1680
 DEST = Path("public/sessions")
@@ -22,9 +23,7 @@ FLAGSHIP = json.loads(Path("edit.json").read_text())
 
 
 def scripts():
-    return {
-        k: dict(v, name=RELEASED[k]) for k, v in json.loads((HERE / "direction.json").read_text()).items()
-    }
+    return {k: dict(v, name=RELEASED[k]) for k, v in json.loads((HERE / "direction.json").read_text()).items()}
 
 
 def chapters():
@@ -124,7 +123,7 @@ def prepare(slug):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=["record", "mix", "check-lines"])
-    parser.add_argument("slugs", nargs="+", choices=list(scripts()) + ["all"])
+    parser.add_argument("slugs", nargs="+", choices=[*list(scripts()), "all"])
     args = parser.parse_args()
     for slug in scripts() if args.slugs == ["all"] else args.slugs:
         path = DEST / slug

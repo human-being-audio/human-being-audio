@@ -2,9 +2,9 @@
 names, a favourite's "Category/Name". A renamed one maps through products/<slug>/core/include/<ns>/renamed.h, whose
 tables the products' own tests prove they read. The names are the fixtures' and, read from git, those of every
 release tag newer than a product's fixture."""
+
 from __future__ import annotations
 
-from contextlib import redirect_stdout
 import io
 import json
 import os
@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -21,9 +22,11 @@ ROOT = released_names.ROOT
 _TABLE = re.compile(r"\b(kRenamed\w+)\s*\{\s*\{(.*?)\}\s*\};", re.S)
 _PAIR = re.compile(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}')
 _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\(.)")
-_HOW = ("Keep the old name loading: add {old, new} to kRenamedLabels, kRenamedPresets or kRenamedFavourites "
-        "(\"Category/Name\") in products/<slug>/core/include/<ns>/renamed.h, read by the product's parser, session "
-        "and favourites, with a product test that loads the old name")
+_HOW = (
+    "Keep the old name loading: add {old, new} to kRenamedLabels, kRenamedPresets or kRenamedFavourites "
+    '("Category/Name") in products/<slug>/core/include/<ns>/renamed.h, read by the product\'s parser, session '
+    "and favourites, with a product test that loads the old name"
+)
 
 
 def _unescape(literal: str) -> str:
@@ -75,8 +78,10 @@ def unloadable_since_fixtures(root: Path = ROOT, fixtures: Path = released_names
         if not (root / "products" / slug / "docs/parameters.json").is_file():
             continue
         for tag in released_names.unpinned(released_names.load(slug, fixtures), found):
-            problems += [f"{problem} (shipped in {tag})"
-                         for problem in unloadable(slug, released_names.shipped(slug, tag, root), root)]
+            problems += [
+                f"{problem} (shipped in {tag})"
+                for problem in unloadable(slug, released_names.shipped(slug, tag, root), root)
+            ]
     return problems, len(tags)
 
 
@@ -84,8 +89,11 @@ class ReleasedNames(unittest.TestCase):
     def test_every_name_a_release_shipped_still_loads(self):
         fixtures = sorted(released_names.FIXTURES.glob("*.json"))
         self.assertTrue(fixtures)
-        problems = [problem for fixture in fixtures
-                    for problem in unloadable(fixture.stem, json.loads(fixture.read_text(encoding="utf-8")))]
+        problems = [
+            problem
+            for fixture in fixtures
+            for problem in unloadable(fixture.stem, json.loads(fixture.read_text(encoding="utf-8")))
+        ]
         if problems:
             self.fail(f"A name a release shipped no longer loads. {_HOW}:\n" + "\n".join(problems))
 
@@ -97,23 +105,29 @@ class ReleasedNames(unittest.TestCase):
         if not released:
             self.skipTest("no release tags here to read: fetch them (git fetch --tags)")
         if problems:
-            self.fail(f"A name a release shipped no longer loads. {_HOW}. Refreshing the fixtures "
-                      f"(python3 factory/release/released_names.py) is optional:\n" + "\n".join(problems))
+            self.fail(
+                f"A name a release shipped no longer loads. {_HOW}. Refreshing the fixtures "
+                f"(python3 factory/release/released_names.py) is optional:\n" + "\n".join(problems)
+            )
 
     def test_a_refresh_of_every_product_leaves_a_retired_one_out(self):
         refreshed = []
-        with mock.patch.object(released_names, "release_tags", return_value={"demo": [], "gone": []}), \
-                mock.patch.object(released_names.catalog, "archive", return_value={"gone": {}}), \
-                mock.patch.object(released_names, "refresh", side_effect=lambda slug: refreshed.append(slug) or []), \
-                redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(released_names, "release_tags", return_value={"demo": [], "gone": []}),
+            mock.patch.object(released_names.catalog, "archive", return_value={"gone": {}}),
+            mock.patch.object(released_names, "refresh", side_effect=lambda slug: refreshed.append(slug) or []),
+            redirect_stdout(io.StringIO()),
+        ):
             released_names.main([])
         self.assertEqual(refreshed, ["demo"])
 
     def test_renamed_tables_read_one_line_and_many_line_tables_and_escapes(self):
         self.assertEqual(_unescape(r"Neo-Soul — Warm"), "Neo-Soul — Warm")
-        self.assertEqual(_unescape(r'A \"x\"'), 'A "x"')
-        text = ('inline constexpr std::array<Renamed, 1> kRenamedPresets{\n    {{"A \\"x\\"", "B"}}};\n'
-                'inline constexpr std::array<Renamed, 2> kRenamedLabels{{\n    {"C", "D"},\n    {"E", "F"},\n}};\n')
+        self.assertEqual(_unescape(r"A \"x\""), 'A "x"')
+        text = (
+            'inline constexpr std::array<Renamed, 1> kRenamedPresets{\n    {{"A \\"x\\"", "B"}}};\n'
+            'inline constexpr std::array<Renamed, 2> kRenamedLabels{{\n    {"C", "D"},\n    {"E", "F"},\n}};\n'
+        )
         found = {name: dict(_PAIR.findall(body)) for name, body in _TABLE.findall(text)}
         self.assertEqual(found, {"kRenamedPresets": {'A \\"x\\"': "B"}, "kRenamedLabels": {"C": "D", "E": "F"}})
 
@@ -127,9 +141,15 @@ class ReleasesInARepository(unittest.TestCase):
         self.root = Path(folder.name) / "repo"
         self.fixtures = Path(folder.name) / "fixtures"
         self.product = self.root / "products/demo"
-        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-                    "GIT_COMMITTER_EMAIL": "t@t"}
+        self.env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        }
         try:
             self.git("init", "-q")
         except (OSError, subprocess.CalledProcessError) as error:
@@ -145,12 +165,14 @@ class ReleasesInARepository(unittest.TestCase):
         (self.product / "presets").mkdir(parents=True, exist_ok=True)
         (self.product / "core/include/dm").mkdir(parents=True, exist_ok=True)
         (self.product / "docs/parameters.json").write_text(
-            json.dumps({"parameters": [{"id": "mode", "choices": modes}, {"id": "level"}]}), encoding="utf-8")
+            json.dumps({"parameters": [{"id": "mode", "choices": modes}, {"id": "level"}]}), encoding="utf-8"
+        )
         for old in (self.product / "presets").glob("*.json"):
             old.unlink()
         for index, name in enumerate(presets):
             (self.product / "presets" / f"{index:02d} {name}.json").write_text(
-                json.dumps({"name": name, "category": "Leads"}, ensure_ascii=False), encoding="utf-8")
+                json.dumps({"name": name, "category": "Leads"}, ensure_ascii=False), encoding="utf-8"
+            )
         (self.product / "core/include/dm/renamed.h").write_text(renamed, encoding="utf-8")
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", tag or "work")
@@ -169,45 +191,65 @@ class ReleasesInARepository(unittest.TestCase):
         self.release("", ["Saw"], ["Keep", "New — Name"])
         problems, released = self.check()
         self.assertEqual(released, 1)
-        self.assertEqual(problems, ["demo: preset 'Old — Name' (shipped in demo/v1.1.0)",
-                                    "demo: favourite 'Leads/Old — Name' (shipped in demo/v1.1.0)"])
-        self.release("", ["Saw"], ["Keep", "New — Name"], (
-            'inline constexpr std::array<Renamed, 1> kRenamedPresets{{{"Old \\u2014 Name", "New \\u2014 Name"}}};\n'
-            'inline constexpr std::array<Renamed, 1> kRenamedFavourites{\n'
-            '    {{"Leads/Old \\u2014 Name", "Leads/New \\u2014 Name"}}};\n'))
+        self.assertEqual(
+            problems,
+            [
+                "demo: preset 'Old — Name' (shipped in demo/v1.1.0)",
+                "demo: favourite 'Leads/Old — Name' (shipped in demo/v1.1.0)",
+            ],
+        )
+        self.release(
+            "",
+            ["Saw"],
+            ["Keep", "New — Name"],
+            (
+                'inline constexpr std::array<Renamed, 1> kRenamedPresets{{{"Old \\u2014 Name", "New \\u2014 Name"}}};\n'
+                "inline constexpr std::array<Renamed, 1> kRenamedFavourites{\n"
+                '    {{"Leads/Old \\u2014 Name", "Leads/New \\u2014 Name"}}};\n'
+            ),
+        )
         self.assertEqual(self.check(), ([], 1))
 
     def test_a_refresh_keeps_every_name_an_older_release_shipped(self):
         self.release("demo/v1.0.0", ["Saw", "Spice"], ["Old Name"])
         released_names.refresh("demo", self.root, self.fixtures)
-        aliases = ('kRenamedLabels{{{"Spice", "Pedal"}}};\n'
-                   'kRenamedPresets{{{"Old Name", "New Name"}}};\n'
-                   'kRenamedFavourites{{{"Leads/Old Name", "Leads/New Name"}}};\n')
+        aliases = (
+            'kRenamedLabels{{{"Spice", "Pedal"}}};\n'
+            'kRenamedPresets{{{"Old Name", "New Name"}}};\n'
+            'kRenamedFavourites{{{"Leads/Old Name", "Leads/New Name"}}};\n'
+        )
         self.release("demo/v2.0.0", ["Saw", "Pedal"], ["New Name"], aliases)
         self.release("", ["Saw", "Pedal"], ["New Name"], aliases)
         self.assertEqual(released_names.refresh("demo", self.root, self.fixtures), ["demo/v2.0.0"])
         pinned = released_names.load("demo", self.fixtures)
+        assert pinned is not None
         self.assertEqual(pinned["tag"], "demo/v2.0.0")
         self.assertEqual(pinned["choices"], {"mode": ["Saw", "Spice", "Pedal"]})
-        self.assertEqual(pinned["presets"], [{"name": "New Name", "category": "Leads"},
-                                             {"name": "Old Name", "category": "Leads"}])
+        self.assertEqual(
+            pinned["presets"], [{"name": "New Name", "category": "Leads"}, {"name": "Old Name", "category": "Leads"}]
+        )
         self.assertEqual(released_names.refresh("demo", self.root, self.fixtures), [])
         self.assertEqual(self.check(), ([], 1))
         self.release("", ["Saw", "Pedal"], ["New Name"])
         problems, _ = self.check()
         self.assertEqual(problems, [])
-        self.assertEqual(unloadable("demo", pinned, self.root),
-                         ["demo: mode label 'Spice'", "demo: preset 'Old Name'", "demo: favourite 'Leads/Old Name'"])
-
+        self.assertEqual(
+            unloadable("demo", pinned, self.root),
+            ["demo: mode label 'Spice'", "demo: preset 'Old Name'", "demo: favourite 'Leads/Old Name'"],
+        )
 
     def test_renamed_choice_parameter_resolves_through_target_choices(self):
         self.release("demo/v1.0.0", ["Saw"], ["Keep"])
         (self.product / "docs/parameters.json").write_text(
-            json.dumps({"parameters": [{"id": "engine", "choices": ["Saw", "Grain"]}]}), encoding="utf-8")
-        self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root),
-                         ["demo: mode is no longer a choice"])
+            json.dumps({"parameters": [{"id": "engine", "choices": ["Saw", "Grain"]}]}), encoding="utf-8"
+        )
+        self.assertEqual(
+            unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root),
+            ["demo: mode is no longer a choice"],
+        )
         (self.product / "core/include/dm/renamed.h").write_text(
-            'inline constexpr std::array<Renamed, 1> kRenamedParams{{{"mode", "engine"}}};\n', encoding="utf-8")
+            'inline constexpr std::array<Renamed, 1> kRenamedParams{{{"mode", "engine"}}};\n', encoding="utf-8"
+        )
         self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root), [])
 
 

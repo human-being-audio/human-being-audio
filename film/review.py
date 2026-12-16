@@ -21,18 +21,14 @@ def chapter_map():
             starts[at + shot["dry"]] = f"{name} — {shot['states'][1]}"
         else:
             starts[at] = name
-    starts.update(
-        {1344: "Build", 1512: "Drop", 1680: "Seven stems", 1764: "The suite", 2016: "Human Being Audio"}
-    )
+    starts.update({1344: "Build", 1512: "Drop", 1680: "Seven stems", 1764: "The suite", 2016: "Human Being Audio"})
     return starts
 
 
 def metadata(starts):
     result = ";FFMETADATA1\n"
     for start, end in zip(starts, [*list(starts)[1:], FRAMES], strict=True):
-        title = (
-            starts[start].replace("\\", "\\\\").replace("#", "\\#").replace(";", "\\;").replace("=", "\\=")
-        )
+        title = starts[start].replace("\\", "\\\\").replace("#", "\\#").replace(";", "\\;").replace("=", "\\=")
         result += f"[CHAPTER]\nTIMEBASE=1/30\nSTART={start}\nEND={end}\ntitle={title}\n"
     return result
 
@@ -77,9 +73,9 @@ def review(dest):
         input=metadata(shots).encode(),
         check=True,
     )
-    chapters = json.loads(
-        subprocess.check_output(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", out])
-    )["chapters"]
+    chapters = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", out]))[
+        "chapters"
+    ]
     if [round(float(c["start_time"]) * 30) for c in chapters] != list(shots):
         raise ValueError("Chapter boundaries moved during encoding")
     frames = [

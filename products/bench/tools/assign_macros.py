@@ -10,13 +10,15 @@ Usage:
   python3 products/bench/tools/assign_macros.py --rewrite
   python3 products/bench/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, non_clamping_dir, own_routes, pick, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import Route, main, non_clamping_dir, own_routes, pick, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -41,7 +43,7 @@ LATE_DRIVE_MAP = [
 ]
 
 
-def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str) -> tuple[str, list[dict]]:
+def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str) -> tuple[str, list[Route]]:
     """Assign strictly <= 3 distinct, non-clamping, level-safe routes to a lane's active module."""
     split_mode = preset.get("splitMode", "STN")
     m1 = preset.get(f"lane{lane_ch}Mod1", "Bypass")
@@ -79,12 +81,16 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
             cd = float(preset.get("curveDrive", 0.45))
             # Move laneAmt, curveDrive, and laneGain in the SAME direction; use LATE_DRIVE_MAP
             # when sweeping up on soft curves so both halves of knob travel deliver equal contrast.
-            go_up = (a1 <= 0.48 and cd <= 0.56)
+            go_up = a1 <= 0.48 and cd <= 0.56
             d_amt = min(0.88, 1.0 - a1) if go_up else -min(0.85, a1)
             d_cd = min(0.88, 1.0 - cd) if go_up else -min(0.85, cd)
             drive_map = LATE_DRIVE_MAP if (go_up and split_mode != "Parallel") else None
             if lane_ch == "A":
-                if split_mode == "STN" and preset.get("laneBMod1") in ("Rattle SAV", "Trans Chirp") and preset.get("laneCMod1") in ("Rattle SAV", "Post-P1"):
+                if (
+                    split_mode == "STN"
+                    and preset.get("laneBMod1") in ("Rattle SAV", "Trans Chirp")
+                    and preset.get("laneCMod1") in ("Rattle SAV", "Post-P1")
+                ):
                     third = route(macro, "laneATone1", 0.48 if t1 <= 0.52 else -0.48)
                 elif split_mode == "M/S + Sub":
                     dg = min(0.48, (12.0 - gain) / 12.0) if go_up else -min(0.48, (gain + 24.0) / 12.0)
@@ -221,22 +227,23 @@ def active_slot_macro(macro: str, preset: dict, lane_ch: str, fallback_name: str
 
     return fallback_name, [
         route(macro, f"lane{lane_ch}Gain", 0.42 if gain <= 1.0 else -0.45),
-        route(macro, f"lane{lane_ch}Width", non_clamping_dir(float(preset.get(f"lane{lane_ch}Width", 1.0)), 0.0, 2.0, 1.0, 0.75)),
+        route(
+            macro,
+            f"lane{lane_ch}Width",
+            non_clamping_dir(float(preset.get(f"lane{lane_ch}Width", 1.0)), 0.0, 2.0, 1.0, 0.75),
+        ),
     ]
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
     split_mode = preset.get("splitMode", "STN")
     fb = float(preset.get("busFeedback", 0.0))
     hot_mod_count = sum(
-        1
-        for l in ("A", "B", "C")
-        for s in (1, 2)
-        if preset.get(f"lane{l}Mod{s}") in ("Pedal Drive", "Post-P1")
+        1 for lane in ("A", "B", "C") for s in (1, 2) if preset.get(f"lane{lane}Mod{s}") in ("Pedal Drive", "Post-P1")
     )
     used: set[str] = set()
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
 
     # Macro 1..3: Lanes A, B, C
     n1, r1 = active_slot_macro("Macro 1", preset, "A", "Body")
@@ -257,12 +264,20 @@ def build_macros(preset: dict) -> tuple[list[str], list[dict]]:
     added_slot2 = False
     for lch in ("A", "B", "C"):
         if preset.get(f"lane{lch}Mod2", "Bypass") != "Bypass":
-            r4.append(route("Macro 4", f"lane{lch}Amt2", non_clamping_dir(float(preset.get(f"lane{lch}Amt2", 0.3)), 0.0, 1.0, 1.0, 0.54)))
+            r4.append(
+                route(
+                    "Macro 4",
+                    f"lane{lch}Amt2",
+                    non_clamping_dir(float(preset.get(f"lane{lch}Amt2", 0.3)), 0.0, 1.0, 1.0, 0.54),
+                )
+            )
             added_slot2 = True
             break
     if not added_slot2:
         r4.append(route("Macro 4", "toneTilt", 0.38 if float(preset.get("toneTilt", 0.0)) <= 0.5 else -0.40))
-    r4.append(route("Macro 4", "outputGain", -0.24 if (fb > 0.12 or preset.get("laneBMod2") == "Pedal Drive") else -0.14))
+    r4.append(
+        route("Macro 4", "outputGain", -0.24 if (fb > 0.12 or preset.get("laneBMod2") == "Pedal Drive") else -0.14)
+    )
     names.append(pick("Morph", used, ["Sweep", "Glide", "Focus", "Axis"]))
     routes.extend(r4)
 

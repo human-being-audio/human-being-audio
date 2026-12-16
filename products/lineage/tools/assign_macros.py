@@ -20,12 +20,13 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, move_routes, own_routes, set_macros  # noqa: E402
+from macros_lib import main, move_routes, own_routes, set_macros
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 PARAMS_HEADER = pathlib.Path(__file__).resolve().parent.parent / "core" / "include" / "ln" / "params.h"
-LANE_HEADER = (pathlib.Path(__file__).resolve().parents[3] / "modules" / "core" / "include" / "hba" / "core"
-               / "lane_params.h")
+LANE_HEADER = (
+    pathlib.Path(__file__).resolve().parents[3] / "modules" / "core" / "include" / "hba" / "core" / "lane_params.h"
+)
 SLOTS = 32
 FREE = 4
 
@@ -34,12 +35,47 @@ MAP_EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.45, 0.64, 0.0, "smooth"], [1.0, 1.0, 
 
 # Modulation destinations a factory preset may use; --check confirms each is a key in params.h.
 VALID_DESTS = {
-    "filt1Hz", "filt1Res", "drive", "tone", "filt2Hz", "filt2Res", "genMix", "subLevel",
-    "unison", "detune", "subWarmth", "subSplit", "subPhase", "asym", "filt1Keytrack", "motion",
-    "strataPos", "strataSpan", "strataPitch", "strataFine", "strataFade", "postDrive", "postTone", "strataSplit",
-    "grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread",
-    "disperse", "density", "width", "glide", "attack", "decay", "sustain", "release",
-    "outputGain", "ampVelocity",
+    "filt1Hz",
+    "filt1Res",
+    "drive",
+    "tone",
+    "filt2Hz",
+    "filt2Res",
+    "genMix",
+    "subLevel",
+    "unison",
+    "detune",
+    "subWarmth",
+    "subSplit",
+    "subPhase",
+    "asym",
+    "filt1Keytrack",
+    "motion",
+    "strataPos",
+    "strataSpan",
+    "strataPitch",
+    "strataFine",
+    "strataFade",
+    "postDrive",
+    "postTone",
+    "strataSplit",
+    "grainLen",
+    "grainOverlap",
+    "grainStretch",
+    "grainShape",
+    "grainSpray",
+    "grainReverse",
+    "grainSpread",
+    "disperse",
+    "density",
+    "width",
+    "glide",
+    "attack",
+    "decay",
+    "sustain",
+    "release",
+    "outputGain",
+    "ampVelocity",
     *(f"mod{m}Phase" for m in range(1, 7)),
     *(f"mod{m}Depth" for m in range(1, 7)),
     *(f"mod{m}Hz" for m in range(1, 7)),
@@ -464,8 +500,17 @@ def rewritten(name, preset):
 
 
 GRAIN_DESTS = {"grainLen", "grainOverlap", "grainStretch", "grainShape", "grainSpray", "grainReverse", "grainSpread"}
-STRATA_DESTS = {"genMix", "postDrive", "postTone", "strataPos", "strataSpan", "strataPitch", "strataFine",
-                "strataFade", "strataSplit"}
+STRATA_DESTS = {
+    "genMix",
+    "postDrive",
+    "postTone",
+    "strataPos",
+    "strataSpan",
+    "strataPitch",
+    "strataFine",
+    "strataFade",
+    "strataSplit",
+}
 
 
 def problems(_, preset):
@@ -486,7 +531,10 @@ def unknown_destinations():
     """VALID_DESTS keys that params.h does not declare. Each modulator's keys are "mod" N and a suffix of
     hba/core/lane_params.h's kLaneKeySuffixes."""
     header = PARAMS_HEADER.read_text(encoding="utf-8") + LANE_HEADER.read_text(encoding="utf-8")
-    mod_count = int(re.search(r"kModCount\s*=\s*(\d+)", header).group(1))
+    mod_match = re.search(r"kModCount\s*=\s*(\d+)", header)
+    if mod_match is None:
+        raise ValueError("kModCount not found in params/lane headers")
+    mod_count = int(mod_match.group(1))
     unknown = []
     for dest in sorted(VALID_DESTS):
         per_mod = re.fullmatch(r"mod(\d+)(\w+)", dest)
@@ -502,6 +550,17 @@ def unknown_destinations():
 
 if __name__ == "__main__":
     unknown = unknown_destinations()
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", problems=problems,
-                  dests=VALID_DESTS, default="new",
-                  errors=[f"VALID_DESTS key {dest!r} is not declared in params.h" for dest in unknown]))
+    sys.exit(
+        main(
+            PRESETS,
+            rewritten,
+            slots=SLOTS,
+            free=FREE,
+            table=MACROS,
+            key="name",
+            problems=problems,
+            dests=VALID_DESTS,
+            default="new",
+            errors=[f"VALID_DESTS key {dest!r} is not declared in params.h" for dest in unknown],
+        )
+    )

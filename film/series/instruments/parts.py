@@ -2,6 +2,7 @@
 """Playable eight-bar phrases for the three chapters of each instrument."""
 
 import numpy as np
+
 from sound import BEAT, filt, play
 
 
@@ -16,10 +17,10 @@ def cutline():
         (7, 5, 0.97, 0.95),
     ]:
         holds.append((b * 4, p / 5, x, y))
-    pad = {"padTouch": [(0, 0)], "padProgram": [], "padX": [], "padY": []}
+    pad: dict[str, list[tuple[float, float]]] = {"padTouch": [(0.0, 0.0)], "padProgram": [], "padX": [], "padY": []}
     for beat, p, x, y in holds:
         pad["padTouch"].extend([(beat - 0.01, 0), (beat, 1), (beat + 3.82, 1), (beat + 3.84, 0)])
-        for key, val in zip(("padProgram", "padX", "padY"), (p, x, y)):
+        for key, val in zip(("padProgram", "padX", "padY"), (p, x, y), strict=True):
             pad[key].extend([(beat, val if key != "padX" else 0.26), (beat + 3.84, val)])
     return [
         play(

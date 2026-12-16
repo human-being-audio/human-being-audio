@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools", "uharfbuzz", "picosvg"]
+# dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
 """Varactor's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
@@ -9,13 +9,15 @@ The mark is a circular CdS vactrol photocell halo enclosing a 3-pleat West Coast
 anchored by twin varactor diode contact nodes. The editor draws the same mark in code (ui/src/mark.h),
 constant for constant.
 """
+
 import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402
 
 STROKE = 26.0
 INNER_STROKE = 18.0

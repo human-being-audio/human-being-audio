@@ -62,6 +62,7 @@ def encode(letter):
             str(video),
         ]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as pipe:
+            assert pipe.stdin is not None
             for f in range(FRAMES):
                 render(letter, f, png)
                 with png.open("rb") as src:

@@ -11,13 +11,15 @@ Usage:
   python3 products/continuum/tools/assign_macros.py --rewrite
   python3 products/continuum/tools/assign_macros.py --check
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import main, own_routes, rounded_route as route, set_macros  # noqa: E402
+from macros_lib import Route, main, own_routes, set_macros
+from macros_lib import rounded_route as route
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -25,14 +27,32 @@ FREE = 4
 
 # What a route at amount 1 moves each destination by (the matrix's reach), and its range.
 REACH = {
-    "morph": (0.5, 0.0, 1.0), "glide": (1000.0, 0.0, 2000.0), "focus": (0.5, 0.0, 1.0),
-    "shift": (24.0, -24.0, 24.0), "stretch": (1.0, -1.0, 1.0), "formant": (0.5, 0.0, 1.0),
-    "detune": (25.0, 0.0, 50.0), "odd": (0.5, 0.0, 1.0), "texture": (0.5, 0.0, 1.0), "echo": (0.5, 0.0, 1.0),
-    "echoFeedback": (0.45, 0.0, 0.9), "resolve": (0.5, 0.0, 1.0), "climb": (12.0, -12.0, 12.0),
-    "echoTilt": (12.0, -12.0, 12.0), "pingPong": (0.5, 0.0, 1.0), "duck": (0.5, 0.0, 1.0),
-    "tilt": (12.0, -12.0, 12.0), "width": (1.0, 0.0, 2.0), "mix": (0.5, 0.0, 1.0), "outputGain": (18.0, -24.0, 12.0),
-    "stack": (0.5, 0.0, 1.0), "spread": (0.5, 0.0, 1.0), "bloom": (2000.0, 0.0, 4000.0), "strum": (250.0, 0.0, 500.0),
-    "drift": (25.0, 0.0, 50.0), "shade": (9.0, -12.0, 6.0),
+    "morph": (0.5, 0.0, 1.0),
+    "glide": (1000.0, 0.0, 2000.0),
+    "focus": (0.5, 0.0, 1.0),
+    "shift": (24.0, -24.0, 24.0),
+    "stretch": (1.0, -1.0, 1.0),
+    "formant": (0.5, 0.0, 1.0),
+    "detune": (25.0, 0.0, 50.0),
+    "odd": (0.5, 0.0, 1.0),
+    "texture": (0.5, 0.0, 1.0),
+    "echo": (0.5, 0.0, 1.0),
+    "echoFeedback": (0.45, 0.0, 0.9),
+    "resolve": (0.5, 0.0, 1.0),
+    "climb": (12.0, -12.0, 12.0),
+    "echoTilt": (12.0, -12.0, 12.0),
+    "pingPong": (0.5, 0.0, 1.0),
+    "duck": (0.5, 0.0, 1.0),
+    "tilt": (12.0, -12.0, 12.0),
+    "width": (1.0, 0.0, 2.0),
+    "mix": (0.5, 0.0, 1.0),
+    "outputGain": (18.0, -24.0, 12.0),
+    "stack": (0.5, 0.0, 1.0),
+    "spread": (0.5, 0.0, 1.0),
+    "bloom": (2000.0, 0.0, 4000.0),
+    "strum": (250.0, 0.0, 500.0),
+    "drift": (25.0, 0.0, 50.0),
+    "shade": (9.0, -12.0, 6.0),
 }
 DESTS = set(REACH) | {"reach", "guardHz"}
 
@@ -137,32 +157,42 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
             return "Tighten", [("detune", room(p, "detune", -float(p["detune"]))), ("width", -0.15)]
         return "Detune", [("detune", room(p, "detune", 20.0)), ("width", 0.2)]
     if key == "echo":
-        return "Echo", [("echo", room(p, "echo", 0.6), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.2)),
-                        ("resolve", room(p, "resolve", 0.3))]
+        return "Echo", [
+            ("echo", room(p, "echo", 0.6), EARLY),
+            ("echoFeedback", room(p, "echoFeedback", 0.2)),
+            ("resolve", room(p, "resolve", 0.3)),
+        ]
     if key == "climb":
-        sends = [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.15))]
+        sends = (
+            [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.15))]
+        )
         if float(p["climb"]) == 0.0:
-            return "Climb", [("climb", room(p, "climb", 7.0))] + sends
+            return "Climb", [("climb", room(p, "climb", 7.0)), *sends]
         step = abs(float(p["climb"]))
         sign = 1.0 if float(p["climb"]) > 0.0 else -1.0
         if step <= 8.0:
-            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step)))] + sends
-        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0)))] + sends
+            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step))), *sends]
+        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0))), *sends]
     if key == "rise":
         size = 12.0 if float(p["shift"]) <= 12.0 else -12.0
         return ("Rise" if size > 0 else "Fall"), [("shift", room(p, "shift", size))]
     if key == "pure":
         if float(p["texture"]) >= 0.5:
-            return "Pure", [("texture", room(p, "texture", -float(p["texture"])), EVEN),
-                            ("focus", room(p, "focus", -float(p["focus"])))]
+            return "Pure", [
+                ("texture", room(p, "texture", -float(p["texture"])), EVEN),
+                ("focus", room(p, "focus", -float(p["focus"]))),
+            ]
         return "Breath", [("texture", room(p, "texture", 1.0 - float(p["texture"])))]
     if key == "wide":
         if float(p["width"]) >= 1.3:
             return "Narrow", [("width", room(p, "width", -0.8 * float(p["width"])))]
         return "Wide", [("width", room(p, "width", 0.6)), ("detune", room(p, "detune", 10.0)), ("outputGain", -0.08)]
     if key == "space":
-        return "Space", [("echo", room(p, "echo", 0.5), EARLY), ("pingPong", toward(p, "pingPong", 0.5)),
-                         ("echoFeedback", room(p, "echoFeedback", 0.25))]
+        return "Space", [
+            ("echo", room(p, "echo", 0.5), EARLY),
+            ("pingPong", toward(p, "pingPong", 0.5)),
+            ("echoFeedback", room(p, "echoFeedback", 0.25)),
+        ]
     if key == "bells":
         size = 0.4 if float(p["stretch"]) >= 0.0 else -0.4
         return "Bells", [("stretch", room(p, "stretch", size))]
@@ -190,16 +220,17 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
         return "Repeats", [("echoFeedback", room(p, "echoFeedback", 0.3)), ("echo", room(p, "echo", 0.3))]
     if key == "resolve":
         if float(p["resolve"]) <= 0.5:
-            return "Resolve", [("resolve", room(p, "resolve", 1.0 - float(p["resolve"]))),
-                               ("morph", room(p, "morph", 0.3))]
+            return "Resolve", [
+                ("resolve", room(p, "resolve", 1.0 - float(p["resolve"]))),
+                ("morph", room(p, "morph", 0.3)),
+            ]
         return "Wander", [("resolve", room(p, "resolve", -float(p["resolve"]))), ("morph", room(p, "morph", -0.3))]
     if key == "dub":
         if float(p["echoTilt"]) <= -6.0:
             return "Bright", [("echoTilt", room(p, "echoTilt", -float(p["echoTilt"])))]
         return "Dub", [("echoTilt", room(p, "echoTilt", -9.0), EVEN), ("echoFeedback", room(p, "echoFeedback", 0.25))]
     if key == "bounce":
-        return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [
-            ("pingPong", toward(p, "pingPong", 0.9))]
+        return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [("pingPong", toward(p, "pingPong", 0.9))]
     if key == "stack":
         # The voices against the partial: how much of the sound is the chord.
         if float(p["stack"]) >= 0.65:
@@ -224,20 +255,29 @@ def move(key: str, p: dict) -> tuple[str, list[tuple]]:
         return "Lift", [("shade", room(p, "shade", 4.0)), ("outputGain", -0.06)]
     if key == "pan":
         if float(p["spread"]) >= 0.7:
-            return "Close", [("spread", room(p, "spread", -float(p["spread"]))),
-                             ("width", room(p, "width", -0.7 * float(p["width"])))]
-        return "Stereo", [("spread", room(p, "spread", 1.0 - float(p["spread"]))), ("width", room(p, "width", 0.6)),
-                          ("detune", room(p, "detune", 8.0)), ("outputGain", -0.06)]
+            return "Close", [
+                ("spread", room(p, "spread", -float(p["spread"]))),
+                ("width", room(p, "width", -0.7 * float(p["width"]))),
+            ]
+        return "Stereo", [
+            ("spread", room(p, "spread", 1.0 - float(p["spread"]))),
+            ("width", room(p, "width", 0.6)),
+            ("detune", room(p, "detune", 8.0)),
+            ("outputGain", -0.06),
+        ]
     if key == "duck":
-        return "Duck", [("duck", toward(p, "duck", 0.9), EARLY), ("echo", room(p, "echo", 0.5)),
-                        ("echoFeedback", room(p, "echoFeedback", 0.25))]
+        return "Duck", [
+            ("duck", toward(p, "duck", 0.9), EARLY),
+            ("echo", room(p, "echo", 0.5)),
+            ("echoFeedback", room(p, "echoFeedback", 0.25)),
+        ]
     raise KeyError(key)
 
 
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[dict]]:
+def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     names: list[str] = []
-    routes: list[dict] = []
+    routes: list[Route] = []
     for slot, key in enumerate(DESIGN[stem], start=1):
         name, sends = move(key, p)
         names.append(name)

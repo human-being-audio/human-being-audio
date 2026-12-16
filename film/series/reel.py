@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import soundfile as sf
+
 from deliver_sessions import PROFILE
 from delivery import FF, loudness, verify_streams
 from finish import srt
@@ -19,9 +20,7 @@ SAMPLES = SECONDS * RATE
 
 def metadata(names):
     template = "[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n"
-    return ";FFMETADATA1\n" + "".join(
-        template.format(i * 56000, (i + 1) * 56000, name) for i, name in enumerate(names)
-    )
+    return ";FFMETADATA1\n" + "".join(template.format(i * 56000, (i + 1) * 56000, name) for i, name in enumerate(names))
 
 
 def captions(blocks):
@@ -69,7 +68,7 @@ def probe(path):
 def verify_chapters(chapters, names):
     if len(chapters) != len(names):
         raise ValueError("Missing chapters")
-    for i, (chapter, name) in enumerate(zip(chapters, names)):
+    for i, (chapter, name) in enumerate(zip(chapters, names, strict=True)):
         if (
             float(chapter["start_time"]) != i * SECONDS
             or float(chapter["end_time"]) != (i + 1) * SECONDS
@@ -131,7 +130,7 @@ def verify(movie, names):
     info = probe(movie)
     streams = [s for s in info["streams"] if s["codec_type"] in ("video", "audio")]
     verify_streams(streams, (dict(PROFILE[0], nb_frames=str(len(names) * FRAMES)), PROFILE[1]))
-    for stream, scale in zip(streams, [90000, RATE]):
+    for stream, scale in zip(streams, [90000, RATE], strict=True):
         if (
             stream["time_base"] != f"1/{scale}"
             or stream["start_pts"]

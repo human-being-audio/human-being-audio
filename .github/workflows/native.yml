@@ -115,6 +115,49 @@ jobs:
           git-clang-format-22 --binary clang-format-22 --diff "$BASE" HEAD -- products modules research factory/showcase \
             ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/libs/**'
 
+  python:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'python')
+    name: Python checks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Release tags for test_released_names.py; skip large web media except what film/tests checks.
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/web/*
+            /web/lib/
+            !/web/lib/*
+            /web/lib/practice.ts
+            /web/lib/listing.ts
+            /web/lib/practice-charts.json
+            /web/tests/
+            /web/public/learn/*/part.mid
+            /web/public/learn/*/audio/*.flac
+            /web/public/media/afterbar/afterbar-demo.mp4
+          sparse-checkout-cone-mode: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
+      - name: Lint and format check with Ruff
+        run: |
+          uvx ruff==0.17.7 check
+          uvx ruff==0.17.7 format --check
+      - name: Type check with ty
+        run: |
+          uvx ty==1.4.0 check
+          uv run --project film --locked --with ty==1.4.0 ty check --project film
+      - name: Test factory Python 3.9 stdlib contract
+        run: |
+          uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/quality
+          uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/release
+      - name: Test deterministic film unit tests
+        run: uv run --project film --locked python film/tests/run_ci.py
+
   modules:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'modules')
@@ -986,7 +1029,7 @@ jobs:
   required:
     name: Studio PR checks
     if: always()
-    needs: [plan, format, modules, windows-modules, ubuntu, realtime, windows, macos, livecut, website, factory]
+    needs: [plan, format, python, modules, windows-modules, ubuntu, realtime, windows, macos, livecut, website, factory]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

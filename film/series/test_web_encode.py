@@ -23,9 +23,7 @@ class WebEncode(unittest.TestCase):
         self.assertEqual(webm[webm.index("-cpu-used") + 1], "5")
         self.assertEqual(webm[webm.index("-b:v") + 1], "1490k")
         self.assertIn("good", enc.video_args("webm", "datum"))
-        self.assertEqual(
-            enc.video_args("mp4", "datum", realtime_vp9=True), enc.video_args("mp4", "datum")
-        )
+        self.assertEqual(enc.video_args("mp4", "datum", realtime_vp9=True), enc.video_args("mp4", "datum"))
 
     def test_mp4_budget_without_reencoding_audio(self):
         for slug, rate in [("lineage", "1250k"), ("bench", "1380k"), ("datum", "1410k")]:

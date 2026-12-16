@@ -47,10 +47,7 @@ def melody(slug, lane):
 
 
 def bass():
-    return [
-        (round(at * PPQ), round(duration * PPQ), pitch, 112)
-        for at, duration, (pitch,) in practice.bass_notes(0)
-    ]
+    return [(round(at * PPQ), round(duration * PPQ), pitch, 112) for at, duration, (pitch,) in practice.bass_notes(0)]
 
 
 def drums():
@@ -58,10 +55,7 @@ def drums():
     # Cutline Live Rack / GM, cl/pattern.h. Ghost maps to the side stick.
     gm = {"kick": 36, "snare": 38, "ghost": 37, "hat": 42}
     return [
-        (i * 250, 204, gm[lane], velocity)
-        for lane, row in grid.items()
-        for i, velocity in enumerate(row)
-        if velocity
+        (i * 250, 204, gm[lane], velocity) for lane, row in grid.items() for i, velocity in enumerate(row) if velocity
     ]
 
 

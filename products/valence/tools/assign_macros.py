@@ -34,7 +34,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import keep_drawn, line_routes, main, names_of, own_routes, set_macros  # noqa: E402
+from macros_lib import keep_drawn, line_routes, main, names_of, own_routes, set_macros
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
@@ -779,6 +779,8 @@ def destinations():
     """The matrix's destination names, as the engine reads them."""
     source = (ROOT / "core" / "src" / "params.cpp").read_text()
     block = re.search(r"kModDestNames\{(.*?)\};", source, re.S)
+    if block is None:
+        raise ValueError("kModDestNames block not found in core/src/params.cpp")
     return set(re.findall(r'"([^"]+)"', block.group(1)))
 
 

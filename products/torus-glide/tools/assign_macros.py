@@ -19,7 +19,8 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import macro as m, main, move_routes, own_routes, set_macros  # noqa: E402
+from macros_lib import macro as m
+from macros_lib import main, move_routes, own_routes, set_macros
 
 PRESETS = pathlib.Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -33,8 +34,25 @@ LATE = [[0.0, 0.0, 0.0, "smooth"], [0.55, 0.32, 0.0, "smooth"], [1.0, 1.0, 0.0, 
 # The destinations a route may name (products/torus-glide/core/include/tg/params.h: every continuous parameter but
 # the macros, the pad's position and the loop's phase).
 VALID_DESTS = {
-    "filterHz", "filterRes", "drive", "space", "bellCenter", "bellWidth", "rissetGate", "morph", "gravity", "stagger",
-    "detune", "width", "pulseWidth", "subAnchor", "subWarmth", "subCutoff", "glideMs", "attackMs", "releaseMs",
+    "filterHz",
+    "filterRes",
+    "drive",
+    "space",
+    "bellCenter",
+    "bellWidth",
+    "rissetGate",
+    "morph",
+    "gravity",
+    "stagger",
+    "detune",
+    "width",
+    "pulseWidth",
+    "subAnchor",
+    "subWarmth",
+    "subCutoff",
+    "glideMs",
+    "attackMs",
+    "releaseMs",
     "outputDb",
     *(f"mod{m}{f}" for m in range(1, 5) for f in ("Speed", "Phase", "Depth", "Hz", "Sustain", "Swing")),
 }
@@ -653,5 +671,6 @@ def rewritten(name, preset):
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS,
-                  default="rewrite"))
+    sys.exit(
+        main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=MACROS, key="name", dests=VALID_DESTS, default="rewrite")
+    )

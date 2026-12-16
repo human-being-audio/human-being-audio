@@ -66,9 +66,7 @@ def conform(work, output, edit, shot):
     src = work / shot["file"]
     with src.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != shot["sha256"]:
-            raise ValueError(
-                f"{src}: verify the editor bounds and first downbeat before replacing this take"
-            )
+            raise ValueError(f"{src}: verify the editor bounds and first downbeat before replacing this take")
     if edit.get("native"):
         validate(src)
         shutil.copyfile(src, output)
@@ -134,9 +132,7 @@ def conform(work, output, edit, shot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("slugs", nargs="*")
-    parser.add_argument(
-        "--work", type=Path, default=Path.home() / ".cache/hba-media/work"
-    )
+    parser.add_argument("--work", type=Path, default=Path.home() / ".cache/hba-media/work")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     cuts = sessions()

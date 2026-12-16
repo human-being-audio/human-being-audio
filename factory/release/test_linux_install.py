@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "linux-install.sh"
@@ -47,14 +47,17 @@ class LinuxInstallTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_script(self, root, *args, ok=True):
-        done = subprocess.run([str(root / "install.sh"), *args], env=self.env, capture_output=True, text=True)
+        done = subprocess.run(
+            [str(root / "install.sh"), *args], env=self.env, check=False, capture_output=True, text=True
+        )
         if ok:
             self.assertEqual(done.returncode, 0, done.stderr)
         return done
 
     def installed(self):
-        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if not p.is_dir() or
-                      p.suffix in (".vst3",))
+        return sorted(
+            str(p.relative_to(self.home)) for p in self.home.rglob("*") if not p.is_dir() or p.suffix in (".vst3",)
+        )
 
     def test_it_installs_each_format_for_the_user_and_writes_what_went_where(self):
         out = self.run_script(self.product).stdout
@@ -64,9 +67,15 @@ class LinuxInstallTests(unittest.TestCase):
         self.assertTrue(app.is_file())
         self.assertTrue(os.access(app, os.X_OK), "the app must be runnable from ~/.local/bin")
         receipt = self.home / ".local/share/Human Being Audio/installed/Tract Form.txt"
-        self.assertEqual(receipt.read_text().splitlines(), [
-            "version 1.2.0", f"{self.home}/.vst3/Tract Form.vst3", f"{self.home}/.clap/Tract Form.clap",
-            f"{self.home}/.local/bin/tract-form"])
+        self.assertEqual(
+            receipt.read_text().splitlines(),
+            [
+                "version 1.2.0",
+                f"{self.home}/.vst3/Tract Form.vst3",
+                f"{self.home}/.clap/Tract Form.clap",
+                f"{self.home}/.local/bin/tract-form",
+            ],
+        )
         self.assertIn("Installed Tract Form 1.2.0:", out)
         self.assertIn("Rescan plug-ins in your host.", out)
         self.assertIn("~/.local/bin is not on your PATH yet", out)
@@ -74,7 +83,9 @@ class LinuxInstallTests(unittest.TestCase):
 
     def test_it_runs_as_sh_install_sh_too(self):
         # Ubuntu's sh is dash, which can't read the bash the rest of the script is written in.
-        done = subprocess.run(["sh", str(self.product / "install.sh")], env=self.env, capture_output=True, text=True)
+        done = subprocess.run(
+            ["sh", str(self.product / "install.sh")], env=self.env, check=False, capture_output=True, text=True
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
 
@@ -91,10 +102,14 @@ class LinuxInstallTests(unittest.TestCase):
         self.assertIn("Reinstalling Tract Form 1.2.0.", self.run_script(self.product).stdout)
         later = archive(self.work / "later", [(".", "Tract Form", "1.10.0-beta")])
         stage_plugin(later, "Tract Form", ["Tract Form"])
-        self.assertIn("Replacing Tract Form 1.2.0 with 1.10.0-beta.", self.run_script(later).stdout,
-                      "versions compare part by part as numbers, so 1.10 is newer than 1.2")
-        self.assertIn("Replacing Tract Form 1.10.0-beta with 1.2.0, which is older.",
-                      self.run_script(self.product).stdout)
+        self.assertIn(
+            "Replacing Tract Form 1.2.0 with 1.10.0-beta.",
+            self.run_script(later).stdout,
+            "versions compare part by part as numbers, so 1.10 is newer than 1.2",
+        )
+        self.assertIn(
+            "Replacing Tract Form 1.10.0-beta with 1.2.0, which is older.", self.run_script(self.product).stdout
+        )
 
     def test_it_names_a_file_it_did_not_install_before_replacing_it(self):
         (self.home / ".clap").mkdir()
@@ -120,8 +135,10 @@ class LinuxInstallTests(unittest.TestCase):
         outside.write_text("keep")
         receipt = self.home / ".local/share/Human Being Audio/installed/Tract Form.txt"
         with receipt.open("a") as out:
-            out.write(f"{outside}\n{self.home}/.vst3/../keep\n{self.home}/.vst3\n{self.home}/.clap/..\n"
-                      f"{self.home}/.local/bin/.\n{self.home}/.vst3//\n{self.home}/.clap/a/b\n")
+            out.write(
+                f"{outside}\n{self.home}/.vst3/../keep\n{self.home}/.vst3\n{self.home}/.clap/..\n"
+                f"{self.home}/.local/bin/.\n{self.home}/.vst3//\n{self.home}/.clap/a/b\n"
+            )
         (self.home / ".vst3/Other.vst3").mkdir()
         (self.home / "keep").write_text("keep")
         self.run_script(self.product, "--uninstall")
@@ -151,7 +168,9 @@ class LinuxInstallTests(unittest.TestCase):
         try:
             failed = self.run_script(broken, ok=False)
             self.assertEqual(failed.returncode, 1)
-            self.assertEqual((self.home / ".vst3/Tract Form.vst3/Contents/x86_64-linux/Tract Form.so").read_text(), "Tract Form")
+            self.assertEqual(
+                (self.home / ".vst3/Tract Form.vst3/Contents/x86_64-linux/Tract Form.so").read_text(), "Tract Form"
+            )
             self.assertTrue((self.home / ".clap/Tract Form.clap").is_file())
             self.assertTrue((self.home / ".local/bin/tract-form").is_file())
         finally:
@@ -177,8 +196,9 @@ class LinuxInstallTests(unittest.TestCase):
         self.assertIn("Replacing Tract Form 1.2.0 with 1.2.0-beta, which is older.", self.run_script(beta).stdout)
 
     def test_the_bundle_installs_and_removes_the_plug_ins_named(self):
-        bundle = archive(self.work / "All Plugins", [("Tract Form", "Tract Form", "1.2.0"),
-                                                     ("Pole Field", "Pole Field", "3.0.0")])
+        bundle = archive(
+            self.work / "All Plugins", [("Tract Form", "Tract Form", "1.2.0"), ("Pole Field", "Pole Field", "3.0.0")]
+        )
         stage_plugin(bundle / "Tract Form", "Tract Form", ["Tract Form"])
         stage_plugin(bundle / "Pole Field", "Pole Field", ["Pole Field"])
         self.run_script(bundle, "Pole Field")
@@ -197,8 +217,9 @@ class LinuxInstallTests(unittest.TestCase):
     def test_it_fails_with_a_sentence(self):
         failed = self.run_script(self.product, "Nope", ok=False)
         self.assertEqual(failed.returncode, 1)
-        self.assertEqual(failed.stderr, 'install.sh: this archive holds no plug-in called "Nope". '
-                                        'It holds "Tract Form".\n')
+        self.assertEqual(
+            failed.stderr, 'install.sh: this archive holds no plug-in called "Nope". It holds "Tract Form".\n'
+        )
         self.assertEqual(self.run_script(self.product, "--system", ok=False).returncode, 1)
         (self.product / "install.list").unlink()
         failed = self.run_script(self.product, ok=False)

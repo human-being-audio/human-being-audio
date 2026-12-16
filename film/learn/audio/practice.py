@@ -3,9 +3,10 @@
 
 import json
 
-import loops
 import numpy as np
 import soundfile as sf
+
+import loops
 
 PHASES = [270, 0, 180]
 DELAYS = [0, 2, 1]
@@ -25,7 +26,7 @@ def drum_grid(fill):
 def bass_notes(delay):
     return [
         ((at + delay) / 4, (end - at - delay - 0.5) / 4, [pitch])
-        for at, end, pitch in zip(KICKS, KICKS[1:] + [64], PITCHES, strict=True)
+        for at, end, pitch in zip(KICKS, [*KICKS[1:], 64], PITCHES, strict=True)
     ]
 
 
@@ -33,9 +34,7 @@ def diagrams():
     hits = []
     for fill in FILLS:
         grid = drum_grid(fill)
-        hits.append(
-            ["".join("1" if v else "0" for v in grid[k][-8:]) for k in ("kick", "snare", "hat", "ghost")]
-        )
+        hits.append(["".join("1" if v else "0" for v in grid[k][-8:]) for k in ("kick", "snare", "hat", "ghost")])
     room = []
     for key in "xyz":
         samples, _ = sf.read(loops.WEB / "aperture/audio" / f"{key}.flac")

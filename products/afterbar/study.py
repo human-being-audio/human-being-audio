@@ -33,8 +33,7 @@ def score(row, side):
         sum(max(0, min(start + length, t + ECHO_TICKS) - max(start, t)) for t in others)
         for start, _, length, _ in notes
     ]
-    return (hits, empty, extra, near(targets), near(others), len(notes),
-            sum(overlap), sum(t > 0 for t in overlap))
+    return (hits, empty, extra, near(targets), near(others), len(notes), sum(overlap), sum(t > 0 for t in overlap))
 
 
 def results():
@@ -48,12 +47,14 @@ def results():
         total += cost
         print(arm, sum(len(row["usage"]) for row in rows), "calls", f"${cost:.6f}")
         for i in (0, 3):
-            data = [score(read(arm, trial, side), side)
-                    for trial in range(i, i+3) for side in (0, 1)]
+            data = [score(read(arm, trial, side), side) for trial in range(i, i + 3) for side in (0, 1)]
             hits, empty, extra, good, bad, n, ticks, touching = map(sum, zip(*data))
-            print("  exact" if i == 0 else "  open ", f"{hits}/24 single answers",
-                  f"{empty} empty, {extra} multi, {n} notes, {good} at gap, {bad} near echo,",
-                  f"{touching} touching echo, {ticks}/{24 * ECHO_TICKS} ticks")
+            print(
+                "  exact" if i == 0 else "  open ",
+                f"{hits}/24 single answers",
+                f"{empty} empty, {extra} multi, {n} notes, {good} at gap, {bad} near echo,",
+                f"{touching} touching echo, {ticks}/{24 * ECHO_TICKS} ticks",
+            )
     print(f"Keyboard trials ${total:.6f}")
 
 

@@ -10,9 +10,7 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(FRAMES, {"hook": 168, "rise": 168, "drop": 168, "tunnel": 84})
         for clip in CLIPS:
             viewpoints = {camera(clip, i)[0] for i in range(FRAMES[clip])}
-            self.assertEqual(
-                len(viewpoints), FRAMES[clip], "The camera should move in every frame"
-            )
+            self.assertEqual(len(viewpoints), FRAMES[clip], "The camera should move in every frame")
             for i in range(FRAMES[clip]):
                 pos, target, _roll, focus, aperture = camera(clip, i)
                 self.assertGreater(math.dist(pos, target), 1.0)
@@ -24,9 +22,7 @@ class MotionTest(unittest.TestCase):
                 last = -1000
                 for index in range(RIBS):
                     x, _y, _z, radius, energy = rib(clip, i, index)
-                    self.assertGreater(
-                        x - last, 0.093, "Increase spacing to clear the metal faces"
-                    )
+                    self.assertGreater(x - last, 0.093, "Increase spacing to clear the metal faces")
                     self.assertGreater(radius, 0.2)
                     self.assertTrue(0 <= energy <= 1)
                     last = x

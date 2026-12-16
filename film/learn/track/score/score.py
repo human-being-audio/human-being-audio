@@ -59,7 +59,7 @@ def drums(bar, tracks):
             hit("snare", s, 62 + (s % 4) * 12)
     openings = [2, 14] if n in (1, 5) else [6] if n != 7 else [2]
     for s, vel in enumerate([68, 37, 111, 58, 0, 58, 97, 51, 79, 56, 101, 42, 0, 63, 105, 64]):
-        if not vel or sparse and s % 4 != 2:
+        if not vel or (sparse and s % 4 != 2):
             continue
         if s % 2 and s % 8 == (1, 3, 7, 5)[n % 4]:
             continue
@@ -138,7 +138,7 @@ def bass(bar, tracks):
         contour = tracks["reese"]["lanes"].setdefault(lane, [])
         contour.extend(
             [4 * bar + t, v * (1 if flip else 0.67)]
-            for t, v in zip([0, 0.6, 1.72, 2.6, 3.8], shape if n % 2 == 0 else shape[::-1])
+            for t, v in zip([0, 0.6, 1.72, 2.6, 3.8], shape if n % 2 == 0 else shape[::-1], strict=True)
         )
 
 
@@ -161,7 +161,7 @@ def hook(bar, tracks, throws):
         chord = CHORDS[n // 2]
         if n == 7:
             chord = (48, 55, 58, 64, 67)
-        if n % 2 == 0 or n == 7 and bar not in (31, 87):
+        if n % 2 == 0 or (n == 7 and bar not in (31, 87)):
             for pitch in chord:
                 tracks["pad"]["notes"].append(
                     [
@@ -173,7 +173,7 @@ def hook(bar, tracks, throws):
                 )
     if not 16 <= bar < 120 and bar not in (3, 7, 11, 15):
         return
-    if bar in (31, 63, 87, 111) or (48 <= bar < 56 or 88 <= bar < 96) and n in (0, 2, 4, 6):
+    if bar in (31, 63, 87, 111) or ((48 <= bar < 56 or 88 <= bar < 96) and n in (0, 2, 4, 6)):
         return
     motif = CALLS[n]
     if bar < 16 or 112 <= bar or 24 <= bar < 31:

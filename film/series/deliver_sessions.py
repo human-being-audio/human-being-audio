@@ -128,7 +128,7 @@ def deliver(root, slug):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("slugs", nargs="+", choices=list(scripts()) + ["all"])
+    parser.add_argument("slugs", nargs="+", choices=[*list(scripts()), "all"])
     parser.add_argument(
         "--mux-only",
         action="store_true",

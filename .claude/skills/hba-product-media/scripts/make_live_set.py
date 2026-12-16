@@ -12,6 +12,7 @@ How it works: Live's DefaultLiveSet template provides the tracks; the plug-in de
 Live-saved QA set (profiles.json) and its VST3 ProcessorState is rewritten: 'VC2!' + uint32 length + the
 APVTS XML + JUCE's private data. Live's ParameterId for a JUCE parameter is String::hashCode(id) & 0x7fffffff.
 """
+
 import copy
 import gzip
 import json
@@ -25,8 +26,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROFILES = json.loads((HERE / "profiles.json").read_text())
-REPO = Path(subprocess.run(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           check=True).stdout.strip())
+REPO = Path(
+    subprocess.run(
+        ["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+)
 BIN = Path(os.environ.get("HBA_MEDIA_HOME", Path.home() / ".cache/hba-media")).expanduser() / "bin"
 
 
@@ -55,10 +59,10 @@ def wav_info(path):
     raw = Path(path).read_bytes()
     pos, sr, block = 12, 48000, 8
     while pos + 8 <= len(raw):
-        cid, size = raw[pos:pos + 4], int.from_bytes(raw[pos + 4:pos + 8], "little")
+        cid, size = raw[pos : pos + 4], int.from_bytes(raw[pos + 4 : pos + 8], "little")
         if cid == b"fmt ":
-            sr = int.from_bytes(raw[pos + 12:pos + 16], "little")
-            block = int.from_bytes(raw[pos + 20:pos + 22], "little")
+            sr = int.from_bytes(raw[pos + 12 : pos + 16], "little")
+            block = int.from_bytes(raw[pos + 20 : pos + 22], "little")
         elif cid == b"data":
             size = size if size and pos + 8 + size <= len(raw) else len(raw) - pos - 8
             return size // block, sr
@@ -102,8 +106,9 @@ class Ids:
         # Every automation/modulation target and pointee needs a set-unique Id, or Live refuses the set
         # ("non-unique Pointee IDs"); ControllerTargets.N count too.
         for e in elem.iter():
-            if e.get("Id") is not None and (e.tag.endswith("Target") or e.tag.startswith("ControllerTargets")
-                                            or e.tag == "Pointee"):
+            if e.get("Id") is not None and (
+                e.tag.endswith("Target") or e.tag.startswith("ControllerTargets") or e.tag == "Pointee"
+            ):
                 e.set("Id", self.new())
 
     def finish(self):
@@ -117,8 +122,13 @@ def preset_rows(product, preset):
     path = Path(preset)
     if not path.is_file():
         path = REPO / "products" / product / "presets" / f"{preset}.json"
-    rows = [l.split("\t") for l in subprocess.run([str(tool), str(path)], capture_output=True, text=True,
-                                                  check=True).stdout.splitlines() if l]
+    rows = [
+        line.split("\t")
+        for line in subprocess.run(
+            [str(tool), str(path)], capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+        if line
+    ]
     meta = {r[0][1:]: r[1] for r in rows if r[0].startswith("@")}
     values = {r[0]: r[1] for r in rows if not r[0].startswith("@")}
     names = {r[0]: (r[2] if len(r) > 2 else r[0]) for r in rows if not r[0].startswith("@")}
@@ -130,8 +140,13 @@ def build_device(product, track, spec, ids, cache):
     src = prof.get("cloneFrom", {"qa": prof.get("qa"), "vst3": prof["vst3"], "root": prof["root"]})
     if src["qa"] not in cache:
         cache[src["qa"]] = qa_set(src["qa"])
-    pd = copy.deepcopy(next(d for d in cache[src["qa"]].iter("PluginDevice")
-                            if d.find(".//Vst3PluginInfo/Name").get("Value") == src["vst3"]))
+    pd = copy.deepcopy(
+        next(
+            d
+            for d in cache[src["qa"]].iter("PluginDevice")
+            if d.find(".//Vst3PluginInfo/Name").get("Value") == src["vst3"]
+        )
+    )
     ids.reid(pd)
     info = pd.find("PluginDesc/Vst3PluginInfo")
     if "cloneFrom" in prof:
@@ -210,7 +225,7 @@ def build_device(product, track, spec, ids, cache):
     xb = xml.encode()
     newblob = blob[:4] + len(xb).to_bytes(4, "little") + xb + blob[j:]
     hexs = newblob.hex().upper()
-    ps.text = "\n" + "\n".join(hexs[k:k + 80] for k in range(0, len(hexs), 80)) + "\n"
+    ps.text = "\n" + "\n".join(hexs[k : k + 80] for k in range(0, len(hexs), 80)) + "\n"
 
     # Live's parameter list: only the parameters the set automates (normalised 0..1 values).
     plist = pd.find("ParameterList")
@@ -237,8 +252,14 @@ def set_clip_range(clip, beats, loop_beats=None):
     clip.find("CurrentEnd").set("Value", str(beats))
     lp = clip.find("Loop")
     end = loop_beats or beats
-    for k, v in (("LoopStart", 0), ("LoopEnd", end), ("StartRelative", 0), ("OutMarker", end),
-                 ("HiddenLoopStart", 0), ("HiddenLoopEnd", end)):
+    for k, v in (
+        ("LoopStart", 0),
+        ("LoopEnd", end),
+        ("StartRelative", 0),
+        ("OutMarker", end),
+        ("HiddenLoopStart", 0),
+        ("HiddenLoopEnd", end),
+    ):
         lp.find(k).set("Value", str(v))
     lp.find("LoopOn").set("Value", "true" if loop_beats else "false")
 
@@ -259,8 +280,15 @@ def midi_clip(template, track, beats):
         kt = ET.SubElement(kts, "KeyTrack", Id=str(n))
         ns = ET.SubElement(kt, "Notes")
         for t, dur, vel, nid in evs:
-            ET.SubElement(ns, "MidiNoteEvent", Time=repr(float(t)), Duration=repr(float(dur)),
-                          Velocity=str(int(round(vel * 127))), OffVelocity="64", NoteId=str(nid))
+            ET.SubElement(
+                ns,
+                "MidiNoteEvent",
+                Time=repr(float(t)),
+                Duration=repr(float(dur)),
+                Velocity=str(round(vel * 127)),
+                OffVelocity="64",
+                NoteId=str(nid),
+            )
         ET.SubElement(kt, "MidiKey", Value=str(key))
     clip.find("Notes/NoteIdGenerator/NextId").set("Value", str(note_id))
     return clip
@@ -284,7 +312,8 @@ def audio_clip(template, track, beats, bpm, proj):
         fr.find("OriginalFileSize").set("Value", str(wav.stat().st_size))
         fr.find("OriginalCrc").set("Value", "0")
     clip.find(".//BrowserContentPath").set(
-        "Value", "query:CurrentProject#Samples:Imported:" + name.replace(" ", "%20") + ".wav")
+        "Value", "query:CurrentProject#Samples:Imported:" + name.replace(" ", "%20") + ".wav"
+    )
     clip.find("SampleRef/DefaultDuration").set("Value", str(frames))
     clip.find("SampleRef/DefaultSampleRate").set("Value", str(sr))
     clip.find("WarpMode").set("Value", "3")

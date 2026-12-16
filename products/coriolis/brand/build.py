@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools", "uharfbuzz", "picosvg"]
+# dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
 """Orbit Tension's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
@@ -11,13 +11,15 @@ The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
   products/coriolis/brand/build.py
 """
+
 import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "design" / "studio"))
+import brand
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parents[1] / "design" / "studio"))
-import brand  # noqa: E402
 
 STROKE = 26.0
 R_INNER = 34.0
@@ -31,7 +33,7 @@ def spiral_path(cx: float, cy: float, angle_offset: float) -> str:
     for i in range(ARM_STEPS + 1):
         t = i / ARM_STEPS
         theta = angle_offset + t * ARM_SWEEP
-        r = R_INNER + (R_OUTER - R_INNER) * (t ** 1.15)
+        r = R_INNER + (R_OUTER - R_INNER) * (t**1.15)
         x = cx + r * math.cos(theta)
         y = cy + r * math.sin(theta)
         pts.append(f"{'M' if i == 0 else 'L'}{x:.2f},{y:.2f}")

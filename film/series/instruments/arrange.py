@@ -4,8 +4,9 @@
 import sys
 
 import numpy as np
-import parts
 from scipy import signal
+
+import parts
 from sound import (
     BAR,
     BEAT,
@@ -128,9 +129,7 @@ def arrange_drums(name, shots):
             support[2 * BAR : 4 * BAR] *= 0.53
             place(mix, 16 + i * 32, fade(support))
             if name == "datum":
-                full[i * BAR * 3 : min(len(full), (i + 1) * BAR * 3)] = centre[
-                    : min(BAR * 3, len(full) - i * BAR * 3)
-                ]
+                full[i * BAR * 3 : min(len(full), (i + 1) * BAR * 3)] = centre[: min(BAR * 3, len(full) - i * BAR * 3)]
             else:
                 if i == 0:
                     full[: 4 * BAR] += centre[: 4 * BAR]
@@ -299,9 +298,7 @@ def sections(name, shots):
         rhythm = 0.93 * a + 0.39 * kick + 0.32 * snare
         tail = c
     elif name == "catenary":
-        layers = (
-            echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
-        )
+        layers = echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
         tail = a + c * 0.63
     elif name == "valence":
         layers = (
@@ -311,6 +308,8 @@ def sections(name, shots):
             + level(floor(name), -15.6)
         )
         tail = a + c * 0.62
+    else:
+        raise ValueError(f"Unknown instrument: {name!r}")
     full = level(layers, -14.4) * duck + rhythm
     intro = (full[: 4 * BAR] if name == "lineage" else full[4 * BAR :]).copy()
     intro[3 * BAR :] = fade(intro[3 * BAR :], end=0.38)

@@ -1,17 +1,20 @@
 import base64
 import copy
+import datetime
 import hashlib
 import http.server
 import io
 import json
 import os
-from pathlib import Path
 import re
+import sys
 import tempfile
 import threading
 import unittest
-from unittest import mock
 import urllib.parse
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
 
 import archive
 import bundle
@@ -46,18 +49,34 @@ class FakePolar:
         path = url.split("/v1", 1)[1]
         payload = json.loads(body) if body else None
         if method == "POST" and path == "/files/":
+            assert payload is not None
             file_id = f"file-{len(self.uploads) + 1}"
             self.uploads[file_id] = payload
-            self.files[file_id] = {"name": payload["name"], "size": payload["size"], "is_uploaded": False,
-                                   "flagged_malicious_at": None, "service": "downloadable",
-                                   "created_at": f"2026-12-06T12:00:{len(self.uploads):02d}Z",
-                                   "checksum_sha256_hex": None,
-                                   "checksum_sha256_base64": payload["checksum_sha256_base64"]}
-            parts = [dict(p, url=f"https://s3.test/{file_id}?part={p['number']}",
-                          headers={"x-amz-checksum-sha256": p["checksum_sha256_base64"]})
-                     for p in payload["upload"]["parts"]]
-            return 201, {}, json.dumps({"id": file_id, "upload": {"id": "u-" + file_id, "path": "p/" + file_id,
-                                                                   "parts": parts}}).encode()
+            self.files[file_id] = {
+                "name": payload["name"],
+                "size": payload["size"],
+                "is_uploaded": False,
+                "flagged_malicious_at": None,
+                "service": "downloadable",
+                "created_at": f"2026-12-06T12:00:{len(self.uploads):02d}Z",
+                "checksum_sha256_hex": None,
+                "checksum_sha256_base64": payload["checksum_sha256_base64"],
+            }
+            parts = [
+                dict(
+                    p,
+                    url=f"https://s3.test/{file_id}?part={p['number']}",
+                    headers={"x-amz-checksum-sha256": p["checksum_sha256_base64"]},
+                )
+                for p in payload["upload"]["parts"]
+            ]
+            return (
+                201,
+                {},
+                json.dumps(
+                    {"id": file_id, "upload": {"id": "u-" + file_id, "path": "p/" + file_id, "parts": parts}}
+                ).encode(),
+            )
         if method == "POST" and path.endswith("/uploaded"):
             self.files[path.split("/")[2]]["is_uploaded"] = True
             return 200, {}, json.dumps({"is_uploaded": True, "flagged_malicious_at": None}).encode()
@@ -66,15 +85,28 @@ class FakePolar:
             ids = query["ids"]
             assert len(ids) <= int(query["limit"][0]) <= 100, query
             items = [dict(self.files[file_id], id=file_id) for file_id in ids if file_id in self.files]
-            return 200, {}, json.dumps({"items": items,
-                                        "pagination": {"total_count": len(items), "max_page": 1}}).encode()
+            return (
+                200,
+                {},
+                json.dumps({"items": items, "pagination": {"total_count": len(items), "max_page": 1}}).encode(),
+            )
         benefit_id = path.split("/")[2]
         if method == "GET":
             files = self.benefit_files.get(benefit_id, [])
-            return 200, {}, json.dumps({"id": benefit_id, "type": "downloadables", "is_deleted": False,
-                                        "properties": {"files": files,
-                                                       "archived": self.archived.get(benefit_id, {})}}).encode()
+            return (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "id": benefit_id,
+                        "type": "downloadables",
+                        "is_deleted": False,
+                        "properties": {"files": files, "archived": self.archived.get(benefit_id, {})},
+                    }
+                ).encode(),
+            )
         if method == "PATCH":
+            assert payload is not None
             self.benefits[benefit_id] = payload
             self.benefit_files[benefit_id] = list(payload["properties"]["files"])
             self.archived[benefit_id] = dict(payload["properties"].get("archived") or {})
@@ -118,25 +150,39 @@ class DeliverTests(unittest.TestCase):
         puts = [r for r in fake.requests if r[0] == "PUT" and "file-1" in r[1]]
         self.assertEqual([body for *_, body in puts], [data[0:10], data[10:20], data[20:25]])
         for _, _, headers, body in puts:
-            self.assertEqual(headers["x-amz-checksum-sha256"],
-                             base64.b64encode(hashlib.sha256(body).digest()).decode())
+            self.assertEqual(headers["x-amz-checksum-sha256"], base64.b64encode(hashlib.sha256(body).digest()).decode())
         # Every part's bounds and SHA-256, as Polar is told them when the file is created and again
         # when it is completed.
         for file_id, path in zip(file_ids, self.files):
             content = path.read_bytes()
             spans = [(n, start, min(start + 10, len(content))) for n, start in enumerate(range(0, len(content), 10), 1)]
-            checksums = [base64.b64encode(hashlib.sha256(content[start:end]).digest()).decode()
-                         for _, start, end in spans]
+            checksums = [
+                base64.b64encode(hashlib.sha256(content[start:end]).digest()).decode() for _, start, end in spans
+            ]
             with self.subTest(file=path.name):
-                self.assertEqual(fake.uploads[file_id]["upload"]["parts"],
-                                 [{"number": n, "chunk_start": start, "chunk_end": end, "checksum_sha256_base64": c}
-                                  for (n, start, end), c in zip(spans, checksums)])
-                completed, = [json.loads(body) for method, url, _, body in fake.requests
-                              if url.endswith(f"/files/{file_id}/uploaded")]
-                self.assertEqual(completed, {
-                    "id": "u-" + file_id, "path": "p/" + file_id,
-                    "parts": [{"number": n, "checksum_etag": f'"etag-{n}"', "checksum_sha256_base64": c}
-                              for (n, _, _), c in zip(spans, checksums)]})
+                self.assertEqual(
+                    fake.uploads[file_id]["upload"]["parts"],
+                    [
+                        {"number": n, "chunk_start": start, "chunk_end": end, "checksum_sha256_base64": c}
+                        for (n, start, end), c in zip(spans, checksums)
+                    ],
+                )
+                (completed,) = [
+                    json.loads(body)
+                    for method, url, _, body in fake.requests
+                    if url.endswith(f"/files/{file_id}/uploaded")
+                ]
+                self.assertEqual(
+                    completed,
+                    {
+                        "id": "u-" + file_id,
+                        "path": "p/" + file_id,
+                        "parts": [
+                            {"number": n, "checksum_etag": f'"etag-{n}"', "checksum_sha256_base64": c}
+                            for (n, _, _), c in zip(spans, checksums)
+                        ],
+                    },
+                )
         api_calls = [r for r in fake.requests if r[0] != "PUT"]
         # Polar's API version is the catalogue's, which the website's checkout sends too.
         self.assertRegex(release.STUDIO["store"]["polarVersion"], r"^\d{4}-\d{2}$")
@@ -174,8 +220,10 @@ class DeliverTests(unittest.TestCase):
         old_part = store.PART_BYTES
         store.PART_BYTES = 10
         self.addCleanup(setattr, store, "PART_BYTES", old_part)
-        with mock.patch.object(Path, "open", lambda path, *args, **kwargs: Recorded(opened(path, *args, **kwargs))), \
-                mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read a whole installer")):
+        with (
+            mock.patch.object(Path, "open", lambda path, *args, **kwargs: Recorded(opened(path, *args, **kwargs))),
+            mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read a whole installer")),
+        ):
             self.assertEqual(store.deliver(PAID, self.files, polar, self.mapping), ["file-1", "file-2"])
         self.assertTrue(reads)
         self.assertTrue(all(0 < size <= 10 for size in reads), reads)
@@ -204,11 +252,15 @@ class DeliverTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.deliver(PAID, self.files, polar, {PAID: "only-product"})
         # An experiment is free whatever its tier says: the store never sells one.
-        with mock.patch.dict(release.PRODUCTS, {PAID: dict(release.PRODUCTS[PAID], stage="experiment")}), \
-                self.assertRaisesRegex(ValueError, "not sold in the store"):
+        with (
+            mock.patch.dict(release.PRODUCTS, {PAID: dict(release.PRODUCTS[PAID], stage="experiment")}),
+            self.assertRaisesRegex(ValueError, "not sold in the store"),
+        ):
             store.deliver(PAID, self.files, polar, self.mapping)
-        with mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}), \
-                self.assertRaisesRegex(ValueError, "preview is in development"):
+        with (
+            mock.patch.dict(release.PRODUCTS, {"preview": {"stage": "development", "tier": "paid"}}),
+            self.assertRaisesRegex(ValueError, "preview is in development"),
+        ):
             store.deliver("preview", self.files, polar, self.mapping)
         self.assertEqual(fake.requests, [])
 
@@ -275,14 +327,19 @@ class DeliverTests(unittest.TestCase):
             "unlisted": {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": hex_digest},
         }
         listed = ["other-bytes", "other-name", "unfinished", "archived"]
-        fake = FakePolar(benefit_files={"benefit-product": listed}, files=files,
-                         archived={"benefit-product": {"archived": True}})
+        fake = FakePolar(
+            benefit_files={"benefit-product": listed}, files=files, archived={"benefit-product": {"archived": True}}
+        )
         polar = store.Polar("t", "sandbox", send=fake)
         self.assertEqual(store.deliver(PAID, self.files[:1], polar, self.mapping), ["file-1"])
         self.assertEqual(list(fake.uploads), ["file-1"])
         # A match listed in any target benefit (here an edition's), known by either checksum, is reused.
-        same = {"name": self.files[0].name, "is_uploaded": True, "checksum_sha256_hex": None,
-                "checksum_sha256_base64": base64.b64encode(hashlib.sha256(data).digest()).decode()}
+        same = {
+            "name": self.files[0].name,
+            "is_uploaded": True,
+            "checksum_sha256_hex": None,
+            "checksum_sha256_base64": base64.b64encode(hashlib.sha256(data).digest()).decode(),
+        }
         fake = FakePolar(benefit_files={"benefit-edition": ["same"]}, files={"same": same})
         polar = store.Polar("t", "sandbox", send=fake)
         self.assertEqual(store.deliver(PAID, self.files[:1], polar, self.mapping), ["same"])
@@ -293,18 +350,24 @@ class DeliverTests(unittest.TestCase):
         jobs = {}
         for workflow in sorted((release.ROOT / ".github/workflows").glob("*.yml")):
             text = workflow.read_text()
-            body = text[text.index("\njobs:\n"):]
+            body = text[text.index("\njobs:\n") :]
             for match in re.finditer(r"\n  ([\w-]+):\n(.*?)(?=\n  [\w-]+:\n|\Z)", body, re.S):
                 if re.search(r"factory/release/(store|publish)\.py", match[2]):
-                    jobs[workflow.name, match[1]] = match[2][:match[2].index("\n    steps:")]
-        self.assertLessEqual({("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open"),
-                              ("note.yml", "replace")}, set(jobs))
+                    jobs[workflow.name, match[1]] = match[2][: match[2].index("\n    steps:")]
+        self.assertLessEqual(
+            {("publish.yml", "publish"), ("bundle.yml", "deliver"), ("edition.yml", "open"), ("note.yml", "replace")},
+            set(jobs),
+        )
         for (name, job), header in jobs.items():
             with self.subTest(workflow=name, job=job):
                 for line in ("group: studio-polar-benefits", "queue: max"):
-                    self.assertIn(line, header, "Polar replaces a benefit's whole file list on each write, so a "
-                                  "job that runs store.py waits in the one queue: concurrency: group: "
-                                  "studio-polar-benefits, queue: max")
+                    self.assertIn(
+                        line,
+                        header,
+                        "Polar replaces a benefit's whole file list on each write, so a "
+                        "job that runs store.py waits in the one queue: concurrency: group: "
+                        "studio-polar-benefits, queue: max",
+                    )
                 self.assertNotIn("cancel-in-progress: true", header)
 
     def test_each_note_is_one_text_file_in_a_folder_named_for_its_benefit(self):
@@ -313,14 +376,19 @@ class DeliverTests(unittest.TestCase):
         self.assertIn(EDITION, [folder.name for folder in folders])
         for folder in folders:
             with self.subTest(folder=folder.name):
-                self.assertTrue(folder.name in SOLD or store.EDITION_KEY.fullmatch(folder.name),
-                                "Name a notes folder for its POLAR_BENEFITS key: a paid product's slug or "
-                                "edition-<year>")
+                self.assertTrue(
+                    folder.name in SOLD or store.EDITION_KEY.fullmatch(folder.name),
+                    "Name a notes folder for its POLAR_BENEFITS key: a paid product's slug or edition-<year>",
+                )
                 self.assertEqual([path.suffix for path in folder.iterdir()], [".txt"])
 
     def test_a_release_reaches_every_edition_from_the_products_first(self):
-        mapping = {PAID: "product", release.edition_key(YEAR - 1): "older", EDITION: "now",
-                   release.edition_key(YEAR + 1): "next"}
+        mapping = {
+            PAID: "product",
+            release.edition_key(YEAR - 1): "older",
+            EDITION: "now",
+            release.edition_key(YEAR + 1): "next",
+        }
         self.assertEqual(release.PRODUCTS[PAID]["firstEdition"], YEAR)
         self.assertEqual(store.benefits_for(PAID, mapping), ["product", "now", "next"])
         with mock.patch.dict(release.PRODUCTS[PAID], firstEdition=YEAR - 1):
@@ -347,7 +415,7 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(file_ids, ["file-1", "file-2", "file-3"])
         self.assertEqual(list(fake.benefits), ["benefit-edition"])
         # The new bundle leads; a file that isn't an installer follows the installers.
-        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], file_ids + ["old-bundle"])
+        self.assertEqual(fake.benefits["benefit-edition"]["properties"]["files"], [*file_ids, "old-bundle"])
 
     def test_a_bundle_rerun_reuses_the_installers_its_edition_lists(self):
         fake = FakePolar()
@@ -399,15 +467,26 @@ class DeliverTests(unittest.TestCase):
         mapping = {slug: "b-" + slug for slug in products} | {EDITION: "b-edition"}
         first = release.assets(release.PRODUCTS[products[0]]["name"].replace(" ", "-") + "-1.2.3")
         second = release.assets(release.PRODUCTS[products[1]]["name"].replace(" ", "-") + "-0.9.0")
-        files = {"f1": first["macos"], "f2": first["windows"], "f3": second["macos"], "f4": second["windows"],
-                 "note0": f"{release.PRODUCTS[products[0]]['name']} - licence and source.txt",
-                 "note1": "README.md", "linux": first["linux"], "older": first["macos"].replace("1.2.3", "1.2"),
-                 "stranger": first["windows"]}
-        fake = FakePolar(benefit_files={"b-" + products[0]: ["note0", "f1", "f2", "linux", "older"],
-                                        "b-" + products[1]: ["note1", "f3", "f1", "f4", "stranger"],
-                                        "b-edition": ["kept"]},
-                         archived={"b-" + products[1]: {"f3": True}},
-                         files={file_id: {"name": name, "is_uploaded": True} for file_id, name in files.items()})
+        files = {
+            "f1": first["macos"],
+            "f2": first["windows"],
+            "f3": second["macos"],
+            "f4": second["windows"],
+            "note0": f"{release.PRODUCTS[products[0]]['name']} - licence and source.txt",
+            "note1": "README.md",
+            "linux": first["linux"],
+            "older": first["macos"].replace("1.2.3", "1.2"),
+            "stranger": first["windows"],
+        }
+        fake = FakePolar(
+            benefit_files={
+                "b-" + products[0]: ["note0", "f1", "f2", "linux", "older"],
+                "b-" + products[1]: ["note1", "f3", "f1", "f4", "stranger"],
+                "b-edition": ["kept"],
+            },
+            archived={"b-" + products[1]: {"f3": True}},
+            files={file_id: {"name": name, "is_uploaded": True} for file_id, name in files.items()},
+        )
         polar = store.Polar("t", "sandbox", send=fake)
         # Only the products' own store installers: no read-me notes or another product's file,
         # and nothing archived.
@@ -434,27 +513,39 @@ class DeliverTests(unittest.TestCase):
         for platform, file in release.assets(name + "-10.0.12").items():
             with self.subTest(file=file):
                 self.assertEqual(release.is_store_file(PAID, file), platform in release.STORE_PLATFORMS)
-        for file in (name + ".pkg", name + "-1.0.pkg", "x" + name + "-1.0.0.pkg", name + "-1.0.0.pkg.txt",
-                     "README.md", ""):
+        for file in (
+            name + ".pkg",
+            name + "-1.0.pkg",
+            "x" + name + "-1.0.0.pkg",
+            name + "-1.0.0.pkg.txt",
+            "README.md",
+            "",
+        ):
             with self.subTest(file=file):
                 self.assertFalse(release.is_store_file(PAID, file))
         other = next(slug for slug in release.PRODUCTS if slug != PAID)
         self.assertFalse(release.is_store_file(other, name + "-1.0.0.pkg"))
 
     def test_bundle_and_edition_commands_refuse_an_unset_target_before_network_access(self):
-        with mock.patch.dict(os.environ, {"POLAR_ACCESS_TOKEN": "t"}, clear=True), \
-                mock.patch.object(store.Polar, "_urlopen") as send:
+        with (
+            mock.patch.dict(os.environ, {"POLAR_ACCESS_TOKEN": "t"}, clear=True),
+            mock.patch.object(store.Polar, "_urlopen") as send,
+        ):
             for args in (["deliver-bundle", "a.pkg"], ["open-edition", str(YEAR)], ["bundle-versions"]):
                 with mock.patch("sys.argv", ["store.py", *args]), self.assertRaisesRegex(ValueError, "POLAR_SERVER"):
                     store.main()
             send.assert_not_called()
 
     def test_clients_and_store_watch_require_an_explicit_server(self):
+        def unused(*args: object, **kwargs: object) -> tuple[int, dict[str, str], bytes]:
+            raise AssertionError(f"unexpected network call: {args} {kwargs}")
+
         for server in (None, "", "prodution", "production "):
             with self.subTest(server=server):
                 with self.assertRaisesRegex(ValueError, "POLAR_SERVER"):
                     store.Polar("t", server)
-                problems, _ = store_watch.watch({"POLAR_SERVER": server}, None, None)
+                env: dict[str, str] = {} if server is None else {"POLAR_SERVER": server}
+                problems, _ = store_watch.watch(env, store_watch.Patience(urlopen=unused), datetime.date(2026, 12, 1))
                 self.assertIn("POLAR_SERVER", problems[0])
         self.assertEqual(store.Polar("t", "production").api, "https://api.polar.sh/v1")
         self.assertEqual(store.Polar("t", "sandbox").api, "https://sandbox-api.polar.sh/v1")
@@ -476,15 +567,21 @@ class ArrangeTests(unittest.TestCase):
         self.records = {}
 
     def names(self, slug, version):
-        return [release.assets(release.PRODUCTS[slug]["name"].replace(" ", "-") + "-" + version)[platform]
-                for platform in release.STORE_PLATFORMS]
+        return [
+            release.assets(release.PRODUCTS[slug]["name"].replace(" ", "-") + "-" + version)[platform]
+            for platform in release.STORE_PLATFORMS
+        ]
 
     def listed(self, prefix, names, created_at):
         """Polar records for installers uploaded at created_at: their ids."""
         ids = [f"{prefix}-{index}" for index in range(len(names))]
         for file_id, name in zip(ids, names):
-            self.records[file_id] = {"name": name, "is_uploaded": True, "checksum_sha256_hex": "0" * 64,
-                                     "created_at": created_at}
+            self.records[file_id] = {
+                "name": name,
+                "is_uploaded": True,
+                "checksum_sha256_hex": "0" * 64,
+                "created_at": created_at,
+            }
         return ids
 
     def built(self, names):
@@ -522,30 +619,66 @@ class ArrangeTests(unittest.TestCase):
         other_new = self.listed("o091", self.names(self.other, "0.9.1"), "2026-11-10T00:00:00Z")
         other_newest = self.listed("o100", self.names(self.other, "1.0.0"), "2026-12-01T00:00:00Z")
         paid_mid = self.listed("p110", self.names(PAID, "1.1.0"), "2026-11-05T00:00:00Z")
-        bundles = [self.listed(f"b{version}", list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
-                               f"2026-12-0{version}T00:00:00Z") for version in (2, 3, 4)]
+        bundles = [
+            self.listed(
+                f"b{version}",
+                list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
+                f"2026-12-0{version}T00:00:00Z",
+            )
+            for version in (2, 3, 4)
+        ]
         self.records["note"] = {"name": "All Plugins 2027 - read me.txt", "is_uploaded": True}
         self.records["withdrawn"] = dict(self.records[paid_mid[0]], name=self.names(PAID, "1.1.1")[0])
-        edition = ["note", *other_old, *paid_old, "withdrawn", *other_new, *paid_mid, *other_newest,
-                   *bundles[0], *bundles[1], *bundles[2]]
-        fake = FakePolar(benefit_files={"benefit-edition": edition, "benefit-product": [*paid_old, *paid_mid]},
-                         archived={"benefit-edition": {"withdrawn": True}}, files=self.records)
+        edition = [
+            "note",
+            *other_old,
+            *paid_old,
+            "withdrawn",
+            *other_new,
+            *paid_mid,
+            *other_newest,
+            *bundles[0],
+            *bundles[1],
+            *bundles[2],
+        ]
+        fake = FakePolar(
+            benefit_files={"benefit-edition": edition, "benefit-product": [*paid_old, *paid_mid]},
+            archived={"benefit-edition": {"withdrawn": True}},
+            files=self.records,
+        )
         polar = store.Polar("t", "sandbox", send=fake)
         new = store.deliver(PAID, self.built(self.names(PAID, "1.2.0")), polar, self.mapping)
-        self.assertEqual(fake.benefit_files["benefit-edition"],
-                         [*bundles[2], *bundles[1], *new, *other_newest, *other_new, *paid_mid, "note",
-                          *other_old, *paid_old, "withdrawn", *bundles[0]])
+        self.assertEqual(
+            fake.benefit_files["benefit-edition"],
+            [
+                *bundles[2],
+                *bundles[1],
+                *new,
+                *other_newest,
+                *other_new,
+                *paid_mid,
+                "note",
+                *other_old,
+                *paid_old,
+                "withdrawn",
+                *bundles[0],
+            ],
+        )
         # A file archived by hand stays archived, and the versions it held back don't count.
-        self.assertEqual(fake.archived["benefit-edition"],
-                         dict.fromkeys(["withdrawn", *other_old, *paid_old, *bundles[0]], True))
+        self.assertEqual(
+            fake.archived["benefit-edition"], dict.fromkeys(["withdrawn", *other_old, *paid_old, *bundles[0]], True)
+        )
         self.assertEqual(sorted(fake.benefit_files["benefit-edition"]), sorted(edition + new))
 
     def test_a_hand_archived_version_does_not_count_towards_the_two(self):
         oldest = self.listed("v100", self.names(PAID, "1.0.0"), "2026-11-01T00:00:00Z")
         previous = self.listed("v110", self.names(PAID, "1.1.0"), "2026-11-20T00:00:00Z")
         bad = self.listed("v120", self.names(PAID, "1.2.0"), "2026-11-25T00:00:00Z")
-        fake = FakePolar(benefit_files={"benefit-product": [*oldest, *previous, *bad]},
-                         archived={"benefit-product": dict.fromkeys(bad, True)}, files=self.records)
+        fake = FakePolar(
+            benefit_files={"benefit-product": [*oldest, *previous, *bad]},
+            archived={"benefit-product": dict.fromkeys(bad, True)},
+            files=self.records,
+        )
         polar = store.Polar("t", "sandbox", send=fake)
         new = store.deliver(PAID, self.built(self.names(PAID, "1.2.1")), polar, self.mapping)
         self.assertEqual(fake.benefit_files["benefit-product"], [*new, *previous, *oldest, *bad])
@@ -562,13 +695,20 @@ class ArrangeTests(unittest.TestCase):
         self.assertEqual(fake.archived["benefit-product"], {})
 
     def test_a_bundle_delivery_archives_the_bundle_before_the_previous_one(self):
-        bundles = [self.listed(f"b{version}", list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
-                               f"2026-12-0{version}T00:00:00Z") for version in (2, 3)]
+        bundles = [
+            self.listed(
+                f"b{version}",
+                list(release.assets(bundle.stem(f"2026.12.{version}", YEAR)).values()),
+                f"2026-12-0{version}T00:00:00Z",
+            )
+            for version in (2, 3)
+        ]
         product = self.listed("p100", self.names(PAID, "1.0.0"), "2026-12-05T00:00:00Z")
         fake = FakePolar(benefit_files={"benefit-edition": [*product, *bundles[0], *bundles[1]]}, files=self.records)
         polar = store.Polar("t", "sandbox", send=fake)
-        new = store.deliver_bundle(self.built(release.assets(bundle.stem("2026.12.10", YEAR)).values()), polar,
-                                   self.mapping)
+        new = store.deliver_bundle(
+            self.built(release.assets(bundle.stem("2026.12.10", YEAR)).values()), polar, self.mapping
+        )
         self.assertEqual(fake.benefit_files["benefit-edition"], [*new, *bundles[1], *product, *bundles[0]])
         self.assertEqual(fake.archived["benefit-edition"], dict.fromkeys(bundles[0], True))
         self.assertEqual(list(fake.benefits), ["benefit-edition"])
@@ -602,23 +742,29 @@ class NoteTests(unittest.TestCase):
         self.archived = {"older-note": True, "old-macos": True}
 
     def fake(self, listed=None):
-        return FakePolar(benefit_files={"benefit-edition": list(listed or self.listed)},
-                         archived={"benefit-edition": dict(self.archived)}, files=self.records)
+        return FakePolar(
+            benefit_files={"benefit-edition": list(listed or self.listed)},
+            archived={"benefit-edition": dict(self.archived)},
+            files=self.records,
+        )
 
     def test_a_new_note_archives_the_one_it_replaces_and_nothing_else(self):
         fake = self.fake()
         polar = store.Polar("t", "sandbox", send=fake)
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
         self.assertEqual(fake.uploads["file-1"]["name"], self.NAME)
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
 
     def test_a_note_that_replaces_nothing_uploads_nothing(self):
         stray = self.dir / "All Plugins 2028 - read me.txt"
         stray.write_bytes(b"x")
         only_archived = [file_id for file_id in self.listed if file_id != "note"]
-        for path, listed, mapping in ((stray, None, self.mapping), (self.note, only_archived, self.mapping),
-                                      (self.note, None, {PAID: "benefit-product"})):
+        for path, listed, mapping in (
+            (stray, None, self.mapping),
+            (self.note, only_archived, self.mapping),
+            (self.note, None, {PAID: "benefit-product"}),
+        ):
             fake = self.fake(listed)
             polar = store.Polar("t", "sandbox", send=fake)
             with self.subTest(note=path.name, listed=listed, mapping=mapping), self.assertRaises(ValueError):
@@ -649,22 +795,24 @@ class NoteTests(unittest.TestCase):
         polar = store.Polar("t", "sandbox", send=archive_fails_once)
         with self.assertRaisesRegex(RuntimeError, "502"):
             store.note(EDITION, self.note, polar, self.mapping)
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], self.archived)
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", ["note"]))
         self.assertEqual(store.note(EDITION, self.note, polar, self.mapping), ("file-1", []))
         self.assertEqual(list(fake.uploads), ["file-1"])
-        self.assertEqual(fake.benefit_files["benefit-edition"], self.listed + ["file-1"])
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*self.listed, "file-1"])
         self.assertEqual(fake.archived["benefit-edition"], {"older-note": True, "old-macos": True, "note": True})
 
     def test_a_write_that_changes_anything_else_stops_the_run(self):
-        rivals = {"drops an installer": lambda fake: fake.benefit_files["benefit-edition"].remove("linux"),
-                  "archives an installer": lambda fake: fake.archived["benefit-edition"].update(windows=True)}
+        rivals = {
+            "drops an installer": lambda fake: fake.benefit_files["benefit-edition"].remove("linux"),
+            "archives an installer": lambda fake: fake.archived["benefit-edition"].update(windows=True),
+        }
         for rival_name, rival in rivals.items():
             fake = self.fake()
             patches = []
 
-            def rival_writes_last(method, url, headers, body):
+            def rival_writes_last(method, url, headers, body, fake=fake, patches=patches, rival=rival):
                 result = fake(method, url, headers, body)
                 if method == "PATCH":
                     patches.append(url)
@@ -682,10 +830,17 @@ BUNDLE_CENTS = release.STUDIO["store"]["bundle"]["price"] * 100
 
 
 def order(product_id, total, status="paid", refunded=0, refunded_tax=0, currency="usd", number=None):
-    return {"id": number or f"order-{product_id}-{total}-{status}", "created_at": "2026-12-01T10:00:00Z",
-            "status": status, "paid": status in ("paid", "partially_refunded", "refunded"),
-            "total_amount": total, "refunded_amount": refunded, "refunded_tax_amount": refunded_tax,
-            "currency": currency, "product_id": product_id}
+    return {
+        "id": number or f"order-{product_id}-{total}-{status}",
+        "created_at": "2026-12-01T10:00:00Z",
+        "status": status,
+        "paid": status in ("paid", "partially_refunded", "refunded"),
+        "total_amount": total,
+        "refunded_amount": refunded,
+        "refunded_tax_amount": refunded_tax,
+        "currency": currency,
+        "product_id": product_id,
+    }
 
 
 class FakeCreditPolar:
@@ -698,8 +853,11 @@ class FakeCreditPolar:
         self.edition_products = [{"id": "prod-edition"}] if edition_products is None else edition_products
         self.page = page
         self.benefits = {f"prod-{slug}": [f"benefit-{slug}"] for slug in SINGLES}
-        self.benefits |= {"prod-edition": ["benefit-edition"], "prod-edition-old": ["benefit-edition-old"],
-                          "prod-other": ["benefit-other"]}
+        self.benefits |= {
+            "prod-edition": ["benefit-edition"],
+            "prod-edition-old": ["benefit-edition-old"],
+            "prod-other": ["benefit-other"],
+        }
 
     def __call__(self, method, url, headers, body):
         self.requests.append((method, url, headers, body))
@@ -710,14 +868,30 @@ class FakeCreditPolar:
         if method != "GET":
             return 405, {}, b"no"
         if path.startswith("/products/") and path != "/products/":
-            return 200, {}, json.dumps({"id": path.split("/")[2], "benefits": [
-                {"id": benefit_id} for benefit_id in self.benefits[path.split("/")[2]]]}).encode()
+            return (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "id": path.split("/")[2],
+                        "benefits": [{"id": benefit_id} for benefit_id in self.benefits[path.split("/")[2]]],
+                    }
+                ).encode(),
+            )
         items = {"/customers/": self.customers, "/orders/": self.orders, "/products/": self.edition_products}[path]
         size = min(self.page, int(params["limit"][0]))
         number = int(params["page"][0])
         pages = max(1, -(-len(items) // size))
-        return 200, {}, json.dumps({"items": items[(number - 1) * size:number * size],
-                                    "pagination": {"total_count": len(items), "max_page": pages}}).encode()
+        return (
+            200,
+            {},
+            json.dumps(
+                {
+                    "items": items[(number - 1) * size : number * size],
+                    "pagination": {"total_count": len(items), "max_page": pages},
+                }
+            ).encode(),
+        )
 
 
 class CreditTests(unittest.TestCase):
@@ -725,7 +899,9 @@ class CreditTests(unittest.TestCase):
 
     def setUp(self):
         self.mapping = {slug: f"benefit-{slug}" for slug in SINGLES} | {
-            EDITION: "benefit-edition", release.edition_key(YEAR - 1): "benefit-edition-old"}
+            EDITION: "benefit-edition",
+            release.edition_key(YEAR - 1): "benefit-edition-old",
+        }
 
     def credit(self, fake, **options):
         polar = store.Polar("polar_oat_test", "sandbox", send=fake)
@@ -733,28 +909,47 @@ class CreditTests(unittest.TestCase):
 
     def test_credits_what_was_paid_and_kept_for_singles_off_the_edition_once_for_thirty_days(self):
         a, b = SINGLES[:2]
-        fake = FakeCreditPolar([
-            order(f"prod-{a}", 2052),
-            order(f"prod-{b}", 1900, "partially_refunded", refunded=500, refunded_tax=0),
-            order(f"prod-{a}", 1900, "refunded", refunded=1900),
-            order(f"prod-{b}", 1900, "pending"),
-            order("prod-edition-old", 7900),
-            order("prod-other", 500),
-        ])
+        fake = FakeCreditPolar(
+            [
+                order(f"prod-{a}", 2052),
+                order(f"prod-{b}", 1900, "partially_refunded", refunded=500, refunded_tax=0),
+                order(f"prod-{a}", 1900, "refunded", refunded=1900),
+                order(f"prod-{b}", 1900, "pending"),
+                order("prod-edition-old", 7900),
+                order("prod-other", 500),
+            ]
+        )
         discount, counted = self.credit(fake)
         self.assertEqual([(slug, cents) for _, slug, cents in counted], [(a, 2052), (b, 1400)])
-        self.assertEqual(discount, {
-            "type": "fixed", "duration": "once", "name": f"Credit towards {bundle.title(YEAR)}", "code": "CREDITTEST",
-            "amounts": {"usd": 3452}, "products": ["prod-edition"], "max_redemptions": 1,
-            "ends_at": "2027-01-05T12:00:00+00:00", "metadata": {"customer_id": "cust-1"}})
+        self.assertEqual(
+            discount,
+            {
+                "type": "fixed",
+                "duration": "once",
+                "name": f"Credit towards {bundle.title(YEAR)}",
+                "code": "CREDITTEST",
+                "amounts": {"usd": 3452},
+                "products": ["prod-edition"],
+                "max_redemptions": 1,
+                "ends_at": "2027-01-05T12:00:00+00:00",
+                "metadata": {"customer_id": "cust-1"},
+            },
+        )
         self.assertEqual(store.CREDIT_DAYS, 30)
         reads = [urllib.parse.urlsplit(url) for method, url, *_ in fake.requests]
-        self.assertIn(("email", "buyer@example.com"), urllib.parse.parse_qsl(
-            next(r.query for r in reads if r.path.endswith("/customers/"))))
-        self.assertIn(("customer_id", "cust-1"), urllib.parse.parse_qsl(
-            next(r.query for r in reads if r.path.endswith("/orders/"))))
-        self.assertEqual({("benefit_id", "benefit-edition"), ("is_archived", "false")} - set(urllib.parse.parse_qsl(
-            next(r.query for r in reads if r.path.endswith("/products/")))), set())
+        self.assertIn(
+            ("email", "buyer@example.com"),
+            urllib.parse.parse_qsl(next(r.query for r in reads if r.path.endswith("/customers/"))),
+        )
+        self.assertIn(
+            ("customer_id", "cust-1"),
+            urllib.parse.parse_qsl(next(r.query for r in reads if r.path.endswith("/orders/"))),
+        )
+        self.assertEqual(
+            {("benefit_id", "benefit-edition"), ("is_archived", "false")}
+            - set(urllib.parse.parse_qsl(next(r.query for r in reads if r.path.endswith("/products/")))),
+            set(),
+        )
         self.assertTrue(all(method == "GET" for method, *_ in fake.requests), "credit() only reads")
 
     def test_the_credit_is_at_most_the_bundles_price(self):
@@ -769,21 +964,29 @@ class CreditTests(unittest.TestCase):
         self.assertEqual((len(counted), discount["amounts"]), (5, {"usd": 500}))
 
     def test_a_bundle_bought_entirely_with_credit_still_counts_as_owned(self):
-        fake = FakeCreditPolar([order(f"prod-{slug}", 2052, number=f"o{n}") for n, slug in enumerate(SINGLES)]
-                               + [order("prod-edition", 0, number="bundle")])
+        fake = FakeCreditPolar(
+            [order(f"prod-{slug}", 2052, number=f"o{n}") for n, slug in enumerate(SINGLES)]
+            + [order("prod-edition", 0, number="bundle")]
+        )
         with self.assertRaisesRegex(ValueError, r"already owns .*\(order bundle\)"):
             self.credit(fake)
 
     def test_a_fully_refunded_bundle_does_not_block_a_credit(self):
-        fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900),
-                                order("prod-edition", 7900, "refunded", refunded=7900)])
+        fake = FakeCreditPolar(
+            [order(f"prod-{SINGLES[0]}", 1900), order("prod-edition", 7900, "refunded", refunded=7900)]
+        )
         discount, counted = self.credit(fake)
         self.assertEqual((len(counted), discount["amounts"]), (1, {"usd": 1900}))
 
     def test_a_single_that_kept_nothing_adds_nothing(self):
         a, b = SINGLES[:2]
-        fake = FakeCreditPolar([order(f"prod-{a}", 1900), order(f"prod-{b}", 0, number="free-single"),
-                                order(f"prod-{b}", 1900, "partially_refunded", refunded=1900, number="all-back")])
+        fake = FakeCreditPolar(
+            [
+                order(f"prod-{a}", 1900),
+                order(f"prod-{b}", 0, number="free-single"),
+                order(f"prod-{b}", 1900, "partially_refunded", refunded=1900, number="all-back"),
+            ]
+        )
         discount, counted = self.credit(fake)
         self.assertEqual([(slug, cents) for _, slug, cents in counted], [(a, 1900)])
         self.assertEqual(discount["amounts"], {"usd": 1900})
@@ -793,6 +996,7 @@ class CreditTests(unittest.TestCase):
         codes = {store.credit("buyer@example.com", polar, self.mapping)[0]["code"] for _ in range(5)}
         self.assertEqual(len(codes), 5)
         for code in codes:
+            assert isinstance(code, str)
             self.assertRegex(code, r"^[A-Z0-9]{3,256}$")
 
     def test_nothing_is_credited_that_should_not_be(self):
@@ -811,19 +1015,27 @@ class CreditTests(unittest.TestCase):
         fake = FakeCreditPolar([order(f"prod-{SINGLES[0]}", 1900)])
         polar = store.Polar("polar_oat_test", "sandbox", send=fake)
         with mock.patch("sys.stderr"):
-            self.assertIsNone(store.issue_credit("buyer@example.com", polar, self.mapping, dry_run=True,
-                                                 now=self.NOW, code="CREDITTEST"))
+            self.assertIsNone(
+                store.issue_credit(
+                    "buyer@example.com", polar, self.mapping, dry_run=True, now=self.NOW, code="CREDITTEST"
+                )
+            )
             self.assertEqual([method for method, *_ in fake.requests if method != "GET"], [])
-            self.assertEqual(store.issue_credit("buyer@example.com", polar, self.mapping, now=self.NOW,
-                                                code="CREDITTEST"), "CREDITTEST")
+            self.assertEqual(
+                store.issue_credit("buyer@example.com", polar, self.mapping, now=self.NOW, code="CREDITTEST"),
+                "CREDITTEST",
+            )
         posts = [(url, json.loads(body)) for method, url, _, body in fake.requests if method == "POST"]
         self.assertEqual([url for url, _ in posts], ["https://sandbox-api.polar.sh/v1/discounts/"])
         self.assertEqual(posts[0][1]["amounts"], {"usd": 1900})
 
 
 def owner_order(customer, total=7900, status="paid", refunded=0, product="prod-old", number=None):
-    return dict(order(product, total, status, refunded=refunded, number=number or f"order-{customer}-{status}"),
-                customer_id=customer, customer={"id": customer, "email": f"{customer}@example.com"})
+    return dict(
+        order(product, total, status, refunded=refunded, number=number or f"order-{customer}-{status}"),
+        customer_id=customer,
+        customer={"id": customer, "email": f"{customer}@example.com"},
+    )
 
 
 class FakeLoyaltyPolar(FakeCreditPolar):
@@ -832,10 +1044,12 @@ class FakeLoyaltyPolar(FakeCreditPolar):
 
     def __init__(self, orders, discounts=None, page=100, filters=True):
         super().__init__(orders, page=page)
-        self.products = [{"id": "prod-old", "benefit": "benefit-edition-old", "is_archived": True},
-                         {"id": "prod-old-2", "benefit": "benefit-edition-old", "is_archived": False},
-                         {"id": "prod-edition", "benefit": "benefit-edition", "is_archived": False},
-                         {"id": f"prod-{SINGLES[0]}", "benefit": f"benefit-{SINGLES[0]}", "is_archived": False}]
+        self.products = [
+            {"id": "prod-old", "benefit": "benefit-edition-old", "is_archived": True},
+            {"id": "prod-old-2", "benefit": "benefit-edition-old", "is_archived": False},
+            {"id": "prod-edition", "benefit": "benefit-edition", "is_archived": False},
+            {"id": f"prod-{SINGLES[0]}", "benefit": f"benefit-{SINGLES[0]}", "is_archived": False},
+        ]
         self.discounts = list(discounts or [])
         self.filters = filters
 
@@ -853,9 +1067,12 @@ class FakeLoyaltyPolar(FakeCreditPolar):
         kept = (lambda value, wanted: value == wanted) if self.filters else (lambda value, wanted: True)
         lists = {
             "/orders/": lambda: [o for o in self.orders if kept(o["product_id"], params["product_id"])],
-            "/products/": lambda: [{"id": p["id"], "benefits": [{"id": p["benefit"]}]} for p in self.products
-                                   if kept(p["benefit"], params["benefit_id"])
-                                   and params.get("is_archived") in (None, str(p["is_archived"]).lower())],
+            "/products/": lambda: [
+                {"id": p["id"], "benefits": [{"id": p["benefit"]}]}
+                for p in self.products
+                if kept(p["benefit"], params["benefit_id"])
+                and params.get("is_archived") in (None, str(p["is_archived"]).lower())
+            ],
             "/discounts/": lambda: self.discounts,
         }
         if method != "GET" or path not in lists:
@@ -864,9 +1081,16 @@ class FakeLoyaltyPolar(FakeCreditPolar):
         items = lists[path]()
         size = min(self.page, int(params["limit"]))
         number = int(params["page"])
-        return 200, {}, json.dumps({"items": items[(number - 1) * size:number * size],
-                                    "pagination": {"total_count": len(items),
-                                                   "max_page": max(1, -(-len(items) // size))}}).encode()
+        return (
+            200,
+            {},
+            json.dumps(
+                {
+                    "items": items[(number - 1) * size : number * size],
+                    "pagination": {"total_count": len(items), "max_page": max(1, -(-len(items) // size))},
+                }
+            ).encode(),
+        )
 
 
 class LoyaltyTests(unittest.TestCase):
@@ -880,8 +1104,9 @@ class LoyaltyTests(unittest.TestCase):
         polar = store.Polar("polar_oat_test", "sandbox", send=fake)
         out = io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()) as err:
-            created = store.issue_loyalty(YEAR, YEAR + 1, polar, self.mapping, self.ENDS, percent, dry_run,
-                                          now=self.NOW)
+            created = store.issue_loyalty(
+                YEAR, YEAR + 1, polar, self.mapping, self.ENDS, percent, dry_run, now=self.NOW
+            )
         self.assertNotIn("polar_oat_test", out.getvalue() + err.getvalue())
         return created, [line.split() for line in out.getvalue().splitlines()[1:]]
 
@@ -889,9 +1114,16 @@ class LoyaltyTests(unittest.TestCase):
         return [json.loads(body) for method, _, _, body in fake.requests if method == "POST"]
 
     def test_one_code_per_owner_of_the_edition_off_the_next_one(self):
-        fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob", product="prod-old-2"),
-                                 owner_order("cy", 0), owner_order("dee", status="partially_refunded", refunded=4000),
-                                 owner_order("eve", status="pending")], page=2)
+        fake = FakeLoyaltyPolar(
+            [
+                owner_order("ann"),
+                owner_order("bob", product="prod-old-2"),
+                owner_order("cy", 0),
+                owner_order("dee", status="partially_refunded", refunded=4000),
+                owner_order("eve", status="pending"),
+            ],
+            page=2,
+        )
         created, rows = self.issue(fake)
         posted = self.posted(fake)
         owners = ["ann", "bob", "cy", "dee"]
@@ -901,12 +1133,21 @@ class LoyaltyTests(unittest.TestCase):
         self.assertEqual(len(set(created)), 4)
         for code in created:
             self.assertRegex(code, rf"^OWNER{YEAR + 1}[A-Z0-9]{{8}}$")
-        self.assertEqual({k: v for k, v in posted[0].items() if k not in ("code", "metadata")}, {
-            "type": "percentage", "duration": "once", "basis_points": 5000,
-            "name": f"{bundle.title(YEAR)} owners: 50% off {bundle.title(YEAR + 1)}",
-            "products": ["prod-edition"], "max_redemptions": 1, "ends_at": "2028-03-01T00:00:00+00:00"})
-        self.assertEqual(posted[0]["metadata"], {"customer_id": "ann", "owner_of": EDITION,
-                                                 "for": release.edition_key(YEAR + 1)})
+        self.assertEqual(
+            {k: v for k, v in posted[0].items() if k not in ("code", "metadata")},
+            {
+                "type": "percentage",
+                "duration": "once",
+                "basis_points": 5000,
+                "name": f"{bundle.title(YEAR)} owners: 50% off {bundle.title(YEAR + 1)}",
+                "products": ["prod-edition"],
+                "max_redemptions": 1,
+                "ends_at": "2028-03-01T00:00:00+00:00",
+            },
+        )
+        self.assertEqual(
+            posted[0]["metadata"], {"customer_id": "ann", "owner_of": EDITION, "for": release.edition_key(YEAR + 1)}
+        )
 
     def test_a_fully_refunded_order_is_not_an_owner(self):
         fake = FakeLoyaltyPolar([owner_order("ann"), owner_order("bob", status="refunded", refunded=7900)])
@@ -915,8 +1156,13 @@ class LoyaltyTests(unittest.TestCase):
         self.assertEqual(len(created), 1)
 
     def test_an_owner_with_two_orders_gets_one_code(self):
-        fake = FakeLoyaltyPolar([owner_order("ann", number="first"), owner_order("ann", number="second"),
-                                 owner_order("ann", product="prod-old-2", number="third")])
+        fake = FakeLoyaltyPolar(
+            [
+                owner_order("ann", number="first"),
+                owner_order("ann", number="second"),
+                owner_order("ann", product="prod-old-2", number="third"),
+            ]
+        )
         created, rows = self.issue(fake)
         self.assertEqual((len(created), len(rows)), (1, 1))
 
@@ -926,8 +1172,11 @@ class LoyaltyTests(unittest.TestCase):
         self.assertEqual([row[0] for row in rows], ["ann@example.com"])
 
     def test_a_buyer_of_anything_else_is_not_an_owner_even_if_polar_ignored_a_filter(self):
-        orders = [owner_order("ann"), owner_order("sam", product=f"prod-{SINGLES[0]}"),
-                  owner_order("ned", product="prod-edition")]
+        orders = [
+            owner_order("ann"),
+            owner_order("sam", product=f"prod-{SINGLES[0]}"),
+            owner_order("ned", product="prod-edition"),
+        ]
         for filters in (True, False):
             polar = store.Polar("t", "sandbox", send=FakeLoyaltyPolar(orders, filters=filters))
             with self.subTest(filters=filters):
@@ -939,13 +1188,18 @@ class LoyaltyTests(unittest.TestCase):
         again, rows = self.issue(fake)
         self.assertEqual(again, [])
         self.assertEqual(len(self.posted(fake)), 2)
-        self.assertEqual(rows, [[f"{o}@example.com", "already", "has", "one", f"({code})"]
-                                for o, code in zip(("ann", "bob"), first)])
+        self.assertEqual(
+            rows, [[f"{o}@example.com", "already", "has", "one", f"({code})"] for o, code in zip(("ann", "bob"), first)]
+        )
 
     def test_a_code_for_another_edition_or_another_purpose_does_not_count(self):
-        others = [{"code": "CREDIT1", "metadata": {"customer_id": "ann"}},
-                  {"code": "OLD", "metadata": {"customer_id": "ann", "owner_of": release.edition_key(YEAR - 1),
-                                               "for": EDITION}}]
+        others = [
+            {"code": "CREDIT1", "metadata": {"customer_id": "ann"}},
+            {
+                "code": "OLD",
+                "metadata": {"customer_id": "ann", "owner_of": release.edition_key(YEAR - 1), "for": EDITION},
+            },
+        ]
         fake = FakeLoyaltyPolar([owner_order("ann")], discounts=others)
         created, _ = self.issue(fake)
         self.assertEqual(len(created), 1)
@@ -964,9 +1218,11 @@ class LoyaltyTests(unittest.TestCase):
             with self.subTest(percent), self.assertRaisesRegex(ValueError, re.escape(store.NEXT_EDITION_PROMISE)):
                 self.issue(fake, percent=percent)
         self.assertEqual(fake.requests, [])
-        with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit), \
-                mock.patch("sys.argv", ["store.py", "loyalty", "2027", "2028", "--ends", "2028-02-29",
-                                        "--percent", "40"]):
+        with (
+            mock.patch("sys.stderr", io.StringIO()) as err,
+            self.assertRaises(SystemExit),
+            mock.patch("sys.argv", ["store.py", "loyalty", "2027", "2028", "--ends", "2028-02-29", "--percent", "40"]),
+        ):
             store.main()
         self.assertIn(store.NEXT_EDITION_PROMISE, err.getvalue())
 
@@ -980,8 +1236,9 @@ class HttpErrorTests(unittest.TestCase):
     """urlopen raises for any status of 400 or more; Polar's reason must still reach the error."""
 
     def setUp(self):
-        self.body = json.dumps({"detail": [{"loc": ["body", "name"], "msg": "Field required",
-                                            "type": "missing"}]}).encode()
+        self.body = json.dumps(
+            {"detail": [{"loc": ["body", "name"], "msg": "Field required", "type": "missing"}]}
+        ).encode()
         body = self.body
         self.agents = agents = []
 
@@ -997,7 +1254,7 @@ class HttpErrorTests(unittest.TestCase):
 
             do_GET = do_POST = do_PUT = do_PATCH = answer
 
-            def log_message(self, *args):
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Unprocessable)
@@ -1020,9 +1277,12 @@ class HttpErrorTests(unittest.TestCase):
         polar.api = self.api
         with self.assertRaises(RuntimeError):
             polar.call("GET", "/benefits/b")
-        self.assertEqual(self.agents, [store.USER_AGENT],
-                         "Cloudflare in front of api.polar.sh answers urllib's default User-Agent "
-                         "(Python-urllib) with a 403, Error 1010; every Polar call must send store.USER_AGENT")
+        self.assertEqual(
+            self.agents,
+            [store.USER_AGENT],
+            "Cloudflare in front of api.polar.sh answers urllib's default User-Agent "
+            "(Python-urllib) with a 403, Error 1010; every Polar call must send store.USER_AGENT",
+        )
         self.assertNotIn("urllib", store.USER_AGENT.lower())
 
     def test_a_refused_part_answers_with_its_status_and_body(self):
@@ -1042,8 +1302,9 @@ class PolarVersionOnTheWireTests(unittest.TestCase):
             def answer(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 arrivals.append((self.command, self.path, self.headers.get("Polar-Version")))
-                body = json.dumps({"id": "b1", "token": "polar_cst_test", "items": [],
-                                   "pagination": {"max_page": 1}}).encode()
+                body = json.dumps(
+                    {"id": "b1", "token": "polar_cst_test", "items": [], "pagination": {"max_page": 1}}
+                ).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -1052,7 +1313,7 @@ class PolarVersionOnTheWireTests(unittest.TestCase):
 
             do_GET = do_POST = do_PATCH = do_DELETE = answer
 
-            def log_message(self, *args):
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Polar)
@@ -1077,19 +1338,185 @@ class PolarVersionOnTheWireTests(unittest.TestCase):
         watched.api = self.api
         watched.call("GET", "/benefits/b1")
 
-        self.assertEqual([(method, path) for method, path, _ in self.arrivals], [
-            ("GET", "/v1/benefits/b1"), ("PATCH", "/v1/benefits/b1"), ("POST", "/v1/customer-sessions/"),
-            ("GET", f"/v1/customer-portal/downloadables/?limit={store.FILES_PAGE}&page=1"),
-            ("GET", "/v1/benefits/b1")])
-        self.assertEqual({version for _, _, version in self.arrivals}, {store.POLAR_VERSION},
-                         "A Polar request went out without Polar-Version: send every one through "
-                         "store.Polar.call, which pins studio.json's store.polarVersion")
+        self.assertEqual(
+            [(method, path) for method, path, _ in self.arrivals],
+            [
+                ("GET", "/v1/benefits/b1"),
+                ("PATCH", "/v1/benefits/b1"),
+                ("POST", "/v1/customer-sessions/"),
+                ("GET", f"/v1/customer-portal/downloadables/?limit={store.FILES_PAGE}&page=1"),
+                ("GET", "/v1/benefits/b1"),
+            ],
+        )
+        self.assertEqual(
+            {version for _, _, version in self.arrivals},
+            {store.POLAR_VERSION},
+            "A Polar request went out without Polar-Version: send every one through "
+            "store.Polar.call, which pins studio.json's store.polarVersion",
+        )
 
     def test_the_pin_is_2026_10(self):
-        self.assertEqual(store.POLAR_VERSION, "2026-10",
-                         "Polar's 2027-01 drops product_id and product_price_id when creating a checkout "
-                         "or checkout link. Move studio.json's store.polarVersion only with the website "
-                         "and release tooling read against that version's changelog.")
+        self.assertEqual(
+            store.POLAR_VERSION,
+            "2026-10",
+            "Polar's 2027-01 drops product_id and product_price_id when creating a checkout "
+            "or checkout link. Move studio.json's store.polarVersion only with the website "
+            "and release tooling read against that version's changelog.",
+        )
+
+
+class StoreEdgeAndCliTests(unittest.TestCase):
+    def test_polar_guards_against_malformed_responses_uploads_and_benefits(self):
+        non_dict = store.Polar("t", "sandbox", send=lambda method, url, headers, body: (200, {}, b"[]"))
+        with self.assertRaisesRegex(RuntimeError, "unexpected JSON"):
+            non_dict.call("GET", "/files/")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "A.pkg"
+            pkg.write_bytes(b"installer-bytes")
+
+            def flagged_send(method, url, headers, body):
+                if method == "POST" and url.endswith("/files/"):
+                    return (
+                        201,
+                        {},
+                        json.dumps(
+                            {
+                                "id": "f1",
+                                "upload": {
+                                    "id": "u1",
+                                    "path": "p1",
+                                    "parts": [
+                                        {
+                                            "number": 1,
+                                            "chunk_start": 0,
+                                            "chunk_end": len(b"installer-bytes"),
+                                            "url": "https://s3.invalid/part",
+                                        }
+                                    ],
+                                },
+                            }
+                        ).encode(),
+                    )
+                if method == "PUT":
+                    return 200, {"ETag": '"e1"'}, b""
+                return (
+                    200,
+                    {},
+                    json.dumps({"id": "f1", "is_uploaded": True, "flagged_malicious_at": "2026-12-01"}).encode(),
+                )
+
+            with self.assertRaisesRegex(RuntimeError, "did not accept"):
+                store.Polar("t", "sandbox", send=flagged_send).upload(pkg)
+
+        deleted_benefit = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (200, {}, json.dumps({"id": "b1", "is_deleted": True}).encode()),
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not confirm active benefit"):
+            deleted_benefit.downloadables("b1")
+
+        wrong_type = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (
+                200,
+                {},
+                json.dumps({"id": "b1", "is_deleted": False, "type": "custom"}).encode(),
+            ),
+        )
+        with self.assertRaisesRegex(RuntimeError, "not downloadables"):
+            wrong_type.downloadables("b1")
+
+        bad_props = store.Polar(
+            "t",
+            "sandbox",
+            send=lambda method, url, headers, body: (
+                200,
+                {},
+                json.dumps(
+                    {
+                        "id": "b1",
+                        "is_deleted": False,
+                        "type": "downloadables",
+                        "properties": {"files": "bad", "archived": {}},
+                    }
+                ).encode(),
+            ),
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not confirm files and archive status"):
+            bad_props.downloadables("b1")
+
+        self.assertIsNone(store.installer("Human-Being-Audio-All-Plugins-bad.pkg"))
+
+    def test_attach_warns_when_polar_returns_different_order(self):
+        state = {"files": ["f1"], "archived": {}}
+        gets = 0
+
+        def reordered_send(method, url, headers, body):
+            nonlocal gets
+            if method == "GET" and "/benefits/" in url:
+                gets += 1
+                files = ["f2", "f1"] if gets >= 2 else state["files"]
+                return (
+                    200,
+                    {},
+                    json.dumps(
+                        {
+                            "id": "b1",
+                            "is_deleted": False,
+                            "type": "downloadables",
+                            "properties": {"files": files, "archived": {}},
+                        }
+                    ).encode(),
+                )
+            if method == "GET" and "/files/" in url:
+                return (
+                    200,
+                    {},
+                    json.dumps({"items": [{"id": "f1", "name": "a.txt"}, {"id": "f2", "name": "b.txt"}]}).encode(),
+                )
+            return 200, {}, b"{}"
+
+        polar = store.Polar("t", "sandbox", send=reordered_send)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            polar.attach("b1", ["f2"], arrange=True)
+        self.assertIn("::warning::Benefit b1 lists its files in another order", err.getvalue())
+
+    def test_store_main_dispatches_commands(self):
+        env = {
+            "POLAR_ACCESS_TOKEN": "t",
+            "POLAR_SERVER": "sandbox",
+            "POLAR_BENEFITS": json.dumps({PAID: "b1", EDITION: "b2"}),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "bundle-versions"]),
+            mock.patch.object(store, "bundle_versions", return_value=["2026.12.2"]),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            store.main()
+        self.assertEqual(out.getvalue().strip(), "2026.12.2")
+
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "open-edition", str(YEAR)]),
+            mock.patch.object(store, "open_edition", return_value=["f1", "f2"]),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            store.main()
+        self.assertIn("2 installers", err.getvalue())
+
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "argv", ["store.py", "credit", "buyer@example.com", "--dry-run"]),
+            mock.patch.object(store, "issue_credit", return_value="CODE123"),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            store.main()
+        self.assertEqual(out.getvalue().strip(), "CODE123")
 
 
 if __name__ == "__main__":

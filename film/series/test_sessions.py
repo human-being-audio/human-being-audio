@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+
 import sessions as s
 
 
@@ -25,9 +26,7 @@ class Sessions(unittest.TestCase):
 
     def test_effect_credits_match_current_names(self):
         effects = json.loads(Path("series/effects/chapters.json").read_text())
-        credits = {
-            part for episode in effects.values() for row in episode for part in row["source"].split(" + ")
-        }
+        credits = {part for episode in effects.values() for row in episode for part in row["source"].split(" + ")}
         stems = {"drums", "Drums", "lead", "bass", "Full mix", "Modelled guitar"}
         self.assertFalse(credits - set(s.RELEASED.values()) - stems, "Credit the current product names")
 

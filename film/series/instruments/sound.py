@@ -34,7 +34,7 @@ def play(product, patch, notes=(), lanes=None, bars=8, source=None):
         if np.isscalar(curve):
             curve = [(0, curve)]
         elif np.isscalar(curve[0]):
-            curve = list(zip(np.linspace(0, bars * 4, len(curve)), curve))
+            curve = list(zip(np.linspace(0, bars * 4, len(curve)), curve, strict=True))
         assert all(0 <= v <= 1 for _, v in curve), (key, curve)
         automation[key] = curve
     job = {

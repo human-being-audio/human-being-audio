@@ -10,6 +10,7 @@
 Every preset rests with all 8 macros at 0.0 and receives 8 bespoke, distinct, level-safe
 macros from assign_macros.py.
 """
+
 from __future__ import annotations
 
 import json

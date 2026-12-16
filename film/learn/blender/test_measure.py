@@ -2,6 +2,7 @@
 import unittest
 
 import numpy as np
+
 from measure import FRAMES, HOP, ROOT, SAMPLE_RATE, grid, harmonics, history, wave_pair
 
 
@@ -60,3 +61,54 @@ class Measurements(unittest.TestCase):
                 stream.setframerate(96000)
                 stream.writeframes(bytes([128]) * (2 * FRAMES * HOP))
             self.assertRaises(ValueError, read, path)
+
+    def test_layers_halo_offset_preserves_array_shape(self):
+        import importlib
+        import sys
+        import types
+        from unittest import mock
+
+        traced = []
+        stage = types.ModuleType("stage")
+        for color in ("COPPER", "GOLD", "ICE", "PINK", "SILVER", "TEAL", "VIOLET", "WHITE"):
+            setattr(stage, color, (1.0, 1.0, 1.0))
+        for stub in (
+            "box",
+            "camera",
+            "chrome",
+            "glow",
+            "graphite",
+            "light",
+            "luminous",
+            "matte",
+            "paint",
+            "steel",
+        ):
+            setattr(stage, stub, lambda *args, **kwargs: None)
+        stage.__dict__.update(
+            {
+                "line": lambda pts, *args, **kwargs: ("line", pts.shape),
+                "trace": lambda obj, pts: traced.append((obj, np.array(pts, dtype=float, copy=True))),
+            }
+        )
+
+        with mock.patch.dict(sys.modules, {"stage": stage}):
+            sys.modules.pop("diagrams", None)
+            diagrams = importlib.import_module("diagrams")
+            try:
+                source = np.zeros((3, FRAMES, 48))
+                source[:, :, 0] = 0.5
+                source[:, :, 2] = 0.2
+                source[:, :, 5] = 0.2
+                animate = diagrams.layers(source)
+                animate(0, 0)
+            finally:
+                sys.modules.pop("diagrams", None)
+
+        self.assertGreaterEqual(len(traced), 4)
+        core_pts = traced[0][1]
+        halo_pts = traced[1][1]
+        self.assertEqual(core_pts.ndim, 2)
+        self.assertEqual(core_pts.shape[1], 3)
+        self.assertEqual(halo_pts.shape, core_pts.shape)
+        np.testing.assert_allclose(halo_pts - core_pts, np.broadcast_to([0.0, -0.045, 0.008], core_pts.shape))
