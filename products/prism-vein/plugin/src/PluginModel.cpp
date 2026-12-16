@@ -142,7 +142,18 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     engine->prepare(kRate, kBlock, 1);
     engine->setRoutes(processor_.routes());
     engine->setCurves(processor_.curves.all());
-    engine->setChords(processor_.chords.get());
+    const Chords chords = processor_.chords.get();
+    engine->setChords(chords);
+    // MIDI-only patches wait silently until a chord is held; sound the active slot's chord (or default) so the
+    // level guard measures the sounding resonator rather than the dry path alone.
+    if (static_cast<ChordSource>(p.choice(ParamId::chordSource)) == ChordSource::midi) {
+        const auto slot = static_cast<std::size_t>(std::clamp(p.choice(ParamId::chord), 0, kChordSlots - 1));
+        const Chord active = chords[slot].empty() ? defaultChords()[0] : chords[slot];
+        std::array<int, kMaxVoices> notes{};
+        const int count = chordNotes(active, 0, notes);
+        for (int i = 0; i < count; ++i)
+            engine->noteOn(notes[static_cast<std::size_t>(i)], 0.85f);
+    }
     std::vector<float> inL(static_cast<std::size_t>(kBlock * kBlocks)), inR(inL.size());
     std::vector<float> outL(inL.size()), outR(inL.size());
     for (std::size_t i = 0; i < inL.size(); ++i) {
