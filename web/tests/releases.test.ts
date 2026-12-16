@@ -8,7 +8,14 @@ import { Layer, Schema } from "effect";
 import type { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { ARCHIVE, EXPERIMENTS, PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
+import {
+  ARCHIVE,
+  EXPERIMENTS,
+  isProductSlug,
+  PRODUCT_SLUGS,
+  RELEASED_SLUGS,
+  STUDIO,
+} from "../lib/catalog.ts";
 import type { ArchivedProduct, Platform, ProductSlug } from "../lib/catalog.ts";
 import {
   api,
@@ -38,6 +45,7 @@ import {
   fakeFetch,
   runWith,
 } from "./effect.ts";
+import { PAID_ONLY } from "./listing.ts";
 
 // GitHub on a fake fetch. `answer` gives the body for each URL, the API's and a release's files
 // alike, as JSON, or a Response of its own; a URL it leaves undefined is GitHub's 404.
@@ -122,12 +130,12 @@ interface MockRow {
   assets: MockAsset[];
 }
 
-// release.json of a product the site lists, as factory/release/release.py writes it.
+// release.json of a released product, listed or not, as factory/release/release.py writes it.
 const FactoryManifests = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
       ...ReleaseManifest.fields,
-      product: Schema.Literals(PRODUCT_SLUGS),
+      product: Schema.Literals(RELEASED_SLUGS),
     })
   )
 );
@@ -168,7 +176,7 @@ const fixture = (
   slug: ProductSlug = "livecut-redux",
   version = "1.0.1"
 ): { row: MockRow; record: ReleaseManifestFixture } => {
-  const stem = `${slug === "tract-form" ? "Tract-Form" : "Livecut-Redux"}-${version}`;
+  const stem = `${slug === "pole-field" ? "Pole-Field" : "Livecut-Redux"}-${version}`;
   const tag = `${slug}/v${version}`;
   const prefix = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
   const files: Record<Platform, string> = {
@@ -219,7 +227,7 @@ void test("empty studio, drafts, previews and archive tags supply no download", 
 void test("each product resolves to its highest public numeric version across pages", async () => {
   const older = fixture();
   const newer = fixture("livecut-redux", "1.0.10");
-  const other = fixture("tract-form", "0.2.0");
+  const other = fixture("pole-field", "0.2.0");
   const rows = Array.from({ length: 100 }, () => older.row);
   const { releases: result } = await readWith((url) => {
     if (isApi(url) && pageOf(url) === "1") {
@@ -228,7 +236,7 @@ void test("each product resolves to its highest public numeric version across pa
     if (isApi(url) && pageOf(url) === "2") {
       return [newer.row, other.row];
     }
-    if (url.includes("Tract-Form") || url.includes("tract-form")) {
+    if (url.includes("Pole-Field") || url.includes("pole-field")) {
       return other.record;
     }
     return newer.record;
@@ -241,9 +249,9 @@ void test("each product resolves to its highest public numeric version across pa
 });
 
 void test("one plug-in reads only its newest manifest and keeps its first publication date", async () => {
-  const first = fixture("tract-form", "1.0.0");
+  const first = fixture("pole-field", "1.0.0");
   first.row.published_at = "2024-01-01T12:00:00Z";
-  const latest = fixture("tract-form", "2.0.0");
+  const latest = fixture("pole-field", "2.0.0");
   const other = fixture();
   const reads: string[] = [];
   const { release, unavailable } = await readWith((url) => {
@@ -251,10 +259,10 @@ void test("one plug-in reads only its newest manifest and keeps its first public
       return [first.row, other.row, latest.row];
     }
     reads.push(url);
-    return url.includes("tract-form") ? latest.record : other.record;
-  }, readProductReleaseForPage("tract-form"));
+    return url.includes("pole-field") ? latest.record : other.record;
+  }, readProductReleaseForPage("pole-field"));
   assert.deepEqual(reads, [
-    `${repo}/releases/download/tract-form%2Fv2.0.0/release.json`,
+    `${repo}/releases/download/pole-field%2Fv2.0.0/release.json`,
   ]);
   assert.equal(unavailable, false);
   assert.equal(release?.firstDate, "2024-01-01");
@@ -266,7 +274,7 @@ void test("a missing release and an unreadable release give different checkout s
   const missingGithub = githubAnswering(() => [row]);
   const missing = await runWith(
     missingGithub.layer,
-    readProductReleaseForPage("tract-form")
+    readProductReleaseForPage("pole-field")
   );
   assert.deepEqual(missing, { release: undefined, unavailable: false });
   assert.equal(missingGithub.logs.length, 0);
@@ -360,6 +368,9 @@ void test("release-list failures are reported for the whole catalogue", async ()
   );
 });
 
+// A listed product whichever way lib/listing.ts is set, paid where paid plug-ins are listed.
+const BROKEN = isProductSlug("cutline") ? "cutline" : "pole-field";
+
 void test("one invalid factory manifest withholds only that product’s three download links", async () => {
   const records = factoryManifests;
   const manifests = new Map<string, unknown>();
@@ -381,7 +392,7 @@ void test("one invalid factory manifest withholds only that product’s three do
     });
     return { assets, tag_name: tag, target_commitish: record.source };
   });
-  const broken = records.find((record) => record.product === "cutline");
+  const broken = records.find((record) => record.product === BROKEN);
   assert.ok(broken !== undefined);
   const brokenAt = `${repo}/releases/download/${encodeURIComponent(`${broken.product}/v${broken.version}`)}/release.json`;
   manifests.set(brokenAt, {
@@ -397,13 +408,13 @@ void test("one invalid factory manifest withholds only that product’s three do
     readCatalog
   );
 
-  assert.deepEqual([...errors.keys()], ["cutline"]);
-  const cutlineError = errors.get("cutline");
-  assert.ok(cutlineError !== undefined);
-  assert.match(cutlineError.message, /cutline\/v/u);
+  assert.deepEqual([...errors.keys()], [BROKEN]);
+  const brokenError = errors.get(BROKEN);
+  assert.ok(brokenError !== undefined);
+  assert.match(brokenError.message, new RegExp(`${BROKEN}/v`, "u"));
   assert.deepEqual(
     releases.map((entry) => entry.product),
-    PRODUCT_SLUGS.filter((slug) => slug !== "cutline")
+    PRODUCT_SLUGS.filter((slug) => slug !== BROKEN)
   );
   for (const release of releases) {
     const row = rows.find(
@@ -432,79 +443,87 @@ void test("one invalid factory manifest withholds only that product’s three do
   );
 });
 
-void test("a paid installer left on a release must still match its record", async () => {
-  const records = factoryManifests;
-  const record = records.find(
-    ({ product }) => STUDIO.products[product].tier === "paid"
-  );
-  assert.ok(record !== undefined);
-  const tag = `${record.product}/v${record.version}`;
-  const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
-  const assets: MockAsset[] = RELEASE_PLATFORMS.map(
-    (os) => record.downloads[os]
-  ).map(({ file, bytes, sha256 }) => ({
-    browser_download_url: `${base}${file}`,
-    digest: `sha256:${sha256}`,
-    name: file,
-    size: bytes,
-  }));
-  const [firstAsset] = assets;
-  assert.ok(firstAsset !== undefined);
-  firstAsset.digest = `sha256:${"0".repeat(64)}`;
-  assets.push({
-    browser_download_url: `${base}release.json`,
-    name: "release.json",
-  });
-  const row: MockRow = {
-    assets,
-    tag_name: tag,
-    target_commitish: record.source,
-  };
-  const { releases, errors } = await readWith(
-    (url) => (url.startsWith("https://api.github.com/") ? [row] : record),
-    readCatalog
-  );
-  assert.deepEqual(releases, []);
-  assert.deepEqual([...errors.keys()], [record.product]);
-});
+void test(
+  "a paid installer left on a release must still match its record",
+  PAID_ONLY,
+  async () => {
+    const records = factoryManifests;
+    const record = records.find(
+      ({ product }) => STUDIO.products[product].tier === "paid"
+    );
+    assert.ok(record !== undefined);
+    const tag = `${record.product}/v${record.version}`;
+    const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+    const assets: MockAsset[] = RELEASE_PLATFORMS.map(
+      (os) => record.downloads[os]
+    ).map(({ file, bytes, sha256 }) => ({
+      browser_download_url: `${base}${file}`,
+      digest: `sha256:${sha256}`,
+      name: file,
+      size: bytes,
+    }));
+    const [firstAsset] = assets;
+    assert.ok(firstAsset !== undefined);
+    firstAsset.digest = `sha256:${"0".repeat(64)}`;
+    assets.push({
+      browser_download_url: `${base}release.json`,
+      name: "release.json",
+    });
+    const row: MockRow = {
+      assets,
+      tag_name: tag,
+      target_commitish: record.source,
+    };
+    const { releases, errors } = await readWith(
+      (url) => (url.startsWith("https://api.github.com/") ? [row] : record),
+      readCatalog
+    );
+    assert.deepEqual(releases, []);
+    assert.deepEqual([...errors.keys()], [record.product]);
+  }
+);
 
-void test("a paid release without public installers still resolves from its record", async () => {
-  const records = factoryManifests;
-  const record = records.find(
-    ({ product }) => STUDIO.products[product].tier === "paid"
-  );
-  assert.ok(record !== undefined);
-  const tag = `${record.product}/v${record.version}`;
-  const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
-  const row: MockRow = {
-    assets: [
-      { browser_download_url: `${base}release.json`, name: "release.json" },
-    ],
-    tag_name: tag,
-    target_commitish: record.source,
-  };
-  const {
-    releases: [release],
-    errors,
-  } = await readWith(
-    (url) => (url.startsWith("https://api.github.com/") ? [row] : record),
-    readCatalog
-  );
-  assert.equal(errors.size, 0);
-  assert.ok(release !== undefined);
-  assert.deepEqual(
-    release.downloads.map(({ os, store, url }) => [
-      os,
-      Boolean(store),
-      Boolean(url),
-    ]),
-    [
-      ["macos", true, false],
-      ["windows", true, false],
-      ["linux", true, false],
-    ]
-  );
-});
+void test(
+  "a paid release without public installers still resolves from its record",
+  PAID_ONLY,
+  async () => {
+    const records = factoryManifests;
+    const record = records.find(
+      ({ product }) => STUDIO.products[product].tier === "paid"
+    );
+    assert.ok(record !== undefined);
+    const tag = `${record.product}/v${record.version}`;
+    const base = `${repo}/releases/download/${encodeURIComponent(tag)}/`;
+    const row: MockRow = {
+      assets: [
+        { browser_download_url: `${base}release.json`, name: "release.json" },
+      ],
+      tag_name: tag,
+      target_commitish: record.source,
+    };
+    const {
+      releases: [release],
+      errors,
+    } = await readWith(
+      (url) => (url.startsWith("https://api.github.com/") ? [row] : record),
+      readCatalog
+    );
+    assert.equal(errors.size, 0);
+    assert.ok(release !== undefined);
+    assert.deepEqual(
+      release.downloads.map(({ os, store, url }) => [
+        os,
+        Boolean(store),
+        Boolean(url),
+      ]),
+      [
+        ["macos", true, false],
+        ["windows", true, false],
+        ["linux", true, false],
+      ]
+    );
+  }
+);
 
 void test("a free release still needs every installer on GitHub", async () => {
   const records = factoryManifests;
@@ -556,9 +575,9 @@ void test("the CI credential only accompanies release API requests", async () =>
 });
 
 const makeReleaseRow = (version: string, publishedAt: string) => {
-  const slug = "tract-form" as const;
+  const slug = "pole-field" as const;
   const tag = `${slug}/v${version}`;
-  const stem = `Tract-Form-${version}`;
+  const stem = `Pole-Field-${version}`;
   const prefix = `${STUDIO.repository}/releases/download/${encodeURIComponent(tag)}/`;
   const files = {
     linux: `${stem}-ubuntu-26.04-x86_64.tar.gz`,
@@ -577,9 +596,12 @@ const makeReleaseRow = (version: string, publishedAt: string) => {
       version,
     },
     row: {
-      assets: [
-        { browser_download_url: `${prefix}release.json`, name: "release.json" },
-      ],
+      assets: [...Object.values(files), "release.json"].map((name) => ({
+        browser_download_url: `${prefix}${name}`,
+        digest: `sha256:${digest}`,
+        name,
+        size: 4,
+      })),
       published_at: publishedAt,
       tag_name: tag,
       target_commitish: sha,
@@ -607,7 +629,11 @@ void test("readCatalog tracks firstDate from the earliest public release and dat
   assert.equal(releases[0]?.date, "2026-12-06");
 });
 
-const [FIRST, SECOND] = PAID_SLUGS;
+// Paid ones first where the site lists them.
+const [FIRST, SECOND] = [
+  ...PAID_SLUGS,
+  ...PRODUCT_SLUGS.filter((slug) => !PAID_SLUGS.includes(slug)),
+];
 
 const listedRow = (
   tag: string,
@@ -621,8 +647,10 @@ const listedRow = (
   ...extra,
 });
 
-void test("the month's releases are read from GitHub: listed, free ones included, published that month, not drafts or pre-releases", async () => {
-  const free = PRODUCT_SLUGS.find((slug) => !PAID_SLUGS.includes(slug));
+void test("the month's releases are read from GitHub: listed, free ones included, published that month, not drafts, pre-releases or unlisted ones", async () => {
+  const free = PRODUCT_SLUGS.find(
+    (slug) => !PAID_SLUGS.includes(slug) && slug !== FIRST && slug !== SECOND
+  );
   const pages: unknown[][] = [
     [
       ...Array.from({ length: 96 }, () =>
@@ -638,6 +666,9 @@ void test("the month's releases are read from GitHub: listed, free ones included
     [
       listedRow(`${SECOND}/v0.2.0`, "2026-11-01T00:00:00Z"),
       listedRow("nonsense", "2026-11-01T00:00:00Z"),
+      ...RELEASED_SLUGS.filter((slug) => !PRODUCT_SLUGS.includes(slug)).map(
+        (slug) => listedRow(`${slug}/v1.0.0`, "2026-11-02T00:00:00Z")
+      ),
       ...ARCHIVE.map(({ finalRelease }) =>
         listedRow(finalRelease, "2026-11-02T00:00:00Z")
       ),
@@ -885,9 +916,9 @@ void test("readFinalReleasesForPage gives each archived product its free release
 
 void test("a row that can't be read is passed over when it names no release, and flags its product when it does, as the page always has", async () => {
   const listed = fixture();
-  const older = fixture("tract-form", "1.0.0");
+  const older = fixture("pole-field", "1.0.0");
   const unreadable = {
-    ...fixture("tract-form", "2.0.0").row,
+    ...fixture("pole-field", "2.0.0").row,
     assets: "not a list",
   };
   const github = githubAnswering((url) =>
@@ -911,11 +942,11 @@ void test("a row that can't be read is passed over when it names no release, and
     page.releases.map(({ product, version }) => `${product}/v${version}`),
     ["livecut-redux/v1.0.1"]
   );
-  assert.deepEqual([...page.errors.keys()], ["tract-form"]);
+  assert.deepEqual([...page.errors.keys()], ["pole-field"]);
   assert.match(
-    page.errors.get("tract-form")?.message ?? "",
-    /tract-form\/v2\.0\.0/u,
-    "the newest tract-form row is flagged, not passed over for 1.0.0"
+    page.errors.get("pole-field")?.message ?? "",
+    /pole-field\/v2\.0\.0/u,
+    "the newest pole-field row is flagged, not passed over for 1.0.0"
   );
   assert.equal(page.unavailable, false);
   assert.equal(github.logs.length, 1);
@@ -935,7 +966,7 @@ void test("GitHub answering 403 for its rate limit is asked once, and every page
   assert.deepEqual(
     await runWith(
       githubAnswering(rateLimited).layer,
-      readProductReleaseForPage("tract-form")
+      readProductReleaseForPage("pole-field")
     ),
     { release: undefined, unavailable: true }
   );
@@ -955,20 +986,20 @@ void test("GitHub answering 403 for its rate limit is asked once, and every page
 
 void test("a record that names no installer for a platform withholds only its product, and says which", async () => {
   const broken = fixture();
-  const sound = fixture("tract-form", "1.0.0");
+  const sound = fixture("pole-field", "1.0.0");
   const { windows: _windows, ...twoPlatforms } = broken.record.downloads;
   const github = githubAnswering((url) => {
     if (isApi(url)) {
       return [broken.row, sound.row];
     }
-    return url.includes("tract-form")
+    return url.includes("pole-field")
       ? sound.record
       : { ...broken.record, downloads: twoPlatforms };
   });
   const page = await runWith(github.layer, readReleasesForPage);
   assert.deepEqual(
     page.releases.map(({ product }) => product),
-    ["tract-form"]
+    ["pole-field"]
   );
   assert.deepEqual([...page.errors.keys()], ["livecut-redux"]);
   assert.equal(github.logs.length, 1);
@@ -977,9 +1008,9 @@ void test("a record that names no installer for a platform withholds only its pr
 });
 
 void test("two pages of releases are read in turn, a hundred to a page, and the short one is the last", async () => {
-  const first = fixture("tract-form", "1.0.0");
+  const first = fixture("pole-field", "1.0.0");
   first.row.published_at = "2025-03-01T00:00:00Z";
-  const latest = fixture("tract-form", "1.1.0");
+  const latest = fixture("pole-field", "1.1.0");
   const github = githubAnswering((url) => {
     if (!isApi(url)) {
       return latest.record;
@@ -990,7 +1021,7 @@ void test("two pages of releases are read in turn, a hundred to a page, and the 
   });
   const { release, unavailable } = await runWith(
     github.layer,
-    readProductReleaseForPage("tract-form")
+    readProductReleaseForPage("pole-field")
   );
   assert.equal(unavailable, false);
   assert.equal(release?.version, "1.1.0");
@@ -1045,12 +1076,12 @@ void test("Next keeps the release list a minute and a release's files a day, and
 
 void test("a release's file that never arrives is given up within the page's 8 seconds, and costs only its product", async () => {
   const stalled = fixture();
-  const sound = fixture("tract-form", "1.0.0");
+  const sound = fixture("pole-field", "1.0.0");
   const github = githubAnswering(async (url, { signal }) => {
     if (isApi(url)) {
       return [stalled.row, sound.row];
     }
-    if (url.includes("tract-form")) {
+    if (url.includes("pole-field")) {
       return sound.record;
     }
     // GitHub's file host never answers: the read ends when the site gives up on it, as fetch
@@ -1064,7 +1095,7 @@ void test("a release's file that never arrives is given up within the page's 8 s
   );
   assert.deepEqual(
     page.releases.map(({ product }) => product),
-    ["tract-form"]
+    ["pole-field"]
   );
   assert.deepEqual([...page.errors.keys()], ["livecut-redux"]);
   assert.equal(page.unavailable, false);
@@ -1072,7 +1103,7 @@ void test("a release's file that never arrives is given up within the page's 8 s
 
 void test("an installer whose URL can't be decoded withholds only its product, as one that points elsewhere does", async () => {
   const broken = fixture();
-  const sound = fixture("tract-form", "1.0.0");
+  const sound = fixture("pole-field", "1.0.0");
   const [first] = broken.row.assets;
   assert.ok(first !== undefined);
   first.browser_download_url = `${first.browser_download_url}%E0%A4%A`;
@@ -1080,12 +1111,12 @@ void test("an installer whose URL can't be decoded withholds only its product, a
     if (isApi(url)) {
       return [broken.row, sound.row];
     }
-    return url.includes("tract-form") ? sound.record : broken.record;
+    return url.includes("pole-field") ? sound.record : broken.record;
   });
   const page = await runWith(github.layer, readReleasesForPage);
   assert.deepEqual(
     page.releases.map(({ product }) => product),
-    ["tract-form"]
+    ["pole-field"]
   );
   assert.deepEqual([...page.errors.keys()], ["livecut-redux"]);
   assert.equal(page.unavailable, false);

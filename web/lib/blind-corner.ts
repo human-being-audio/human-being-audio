@@ -1,3 +1,4 @@
+import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 
 export const stems = [
@@ -243,3 +244,11 @@ export const course: Chapter[] = [
     spec: "Bounce two passes. Move 3 dB from the input into clip drive on the second. Match their loudness, align their latency and compare the first 20 ms of the snare with the next 100 ms. Does the attack-to-body ratio stay the same?",
   },
 ];
+
+// The course as the site shows it: whole, or not at all while it uses a plug-in the site doesn't
+// list, since its chapters build one track and its Set needs every one of them.
+export const LISTED_COURSE: readonly Chapter[] = course.every(({ products }) =>
+  products.every((slug) => isProductSlug(slug))
+)
+  ? course
+  : [];

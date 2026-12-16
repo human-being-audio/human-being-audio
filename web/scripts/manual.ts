@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { isProductSlug, PRODUCT_SLUGS } from "../lib/catalog.ts";
+import { isReleasedSlug, RELEASED_SLUGS } from "../lib/catalog.ts";
 import { manualHtml } from "../lib/manual-html.ts";
 
 // Writes the manual an installer carries for VERSION (factory/release/release.py manual). --newest writes it
@@ -21,9 +21,9 @@ if (
 ) {
   throw new Error(USAGE);
 }
-if (!isProductSlug(slug)) {
+if (!isReleasedSlug(slug)) {
   throw new Error(
-    `${slug} is not in studio.json; one of ${PRODUCT_SLUGS.join(", ")}`
+    `${slug} is not a released product in studio.json; one of ${RELEASED_SLUGS.join(", ")}`
   );
 }
 if (!VERSION.test(version)) {

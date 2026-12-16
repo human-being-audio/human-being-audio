@@ -220,6 +220,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::filter;
+    // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -357,6 +359,10 @@ constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
 }
+constexpr ParamSpec mutates(ParamSpec s, float share) {
+    s.mutate = share;
+    return s;
+}
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return unrouted(amount(id, key, name, 0.0f, Section::macro));
 }
@@ -458,35 +464,37 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::macro(P::macro8, "macro8", "Macro 8"),
 
         // The morph through the cube's eight corners (log-frequency and log-Q interpolation, pf/cubes.h).
-        detail::amount(P::morphX, "morphX", "Morph X", 0.36f, S::morph),
-        detail::amount(P::morphY, "morphY", "Morph Y", 0.28f, S::morph),
-        detail::amount(P::morphZ, "morphZ", "Morph Z", 0.18f, S::morph),
+        detail::mutates(detail::amount(P::morphX, "morphX", "Morph X", 0.36f, S::morph), 0.35f),
+        detail::mutates(detail::amount(P::morphY, "morphY", "Morph Y", 0.28f, S::morph), 0.35f),
+        detail::mutates(detail::amount(P::morphZ, "morphZ", "Morph Z", 0.18f, S::morph), 0.35f),
         // Every pole and zero shifted together, in semitones (F1 = 0 when the Key route tracks the played note).
-        detail::ranged(P::freq, "freq", "Freq", -48.0f, 48.0f, 0.0f, Unit::semitones, 1.0f, S::filter, kFreqReach),
-        detail::amount(P::res, "res", "Resonance", 0.62f, S::filter),
+        detail::mutates(
+            detail::ranged(P::freq, "freq", "Freq", -48.0f, 48.0f, 0.0f, Unit::semitones, 1.0f, S::filter, kFreqReach),
+            0.20f),
+        detail::mutates(detail::amount(P::res, "res", "Resonance", 0.62f, S::filter), 0.25f),
         // Each zero's distance from its pole, bent (the dipoles' tilt).
-        detail::bipolar(P::transform, "transform", "Transform", 0.0f, S::filter),
+        detail::mutates(detail::bipolar(P::transform, "transform", "Transform", 0.0f, S::filter), 0.35f),
         // Even sections shifted up and odd ones down in the left channel, the other way in the right (5 st at
         // 100%).
-        detail::amount(P::spread, "spread", "Spread", 0.22f, S::filter),
+        detail::mutates(detail::amount(P::spread, "spread", "Spread", 0.22f, S::filter), 0.30f),
         detail::amount(P::mix, "mix", "Mix", 1.0f, S::output),
 
         detail::choice(P::cube, "cube", "Cube", choices::cube, 0, S::filter),
-        detail::choice(P::topology, "topology", "Topology", choices::topology, 0, S::filter),
-        detail::choice(P::stages, "stages", "Poles", choices::stages, 3, S::filter),
+        detail::mutates(detail::choice(P::topology, "topology", "Topology", choices::topology, 0, S::filter), 0.20f),
+        detail::mutates(detail::choice(P::stages, "stages", "Poles", choices::stages, 3, S::filter), 0.20f),
         detail::choice(P::stereoMode, "stereoMode", "Routing", choices::stereoMode, 0, S::filter),
-        detail::amount(P::drive, "drive", "Drive", 0.34f, S::drive),
-        detail::amount(P::asym, "asym", "Asym", 0.14f, S::drive),
-        detail::choice(P::foldType, "foldType", "Shaper", choices::foldType, 0, S::drive),
-        detail::choice(P::drivePos, "drivePos", "Drive At", choices::drivePos, 1, S::drive),
+        detail::mutates(detail::amount(P::drive, "drive", "Drive", 0.34f, S::drive), 0.25f),
+        detail::mutates(detail::amount(P::asym, "asym", "Asym", 0.14f, S::drive), 0.30f),
+        detail::mutates(detail::choice(P::foldType, "foldType", "Shaper", choices::foldType, 0, S::drive), 0.25f),
+        detail::mutates(detail::choice(P::drivePos, "drivePos", "Drive At", choices::drivePos, 1, S::drive), 0.20f),
 
         // Audio-rate FM of every section's frequency (+-2.2 octaves of the FM signal at 100%).
-        detail::amount(P::fmAmount, "fmAmount", "FM", 0.0f, S::fm, 1.0f),
+        detail::mutates(detail::amount(P::fmAmount, "fmAmount", "FM", 0.0f, S::fm, 1.0f), 0.20f),
         detail::toggle(P::subLock, "subLock", "Sub Lock", true, S::sub),
         // The LR4 crossover under which the sub stays mono and out of the filterbank, one octave a full route.
         detail::ranged(P::subSplit, "subSplit", "Sub Split", 40.0f, 250.0f, 110.0f, Unit::hz, 0.0f, S::sub, 1.0f),
         // The sub's phase against the filtered body, turned by a Hilbert rotator (accurate 20..400 Hz).
-        detail::ranged(P::fit, "fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, S::sub),
+        detail::mutates(detail::ranged(P::fit, "fit", "Fit", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f, S::sub), 0.30f),
         detail::ranged(P::inputGain, "inputGain", "Input", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
         detail::ranged(P::outputGain, "outputGain", "Output", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
         detail::toggle(P::limit, "limit", "Limit", true, S::output),
@@ -494,7 +502,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::ranged(P::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB, 1.0f, S::output),
 
         // How far the four Motion modulators move what they are routed to (their sends, scaled together).
-        detail::amount(P::motion, "motion", "Motion", 0.55f, S::motion),
+        detail::mutates(detail::amount(P::motion, "motion", "Motion", 0.55f, S::motion), 0.25f),
         // The envelope follower (the Env source): what it hears, and the times it takes to rise and to fall 90% of
         // the way to a new level (a one-pole each way, kFollowerTimeConstants time constants).
         detail::ranged(P::envSens, "envSens", "Env Sens", -12.0f, 24.0f, 6.0f, Unit::dB, 1.0f, S::follow, 12.0f),

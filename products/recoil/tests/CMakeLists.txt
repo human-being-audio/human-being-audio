@@ -18,7 +18,7 @@ else()
 endif()
 
 if(RC_BUILD_PLUGIN)
-    add_executable(rc-plugin-tests plugin/PluginTests.cpp
+    add_executable(rc-plugin-tests plugin/PluginTests.cpp plugin/MutateTests.cpp
         "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/AudioFileLoaderTests.cpp")
     hba_build_for_host_only(rc-plugin-tests)
     if(APPLE)

@@ -27,7 +27,7 @@ else()
 endif()
 
 if(PF_BUILD_PLUGIN)
-    add_executable(pf-plugin-tests plugin/PluginTests.cpp)
+    add_executable(pf-plugin-tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(pf-plugin-tests)
     if(APPLE)
         target_sources(pf-plugin-tests PRIVATE plugin/MacAboutTests.mm

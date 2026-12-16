@@ -1,3 +1,4 @@
+import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 
 export interface PickerEntry {
@@ -155,3 +156,12 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     title: "For mixing & space",
   },
 ];
+
+// The guide as the home page shows it: only the plug-ins the site lists, and only the groups left
+// with a pick.
+export const LISTED_GUIDE: readonly PickerGroup[] = PICKER_GUIDE.map(
+  (group) => ({
+    ...group,
+    picks: group.picks.filter(({ slug }) => isProductSlug(slug)),
+  })
+).filter(({ picks }) => picks.length > 0);

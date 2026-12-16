@@ -274,6 +274,8 @@ struct ParamSpec {
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace detail {
@@ -303,6 +305,11 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
             automatable,
             ModScale::none,
             0.0f};
+}
+
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
 }
 } // namespace detail
 
@@ -372,69 +379,106 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::cont("macro7", "Macro 7", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
     detail::cont("macro8", "Macro 8", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
 
-    detail::cont("force", "Force", -1.0f, 1.0f, -0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("parting", "Parting", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("partWidth", "Part Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        0.35f, detail::cont("force", "Force", -1.0f, 1.0f, -0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f)),
+    detail::mutates(0.35f, detail::cont("parting", "Parting", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.32f, detail::cont("partWidth", "Part Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
     detail::cont("sensitivity", "Sensitivity", -36.0f, 24.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 18.0f),
-    detail::cont("attackMs", "Attack", 0.5f, 80.0f, 4.0f, 0.0f, Unit::ms, true, ModScale::octaves, 3.0f),
-    detail::cont("releaseMs", "Release", 15.0f, 600.0f, 110.0f, 0.0f, Unit::ms, true, ModScale::octaves, 3.0f),
-    detail::cont("spread", "Spread", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        0.30f, detail::cont("attackMs", "Attack", 0.5f, 80.0f, 4.0f, 0.0f, Unit::ms, true, ModScale::octaves, 3.0f)),
+    detail::mutates(0.30f, detail::cont("releaseMs", "Release", 15.0f, 600.0f, 110.0f, 0.0f, Unit::ms, true,
+                                        ModScale::octaves, 3.0f)),
+    detail::mutates(
+        0.35f, detail::cont("spread", "Spread", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f)),
     detail::cont("mix", "Mix", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    detail::cont("focusLowHz", "Focus Low", 20.0f, 2000.0f, 110.0f, 0.0f, Unit::hz, true, ModScale::octaves, 3.0f),
-    detail::cont("focusHighHz", "Focus High", 400.0f, 20000.0f, 14000.0f, 0.0f, Unit::hz, true, ModScale::octaves,
-                 3.0f),
-    detail::cont("keyTilt", "Key Tilt", -6.0f, 6.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 6.0f),
+    detail::mutates(0.30f, detail::cont("focusLowHz", "Focus Low", 20.0f, 2000.0f, 110.0f, 0.0f, Unit::hz, true,
+                                        ModScale::octaves, 3.0f)),
+    detail::mutates(0.30f, detail::cont("focusHighHz", "Focus High", 400.0f, 20000.0f, 14000.0f, 0.0f, Unit::hz, true,
+                                        ModScale::octaves, 3.0f)),
+    detail::mutates(
+        0.30f, detail::cont("keyTilt", "Key Tilt", -6.0f, 6.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 6.0f)),
     detail::pick("triggerSource", "Trigger", kTriggerSourceChoices, 0, true),
-    detail::pick("partMode", "Part Mode", kPartModeChoices, 0, true),
-    detail::cont("magnetHarm", "Magnet Harm", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("magnetGlue", "Magnet Glue", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(0.25f, detail::pick("partMode", "Part Mode", kPartModeChoices, 0, true)),
+    detail::mutates(0.35f, detail::cont("magnetHarm", "Magnet Harm", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.32f, detail::cont("magnetGlue", "Magnet Glue", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
     detail::tog("deltaListen", "Delta", false, true),
 
-    detail::cont("subLock", "Sub Lock", 0.0f, 1.0f, 0.65f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("subFreq", "Sub Split", 40.0f, 200.0f, 105.0f, 0.0f, Unit::hz, true, ModScale::octaves, 1.5f),
-    detail::cont("subPhaseDeg", "Phase Trim", -180.0f, 180.0f, 0.0f, 1.0f, Unit::degrees, true, ModScale::linear,
-                 180.0f),
+    detail::mutates(0.28f, detail::cont("subLock", "Sub Lock", 0.0f, 1.0f, 0.65f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.25f, detail::cont("subFreq", "Sub Split", 40.0f, 200.0f, 105.0f, 0.0f, Unit::hz, true,
+                                        ModScale::octaves, 1.5f)),
+    detail::mutates(0.30f, detail::cont("subPhaseDeg", "Phase Trim", -180.0f, 180.0f, 0.0f, 1.0f, Unit::degrees, true,
+                                        ModScale::linear, 180.0f)),
     detail::pick("subPolarity", "Sub Polarity", kPolarityChoices, 0, true),
-    detail::cont("subDuck", "Sub Duck", 0.0f, 1.0f, 0.20f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("subDuckRelMs", "Sub Release", 15.0f, 400.0f, 90.0f, 0.0f, Unit::ms, true, ModScale::octaves, 2.5f),
+    detail::mutates(0.30f, detail::cont("subDuck", "Sub Duck", 0.0f, 1.0f, 0.20f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.28f, detail::cont("subDuckRelMs", "Sub Release", 15.0f, 400.0f, 90.0f, 0.0f, Unit::ms, true,
+                                        ModScale::octaves, 2.5f)),
     detail::tog("subShield", "Mono Sub", true, true),
     detail::cont("subGain", "Sub Gain", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    detail::cont("stnFocus", "STN Focus", 0.0f, 1.0f, 0.58f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("sineWeight", "Sines Weight", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("transWeight", "Trans Weight", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("noiseWeight", "Noise Weight", 0.0f, 1.0f, 0.85f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("transPunch", "Trans Punch", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("bodyGlue", "Body Glue", 0.0f, 1.0f, 0.15f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("drive", "Drive", 0.0f, 1.0f, 0.15f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("driveTone", "Drive Tone", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(0.35f, detail::cont("stnFocus", "STN Focus", 0.0f, 1.0f, 0.58f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.30f, detail::cont("sineWeight", "Sines Weight", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.30f, detail::cont("transWeight", "Trans Weight", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.30f, detail::cont("noiseWeight", "Noise Weight", 0.0f, 1.0f, 0.85f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.32f, detail::cont("transPunch", "Trans Punch", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.32f, detail::cont("bodyGlue", "Body Glue", 0.0f, 1.0f, 0.15f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(
+        0.28f, detail::cont("drive", "Drive", 0.0f, 1.0f, 0.15f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f)),
+    detail::mutates(0.35f, detail::cont("driveTone", "Drive Tone", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
 
     detail::cont("perfX", "Field X", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("perfY", "Field Y", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::pick("peerRole", "Track Role", kPeerRoleChoices, 0, true),
     detail::pick("peerSendBus", "Send Bus", kPeerSendBusChoices, 0, true),
-    detail::cont("duckFloorDb", "Carve Floor", -36.0f, 0.0f, -18.0f, 1.0f, Unit::dB, true, ModScale::linear, 18.0f),
-    detail::cont("attractCeilDb", "Magnet Ceil", 0.0f, 12.0f, 6.0f, 1.0f, Unit::dB, true, ModScale::linear, 6.0f),
-    detail::cont("stereoLink", "Stereo Link", 0.0f, 1.0f, 0.75f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(0.25f, detail::cont("duckFloorDb", "Carve Floor", -36.0f, 0.0f, -18.0f, 1.0f, Unit::dB, true,
+                                        ModScale::linear, 18.0f)),
+    detail::mutates(0.25f, detail::cont("attractCeilDb", "Magnet Ceil", 0.0f, 12.0f, 6.0f, 1.0f, Unit::dB, true,
+                                        ModScale::linear, 6.0f)),
+    detail::mutates(0.25f, detail::cont("stereoLink", "Stereo Link", 0.0f, 1.0f, 0.75f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(
+        0.25f, detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f)),
 
-    detail::pick("filterMode", "Filter Mode", kFilterModeChoices, 0, true),
-    detail::cont("filterHz", "Filter", 25.0f, 20000.0f, 18000.0f, 0.0f, Unit::hz, true, ModScale::octaves, 5.0f),
-    detail::cont("filterRes", "Resonance", 0.0f, 0.90f, 0.08f, 1.0f, Unit::percent, true, ModScale::linear, 0.90f),
-    detail::cont("toneTilt", "Tilt", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
-    detail::cont("width", "Width", 0.0f, 2.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(0.25f, detail::pick("filterMode", "Filter Mode", kFilterModeChoices, 0, true)),
+    detail::mutates(0.35f, detail::cont("filterHz", "Filter", 25.0f, 20000.0f, 18000.0f, 0.0f, Unit::hz, true,
+                                        ModScale::octaves, 5.0f)),
+    detail::mutates(0.30f, detail::cont("filterRes", "Resonance", 0.0f, 0.90f, 0.08f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 0.90f)),
+    detail::mutates(
+        0.30f, detail::cont("toneTilt", "Tilt", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f)),
+    detail::mutates(
+        0.25f, detail::cont("width", "Width", 0.0f, 2.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f)),
     detail::tog("limit", "Limit", true, true),
     detail::cont("ceiling", "Ceiling", -6.0f, 0.0f, -0.3f, 1.0f, Unit::dB, true, ModScale::none),
     detail::cont("outputGain", "Output", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
-    detail::cont("partFreqHz", "Part Floor", 120.0f, 4000.0f, 240.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
-    detail::cont("partSlope", "Part Slope", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("phaseSpeed", "Servo Speed", 10.0f, 250.0f, 45.0f, 0.0f, Unit::ms, true, ModScale::octaves, 2.0f),
-    detail::cont("phaseConf", "Coherence", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("sineGain", "Sines Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
-    detail::cont("transGain", "Trans Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
-    detail::cont("noiseGain", "Noise Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+    detail::mutates(0.30f, detail::cont("partFreqHz", "Part Floor", 120.0f, 4000.0f, 240.0f, 0.0f, Unit::hz, true,
+                                        ModScale::octaves, 2.5f)),
+    detail::mutates(0.32f, detail::cont("partSlope", "Part Slope", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.30f, detail::cont("phaseSpeed", "Servo Speed", 10.0f, 250.0f, 45.0f, 0.0f, Unit::ms, true,
+                                        ModScale::octaves, 2.0f)),
+    detail::mutates(0.30f, detail::cont("phaseConf", "Coherence", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true,
+                                        ModScale::linear, 1.0f)),
+    detail::mutates(0.22f, detail::cont("sineGain", "Sines Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true,
+                                        ModScale::linear, 12.0f)),
+    detail::mutates(0.22f, detail::cont("transGain", "Trans Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true,
+                                        ModScale::linear, 12.0f)),
+    detail::mutates(0.22f, detail::cont("noiseGain", "Noise Trim", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true,
+                                        ModScale::linear, 12.0f)),
     detail::cont("autoGain", "Auto Makeup", 0.0f, 1.0f, 0.40f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
     // Non-automatable session / audition / quality controls

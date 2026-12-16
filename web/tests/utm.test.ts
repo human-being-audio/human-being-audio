@@ -10,7 +10,7 @@ import { FetchHttpClient } from "effect/http";
 import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { checkoutCreate } from "../lib/checkout.ts";
-import { BUNDLE, checkoutHref, PAID_SLUGS } from "../lib/store.ts";
+import { BUNDLE, checkoutHref, isOffered, PAID_SLUGS } from "../lib/store.ts";
 import {
   CREATOR_PREFIX,
   MEDIUMS,
@@ -29,6 +29,7 @@ import { analyticsWith } from "../server/analytics.ts";
 import { startCheckout } from "../server/checkout.ts";
 import { PolarLive } from "../server/polar.ts";
 import { environment, fakeFetch, runWith } from "./effect.ts";
+import { PAID_ONLY } from "./listing.ts";
 
 const ORIGIN = "https://humanbeingaudio.com";
 
@@ -213,73 +214,79 @@ void test("a checkout puts the visit's utm_* in the metadata Polar copies to the
   });
 });
 
-void test("/api/checkout takes a link's utm_* to Polar and counts the checkout by its source", async () => {
-  const [slug] = PAID_SLUGS;
-  assert.ok(slug !== undefined);
-  const counted: unknown[] = [];
-  const polar = fakeFetch(() =>
-    Response.json(
-      { id: "c1", url: "https://sandbox.polar.sh/checkout/c1" },
-      { status: 201 }
-    )
-  );
-  const layer = Layer.mergeAll(
-    PolarLive,
-    analyticsWith(async (event, properties) => {
-      counted.push([event, properties]);
-      await Promise.resolve();
-    })
-  ).pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        FetchHttpClient.layer,
-        polar.layer,
-        environment({
-          POLAR_ACCESS_TOKEN: "polar_oat_test",
-          POLAR_PRODUCT_IDS: JSON.stringify({ [slug]: "prod-1" }),
-        })
+void test(
+  "/api/checkout takes a link's utm_* to Polar and counts the checkout by its source",
+  PAID_ONLY,
+  async () => {
+    const [slug] = PAID_SLUGS;
+    assert.ok(slug !== undefined);
+    const counted: unknown[] = [];
+    const polar = fakeFetch(() =>
+      Response.json(
+        { id: "c1", url: "https://sandbox.polar.sh/checkout/c1" },
+        { status: 201 }
       )
-    )
-  );
-  const tracked = `${checkoutHref(slug)}&utm_source=test&utm_medium=x&utm_campaign=y&utm_term=${"x".repeat(UTM_MAX_LENGTH + 1)}`;
-  const response = await runWith(
-    layer,
-    startCheckout(new Request(`${ORIGIN}${tracked}`))
-  );
-  assert.equal(response.status, 303);
-  await runWith(
-    layer,
-    startCheckout(new Request(`${ORIGIN}${checkoutHref(slug)}`))
-  );
-  const [first, bare] = await Promise.all(
-    polar.calls.map(
-      async ({ request }) => (await request.clone().json()) as unknown
-    )
-  );
-  assert.ok(isRecord(first) && isRecord(first.metadata));
-  const sent: Record<string, string> = {
-    utm_campaign: "y",
-    utm_medium: "x",
-    utm_source: "test",
-  };
-  for (const key of UTM_KEYS) {
-    assert.equal(first.metadata[key], sent[key], key);
+    );
+    const layer = Layer.mergeAll(
+      PolarLive,
+      analyticsWith(async (event, properties) => {
+        counted.push([event, properties]);
+        await Promise.resolve();
+      })
+    ).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          FetchHttpClient.layer,
+          polar.layer,
+          environment({
+            POLAR_ACCESS_TOKEN: "polar_oat_test",
+            POLAR_PRODUCT_IDS: JSON.stringify({ [slug]: "prod-1" }),
+          })
+        )
+      )
+    );
+    const tracked = `${checkoutHref(slug)}&utm_source=test&utm_medium=x&utm_campaign=y&utm_term=${"x".repeat(UTM_MAX_LENGTH + 1)}`;
+    const response = await runWith(
+      layer,
+      startCheckout(new Request(`${ORIGIN}${tracked}`))
+    );
+    assert.equal(response.status, 303);
+    await runWith(
+      layer,
+      startCheckout(new Request(`${ORIGIN}${checkoutHref(slug)}`))
+    );
+    const [first, bare] = await Promise.all(
+      polar.calls.map(
+        async ({ request }) => (await request.clone().json()) as unknown
+      )
+    );
+    assert.ok(isRecord(first) && isRecord(first.metadata));
+    const sent: Record<string, string> = {
+      utm_campaign: "y",
+      utm_medium: "x",
+      utm_source: "test",
+    };
+    for (const key of UTM_KEYS) {
+      assert.equal(first.metadata[key], sent[key], key);
+    }
+    assert.deepEqual(counted, [
+      ["checkout_started", { product: slug, source: "test" }],
+      ["checkout_started", { product: slug }],
+    ]);
+    assert.ok(isRecord(bare) && isRecord(bare.metadata));
+    assert.deepEqual(
+      Object.keys(bare.metadata).filter((key) => key.startsWith("utm_")),
+      []
+    );
   }
-  assert.deepEqual(counted, [
-    ["checkout_started", { product: slug, source: "test" }],
-    ["checkout_started", { product: slug }],
-  ]);
-  assert.ok(isRecord(bare) && isRecord(bare.metadata));
-  assert.deepEqual(
-    Object.keys(bare.metadata).filter((key) => key.startsWith("utm_")),
-    []
-  );
-});
+);
 
 void test("the links script prints one tracked link to the bundle and each plugin per channel", () => {
   const out = execFileSync(
     process.execPath,
     [
+      // The script lists what this run lists: tests/paid-listed.ts, when npm test loads it.
+      ...process.execArgv.filter((arg) => arg.startsWith("--import=")),
       new URL("../scripts/tracked-links.ts", import.meta.url).pathname,
       "--source",
       "youtube",
@@ -291,14 +298,16 @@ void test("the links script prints one tracked link to the bundle and each plugi
   const urls = lines
     .slice(1)
     .map((line) => new URL(line.split(/\s+/u).at(-1) ?? ""));
-  assert.equal(urls.length, PRODUCTS.length + 1);
+  // The bundle's link leads while the site offers it.
+  const bundle = isOffered(BUNDLE) ? 1 : 0;
+  assert.equal(urls.length, PRODUCTS.length + bundle);
   for (const url of urls) {
     assert.equal(url.origin, new URL(STUDIO.website).origin);
     assert.equal(url.searchParams.get("utm_source"), "youtube");
     assert.equal(url.searchParams.get("utm_medium"), "video");
   }
   assert.deepEqual(
-    urls.slice(1).map((url) => url.pathname),
+    urls.slice(bundle).map((url) => url.pathname),
     PRODUCTS.map(({ slug }) => `/plugins/${slug}`)
   );
 });

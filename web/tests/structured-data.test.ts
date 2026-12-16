@@ -163,8 +163,8 @@ void test("buildSitemap populates lastModified from each product's newest releas
       date: "2026-12-06",
       downloads: [],
       firstDate: "2026-09-14",
-      product: "tract-form",
-      url: `${STUDIO.repository}/releases/tag/tract-form/v2.1.3`,
+      product: "remanence",
+      url: `${STUDIO.repository}/releases/tag/remanence/v2.1.3`,
       version: "2.1.3",
     },
   ];
@@ -181,7 +181,7 @@ void test("buildSitemap populates lastModified from each product's newest releas
     byPath.get("/plugins/livecut-redux/manual")?.lastModified,
     "2026-12-04"
   );
-  assert.equal(byPath.get("/plugins/tract-form")?.lastModified, "2026-12-06");
+  assert.equal(byPath.get("/plugins/remanence")?.lastModified, "2026-12-06");
   assert.equal(byPath.get("/plugins/pole-field")?.lastModified, undefined);
   assert.equal(byPath.get("/terms")?.lastModified, UPDATED.terms);
   assert.equal(byPath.get("/privacy")?.lastModified, UPDATED.privacy);

@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { STUDIO } from "../../lib/catalog.ts";
+import { LISTED_COURSE } from "../../lib/blind-corner.ts";
+import {
+  isProductSlug,
+  PRODUCTS,
+  PRODUCTS_BY_SLUG,
+  STUDIO,
+} from "../../lib/catalog.ts";
 import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -23,8 +29,8 @@ const INDEXABLE_ROUTES = [
   "/how-we-build",
   "/learn",
   "/learn/pole-field",
-  "/learn/blind-corner/drums",
-  "/plugins/tract-form",
+  ...(LISTED_COURSE.length > 0 ? ["/learn/blind-corner/drums"] : []),
+  ...(isProductSlug("tract-form") ? ["/plugins/tract-form"] : []),
   "/plugins/livecut-redux",
 ];
 
@@ -196,7 +202,7 @@ test("privacy discloses the checkout cookie, support covers troubleshooting and 
   await expect(page.locator("#hosts")).toContainText("pluginval");
   await fitsTheScreen(page);
 
-  await page.goto("/plugins/tract-form/changelog");
+  await page.goto("/plugins/pole-field/changelog");
   const dated = page.locator(".changelog-entry__date");
   if ((await dated.count()) > 0) {
     await expect(dated.first()).toHaveAttribute(
@@ -257,7 +263,15 @@ test("structured data emits Home breadcrumbs, VideoObject on product and lesson 
     new URL("/learn/pole-field/film.mp4", STUDIO.website).href
   );
   expect(lessonVideo?.duration).toBe("PT39S");
+});
 
+test("structured data emits VideoObject on Blind Corner's films", async ({
+  page,
+}) => {
+  test.skip(
+    LISTED_COURSE.length === 0,
+    "Blind Corner plays plug-ins lib/listing.ts hides"
+  );
   await page.goto("/learn/blind-corner/drums");
   const bcScripts = await page
     .locator('script[type="application/ld+json"]')
@@ -271,13 +285,20 @@ test("structured data emits Home breadcrumbs, VideoObject on product and lesson 
   expect(bcVideo?.duration).toBe("PT56S");
 });
 
+// Light mode's hardest accent is cyan: the listed plug-in nearest hue 180. Afterbar, which is free,
+// is always listed.
+const CYAN =
+  PRODUCTS.toSorted((a, b) => Math.abs(a.hue - 180) - Math.abs(b.hue - 180)).at(
+    0
+  ) ?? PRODUCTS_BY_SLUG.afterbar;
+
 test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
   browser,
 }) => {
   const context = await browser.newContext({ colorScheme: "light" });
   try {
     const page = await context.newPage();
-    await page.goto("/plugins/tessera");
+    await page.goto(`/plugins/${CYAN.slug}`);
     const pair = await page
       .locator(".requirements__tabs .chip")
       .first()
@@ -306,7 +327,7 @@ test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
     const ratio = pair ? contrastRatio(pair.fg, pair.bg) : 0;
     expect(
       ratio,
-      "light-mode selected chip contrast on tessera (hue 180)"
+      `light-mode selected chip contrast on ${CYAN.slug} (hue ${String(CYAN.hue)})`
     ).toBeGreaterThanOrEqual(4.5);
   } finally {
     await context.close();

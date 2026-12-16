@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { chromium } from "@playwright/test";
 
-import { PRODUCTS } from "../lib/catalog.ts";
+import { RELEASED_PRODUCTS } from "../lib/catalog.ts";
 import {
   BOLD_FROM,
   FALLBACKS,
@@ -41,7 +41,11 @@ const fontFile = (pkg: string, file: string): string =>
   ).toString("base64");
 
 // The site's own words, so the widths are measured over its own mix of letters.
-const sample = PRODUCTS.flatMap((p) => [p.name, p.kind, p.tagline]).join(" ");
+const sample = RELEASED_PRODUCTS.flatMap((p) => [
+  p.name,
+  p.kind,
+  p.tagline,
+]).join(" ");
 
 interface Drawn {
   readonly family: string;

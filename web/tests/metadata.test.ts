@@ -5,8 +5,8 @@ import { test } from "node:test";
 
 import manifest from "../app/manifest.ts";
 import { course } from "../lib/blind-corner.ts";
-import { PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
-import { lessons } from "../lib/lessons.ts";
+import { RELEASED_PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
+import { guidesDescription, lessons } from "../lib/lessons.ts";
 import { manualDocument } from "../lib/manual-document.ts";
 import {
   lessonCard,
@@ -102,7 +102,7 @@ const assertSnippetBudgets = (
 void test("every indexable page stays within 60-character titles and 160-character descriptions", () => {
   assertSnippetBudgets("/", SITE_TITLE, SITE_DESCRIPTION);
 
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     assertSnippetBudgets(
       `/plugins/${product.slug}`,
       productPageTitle(product),
@@ -145,8 +145,16 @@ void test("every indexable page stays within 60-character titles and 160-charact
     "privacy/page.tsx",
     "terms/page.tsx",
     "how-we-build/page.tsx",
-    "learn/page.tsx",
   ];
+  for (let listed = 1; listed <= lessons.length; listed += 1) {
+    for (const chapters of [0, course.length]) {
+      assertSnippetBudgets(
+        `/learn with ${listed} guides and ${chapters} chapters`,
+        "Field Guides",
+        guidesDescription(listed, chapters)
+      );
+    }
+  }
   for (const file of staticPages) {
     const source = readFileSync(new URL(file, app), "utf-8");
     const titleMatch = /\btitle:\s*(?:"(?<dq>[^"]+)"|`(?<bt>[^`]+)`)/u.exec(
@@ -172,13 +180,15 @@ void test("every share image's alt says what that card shows, not the studio in 
   const images = readdirSync(app, { encoding: "utf-8", recursive: true })
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => OG_IMAGE_PATTERN.test(file));
-  const alts = new Set(PRODUCTS.map((product) => pluginCard(product).alt));
+  const alts = new Set(
+    RELEASED_PRODUCTS.map((product) => pluginCard(product).alt)
+  );
   assert.equal(
     alts.size,
-    PRODUCTS.length,
+    RELEASED_PRODUCTS.length,
     "two plug-ins' share cards have the same alt"
   );
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     assert.ok(pluginCard(product).alt.startsWith(`${product.name}, `));
   }
   for (const file of images) {

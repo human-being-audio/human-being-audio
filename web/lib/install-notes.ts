@@ -1,5 +1,5 @@
 import type { Product, ProductFamily } from "./catalog.ts";
-import { PRODUCTS, STUDIO } from "./catalog.ts";
+import { isProductSlug, PRODUCTS, STUDIO } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import { LINUX_DISTRIBUTION } from "./requirements.ts";
 
@@ -99,7 +99,10 @@ const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
     ],
     macosUninstall(product),
   ];
-  if (product === undefined || product.slug === "tract-form") {
+  if (
+    (product === undefined && isProductSlug("tract-form")) ||
+    product?.slug === "tract-form"
+  ) {
     notes.push([
       "If Tract Form still shows the old publisher, quit your host. In ",
       { code: "~/Library/Audio/Plug-Ins" },

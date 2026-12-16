@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
-import { course, locations, stems } from "../lib/blind-corner.ts";
+import {
+  course,
+  LISTED_COURSE,
+  locations,
+  stems,
+} from "../lib/blind-corner.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 
 const root = new URL("../public/learn/blind-corner/", import.meta.url);
@@ -26,7 +31,11 @@ void test("four advanced chapters follow one 128-bar arrangement", () => {
     [1, 17, 25, 33, 49, 65, 81, 89, 105, 113]
   );
   for (const chapter of course) {
-    assert.ok(pages.has(`/learn/blind-corner/${chapter.slug}`));
+    assert.equal(
+      pages.has(`/learn/blind-corner/${chapter.slug}`),
+      LISTED_COURSE.includes(chapter),
+      `the sitemap lists /learn/blind-corner/${chapter.slug} exactly when the site shows the course`
+    );
     const [file, line, text] = chapter.source;
     assert.ok(
       readFileSync(new URL(`../../${file}`, import.meta.url), "utf-8")
