@@ -1,0 +1,34 @@
+# The pattern: steps set and cleared, velocity dragged, a row painted, the chain chosen, played.
+focus 2 0
+tick 40
+still 20
+expect pattern.0.0.1 0
+down 488 512
+up 488 512
+expect pattern.0.0.1 100
+down 488 512
+up 488 512
+expect pattern.0.0.1 0
+# Up on a step raises its velocity.
+down 463 512
+drag 463 500
+drag 463 470
+up 463 470
+expect pattern.0.0.0 127
+# Along a row: every step crossed is set the same way.
+down 488 538
+drag 520 538
+drag 565 538
+up 565 538
+expect pattern.0.1.2 100
+expect pattern.0.1.3 100
+# The chain: A then B.
+down 115 671
+up 115 671
+expect chain 2
+note on
+tick 30
+expect playing 1
+note off
+tick 300
+still 30

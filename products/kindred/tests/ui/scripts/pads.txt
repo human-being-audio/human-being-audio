@@ -1,0 +1,23 @@
+# A pad's pages: the region's handles, the envelope's, and the pad's own values.
+focus 1 0
+tick 40
+still 20
+# Start, dragged on the waveform.
+down 378 706
+drag 440 706
+drag 500 706
+up 500 706
+expect pad1Start 0.257 0.012
+# The Envelope tab: Release, dragged along a time axis that holds still while it moves.
+focus 1 9
+tick 40
+down 693 718
+drag 740 718
+drag 780 718
+up 780 718
+expect pad1Release 118 4
+# Each pad's own page.
+focus 1 4
+tick 40
+expect focus 1
+still 20

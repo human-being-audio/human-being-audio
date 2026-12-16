@@ -1,0 +1,35 @@
+# What a frame costs: playing (the pads, the map and the pattern follow the clock), then idle (nothing sounds, the
+# pointer is still: nothing redraws) on every station, a pad's two pages and the Motion pages.
+note on
+tick 30
+time 60
+focus 2 0
+tick 10
+time 60
+note off
+tick 300
+expect sounding 0
+time 120
+still 120
+focus 0 0
+tick 60
+still 120
+focus 1 0
+tick 60
+still 120
+focus 1 9
+tick 60
+still 120
+focus 3 0
+tick 60
+time 120
+still 120
+focus 3 4
+tick 60
+still 120
+focus 3 5
+tick 60
+still 120
+focus 4 0
+tick 60
+still 120

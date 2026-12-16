@@ -1,0 +1,1152 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The deck's pages: Browse (the list beside the map), each pad's Sample and Envelope, the Pattern with the kit's
+// own values, Motion (four modulators, the matrix and the responses) and the kits.
+#include "panels.h"
+
+#include <hba/kit/deck.h>
+#include <hba/kit/graph.h>
+#include <hba/kit/mapping.h>
+#include <hba/kit/motion.h>
+#include <hba/kit/page.h>
+#include <hba/kit/pads.h>
+#include <hba/kit/text.h>
+
+#include <visage/ui.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace kd::ui {
+namespace {
+
+using hba::kit::Axis;
+using hba::kit::Graph;
+using hba::kit::GridLine;
+using hba::kit::kCentreW;
+using hba::kit::kCentreX;
+using hba::kit::kLeftW;
+using hba::kit::kLeftX;
+using hba::kit::kPlotH;
+using hba::kit::kPlotTop;
+using hba::kit::kRightW;
+using hba::kit::kRightX;
+using Page = hba::kit::PageOf<Context>;
+
+constexpr int kSampleBase = 1;
+constexpr int kEnvelopeBase = kSampleBase + kPadCount;
+constexpr int kPatternPage = kEnvelopeBase + kPadCount;
+constexpr int kMotionBase = kPatternPage + 1;
+
+// Adds to a page's layout: Page::place chains itself onto onLayout, so a page's own placing must too.
+void alsoLayout(Page& p, std::function<void()> fn) {
+    auto before = std::move(p.onLayout);
+    p.onLayout = [before = std::move(before), fn = std::move(fn)] {
+        if (before)
+            before();
+        fn();
+    };
+}
+
+std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
+
+// ---- Browse
+
+// The sounds as a list: the pinned sound's kin nearest first, everything the search and filters let through, or the
+// starred. A click plays one, a double-click pins it; Up and Down walk the list playing each, Return puts the one
+// selected on the pad; drag one onto a pad; right-click for the rest.
+class SoundList final : public visage::Frame, public Live {
+  public:
+    static constexpr float kRowH = 24.0f, kTop = 22.0f;
+
+    explicit SoundList(Context& ctx) : ctx_(ctx) {
+        setName("Sounds");
+        setAcceptsKeystrokes(true);
+        ctx_.live.push_back(this);
+    }
+    ~SoundList() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
+
+    SoundId selected() const { return selected_; }
+
+    void tick() override {
+        if (!isDrawing())
+            return;
+        refresh();
+        if (drawKey() != drawn_ || ctx_.model.listening() != kNoSound)
+            redraw();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        refresh();
+        drawn_ = drawKey();
+        const auto& t = ctx_.theme;
+        const auto& m = ctx_.model;
+        caption(canvas);
+        const float rowH = px(kRowH), top = px(kTop);
+        const int first = static_cast<int>(std::floor(scroll_));
+        const int rows = visibleRows();
+        canvas.saveState();
+        canvas.trimClampBounds(0.0f, top, width(), height() - top);
+        float maxD = 0.0f;
+        for (const auto& n : near_)
+            maxD = std::max(maxD, n.distance);
+        for (int r = 0; r <= rows; ++r) {
+            const int index = first + r;
+            if (index < 0 || index >= static_cast<int>(items_.size()))
+                break;
+            const SoundId id = items_[static_cast<std::size_t>(index)];
+            const auto* s = m.sound(id);
+            if (s == nullptr)
+                continue;
+            const float y = top + (static_cast<float>(index) - scroll_) * rowH;
+            const bool sel = id == selected_, hot = index == hot_, playing = m.listening() == id;
+            if (sel || hot) {
+                canvas.setColor(sel ? t.inkA(0.075f) : t.inkA(0.04f));
+                canvas.roundedRectangle(0.0f, y + px(1.0f), width(), rowH - px(2.0f), px(3.0f));
+            }
+            const float cy = y + rowH * 0.5f, dot = px(3.2f);
+            canvas.setColor(familyColour(s->family));
+            canvas.circle(px(8.0f), cy - dot, dot * 2.0f);
+            if (playing) {
+                const float phase = static_cast<float>(std::fmod(ctx_.now * 1.25, 1.0));
+                const float rr = dot + px(5.0f) * phase;
+                canvas.setColor(familyColour(s->family, 0.6f * (1.0f - phase)));
+                canvas.ring(px(8.0f) + dot - rr, cy - rr, rr * 2.0f, std::max(1.0f, px(1.0f)));
+            }
+            float x = px(22.0f);
+            if (ctx_.listTab == ListTab::nearby) {
+                tabular(canvas, ctx_, std::to_string(index + 1), x, y, rowH, 9.5f, 0.38f, Weight::regular,
+                        visage::Font::kRight, px(14.0f));
+                x += px(22.0f);
+            }
+            const float nameW = px(128.0f);
+            text(canvas, ctx_, hba::kit::fitText(ctx_, s->name, nameW, 11.5f), x, y, nameW, rowH, 11.5f,
+                 sel ? 1.0f : 0.82f, sel ? Weight::medium : Weight::regular);
+            x += nameW + px(8.0f);
+            caps(canvas, ctx_, kFamilyNames[s->family], x, y, rowH, 0.42f, 8.5f, visage::Font::kLeft, px(88.0f));
+            x += px(96.0f);
+            const float waveW = px(92.0f);
+            drawPeaks(canvas, m.soundPeaks(id), 0.0, 1.0, false, x, y + px(5.0f), waveW, rowH - px(10.0f),
+                      familyColour(s->family, sel ? 0.85f : 0.55f));
+            x += waveW + px(10.0f);
+            tabular(canvas, ctx_, lengthText(s->seconds), x, y, rowH, 10.0f, 0.55f, Weight::regular,
+                    visage::Font::kRight, px(52.0f));
+            x += px(58.0f);
+            if (ctx_.listTab == ListTab::nearby && maxD > 0.0f) {
+                // How near: a short bar, full for the nearest.
+                const auto& n = near_[static_cast<std::size_t>(index)];
+                const float w = px(30.0f) * std::clamp(1.0f - n.distance / (maxD * 1.15f), 0.08f, 1.0f);
+                canvas.setColor(t.inkA(0.12f));
+                canvas.rectangle(x, cy - px(1.0f), px(30.0f), px(2.0f));
+                canvas.setColor(t.inkA(0.6f));
+                canvas.rectangle(x, cy - px(1.0f), w, px(2.0f));
+            }
+            if (m.starred(id))
+                drawStar(canvas, width() - px(10.0f), cy, px(4.5f), t.accent);
+        }
+        canvas.restoreState();
+        if (items_.empty())
+            text(canvas, ctx_, emptyText(), 0.0f, top + px(30.0f), width(), px(20.0f), 11.5f, 0.4f, Weight::regular,
+                 visage::Font::kCenter);
+        // Where the list stands in all of it.
+        if (static_cast<int>(items_.size()) > rows) {
+            const float trackH = height() - top,
+                        th = std::max(px(18.0f), trackH * static_cast<float>(rows) / static_cast<float>(items_.size()));
+            const float at =
+                (trackH - th) * scroll_ / std::max(1.0f, static_cast<float>(items_.size()) - static_cast<float>(rows));
+            canvas.setColor(t.inkA(0.14f));
+            canvas.roundedRectangle(width() - px(2.0f), top + at, px(2.0f), th, px(1.0f));
+        }
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
+    }
+
+    void mouseMove(const visage::MouseEvent& e) override { setHot(indexAt(e.position.y)); }
+    void mouseExit(const visage::MouseEvent&) override { setHot(-1); }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        refresh();
+        const int index = indexAt(e.position.y);
+        pressed_ = index >= 0 ? items_[static_cast<std::size_t>(index)] : kNoSound;
+        press_ = e.position;
+        moved_ = false;
+        if (pressed_ == kNoSound)
+            return;
+        selected_ = pressed_;
+        if (e.shouldTriggerPopup()) {
+            showSoundMenu(ctx_, pressed_, *this, e.position);
+            pressed_ = kNoSound;
+            return;
+        }
+        if (e.repeatClickCount() >= 2)
+            ctx_.model.pin(pressed_, true);
+        else
+            ctx_.model.listen(pressed_);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (pressed_ == kNoSound)
+            return;
+        if (std::hypot(e.position.x - press_.x, e.position.y - press_.y) > px(5.0f))
+            moved_ = true;
+        if (!moved_)
+            return;
+        ctx_.carried = pressed_;
+        ctx_.carryAt = e.windowPosition();
+        ctx_.carriedOver = ctx_.padAt ? ctx_.padAt(e.windowPosition()) : -1;
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        const SoundId id = pressed_;
+        const int over = ctx_.carriedOver;
+        const bool carried = ctx_.carried != kNoSound;
+        ctx_.carried = kNoSound;
+        ctx_.carriedOver = -1;
+        pressed_ = kNoSound;
+        if (e.isCancelled() || !carried || id == kNoSound || over < 0)
+            return;
+        if (ctx_.model.assign(over, id)) {
+            ctx_.selectPad(over, false);
+            ctx_.model.strike(over, 1.0f);
+            ctx_.model.release(over);
+        }
+    }
+
+    bool mouseWheel(const visage::MouseEvent& e) override {
+        const bool precise = e.precise_wheel_delta_y != e.wheel_delta_y;
+        const float rows = precise ? e.precise_wheel_delta_y * 4.0f : e.wheel_delta_y * 3.0f;
+        if (rows == 0.0f)
+            return false;
+        scrollTo(scroll_ - rows);
+        return true;
+    }
+
+    bool keyPress(const visage::KeyEvent& key) override {
+        using visage::KeyCode;
+        refresh();
+        focusCue_.keyboardUsed();
+        const auto it = std::find(items_.begin(), items_.end(), selected_);
+        const int at = it == items_.end() ? -1 : static_cast<int>(it - items_.begin());
+        switch (key.keyCode()) {
+        case KeyCode::Up:
+        case KeyCode::Down: {
+            if (items_.empty())
+                return true;
+            const int next =
+                std::clamp(at + (key.keyCode() == KeyCode::Up ? -1 : 1), 0, static_cast<int>(items_.size()) - 1);
+            selected_ = items_[static_cast<std::size_t>(next)];
+            ctx_.model.listen(selected_);
+            reveal(next);
+            return true;
+        }
+        case KeyCode::Return:
+            if (selected_ == kNoSound)
+                return false;
+            if (ctx_.model.assign(ctx_.pad, selected_)) {
+                ctx_.model.strike(ctx_.pad, 1.0f);
+                ctx_.model.release(ctx_.pad);
+            }
+            return true;
+        default:
+            return false;
+        }
+    }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
+
+  private:
+    float px(float v) const { return ctx_.px(v); }
+    int visibleRows() const { return std::max(1, static_cast<int>((height() - px(kTop)) / px(kRowH))); }
+    int indexAt(float y) const {
+        if (y < px(kTop))
+            return -1;
+        const int i = static_cast<int>(std::floor((y - px(kTop)) / px(kRowH) + scroll_));
+        return i >= 0 && i < static_cast<int>(items_.size()) ? i : -1;
+    }
+    void setHot(int i) {
+        if (i != hot_) {
+            hot_ = i;
+            redraw();
+        }
+    }
+    void scrollTo(float s) {
+        const float limit = std::max(0.0f, static_cast<float>(items_.size()) - static_cast<float>(visibleRows()));
+        s = std::clamp(s, 0.0f, limit);
+        if (s != scroll_) {
+            scroll_ = s;
+            redraw();
+        }
+    }
+    void reveal(int index) {
+        const int rows = visibleRows();
+        if (static_cast<float>(index) < scroll_)
+            scrollTo(static_cast<float>(index));
+        else if (static_cast<float>(index) > scroll_ + static_cast<float>(rows - 1))
+            scrollTo(static_cast<float>(index - rows + 1));
+    }
+
+    // The list's items for the tab shown, rebuilt only when what they come from changes.
+    void refresh() {
+        const auto& m = ctx_.model;
+        Key k;
+        const auto& b = m.browse();
+        k(ctx_.listTab)(m.map().revision)(m.pinned())(b.query)(b.families)(b.starredOnly)(b.sort)(b.match);
+        k(m.starredCount())(m.results().size());
+        if (k.value() == source_)
+            return;
+        source_ = k.value();
+        items_.clear();
+        near_.clear();
+        switch (ctx_.listTab) {
+        case ListTab::nearby:
+            near_ = m.nearby();
+            for (const auto& n : near_)
+                items_.push_back(n.sound);
+            break;
+        case ListTab::results:
+            items_ = m.results();
+            break;
+        case ListTab::starred:
+            for (SoundId id = 0; id < m.map().sounds.size(); ++id)
+                if (m.starred(id))
+                    items_.push_back(id);
+            break;
+        }
+        if (std::find(items_.begin(), items_.end(), selected_) == items_.end())
+            selected_ = items_.empty() ? kNoSound : items_.front();
+        scroll_ = 0.0f;
+    }
+
+    std::string emptyText() const {
+        switch (ctx_.listTab) {
+        case ListTab::nearby:
+            return ctx_.model.pinned() == kNoSound ? "Pin a sound on the map to hear its kin" : "No kin in view";
+        case ListTab::results:
+            return "Nothing matches the search";
+        case ListTab::starred:
+        default:
+            return "Nothing starred yet";
+        }
+    }
+
+    void caption(visage::Canvas& canvas) const {
+        const auto& m = ctx_.model;
+        std::string s;
+        switch (ctx_.listTab) {
+        case ListTab::nearby: {
+            const auto* pin = m.sound(m.pinned());
+            s = pin ? std::to_string(items_.size()) + " nearest by " +
+                          std::string(kMatchNames[static_cast<std::size_t>(m.browse().match)])
+                    : std::string("Nearest");
+            break;
+        }
+        case ListTab::results:
+            s = std::to_string(items_.size()) + " shown  \xc2\xb7  " +
+                std::string(kSortNames[static_cast<std::size_t>(m.browse().sort)]);
+            break;
+        case ListTab::starred:
+            s = std::to_string(items_.size()) + " starred";
+            break;
+        }
+        caps(canvas, ctx_, s, 0.0f, 0.0f, px(14.0f), 0.45f, 9.0f);
+    }
+
+    std::uint64_t drawKey() const {
+        Key k;
+        k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(width())(height())(ctx_.scale)(focusCue_.visible);
+        return k.value();
+    }
+
+    static void drawStar(visage::Canvas& canvas, float cx, float cy, float r, unsigned colour) {
+        visage::Path star;
+        for (int i = 0; i < 10; ++i) {
+            const float a = 3.14159265f * (static_cast<float>(i) / 5.0f - 0.5f);
+            const float rr = i % 2 == 0 ? r : r * 0.45f;
+            if (i == 0)
+                star.moveTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+            else
+                star.lineTo(cx + rr * std::cos(a), cy + rr * std::sin(a));
+        }
+        star.close();
+        canvas.setColor(colour);
+        canvas.fill(star);
+    }
+
+    Context& ctx_;
+    std::vector<SoundId> items_;
+    std::vector<Neighbour> near_;
+    std::uint64_t source_ = 0, drawn_ = 0;
+    SoundId selected_ = kNoSound, pressed_ = kNoSound;
+    visage::Point press_{};
+    float scroll_ = 0.0f;
+    int hot_ = -1;
+    bool moved_ = false;
+    hba::ui::FocusVisibility focusCue_;
+};
+
+std::unique_ptr<Page> browsePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "BROWSE", [&ctx] {
+        const auto* s = ctx.model.sound(ctx.model.pinned());
+        return s != nullptr ? s->name : std::string("Nothing pinned");
+    });
+    Page& p = *page;
+    p.setTabs(
+        {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
+        [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); });
+    p.setRole("Pin a sound and its kin line up by how near they sound.");
+    p.choices(
+        [] {
+            std::vector<std::string> v;
+            for (const auto n : kMatchNames)
+                v.emplace_back(n);
+            return v;
+        },
+        [&ctx] { return static_cast<int>(ctx.model.browse().match); },
+        [&ctx](int i) {
+            BrowseState b = ctx.model.browse();
+            b.match = static_cast<Match>(i);
+            ctx.model.setBrowse(b);
+        },
+        "NEAR BY", 11.0f, 11.0f);
+    p.choices(
+        [] {
+            std::vector<std::string> v;
+            for (const auto n : kSortNames)
+                v.emplace_back(n);
+            return v;
+        },
+        [&ctx] { return static_cast<int>(ctx.model.browse().sort); },
+        [&ctx](int i) {
+            BrowseState b = ctx.model.browse();
+            b.sort = static_cast<SortBy>(i);
+            ctx.model.setBrowse(b);
+        },
+        "RESULTS IN", 11.0f, 11.0f);
+
+    auto& list = p.own<SoundList>(ctx);
+    p.place(list, kCentreX, kPlotTop, kCentreW, kPlotH);
+
+    // The sound the list has selected: its card, and what to do with it.
+    auto& put = p.own<hba::kit::TextButton>(ctx, "Put on pad", [&ctx, &list] {
+        if (list.selected() != kNoSound && ctx.model.assign(ctx.pad, list.selected())) {
+            ctx.model.strike(ctx.pad, 1.0f);
+            ctx.model.release(ctx.pad);
+        }
+    });
+    auto& pin = p.own<hba::kit::TextButton>(ctx, "Pin", [&ctx, &list] {
+        if (list.selected() != kNoSound)
+            ctx.model.pin(list.selected(), true);
+    });
+    auto& star = p.own<hba::kit::TextButton>(ctx, "Star", [&ctx, &list] {
+        if (list.selected() != kNoSound)
+            ctx.model.star(list.selected(), !ctx.model.starred(list.selected()));
+    });
+    for (auto* b : {&put, &pin, &star})
+        b->setJustification(visage::Font::kLeft);
+    const float cardY = kPlotTop + 22.0f;
+    alsoLayout(p, [&p, &put, &pin, &star, cardY] {
+        const float y = cardY + 112.0f + 12.0f;
+        put.setBounds(p.px(kRightX), p.px(y), p.px(150.0f), p.px(22.0f));
+        pin.setBounds(p.px(kRightX + 160.0f), p.px(y), p.px(50.0f), p.px(22.0f));
+        star.setBounds(p.px(kRightX + 218.0f), p.px(y), p.px(78.0f), p.px(22.0f));
+    });
+    p.onTick = [&ctx, &list, &put, &star, last = std::uint64_t{0}]() mutable {
+        const SoundId s = list.selected();
+        const PadSound ps = ctx.model.padSound(ctx.pad);
+        put.setLabel("Put on " + std::to_string(ctx.pad + 1) + " " +
+                     std::string(kPadNames[static_cast<std::size_t>(ctx.pad)]));
+        put.setEnabled(s != kNoSound && !ps.locked);
+        star.setLabel(s != kNoSound && ctx.model.starred(s) ? "Unstar" : "Star");
+        Key k;
+        k(s)(ctx.model.soundPeaks(s).bins())(ctx.model.starred(s));
+        const bool changed = k.value() != last;
+        last = k.value();
+        return changed;
+    };
+    p.onDraw = [&p, &ctx, &list, cardY](visage::Canvas& canvas) {
+        const SoundId s = list.selected();
+        caps(canvas, ctx, "Selected", p.px(kRightX), p.px(kPlotTop), p.px(14.0f), 0.45f, 9.0f);
+        if (s == kNoSound) {
+            text(canvas, ctx, "Nothing selected", p.px(kRightX), p.px(cardY), p.px(kRightW), p.px(20.0f), 11.5f, 0.4f);
+            return;
+        }
+        drawSoundCard(canvas, ctx, s, p.px(kRightX), p.px(cardY), p.px(kRightW));
+    };
+    return page;
+}
+
+// ---- A pad
+
+// The region handles store where they put the region as played, through the routes, as Diptych's do.
+void throughRoutesX(Context& ctx, Graph::Handle& h, ParamId id, float y) {
+    h.place = [&ctx, id, y](bool played) {
+        const float v = played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
+        return visage::Point{std::clamp(v, 0.0f, 1.0f), y};
+    };
+    h.pick = [&ctx, id](visage::Point unit) {
+        ctx.model.set(id, ctx.model.throughRoutes(id, static_cast<double>(std::clamp(unit.x, 0.0f, 1.0f))));
+    };
+}
+
+void padTabs(Page& p, Context& ctx) {
+    p.setTabs(
+        {"Sample", "Envelope"}, [&ctx] { return static_cast<int>(ctx.padTab); },
+        [&ctx](int i) { ctx.padTab = static_cast<PadTab>(i); });
+}
+
+std::string padTitle(int pad) {
+    return std::to_string(pad + 1) + "  " + std::string(kPadNames[static_cast<std::size_t>(pad)]);
+}
+
+std::unique_ptr<Page> samplePage(Context& ctx, int pad) {
+    const auto id = [pad](PadField f) { return padParam(pad, f); };
+    auto page = std::make_unique<Page>(ctx, "PAD", [pad] { return padTitle(pad); });
+    Page& p = *page;
+    padTabs(p, ctx);
+    p.setRole("What a hit plays, at what pitch and length.");
+    p.tokens(id(PadField::mode), "PLAYS", 11.5f, 12.0f);
+    p.tokens(id(PadField::time), "LENGTH", 11.5f, 12.0f);
+    auto& reverse = p.toggle(id(PadField::reverse), "Reverse");
+    (void)reverse;
+    auto& choke = p.own<hba::kit::Chooser>(ctx, id(PadField::choke), "CHOKE");
+    auto& bus = p.own<hba::kit::Chooser>(ctx, id(PadField::bus), "BUS");
+    alsoLayout(p, [&p, &choke, &bus] {
+        const float y = p.leftBottom() + p.px(2.0f);
+        const float half = (kLeftW - 16.0f) * 0.5f;
+        choke.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
+        bus.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
+    });
+
+    // The file, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop pad, the
+    // play head while it sounds, and the region's three points as handles.
+    auto& g = p.display();
+    g.setInsets(6.0f, 26.0f, 6.0f, 18.0f);
+    Graph::Handle start = hba::kit::handleX(ctx.model, "Start", id(PadField::start));
+    throughRoutesX(ctx, start, id(PadField::start), 0.06f);
+    g.addHandle(std::move(start));
+    Graph::Handle end = hba::kit::handleX(ctx.model, "End", id(PadField::end));
+    throughRoutesX(ctx, end, id(PadField::end), 0.06f);
+    g.addHandle(std::move(end));
+    Graph::Handle loop = hba::kit::handleX(ctx.model, "Loop", id(PadField::loop));
+    throughRoutesX(ctx, loop, id(PadField::loop), 0.94f);
+    loop.shown = [&ctx, id] {
+        return std::lround(ctx.model.get(id(PadField::mode))) == static_cast<long>(PadMode::loop);
+    };
+    g.addHandle(std::move(loop));
+    g.watch = [&ctx, pad] {
+        const PadSound s = ctx.model.padSound(pad);
+        Key k;
+        k(s.sound)(s.name)(s.family)(ctx.model.padPeaks(pad).bins())(
+            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]);
+        return k.asFloat();
+    };
+    g.animate = [&ctx, pad] { return ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)] >= 0.0f; };
+    g.onPaint = [&ctx, pad, id](visage::Canvas& canvas, Graph& graph) {
+        const auto& t = ctx.theme;
+        const PadSound s = ctx.model.padSound(pad);
+        if (s.empty()) {
+            text(canvas, ctx, "Empty: drop a sound here, or click one on the map", graph.plotX(),
+                 graph.plotY() + graph.plotH() * 0.5f - graph.px(10.0f), graph.plotW(), graph.px(20.0f), 11.5f, 0.4f,
+                 Weight::regular, visage::Font::kCenter);
+            return;
+        }
+        const Region r = ctx.model.playedRegion(pad);
+        const auto mode = padMode(ctx.model.playedParams(), pad);
+        const bool reverse = ctx.model.played(static_cast<int>(id(PadField::reverse))) >= 0.5f;
+        const double speed = readSpeed(timeMode(ctx.model.playedParams(), pad), padTune(ctx.model.playedParams(), pad),
+                                       padStretch(ctx.model.playedParams(), pad));
+        const double plays = s.seconds * (r.end - r.start) / std::max(speed, 1.0e-6);
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %s  \xc2\xb7  PLAYS %s%s", s.name.c_str(),
+                      lengthText(s.seconds).c_str(), lengthText(plays).c_str(), reverse ? "  BACKWARDS" : "");
+        hba::kit::drawCaption(canvas, graph, buf);
+
+        // Seconds of the file along the bottom.
+        const float th = std::max(1.0f, graph.px(1.0f));
+        const double step = s.seconds > 4.0   ? 1.0
+                            : s.seconds > 2.0 ? 0.5
+                            : s.seconds > 0.8 ? 0.2
+                            : s.seconds > 0.4 ? 0.1
+                                              : 0.05;
+        for (double at = step; at < s.seconds - step * 0.3; at += step) {
+            const float x = graph.toX(static_cast<float>(at / s.seconds));
+            vline(canvas, x, graph.plotY(), graph.plotH(), th, t.inkA(0.05f));
+            char lab[16];
+            std::snprintf(lab, sizeof lab, step < 0.1 ? "%.2f" : "%.1f", at);
+            tabular(canvas, ctx, lab, x - graph.px(20.0f), graph.plotY() + graph.plotH() + graph.px(3.0f),
+                    graph.px(12.0f), 8.5f, 0.35f, Weight::regular, visage::Font::kCenter, graph.px(40.0f));
+        }
+        const Peaks peaks = ctx.model.padPeaks(pad);
+        const unsigned colour = familyColour(s.family);
+        const float x = graph.plotX(), y = graph.plotY() + graph.px(14.0f), w = graph.plotW(),
+                    h = graph.plotH() - graph.px(28.0f);
+        hline(canvas, x, y + h * 0.5f, w, th, t.inkA(0.08f));
+        drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, t.inkA(0.14f));
+        const float x0 = graph.toX(static_cast<float>(r.start)), x1 = graph.toX(static_cast<float>(r.end));
+        canvas.setColor(hba::ui::colour::withAlpha(colour, 0.06f));
+        canvas.rectangle(x0, graph.plotY(), x1 - x0, graph.plotH());
+        if (mode == PadMode::loop) {
+            const float xl = graph.toX(static_cast<float>(r.loop));
+            canvas.setColor(hba::ui::colour::withAlpha(colour, 0.08f));
+            canvas.rectangle(xl, graph.plotY(), x1 - xl, graph.plotH());
+            caps(canvas, ctx, "Loop", xl + graph.px(5.0f), graph.plotY() + graph.plotH() - graph.px(15.0f),
+                 graph.px(12.0f), 0.5f, 8.0f);
+        }
+        canvas.saveState();
+        canvas.trimClampBounds(x0, graph.plotY(), std::max(1.0f, x1 - x0), graph.plotH());
+        drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, 0.92f));
+        canvas.restoreState();
+        vline(canvas, x0, graph.plotY(), graph.plotH(), th, t.inkA(0.5f));
+        vline(canvas, x1, graph.plotY(), graph.plotH(), th, t.inkA(0.3f));
+        if (reverse) { // which way it plays: from the end
+            const float ay = graph.plotY() + graph.px(6.0f), s6 = graph.px(4.0f);
+            canvas.setColor(t.inkA(0.6f));
+            canvas.triangle(x1 - graph.px(8.0f), ay - s6, x1 - graph.px(8.0f), ay + s6, x1 - graph.px(8.0f) - s6 * 1.4f,
+                            ay);
+        }
+        const float at = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)];
+        if (at >= 0.0f && at <= 1.0f)
+            vline(canvas, graph.toX(at), graph.plotY(), graph.plotH(), std::max(1.0f, graph.px(1.4f)), t.ink);
+    };
+
+    p.valueAt(id(PadField::level), "LEVEL", 0, 0);
+    p.valueAt(id(PadField::pan), "PAN", 1, 0);
+    p.valueAt(id(PadField::tune), "TUNE", 0, 1);
+    p.valueAt(id(PadField::stretch), "STRETCH", 1, 1).setRelevant([&ctx, id] {
+        return std::lround(ctx.model.get(id(PadField::time))) == static_cast<long>(TimeMode::stretch);
+    });
+    p.valueAt(id(PadField::start), "START", 0, 2);
+    p.valueAt(id(PadField::end), "END", 1, 2);
+    p.valueAt(id(PadField::loop), "LOOP", 0, 3).setRelevant([&ctx, id] {
+        return std::lround(ctx.model.get(id(PadField::mode))) == static_cast<long>(PadMode::loop);
+    });
+    p.valueAt(id(PadField::fade), "FADE", 1, 3);
+    return page;
+}
+
+// A hit's amplitude envelope, drawn in true time on an axis that holds still while a handle is held: a straight rise
+// over Attack, Hold at the top, a one-pole fall over Decay to Sustain (each 99% of the way), Sustain while the pad is
+// held (Gate and Loop), and a one-pole fall over Release.
+struct EnvelopeAxis {
+    double seconds = 1.0; // the whole axis
+    double held = 0.2;    // the stretch drawn for Sustain
+};
+
+double niceSeconds(double s) {
+    for (const double n : {0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0})
+        if (s <= n)
+            return n;
+    return 20.0;
+}
+
+std::unique_ptr<Page> envelopePage(Context& ctx, int pad) {
+    const auto id = [pad](PadField f) { return padParam(pad, f); };
+    auto page = std::make_unique<Page>(ctx, "PAD", [pad] { return padTitle(pad); });
+    Page& p = *page;
+    padTabs(p, ctx);
+    p.setRole("How each hit swells and dies away.");
+    p.tokens(id(PadField::mode), "PLAYS", 11.5f, 12.0f);
+
+    auto& g = p.display();
+    g.setInsets(30.0f, 26.0f, 10.0f, 18.0f);
+    const auto axis = std::make_shared<EnvelopeAxis>();
+    const auto ms = [&ctx, id](PadField f, bool played) {
+        const auto pid = id(f);
+        return static_cast<double>(played ? ctx.model.played(static_cast<int>(pid)) : ctx.model.restParams()[pid]) *
+               0.001;
+    };
+    // Laid out wherever a handle is placed (a press finds its handle before anything is drawn), held while one moves.
+    const auto refreshAxis = [axis, ms, &g] {
+        if (g.held())
+            return;
+        const double total = ms(PadField::attack, false) + ms(PadField::hold, false) + ms(PadField::decay, false) +
+                             ms(PadField::release, false);
+        axis->held = std::max(0.02, total * 0.22);
+        axis->seconds = niceSeconds((total + axis->held) * 1.08);
+    };
+    const auto u = [axis](double s) { return static_cast<float>(s / axis->seconds); };
+    const auto store = [&ctx, id](PadField f, double seconds) {
+        const auto pid = id(f);
+        const auto& sp = spec(pid);
+        const double v = std::clamp(seconds * 1000.0, static_cast<double>(sp.min), static_cast<double>(sp.max));
+        ctx.model.set(pid, ctx.model.throughRoutes(pid, v));
+    };
+
+    Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", id(PadField::attack));
+    attack.place = [ms, u, refreshAxis](bool played) {
+        refreshAxis();
+        return visage::Point{u(ms(PadField::attack, played)), 1.0f};
+    };
+    attack.pick = [axis, store](visage::Point unit) { store(PadField::attack, unit.x * axis->seconds); };
+    g.addHandle(std::move(attack));
+    Graph::Handle hold = hba::kit::handleX(ctx.model, "Hold", id(PadField::hold));
+    hold.place = [ms, u, refreshAxis](bool played) {
+        refreshAxis();
+        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played)), 1.0f};
+    };
+    hold.pick = [axis, store, ms](visage::Point unit) {
+        store(PadField::hold, unit.x * axis->seconds - ms(PadField::attack, false));
+    };
+    g.addHandle(std::move(hold));
+    Graph::Handle decay = hba::kit::handle(ctx.model, "Decay", id(PadField::decay), id(PadField::sustain));
+    decay.place = [&ctx, id, ms, u, refreshAxis](bool played) {
+        refreshAxis();
+        const float s = played ? ctx.model.played(static_cast<int>(id(PadField::sustain)))
+                               : ctx.model.restParams()[id(PadField::sustain)];
+        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played) + ms(PadField::decay, played)),
+                             s};
+    };
+    decay.pick = [&ctx, id, axis, store, ms](visage::Point unit) {
+        store(PadField::decay, unit.x * axis->seconds - ms(PadField::attack, false) - ms(PadField::hold, false));
+        const auto sid = id(PadField::sustain);
+        ctx.model.set(sid, ctx.model.throughRoutes(sid, static_cast<double>(std::clamp(unit.y, 0.0f, 1.0f))));
+    };
+    g.addHandle(std::move(decay));
+    Graph::Handle release = hba::kit::handleX(ctx.model, "Release", id(PadField::release));
+    release.place = [ms, u, axis, refreshAxis](bool played) {
+        refreshAxis();
+        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played) + ms(PadField::decay, played) +
+                               axis->held + ms(PadField::release, played)),
+                             0.0f};
+    };
+    release.pick = [axis, store, ms](visage::Point unit) {
+        store(PadField::release, unit.x * axis->seconds - ms(PadField::attack, false) - ms(PadField::hold, false) -
+                                     ms(PadField::decay, false) - axis->held);
+    };
+    g.addHandle(std::move(release));
+
+    const auto trace = std::make_shared<hba::kit::Trace>();
+    const auto ghost = std::make_shared<hba::kit::Trace>();
+    g.onPaint = [&ctx, id, axis, ms, refreshAxis, trace, ghost](visage::Canvas& canvas, Graph& graph) {
+        refreshAxis();
+        const auto& t = ctx.theme;
+        hba::kit::drawCaption(canvas, graph, "LEVEL  \xc2\xb7  SECONDS  \xc2\xb7  DECAY AND RELEASE 99% OF THE WAY");
+        std::vector<GridLine> xs;
+        const double step = axis->seconds > 6.0 ? 2.0 : axis->seconds > 2.0 ? 0.5 : axis->seconds > 0.5 ? 0.1 : 0.05;
+        for (double at = 0.0; at <= axis->seconds + 1e-9; at += step) {
+            char lab[16];
+            std::snprintf(lab, sizeof lab, step < 0.1 ? "%.2f" : step < 1.0 ? "%.1f" : "%.0f", at);
+            xs.push_back({static_cast<float>(at), lab, false});
+        }
+        const Axis time{0.0f, static_cast<float>(axis->seconds)}, level{0.0f, 1.0f};
+        hba::kit::drawGrid(canvas, graph, time, xs, level, {{0.0f, "0", false}, {0.5f, "", false}, {1.0f, "1", false}});
+        const auto curve = [&](bool played) {
+            const double a = ms(PadField::attack, played), h = ms(PadField::hold, played),
+                         d = ms(PadField::decay, played), r = ms(PadField::release, played);
+            const double s = static_cast<double>(played ? ctx.model.played(static_cast<int>(id(PadField::sustain)))
+                                                        : ctx.model.restParams()[id(PadField::sustain)]);
+            constexpr double k = 4.60517; // ln 100: 99% of the way over the stage's time
+            std::array<float, 240> v{};
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                const double x = axis->seconds * static_cast<double>(i) / static_cast<double>(v.size() - 1);
+                double y = 0.0;
+                if (x < a)
+                    y = a > 0.0 ? x / a : 1.0;
+                else if (x < a + h)
+                    y = 1.0;
+                else if (x < a + h + d + axis->held) {
+                    const double e = x - a - h;
+                    y = s + (1.0 - s) * (d > 0.0 ? std::exp(-k * e / d) : 0.0);
+                } else {
+                    const double hold0 = s + (1.0 - s) * (d > 0.0 ? std::exp(-k * axis->held / d - k) : 0.0);
+                    const double e = x - a - h - d - axis->held;
+                    y = r > 0.0 ? hold0 * std::exp(-k * e / r) : 0.0;
+                }
+                v[i] = static_cast<float>(y);
+            }
+            return v;
+        };
+        if (graph.sounding()) {
+            ghost->set(curve(false), 0.0f, 1.0f);
+            ghost->draw(canvas, graph, hba::kit::Trace::Look::ghost);
+        }
+        trace->set(curve(graph.sounding()), 0.0f, 1.0f);
+        trace->draw(canvas, graph, hba::kit::Trace::Look::light, 0.0f);
+        // Where the pad is held: Sustain, while a Gate or Loop pad is held down.
+        const double a = ms(PadField::attack, false), h = ms(PadField::hold, false), d = ms(PadField::decay, false);
+        const float x0 = graph.toX(static_cast<float>((a + h + d) / axis->seconds));
+        const float x1 = graph.toX(static_cast<float>((a + h + d + axis->held) / axis->seconds));
+        caps(canvas, ctx, "Held", x0, graph.plotY() + graph.plotH() - graph.px(14.0f), graph.px(12.0f), 0.38f, 8.0f,
+             visage::Font::kCenter, x1 - x0);
+        (void)t;
+    };
+
+    p.valueAt(id(PadField::attack), "ATTACK", 0, 0);
+    p.valueAt(id(PadField::hold), "HOLD", 1, 0);
+    p.valueAt(id(PadField::decay), "DECAY", 0, 1);
+    p.valueAt(id(PadField::sustain), "SUSTAIN", 1, 1);
+    p.valueAt(id(PadField::release), "RELEASE", 0, 2);
+    p.valueAt(id(PadField::level), "LEVEL", 1, 2);
+    return page;
+}
+
+// ---- The pattern
+
+// Sixteen steps for each pad in the variation being edited: a press sets a step (and a drag along the row sets the
+// ones it crosses the same way); a drag up or down on a step sets its velocity. The step playing is lit.
+class PatternGrid final : public visage::Frame, public Live {
+  public:
+    static constexpr float kLabelW = 78.0f, kHeadH = 18.0f;
+    static constexpr std::uint8_t kDefaultVelocity = 100;
+
+    explicit PatternGrid(Context& ctx) : ctx_(ctx) {
+        setName("Pattern steps");
+        ctx_.live.push_back(this);
+    }
+    ~PatternGrid() override {
+        if (editing_)
+            ctx_.model.endPatternEdit();
+        std::erase(ctx_.live, static_cast<Live*>(this));
+    }
+
+    void tick() override {
+        if (isDrawing() && drawKey() != drawn_)
+            redraw();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        drawn_ = drawKey();
+        const auto& t = ctx_.theme;
+        const auto& m = ctx_.model;
+        const auto& v = m.visuals();
+        const auto& steps = m.pattern().variations[static_cast<std::size_t>(ctx_.variation)];
+        const float cellW = cellWidth(), rowH = rowHeight(), x0 = px(kLabelW), y0 = px(kHeadH);
+        const float gap = std::max(1.0f, px(2.0f)), r = px(2.5f);
+        for (int s = 0; s < kSteps; ++s)
+            tabular(canvas, ctx_, std::to_string(s + 1), x0 + cellW * static_cast<float>(s), 0.0f, px(14.0f), 8.5f,
+                    s % 4 == 0 ? 0.5f : 0.25f, Weight::regular, visage::Font::kCenter, cellW);
+        const bool live = v.playing && v.variation == ctx_.variation && v.step >= 0;
+        if (live) {
+            canvas.setColor(t.inkA(0.06f));
+            canvas.roundedRectangle(x0 + cellW * static_cast<float>(v.step), y0 - px(2.0f), cellW - gap,
+                                    rowH * kPadCount + px(2.0f), r);
+        }
+        for (int p = 0; p < kPadCount; ++p) {
+            const PadSound ps = m.padSound(p);
+            const float y = y0 + rowH * static_cast<float>(p);
+            const bool sel = p == ctx_.pad;
+            tabular(canvas, ctx_, std::to_string(p + 1), 0.0f, y, rowH, 9.5f, sel ? 0.9f : 0.4f, Weight::semibold,
+                    visage::Font::kLeft, 0.0f, sel ? t.accent : hba::kit::kInk);
+            text(canvas, ctx_, std::string(kPadNames[static_cast<std::size_t>(p)]), px(14.0f), y, px(kLabelW - 18.0f),
+                 rowH, 10.5f, sel ? 0.95f : 0.62f);
+            const unsigned colour = ps.empty() ? t.inkA(0.6f) : familyColour(ps.family);
+            for (int s = 0; s < kSteps; ++s) {
+                const float x = x0 + cellW * static_cast<float>(s);
+                const auto vel = steps[static_cast<std::size_t>(p)][static_cast<std::size_t>(s)];
+                const float cw = cellW - gap, ch = rowH - gap;
+                if (vel == 0) {
+                    canvas.setColor(t.inkA(s % 4 == 0 ? 0.075f : 0.045f));
+                    canvas.roundedRectangle(x, y, cw, ch, r);
+                    continue;
+                }
+                const float amount = static_cast<float>(vel) / 127.0f;
+                canvas.setColor(hba::ui::colour::withAlpha(colour, 0.16f));
+                canvas.roundedRectangle(x, y, cw, ch, r);
+                const float fh = std::max(px(3.0f), ch * amount);
+                const bool now = live && v.step == s;
+                canvas.setColor(now ? t.ink : hba::ui::colour::withAlpha(colour, 0.5f + 0.45f * amount));
+                canvas.roundedRectangle(x, y + ch - fh, cw, fh, r);
+            }
+        }
+    }
+
+    void mouseDown(const visage::MouseEvent& e) override {
+        const int p = rowAt(e.position.y), s = stepAt(e.position.x);
+        if (e.shouldTriggerPopup()) {
+            if (p >= 0)
+                rowMenu(p, e.position);
+            return;
+        }
+        if (p < 0)
+            return;
+        if (s < 0) { // the row's name: select the pad and hear it
+            ctx_.selectPad(p, false);
+            ctx_.model.strike(p, 1.0f);
+            ctx_.model.release(p);
+            return;
+        }
+        ctx_.model.beginPatternEdit();
+        editing_ = true;
+        row_ = p;
+        step_ = s;
+        pressY_ = e.position.y;
+        moved_ = false;
+        const auto vel = cell(p, s);
+        wasOn_ = vel > 0;
+        startVelocity_ = wasOn_ ? vel : kDefaultVelocity;
+        if (!wasOn_)
+            setCell(p, s, kDefaultVelocity);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!editing_)
+            return;
+        const int s = stepAt(e.position.x);
+        if (s >= 0 && s != step_) { // along the row: the same way as the press
+            moved_ = true;
+            const auto lo = std::min(s, step_), hi = std::max(s, step_);
+            for (int k = lo; k <= hi; ++k)
+                setCell(row_, k, wasOn_ ? 0 : kDefaultVelocity);
+            step_ = s;
+            painting_ = true;
+            return;
+        }
+        if (painting_)
+            return;
+        const float dy = pressY_ - e.position.y;
+        if (std::abs(dy) > px(3.0f) || moved_) {
+            moved_ = true;
+            const int vel =
+                std::clamp(static_cast<int>(std::lround(static_cast<float>(startVelocity_) + dy / px(1.2f))), 1, 127);
+            setCell(row_, step_, static_cast<std::uint8_t>(vel));
+        }
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!editing_)
+            return;
+        if (!e.isCancelled() && !moved_ && wasOn_)
+            setCell(row_, step_, 0);
+        ctx_.model.endPatternEdit();
+        editing_ = false;
+        painting_ = false;
+    }
+
+  private:
+    float px(float v) const { return ctx_.px(v); }
+    float cellWidth() const { return (width() - px(kLabelW)) / static_cast<float>(kSteps); }
+    float rowHeight() const { return (height() - px(kHeadH)) / static_cast<float>(kPadCount); }
+    int rowAt(float y) const {
+        const int r = static_cast<int>(std::floor((y - px(kHeadH)) / rowHeight()));
+        return r >= 0 && r < kPadCount ? r : -1;
+    }
+    int stepAt(float x) const {
+        if (x < px(kLabelW))
+            return -1;
+        const int s = static_cast<int>(std::floor((x - px(kLabelW)) / cellWidth()));
+        return std::clamp(s, 0, kSteps - 1);
+    }
+    std::uint8_t cell(int p, int s) const {
+        return ctx_.model.pattern().variations[static_cast<std::size_t>(ctx_.variation)][static_cast<std::size_t>(p)]
+                                              [static_cast<std::size_t>(s)];
+    }
+    void setCell(int p, int s, std::uint8_t vel) {
+        if (cell(p, s) == vel)
+            return;
+        Pattern next = ctx_.model.pattern();
+        next.variations[static_cast<std::size_t>(ctx_.variation)][static_cast<std::size_t>(p)]
+                       [static_cast<std::size_t>(s)] = vel;
+        ctx_.model.setPattern(next);
+    }
+
+    void rowMenu(int p, visage::Point at) {
+        enum { clear = 1, beats, eighths, offbeats };
+        visage::PopupMenu menu;
+        menu.addOption(clear, "Clear Row");
+        menu.addOption(beats, "Every Beat");
+        menu.addOption(eighths, "Every Eighth");
+        menu.addOption(offbeats, "Off Beats");
+        menu.onSelection() = [this, p](int item) {
+            Pattern next = ctx_.model.pattern();
+            auto& row = next.variations[static_cast<std::size_t>(ctx_.variation)][static_cast<std::size_t>(p)];
+            for (int s = 0; s < kSteps; ++s) {
+                bool on = false;
+                if (item == beats)
+                    on = s % 4 == 0;
+                else if (item == eighths)
+                    on = s % 2 == 0;
+                else if (item == offbeats)
+                    on = s % 4 == 2;
+                row[static_cast<std::size_t>(s)] = on ? kDefaultVelocity : 0;
+            }
+            ctx_.model.beginPatternEdit();
+            ctx_.model.setPattern(next);
+            ctx_.model.endPatternEdit();
+        };
+        ctx_.showMenu(menu, *this, at);
+    }
+
+    std::uint64_t drawKey() const {
+        const auto& m = ctx_.model;
+        const auto& v = m.visuals();
+        Key k;
+        k(ctx_.variation)(ctx_.pad)(v.playing)(v.step)(v.variation)(width())(height())(ctx_.scale);
+        const auto& steps = m.pattern().variations[static_cast<std::size_t>(ctx_.variation)];
+        for (const auto& row : steps)
+            k.bytes(row.data(), row.size());
+        for (int p = 0; p < kPadCount; ++p)
+            k(m.padSound(p).family)(m.padSound(p).empty());
+        return k.value();
+    }
+
+    Context& ctx_;
+    std::uint64_t drawn_ = 0;
+    bool editing_ = false, moved_ = false, painting_ = false, wasOn_ = false;
+    int row_ = -1, step_ = -1;
+    float pressY_ = 0.0f;
+    int startVelocity_ = kDefaultVelocity;
+};
+
+std::unique_ptr<Page> patternPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "PATTERN",
+                                       [&ctx] { return std::string("Pattern ") + (ctx.variation == 0 ? "A" : "B"); });
+    Page& p = *page;
+    p.setRole("Sixteen steps a pad, in two variations, and the kit's sound.");
+    p.choices([] { return std::vector<std::string>{"A", "B"}; }, [&ctx] { return ctx.variation; },
+              [&ctx](int i) { ctx.variation = std::clamp(i, 0, kVariations - 1); }, "EDIT", 11.5f, 14.0f);
+    p.choices(
+        [] {
+            std::vector<std::string> v;
+            for (const auto n : kChainNames)
+                v.emplace_back(n);
+            return v;
+        },
+        [&ctx] { return static_cast<int>(ctx.model.pattern().chain); },
+        [&ctx](int i) {
+            Pattern next = ctx.model.pattern();
+            next.chain = static_cast<Chain>(i);
+            ctx.model.beginPatternEdit();
+            ctx.model.setPattern(next);
+            ctx.model.endPatternEdit();
+        },
+        "PLAYS", 11.5f, 14.0f);
+    p.toggle(ParamId::followHost, "Follow host");
+    auto& grooves = p.own<hba::kit::TextButton>(ctx, "Grooves", [] {});
+    grooves.setJustification(visage::Font::kLeft);
+    grooves.setOnClick([&ctx, &grooves] {
+        visage::PopupMenu menu;
+        const auto& list = ctx.model.grooves();
+        for (std::size_t i = 0; i < list.size(); ++i)
+            menu.addOption(static_cast<int>(i) + 1, list[i].name);
+        menu.addBreak();
+        menu.addOption(1000, std::string("Clear ") + (ctx.variation == 0 ? "A" : "B"));
+        menu.addOption(1001, "Copy A to B");
+        menu.onSelection() = [&ctx](int item) {
+            Pattern next = ctx.model.pattern();
+            auto& shown = next.variations[static_cast<std::size_t>(ctx.variation)];
+            const auto& list = ctx.model.grooves();
+            if (item >= 1 && item <= static_cast<int>(list.size()))
+                shown = list[static_cast<std::size_t>(item - 1)].steps;
+            else if (item == 1000)
+                shown = Variation{};
+            else if (item == 1001)
+                next.variations[1] = next.variations[0];
+            else
+                return;
+            ctx.model.beginPatternEdit();
+            ctx.model.setPattern(next);
+            ctx.model.endPatternEdit();
+        };
+        ctx.showMenu(menu, grooves);
+    });
+    alsoLayout(p, [&p, &grooves] { grooves.setBounds(p.px(kLeftX), p.leftBottom(), p.px(120.0f), p.px(22.0f)); });
+
+    auto& grid = p.own<PatternGrid>(ctx);
+    p.place(grid, kCentreX, kPlotTop, kCentreW, kPlotH);
+    p.valueAt(ParamId::swing, "SWING", 0, 0);
+    p.valueAt(ParamId::tempo, "TEMPO", 1, 0).setRelevant([&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; });
+    p.valueAt(ParamId::tune, "KIT TUNE", 0, 1);
+    p.valueAt(ParamId::stretch, "KIT STRETCH", 1, 1);
+    p.valueAt(ParamId::bodyLevel, "BODY", 0, 2);
+    p.valueAt(ParamId::airLevel, "AIR", 1, 2);
+    p.valueAt(ParamId::level, "OUTPUT", 0, 3);
+    return page;
+}
+
+// ---- Motion
+
+std::unique_ptr<Page> modPage(Context& ctx, int mod) {
+    const auto field = [mod](ModField f) { return modParam(mod, f); };
+    const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);
+    auto page = std::make_unique<Page>(ctx, eyebrow, [&ctx, field] {
+        const auto mode = static_cast<hba::dsp::LaneMode>(std::lround(ctx.model.get(field(ModField::mode))));
+        return mode == hba::dsp::LaneMode::oneShot ? std::string("Envelope") : choiceText(ctx, field(ModField::shape));
+    });
+    Page& p = *page;
+    p.toggle(field(ModField::on), "On");
+    p.tokens(field(ModField::shape), nullptr, 11.0f, 11.0f);
+    p.tokens(field(ModField::mode), "MODE", 11.0f, 11.0f);
+    p.toggle(field(ModField::loop), "Loop to sustain");
+    auto& follow = p.own<hba::kit::Chooser>(ctx, field(ModField::follow), "FOLLOW");
+    auto& ratio = p.own<hba::kit::Chooser>(ctx, field(ModField::ratio), "RATIO");
+    ratio.setRelevant([&ctx, field] { return std::lround(ctx.model.get(field(ModField::follow))) != 0; });
+    alsoLayout(p, [&p, &follow, &ratio] {
+        const float half = (kLeftW - 16.0f) * 0.5f;
+        const float y = p.leftBottom() + p.px(2.0f);
+        follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
+        ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
+    });
+    hba::kit::MotionValues values;
+    values.length = static_cast<int>(field(ModField::rate));
+    values.hz = static_cast<int>(field(ModField::hz));
+    values.feel = static_cast<int>(field(ModField::feel));
+    values.speed = static_cast<int>(field(ModField::speed));
+    values.phase = static_cast<int>(field(ModField::phase));
+    values.swing = static_cast<int>(field(ModField::swing));
+    values.sustain = static_cast<int>(field(ModField::sustain));
+    values.depth = static_cast<int>(field(ModField::depth));
+    hba::kit::addMotionValues(p, mod, values);
+    hba::kit::addMotion(p, mod);
+    return page;
+}
+
+std::unique_ptr<Page> matrixPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
+    hba::kit::addMatrix(*page, 110.0f);
+    return page;
+}
+
+class Deck final : public hba::kit::DeckPages<Panel> {
+  public:
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(browsePage(ctx));
+        for (int p = 0; p < kPadCount; ++p)
+            addPage(samplePage(ctx, p));
+        for (int p = 0; p < kPadCount; ++p)
+            addPage(envelopePage(ctx, p));
+        addPage(patternPage(ctx));
+        for (int m = 0; m < kModCount; ++m)
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        canvas.setColor(context_.theme.bg);
+        canvas.rectangle(0.0f, 0.0f, width(), height());
+        hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
+    }
+
+  private:
+    std::size_t wanted() const override {
+        switch (context_.focus) {
+        case Focus::browse:
+            return 0;
+        case Focus::pad:
+            return static_cast<std::size_t>((context_.padTab == PadTab::envelope ? kEnvelopeBase : kSampleBase) +
+                                            std::clamp(context_.pad, 0, kPadCount - 1));
+        case Focus::pattern:
+            return kPatternPage;
+        case Focus::motion:
+            return static_cast<std::size_t>(kMotionBase + std::clamp(context_.motionTab, 0, kResponsesTab));
+        case Focus::library:
+        default:
+            return pageCount() - 1;
+        }
+    }
+};
+
+} // namespace
+
+std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
+
+} // namespace kd::ui

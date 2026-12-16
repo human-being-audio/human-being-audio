@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A model for the off-screen harness and the UI tests: a library of six hundred sounds in the thirteen families,
+// placed, named and drawn the same on every run (seeded), the nine pads filled from it, a pattern, and a clock that
+// plays the pattern and each strike so the pictures move. The Motion modulators and the matrix run as the engine runs
+// them (hba/core/motion.h), so a route moves what it reaches. It counts host gestures and open pattern edits, so a
+// script can check none is left open.
+#pragma once
+
+#include "kd/ui/model.h"
+
+#include <hba/core/midi_learn.h>
+#include <hba/kit/snapshot_gestures.h>
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace kd::ui {
+
+class FakeModel final : public hba::kit::SnapshotGestures<Model> {
+  public:
+    FakeModel();
+
+    float get(ParamId id) const override { return params_[id]; }
+    void set(ParamId id, float real) override { params_.set(id, real); }
+
+    ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
+    void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
+    hba::dsp::Curve modCurve(int mod) const override { return curves_[static_cast<std::size_t>(mod)]; }
+    void setModCurve(int mod, const hba::dsp::Curve& curve) override { curves_[static_cast<std::size_t>(mod)] = curve; }
+    std::string macroName(int k) const override { return names_[static_cast<std::size_t>(k)]; }
+    void setMacroName(int k, const std::string& name) override { names_[static_cast<std::size_t>(k)] = name; }
+
+    const Visuals& visuals() const override { return visuals_; }
+    void refreshVisuals() override; // a sixtieth of a second on the clock
+
+    std::string presetName() const override { return name_; }
+    std::vector<PresetInfo> presets() const override;
+    void loadPreset(int index) override;
+    void stepPreset(int delta) override;
+    void savePreset() override {}
+    std::vector<std::string> favourites() const override { return favourites_; }
+    bool setFavourites(const std::vector<std::string>& keys) override {
+        favourites_ = keys;
+        return true;
+    }
+    std::vector<hba::kit::Shape> userShapes() const override { return shapes_.shapes; }
+    bool setUserShapes(const std::vector<hba::kit::Shape>& shapes) override {
+        shapes_.shapes = shapes;
+        return true;
+    }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return shapes_; }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override {
+        shapes_ = library;
+        return true;
+    }
+    hba::core::MidiLearn* midiLearn() const override { return &learn_; }
+
+    // The map and the browser.
+    const MapData& map() const override { return map_; }
+    const BrowseState& browse() const override { return browse_; }
+    void setBrowse(const BrowseState& state) override;
+    std::span<const std::uint8_t> shown() const override { return shown_; }
+    const std::vector<SoundId>& results() const override { return results_; }
+    std::array<int, kFamilyCount> familyCounts() const override { return counts_; }
+    bool starred(SoundId sound) const override { return sound < starred_.size() && starred_[sound] != 0; }
+    void star(SoundId sound, bool on) override;
+    int starredCount() const override { return starredCount_; }
+    SoundId pinned() const override { return pinned_; }
+    void pin(SoundId sound, bool play) override;
+    bool stepPinned(int delta) override;
+    std::vector<Neighbour> nearby() const override;
+    void listen(SoundId sound) override;
+    void stopListening() override { listening_ = kNoSound; }
+    SoundId listening() const override { return listening_; }
+    Peaks soundPeaks(SoundId sound) const override;
+    MapView mapView() const override { return view_; }
+    void setMapView(const MapView& view) override { view_ = view; }
+
+    // The pads.
+    PadSound padSound(int pad) const override { return pads_[static_cast<std::size_t>(pad)]; }
+    Peaks padPeaks(int pad) const override { return soundPeaks(pads_[static_cast<std::size_t>(pad)].sound); }
+    bool assign(int pad, SoundId sound) override;
+    void clearPad(int pad) override;
+    void lockPad(int pad, bool locked) override { pads_[static_cast<std::size_t>(pad)].locked = locked; }
+    void swapPads(int a, int b) override;
+    void copyPad(int pad) override { clipboard_ = pads_[static_cast<std::size_t>(pad)]; }
+    bool canPaste() const override { return !clipboard_.empty(); }
+    void pastePad(int pad) override;
+    void newKit() override;
+    void rollPad(int pad) override;
+    void strike(int pad, float velocity) override;
+    void release(int pad) override;
+
+    // The pattern and the transport.
+    const Pattern& pattern() const override { return pattern_; }
+    void setPattern(const Pattern& pattern) override { pattern_ = pattern; }
+    void beginPatternEdit() override { gesture(patternOpen_, true); }
+    void endPatternEdit() override { gesture(patternOpen_, false); }
+    const std::vector<Groove>& grooves() const override { return grooves_; }
+    void setPlaying(bool playing) override;
+    ExportState exportState(ExportKind kind) const override { return exports_[static_cast<std::size_t>(kind)]; }
+    void renderExport(ExportKind kind) override { exports_[static_cast<std::size_t>(kind)] = ExportState::ready; }
+
+    // For the harness.
+    bool loadFile(const std::string& path);
+    void setParamLive(ParamId id, float real) { set(id, real); }
+    int openGestures() const noexcept { return SnapshotGestures::openGestures() + (patternOpen_ ? 1 : 0); }
+    // The harness's own keys for `expect` and `print` (snapshot.cpp).
+    std::optional<float> value(const std::string& key) const;
+    void play(bool on) { setPlaying(on); }
+
+  private:
+    struct Sound {
+        std::array<float, 6> features{}; // what "near" compares beside the place on the map
+        std::uint32_t seed = 0;
+        float attack = 0.002f, decay = 0.3f, body = 0.5f, noise = 0.3f;
+    };
+
+    void buildLibrary();
+    void refilter();
+    void fillKit(std::uint32_t seed);
+    SoundId pickNear(int family, SoundId around, std::uint32_t& seed) const;
+    double distance(SoundId a, SoundId b, Match match) const;
+    PadSound padFrom(SoundId sound) const;
+
+    MapData map_;
+    std::vector<Sound> sounds_;
+    BrowseState browse_;
+    std::vector<std::uint8_t> shown_, starred_;
+    std::vector<SoundId> results_, history_;
+    std::array<int, kFamilyCount> counts_{};
+    int starredCount_ = 0;
+    std::size_t historyAt_ = 0;
+    SoundId pinned_ = kNoSound, listening_ = kNoSound;
+    double listenedAt_ = 0.0;
+    MapView view_;
+    mutable std::map<SoundId, Peaks> peaks_;
+
+    std::array<PadSound, kPadCount> pads_{};
+    PadSound clipboard_;
+    Pattern pattern_;
+    std::vector<Groove> grooves_;
+    std::array<ExportState, 3> exports_{};
+    std::array<bool, kPadCount> held_{};
+    std::array<float, kPadCount> velocity_{};
+
+    Params params_ = Params::defaults();
+    ModRoutes routes_ = defaultRoutes();
+    ModCurves curves_ = defaultModCurves();
+    MacroNames names_ = defaultMacroNames();
+    std::vector<std::string> favourites_;
+    hba::kit::ShapeLibrary shapes_;
+    std::string name_ = "Init";
+    int preset_ = 0;
+    Visuals visuals_{};
+    double now_ = 0.0, ppq_ = 0.0;
+    bool playing_ = false, patternOpen_ = false;
+    std::uint32_t rolls_ = 1;
+
+    mutable hba::core::MidiLearn learn_{[] {
+                                            std::vector<std::string> keys;
+                                            for (const auto& s : kParams)
+                                                keys.emplace_back(s.key);
+                                            return keys;
+                                        }(),
+                                        {},
+                                        [] {
+                                            std::vector<hba::core::MidiLearn::Refused> refused;
+                                            for (const auto& s : kParams)
+                                                if (!s.automatable)
+                                                    refused.push_back({std::string(s.key), hba::core::kNotAutomated});
+                                            return refused;
+                                        }()};
+};
+
+} // namespace kd::ui

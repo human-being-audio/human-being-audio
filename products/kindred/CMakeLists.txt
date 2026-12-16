@@ -11,6 +11,12 @@ if(KD_BUILD_PLUGIN)
     hba_add_clap_juce_extensions()
     add_subdirectory(plugin)
 endif()
+# The editor on the studio kit, and its off-screen harness.
+if(KD_BUILD_PLUGIN)
+    hba_add_visage()
+    add_subdirectory("${HBA_STUDIO_ROOT}/modules/visage-ui" "${PROJECT_BINARY_DIR}/studio-visage-ui")
+    add_subdirectory(ui)
+endif()
 # Browsing sessions have no bank of patch programs. Exercise the browser and its state in a host.
 if(KD_BUILD_TESTS)
     hba_enable_catch2_tests()

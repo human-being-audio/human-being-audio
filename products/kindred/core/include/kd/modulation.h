@@ -148,6 +148,11 @@ struct MotionTraits {
 using ModCurves = hba::core::ModCurves<MotionTraits>;
 using ModConfigs = hba::core::ModConfigs<MotionTraits>;
 
+// The modulators as shared lanes, from the parameters (as set, or as the routes move them).
+inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
+    return hba::core::modConfigs<MotionTraits>(params);
+}
+
 inline ModCurves defaultModCurves() {
     ModCurves curves;
     curves.fill(hba::dsp::curves::sine());

@@ -1,0 +1,52 @@
+# The stage: the map, the pads and the kit, the family legend and the search.
+tick 40
+still 20
+# A click on a sound pins it and plays it.
+down 516 288
+up 516 288
+tick 5
+expect pinned 276
+expect listening 276
+# Carried from the map onto pad 2, it goes there.
+down 516 288
+drag 700 240
+drag 1040 175
+up 1040 175
+expect pad.1.sound 276
+# A right-click on a sound: Pin greyed on the sound already pinned; Star stars it.
+right 1
+down 516 288
+up 516 288
+right 0
+offers Listen
+greyed Pin
+choose Star
+expect starred 8
+# Pad 1's menu locks it; a new kit leaves it as it was.
+right 1
+down 924 175
+up 924 175
+right 0
+offers Lock
+offers Clear
+choose Lock
+expect pad.0.locked 1
+expect pad.0.sound 7
+down 1190 120
+up 1190 120
+expect pad.0.sound 7
+# The legend: one family alone, then all again.
+down 100 173
+up 100 173
+expect families 1
+down 96 147
+up 96 147
+expect families 8191
+# The search: every word must match.
+down 330 80
+up 330 80
+type snare
+tick 5
+expect results 64
+tick 300
+still 30
